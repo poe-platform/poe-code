@@ -2190,7 +2190,7 @@ fn cmd_hexdump(
                     has_std = true;
                     ordered.push(HexdumpFormatItem::Standard(flag.to_string()));
                 }
-                'n' | 's' | 'e' => {
+                'n' | 's' | 'e' | 'f' => {
                     let rest: String = chars[c_idx + 1..].iter().collect();
                     let param = if let Some(value) = inline_value {
                         value.to_string()
@@ -2226,6 +2226,34 @@ fn cmd_hexdump(
                             Ok(v) => skip = v,
                             Err(e) => return err_out(&format!("{name}: {e}\n"), 1),
                         }
+                    } else if flag == 'f' {
+                        let path = crate::vfs::path::absolute_operand(cwd, &param);
+                        let bytes = match collect_operand(fs, budget, &path) {
+                            Ok(bytes) => bytes,
+                            Err(error) => {
+                                let error = if error.starts_with("ENOENT:") {
+                                    "No such file or directory"
+                                } else if error.starts_with("EISDIR:") {
+                                    "Is a directory"
+                                } else {
+                                    &error
+                                };
+                                return err_out(&format!("{name}: {param}: {error}\n"), 1);
+                            }
+                        };
+                        for line in crate::vfs::bytes_to_stream_string(&bytes).lines() {
+                            if let Err(error) = budget.check_cancelled() {
+                                return err_out(&format!("{name}: {error}\n"), 1);
+                            }
+                            let line = line.trim_ascii();
+                            if line.is_empty() || line.starts_with('#') {
+                                continue;
+                            }
+                            match parse_hexdump_custom(line) {
+                                Ok(cf) => ordered.push(HexdumpFormatItem::Custom(cf)),
+                                Err(e) => return err_out(&format!("{name}: {e}\n"), 1),
+                            }
+                        }
                     } else {
                         match parse_hexdump_custom(&param) {
                             Ok(cf) => ordered.push(HexdumpFormatItem::Custom(cf)),
@@ -2234,7 +2262,6 @@ fn cmd_hexdump(
                     }
                     break;
                 }
-                'f' => return err_out(&format!("{name}: -f: format files are not supported\n"), 1),
                 _ => return err_out(&format!("{name}: unsupported option -- '{flag}'\n"), 1),
             }
             c_idx += 1;
@@ -15937,7 +15964,7 @@ mod tests {
         assert_eq!(hd_err.exit_code, 1);
         assert_eq!(
             hd_err.stderr,
-            "hexdump: -f: format files are not supported\n"
+            "hexdump: fmt: No such file or directory\n"
         );
 
         let od_err =

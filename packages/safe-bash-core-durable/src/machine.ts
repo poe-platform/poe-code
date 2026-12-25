@@ -6412,14 +6412,15 @@ export class DurableExecution {
     const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
     const env: Record<string, string> = {};
     for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
-    const descriptorSources = new Map<number, FuseDescriptorSource>();
+    const descriptorSources = new Map<string | number, FuseDescriptorSource>();
     const devices = createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => Object.keys(saved.fds).map(Number),
       get: fd => {
-        const existing = descriptorSources.get(fd);
+        const id = saved.fds[String(fd)], key = id ?? fd;
+        const existing = descriptorSources.get(key);
         if (existing) return existing;
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-        const id = saved.fds[String(fd)], description = id === undefined ? undefined : host.#state.descriptions[id];
+        const description = id === undefined ? undefined : host.#state.descriptions[id];
         let source: FuseDescriptorSource;
         if (!description || description.kind === 'file') {
           const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
@@ -6449,10 +6450,12 @@ export class DurableExecution {
         } else {
           const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode !== 'w';
           const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode !== 'r';
-          const attr = { type: 'fifo' as const, size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0) };
+          const time = BigInt(description.stat.created) * 1000000n;
+          const attr = { type: 'fifo' as const, size: 0n, mode: 0o010000 | (readable || description.kind === 'pipe' ? 0o400 : 0) | (writable || description.kind === 'pipe' ? 0o200 : 0),
+            atimeNs: time, mtimeNs: time, ctimeNs: time, ...(description.stat.uid === null ? {} : { uid: description.stat.uid }), ...(description.stat.gid === null ? {} : { gid: description.stat.gid }) };
           source = {
             identity: {}, getattr: async () => attr,
-            access: async mask => { if (mask & 1 || mask & 4 && !readable || mask & 2 && !writable) throw new FsError('EACCES'); },
+            access: async mask => { if (mask & 1 || mask & 4 && !readable && description.kind !== 'pipe' || mask & 2 && !writable && description.kind !== 'pipe') throw new FsError('EACCES'); },
             open: async options => {
               if (options?.synchronization) throw new FsError('ENOTSUP');
               const access = options?.access ?? 'read';
@@ -6472,7 +6475,7 @@ export class DurableExecution {
             },
           };
         }
-        descriptorSources.set(fd, source); return source;
+        descriptorSources.set(key, source); return source;
       },
     });
     const fs = scopeFuseFileSystem(devices, () => {

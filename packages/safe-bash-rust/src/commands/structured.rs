@@ -43018,6 +43018,8 @@ fn write_workbook_to_file(
             budget.limits.max_input_bytes,
         )?;
         publish(&bytes)
+    } else if exporter == "Gnumeric_Excel:excel_biff7" {
+        publish(&ssconvert::biff7::write(workbook, selected, budget)?)
     } else if exporter.starts_with("Gnumeric_XmlIO:") {
         let mut bytes = ssconvert::gnumeric::write(
             workbook,

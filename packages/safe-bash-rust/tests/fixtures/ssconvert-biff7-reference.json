@@ -1,0 +1,43 @@
+{
+  "reference": "Gnumeric 1.12.56 (Ubuntu 1.12.56-2build5); not a 1.12.61 runtime capture",
+  "cases": [
+    {
+      "name": "numbers",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Audit\"><Table><Row><Cell><Data ss:Type=\"Number\">42.5</Data></Cell><Cell><Data ss:Type=\"Number\">-2</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "status": 0,
+      "csv": "42.5,-2\n",
+      "cells": [
+        42.5,
+        -2.0
+      ]
+    },
+    {
+      "name": "strings",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Audit\"><Table><Row><Cell><Data ss:Type=\"String\">hello</Data></Cell><Cell><Data ss:Type=\"String\">café €</Data></Cell><Cell><Data ss:Type=\"String\">a&amp;b</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "status": 0,
+      "csv": "hello,\"café €\",a&b\n",
+      "cells": [
+        "hello",
+        "café €",
+        "a&b"
+      ]
+    },
+    {
+      "name": "formulas",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Audit\"><Table><Row><Cell><Data ss:Type=\"Number\">42.5</Data></Cell><Cell><Data ss:Type=\"Number\">-2</Data></Cell><Cell ss:Formula=\"=RC[-2]+RC[-1]\"><Data ss:Type=\"Number\">40.5</Data></Cell><Cell ss:Formula=\"=SUM(RC[-3]:RC[-2])\"><Data ss:Type=\"Number\">40.5</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "status": 0,
+      "csv": "42.5,-2,40.5,40.5\n",
+      "cells": [
+        42.5,
+        -2.0,
+        40.5,
+        40.5
+      ]
+    }
+  ],
+  "malformed": {
+    "input": "<Workbook><broken>",
+    "status": 1,
+    "outputExists": false
+  }
+}

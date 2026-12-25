@@ -8,6 +8,8 @@ use super::super::office::{
 };
 #[path = "office_ods_formula_biff8.rs"]
 pub(in crate::commands) mod biff8;
+#[path = "office_ods_formula_biff7.rs"]
+pub(in crate::commands) mod biff7;
 #[derive(Clone, Copy, PartialEq)]
 enum Syntax<'a> {
     Excel,

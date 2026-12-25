@@ -4,6 +4,8 @@ use super::{
 use std::fmt::Write;
 #[path = "ssconvert_biff8.rs"]
 pub(super) mod biff8;
+#[path = "ssconvert_biff7.rs"]
+pub(super) mod biff7;
 #[path = "ssconvert_decoding.rs"]
 pub(super) mod decoding;
 #[path = "ssconvert_dif.rs"]
@@ -327,6 +329,7 @@ pub(super) fn extension(kind: &str) -> Option<&'static str> {
         "Gnumeric_stf:stf_csv" => Some("csv"),
         "Gnumeric_stf:stf_assistant" => Some("txt"),
         "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2" => Some("xlsx"),
+        "Gnumeric_Excel:excel_biff7" => Some("xls"),
         "Gnumeric_Excel:excel_biff8" => Some("xls"),
         "Gnumeric_OpenCalc:openoffice" | "Gnumeric_OpenCalc:odf" => Some("ods"),
         "Gnumeric_dif:dif" => Some("dif"),

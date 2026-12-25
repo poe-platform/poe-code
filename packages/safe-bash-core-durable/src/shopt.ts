@@ -1,7 +1,9 @@
 import { indexValue, joinValues, sliceValue, type Value } from './value.js';
 
 export const setOptionNames = ['allexport', 'braceexpand', 'errexit', 'noclobber', 'noglob', 'nounset', 'physical', 'pipefail'] as const;
-export const shoptNames = ['dotglob', 'execfail', 'failglob', 'globskipdots', 'globstar', 'nocaseglob', 'nocasematch', 'nullglob', 'varredir_close'] as const;
+export const shoptNames = ['dotglob', 'execfail', 'failglob', 'globskipdots', 'globstar', 'inherit_errexit', 'nocaseglob', 'nocasematch', 'nullglob', 'varredir_close'] as const;
+// Bash includes this shopt setting in the save made by local -.
+export const localOptionNames = [...setOptionNames, 'inherit_errexit'] as const;
 export type ShellOption = typeof setOptionNames[number] | typeof shoptNames[number];
 export interface ShoptOptions {
   names: Value[];

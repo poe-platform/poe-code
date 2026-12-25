@@ -188,7 +188,8 @@ and no-operand `local` list the current function's declarations.
 `local -` saves the current `set` options until the function returns. Calling it
 again replaces that save with the current settings. Nested functions have their
 own saves; eval and source share the enclosing function's save, and child scopes
-isolate changes. `shopt` settings remain independent. Saving pauses at
+isolate changes. The save includes `inherit_errexit`; other implemented `shopt`
+settings remain independent. Saving pauses at
 `before-declaration`, and restoration follows `function-leave`; snapshots retain
 both the active settings and the saved settings. EXIT traps observe the active
 options when a function exits the shell, including an errexit failure.
@@ -248,7 +249,12 @@ function calls, eval, source, subshells and pipelines check their returned statu
 The saved AST stack carries these contexts, so restoring cannot lose suppression.
 
 Subshells and pipeline stages inherit the option; their changes stay in that child.
-Command substitutions clear it on entry, matching Bash without `inherit_errexit`.
+Command substitutions clear it on entry by default. `shopt -s inherit_errexit`
+preserves the caller's current errexit setting in each new substitution;
+`shopt -u inherit_errexit` restores the default. Changing the option inside an
+already entered substitution affects its nested substitutions. The active
+errexit setting still responds to `set -e` and `set +e`, and tested contexts
+retain their usual failure suppression. Snapshots preserve both settings.
 A stage may exit on an internal failure while a later stage determines the whole
 pipeline's status. Signal handlers begin with their own conditional context.
 Functions, eval and source share option changes with their caller.
@@ -1090,14 +1096,15 @@ read the visible shell bindings and ignore temporary command-prefix values.
 With operands, `-p` still exports those names; `-np` removes their export flags.
 Every operand pauses at `before-declaration`, and every listing entry pauses at
 `before-declaration-list`. Completed writes and partial streaming output survive
-restore. Exporting functions is not implemented yet.
+restore. Function export uses `export -f` and `declare -fx`, described below.
 
 `cd` checks that its destination is a directory and that the supplied filesystem
 allows traversal before changing shell state. Its default logical mode keeps
 symlink spelling; `-P` follows the physical path. No operand selects `HOME`;
 `cd -` selects `OLDPWD` and prints the destination. Relative operands can search
 `CDPATH`; a nonempty matched entry also prints the destination. `PWD` and `OLDPWD`
-update without changing their export attributes. Groups and functions share the
+retain their export attributes, and `set -a` exports the updated bindings.
+Groups and functions share the
 working directory; subshells, substitutions and pipeline stages restore it.
 The working directory is a saved absolute path. Directory identity across an
 external rename is not retained; the host must keep filesystem names consistent

@@ -3954,3 +3954,48 @@ restored local option saves). Evidence retained in
 out/durable-option-predicates-native.json and out/durable-option-predicates-repro.log.
 No predicate implementation or maintained tests have been changed yet.
 Full-shell work and the 96-hour objective remain active.
+
+Local-option delivery verified: local 81db19b621 became remote main
+fa743f95d913823d35aebd5bfeb36f863ff8fa2c. Isolated Node 26 Turbo checks passed
+all 1,805 tests, lint/types/build; four fresh-process checks passed. Owning CI
+51733006037 succeeded and published 0.0.127. The downloaded 45-file archive
+matched gitHead and SHA-512
+PFNqxWUHG3SEstuA9iiI2rHurVVkIfk01WY4fiH1c5/LUi9jYbf6CLMGD2Wlg0nfN3Kpx7wcv4Y8hX2vElyZJA==.
+All 62 installed public-import tests and four fresh-process checks passed.
+
+Option predicate correction delivered: five failing tests confirmed stale lookup
+for allexport/physical and signal changes. Lookup now derives from setOptionNames;
+unknown names, shopt-only names and object prototype names remain false. Local
+0c8b7d5622 became verified remote main f335be32220b488f927099cef63ba7d00b4ede10.
+All 1,811 local and isolated tests, lint/types/build passed. Owning CI 51733320636
+succeeded and published 0.0.128. Downloaded archive: 45 files, exact gitHead,
+SHA-512 EEEQzOf7XWv2obShSv40OK1HwIZTdmhjUSMFSrk3KVdzcp+fuyTzAbLM9WTmX0WwWDX/KxARTDg63Di4yh98lA==.
+All six installed public-import tests passed. Consumed local-options and
+option-predicate delivery worktrees and evidence are removed.
+
+inherit_errexit implementation is locally verified, awaiting isolated delivery.
+Twenty-two recorded Bash fixtures (21 initially failing) pass both uninterrupted
+and restored execution. Snapshot format 100 includes inherit_errexit in every
+environment and local-option save. localOptionNames explicitly includes this
+shopt flag: native Bash restores it through local -, unlike the other currently
+implemented shopt flags. Substitution entry reads current inheritance and errexit
+settings after a pending signal; changing inheritance inside an entered scope
+does not change its active errexit, but controls nested substitutions. Six recovery
+tests pass for entry/inner signals, concurrent stage isolation, explicit pending
+write reconciliation without relaunch or later effects, nested EXIT statuses and
+captures, and environment/child/local-option validation. Parent assignment admission
+occurs after its substitution, so the recovery quota test correctly allows one
+additional command for that enclosing assignment. All 1,839 tests, lint/source/test
+typechecks and build pass. Five actual fresh-process checks pass before the option,
+before substitution entry, before invocation, at pending output reconciliation,
+and after the failed command has completed. README removes stale function-export
+and PWD-export statements and documents inherited errexit.
+
+Further native audit retained in out/durable-local-option-shopt-native.json:
+expand_aliases, interactive_comments, shift_verbose and sourcepath also participate
+in local - saves when those features are added. The audit's login_shell and
+restricted_shell rows are read-only-setting observations, not proof of save/restore.
+All currently implemented ordinary shopt flags except inherit_errexit were tested
+and retain their changes after function return. Keep that distinction when expanding
+localOptionNames. Full shell compatibility, background jobs/process substitution,
+remaining builtins/attributes/options, and the 96-hour objective remain unfinished.

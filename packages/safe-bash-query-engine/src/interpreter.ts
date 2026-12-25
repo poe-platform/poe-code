@@ -848,98 +848,120 @@ export class Interpreter {
     }
     return path;
   }
-  async *paths(ast: Ast, input: Json, depth = 0): AsyncGenerator<Path> {
+  async *paths(ast: Ast, input: Json): AsyncGenerator<Path> {
+    for await (const { path, value } of this.pathValues(ast, input)) {
+      if (path === null) throw new JqError(`Invalid path expression with result ${await stringify(value, this.budget)}`);
+      yield path;
+    }
+  }
+  async *pathValues(ast: Ast, input: Json, prefix: Path | null = [], depth = 0): AsyncGenerator<{ path: Path | null; value: Json }> {
     { const _p = this.budget.tickSync(); if (_p) await _p; }
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
     if (ast.kind === "parameter") {
       const filter = this.filters.get(ast)!;
-      yield* filter.scope.paths(filter.ast, input); return;
+      yield* filter.scope.pathValues(filter.ast, input, prefix, depth); return;
     }
-    if (ast.kind === "define") { yield* this.definitionScope(ast).paths(ast.body, input); return; }
-    if (ast.kind === "invoke") { yield* this.invocation(ast).paths(ast.definition.body, input); return; }
+    if (ast.kind === "define") { yield* this.definitionScope(ast).pathValues(ast.body, input, prefix, depth); return; }
+    if (ast.kind === "invoke") { yield* this.invocation(ast).pathValues(ast.definition.body, input, prefix, depth); return; }
     if (ast.kind === "bind") {
-      for await (const value of this.run(ast.source, input)) yield* this.binding(ast.name, value).paths(ast.body, input, depth);
+      for await (const value of this.run(ast.source, input)) yield* this.binding(ast.name, value).pathValues(ast.body, input, prefix, depth);
       return;
     }
     if (ast.kind === "if") {
-      for await (const condition of this.run(ast.condition, input)) yield* this.paths(truth(condition) ? ast.yes : ast.no, input, depth);
+      for await (const condition of this.run(ast.condition, input)) yield* this.pathValues(truth(condition) ? ast.yes : ast.no, input, prefix, depth);
       return;
     }
     if (ast.kind === "try") {
-      try { yield* this.paths(ast.body, input, depth); }
+      try { yield* this.pathValues(ast.body, input, prefix, depth); }
       catch (error) {
         if (!(error instanceof JqError) || error instanceof JqLimitError || this.budget.signal.aborted) throw error;
         if (ast.handler) {
           const value = error instanceof UserError ? error.value : error instanceof JqParseError ? error.diagnostic() : error.message;
           // A catch handler receives the error value, which is not a path in the input.
-          for await (const result of this.run(ast.handler, value)) {
-            void result;
-            throw new JqError("invalid assignment path from catch handler");
-          }
+          yield* this.pathValues(ast.handler, value, null, depth);
         }
       }
       return;
     }
-    if (ast.kind === "identity") { yield []; return; }
+    if (ast.kind === "identity") { yield { path: prefix, value: input }; return; }
     if (ast.kind === "call" && ast.name === "first" && ast.args.length === 0) {
-      indexValue(input, 0);
-      yield [0]; return;
+      if (prefix === null) throw new JqError(`Invalid path expression near attempt to access element 0 of ${await stringify(input, this.budget)}`);
+      yield { path: [...prefix, 0], value: indexValue(input, 0) }; return;
     }
     if (ast.kind === "call" && ast.name === "getpath") {
-      for await (const candidate of this.run(ast.args[0]!, input)) yield await this.assignmentPath(candidate, input);
+      for await (const candidate of this.run(ast.args[0]!, input)) {
+        if (prefix === null) throw new JqError(`Invalid path expression near attempt to access element ${await stringify(candidate, this.budget)} of ${await stringify(input, this.budget)}`);
+        const path = await this.assignmentPath(candidate, input);
+        yield { path: [...prefix, ...path], value: await this.read(input, path) };
+      }
       return;
     }
-    if (ast.kind === "binary" && ast.operator === ",") { yield* this.paths(ast.left, input); yield* this.paths(ast.right, input); return; }
+    if (ast.kind === "binary" && ast.operator === ",") {
+      yield* this.pathValues(ast.left, input, prefix, depth);
+      yield* this.pathValues(ast.right, input, prefix, depth); return;
+    }
     if (ast.kind === "optional") {
-      try { yield* this.paths(ast.operand, input); }
+      try { yield* this.pathValues(ast.operand, input, prefix, depth); }
       catch (error) { if (!(error instanceof JqError) || error instanceof JqLimitError || this.budget.signal.aborted) throw error; }
       return;
     }
     if (ast.kind === "binary" && ast.operator === "|") {
-      for await (const prefix of this.paths(ast.left, input))
-        for await (const suffix of this.paths(ast.right, await this.read(input, prefix))) yield [...prefix, ...suffix];
+      for await (const { path, value } of this.pathValues(ast.left, input, prefix, depth))
+        yield* this.pathValues(ast.right, value, path, depth);
       return;
     }
-    if (ast.kind === "call" && ["select", "values", "strings", "numbers", "booleans", "arrays", "objects", "nulls", "scalars", "iterables", "empty"].includes(ast.name)) { for await (const value of this.run(ast, input)) { void value; yield []; } return; }
+    if (ast.kind === "call" && ["select", "values", "strings", "numbers", "booleans", "arrays", "objects", "nulls", "scalars", "iterables", "empty"].includes(ast.name)) {
+      for await (const value of this.run(ast, input)) yield { path: prefix, value };
+      return;
+    }
     if (ast.kind === "descend") {
-      yield [];
-      if (Array.isArray(input) || isObject(input)) for await (const [key, value] of entries(input, this.budget))
-        for await (const suffix of this.paths(ast, value, depth + 1)) {
-          this.budget.collection(suffix.length + 1);
-          if (suffix.length + 1 > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
-          yield [key, ...suffix];
+      yield { path: prefix, value: input };
+      if (Array.isArray(input) || isObject(input)) {
+        if (prefix === null) throw new JqError(`Invalid path expression near attempt to iterate through ${await stringify(input, this.budget)}`);
+        for await (const [key, value] of entries(input, this.budget)) {
+          this.budget.collection(prefix.length + 1);
+          if (prefix.length + 1 > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
+          yield* this.pathValues(ast, value, [...prefix, key], depth + 1);
         }
+      }
       return;
     }
     if (ast.kind === "slice") {
       for await (const start of ast.start ? this.run(ast.start, input) : [null])
         for await (const end of ast.end ? this.run(ast.end, input) : [null])
-          for await (const path of this.paths(ast.base, input)) {
-            const base = await this.read(input, path);
-            await sliceValue(base, isNumber(start) && Number.isNaN(numberValue(start)) ? null : start, isNumber(end) && Number.isNaN(numberValue(end)) ? null : end, this.budget);
-            if (base !== null && !Array.isArray(base)) throw new JqError("slice assignment requires an array");
-            yield [...path, {
+          for await (const { path, value: base } of this.pathValues(ast.base, input, prefix, depth)) {
+            const key = {
               start: isNumber(start) && !Number.isNaN(numberValue(start)) ? start : null,
               end: isNumber(end) && !Number.isNaN(numberValue(end)) ? end : null
-            }];
+            };
+            if (path === null) throw new JqError(`Invalid path expression near attempt to access element ${await stringify(key, this.budget)} of ${await stringify(base, this.budget)}`);
+            const value = await sliceValue(base, isNumber(start) && Number.isNaN(numberValue(start)) ? null : start, isNumber(end) && Number.isNaN(numberValue(end)) ? null : end, this.budget);
+            if (base !== null && !Array.isArray(base)) throw new JqError("slice assignment requires an array");
+            yield { path: [...path, key], value };
           }
       return;
     }
-    if (ast.kind !== "index" && ast.kind !== "iterate") throw new JqError("unsupported assignment path");
     if (ast.kind === "index") {
-      for await (const key of this.run(ast.index, input)) for await (const path of this.paths(ast.base, input)) {
-        const base = await this.read(input, path);
+      for await (const key of this.run(ast.index, input)) for await (const { path, value: base } of this.pathValues(ast.base, input, prefix, depth)) {
+        if (path === null) throw new JqError(`Invalid path expression near attempt to access element ${await stringify(key, this.budget)} of ${await stringify(base, this.budget)}`);
         if (typeof key !== "string" && !isNumber(key)) throw new JqError("assignment index must be a string or finite number");
-        indexValue(base, key);
+        const value = indexValue(base, key);
         const integer = isNumber(key) ? Math.trunc(numberValue(key)) : key;
-        yield [...path, typeof integer === "number" && integer < 0 && Array.isArray(base) ? base.length + integer : integer];
+        yield { path: [...path, typeof integer === "number" && integer < 0 && Array.isArray(base) ? base.length + integer : integer], value };
       }
       return;
     }
-    for await (const path of this.paths(ast.base, input)) {
-      const base = await this.read(input, path);
-      for await (const [key] of entries(base, this.budget)) { { const _p = this.budget.tickSync(); if (_p) await _p; } yield [...path, key]; }
+    if (ast.kind === "iterate") {
+      for await (const { path, value: base } of this.pathValues(ast.base, input, prefix, depth)) {
+        if (path === null) throw new JqError(`Invalid path expression near attempt to iterate through ${await stringify(base, this.budget)}`);
+        for await (const [key, value] of entries(base, this.budget)) {
+          { const _p = this.budget.tickSync(); if (_p) await _p; }
+          yield { path: [...path, key], value };
+        }
+      }
+      return;
     }
+    for await (const value of this.run(ast, input)) yield { path: null, value };
   }
   async set(input: Json, path: Path, value: Json | typeof deleted, depth = 0): Promise<Json> {
     this.budget.step();

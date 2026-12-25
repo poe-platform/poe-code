@@ -1976,40 +1976,164 @@ fn jq_if_clauses(s: &str) -> (Vec<(String, String)>, Option<String>) {
     (clauses, else_branch)
 }
 
+enum JqPath {
+    Path(Vec<JVal>),
+    Computed(JVal),
+}
+
 fn resolve_jq_lhs_paths(
     lhs: &str,
     input: &JVal,
     vars: &JqScope<'_>,
 ) -> Result<Vec<Vec<JVal>>, JqFault> {
+    resolve_jq_path_values(lhs, input, vars, true)?
+        .into_iter()
+        .map(|result| match result {
+            JqPath::Path(path) => Ok(path),
+            JqPath::Computed(value) => Err(format!(
+                "Invalid path expression with result {}",
+                value.to_json_string(true, false, 0)
+            )
+            .into()),
+        })
+        .collect()
+}
+
+fn resolve_jq_path_values(
+    lhs: &str,
+    input: &JVal,
+    vars: &JqScope<'_>,
+    valid: bool,
+) -> Result<Vec<JqPath>, JqFault> {
     vars.check_stack()?;
     let mut s = lhs.trim();
     while s.starts_with('(') && s.ends_with(')') && is_matching_outer_delim(s, '(', ')') {
         s = s[1..s.len() - 1].trim();
     }
     if s.is_empty() || s == "." {
-        return Ok(vec![Vec::new()]);
+        return Ok(vec![if valid {
+            JqPath::Path(Vec::new())
+        } else {
+            JqPath::Computed(input.clone())
+        }]);
     }
     if let Some(parts) = split_jq_top(s, ',') {
         let mut out = Vec::new();
         for part in parts {
-            out.extend(resolve_jq_lhs_paths(&part, input, vars)?);
+            out.extend(resolve_jq_path_values(&part, input, vars, valid)?);
         }
         return Ok(out);
     }
     if let Some(stages) = split_jq_top(s, '|') {
-        let mut paths: Vec<Vec<JVal>> = vec![Vec::new()];
+        let mut paths = vec![if valid {
+            JqPath::Path(Vec::new())
+        } else {
+            JqPath::Computed(input.clone())
+        }];
         for stage in stages {
-            let st = stage.trim();
             let mut next_paths = Vec::new();
-            for p in paths {
-                let cur = get_jq_jval_path(input, &p);
-                for sub_p in resolve_jq_lhs_paths(st, &cur, vars)? {
-                    let mut combined = p.clone();
-                    combined.extend(sub_p);
-                    next_paths.push(combined);
+            for path in paths {
+                let (prefix, current) = match path {
+                    JqPath::Path(path) => {
+                        let current = get_jq_jval_path(input, &path);
+                        (Some(path), current)
+                    }
+                    JqPath::Computed(value) => (None, value),
+                };
+                for result in resolve_jq_path_values(&stage, &current, vars, prefix.is_some())? {
+                    next_paths.push(match result {
+                        JqPath::Path(suffix) => {
+                            let mut path = prefix.clone().expect("valid path prefix");
+                            path.extend(suffix);
+                            JqPath::Path(path)
+                        }
+                        computed => computed,
+                    });
                 }
             }
             paths = next_paths;
+        }
+        return Ok(paths);
+    }
+    // Computed postfix bases must keep their value until the first attempted
+    // access. Ordinary dot paths retain the existing jq/yq traversal below.
+    if vars.yq.is_none()
+        && (!valid || !s.starts_with('.'))
+        && let Some((base, operation)) = jq_parser::subscript(s)?
+    {
+        use jq_parser::Subscript;
+        let keys = match operation {
+            Subscript::Field(key) => vec![JVal::Str(key.into())],
+            Subscript::Index(filter) => eval_jq(filter, input, vars)?,
+            Subscript::Slice(start, end) => {
+                let mut keys = Vec::new();
+                for start in eval_jq(if start.is_empty() { "null" } else { start }, input, vars)? {
+                    for end in eval_jq(if end.is_empty() { "null" } else { end }, input, vars)? {
+                        keys.push(JVal::Object(vec![
+                            ("start".into(), start.clone()),
+                            ("end".into(), end),
+                        ]));
+                    }
+                }
+                keys
+            }
+            Subscript::Iterate => vec![JVal::Null],
+        };
+        let mut paths = Vec::new();
+        for key in keys {
+            for result in resolve_jq_path_values(base, input, vars, valid)? {
+                let path = match result {
+                    JqPath::Computed(value) => {
+                        let attempt = if matches!(operation, Subscript::Iterate) {
+                            "iterate through".to_owned()
+                        } else {
+                            format!("access element {} of", key.to_json_string(true, false, 0))
+                        };
+                        return Err(format!(
+                            "Invalid path expression near attempt to {attempt} {}",
+                            value.to_json_string(true, false, 0)
+                        )
+                        .into());
+                    }
+                    JqPath::Path(path) => path,
+                };
+                let current = get_jq_jval_path(input, &path);
+                let keys = match operation {
+                    Subscript::Iterate => match &current {
+                        JVal::Array(items) => (0..items.len())
+                            .map(|index| JVal::Number(index as f64, None))
+                            .collect(),
+                        JVal::Object(fields) => fields
+                            .iter()
+                            .map(|(key, _)| JVal::Str(key.clone()))
+                            .collect(),
+                        _ => {
+                            return Err(
+                                format!("Cannot iterate over {}", current.type_name()).into()
+                            );
+                        }
+                    },
+                    Subscript::Slice(_, _) => {
+                        let JVal::Object(bounds) = &key else {
+                            unreachable!()
+                        };
+                        jq_index::path_slice(&current, bounds, true)?;
+                        vec![JVal::Object(vec![(
+                            "__slice".into(),
+                            JVal::Array(bounds.iter().map(|(_, value)| value.clone()).collect()),
+                        )])]
+                    }
+                    _ => {
+                        jq_index::index_value(&current, &key)?;
+                        vec![key.clone()]
+                    }
+                };
+                for key in keys {
+                    let mut combined = path.clone();
+                    combined.push(key);
+                    paths.push(JqPath::Path(combined));
+                }
+            }
         }
         return Ok(paths);
     }
@@ -2019,7 +2143,7 @@ fn resolve_jq_lhs_paths(
         .map_or((s, None), |(name, args)| (name.trim(), Some(args)));
     let mut paths = Vec::new();
     if let Some(result) = jq_generator::invoke(name, args, input, vars, &mut |body, bound| {
-        paths.extend(resolve_jq_lhs_paths(body, input, bound)?);
+        paths.extend(resolve_jq_path_values(body, input, bound, valid)?);
         Ok(ControlFlow::Continue(()))
     }) {
         let _ = result?;
@@ -2029,18 +2153,32 @@ fn resolve_jq_lhs_paths(
         return eval_jq(filter, input, vars)?
             .into_iter()
             .map(|candidate| match candidate {
-                JVal::Array(path) => Ok(path),
+                JVal::Array(path) => Ok(if valid {
+                    JqPath::Path(path)
+                } else {
+                    JqPath::Computed(get_jq_jval_path(input, &path))
+                }),
                 _ => Err("Path must be specified as an array".into()),
             })
             .collect();
     }
     if s == "first" {
+        if !valid {
+            return Err(format!(
+                "Invalid path expression near attempt to access element 0 of {}",
+                input.to_json_string(true, false, 0)
+            )
+            .into());
+        }
         return match input {
-            JVal::Array(_) | JVal::Null => Ok(vec![vec![JVal::Number(0.0, None)]]),
+            JVal::Array(_) | JVal::Null => Ok(vec![JqPath::Path(vec![JVal::Number(0.0, None)])]),
             _ => Err(format!("Cannot index {} with number", input.type_name()).into()),
         };
     }
     if s == ".." || s == "recurse" {
+        if !valid {
+            return Ok(vec![JqPath::Computed(input.clone())]);
+        }
         let mut out = vec![Vec::new()];
         let mut all_paths = Vec::new();
         collect_jq_paths(input, &mut Vec::new(), &mut all_paths);
@@ -2049,7 +2187,7 @@ fn resolve_jq_lhs_paths(
                 out.push(segs);
             }
         }
-        return Ok(out);
+        return Ok(out.into_iter().map(JqPath::Path).collect());
     }
     if matches!(
         s,
@@ -2066,7 +2204,11 @@ fn resolve_jq_lhs_paths(
     ) {
         let matched = !eval_jq(s, input, vars)?.is_empty();
         return Ok(if matched {
-            vec![Vec::new()]
+            vec![if valid {
+                JqPath::Path(Vec::new())
+            } else {
+                JqPath::Computed(input.clone())
+            }]
         } else {
             Vec::new()
         });
@@ -2084,20 +2226,20 @@ fn resolve_jq_lhs_paths(
                 return Ok(Vec::new());
             }
             if rest.is_empty() {
-                return Ok(vec![Vec::new()]);
+                return Ok(vec![if valid {
+                    JqPath::Path(Vec::new())
+                } else {
+                    JqPath::Computed(input.clone())
+                }]);
             }
-            return resolve_jq_lhs_paths(rest, input, vars);
+            return resolve_jq_path_values(rest, input, vars, valid);
         }
     }
-    if !s.starts_with('.') {
-        let _ = visit_jq(s, input, vars, &mut |value| {
-            Err(format!(
-                "Invalid path expression with result {}",
-                value.to_json_string(true, false, 0)
-            )
-            .into())
-        })?;
-        return Ok(Vec::new());
+    if !valid || !s.starts_with('.') {
+        return Ok(eval_jq(s, input, vars)?
+            .into_iter()
+            .map(JqPath::Computed)
+            .collect());
     }
     let chars: Vec<char> = s.chars().collect();
     let mut i = 0usize;
@@ -2146,7 +2288,8 @@ fn resolve_jq_lhs_paths(
                             Err(JqFault::Error(5, _)) if optional => continue,
                             Err(error) => return Err(error),
                         };
-                        if optional && !matches!(cur, JVal::Object(_) | JVal::Array(_) | JVal::Null) {
+                        if optional && !matches!(cur, JVal::Object(_) | JVal::Array(_) | JVal::Null)
+                        {
                             continue;
                         }
                     } else if optional {
@@ -2202,7 +2345,11 @@ fn resolve_jq_lhs_paths(
                         }
                         JVal::Object(entries) => {
                             let last: BTreeMap<_, _> = if vars.yq.is_some() {
-                                entries.iter().enumerate().map(|(index, (key, _))| (key, index)).collect()
+                                entries
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(index, (key, _))| (key, index))
+                                    .collect()
                             } else {
                                 BTreeMap::new()
                             };
@@ -2219,7 +2366,10 @@ fn resolve_jq_lhs_paths(
                     }
                 }
                 paths = next_paths;
-            } else if vars.yq.is_none() && inside_trim.starts_with('"') && inside_trim.ends_with('"') {
+            } else if vars.yq.is_none()
+                && inside_trim.starts_with('"')
+                && inside_trim.ends_with('"')
+            {
                 let key = inside_trim[1..inside_trim.len() - 1].to_string();
                 for p in &mut paths {
                     p.push(JVal::Str(key.clone()));
@@ -2280,7 +2430,7 @@ fn resolve_jq_lhs_paths(
             i += 1;
         }
     }
-    Ok(paths)
+    Ok(paths.into_iter().map(JqPath::Path).collect())
 }
 
 fn split_jq_string(text: &str, separator: &str, max_value_bytes: usize) -> Result<JVal, JqFault> {

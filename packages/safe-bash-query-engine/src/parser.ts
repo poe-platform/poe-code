@@ -143,23 +143,6 @@ function tokenize(source: string, budget: Budget): Token[] {
   tokens.push({ text: "", offset, kind: "end" });
   return tokens;
 }
-function isPath(ast: Ast): boolean {
-  const pending = [ast];
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (node.kind === "identity" || node.kind === "parameter" || node.kind === "invoke" || node.kind === "descend") continue;
-    // Only the executed branch must produce paths; inactive branches may produce values.
-    if (node.kind === "if" || node.kind === "try") continue;
-    if (node.kind === "index" || node.kind === "iterate" || node.kind === "slice") pending.push(node.base);
-    else if (node.kind === "optional") pending.push(node.operand);
-    else if (node.kind === "call" && node.name === "first" && node.args.length === 0) continue;
-    else if (node.kind === "bind" || node.kind === "define") pending.push(node.body);
-    else if (node.kind === "call" && ["getpath", "select", "values", "strings", "numbers", "booleans", "arrays", "objects", "nulls", "scalars", "iterables", "empty"].includes(node.name)) continue;
-    else if (node.kind === "binary" && (node.operator === "," || node.operator === "|")) pending.push(node.left, node.right);
-    else return false;
-  }
-  return true;
-}
 interface ModuleImport { name: string; alias?: string; data?: boolean; metadata?: Record<string, Json> }
 
 function moduleConstant(ast: Ast, budget: Budget): Json {
@@ -376,7 +359,6 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
         if (priority < minimum) break;
         take();
         const assignment = priority === 4;
-        if (assignment && !isPath(left)) fail("unsupported assignment path");
         const right = expression(priority + (assignment ? 0 : 1), stopAt);
         left = { kind: "binary", operator, left, right };
       }

@@ -136,6 +136,15 @@ export function writeEncodedBytes(bytes: Uint8Array, text: string, offset = 0, l
   }
   const target = bytes.subarray(offset, offset + length);
   if (encoding === "utf8" || encoding === "utf-8") return encoder.encodeInto(text, target).written;
+  if (["utf16le", "utf-16le", "ucs2", "ucs-2"].includes(encoding)) {
+    const count = Math.min(text.length, Math.floor(target.length / 2));
+    for (let i = 0; i < count; i++) {
+      const code = text.charCodeAt(i);
+      target[i * 2] = code & 255;
+      target[i * 2 + 1] = code >>> 8;
+    }
+    return count * 2;
+  }
   const source = encodeBytes(text, encoding), count = Math.min(target.length, source.length);
   target.set(source.subarray(0, count)); return count;
 }

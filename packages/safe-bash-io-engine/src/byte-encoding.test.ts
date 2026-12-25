@@ -99,6 +99,46 @@ test("Latin-1 writes retain subarray coercion for unusual offsets and lengths", 
   }
 });
 
+test("UTF-16 writes preserve complete code units and surrounding bytes", () => {
+  // Recorded with Node 22.22.0 Buffer.write into a six-byte destination view.
+  const cases = [
+    { text: "abc", offset: 1, length: 0, output: [] },
+    { text: "abc", offset: 1, length: 1, output: [] },
+    { text: "abc", offset: 1, length: 2, output: [97, 0] },
+    { text: "abc", offset: 1, length: 3, output: [97, 0] },
+    { text: "abc", offset: 1, length: 4, output: [97, 0, 98, 0] },
+    { text: "abc", offset: 1, length: 5, output: [97, 0, 98, 0] },
+    { text: "abc", offset: 0, length: 6, output: [97, 0, 98, 0, 99, 0] },
+    { text: "abc", offset: 4, length: 6, output: [97, 0] },
+    { text: "abc", offset: 5, length: 6, output: [] },
+    { text: "abc", offset: 6, length: 6, output: [] },
+    { text: "", offset: 1, length: 5, output: [] },
+    { text: "a", offset: 1, length: 5, output: [97, 0] },
+    { text: "é水z", offset: 1, length: 3, output: [233, 0] },
+    { text: "𝄞z", offset: 1, length: 3, output: [52, 216] },
+    { text: "𝄞z", offset: 1, length: 5, output: [52, 216, 30, 221] },
+    { text: "\udc00z", offset: 1, length: 3, output: [0, 220] },
+    { text: "!é水z?".slice(1, -1), offset: 1, length: 5, output: [233, 0, 52, 108] }
+  ];
+  for (const { text, offset, length, output } of cases) {
+    const backing = new Uint8Array(10).fill(17);
+    const expected = backing.slice();
+    expected.set(output, 2 + offset);
+    assert.equal(writeEncodedBytes(backing.subarray(2, 8), text, offset, length, "utf16le"), output.length);
+    assert.deepEqual(backing, expected);
+  }
+});
+
+test("UTF-16 aliases align explicit and remaining destination allowances", () => {
+  for (const encoding of ["UTF16LE", "utf-16le", "UCS2", "ucs-2"]) {
+    for (const length of [3, encoding]) {
+      const target = new Uint8Array(4).fill(17);
+      assert.equal(writeEncodedBytes(target, "éz", 1, length, encoding), 2);
+      assert.deepEqual(target, Uint8Array.of(17, 233, 0, 17));
+    }
+  }
+});
+
 test("Latin-1 decoding preserves C1 bytes and caller ranges", () => {
   const bytes = Uint8Array.of(17, 0, 128, 159, 255, 33).subarray(1, 5);
   for (const encoding of ["LATIN1", "binary"]) {

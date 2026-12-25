@@ -181,6 +181,7 @@ impl Block {
         });
         headers.push(Paint::Text {
             mono: false,
+            italic: false,
             start: lx,
             baseline: ly,
             size: 12.,
@@ -242,6 +243,7 @@ impl Block {
             write!(el,r#"<text xml:space="preserve" x="{lx}" y="{ly}" fill="{muted}" font-family="{font}" font-size="11" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&label)).unwrap();
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: lx,
                 baseline: ly,
                 size: 11.,

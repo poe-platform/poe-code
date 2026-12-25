@@ -307,6 +307,7 @@ impl Sankey {
             scene.elements.push(format!(r#"<text x="{start}" y="{baseline}" fill="{text_color}" font-family="{}" font-size="13" xml:space="preserve">{}</text>"#, theme.font, esc(text)));
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start,
                 baseline,
                 size: 13.,
@@ -321,6 +322,7 @@ impl Sankey {
             scene.elements.push(format!(r#"<text x="{start}" y="{baseline}" fill="{text_color}" font-family="{}" font-size="16" font-weight="600">{}</text>"#, theme.font, esc(title)));
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start,
                 baseline,
                 size: 16.,

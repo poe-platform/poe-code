@@ -223,6 +223,7 @@ impl Kanban {
                     scene.elements.push(element);
                     scene.paint.push(Paint::Text {
                         mono: false,
+                        italic: false,
                         start,
                         baseline,
                         size: 14.,

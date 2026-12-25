@@ -103,6 +103,7 @@ pub fn layout(
         )],
         paint: vec![Paint::Text {
             mono: false,
+            italic: false,
             start: 100. - width / 2.,
             baseline: 40.,
             size: 32.,

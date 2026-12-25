@@ -161,6 +161,7 @@ impl Group {
             write!(el,r#"<text xml:space="preserve" x="{lx}" y="{ly}" fill="{color}" font-family="{font}" font-size="12" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&self.label)).unwrap();
             paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: lx,
                 baseline: ly.into(),
                 size: 12.,

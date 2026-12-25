@@ -234,6 +234,7 @@ impl Gantt {
             scene.elements.push(format!(r#"<g class="mmdc-node" data-id="{}"><rect x="{x}" y="{y}" width="{w}" height="24" rx="0" fill="transparent" stroke="transparent" stroke-width="0"/><text xml:space="preserve" x="{tx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="{anchor}">{}</text></g>"#,esc(id),esc(value)));
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: if right {
                     tx - measure(value, 13., false)
                 } else {

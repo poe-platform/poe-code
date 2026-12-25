@@ -2,7 +2,7 @@ import { MermaidError, type DiagramStyle } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
 export function parseDiagramStyle(source: string): DiagramStyle {
-  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; strokeDasharray?: string; opacity?: number; fillOpacity?: number } = {};
+  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; strokeDasharray?: string; opacity?: number; fillOpacity?: number; fontStyle?: DiagramStyle["fontStyle"] } = {};
   let start = 0, depth = 0;
   const declarations: string[] = [];
   for (let index = 0; index <= source.length; index++) {
@@ -48,6 +48,10 @@ export function parseDiagramStyle(source: string): DiagramStyle {
       }
       if (size > Number.MAX_SAFE_INTEGER) throw new MermaidError('E_LIMIT', 'Font size exceeds coordinate precision');
       result.fontSize = size;
+    }
+    if (name === 'font-style') {
+      if (value !== 'normal' && value !== 'italic' && value !== 'oblique') throw new MermaidError('E_SYNTAX', 'Invalid font style');
+      result.fontStyle = value;
     }
     if (name === 'stroke-width') {
       const width = Number(value.endsWith('px') ? value.slice(0, -2) : value);

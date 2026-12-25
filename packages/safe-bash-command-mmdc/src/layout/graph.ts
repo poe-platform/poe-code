@@ -1436,7 +1436,7 @@ export function* layoutGraphDocumentSteps(
       const style = stylesById.get(n.id);
       const fill = n.headerHeight && l.y < n.y + n.headerHeight ? n.headerFill! : style?.fill;
       const color = style?.color ?? (style?.fill && fill ? readableTextColor(l.color, fill, theme.canvas) : l.color);
-      return { ...l, color, x: l.x + shiftX, y: l.y + shiftY };
+      return { ...l, color, fontStyle: style?.fontStyle ?? l.fontStyle, x: l.x + shiftX, y: l.y + shiftY };
     }),
     dividers: n.dividers.map((d) => ({
       ...d,
@@ -1465,7 +1465,7 @@ export function* layoutGraphDocumentSteps(
     const style = edgeStylesById.get(e.id);
     const shifted = shiftEdge(e, shiftX, shiftY);
     return { ...shifted, strokeOpacity: style?.strokeOpacity ?? shifted.strokeOpacity, fillOpacity: style?.fillOpacity, opacity: style?.opacity ?? shifted.opacity, strokeDasharray: style?.strokeDasharray, stroke: style?.stroke ?? shifted.stroke, strokeWidth: style?.strokeWidth ?? shifted.strokeWidth,
-      labelPill: shifted.labelPill && style?.color ? { ...shifted.labelPill, lines: shifted.labelPill.lines.map(line => ({ ...line, color: style.color ?? line.color })) } : shifted.labelPill,
+      labelPill: shifted.labelPill && style ? { ...shifted.labelPill, lines: shifted.labelPill.lines.map(line => ({ ...line, color: style.color ?? line.color, fontStyle: style.fontStyle ?? line.fontStyle })) } : shifted.labelPill,
       startMarker: shifted.startMarker && style?.stroke ? { ...shifted.startMarker, stroke: style.stroke, fill: shifted.startMarker.fill === shifted.stroke ? style.stroke : shifted.startMarker.fill } : shifted.startMarker,
       endMarker: shifted.endMarker && style?.stroke ? { ...shifted.endMarker, stroke: style.stroke, fill: shifted.endMarker.fill === shifted.stroke ? style.stroke : shifted.endMarker.fill } : shifted.endMarker
     };

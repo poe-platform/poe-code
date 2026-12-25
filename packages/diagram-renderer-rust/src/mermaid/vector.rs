@@ -27,6 +27,7 @@ impl Scene {
             match paint {
                 Paint::Text {
                     mono,
+                    italic,
                     start,
                     baseline,
                     size,
@@ -47,7 +48,7 @@ impl Scene {
                     } else {
                         super::measure(text, *size, *weight >= 600)
                     };
-                    nodes.push(g::text(
+                    let mut node = g::text(
                         text.clone(),
                         [*start, *baseline],
                         width,
@@ -55,7 +56,11 @@ impl Scene {
                         g::unescape(if *mono { &theme.mono_font } else { &theme.font }),
                         *weight >= 600,
                         *color,
-                    ));
+                    );
+                    if let NodeKind::Text(run) = &mut node.kind {
+                        run.italic = *italic;
+                    }
+                    nodes.push(node);
                 }
                 Paint::Path {
                     points,

@@ -145,6 +145,7 @@ pub(super) fn paint_members(
             });
             paint.push(Paint::Text {
                 mono: true,
+                italic: false,
                 start: cx - mono_width(badge, 9.5) / 2.,
                 baseline: cy,
                 size: 9.5,
@@ -160,6 +161,7 @@ pub(super) fn paint_members(
             write!(rows,r#"<text xml:space="preserve" x="{lx}" y="{baseline}" fill="{text}" font-family="{font}" font-size="{sz}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,esc(&a.name)).unwrap();
             ops.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: lx,
                 baseline,
                 size,
@@ -173,6 +175,7 @@ pub(super) fn paint_members(
             write!(rows,r#"<text xml:space="preserve" x="{rx}" y="{baseline}" fill="{muted}" font-family="{mono}" font-size="{sz}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="end">{}</text>"#,esc(&a.kind)).unwrap();
             ops.push(Paint::Text {
                 mono: true,
+                italic: false,
                 start: rx - mono_width(&a.kind, size),
                 baseline,
                 size,

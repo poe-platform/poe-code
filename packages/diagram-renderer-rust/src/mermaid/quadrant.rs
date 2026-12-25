@@ -308,6 +308,7 @@ fn text(
     scene.elements.push(format!(r#"<text x="{start}" y="{y}" fill="{color}" font-family="{}" font-size="{size}" font-weight="{weight}">{}</text>"#, theme.font, esc(label)));
     scene.paint.push(Paint::Text {
         mono: false,
+        italic: false,
         start,
         baseline: y,
         size,

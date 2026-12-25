@@ -439,6 +439,7 @@ fn text(scene: &mut Scene, value: &str, x: f64, y: f64, theme: &config::Theme) {
     ));
     scene.paint.push(Paint::Text {
         mono: false,
+        italic: false,
         start: x - measure(value, 13., false) / 2.,
         baseline: y,
         size: 13.,

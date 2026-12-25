@@ -34,6 +34,7 @@ pub(super) enum Paint {
     },
     Text {
         mono: bool,
+        italic: bool,
         start: f64,
         baseline: f64,
         size: f64,
@@ -155,6 +156,7 @@ impl Frame {
             } => self.path(points, scale, *fill, *stroke, *width, *dashed),
             Paint::Text {
                 mono,
+                italic: _,
                 start,
                 baseline,
                 size,

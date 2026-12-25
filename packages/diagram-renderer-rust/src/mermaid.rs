@@ -1172,6 +1172,7 @@ pub fn layout(
     let mut pill_paint = Vec::new();
     for (idx, ((a, b, op, label), mut points)) in edges.into_iter().zip(waypoints).enumerate() {
         let styled = styles.edge(idx);
+        let font_style = styled.font_style.map_or(String::new(), |value| format!(r#" font-style="{value}""#));
         let (edge, edge_color) = styled.stroke.unwrap_or((edge, edge_color));
         let uml = (nodes[a].shape == Shape::Class)
             .then(|| class::Uml::from_operator(op))
@@ -1343,9 +1344,10 @@ pub fn layout(
                 let baseline = top + styled.font_size.map_or(if short { 14. } else { 15. }, |size| size + 3.5) + i as f64 * pill_line_height;
                 let text_width = measure(&text, size, short);
                 let svg_weight = if weight >= 600 { 700 } else { 400 };
-                write!(pill,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
+                write!(pill,r#"<text{font_style} xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
                 pill_paint.push(Paint::Text {
                     mono: false,
+                    italic: styled.font_style.is_some_and(|value| value != "normal"),
                     start: cx - measure(&text, size, short) / 2.,
                     baseline,
                     size,
@@ -1417,6 +1419,7 @@ pub fn layout(
                 Shape::Rect | Shape::Rounded | Shape::Subroutine | Shape::Entity | Shape::Class
             );
         let styled = styles.node(&n.id);
+        let font_style = styled.font_style.map_or(String::new(), |value| format!(r#" font-style="{value}""#));
         let line_height = styled.font_size.map_or(line_height, |size| size * line_height / font_size);
         let font_size = styled.font_size.unwrap_or(font_size);
         let (fill, mut fill_rgba) = styled
@@ -1582,6 +1585,7 @@ pub fn layout(
             write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(secondary),esc(&n.stereotype)).unwrap();
             paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: f64::from(cx) - measure(&n.stereotype, secondary, false) / 2.,
                 baseline: baseline.into(),
                 size: secondary,
@@ -1612,6 +1616,7 @@ pub fn layout(
             let baseline = (first_y + i as f64 * line_height + 0.5).floor();
             paint.push(Paint::Text {
                 mono: false,
+                italic: styled.font_style.is_some_and(|value| value != "normal"),
                 start: f64::from(cx) - measure(line, font_size, bold) / 2.,
                 baseline,
                 size: font_size,
@@ -1621,7 +1626,7 @@ pub fn layout(
             });
             let text_width = measure(line, font_size, bold);
             let svg_weight = if weight >= 600 { 700 } else { 400 };
-            write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(font_size),esc(line)).unwrap();
+            write!(el,r#"<text{font_style} xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(font_size),esc(line)).unwrap();
         }
         if let Some((text, ops)) = rows {
             el.push_str(&text);
@@ -1702,6 +1707,7 @@ impl Scene {
         let font = &theme.font;
         self.paint.push(Paint::Text {
             mono: false,
+            italic: false,
             start: (width - text_width) / 2.,
             baseline: height + 18.,
             size: 16.,

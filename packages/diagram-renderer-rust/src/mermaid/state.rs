@@ -562,6 +562,7 @@ impl Note {
             write!(el,r#"<text xml:space="preserve" x="{x}" y="{y}" fill="{color}" font-family="{font}" font-size="{}" font-weight="400" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="start">{}</text>"#,super::nonnegative_number(size),esc(&text)).unwrap();
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start: x,
                 baseline: y,
                 size,

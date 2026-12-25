@@ -331,6 +331,7 @@ export interface CompartmentMember {
 }
 
 export interface DiagramStyle {
+  readonly fontStyle?: "normal" | "italic" | "oblique" | undefined;
   readonly fontSize?: number | undefined;
   readonly strokeOpacity?: number | undefined;
   readonly opacity?: number | undefined;
@@ -477,6 +478,7 @@ export interface Rect {
 }
 
 export interface SceneTextLine {
+  readonly fontStyle?: DiagramStyle["fontStyle"];
   readonly href?: string | undefined;
   readonly text: string;
   readonly width: number;

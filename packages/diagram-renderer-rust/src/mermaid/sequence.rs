@@ -739,6 +739,7 @@ impl Sequence {
                 write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="13" font-weight="700" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,esc(&group.label)).unwrap();
                 scene.paint.push(Paint::Text {
                     mono: false,
+                    italic: false,
                     start: cx - measure(&group.label, 13., true) / 2.,
                     baseline,
                     size: 13.,
@@ -857,6 +858,7 @@ impl Sequence {
                     }
                     scene.paint.push(Paint::Text {
                         mono: false,
+                        italic: false,
                         start: cx - measure(s, 13., true) / 2.,
                         baseline,
                         size,
@@ -996,6 +998,7 @@ impl Sequence {
                 write!(el,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="12" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,esc(&s)).unwrap();
                 scene.paint.push(Paint::Text {
                     mono: false,
+                    italic: false,
                     start: cx - measure(&s, 12., false) / 2.,
                     baseline,
                     size: 12.,

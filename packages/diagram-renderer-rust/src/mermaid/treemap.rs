@@ -219,6 +219,7 @@ impl Treemap {
                 scene.elements.push(format!(r#"<text x="{start}" y="{y}" fill="{color}" font-family="{}" font-size="{size}">{}</text>"#, theme.font, esc(value)));
                 scene.paint.push(Paint::Text {
                     mono: false,
+                    italic: false,
                     start,
                     baseline: y,
                     size,
@@ -237,6 +238,7 @@ impl Treemap {
             scene.elements.push(format!(r#"<text x="{start}" y="{baseline}" fill="{color}" font-family="{}" font-size="16" font-weight="600">{}</text>"#, theme.font, esc(title)));
             scene.paint.push(Paint::Text {
                 mono: false,
+                italic: false,
                 start,
                 baseline,
                 size: 16.,

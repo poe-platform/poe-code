@@ -178,6 +178,7 @@ impl Packet {
                     };
                     scene.paint.push(Paint::Text {
                         mono: false,
+                        italic: false,
                         start,
                         baseline: y,
                         size,

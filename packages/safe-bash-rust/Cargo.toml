@@ -2,7 +2,7 @@
 name = "safe-bash-rust"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.91"
 license = "MIT AND MPL-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0 AND BSL-1.0 AND BSD-3-Clause AND Python-2.0 AND BSD-2-Clause"
 description = "Zero-dependency Rust @poe-platform/safe-bash runtime with Wasm and poe-agent-rust integration"
 
@@ -10,8 +10,10 @@ description = "Zero-dependency Rust @poe-platform/safe-bash runtime with Wasm an
 path = "src/lib.rs"
 
 [features]
-default = ["shell-wasm"]
+default = ["shell-wasm", "native-ocr"]
 shell-wasm = []
+# PDF OCR uses this shell with default features disabled, avoiding an OCR cycle.
+native-ocr = ["dep:poe-tesseract"]
 
 [dependencies]
 git-rust = { path = "../git-rust", default-features = false }
@@ -65,6 +67,9 @@ safe-bash-command-printf = { path = "../safe-bash-command-printf" }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 tzdb = { version = "=0.7.3", default-features = false }
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))'.dependencies]
+poe-tesseract = { path = "../tesseract-rust", default-features = false, optional = true }
 
 [profile.test]
 debug = "line-tables-only"

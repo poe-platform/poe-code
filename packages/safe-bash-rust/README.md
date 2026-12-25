@@ -43,6 +43,10 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+On glibc Linux x64, native `tesseract scan.png stdout --psm 7` recognizes an English PNG from the supplied filesystem. English data is bundled; `--tessdata-dir DIR` or `TESSDATA_PREFIX` selects virtual `eng.traineddata` bytes. `--dpi` overrides image resolution. Register `commands::tesseract::create_tesseract_command(TesseractOptions { limits, model })` to supply an English model directly or change input, model, pixel, output and time limits. Shell input, output, memory and deadline budgets also apply. Other languages, input formats and renderers are outside this native profile. Rust 1.91 or newer is required. The default `native-ocr` feature is excluded on other platforms; disabling default features also keeps PDF OCR's shell dependency free of the OCR engine.
+
+Applications linking the native OCR feature must pass `-Wl,--wrap=_ZN9tesseract11get_debugfpEv` to the final linker, as this crate's build script does for its own targets. This routes the existing Tesseract engine's diagnostics into captured command stderr.
+
 Native `apply_patch` accepts one nonempty `*** Environment ID:` preamble immediately after `*** Begin Patch`. The ID is metadata; every operation still uses the caller's virtual filesystem and its existing path and permission checks.
 
 Native `apply_patch` processes repeated file paths in patch order, including add-then-update, delete-and-recreate, and move-then-update. Later operations use earlier staged contents, and all hunks are validated before files change. Normalized paths share staged state; distinct paths that alias the same backing file remain rejected. Publication retains filesystem identity guards, and an I/O failure can leave earlier completed operations in place.

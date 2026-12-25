@@ -136,6 +136,8 @@ impl HybridBackend {
             commands: [
                 ("curl".into(), crate::commands::curl::create_curl_command(Default::default())),
                 ("wget".into(), crate::commands::wget::create_wget_command(Default::default())),
+                #[cfg(all(feature = "native-ocr", target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+                ("tesseract".into(), crate::commands::tesseract::create_tesseract_command(Default::default())),
             ].into(),
             ..Default::default()
         }

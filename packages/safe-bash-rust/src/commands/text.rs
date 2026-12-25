@@ -1401,7 +1401,20 @@ fn sed_bracket_char(chars: &mut std::str::Chars<'_>, shorthands: bool) -> Result
     Ok(decoded)
 }
 
-pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool, posix: bool) -> Result<(String, usize), String> {
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum PatternSyntax {
+    Basic,
+    Extended,
+    GnuBasic,
+}
+
+pub(super) fn sed_pattern(
+    source: &str,
+    syntax: PatternSyntax,
+    bracket_shorthands: bool,
+    posix: bool,
+) -> Result<(String, usize), String> {
+    let extended = syntax == PatternSyntax::Extended;
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars();
     let (mut groups, mut depth) = (0, 0usize);
@@ -1495,12 +1508,12 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
             interval = false;
             continue;
         }
-        // GNU BRE rejects a star applied directly to a repetition, but permits
+        // GNU sed BRE rejects a star applied directly to a repetition, but permits
         // other compositions, grouped repetitions and stars on literal stars.
         let operator = escaped != extended;
         let repetition = c == '*' && !escaped && repeatable
             || operator && (matches!(c, '+' | '?') && repeatable || c == '}' && interval);
-        if !extended && repetition && chars.as_str().starts_with('*') {
+        if syntax == PatternSyntax::Basic && repetition && chars.as_str().starts_with('*') {
             return Err("invalid repetition in basic regular expression".into());
         }
         interval = if operator && c == '{' {
@@ -1836,8 +1849,9 @@ fn parse_sed_cmd(
                 return Err("sed: unterminated substitution\n".to_string());
             }
             let pattern = normalize_sed_escapes(&parts[0], false, posix).map_err(|e| format!("sed: {e}\n"))?;
-            let (pat, groups) =
-                sed_pattern(&pattern, extended, extended && !posix, posix).map_err(|e| format!("sed: {e}\n"))?;
+            let syntax = if extended { PatternSyntax::Extended } else { PatternSyntax::Basic };
+            let (pat, groups) = sed_pattern(&pattern, syntax, extended && !posix, posix)
+                .map_err(|e| format!("sed: {e}\n"))?;
             let repl = normalize_sed_escapes(&parts[1], true, posix).map_err(|e| format!("sed: {e}\n"))?;
             if !pat.is_empty() && max_sed_repl_backref(&repl) > groups {
                 return Err("sed: replacement references an undefined capture group\n".to_string());
@@ -2206,8 +2220,9 @@ fn parse_one_sed_addr(s: &str, extended: bool, posix: bool) -> (Option<SedAddr>,
                         Some("sed: flags on an empty regex are not supported\n".to_string()),
                     );
                 }
+                let syntax = if extended { PatternSyntax::Extended } else { PatternSyntax::Basic };
                 let conv = match normalize_sed_escapes(&pat, false, posix)
-                    .and_then(|pat| sed_pattern(&pat, extended, extended && !posix, posix))
+                    .and_then(|pat| sed_pattern(&pat, syntax, extended && !posix, posix))
                 {
                     Ok((p, _)) => p,
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),

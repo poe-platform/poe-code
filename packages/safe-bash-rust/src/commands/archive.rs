@@ -5859,7 +5859,12 @@ fn parse_tar_transforms(source: &str, transforms: &mut Vec<TarTransform>) -> Res
                 _ => return Err(format!("unsupported transform flag: {flag}")),
             }
         }
-        let (pattern, groups) = super::text::sed_pattern(pattern, extended, true, false)?;
+        let syntax = if extended {
+            super::text::PatternSyntax::Extended
+        } else {
+            super::text::PatternSyntax::Basic
+        };
+        let (pattern, groups) = super::text::sed_pattern(pattern, syntax, true, false)?;
         let mut repl = replacement.chars();
         while let Some(c) = repl.next() {
             if c == '\\' {

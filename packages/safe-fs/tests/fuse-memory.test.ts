@@ -432,6 +432,52 @@ test("runtime preserves a primary read failure if the owning core is destroyed",
     const failing: FuseFileSystem = { ...core, async read() { await core.destroy(); throw reason; } };
     await assert.rejects(readFuseFile(failing, "/dir/file"), error => error === reason);
 });
+test("scoped anonymous allocation validates moved ancestors before reserving inode or handle metadata", async () => {
+    const core = createMemoryFuseFileSystem();
+    await mkdirFusePath(core, "/allowed/nested", { recursive: true });
+    await mkdirFusePath(core, "/outside");
+    const root = await resolveFusePath(core, "/allowed");
+    const scoped = scopeFuseFileSystem(core, () => {}, new AbortController().signal, {
+        writableRoots: [{ ino: root.ino, ancestors: root.ancestors }],
+    });
+    const parent = await resolveFusePath(scoped, "/allowed/nested");
+    try {
+        const baseline = usage(core);
+        const file = await scoped.createAnonymous!(parent.ino, 0o600);
+        try {
+            assert.equal(file.attr.nlink, 0n);
+            assert.equal(usage(core)[1], baseline[1] + 2);
+            await scoped.write!(file.ino, file.fh, 0n, bytes("allowed"));
+            await renameFusePath(core, "/allowed/nested", "/outside/moved");
+            await assert.rejects(scoped.write!(file.ino, file.fh, 0n, bytes("denied")), { code: "EAGAIN" });
+        } finally {
+            await scoped.release(file.ino, file.fh);
+            await scoped.forget(file.ino, 1);
+        }
+        const before = usage(core);
+        assert.equal(before[1], baseline[1]);
+        const reserve = vi.spyOn(memoryLedgers.get(core)!, "reserve");
+        try {
+            await assert.rejects(scoped.createAnonymous!(parent.ino, 0o600), { code: "EAGAIN" });
+            assert.equal(reserve.mock.calls.length, 0);
+            assert.deepEqual(usage(core), before);
+        } finally { reserve.mockRestore(); }
+
+        const scratch = await core.createAnonymous!(parent.ino, 0o600);
+        try {
+            await core.write!(scratch.ino, scratch.fh, 0n, bytes("scratch"));
+        } finally {
+            await core.release(scratch.ino, scratch.fh);
+            await core.forget(scratch.ino, 1);
+        }
+        assert.deepEqual(usage(core), before);
+    } finally {
+        await parent.forget();
+        await scoped.destroy();
+        await root.forget();
+        await core.destroy();
+    }
+});
 test("an anonymous file can be published once without resurrecting removed files", async () => {
     const core = createMemoryFuseFileSystem();
     const file = await core.createAnonymous!(core.root, 0o600);

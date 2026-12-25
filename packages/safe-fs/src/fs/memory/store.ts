@@ -717,6 +717,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return { ...entry, fh, creation, ...(ownership ? { cleanup: treeCleanup(ownership.target, node, ownership) } : {}) };
       },
       createAnonymous: async (parent, mode, options = {}) => {
+        checkMutation(options, "createAnonymous");
         const directory = inode(parent, "createAnonymous").node;
         options.signal?.throwIfAborted();
         if (directory.type !== "directory") return fail("ENOTDIR", "createAnonymous");

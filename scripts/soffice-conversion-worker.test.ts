@@ -232,7 +232,18 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
     } else {
     const entries = readZipArchiveEntries(archive);
     const rewrite = mode.startsWith("xlsx-rewrite-");
-    expect(Array.from(entries.keys()).sort()).toEqual((docxInput && !pptxInput ? Object.keys(parts!) : rewrite ? ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/styles.xml", ...(!csvInput ? ["docProps/app.xml", "docProps/core.xml", "docProps/custom.xml"] : [])] : ["[Content_Types].xml", "_rels/.rels", "word/document.xml", ...(mode.startsWith("odt-") && !pptxInput ? ["docProps/app.xml", "word/_rels/document.xml.rels", "word/settings.xml"] : [])]).sort());
+    expect(Array.from(entries.keys()).sort()).toEqual((docxInput && !pptxInput ? Object.keys(parts!) : rewrite ? ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/styles.xml", ...(!csvInput ? ["docProps/app.xml", "docProps/core.xml", "docProps/custom.xml"] : [])] : ["[Content_Types].xml", "_rels/.rels", "word/document.xml", ...(pptxInput ? ["word/_rels/document.xml.rels", "word/styles.xml"] : mode.startsWith("odt-") ? ["docProps/app.xml", "word/_rels/document.xml.rels", "word/settings.xml"] : [])]).sort());
+    if (pptxInput) {
+      const styles = parseXml(new TextDecoder().decode(entries.get("word/styles.xml")));
+      expect(styles.children.map(style => [style.localName, style.attributes.find(a => a.localName === "styleId")?.value])).toEqual([["style", "Heading1"]]);
+      expect(styles.children[0]!.children.find(node => node.localName === "pPr")?.children.map(node => [node.localName, node.attributes.find(a => a.localName === "val")?.value])).toEqual([["outlineLvl", "0"]]);
+      const relationships = parseXml(new TextDecoder().decode(entries.get("word/_rels/document.xml.rels")));
+      expect(relationships.children.map(node => [node.attributes.find(a => a.localName === "Type")?.value, node.attributes.find(a => a.localName === "Target")?.value])).toEqual([
+        ["http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml"]
+      ]);
+      const types = parseXml(new TextDecoder().decode(entries.get("[Content_Types].xml")));
+      expect(types.children.find(node => node.attributes.some(a => a.localName === "PartName" && a.value === "/word/styles.xml"))?.attributes.find(a => a.localName === "ContentType")?.value).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml");
+    }
     if (docxInput && !pptxInput) {
       expect(archive.length).toBe(input.length);
       expect(archive.every((byte, index) => byte === input[index])).toBe(true);

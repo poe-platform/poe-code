@@ -476,8 +476,8 @@ targets. For example, `eval 'shift; return 7'` inside a function shifts that
 function's arguments and returns from it. Prefix assignments such as
 `name=temporary eval 'save "$name"'` are restored when eval completes or unwinds.
 
-Snapshots retain each distinct successfully parsed dynamic source once, along
-with its script references and active eval frames. Restore reparses those sources
+Snapshots retain each distinct successfully parsed dynamic source and parsing
+context once, along with its script references and active eval frames. Restore reparses those sources
 to rebuild the AST without executing them. Functions defined by eval therefore
 remain callable after restore, and completed body commands stay completed.
 Invalid or unsupported syntax returns status 2 before running any of that eval
@@ -845,8 +845,16 @@ Transformations retain Bash's second lookup where required: for example,
 passes are saved, so restore does not repeat completed arithmetic or commands.
 Invalid targets reject before embedded commands run. Default assignment to an
 unset indirect array element rejects as it does in Bash.
-Scalar array references and nameref declarations are not
-implemented yet.
+
+Runtime array references used by `read`, `unset`, indirect expansion and
+arithmetic strings preserve a literal dollar before quoted text: `a[$'key']`
+selects `$key`. Direct source assignments and named descriptor targets still
+interpret ANSI-C quotes, so the same spelling selects `key`. Nested parameter
+and arithmetic operands inherit the reference context; command substitutions
+parse ordinary shell source. Checkpoints retain the parsing context alongside
+each dynamic source, including when identical text occurs in both contexts.
+Raw-byte keys remain literal across arithmetic evaluation and restore.
+Nameref declarations remain pending.
 
 `parameter-reference` follows `parameter-enter` and exposes the original `name`
 and selected `target` (or `null` for an unset reference). Snapshots retain that
@@ -2098,7 +2106,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 130. It includes scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 131. It includes source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

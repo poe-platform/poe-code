@@ -160,13 +160,13 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null } };
 export interface Snapshot {
-  version: 130;
+  version: 131;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
   argv0: string;
   source: Value;
-  sources: { source: Value; script: number }[];
+  sources: { source: Value; script: number; reference?: true }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -377,7 +377,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 130, integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 131, integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2098,7 +2098,9 @@ export class DurableExecution {
           const missingReference = frame.kind === 'parameter' && frame.target === null;
           if (frame.kind === 'arithmetic-subscript' && frame.part === word.parts.length) {
             if (parent.kind !== 'arithmetic' && parent.kind !== 'arithmetic-subscript') throw new Error('Invalid arithmetic subscript owner');
-            const value = transformParameter(frame.value, '@Q', false, amount => this.#patternWork(amount));
+            this.#patternWork(frame.value.length + 1);
+            const value = quoteLiteral(frame.value);
+            this.#patternWork(value.length);
             expand({ kind: 'value', value, quoted: true }, variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
             parent.part++; state.frames.pop(); continue;
           }
@@ -2241,7 +2243,7 @@ export class DurableExecution {
             }
             if (frame.phase === 'reference' && !frame.indirect && !indirectVector && frame.target !== null && frame.target !== undefined && indexValue(frame.target, '[') > 0 && sliceValue(frame.target, -1) === ']') {
               let reference: number | undefined;
-              try { reference = this.#compile(joinValues([frame.target, '='])); }
+              try { reference = this.#compile(joinValues([frame.target, '=']), true); }
               catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
               const script = reference === undefined ? undefined : this.#program[reference], parsed = script?.lists[0]?.commands[0], word = parsed?.kind === 'simple' ? parsed.words[0] : undefined;
               const array = word?.array, element = array?.elements[0], value = element && array?.words[element.value];
@@ -2841,7 +2843,7 @@ export class DurableExecution {
               if (namedClose) {
                 if (typeof redirect.variable !== 'string' || !identifier(redirect.variable)) {
                   if (wrapper.selected === undefined) {
-                    const reference = this.#compileReference(redirect.variable);
+                    const reference = this.#compileReference(redirect.variable, true);
                     if (!reference) throw new Error('ambiguous redirect');
                     state.frames.push({ kind: 'descriptor-target', script: frame.script, list: frame.list, command: frame.command,
                       ...reference, phase: 'expand', prefix: false, fd: null, expression: '', key: null, arrayKind: null, evaluation: null });
@@ -2913,7 +2915,7 @@ export class DurableExecution {
                 this.#autoexport(redirect.variable);
               }
               else {
-                const reference = this.#compileReference(redirect.variable);
+                const reference = this.#compileReference(redirect.variable, true);
                 if (!reference) throw new Error('Invalid descriptor variable');
                 wrapper.phase = 'variable'; wrapper.selected = fd;
                 state.frames.push({ kind: 'descriptor-target', script: frame.script, list: frame.list, command: frame.command,
@@ -4705,9 +4707,9 @@ export class DurableExecution {
     return handle !== undefined;
   }
 
-  #compileReference(argument: Value): { reference: number; name: string } | null {
+  #compileReference(argument: Value, sourceSyntax = false): { reference: number; name: string } | null {
     let reference: number;
-    try { reference = this.#compile(joinValues([argument, '='])); }
+    try { reference = this.#compile(joinValues([argument, '=']), !sourceSyntax); }
     catch (reason) { if (reason instanceof SyntaxError) return null; throw reason; }
     const script = this.#program[reference]!, command = script.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
     const element = word?.array?.elements[0];
@@ -4781,7 +4783,7 @@ export class DurableExecution {
     if (event.kind === 'select') {
       const source = joinValues([event.name, '[', event.subscript, ']=']);
       let reference: number;
-      try { reference = this.#compile(source); }
+      try { reference = this.#compile(source, true); }
       catch (reason) {
         if (!(reason instanceof SyntaxError)) throw reason;
         evaluation.error = { message: `${event.name}: bad array subscript`, name: null }; return { kind: 'error' };
@@ -5040,12 +5042,12 @@ export class DurableExecution {
     throw last!;
   }
 
-  #compile(source: Value): number {
-    const existing = this.#state.sources.find(entry => equalValues(entry.source, source));
+  #compile(source: Value, reference = false): number {
+    const existing = this.#state.sources.find(entry => (entry.reference === true) === reference && equalValues(entry.source, source));
     if (existing) return existing.script;
     const script = this.#program.length;
-    parse(source, this.#state.limits.maxSyntaxDepth, this.#program);
-    this.#state.sources.push({ source, script });
+    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference);
+    this.#state.sources.push({ source, script, ...(reference ? { reference: true } : {}) });
     return script;
   }
 

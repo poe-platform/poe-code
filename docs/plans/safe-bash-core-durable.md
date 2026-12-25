@@ -5563,3 +5563,25 @@ command substitutions must retain ordinary parsing in either context.
 Readonly's 55 failing checkpoint cases remain in out/durable-readonly.test.ts.
 Source changes for these next requirements have not begun. The goal is active;
 the package remains unhooked and full compatibility is not claimed.
+
+
+Dynamic-reference quoting now uses explicit AST parsing context. Fifty-seven
+recorded Bash cases and six recovery tests cover expanded references versus
+source assignments/descriptors, nested parameters/arithmetic versus commands,
+identical text compiled in both contexts, forged context metadata, raw-byte
+keys and signals before substitution and after key selection. The original
+forty cases reproduced twenty failures before implementation. The first full
+run found four regressions: ANSI-C re-encoding of raw arithmetic keys and
+reference-source admission during error unwind. Existing failing tests drove
+both corrections. Arithmetic keys now use literal quoting with bounded work.
+Build/lint and all 3,260 tests pass, as do nine real process restarts through
+source admission, read target/write, arithmetic publication, both indirect
+passes, unset, error unwind and raw-byte evaluation. Snapshot format is 131;
+this change is not published yet. Isolated verification and delivery follow.
+Direct-source locale quoting remains pending, alongside readonly's saved 55
+failing fixtures. No full compatibility claim is made.
+
+Root CI 51803047021 failed in the separately tracked Markdown cases. Pages
+51803046979 and receipt Pages 51803687457 succeeded. Receipt root CI
+51803687908 remains running. These do not change the verified owning-package
+0.0.180 receipt above.

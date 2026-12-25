@@ -179,11 +179,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const syntaxLimit = value.limits.maxSyntaxDepth;
   if (syntaxLimit !== undefined && !integer(syntaxLimit)) return invalid();
   const maxSyntaxDepth = syntaxLimit === undefined ? limits.maxSyntaxDepth : limits.maxSyntaxDepth === undefined ? syntaxLimit : Math.min(syntaxLimit, limits.maxSyntaxDepth);
-  const sources = new Map<string, number>();
+  const sources = new Map<string, number>(), references = new Map<string, number>();
   for (const entry of value.sources) {
-    if (!record(entry) || !shellValue(entry.source) || sources.has(JSON.stringify(entry.source)) || entry.script !== program.length) return invalid();
-    sources.set(JSON.stringify(entry.source), program.length);
-    try { parse(entry.source, maxSyntaxDepth, program); } catch { return invalid(); }
+    if (!record(entry) || !shellValue(entry.source) || entry.reference !== undefined && entry.reference !== true || entry.script !== program.length) return invalid();
+    const table = entry.reference ? references : sources;
+    if (table.has(JSON.stringify(entry.source))) return invalid();
+    table.set(JSON.stringify(entry.source), program.length);
+    try { parse(entry.source, maxSyntaxDepth, program, entry.reference === true); } catch { return invalid(); }
   }
   for (const script of program) for (const list of script.lists) for (const command of list.commands) {
     if (command.kind === "function") functions.set(command.body, command.name);
@@ -234,7 +236,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 130 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 131 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -397,10 +399,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.expression)) return invalid();
       if (frame.kind === 'read-target') {
         if (parent.kind !== 'read' || parent.phase !== 'target' || frame.fd !== undefined || !integer(parent.index) || !values(parent.names) || parent.index >= parent.names.length ||
-          sources.get(JSON.stringify(joinValues([parent.names[parent.index]!, '=']))) !== frame.reference) return invalid();
+          references.get(JSON.stringify(joinValues([parent.names[parent.index]!, '=']))) !== frame.reference) return invalid();
       } else if (frame.kind === 'wait-target') {
         if (parent.kind !== 'wait' || parent.phase !== 'publish-target' || frame.fd !== undefined || !shellValue(parent.variable) ||
-          sources.get(JSON.stringify(joinValues([parent.variable, '=']))) !== frame.reference) return invalid();
+          references.get(JSON.stringify(joinValues([parent.variable, '=']))) !== frame.reference) return invalid();
       } else {
         const wrapper = value.frames[index - 2];
         const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
@@ -412,7 +414,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const reference = program[frame.reference], command = reference?.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
       if (reference?.lists.length !== 1 || reference.lists[0]!.commands.length !== 1 || command?.kind !== 'simple' || command.redirects.length || command.words.length !== 1 ||
         word?.assignment !== frame.name || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null ||
-        sources.get(JSON.stringify(joinValues([word.array.label, '=']))) !== frame.reference) return invalid();
+        (frame.kind === 'descriptor-target' ? sources : references).get(JSON.stringify(joinValues([word.array.label, '=']))) !== frame.reference) return invalid();
       const parts = word.array.words[word.array.elements[0]!.value]!.parts;
       if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
       if (frame.phase === 'write' ? !shellValue(frame.key) || frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' ||
@@ -432,10 +434,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         (frame.phase === 'warning' ? !arithmeticReference(frame) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind === 'indirect-reference' && (frame.phase === 'evaluate' || frame.phase === 'error') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
         frame.prefix !== (parent.kind === 'array-assignment' || parent.prefix === true) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.subscript) || !shellValue(frame.expression) || !integer(frame.reference) ||
-        sources.get(JSON.stringify(joinValues([frame.name, '[', frame.subscript, ']=']))) !== frame.reference) return invalid();
+        references.get(JSON.stringify(joinValues([frame.name, '[', frame.subscript, ']=']))) !== frame.reference) return invalid();
       if (frame.kind === 'indirect-reference') {
         if (parent.kind !== 'parameter' || parent.phase !== 'reference' || !record(parent.indirect) || parent.indirect.reference !== frame.reference || parent.indirect.key !== null ||
-          !shellValue(parent.target) || sources.get(JSON.stringify(joinValues([parent.target, '=']))) !== frame.reference) return invalid();
+          !shellValue(parent.target) || references.get(JSON.stringify(joinValues([parent.target, '=']))) !== frame.reference) return invalid();
       } else {
       const owner = parent.kind === 'parameter' ? parent.indexEvaluation : parent.evaluation;
       const pending = record(owner) && Array.isArray(owner.frames) ? owner.frames.at(-1) : undefined;
@@ -675,7 +677,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             const selected = frame.indirect;
             if (!sourceParameter.indirect || !record(selected) || !integer(selected.reference) || !shellValue(frame.target) || typeof selected.unreadable !== 'boolean' || selected.pass !== 1 && selected.pass !== 2 ||
               selected.pass === 2 && !['#', '##', '%', '%%', ':', '^', '^^', ',', ',,', '/', '//', '/#', '/%', '@a', '@A', '@Q', '@E', '@U', '@u', '@L', '@K', '@k'].includes(sourceParameter.operator) ||
-              sources.get(JSON.stringify(joinValues([frame.target, '=']))) !== selected.reference || selected.key !== null && !shellValue(selected.key) ||
+              references.get(JSON.stringify(joinValues([frame.target, '=']))) !== selected.reference || selected.key !== null && !shellValue(selected.key) ||
               (selected.key === null ? selected.kind !== null : selected.kind !== 'indexed' && selected.kind !== 'associative' || selected.kind === 'indexed' && !number(selected.key)) ||
               selected.key !== null && (selected.key.length === 0 || selected.kind === 'indexed' && (selected.key as string).startsWith('-')) && !selected.unreadable ||
               selected.key === null && (frame.phase !== 'reference' || value.frames[index + 1]?.kind !== 'indirect-reference' || selected.unreadable)) return invalid();
@@ -881,7 +883,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       } else if (frame.cleanup !== undefined) return invalid();
       if (frame.reference !== undefined) {
         if (!integer(frame.reference) || frame.interrupt !== 'arithmetic' && frame.interrupt !== 'parameter' && frame.interrupt !== 'nounset' ||
-          ![...sources.values()].includes(frame.reference)) return invalid();
+          ![...sources.values(), ...references.values()].includes(frame.reference)) return invalid();
         const reference = program[frame.reference], command = reference?.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
         const element = word?.array?.elements[0];
         if (reference?.lists.length !== 1 || reference.lists[0]!.commands.length !== 1 || command?.kind !== 'simple' || command.redirects.length || command.words.length !== 1 ||
@@ -1055,7 +1057,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (frame.index !== frame.args.length || frame.reference !== null || frame.name !== null || frame.key !== null || frame.expression !== '' || frame.evaluation !== null) return invalid();
           } else {
             if (frame.index === frame.args.length || !integer(frame.reference) || typeof frame.name !== 'string' || !identifier(frame.name) ||
-              sources.get(JSON.stringify(joinValues([frame.args[frame.index]!, '=']))) !== frame.reference) return invalid();
+              references.get(JSON.stringify(joinValues([frame.args[frame.index]!, '=']))) !== frame.reference) return invalid();
             const reference = program[frame.reference], parsed = reference?.lists[0]?.commands[0], word = parsed?.kind === 'simple' ? parsed.words[0] : undefined;
             if (reference?.lists.length !== 1 || reference.lists[0]!.commands.length !== 1 || parsed?.kind !== 'simple' || parsed.redirects.length || parsed.words.length !== 1 ||
               word?.assignment !== frame.name || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null ||

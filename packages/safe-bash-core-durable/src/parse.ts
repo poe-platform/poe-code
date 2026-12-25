@@ -107,7 +107,7 @@ export function expandTildes(parts: readonly WordPart[], assignment: string | nu
 }
 
 /** Parse the supported subset completely before allowing any command to run. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = []): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -335,7 +335,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>()): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -371,7 +371,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (character === '[') {
           text('[', false); position++;
           if (source[position] === ']') { text(']', false); position++; continue; }
-          const subscript = word(depth + 1, true, undefined, false, false, 'subscript');
+          const subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
           if (source[position] !== ']') syntax('Unclosed arithmetic array subscript');
           position++;
           parts.push({ kind: 'arithmetic-subscript', word: subscript }); text(']', false); plain = false;
@@ -453,6 +453,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         plain = false;
         const dollar = position;
         position = advance(position + 1);
+        if (expandedReference && quote === undefined && (source[position] === "'" || source[position] === '"')) {
+          text('$', parameterQuote === true); continue;
+        }
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
           const decoded = ansiQuote(context === 'double');
           if (context === 'double') {
@@ -477,7 +480,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const saved = { source, position, offsets };
             const scriptCount = scripts.length;
             position = advance(position + 1);
-            const expression = word(depth + 1, false, undefined, false, 'expression');
+            const expression = word(depth + 1, false, undefined, false, 'expression', undefined, new Set(), expandedReference);
             if (source[position] === ')' && source[advance(position + 1)] === ')') {
               position = advance(advance(position + 1) + 1);
               parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
@@ -531,7 +534,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (identifier(name) && source[position] === '[') {
             position++;
             if (source[position] === ']') syntax('Empty array subscript');
-            subscript = word(depth + 1, true, undefined, false, false, 'subscript');
+            subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
             if (source[position] !== ']') syntax('Unclosed array subscript');
             position = advance(position + 1);
           }
@@ -565,10 +568,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const first = source[position];
             if (colon && !['-', '+', '=', '?'].some(operator => operator === first)) {
               if (first === '}') syntax('Missing substring offset');
-              const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset') }];
+              const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset', undefined, new Set(), expandedReference) }];
               if (source[position] === ':') {
                 position++;
-                indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length') });
+                indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length', undefined, new Set(), expandedReference) });
               }
               if (source[position] !== '}') syntax('Unclosed substring expansion');
               position++;
@@ -584,11 +587,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
                 operator = source[position] === '/' ? '//' : source[position] === '#' ? '/#' : '/%';
                 position = advance(position + 1);
               }
-              const pattern = word(depth + 1, caseWord, 'replacement-pattern', false, false, context === 'here' ? 'here' : undefined, decodedContinuations);
+              const pattern = word(depth + 1, caseWord, 'replacement-pattern', false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference);
               const replacementStart = pattern.parts.length;
               if (source[position] === '/') {
                 position++;
-                pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations).parts);
+                pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference).parts);
               }
               if (source[position] !== '}') syntax('Unclosed parameter replacement');
               position++;
@@ -605,7 +608,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const quoted = here || quote !== undefined || parameterQuote === true;
             const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
             const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
-              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations);
+              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
             parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
@@ -1045,7 +1048,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position++;
               const index = children.length;
               if (source[position] === ']') syntax('Empty array subscript');
-              children.push(word(depth + 1, true, undefined, false, false, 'subscript'));
+              children.push(word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
               if (source[position] !== ']') syntax('Unclosed array subscript');
               position++; return index;
             };

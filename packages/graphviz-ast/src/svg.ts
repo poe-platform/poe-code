@@ -6,6 +6,7 @@ import { isHtmlId, type Attributes } from "./dot.js";
 import { arrow } from "./arrows.js";
 import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
+import { wedges } from "./wedges.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelTextLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
@@ -52,6 +53,9 @@ function shape(node: LayoutNode): string {
     }).join("");
     return stripes + `<rect ${style({ ...a, fillcolor: "none" })} x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"/>`;
   }
+  const wedged = ["ellipse", "oval", "circle", "doublecircle"].includes(s)
+    && a.style?.split(",").some(value => value.trim() === "wedged")
+    && a.fillcolor?.includes(":");
   const diagonals = a.style?.split(",").some(value => value.trim() === "diagonals");
   const marks = (segments: Point[][]) => diagonals ? segments.map(points =>
     `<polyline ${style({ ...a, fillcolor: "none" })} points="${points.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`
@@ -78,14 +82,14 @@ function shape(node: LayoutNode): string {
       { x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }
     ]);
   const ellipse = (rx: number, ry: number) =>
-    `<ellipse ${style(a)} cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"/>` + marks([-1, 1].map(sign => [
+    `<ellipse ${style(wedged ? { ...a, fillcolor: "none" } : a)} cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"/>` + marks([-1, 1].map(sign => [
       { x: x - rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 },
       { x: x + rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 }
     ]));
   if (s === "plaintext" || s === "none") return "";
-  if (s === "ellipse" || s === "oval" || s === "circle") return ellipse(w / 2, h / 2);
+  if (s === "ellipse" || s === "oval" || s === "circle") return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2);
   if (s === "doublecircle")
-    return ellipse(w / 2, h / 2) + ellipse(Math.max(1, w / 2 - 4), Math.max(1, h / 2 - 4));
+    return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2) + ellipse(Math.max(1, w / 2 - 4), Math.max(1, h / 2 - 4));
   const vertices = polygonVertices(a, w, h);
   if (vertices) {
     const outlines = s === "doubleoctagon" ? 2 : s === "tripleoctagon" ? 3 : 1;

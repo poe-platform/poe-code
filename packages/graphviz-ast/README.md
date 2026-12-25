@@ -49,6 +49,8 @@ browser runtime, retains the 256-level XML nesting limit, and does not expand DT
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
 attributes or `layoutGraph` options to customize their appearance. Node
+`style=wedged, fillcolor="red:blue"` fills ellipses and circles with counterclockwise
+color wedges; optional fractions such as `red;0.25:blue` control their angles.
 `style=diagonals` adds corner cuts on polygons and horizontal chords on ellipses;
 combine it with `filled` to paint the interior. Graph background
 `bgcolor` names use Graphviz’s default X11 colors (for example, `green` is

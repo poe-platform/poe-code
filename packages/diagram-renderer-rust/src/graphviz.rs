@@ -2,6 +2,8 @@
 mod scene;
 #[path = "graphviz/json.rs"]
 mod json;
+#[path = "graphviz/wedges.rs"]
+mod wedges;
 type GvAttrs = Attributes;
 type GvLayoutOptions = Options;
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -2738,7 +2740,16 @@ fn gv_svg_shape(node: &GvLayoutNode) -> String {
         ));
         return svg;
     }
-    let st = gv_svg_style(a, false);
+    let wedges = wedges::wedges(node);
+    let mut outline = a.clone();
+    if wedges.is_some() {
+        outline.insert("fillcolor", "none");
+    }
+    let st = gv_svg_style(&outline, false);
+    let wedges = wedges.unwrap_or_default().iter().map(|(color, d)| {
+        format!("<path fill=\"{}\" stroke=\"{}\" stroke-width=\"0.5\" d=\"{d}\"/>",
+            gv_xml_escape(color), gv_xml_escape(a.get("color").unwrap_or("black")))
+    }).collect::<String>();
     let path = |d: &str| format!("<path {st} d=\"{d}\"/>");
     let polygon = |pts: &[GvPoint]| {
         let p_str = pts
@@ -2775,11 +2786,11 @@ fn gv_svg_shape(node: &GvLayoutNode) -> String {
         return String::new();
     }
     if s == "ellipse" || s == "oval" || s == "circle" {
-        return ellipse(w / 2.0, h / 2.0);
+        return wedges + &ellipse(w / 2.0, h / 2.0);
     }
     if s == "doublecircle" {
         return format!(
-            "{}{}",
+            "{wedges}{}{}",
             ellipse(w / 2.0, h / 2.0),
             ellipse((w / 2.0 - 4.0).max(1.0), (h / 2.0 - 4.0).max(1.0))
         );

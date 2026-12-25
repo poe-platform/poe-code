@@ -80,7 +80,17 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
         nodes.push(g::rect([l, t, w, h], 0., None, stroke));
         return Ok(nodes);
     }
-    let (fill, stroke) = style(a, false)?;
+    let wedges = wedges::wedges(node);
+    let mut outline = a.clone();
+    if wedges.is_some() {
+        outline.insert("fillcolor", "none");
+    }
+    let (fill, stroke) = style(&outline, false)?;
+    let mut paint = Vec::new();
+    for (color, d) in wedges.unwrap_or_default() {
+        paint.push(g::path(crate::svg::parse_path(&d)?.segments, Some(g::color(color)?),
+            g::stroke(g::color(a.get("color").unwrap_or("black"))?, 0.5, false)));
+    }
     let marks = gv_diagonals(node).iter().map(|points| g::polygon(points, false, None, stroke.clone())).collect::<Vec<_>>();
     let polygon = |p: &[[f64; 2]]| g::polygon(p, true, fill, stroke.clone());
     let rect = |radius| g::rect([l, t, w, h], radius, fill, stroke.clone());
@@ -149,7 +159,8 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
         )],
     };
     nodes.extend(marks);
-    Ok(nodes)
+    paint.extend(nodes);
+    Ok(paint)
 }
 pub(super) fn record(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     fn walk(

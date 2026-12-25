@@ -512,12 +512,12 @@ Unicode case selection and extended regex syntax require a configured executor.
           } else {
             activePatterns = await patterns(context, args, limits);
           }
+          if (args.mode !== "files" && args.maxCount === 0) return { exitCode: indexed && !indexed.complete ? 2 : 1 };
           const matcher = new Matcher(activePatterns, args, session, options.regexExecutor === undefined && inProcessRegexProviders.has(executor.provider));
           if (args.mode !== "files" && matcher.literalAsciiBytes === undefined) {
             const initBatch = matcher.batchSync(EMPTY_RG_LINES);
             if (initBatch instanceof Promise) await initBatch;
           }
-          if (args.mode !== "files" && args.maxCount === 0) return { exitCode: indexed && !indexed.complete ? 2 : 1 };
           const printer = new Printer(args, limits);
           const totals = stats();
           if (args.mode === "files") {

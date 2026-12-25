@@ -6825,6 +6825,14 @@ fn cmd_rg(
         return out.result;
     }
 
+    if max_count == Some(0) {
+        return BuiltinOutcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            exit_code: 1,
+        };
+    }
+
     if smart_case && !ignore_case {
         let has_upper = patterns
             .iter()
@@ -7785,13 +7793,6 @@ fn run_grep_engine(
         .any(|part| matches!(part, RgReplacementPart::Group(_)));
 
     let is_rg = matches!(&cfg.files, SearchFiles::Rg(_));
-    if is_rg && cfg.max_count == Some(0) {
-        return BuiltinOutcome {
-            stdout: String::new(),
-            stderr: String::new(),
-            exit_code: 1,
-        };
-    }
     let mut err = String::new();
     let mut had_error = false;
     let stdin_label =

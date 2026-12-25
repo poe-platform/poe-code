@@ -90,7 +90,7 @@ pub fn rasterize_glyph(
     canvas.fill(
         &edges,
         &Paint {
-            fill: Some([255; 4]),
+            fill: Fill::Color([255; 4]),
             ..Paint::default()
         },
     )?;
@@ -137,9 +137,16 @@ impl Matrix {
         }
     }
 }
+#[derive(Clone, Copy)]
+enum Fill {
+    None,
+    Color([u8; 4]),
+    CurrentColor,
+}
 #[derive(Clone)]
 struct Paint {
-    fill: Option<[u8; 4]>,
+    fill: Fill,
+    color: [u8; 4],
     opacity: f64,
     fill_opacity: f64,
     font_size: f64,
@@ -154,7 +161,8 @@ struct Paint {
 impl Default for Paint {
     fn default() -> Self {
         Self {
-            fill: Some([0, 0, 0, 255]),
+            fill: Fill::Color([0, 0, 0, 255]),
+            color: [0, 0, 0, 255],
             opacity: 1.0,
             fill_opacity: 1.0,
             font_size: 16.0,
@@ -350,7 +358,20 @@ impl Paint {
         }
         for (key, value) in attrs {
             match key {
-                "fill" => out.fill = color(value),
+                "fill" => {
+                    out.fill = if value.trim().eq_ignore_ascii_case("currentColor") {
+                        Fill::CurrentColor
+                    } else {
+                        color(value).map_or(Fill::None, Fill::Color)
+                    };
+                }
+                "color" => {
+                    out.color = if value.trim().eq_ignore_ascii_case("currentColor") {
+                        self.color
+                    } else {
+                        color(value).unwrap_or(out.color)
+                    };
+                }
                 "opacity" => out.opacity = number(value).unwrap_or(1.0).clamp(0.0, 1.0),
                 "fill-opacity" => out.fill_opacity = number(value).unwrap_or(1.0).clamp(0.0, 1.0),
                 "font-size" => out.font_size = number(value).unwrap_or(out.font_size),
@@ -506,8 +527,10 @@ impl Canvas {
         target[3] = (combined * 255.0).round().clamp(0.0, 255.0) as u8;
     }
     fn fill(&mut self, edges: &[Edge], paint: &Paint) -> Result<(), &'static str> {
-        let Some(color) = paint.fill else {
-            return Ok(());
+        let color = match paint.fill {
+            Fill::None => return Ok(()),
+            Fill::Color(color) => color,
+            Fill::CurrentColor => paint.color,
         };
         if edges.is_empty() || !paint.visible {
             return Ok(());

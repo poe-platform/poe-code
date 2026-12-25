@@ -6029,7 +6029,7 @@ fn cmd_grep(
         before_ctx,
         after_ctx,
         context,
-        binary: if (byte_locale || invoked_as == "zgrep") && binary_files == "binary" {
+        binary: if (byte_locale || invoked_as == "zgrep" || count_only) && binary_files == "binary" {
             RgBinary::Binary
         } else {
             RgBinary::Auto
@@ -6045,6 +6045,7 @@ fn cmd_grep(
             || !byte_locale
                 && invoked_as != "zgrep"
                 && binary_files == "binary"
+                && !count_only
                 && !fixed_strings
                 && !literal,
         count_matches: false,

@@ -294,6 +294,8 @@ pub(super) fn run(
     let mut input_remaining = budget.limits.max_input_bytes;
     let mut decoded_remaining = budget.limits.max_memory_bytes;
     let delimiter = if cfg.null_data { 0 } else { b'\n' };
+    let binary_count = cfg.count_only && cfg.binary == RgBinary::Binary && !cfg.null_data;
+    let is_delimiter = |b: u8| b == delimiter || binary_count && b == 0;
     let presence = !cfg.null_data
         && !cfg.invert
         && (cfg.quiet || cfg.files_with_matches || cfg.files_without_match);
@@ -415,9 +417,9 @@ pub(super) fn run(
             let mut batch = Vec::new();
             let mut length = 0;
             let mut pooled = pending.is_empty();
-            let mut parts = chunk.split_inclusive(|&b| b == delimiter).peekable();
+            let mut parts = chunk.split_inclusive(|&b| is_delimiter(b)).peekable();
             while let Some(part) = parts.next() {
-                let Some(line) = part.strip_suffix(&[delimiter]) else {
+                let Some((_, line)) = part.split_last().filter(|(b, _)| is_delimiter(**b)) else {
                     pending.extend_from_slice(part);
                     break;
                 };
@@ -429,7 +431,11 @@ pub(super) fn run(
                 };
                 length += row.len();
                 batch.push(row);
-                let next = parts.peek().and_then(|p| p.strip_suffix(&[delimiter]));
+                let next = parts.peek().and_then(|p| {
+                    p.split_last()
+                        .filter(|(b, _)| is_delimiter(**b))
+                        .map(|(_, line)| line)
+                });
                 if batch.len() == size
                     || length >= BUFFER
                     || next.is_none_or(|r| length + r.len() > BUFFER)

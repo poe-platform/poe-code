@@ -24749,6 +24749,7 @@ fn cmd_iconv(
         raw_to.truncate(encoding_len);
     }
 
+    let mut utf8_locale = false;
     if from_opt.is_none() || to_opt.is_none() || translit {
         let mut locale = String::new();
         for k in ["LC_ALL", "LC_CTYPE", "LANG"] {
@@ -24762,10 +24763,11 @@ fn cmd_iconv(
         if locale.is_empty() {
             locale = "C".to_string();
         }
-        if translit && locale != "C" && locale != "POSIX" {
+        utf8_locale = locale == "C.UTF-8" || locale == "C.utf8";
+        if translit && locale != "C" && locale != "POSIX" && !utf8_locale {
             return err_out(
                 &format!(
-                    "iconv: unsupported transliteration locale: {locale}; supported: C, POSIX, or unset\n"
+                    "iconv: unsupported transliteration locale: {locale}; supported: C, POSIX, C.UTF-8, C.utf8, or unset\n"
                 ),
                 1,
             );
@@ -24773,7 +24775,7 @@ fn cmd_iconv(
         if from_opt.is_none() || to_opt.is_none() {
             let fallback = if locale == "C" || locale == "POSIX" {
                 "ASCII"
-            } else if locale == "C.UTF-8" || locale == "C.utf8" {
+            } else if utf8_locale {
                 "UTF-8"
             } else {
                 return err_out(
@@ -25451,9 +25453,32 @@ fn cmd_iconv(
                         target_utf7.encode(cp, &mut tmp);
                     } else if !encode_cp(cp, to_norm, &mut tmp, &mut target_iso2022jp) {
                         if translit {
-                            let repl = iconv_c_transliterate(cp);
-                            for rch in repl.chars() {
-                                let _ = encode_cp(rch as u32, to_norm, &mut tmp, &mut target_iso2022jp);
+                            let mut ascii_base = utf8_locale;
+                            if utf8_locale {
+                                // Decompose one scalar without allocating a normalized string.
+                                unicode_normalization::char::decompose_canonical(
+                                    char::from_u32(cp).unwrap(),
+                                    |ch| {
+                                        if ('\u{300}'..='\u{36f}').contains(&ch) {
+                                            return;
+                                        }
+                                        if ch.is_ascii() {
+                                            let _ = encode_cp(
+                                                u32::from(ch), to_norm, &mut tmp, &mut target_iso2022jp,
+                                            );
+                                        } else {
+                                            ascii_base = false;
+                                        }
+                                    },
+                                );
+                            }
+                            if !ascii_base {
+                                tmp.clear();
+                                for rch in iconv_c_transliterate(cp).chars() {
+                                    let _ = encode_cp(
+                                        u32::from(rch), to_norm, &mut tmp, &mut target_iso2022jp,
+                                    );
+                                }
                             }
                         } else if discard {
                             exit_code = 1;
@@ -27440,7 +27465,7 @@ mod tests {
         assert_eq!(bad_enc.exit_code, 1);
         assert_eq!(bad_enc.stderr, "iconv: unsupported encoding: EBCDIC\n");
 
-        env.insert("LC_ALL".to_string(), "C.UTF-8".to_string());
+        env.insert("LC_ALL".to_string(), "en_US".to_string());
         let bad_translit = try_run_coreutil(
             "iconv",
             &args(&["-f", "UTF-8", "-t", "ASCII//TRANSLIT"]),
@@ -27453,7 +27478,7 @@ mod tests {
         assert_eq!(bad_translit.exit_code, 1);
         assert_eq!(
             bad_translit.stderr,
-            "iconv: unsupported transliteration locale: C.UTF-8; supported: C, POSIX, or unset\n"
+            "iconv: unsupported transliteration locale: en_US; supported: C, POSIX, C.UTF-8, C.utf8, or unset\n"
         );
 
         let incomplete = try_run_coreutil(

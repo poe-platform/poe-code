@@ -40,7 +40,9 @@ for (const route of ["file", "sync", "command", "async"] as const) {
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "sync" || route === "async" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
     assert.deepEqual(actual.map(p => p.map(c => [c.text, c.script])), sample.paragraphs.map(p => p.flatMap(run => [...run.text].map(c => [c, run.script]))));
-    assert.ok(actual.flat().every(c => c.properties.length === 0), "retain default Calibri 11pt; do not export a pre-shrunk font size");
+    for (const character of actual.flat()) assert.deepEqual(character.properties.map(p => [p.name, p.attributes.map(a => [a.name, a.value])]), [
+      ["w:rFonts", [["w:cs", "Noto Sans"]]], ["w:szCs", [["w:val", "24"]]]
+    ], "retain Calibri 11pt and Noto Sans 12pt defaults; do not pre-shrink the authored size");
     assert.deepEqual(files.get("/input.rtf"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);
   });

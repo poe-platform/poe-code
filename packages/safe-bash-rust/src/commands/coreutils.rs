@@ -13182,6 +13182,8 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
 }
 
 fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    use safe_bash_byte_codec_engine::quote::{self, Style};
+
     let mut posix_portable = false;
     let mut extra_portability = false;
     let mut ended = false;
@@ -13255,13 +13257,13 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
                 break;
             }
             if posix_portable
-                && let Some(bad_ch) = comp
-                    .chars()
-                    .find(|c| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '_' | '-'))
+                && let Some(bad_byte) = stream_string_to_bytes(comp)
+                    .into_iter()
+                    .find(|b| !b.is_ascii_alphanumeric() && !matches!(b, b'.' | b'_' | b'-'))
             {
                 err_buf.push_str(&format!(
                     "pathchk: non-portable character {} in file name {}\n",
-                    fmt_quote::quote(&bad_ch.to_string(), false, false),
+                    quote::quote(&[bad_byte], Style::Diagnostic, false),
                     fmt_quote::quote(p, true, false)
                 ));
                 comp_failed = true;

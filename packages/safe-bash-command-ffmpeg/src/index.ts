@@ -6574,7 +6574,15 @@ async function applyVideoFilterChain(
       const registers = new Float64Array(10);
       const variables = { n: 0, t: 0, w: 0, h: 0, pos: NaN, NAN: NaN, INF: Infinity };
       if (enable !== undefined) parseFilterExpression(enable, "hue enable", variables, undefined, new Float64Array(10));
+      const rgb = pixelFormat === "rgb24";
       current = await mapWork(current, async (f, n) => {
+        // Format negotiation also applies when the timeline disables hue.
+        if (rgb) {
+          budget.checkCpu();
+          budget.allocateMemory(f.data.byteLength + f.width * f.height * 3 + 128);
+          f = await formatYuv(f, "yuv444p", signal);
+          budget.checkCpu();
+        }
         const source = f.native;
         if (!source || source.rgba !== f.data || source.width !== f.width || source.height !== f.height ||
             ![0, 4, 5, 12, 13, 14].includes(source.format)) {
@@ -6615,6 +6623,7 @@ async function applyVideoFilterChain(
         const data = scaleVideoPicture({ ...f, native }, f.width, f.height)!;
         return { ...f, data, native: { ...native, rgba: data } };
       }, signal);
+      if (rgb) pixelFormat = diagnostics.pixelFormat = "yuv444p";
     } else if (name === "format" || name === "noformat") {
       const supportedFormats = ["monob", "pal8", "rgba", "bgra", "argb", "abgr", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"];
       let formats: string[] | undefined;

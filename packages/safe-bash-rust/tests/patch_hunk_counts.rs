@@ -120,3 +120,90 @@ fn exact_hunks_at_context_boundaries_and_ignored_trailers_need_no_backup() {
         );
     }
 }
+
+fn shell(patch: &str, existing_outputs: bool) -> (Shell, MemoryVfs) {
+    let fs = MemoryVfs::new();
+    let mut files = vec![("/a", "head\nold\ntail\n"), ("/change", patch)];
+    if existing_outputs {
+        files.extend([
+            ("/a.orig", "previous backup\n"),
+            ("/a.rej", "previous rejects\n"),
+        ]);
+    }
+    for (path, contents) in files {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            path.as_bytes(),
+            contents.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    (shell, fs)
+}
+
+#[test]
+fn malformed_first_hunks_preserve_target_rejects_and_backups() {
+    for (old_count, new_count, body) in [
+        (3, 3, " head\n-old\n"),
+        (3, 3, " head\n+new\n"),
+        (4, 3, " head\n-old\n+new\n tail\n"),
+        (3, 4, " head\n-old\n+new\n tail\n"),
+        (9, 3, " head\n-old\n+new\n tail\n"),
+        (3, 9, " head\n-old\n+new\n tail\n"),
+        (2, 3, " head\n-old\n+new\n tail\n"),
+        (3, 2, " head\n-old\n+new\n tail\n"),
+        (4, 4, " head\n-old\n+new\n tail\n@@ -3 +3 @@\n-tail\n+end\n"),
+        (
+            4,
+            4,
+            " head\n-old\n+new\n tail\n\\ No newline at end of file\n",
+        ),
+    ] {
+        let patch = format!("--- a\n+++ a\n@@ -1,{old_count} +1,{new_count} @@\n{body}");
+        for options in ["", "-b", "--atomic -b", "-R -b"] {
+            for existing_outputs in [false, true] {
+                let (mut shell, fs) = shell(&patch, existing_outputs);
+                let before = fs.export_entries().unwrap();
+                let result = shell
+                    .exec(&format!("patch --batch -s {options} < change"))
+                    .unwrap();
+                let context =
+                    format!("{patch:?}, {options}, existing={existing_outputs}: {result:?}");
+                assert_eq!(result.exit_code, 2, "{context}");
+                assert!(!result.used_typescript_bridge, "{context}");
+                assert!(result.stderr.contains("hunk"), "{context}");
+                assert_eq!(fs.export_entries().unwrap(), before, "{context}");
+            }
+        }
+    }
+}
+
+#[test]
+fn complete_hunks_and_equally_missing_eof_context_still_apply() {
+    for (old_count, new_count, body, expected) in [
+        (3, 3, " head\n-old\n+new\n tail\n", "head\nnew\ntail\n"),
+        (4, 4, " head\n-old\n+new\n tail\n", "head\nnew\ntail\n"),
+        (3, 2, " head\n-old\n tail\n", "head\ntail\n"),
+        (4, 3, " head\n-old\n tail\n", "head\ntail\n"),
+        (3, 4, " head\n+new\n old\n tail\n", "head\nnew\nold\ntail\n"),
+    ] {
+        let patch = format!("--- a\n+++ a\n@@ -1,{old_count} +1,{new_count} @@\n{body}");
+        let (mut shell, fs) = shell(&patch, false);
+        let result = shell.exec("patch --batch -s < change").unwrap();
+        assert_eq!(result.exit_code, 0, "{patch:?}: {result:?}");
+        assert!(!result.used_typescript_bridge, "{result:?}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/a", &Default::default())).unwrap(),
+            expected.as_bytes(),
+            "{patch:?}"
+        );
+    }
+}

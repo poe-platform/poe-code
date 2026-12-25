@@ -9175,6 +9175,14 @@ fn apply_unified_diff(
             }
             // Tolerated count recovery still requires a mismatch backup.
             file_mismatch |= hunk_old.len() != old_count || hunk_new.len() != new_count;
+            // At EOF, equally missing context is tolerated, but missing changes are not.
+            if hunk_old.len() > old_count
+                || hunk_new.len() > new_count
+                || old_count - hunk_old.len() != new_count - hunk_new.len()
+                || (hunk_old.len() < old_count && (idx < lines.len() || old_no_nl || new_no_nl))
+            {
+                return Err(err_out("patch: malformed hunk line counts\n", 2));
+            }
             if reverse {
                 std::mem::swap(&mut hunk_old, &mut hunk_new);
                 std::mem::swap(&mut old_no_nl, &mut new_no_nl);

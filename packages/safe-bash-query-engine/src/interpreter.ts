@@ -969,7 +969,7 @@ export class Interpreter {
       else put(result, key, await this.set(previous, path, value, depth + 1));
       this.budget.collection(objectKeys(result).length); return result;
     }
-    if (key < 0) throw new JqError("array index out of bounds");
+    if (key < 0) throw new JqError("Out of bounds negative array index");
     if (input !== null && !Array.isArray(input)) throw new JqError("array assignment requires array or null");
     const length = input === null ? 0 : input.length;
     const size = remove ? Math.max(0, length - 1) : Math.max(length, key + 1);

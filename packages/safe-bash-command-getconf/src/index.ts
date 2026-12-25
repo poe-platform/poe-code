@@ -446,7 +446,7 @@ async function writeValue(context: CommandContext, value: string | number, name?
     const nameBytes = name === undefined ? 0 : utf8Length(name, context);
     const padding = name === undefined ? 0 : Math.max(0, 35 - name.length);
     const length = nameBytes + padding + utf8Length(text, context) + 1;
-    const release = context.memoryBudget?.reserve(length);
+    let release = context.memoryBudget?.reserve(length);
     try {
       checkBudget(context);
       const bytes = new Uint8Array(length);
@@ -456,7 +456,13 @@ async function writeValue(context: CommandContext, value: string | number, name?
       encoder.encodeInto(text, bytes.subarray(nameBytes + padding));
       bytes[length - 1] = 10;
       checkBudget(context);
-      await writeBytes(context.stdout, bytes, context.signal);
+      await writeBytes({ write(chunk) {
+        const pending = context.stdout.write(chunk);
+        // Cancellation stops this command, but the sink can still borrow its bytes.
+        const retire = release;
+        release = undefined;
+        return Promise.resolve(pending).finally(retire);
+      } }, bytes, context.signal);
       checkBudget(context);
     } finally { release?.(); }
   } finally { releaseNumber?.(); }

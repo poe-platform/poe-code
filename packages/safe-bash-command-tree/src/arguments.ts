@@ -1,5 +1,5 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { UsageError, type WalkBudget } from "./io.js";
+import { UnsupportedSortError, UsageError, type WalkBudget } from "./io.js";
 import { compile, type Pattern } from "./pattern.js";
 import { environmentCharset, explicitCharset, type Charset } from "./charset.js";
 
@@ -132,7 +132,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (arg === "--version") { result.version = true; continue; }
     if (arg === "--sort" || arg.startsWith("--sort=")) {
       const mode = value("--sort", arg.startsWith("--sort=") ? arg.slice(7) : undefined);
-      if (mode !== "name" && mode !== "version" && mode !== "size" && mode !== "mtime" && mode !== "ctime" && mode !== "none") throw new UsageError(`unsupported sort: ${mode}`);
+      if (mode !== "name" && mode !== "version" && mode !== "size" && mode !== "mtime" && mode !== "ctime" && mode !== "none") throw new UnsupportedSortError(mode);
       result.sort = mode; continue;
     }
     if (arg === "--filelimit" || arg.startsWith("--filelimit=")) {

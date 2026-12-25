@@ -7,7 +7,7 @@ import { FsError, resolvePath, withInputByteBudget, type ByteSink, type CommandD
 import { input, pathOf } from "safe-bash-io-engine/internal";
 import { compareCopyIdentity } from "safe-bash-contracts/filesystem-identity";
 import { parse, help, type Arguments } from "./arguments.js";
-import { escaped, escapedName, message, TreeLimitError, UsageError, WalkBudget } from "./io.js";
+import { escaped, escapedName, message, TreeLimitError, UnsupportedSortError, UsageError, WalkBudget } from "./io.js";
 import { settings, type TreeCommandsOptions } from "./options.js";
 import { matches } from "./pattern.js";
 import { metadata, metadataText, sizeText, type Fields } from "./metadata.js";
@@ -536,6 +536,7 @@ export function createTreeCommand(options: TreeCommandsOptions = {}): CommandDef
     catch (error) {
       context.signal.throwIfAborted();
       if (!(error instanceof UsageError)) throw error;
+      if (error instanceof UnsupportedSortError) await budget.emit(context.stdout, "name,version,size,mtime,ctime,none\n");
       await budget.emit(context.stderr, `tree: ${escaped(error.message, budget)}\n`);
       return { exitCode: error.exitCode };
     }

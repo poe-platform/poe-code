@@ -13,6 +13,10 @@ export class UsageError extends Error {
   constructor(message: string, readonly exitCode = 2) { super(message); }
 }
 
+export class UnsupportedSortError extends UsageError {
+  constructor(mode: string) { super(`unsupported sort: ${mode}`, 1); }
+}
+
 export class TreeLimitError extends FsError {
   constructor(label: string, maximum: number) {
     super("EFBIG", { message: `tree ${label} limit exceeded (${maximum})` });

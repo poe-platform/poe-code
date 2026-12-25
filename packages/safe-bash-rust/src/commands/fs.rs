@@ -4563,6 +4563,8 @@ fn cmd_du(
     let mut null_output = false;
     let mut max_depth: Option<i64> = None;
     let mut format = None;
+    let mut time_key = None;
+    let mut time_style = env.get("TIME_STYLE").map_or("long-iso", String::as_str);
     let mut threshold: Option<i64> = None;
     let mut excludes: Vec<String> = Vec::new();
     let mut exclude_files: Vec<String> = Vec::new();
@@ -4618,7 +4620,12 @@ fn cmd_du(
             let takes_value = if long {
                 matches!(
                     flag,
-                    "block-size" | "max-depth" | "exclude" | "exclude-from" | "threshold"
+                    "block-size"
+                        | "max-depth"
+                        | "exclude"
+                        | "exclude-from"
+                        | "threshold"
+                        | "time-style"
                 )
             } else {
                 matches!(flag, "B" | "d" | "t" | "X")
@@ -4662,6 +4669,7 @@ fn cmd_du(
                             Err(e) => return err_out(&format!("du: {e}\n"), 1),
                         }
                     }
+                    "time-style" => time_style = v,
                     "exclude" => excludes.push(v.into()),
                     "X" | "exclude-from" => exclude_files.push(v.into()),
                     _ => {
@@ -4673,6 +4681,29 @@ fn cmd_du(
                         max_depth = Some(n);
                     }
                 }
+                break;
+            }
+            if long && flag == "time" {
+                time_key = Some(if let Some(value) = attached {
+                    let mut keys = [
+                        (["atime", "access", "use"].as_slice(), "atime"),
+                        (["ctime", "status"].as_slice(), "ctime"),
+                    ]
+                    .into_iter()
+                    .filter(|(names, _)| names.iter().any(|name| name.starts_with(value)))
+                    .map(|(_, key)| key);
+                    match (keys.next(), keys.next()) {
+                        (Some(key), None) => key,
+                        _ => {
+                            return err_out(
+                                &format!("du: invalid argument '{value}' for '--time'\n"),
+                                1,
+                            );
+                        }
+                    }
+                } else {
+                    "mtime"
+                });
                 break;
             }
             if attached.is_some() {
@@ -4753,11 +4784,35 @@ fn cmd_du(
             "  -S, --separate-dirs       omit subdirectory usage from directory rows\n",
             "  -t, --threshold=SIZE      report sizes >= SIZE, or <= abs(negative SIZE)\n",
             "  -x, --one-file-system     skip directories on other devices\n",
+            "      --time[=WORD]         newest included mtime, or atime/access/use/ctime/status\n",
+            "      --time-style=STYLE    full-iso, long-iso, iso, or +strftime format\n",
             "No mutation calls by this command; content reads only for exclusion files.\n",
             "Incomplete totals are suppressed. Unknown identities count independently.\n",
             "Traversal and output limits apply; adapters may have their own side effects.\n",
         ));
     }
+    let time_format = if time_key.is_some() {
+        if let Some(format) = time_style.strip_prefix('+') {
+            format
+        } else {
+            let mut styles = ["full-iso", "long-iso", "iso"]
+                .into_iter()
+                .filter(|style| style.starts_with(time_style));
+            match (styles.next(), styles.next()) {
+                (Some("full-iso"), None) => "%F %T.%N %z",
+                (Some("long-iso"), None) => "%F %H:%M",
+                (Some("iso"), None) => "%F",
+                _ => {
+                    return err_out(
+                        &format!("du: invalid argument '{time_style}' for '--time-style'\n"),
+                        1,
+                    );
+                }
+            }
+        }
+    } else {
+        ""
+    };
     let format = format.unwrap_or_else(|| {
         ["DU_BLOCK_SIZE", "BLOCK_SIZE", "BLOCKSIZE"]
             .iter()
@@ -4809,15 +4864,20 @@ fn cmd_du(
     let eff_depth = if summary_only { Some(0) } else { max_depth };
     let term = if null_output { "\0" } else { "\n" };
 
-    let emit_line = |amt: u64, disp: &str, out: &mut String| {
+    let output_memory = budget.alloc_guard.scope();
+    let emit_line = |amt: u64,
+                     time: Option<i128>,
+                     disp: &str,
+                     out: &mut String|
+     -> Result<(), String> {
         if let Some(th) = threshold {
             let signed = amt as i64;
             if th >= 0 {
                 if signed < th {
-                    return;
+                    return Ok(());
                 }
             } else if signed > -th {
-                return;
+                return Ok(());
             }
         }
         let val = if inodes {
@@ -4825,7 +4885,52 @@ fn cmd_du(
         } else {
             format_du_amount(amt, &format)
         };
-        out.push_str(&format!("{val}\t{disp}{term}"));
+        let mut date = String::new();
+        if time_key.is_some() {
+            let ns = time.unwrap_or(0);
+            let seconds = i64::try_from(ns.div_euclid(1_000_000_000))
+                .map_err(|_| "du: invalid filesystem timestamp".to_string())?;
+            let (offset, label) =
+                super::coreutils::parse_tz_spec(env.get("TZ").map(String::as_str), false, seconds);
+            date = super::coreutils::render_date_format(
+                time_format,
+                seconds,
+                ns.rem_euclid(1_000_000_000) as u32,
+                offset,
+                &label,
+                budget,
+            )?;
+            date.pop();
+            date.push('\t');
+        }
+        let row_bytes = val
+            .len()
+            .saturating_add(date.len())
+            .saturating_add(disp.len())
+            .saturating_add(2);
+        if row_bytes > budget.remaining_output_bytes().saturating_sub(out.len()) {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
+        let needed = out.len() + row_bytes;
+        if needed > out.capacity() {
+            let capacity = out.capacity().saturating_mul(2)
+                .min(budget.remaining_output_bytes())
+                .min(out.capacity().saturating_add(output_memory.remaining_bytes()))
+                .max(needed);
+            output_memory.reserve(capacity - out.capacity())
+                .map_err(|e| budget.record_exceeded(e))?;
+            out.try_reserve_exact(capacity - out.len())
+                .map_err(|_| "du: cannot allocate output".to_string())?;
+        }
+        out.push_str(&val);
+        out.push('\t');
+        out.push_str(&date);
+        out.push_str(disp);
+        out.push_str(term);
+        Ok(())
     };
 
     // Space comes from metadata. Deduplication uses a provider-qualified storage identity.
@@ -4836,10 +4941,19 @@ fn cmd_du(
     let mut out = String::new();
     let mut stderr = String::new();
     let mut seen = std::collections::HashSet::new();
-    let mut total = Some(0u64);
+    #[derive(Clone, Copy)]
+    struct Usage {
+        amount: Option<u64>,
+        time: Option<i128>,
+    }
+    let mut total = Usage {
+        amount: Some(0),
+        time: None,
+    };
     const MAX_AMOUNT: u64 = (1 << 53) - 1;
-    let add = |amount: &mut Option<u64>, child: Option<u64>, disp: &str, errors: &mut String| {
-        *amount = match (*amount, child) {
+    let add = |amount: &mut Usage, child: Usage, disp: &str, errors: &mut String| {
+        amount.time = amount.time.max(child.time);
+        amount.amount = match (amount.amount, child.amount) {
             (Some(a), Some(b)) if a <= MAX_AMOUNT - b => Some(a + b),
             (Some(_), Some(_)) => {
                 errors.push_str(&format!(
@@ -4854,12 +4968,12 @@ fn cmd_du(
     for operand in targets {
         if operand.is_empty() {
             stderr.push_str("du: invalid zero-length file name\n");
-            total = None;
+            total.amount = None;
             continue;
         }
         let mut pending = vec![Visit::Entry(absolute_operand(cwd, &operand), operand)];
         let mut ancestors = std::collections::HashSet::new();
-        let mut dirs: Vec<(Option<u64>, Option<u64>)> = Vec::new(); // recursive total and direct children
+        let mut dirs: Vec<(Usage, Usage)> = Vec::new(); // recursive total and direct children
         let mut root_device = None;
         while let Some(visit) = pending.pop() {
             let (disp, amount, own, is_dir) = match visit {
@@ -4881,14 +4995,15 @@ fn cmd_du(
                     let inspect = |follow, syscall| {
                         let mut options = budget.fuse_path_options(&full)?;
                         options.follow_final = follow;
-                        let mut entry = resolve_fuse_path(fs, &stream_string_to_bytes(&full), &options)
-                            .map_err(|e| copy_error(&e, syscall, &full))?;
+                        let mut entry =
+                            resolve_fuse_path(fs, &stream_string_to_bytes(&full), &options)
+                                .map_err(|e| copy_error(&e, syscall, &full))?;
                         let identity = fs.storage_identity(entry.entry.ino, &options.operation);
                         let identity = combine_cleanup(identity, entry.forget())?;
-                        Ok::<_, String>((identity, entry.entry.stat.metadata))
+                        Ok::<_, String>((identity, entry.entry.stat))
                     };
                     let stat = inspect(false, "lstat").and_then(|entry| {
-                        if entry.1.kind == crate::vfs::VfsEntryKind::Symlink
+                        if entry.1.metadata.kind == crate::vfs::VfsEntryKind::Symlink
                             && (deref_mode == 'L' || deref_mode == 'H' && depth == 0)
                         {
                             inspect(true, "stat")
@@ -4904,13 +5019,20 @@ fn cmd_du(
                         Err(err) => {
                             failure(err.split_once(": ").map_or(err.as_str(), |(_, msg)| msg));
                             if let Some((amount, own)) = dirs.last_mut() {
-                                *amount = None;
-                                *own = None;
+                                amount.amount = None;
+                                own.amount = None;
                             }
-                            total = None;
+                            total.amount = None;
                             continue;
                         }
                     };
+                    let time = match time_key {
+                        Some("atime") => stat.atime_ns,
+                        Some("ctime") => stat.ctime_ns,
+                        Some(_) => stat.mtime_ns,
+                        None => None,
+                    };
+                    let stat = stat.metadata;
                     let is_dir = stat.kind == crate::vfs::VfsEntryKind::Directory;
                     if one_fs && is_dir {
                         if depth == 0 {
@@ -4922,25 +5044,22 @@ fn cmd_du(
                                 "device identity unknown; cannot restrict traversal to one filesystem",
                             );
                             if let Some((amount, _)) = dirs.last_mut() {
-                                *amount = None;
+                                amount.amount = None;
                             }
-                            total = None;
+                            total.amount = None;
                             continue;
                         };
                         if !root.same_filesystem(device) {
                             continue;
                         }
                     }
-                    if is_dir
-                        && identity.as_ref()
-                            .is_some_and(|id| ancestors.contains(id))
-                    {
+                    if is_dir && identity.as_ref().is_some_and(|id| ancestors.contains(id)) {
                         failure("directory cycle detected");
                         if let Some((amount, own)) = dirs.last_mut() {
-                            *amount = None;
-                            *own = None;
+                            amount.amount = None;
+                            own.amount = None;
                         }
-                        total = None;
+                        total.amount = None;
                         continue;
                     }
                     let bytes = if inodes {
@@ -4950,7 +5069,7 @@ fn cmd_du(
                     } else {
                         stat.allocated_bytes
                     };
-                    let amount = bytes.filter(|v| *v <= MAX_AMOUNT);
+                    let mut amount = bytes.filter(|v| *v <= MAX_AMOUNT);
                     if amount.is_none() {
                         failure(&format!(
                             "{} {}; total suppressed",
@@ -4966,22 +5085,32 @@ fn cmd_du(
                             }
                         ));
                     }
+                    if time_key.is_some() && time.is_none() {
+                        failure("timestamp unavailable; total suppressed");
+                        amount = None;
+                    }
                     if !count_links
                         && let Some(id) = &identity
                         && !seen.insert(id.clone())
                     {
                         if amount.is_none() {
                             if let Some((amount, own)) = dirs.last_mut() {
-                                *amount = None;
-                                *own = None;
+                                amount.amount = None;
+                                own.amount = None;
                             }
-                            total = None;
+                            total.amount = None;
                         }
                         continue;
                     }
+                    let amount = Usage { amount, time };
                     if is_dir {
                         let listing = directory_entries(fs, budget, &full)
-                            .map(|entries| entries.into_iter().map(|entry| bytes_to_stream_string(&entry.name)).collect::<Vec<_>>())
+                            .map(|entries| {
+                                entries
+                                    .into_iter()
+                                    .map(|entry| bytes_to_stream_string(&entry.name))
+                                    .collect::<Vec<_>>()
+                            })
                             .map_err(|e| copy_error(&e, "readdir", &full))
                             .and_then(|mut names| {
                                 names.sort_unstable_by(|a, b| {
@@ -5019,9 +5148,9 @@ fn cmd_du(
                             Err(err) => {
                                 failure(err.split_once(": ").map_or(err.as_str(), |(_, msg)| msg));
                                 if let Some((amount, _)) = dirs.last_mut() {
-                                    *amount = None;
+                                    amount.amount = None;
                                 }
-                                total = None;
+                                total.amount = None;
                                 continue;
                             }
                         }
@@ -5030,10 +5159,12 @@ fn cmd_du(
                 }
             };
             let depth = dirs.len();
+            let reported = if separate { own } else { amount };
             if (depth == 0 || (eff_depth.is_none_or(|d| (depth as i64) <= d) && (is_dir || all)))
-                && let Some(n) = if separate { own } else { amount }
+                && let Some(n) = reported.amount
+                && let Err(e) = emit_line(n, reported.time, &disp, &mut out)
             {
-                emit_line(n, &disp, &mut out);
+                return err_out(&format!("du: {e}\n"), 1);
             }
             if let Some((sum, direct)) = dirs.last_mut() {
                 add(sum, amount, &disp, &mut stderr);
@@ -5045,8 +5176,11 @@ fn cmd_du(
             }
         }
     }
-    if show_total && let Some(total) = total {
-        emit_line(total, "total", &mut out);
+    if show_total
+        && let Some(n) = total.amount
+        && let Err(e) = emit_line(n, total.time, "total", &mut out)
+    {
+        return err_out(&format!("du: {e}\n"), 1);
     }
     BuiltinOutcome {
         stdout: out,

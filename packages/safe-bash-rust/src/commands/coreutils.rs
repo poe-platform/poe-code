@@ -8456,6 +8456,12 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                 _ => bc.vars.get(&key).cloned().unwrap_or_default(),
             };
             v = apply_bc_binop(&current, &v, op, bc);
+            if bc.runtime_err.is_some() {
+                return BcVal::default();
+            }
+            if bc.runtime_err.is_some() {
+                return BcVal::default();
+            }
         }
         match key.as_str() {
             "scale" => bc.scale = v.val.max(0.0) as usize,

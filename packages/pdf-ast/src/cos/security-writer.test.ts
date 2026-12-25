@@ -94,6 +94,23 @@ describe("standard encryption writer interoperability", () => {
     expect(parseCosDocument(bytes, { password: passwords.userPassword }).version).toBe("1.4");
   });
 
+  // Recorded PDFtk-java 3.3.3 encrypt_aes128 output: R=4, V=4, AESv2, 128 bits.
+  it("writes revision 4 AESV2 filters and raises old PDF headers to 1.6", () => {
+    const bytes = encryptCosDocument(inputDocument("1.0"), { ...passwords, revision: 4 });
+    const parsed = parseCosDocument(bytes, { password: passwords.userPassword });
+    expect(parsed.version).toBe("1.6");
+    expect(parsed.encryption).toMatchObject({ revision: 4, version: 4, keyLengthBits: 128 });
+    const dict = parsed.resolveDict(parsed.encryptRef)!;
+    const filters = parsed.resolveDict(dictGet(dict, "CF"))!;
+    const standard = parsed.resolveDict(dictGet(filters, "StdCF"))!;
+    expect(dictGet(standard, "CFM")).toMatchObject({ decoded: "AESV2" });
+    expect(dictGet(standard, "Length")).toMatchObject({ value: 16 });
+    expect(dictGet(dict, "StmF")).toMatchObject({ decoded: "StdCF" });
+    expect(dictGet(dict, "StrF")).toMatchObject({ decoded: "StdCF" });
+    expect(parsed.getInfoString("Title")).toBe("Independent encryption check");
+    expect(bytesToString(parsed.getDecodedStream(4)!)).toBe("Confidential stream payload");
+  });
+
   it("honors explicit revision 3 and uses RC4 with a 128-bit key", () => {
     const bytes = encryptCosDocument(inputDocument(), { ...passwords, revision: 3 });
     const parsed = parseCosDocument(bytes, { password: passwords.userPassword });
@@ -104,7 +121,7 @@ describe("standard encryption writer interoperability", () => {
     expect(bytesToString(parsed.getDecodedStream(4)!)).toBe("Confidential stream payload");
   });
 
-  it.each([2, 3, 6] as const)("opens revision %i with PDF.js using both user and owner passwords", revision => {
+  it.each([2, 3, 4, 6] as const)("opens revision %i with PDF.js using both user and owner passwords", revision => {
     for (const [userPassword, ownerPassword] of [["fixture-user", "fixture-owner"], ["pässwört", "Öwner"]]) {
       const bytes = encryptCosDocument(inputDocument(), { userPassword, ownerPassword, revision });
       const parsed = parseCosDocument(bytes, { password: userPassword });

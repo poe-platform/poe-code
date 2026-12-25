@@ -536,7 +536,7 @@ export function pdfEncryptionCipher(state: PdfEncryptionState, objectNumber: num
   const info = securityHandlers.has(state) ? getPdfEncryptionInfo(state) : undefined;
   const method = info
     ? streamDict ? type?.kind === "name" && type.decoded === "EmbeddedFile" ? info.fileMethod : info.streamMethod : info.stringMethod
-    : state.revision >= 5 ? "AESv3" : "RC4";
+    : state.revision >= 5 ? "AESv3" : state.revision === 4 ? "AESv2" : "RC4";
   if (method === "none") return undefined;
   const suffix = Uint8Array.of(objectNumber & 255, (objectNumber >>> 8) & 255, (objectNumber >>> 16) & 255, generationNumber & 255, (generationNumber >>> 8) & 255);
   const key = method === "AESv3" ? state.fileKey : md5Bytes([
@@ -606,18 +606,18 @@ export interface EncryptPdfOptions {
   readonly encryption?: PdfEncryptionState | undefined;
   readonly userPassword?: string | Uint8Array | undefined;
   readonly ownerPassword?: string | Uint8Array | undefined;
-  readonly revision?: 2 | 3 | 6 | undefined;
+  readonly revision?: 2 | 3 | 4 | 6 | undefined;
   readonly encryptMetadata?: boolean | undefined;
   readonly permissions?: Partial<PdfPermissions> | undefined;
 }
 
 // Algorithms 2–5 and 3.8–3.10 follow pypdf 6.19.0 _encryption.py.
 // See THIRD_PARTY_NOTICES.md for provenance and modifications.
-function createRc4Encryption(userPassword: string | Uint8Array, ownerPassword: string | Uint8Array, pMask: number, id: Uint8Array, revision: 2 | 3) {
+function createLegacyEncryption(userPassword: string | Uint8Array, ownerPassword: string | Uint8Array, pMask: number, id: Uint8Array, revision: 2 | 3 | 4) {
   const length = revision === 2 ? 5 : 16;
   const rounds = revision === 2 ? 1 : 20;
   let ownerKey = md5Bytes([padPassword32(ownerPassword)]);
-  if (revision === 3) for (let i = 0; i < 50; i++) ownerKey = md5Bytes([ownerKey]);
+  if (revision >= 3) for (let i = 0; i < 50; i++) ownerKey = md5Bytes([ownerKey]);
   ownerKey = ownerKey.subarray(0, length);
   let owner = padPassword32(userPassword);
   for (let i = 0; i < rounds; i++) owner = rc4Transform(ownerKey.map(byte => byte ^ i), owner);
@@ -625,17 +625,21 @@ function createRc4Encryption(userPassword: string | Uint8Array, ownerPassword: s
   const pBytes = new Uint8Array(4);
   new DataView(pBytes.buffer).setInt32(0, pMask, true);
   let fileKey = md5Bytes([padPassword32(userPassword), owner, pBytes, id]);
-  if (revision === 3) for (let i = 0; i < 50; i++) fileKey = md5Bytes([fileKey]);
+  if (revision >= 3) for (let i = 0; i < 50; i++) fileKey = md5Bytes([fileKey]);
   fileKey = fileKey.subarray(0, length);
   let user = revision === 2 ? PADDING_32 : md5Bytes([PADDING_32, id]);
   for (let i = 0; i < rounds; i++) user = rc4Transform(fileKey.map(byte => byte ^ i), user);
   const uFull = new Uint8Array(32);
   uFull.set(user);
-  if (revision === 3) uFull.set(PADDING_32.subarray(0, 16), 16);
+  if (revision >= 3) uFull.set(PADDING_32.subarray(0, 16), 16);
   return { fileKey, dict: cosDict({
-    Filter: cosName("Standard"), V: cosNumber(revision - 1), R: cosNumber(revision),
+    Filter: cosName("Standard"), V: cosNumber(revision === 4 ? 4 : revision - 1), R: cosNumber(revision),
     Length: cosNumber(length * 8), P: cosNumber(pMask),
     U: cosHexString(uFull), O: cosHexString(owner),
+    ...(revision === 4 ? {
+      CF: cosDict({ StdCF: cosDict({ CFM: cosName("AESV2"), AuthEvent: cosName("DocOpen"), Length: cosNumber(16) }) }),
+      StmF: cosName("StdCF"), StrF: cosName("StdCF"),
+    } : {}),
   }) };
 }
 
@@ -697,15 +701,15 @@ export function createPdfEncryption(options: EncryptPdfOptions = {}) {
   const userPassword = options.userPassword ?? "";
   const ownerPassword = options.ownerPassword ?? userPassword;
   const revision = options.revision ?? 6;
-  if (revision !== 2 && revision !== 3 && revision !== 6) throw new PdfError("E_CAPABILITY", `Unsupported encryption revision: ${revision}`);
+  if (revision !== 2 && revision !== 3 && revision !== 4 && revision !== 6) throw new PdfError("E_CAPABILITY", `Unsupported encryption revision: ${revision}`);
   const encryptMetadata = revision === 6 ? options.encryptMetadata ?? true : true;
   const pMask = encodePermissionsMask(options.permissions ?? {}) | (revision === 2 ? 0xf00 : 0);
   const idBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const { fileKey, dict: encryptDict } = revision === 6
     ? createR6Encryption(userPassword, ownerPassword, pMask, encryptMetadata)
-    : createRc4Encryption(userPassword, ownerPassword, pMask, idBytes, revision);
+    : createLegacyEncryption(userPassword, ownerPassword, pMask, idBytes, revision);
   const state: PdfEncryptionState = {
-    filter: "Standard", version: revision === 6 ? 5 : revision - 1, revision,
+    filter: "Standard", version: revision === 6 ? 5 : revision === 4 ? 4 : revision - 1, revision,
     keyLengthBits: fileKey.length * 8, encryptMetadata,
     permissions: decodePermissionsMask(pMask), fileKey,
   };
@@ -745,7 +749,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
   const adobe = doc.resolveDict(extensions && dictGet(extensions, "ADBE"));
   const level = adobe && dictGet(adobe, "ExtensionLevel");
   // R6 is also supported by PDF 1.7 Adobe extension level 8.
-  const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : revision === 2 ? 1.1 : 1.4;
+  const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : revision === 4 ? 1.6 : revision === 2 ? 1.1 : 1.4;
   return {
     memory: doc.memory, trailer: doc.trailer, objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
     encryptRef: cosRef(encryptObjNum), encryption: state,

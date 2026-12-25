@@ -8,7 +8,7 @@ import { parseCosDocument } from "./parser.js";
 import { encryptCosDocument } from "./security.js";
 import { encryptRetainedPdfChunks } from "./retained-encryption.js";
 
-for (const revision of [2, 3, 6] as const) it.each([0, 1, 15, 16, 16384, 16385, 65539])(`matches revision ${revision} encryption for %i stream bytes`, async length => {
+for (const revision of [2, 3, 4, 6] as const) it.each([0, 1, 15, 16, 16384, 16385, 65539])(`matches revision ${revision} encryption for %i stream bytes`, async length => {
   const input = PdfDocument.create(); input.addPage(); input.setTitle("Encrypted title"); input.cos.allocateObject(cosStream(new Uint8Array(length).fill(199)));
   const bytes = input.save(), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
   let counter = 0;
@@ -23,13 +23,13 @@ for (const revision of [2, 3, 6] as const) it.each([0, 1, 15, 16, 16384, 16385, 
   } finally { random.mockRestore(); await source.close(); }
 });
 
-it.each(["entropy", "cancel", "limit", "return"])("cleans retained encryption after %s", async mode => {
+for (const revision of [4, 6] as const) it.each(["entropy", "cancel", "limit", "return"])(`cleans retained revision ${revision} encryption after %s`, async mode => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const input = PdfDocument.create(); input.addPage(); input.setTitle("title"); await writeFuseFile(fs, "/input", input.save());
   const source = await PdfFileSource.open(fs, "/input"), controller = new AbortController(), reason = new Error("Encryption failed");
   const original = crypto.getRandomValues.bind(crypto); let calls = 0;
-  const random = vi.spyOn(crypto, "getRandomValues").mockImplementation(array => { if (++calls === 6) { if (mode === "entropy") throw reason; if (mode === "cancel") controller.abort(reason); } return original(array); });
+  const random = vi.spyOn(crypto, "getRandomValues").mockImplementation(array => { if (++calls === (revision === 4 ? 2 : 6)) { if (mode === "entropy") throw reason; if (mode === "cancel") controller.abort(reason); } return original(array); });
   try {
-    const output = encryptRetainedPdfChunks(source, { fs: fs, directory: "/scratch" }, { signal: controller.signal, ...(mode === "limit" ? { maxOutputBytes: 1 } : {}) });
+    const output = encryptRetainedPdfChunks(source, { fs: fs, directory: "/scratch" }, { revision, signal: controller.signal, ...(mode === "limit" ? { maxOutputBytes: 1 } : {}) });
     const consuming = (async () => { for await (const ignored of output) { void ignored; if (mode === "return") break; } })();
     if (mode === "entropy" || mode === "cancel") await expect(consuming).rejects.toBe(reason);
     else if (mode === "limit") await expect(consuming).rejects.toThrow("limit");

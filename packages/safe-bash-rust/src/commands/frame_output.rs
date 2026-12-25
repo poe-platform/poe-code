@@ -191,10 +191,10 @@ pub(super) fn encode(
             for row in im.pixels.chunks_exact(w.max(1)) {
                 let mut bits = 0;
                 for (i, &[r, g, b, _]) in row.iter().enumerate() {
-                    let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
                     if format == "pgm" {
-                        out.push(luma.round() as u8);
+                        out.push(super::magick_color::luma(r, g, b, false));
                     } else {
+                        let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
                         if luma < 128. {
                             bits |= 1 << (7 - i % 8);
                         }

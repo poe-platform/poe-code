@@ -1,6 +1,90 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{Shell, ShellLimits};
 
+#[test]
+fn split_pgm_uses_imagemagick_srgb_intensity() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+    for (name, rgb) in ["r", "g", "b"].into_iter().zip(colors) {
+        let mut input = b"P6\n1 1\n255\n".to_vec();
+        input.extend_from_slice(&rgb);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            format!("/{name}.ppm").as_bytes(),
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    // Recorded ImageMagick 7.1.2-38 Q16-HDRI sRGB, depth 8 samples.
+    // PPM and PBM are passing neighbors of the PGM conversion.
+    for (format, header, pixels) in [
+        (
+            "pgm",
+            b"P5\n1 1\n255\n".as_slice(),
+            vec![vec![54], vec![182], vec![18]],
+        ),
+        (
+            "ppm",
+            b"P6\n1 1\n255\n".as_slice(),
+            colors.map(Vec::from).to_vec(),
+        ),
+        (
+            "pbm",
+            b"P4\n1 1\n".as_slice(),
+            vec![vec![128], vec![0], vec![128]],
+        ),
+    ] {
+        let out = shell
+            .exec(&format!(
+                "magick /r.ppm /g.ppm /b.ppm +adjoin -depth 8 {format}:/out.{format}"
+            ))
+            .unwrap();
+        assert_eq!(out.exit_code, 0, "{format}: {}", out.stderr);
+        assert_eq!(out.stderr, "");
+        assert!(!out.used_typescript_bridge);
+        for (index, pixel) in pixels.into_iter().enumerate() {
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                format!("/out-{index}.{format}").as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(bytes, [header, &pixel].concat(), "{format} scene {index}");
+        }
+    }
+}
+
+#[test]
+fn pgm_preserves_every_eight_bit_gray_sample() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let samples: Vec<u8> = (0..=255).collect();
+    let expected = [b"P5\n256 1\n255\n".as_slice(), &samples].concat();
+    for (magic, channels) in [("P5", 1), ("P6", 3)] {
+        let mut input = format!("{magic}\n256 1\n255\n").into_bytes();
+        for sample in &samples {
+            input.extend(std::iter::repeat_n(*sample, channels));
+        }
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pnm",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let out = shell
+            .exec("magick /input.pnm -depth 8 pgm:/out.pgm")
+            .unwrap();
+        assert_eq!(out.exit_code, 0, "{magic}: {}", out.stderr);
+        assert!(!out.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pgm", &Default::default())).unwrap(),
+            expected,
+            "{magic}"
+        );
+    }
+}
+
 fn word(bytes: &[u8]) -> usize {
     bytes
         .iter()

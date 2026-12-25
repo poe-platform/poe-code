@@ -2860,7 +2860,16 @@ fn try_eval_jq_builtin(
                 JVal::Number(n, literal)
                     if jq_number::compare(*n, literal.as_ref().map(|text| text.text()), 0.0, Some("0")).is_lt() =>
                 {
-                    JVal::Number(-n, None)
+                    let text = if let Some(NumberText::Literal(text)) = literal.as_deref() {
+                        let unsigned = text.strip_prefix('-').unwrap_or(text);
+                        if unsigned.len() > vars.max_value_bytes {
+                            return Err(JqFault::Limit("maxValueBytes"));
+                        }
+                        Some(std::sync::Arc::new(NumberText::Literal(unsigned.into())))
+                    } else {
+                        None
+                    };
+                    JVal::Number(-n, text)
                 }
                 _ => input.clone(),
             };

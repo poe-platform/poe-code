@@ -1,7 +1,7 @@
 import { utf8ByteLength } from "./bytes.js";
 import { unaryMath, binaryMath } from "./math.js";
 import { Budget, invalidateCachedValueMetrics, copyObject, hasCustomKeyOrder, isObject, JqHalt, JqError, JqLimitError, object, objectKeyIterator, objectKeys, put, remove as removeKey, truth, type Json } from "./limits.js";
-import { Decimal, SMALL_DECIMALS, compareNumbers, isNumber, numberValue, type Numeric } from "./numbers.js";
+import { Decimal, isNumber, numberValue, type Numeric } from "./numbers.js";
 import { JqParseError, measureValue, parseJson, stringify } from "./input.js";
 import { functions, type Ast, type BindingPattern } from "./parser.js";
 import { formatValue } from "./formats.js";
@@ -1474,7 +1474,15 @@ export class Interpreter {
     }
     if (name === "abs") {
       budget.step();
-      yield isNumber(input) && compareNumbers(input, SMALL_DECIMALS[0]!, budget) < 0 ? -numberValue(input) : input;
+      if (isNumber(input) && (input instanceof Decimal ? input.negative && input.digits !== "0" : input < 0)) {
+        if (input instanceof Decimal) {
+          const pending = budget.tickSync(Math.ceil(input.text.length / 32));
+          if (pending) await pending;
+          const text = input.text.slice(1);
+          budget.text(text);
+          yield new Decimal(input.digits, input.exponent, false, text, -input.double);
+        } else yield -input;
+      } else yield input;
       return;
     }
     if (name === "floor" || name === "ceil" || name === "round" || name === "fabs" || name === "sqrt") {

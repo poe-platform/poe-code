@@ -7499,6 +7499,8 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
         halted: false,
     };
     let mut no_comments = String::with_capacity(input.len());
+    let mut unit_start = 0;
+    let mut depth = 0i32;
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
@@ -7509,6 +7511,19 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
                     if literal == '"' {
                         break;
                     }
+                }
+            }
+            'a'..='z' => {
+                let start = no_comments.len();
+                no_comments.push(ch);
+                while let Some(c) = chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
+                    no_comments.push(c);
+                }
+                if &no_comments[start..] == "quit" {
+                    // quit ends parsing, even in unexecuted code. Only complete
+                    // preceding input lines run; discard the current input unit.
+                    no_comments.truncate(unit_start);
+                    break;
                 }
             }
             '#' => {
@@ -7531,7 +7546,18 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
                 no_comments.push(' ');
             }
             '\\' if chars.next_if_eq(&'\n').is_some() => {}
+            '(' | '{' => {
+                depth += 1;
+                no_comments.push(ch);
+            }
+            ')' | '}' => {
+                depth -= 1;
+                no_comments.push(ch);
+            }
             _ => no_comments.push(ch),
+        }
+        if depth == 0 && no_comments.ends_with('\n') {
+            unit_start = no_comments.len();
         }
     }
     let mut stderr = String::new();
@@ -7735,7 +7761,7 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
     if s.is_empty() || s.starts_with("auto ") || s == "auto" {
         return BcFlow::None;
     }
-    if s == "halt" || s == "quit" {
+    if s == "halt" {
         bc.halted = true;
         return BcFlow::Halt;
     }

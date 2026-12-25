@@ -39,6 +39,13 @@ pub(super) const FORMATS: &[(&str, &str, &str, &[&str], bool)] = &[
         true,
     ),
     ("nut", "nut", "NUT", &["nut"], true),
+    (
+        "asf",
+        "asf",
+        "ASF (Advanced / Active Streaming Format)",
+        &["asf", "wmv", "wma"],
+        false,
+    ),
     ("flv", "flv", "FLV (Flash Video)", &["flv"], true),
     ("y4m", "yuv4mpegpipe", "YUV4MPEG pipe", &["y4m"], true),
     (
@@ -362,6 +369,7 @@ pub(super) fn detect(
         "aiff" => super::aiff::signature(bytes),
         "caf" => bytes.starts_with(b"caff"),
         "nut" => bytes.starts_with(super::nut::SIGNATURE),
+        "asf" => bytes.starts_with(super::asf::SIGNATURE),
         "au" => bytes.starts_with(b".snd"),
         "nistsphere" => bytes.starts_with(b"NIST_1A\n"),
         "voc" => bytes.len() >= 26 && bytes.starts_with(b"Creative Voice File\x1a"),

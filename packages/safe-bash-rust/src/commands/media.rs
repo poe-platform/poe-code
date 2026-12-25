@@ -3003,6 +3003,7 @@ mod microdvd;
 mod mp4;
 mod nistsphere;
 mod nut;
+mod asf;
 mod opus;
 #[path = "qoi.rs"]
 mod qoi;
@@ -6175,6 +6176,10 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     if container == "nut" {
         let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
         return match nut::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.report(name,raw_bytes.len(),opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
+    }
+    if container == "asf" {
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match asf::Document::read(&raw_bytes,budget).and_then(|doc|doc.report(name,raw_bytes.len(),explicit_format.is_some(),opts).map_err(String::from)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(&e)};
     }
     if container == "caf" {
         let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};

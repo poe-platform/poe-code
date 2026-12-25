@@ -10,7 +10,7 @@ import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./a
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
-import { coerceThrownValue, createSubsetErrorValue, isSourceReferenceError } from "./exceptions.js";
+import { coerceThrownValue, createSubsetErrorValue, createThrowCompletion, isSourceReferenceError } from "./exceptions.js";
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "./iteration.js";
 import { retainValues } from "./resources.js";
 import { captureJobAttribution, runPromiseJob } from "./jobs.js";
@@ -803,7 +803,7 @@ async function settleIterable(
     }
     await callPromiseClosure(
       capability.reject,
-      [error as SandboxValue],
+      [createThrowCompletion(error, budget, context?.stack ?? []).value],
       undefined,
       budget,
       context

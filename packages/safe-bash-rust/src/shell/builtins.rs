@@ -414,109 +414,84 @@ fn builtin_cd(
             exit_code: 1,
         };
     }
-    let target = target.to_string();
     let probe_target = if target.is_empty() {
         "."
     } else {
-        target.as_str()
+        target
     };
-    let check_logical_parents = |raw_path: &str| -> Result<(), &'static str> {
-        let mut comps: Vec<&str> = Vec::new();
-        for comp in raw_path.split('/') {
-            if comp == ".." {
-                let parent = if comps.is_empty() {
-                    "/".to_string()
-                } else {
-                    format!("/{}", comps.join("/"))
-                };
-                if !shell_stat(fs, budget, &parent, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                    return Err(if shell_stat(fs, budget, &parent, true).is_ok() {
-                        "Not a directory"
-                    } else {
-                        "No such file or directory"
-                    });
-                }
-                comps.pop();
-            } else if !comp.is_empty() && comp != "." {
-                comps.push(comp);
-            }
-        }
+    let remaining = std::cell::Cell::new(budget.limits.max_cd_work);
+    let charge = |amount: usize| -> Result<(), &'static str> {
+        let left = remaining.get().checked_sub(amount)
+            .ok_or("helper work limit exceeded")?;
+        remaining.set(left);
         Ok(())
     };
-
-    let eligible_cdpath = !probe_target.starts_with('/')
-        && probe_target != "."
-        && probe_target != ".."
-        && !probe_target.starts_with("./")
-        && !probe_target.starts_with("../");
-
-    let mut selected: Option<(String, Option<String>)> = None;
-    if eligible_cdpath
-        && let Some(cdpath) = env.get("CDPATH").cloned()
-        && !cdpath.is_empty()
-    {
-        for comp in cdpath.split(':') {
-            let raw = if comp.is_empty() {
-                if probe_target.starts_with('/') {
-                    probe_target.to_string()
-                } else if cwd == "/" {
-                    format!("/{probe_target}")
-                } else {
-                    format!("{cwd}/{probe_target}")
-                }
-            } else if comp.starts_with('/') {
-                format!("{comp}/{probe_target}")
-            } else if cwd == "/" {
-                format!("/{comp}/{probe_target}")
-            } else {
-                format!("{cwd}/{comp}/{probe_target}")
-            };
-            if !physical && check_logical_parents(&raw).is_err() {
-                continue;
-            }
-            let candidate = if physical {
-                let Ok(path) = canonical_path(fs, budget, &raw) else {
-                    continue;
-                };
-                path
-            } else {
-                resolve_posix_path(cwd, &raw)
-            };
-            if shell_stat(fs, budget, &candidate, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                let printed = if !comp.is_empty() {
-                    Some(if physical {
-                        format!(
-                            "{comp}{}{probe_target}",
-                            if comp.ends_with('/') { "" } else { "/" }
-                        )
-                    } else {
-                        candidate.clone()
-                    })
-                } else {
-                    None
-                };
-                selected = Some((candidate, printed));
-                break;
-            }
+    let result = (|| {
+        charge(target.len())?;
+        if !probe_target.starts_with('/') {
+            charge(cwd.len())?;
         }
-    }
+        let check_logical_parents = |raw_path: &str| -> Result<(), &'static str> {
+            let mut comps: Vec<&str> = Vec::new();
+            for comp in raw_path.split('/') {
+                charge(1)?;
+                if comp == ".." {
+                    charge(raw_path.len().saturating_add(1))?;
+                    let parent = if comps.is_empty() {
+                        "/".to_string()
+                    } else {
+                        format!("/{}", comps.join("/"))
+                    };
+                    match shell_stat(fs, budget, &parent, true) {
+                        Ok(stat) if stat.kind == VfsEntryKind::Directory => {}
+                        Ok(_) => return Err("Not a directory"),
+                        Err(_) => return Err("No such file or directory"),
+                    }
+                    comps.pop();
+                } else if !comp.is_empty() && comp != "." {
+                    comps.push(comp);
+                }
+            }
+            Ok(())
+        };
 
-    let (resolved, printed_from_cdpath) = if let Some(sel) = selected {
-        sel
-    } else {
-        let lookup = |path: &str| -> Result<String, &'static str> {
+        let eligible_cdpath = !probe_target.starts_with('/')
+            && probe_target != "."
+            && probe_target != ".."
+            && !probe_target.starts_with("./")
+            && !probe_target.starts_with("../");
+
+        let lookup = |path: &str, component: &str| -> Result<String, &'static str> {
             let path = if path.is_empty() { "." } else { path };
+            let prefix_len = if path.starts_with('/') || component.starts_with('/') {
+                0
+            } else if cwd == "/" {
+                1
+            } else {
+                cwd.len().saturating_add(1)
+            };
+            let raw_len = prefix_len.saturating_add(component.len())
+                .saturating_add(usize::from(!component.is_empty()))
+                .saturating_add(path.len());
+            // Charge construction and normalization before allocating either path.
+            charge(raw_len.saturating_mul(2))?;
             let raw = if path.starts_with('/') {
                 path.to_string()
-            } else if cwd == "/" {
-                format!("/{path}")
+            } else if component.starts_with('/') {
+                format!("{component}/{path}")
             } else {
-                format!("{cwd}/{path}")
+                let prefix = if cwd == "/" { "" } else { cwd.as_str() };
+                if component.is_empty() {
+                    format!("{prefix}/{path}")
+                } else {
+                    format!("{prefix}/{component}/{path}")
+                }
             };
             if !physical {
                 check_logical_parents(&raw)?;
             }
             let candidate = if physical {
+                charge(1)?;
                 canonical_path(fs, budget, &raw).map_err(|error| {
                     if error.starts_with("ENOTDIR") {
                         "Not a directory"
@@ -527,44 +502,70 @@ fn builtin_cd(
                     }
                 })?
             } else {
-                resolve_posix_path(cwd, path)
+                resolve_posix_path(cwd, &raw)
             };
-            if shell_stat(fs, budget, &candidate, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                Ok(candidate)
-            } else {
-                Err(if shell_stat(fs, budget, &candidate, true).is_ok() {
-                    "Not a directory"
-                } else {
-                    "No such file or directory"
-                })
+            charge(candidate.len().saturating_add(1))?;
+            match shell_stat(fs, budget, &candidate, true) {
+                Ok(stat) if stat.kind == VfsEntryKind::Directory => Ok(candidate),
+                Ok(_) => Err("Not a directory"),
+                Err(_) => Err("No such file or directory"),
             }
         };
-        let mut result = lookup(probe_target).map(|path| (path, None));
-        if result.is_err()
+
+        if eligible_cdpath
+            && let Some(cdpath) = env.get("CDPATH")
+            && !cdpath.is_empty()
+        {
+            charge(cdpath.len())?;
+            for component in cdpath.split(':') {
+                match lookup(probe_target, component) {
+                    Ok(candidate) => {
+                        let printed = if component.is_empty() {
+                            None
+                        } else if physical {
+                            Some(format!(
+                                "{component}{}{probe_target}",
+                                if component.ends_with('/') { "" } else { "/" },
+                            ))
+                        } else {
+                            Some(candidate.clone())
+                        };
+                        return Ok((candidate, printed));
+                    }
+                    // A quota failure must not become a CDPATH miss or trigger fallback.
+                    Err("helper work limit exceeded") => return Err("helper work limit exceeded"),
+                    Err(_) => {}
+                }
+            }
+        }
+
+        let mut result = lookup(probe_target, "").map(|path| (path, None));
+        if result.is_err() && result != Err("helper work limit exceeded")
             && env.get("\0shopt_cdable_vars").is_some_and(|v| v == "1")
             && target
                 .as_bytes()
                 .first()
                 .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
-            && target
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            && let Some(value) = env.get(resolve_nameref_base(&target, env))
+            && target.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            && let Some(value) = env.get(resolve_nameref_base(target, env))
         {
-            result = lookup(value).map(|path| (path, Some(value.clone())));
+            result = lookup(value, "").map(|path| (path, Some(value.clone())));
         }
-        match result {
-            Ok(selected) => selected,
-            Err(reason) => {
-                return BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: directory_diagnostic(
-                        &[invoked, ": ", &target, ": ", reason],
-                        budget.limits.max_directory_diagnostic_bytes,
-                    ),
-                    exit_code: 1,
-                };
-            }
+        result
+    })();
+    let (resolved, printed_from_cdpath) = match result {
+        Ok(selected) => selected,
+        Err(reason) => {
+            let fragments: &[&str] = if reason == "helper work limit exceeded" {
+                &[invoked, ": ", reason]
+            } else {
+                &[invoked, ": ", target, ": ", reason]
+            };
+            return BuiltinOutcome {
+                stdout: String::new(),
+                stderr: directory_diagnostic(fragments, budget.limits.max_directory_diagnostic_bytes),
+                exit_code: 1,
+            };
         }
     };
 
@@ -575,6 +576,13 @@ fn builtin_cd(
             exit_code: 1,
         };
     }
+    let printed = printed_from_cdpath.or_else(|| {
+        if operand == Some("-") {
+            Some(target.to_string())
+        } else {
+            None
+        }
+    });
     env.insert("OLDPWD".to_string(), cwd.clone());
     env.remove("\0unexported__OLDPWD");
     *cwd = resolved.clone();
@@ -594,13 +602,6 @@ fn builtin_cd(
     env.insert("PWD".to_string(), resolved);
     env.remove("\0unexported__PWD");
 
-    let printed = printed_from_cdpath.or_else(|| {
-        if operand == Some("-") {
-            Some(target)
-        } else {
-            None
-        }
-    });
     BuiltinOutcome {
         stdout: printed.map(|p| format!("{p}\n")).unwrap_or_default(),
         stderr: String::new(),

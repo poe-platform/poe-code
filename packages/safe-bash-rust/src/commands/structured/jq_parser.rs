@@ -1295,7 +1295,7 @@ impl<'a> Parser<'a, '_> {
         self.variables.truncate(mark);
         Ok((name_at..name_at + function.len(), formal, body))
     }
-    fn expr(&mut self, min: u8, stop_at: Option<&str>) -> Result<(), String> {
+    fn expr(&mut self, min: u8, stop_at: Option<&str>) -> Result<Option<Token<'a>>, String> {
         if self.depth >= 128 {
             return Err("maxAstDepth limit exceeded".into());
         }
@@ -1308,9 +1308,9 @@ impl<'a> Parser<'a, '_> {
             self.expr(0, stop_at)?;
             self.signatures.truncate(mark);
             self.depth -= 1;
-            return Ok(());
+            return Ok(None);
         }
-        self.primary()?;
+        let mut constant = self.primary()?;
         loop {
             if stop_at == Some(self.current.text) {
                 break;
@@ -1327,6 +1327,7 @@ impl<'a> Parser<'a, '_> {
                 self.variables.extend(names);
                 self.expr(0, stop_at)?;
                 self.variables.truncate(mark);
+                constant = None;
                 continue;
             }
             let Some(prec) = precedence(self.current.text, false) else {
@@ -1337,12 +1338,14 @@ impl<'a> Parser<'a, '_> {
             }
             self.take()?;
             self.expr(prec + u8::from(prec != 4), stop_at)?;
+            constant = None;
         }
         self.depth -= 1;
-        Ok(())
+        Ok(constant)
     }
-    fn primary(&mut self) -> Result<(), String> {
+    fn primary(&mut self) -> Result<Option<Token<'a>>, String> {
         let tok = self.current;
+        let mut constant = None;
         if tok.kind == Kind::Quote {
             self.string()?;
         } else {
@@ -1400,7 +1403,7 @@ impl<'a> Parser<'a, '_> {
                     }
                 }
                 "(" => {
-                    self.expr(0, None)?;
+                    constant = self.expr(0, None)?;
                     self.expect(")")?;
                 }
                 "[" => {
@@ -1412,8 +1415,31 @@ impl<'a> Parser<'a, '_> {
                 "{" => {
                     while self.current.text != "}" {
                         if self.accept("(")? {
-                            self.expr(0, None)?;
+                            let start = self.current.at;
+                            let key = self.expr(0, None)?;
+                            let end = self.previous.at + self.previous.text.len();
                             self.expect(")")?;
+                            if let Some(key) = key {
+                                let value = match key.text {
+                                    "null" => super::JVal::Null,
+                                    "true" => super::JVal::Bool(true),
+                                    "false" => super::JVal::Bool(false),
+                                    _ => super::jq_number::literal(key.text)
+                                        .ok_or_else(|| self.fail("invalid numeric literal"))?,
+                                };
+                                let source = self.lexer.source;
+                                let line = source[..start].bytes().filter(|b| *b == b'\n').count() + 1;
+                                let line_start = source[..start].rfind('\n').map_or(0, |i| i + 1);
+                                let context = source[line_start..].split('\n').next().unwrap_or("");
+                                let column = start - line_start + 1;
+                                let width = source[start..end].split('\n').next().unwrap_or("").len();
+                                return Err(format!(
+                                    "error: Cannot use {} as object key at <top-level>, line {line}, column {column}:\n    {context}\n{}{}\njq: 1 compile error",
+                                    super::jq_generator::describe(&value),
+                                    " ".repeat(column + 3),
+                                    "^".repeat(width),
+                                ));
+                            }
                             self.expect(":")?;
                             self.expr(0, Some(","))?;
                         } else {
@@ -1433,7 +1459,9 @@ impl<'a> Parser<'a, '_> {
                     self.expect("}")?;
                 }
                 "$" => self.variable()?,
-                "-" => self.expr(11, None)?,
+                "-" => {
+                    self.expr(11, None)?;
+                }
                 "if" => {
                     loop {
                         self.expr(0, None)?;
@@ -1448,7 +1476,7 @@ impl<'a> Parser<'a, '_> {
                     }
                     self.expect("end")?;
                 }
-                "true" | "false" | "null" => {}
+                "true" | "false" | "null" => constant = Some(tok),
                 _ if tok.kind == Kind::Name => {
                     let name = if self.accept("::")? {
                         Cow::Owned(format!(
@@ -1483,15 +1511,17 @@ impl<'a> Parser<'a, '_> {
                         });
                     }
                 }
-                _ if tok.kind == Kind::Number => {}
+                _ if tok.kind == Kind::Number => constant = Some(tok),
                 _ => return Err(self.syntax(tok, self.depth == 1)),
             }
         }
         loop {
             if self.accept("?")? {
+                constant = None;
                 continue;
             }
             if self.accept(".")? {
+                constant = None;
                 if self.current.text == "[" {
                     continue;
                 }
@@ -1499,6 +1529,7 @@ impl<'a> Parser<'a, '_> {
                 continue;
             }
             if self.accept("[")? {
+                constant = None;
                 if !self.accept("]")? {
                     if self.current.text != ":" {
                         self.expr(0, None)?;
@@ -1512,7 +1543,7 @@ impl<'a> Parser<'a, '_> {
             }
             break;
         }
-        Ok(())
+        Ok(constant)
     }
 }
 

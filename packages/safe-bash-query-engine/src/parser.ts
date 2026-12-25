@@ -2,6 +2,7 @@ import { utf8ByteLength } from "./bytes.js";
 import { JqError, JqLimitError, isObject, put, wellFormed, type Budget, type Json } from "./limits.js";
 import { decimalNumber } from "./numbers.js";
 import { unaryMath, binaryMath } from "./math.js";
+import { describe } from "./values.js";
 
 export type BindingPattern =
   | { kind: "variable"; name: string; pattern?: BindingPattern }
@@ -449,7 +450,23 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
         const keyToken = take();
         let key: Ast;
         let shorthand: Ast | undefined;
-        if (keyToken.text === "(") { key = expression(); expect(")"); }
+        if (keyToken.text === "(") {
+          const start = peek().offset;
+          key = expression();
+          const last = tokens[position - 1]!;
+          expect(")");
+          if (key.kind === "literal" && typeof key.value !== "string") {
+            const prefix = source.slice(0, start);
+            const line = prefix.split("\n").length;
+            const lineStart = prefix.lastIndexOf("\n") + 1;
+            const context = source.slice(lineStart).split("\n", 1)[0]!;
+            const column = utf8ByteLength(prefix.slice(lineStart)) + 1;
+            const width = utf8ByteLength(source.slice(start, last.offset + last.text.length).split("\n", 1)[0]!);
+            const message = `error: Cannot use ${describe(key.value, budget)} as object key at <top-level>, line ${line}, column ${column}:\n    ${context}\n${" ".repeat(column + 3)}${"^".repeat(width)}\njq: 1 compile error`;
+            if (utf8ByteLength(message) > limits.maxOutputBytes) throw new JqLimitError("maxOutputBytes");
+            throw new JqError(message, 3);
+          }
+        }
         else if (keyToken.text === "$") {
           const name = take();
           shorthand = variable(name);

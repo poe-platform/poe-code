@@ -1,0 +1,56 @@
+[
+  {
+    "filter": "{(0):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 1, column 3:\n    {(0):1}\n      ^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{non_const:., (0):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 1, column 16:\n    {non_const:., (0):1}\n                   ^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{(true):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use boolean (true) as object key at <top-level>, line 1, column 3:\n    {(true):1}\n      ^^^^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{(false):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use boolean (false) as object key at <top-level>, line 1, column 3:\n    {(false):1}\n      ^^^^^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{(null):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use null (null) as object key at <top-level>, line 1, column 3:\n    {(null):1}\n      ^^^^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{((0)):1}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 1, column 3:\n    {((0)):1}\n      ^^^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "if false then {(0):1} else . end",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 1, column 17:\n    if false then {(0):1} else . end\n                    ^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "def unused: {(0):1}; .",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 1, column 15:\n    def unused: {(0):1}; .\n                  ^\njq: 1 compile error\n"
+  },
+  {
+    "filter": "{\n(0):1\n}",
+    "exitCode": 3,
+    "stdout": "",
+    "stderr": "jq: error: Cannot use number (0) as object key at <top-level>, line 2, column 2:\n    (0):1\n     ^\njq: 1 compile error\n"
+  }
+]

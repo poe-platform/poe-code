@@ -1630,6 +1630,7 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>, e
     if let Some(r) = trailer.get(b"Info").and_then(Value::reference)
         && let Value::Dict(info) = objects.object(r)?.0
     {
+        doc.has_info_dictionary = true;
         for (k, v) in info {
             if let Some((_, Value::String { bytes: b, .. })) = objects.lookup_value(&v) {
                 let value = pdf_string::decode(&b);

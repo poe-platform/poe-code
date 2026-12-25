@@ -54,6 +54,7 @@ import "./qpdf-duplicate-length.wasm.test.mjs";
 import "./pdf-annotation-fonts.wasm.test.mjs";
 import "./qpdf-zero-page-recovery.wasm.test.mjs";
 import "./qpdf-trailer-size.wasm.test.mjs";
+import "./pdftk-info-dictionary.wasm.test.mjs";
 import "./zip-descriptor.test.mjs";
 import "./unzip-timezone.wasm.test.mjs";
 import "./financial-cache.wasm.test.mjs";

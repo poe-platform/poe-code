@@ -591,6 +591,7 @@ struct PdfDoc {
     direct_media: BTreeMap<usize, [f64; 4]>,
     page_ancillary: BTreeMap<usize, [Option<[f64; 4]>; 3]>,
     page_media: BTreeMap<usize, (f64, f64, Option<[f64; 4]>)>,
+    has_info_dictionary: bool,
     info: Vec<(String, String)>,
     bookmarks: Vec<(String, String, String)>,
     page_labels: Vec<(String, String, String, String)>,
@@ -839,6 +840,7 @@ impl PdfDoc {
             direct_media: BTreeMap::new(),
             page_ancillary: BTreeMap::new(),
             page_media: BTreeMap::new(),
+            has_info_dictionary: false,
             info: Vec::new(),
             bookmarks: Vec::new(),
             page_labels: Vec::new(),
@@ -9843,11 +9845,15 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             } else {
                 format_dump(&primary, utf8)
             };
-            if let Some(path) = output.filter(|s| !s.is_empty() && *s != "-") {
+            let mut result = if let Some(path) = output.filter(|s| !s.is_empty() && *s != "-") {
                 stage(cwd, path, report.as_bytes())
             } else {
                 ok_out(&report)
+            };
+            if result.exit_code == 0 && matches!(op.as_str(), "dump_data" | "dump_data_utf8") && !primary.has_info_dictionary {
+                result.stderr = "Warning: no info dictionary found\n".into();
             }
+            result
         }
         "update_info" | "update_info_utf8" => {
             let info_src = operands.first().map_or("-", String::as_str);
@@ -19054,6 +19060,33 @@ mod media_unit_tests {
 
     fn media_args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn pdftk_info_dictionary_warnings_match_recorded_reports() {
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../safe-bash-command-pdftk/src/fixtures/info-dictionary.json"
+        )).unwrap();
+        for fixture in fixtures["cases"].as_array().unwrap() {
+            let fs = MemoryVfs::new().fuse();
+            let input = fixture["pdf"].as_str().unwrap().as_bytes();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", input, &Default::default())).unwrap();
+            for operation in ["dump_data", "dump_data_utf8"] {
+                for output in [None, Some("-"), Some("/report")] {
+                    let mut args = media_args(&["/in.pdf", operation]);
+                    if let Some(path) = output { args.extend(media_args(&["output", path])); }
+                    let result = cmd_media_doc("pdftk", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+                    assert_eq!(result.exit_code, 0, "{result:?}");
+                    assert_eq!(result.stderr, fixture["stderr"].as_str().unwrap(), "{fixture}");
+                    let report = fixture["reports"][operation].as_str().unwrap();
+                    assert_eq!(result.stdout, if output == Some("/report") { "" } else { report });
+                    if output == Some("/report") {
+                        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/report", &Default::default())).unwrap(), report.as_bytes());
+                    }
+                }
+            }
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/in.pdf", &Default::default())).unwrap(), input);
+        }
     }
 
     #[test]

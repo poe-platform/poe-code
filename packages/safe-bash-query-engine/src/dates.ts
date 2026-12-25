@@ -39,11 +39,14 @@ function utcDate(fields: readonly number[]): Date {
 }
 
 function datetime(input: Json, name: string): number[] {
-  if (!Array.isArray(input) || input.length < 8 || input.slice(0, 8).some(value => !isNumber(value))) throw new JqError(`${name} requires parsed datetime inputs`);
-  return input.slice(0, 8).map(value => {
+  if (!Array.isArray(input) || input.length < 3) throw new JqError(`${name} requires parsed datetime inputs`);
+  const fields = input.slice(0, 8).map(value => {
     if (!isNumber(value)) throw new JqError(`${name} requires parsed datetime inputs`);
     return Math.trunc(numberValue(value));
   });
+  while (fields.length < 6) fields.push(0);
+  if (fields.length < 8) fields.push(...gmtime(utcDate(fields).getTime() / 1000).slice(fields.length));
+  return fields;
 }
 
 export function gmtime(input: Json): number[] {

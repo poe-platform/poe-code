@@ -79,8 +79,9 @@ type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; 
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
+  | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
   | { kind: 'jobs'; script: number; list: number; command: number; phase: 'enter' | 'apply' | 'finish'; args: Value[]; options: JobsOptions; index: number; selected: string[]; transformed: Value[]; assignments: Variables; word: number; status: number }
   | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; force: boolean; all: boolean; variable: Value | null; result: (Snapshot['inheritedJobs'][number] & { inherited?: true; pid?: string }) | null }
@@ -145,7 +146,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 118;
+  version: 119;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -202,7 +203,7 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { id: string; script: number; list: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
+  jobs: { id: string; script: number; list: number; command?: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
@@ -273,7 +274,7 @@ type FrameBoundary = (
   | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
   | { kind: 'before-job-resume'; sequence: number; offset: number; job: string }
-  | { kind: 'before-foreground' | 'foreground-enter'; sequence: number; offset: number; job: string }
+  | { kind: 'before-foreground' | 'foreground-started' | 'foreground-enter'; sequence: number; offset: number; job: string }
   | { kind: 'foreground-leave'; sequence: number; offset: number; job: string; exitCode: number }
   | { kind: 'waiting'; sequence: number }
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: Value }
@@ -341,7 +342,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 118, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 119, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -594,7 +595,7 @@ export class DurableExecution {
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
-        const signalIndex = kill >= 0 ? kill : active?.kind === 'simple' && active.invocation?.started || active?.kind === 'fg' && active.phase === 'wait'
+        const signalIndex = kill >= 0 ? kill : active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait'
           ? state.signals.findIndex(signal => !state.traps[signal]?.source) : 0;
         if (state.signals.length && signalIndex >= 0 && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal"))) {
           const signal = state.signals.splice(signalIndex, 1)[0]!;
@@ -674,7 +675,7 @@ export class DurableExecution {
             const event = await this.#closeRedirect(pending);
             if (event) return event;
           }
-          if (pending.kind === 'fg' && pending.phase === 'wait' && pending.selected) {
+          if ((pending.kind === 'fg' || pending.kind === 'foreground-wait') && pending.phase === 'wait' && pending.selected) {
             if (!pending.cancelling || frame.interrupt === 'KILL' && pending.cancelling !== 'KILL') {
               pending.cancelling = frame.interrupt === 'KILL' ? 'KILL' : true;
               for (const id of this.#jobGroup(pending.selected)) {
@@ -821,7 +822,7 @@ export class DurableExecution {
           continue;
         }
         if (frame.kind === 'background-start') {
-          const child = this.#forkBackground(frame);
+          const child = this.#forkJob(frame);
           state.frames.pop(); state.status = 0;
           return { kind: 'background-started', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[0]!.offset, child };
         }
@@ -3009,6 +3010,11 @@ export class DurableExecution {
           continue;
         }
         if (frame.kind === 'pipeline-join' && command.kind === 'pipeline') {
+          if (frame.phase === 'enter' && state.jobControl) {
+            const selected = this.#forkJob(frame);
+            state.frames[state.frames.length - 1] = { kind: 'foreground-wait', script: frame.script, list: frame.list, command: frame.command, phase: 'wait', selected, status: 0 };
+            return { kind: 'foreground-started', sequence: ++this.#state.sequence, offset: command.offset, job: selected };
+          }
           if (frame.phase === 'enter') {
             if (this.#state.limits.maxPipelineBytes === 0) throw new Error('Pipeline byte capacity is zero');
             if (Object.keys(this.#state.tasks).length + command.stages.length > this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
@@ -3034,12 +3040,13 @@ export class DurableExecution {
           this.#state.retainedPipes.push(...frame.pipes);
           state.frames.pop();
           this.#notifyCompletedJobs();
-          state.status = negate ? Number(state.status === 0) : state.status;
+          const owner = state.frames.at(-1);
+          state.status = negate && !(owner?.kind === 'background' && owner.foreground) ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
         }
         if (frame.kind === 'background' || frame.kind === 'pipeline' && command.kind === 'pipeline') {
           if (frame.phase === 'body') {
-            if (frame.kind === 'pipeline' || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
+            if (frame.kind === 'pipeline' || frame.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
               const event = this.#startExitTrap(); if (event) return event;
             }
             frame.phase = 'leave';
@@ -3151,6 +3158,20 @@ export class DurableExecution {
           state.status = negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
         }
+        if (frame.kind === 'foreground-wait') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          if (frame.phase === 'wait') {
+            const job = state.jobs.find(job => job.id === frame.selected)!;
+            if (job.status === null && !job.stopped) return;
+            frame.status = job.status ?? stoppedWaitResult(job, '%').status;
+            if (negate) frame.status = Number(frame.status === 0);
+            if (!job.stopped) { state.jobs = state.jobs.filter(entry => entry !== job); this.#resetCurrentJobs(state); }
+            frame.phase = 'leave'; state.status = frame.status;
+            return { kind: 'foreground-leave', sequence: ++this.#state.sequence, offset: command.offset, job: frame.selected, exitCode: frame.status };
+          }
+          frame.phase = 'finish'; state.status = frame.status;
+          return this.#completed(frame);
+        }
         if (frame.kind === 'bg' || frame.kind === 'fg') {
           const foreground = frame.kind === 'fg' && !frame.background, count = frame.kind === 'fg' ? 1 : Math.max(1, frame.args.length);
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
@@ -3201,7 +3222,7 @@ export class DurableExecution {
                 const home = readVariable(state.variables, 'HOME', amount => this.#patternWork(amount));
                 const display = home && home !== '/' && (cwd === home || cwd.startsWith(home + '/')) ? '~' + cwd.slice(home.length) : cwd;
                 const output = joinValues([foreground ? '' : '[' + job.number + ']' + (job.id === state.currentJob ? '+' : job.id === state.previousJob ? '-' : ' ') + ' ',
-                  formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)),
+                  formatShell(job, this.#program, amount => this.#patternWork(amount)),
                   foreground ? '' : ' &', cwd === state.cwd ? '' : '\t(wd: ' + display + ')', '\n']);
                 this.#patternWork(output.length + 1);
                 try { await this.#write('stdout', valueBytes(output)); }
@@ -3241,7 +3262,7 @@ export class DurableExecution {
             else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null && !job.stopped || options.state === 'stopped' && job.stopped) && (options.format !== 'changed' || !job.notified)) {
               const marker = job.id === environment.currentJob ? '+' : job.id === environment.previousJob ? '-' : ' ';
               const status = job.stopped ? options.format === 'long' ? stopDescription(job.stopped.signal) : 'Stopped' : job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
-              const pipeline = this.#program[job.script]!.lists[job.list]!.commands[0];
+              const pipeline = this.#program[job.script]!.lists[job.list]!.commands[job.command ?? 0];
               const output = options.format === 'pid' ? (job.processes?.[0]?.id ?? job.id) + '\n' : options.format === 'long' && job.processes && pipeline?.kind === 'pipeline'
                 ? joinValues(job.processes.map((process, index) => {
                   const status = job.status === null && !job.stopped ? 'Running' : process.stopped ? stopDescription(process.stopped) : process.status === null && job.status === null ? 'Running' : (process.status ?? 0) === 0 ? 'Done' : 'Exit ' + process.status;
@@ -3254,7 +3275,7 @@ export class DurableExecution {
                   ]);
                 })) : joinValues([
                 '[' + job.number + ']' + marker + (options.format === 'long' ? ' ' + job.id + ' ' : '  '),
-                status.padEnd(24), formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)), job.status === null && !job.stopped ? ' &\n' : '\n',
+                status.padEnd(24), formatShell(job, this.#program, amount => this.#patternWork(amount)), job.status === null && !job.stopped ? ' &\n' : '\n',
               ]);
               this.#patternWork(output.length + 1);
               try { await this.#write('stdout', valueBytes(output)); }
@@ -4186,7 +4207,7 @@ export class DurableExecution {
     if (typeof spec === 'string' && [...spec].every(unit => unit >= '0' && unit <= '9')) return { job: listed.find(job => job.number === Number(spec)), ambiguous: false };
     const substring = indexValue(spec, '?') === 0, pattern = substring ? sliceValue(spec, 1) : spec;
     const matches = listed.filter(candidate => {
-      const text = formatShell({ script: candidate.script, list: candidate.list }, this.#program, amount => this.#patternWork(amount));
+      const text = formatShell(candidate, this.#program, amount => this.#patternWork(amount));
       this.#patternWork(text.length + pattern.length + 1);
       const offset = indexValue(text, pattern);
       return substring ? offset >= 0 : offset === 0;
@@ -4274,16 +4295,17 @@ export class DurableExecution {
     this.#resetCurrentJobs(environment);
   }
 
-  #forkBackground(frame: Extract<Frame, { kind: 'background-start' }>): string {
+  #forkJob(frame: Extract<Frame, { kind: 'background-start' | 'pipeline-join' }>): string {
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
     if (this.#task.jobs.length + this.#task.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
-    this.#admitCommand();
+    const foreground = frame.kind !== 'background-start';
+    if (!foreground) this.#admitCommand();
     this.#cleanupJobs();
     const id = String(this.#state.nextTask++);
-    const list = this.#program[frame.script]!.lists[frame.list]!, command = list.commands[0]!;
-    const processes = list.commands.length === 1 && command.kind === 'pipeline' ? command.stages.map(() => ({ id: String(this.#state.nextTask++), status: null })) : undefined;
+    const list = this.#program[frame.script]!.lists[frame.list]!, command = list.commands[frame.command]!;
+    const processes = (foreground || list.commands.length === 1) && command.kind === 'pipeline' ? command.stages.map(() => ({ id: String(this.#state.nextTask++), status: null })) : undefined;
     const saved = structuredClone(this.#environment());
-    const fds = { ...saved.fds, '0': 'stdin' };
+    const fds = foreground ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
     const endpoints: string[] = [];
     for (const descriptor of new Set(Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
@@ -4296,20 +4318,20 @@ export class DurableExecution {
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
     const group = saved.jobControl ? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
-    frames[scope] = { kind: 'background', group, script: frame.script, list: frame.list, command: 0, phase: 'body', saved,
+    frames[scope] = { kind: 'background', group, ...(foreground ? { foreground: true } as const : {}), script: frame.script, list: frame.list, command: frame.command, phase: 'body', saved,
       locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
-    frames.push({ kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
+    frames.push(foreground ? structuredClone(frame) : { kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
       parent: this.#taskId, scope, endpoints, traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')),
       inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
-    this.#task.jobs.push({ id, script: frame.script, list: frame.list, number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, controlled: this.#task.jobControl, listed: true, notified: false, status: null, completed: null, ...(processes ? { processes } : {}) }); this.#task.lastBackground = processes?.at(-1)?.id ?? id; this.#resetCurrentJobs(this.#task); this.#notify(); return id;
+    this.#task.jobs.push({ id, script: frame.script, list: frame.list, ...(foreground ? { command: frame.command } : {}), number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, controlled: this.#task.jobControl, listed: true, notified: false, status: null, completed: null, ...(processes ? { processes } : {}) }); if (!foreground) this.#task.lastBackground = processes?.at(-1)?.id ?? id; this.#resetCurrentJobs(this.#task); this.#notify(); return id;
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
     this.#cleanupJobs();
     const job = this.#ownedJob(this.#taskId)?.job;
-    const id = job?.processes && job.script === frame.script && job.list === frame.list && frame.command === 0 ? job.processes[frame.index]!.id : String(this.#state.nextTask++);
+    const id = job?.processes && job.script === frame.script && job.list === frame.list && frame.command === (job.command ?? 0) ? job.processes[frame.index]!.id : String(this.#state.nextTask++);
     const saved = structuredClone(this.#environment());
     const input = frame.index === 0 ? null : frame.pipes[frame.index - 1]! + ':r';
     const output = frame.index === frame.pipes.length ? null : frame.pipes[frame.index]! + ':w';

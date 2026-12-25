@@ -4896,3 +4896,31 @@ $!; observed stop status follows the first pipeline process (including completed
 status plus 128), then fg/bg continues the same processes. This remains to be
 implemented for directly launched foreground commands/pipelines. Terminal
 ownership/automatic TTIN/TTOU is also still unfinished. The goal remains active.
+
+
+Process-group persistence delivery verified: local 5538ae0b92 became remote main
+a64769687c58359c75ac35002fc6f1f5988224f2. Isolated build/lint/all 2,329 tests and
+eight feature process restarts passed. CI 51771191366 succeeded, publishing
+0.0.158. Downloaded gitHead and SHA-512 matched; installed group/fg/bg tests,
+seven background restarts and eight orphan-group restarts passed. Worktree removed.
+Integrity: sha512-aOoFuJxlkbXJsVdR8iskuPe72l6DHpOYtETSK7E2f5IzNapNB9XKB31Z60NSmvJOK1uNAkrQeocKD8vpu6I3SQ==.
+
+Direct foreground pipelines now use an explicit foreground-wait AST frame when
+monitor mode is enabled. A launch scope owns their existing streaming stage tasks;
+a stop returns control and retains those tasks as a selectable job. Format 119
+retains foreground launch intent and the precise command index, so pipelines in
+and/or lists display and resume only their own command. $! stays unchanged.
+Negation applies to the original wait; later fg gets the raw pipeline result.
+The launch-time pipefail option survives later parent option changes.
+
+Fifteen new tests and all 2,344 package tests passed before one additional display
+hardening regression. That test exposed function-shaped extra job properties
+being mistaken for a function target; display now selects the AST job target
+using its script reference. Sixteen focused tests pass, covering mixed/all stop,
+fg/bg, command positions, monitor-mode streaming/early reader closure, root
+TERM/KILL with EXIT substitution, option/negation behavior, forged snapshots,
+function/substitution scopes and preserved $!. Sixteen actual process restarts
+cover initial launch, stop, continuation and captured results for ordinary,
+negated, pipefail and later-and/or-command pipelines. Final checks and delivery
+follow. Direct single-command/subshell stop promotion and terminal ownership/
+automatic TTIN/TTOU remain unfinished. The goal stays active.

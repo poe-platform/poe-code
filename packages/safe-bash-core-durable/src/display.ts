@@ -2,8 +2,8 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: string | null; body: number } | { script: number; list: number }, program: Script[], work: (amount: number) => void): Value {
-  const name = 'name' in target ? target.name : undefined;
+export function formatShell(target: { name: string | null; body: number } | { script: number; list: number; command?: number }, program: Script[], work: (amount: number) => void): Value {
+  const name = 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
   let first = name === null;
@@ -156,15 +156,16 @@ export function formatShell(target: { name: string | null; body: number } | { sc
     if (value.kind === 'group') command(value, indent);
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
   }
-  if ('body' in target) {
+  if (!('script' in target)) {
     if (name === null) put('() '); else { put(name + ' () '); newline(''); }
     definition(program[target.body]!.functionBody!, '');
     if (name !== null || documents.length) newline('', name !== null);
   } else {
     const list = program[target.script]!.lists[target.list]!;
-    list.commands.forEach((entry, index) => {
+    const commands = target.command === undefined ? list.commands : [list.commands[target.command]!];
+    commands.forEach((entry, index) => {
       if (index) put(' ' + list.operators[index - 1] + ' ');
-      command(list.commands.length === 1 && entry.negate ? { ...entry, negate: false } : entry, '');
+      command(commands.length === 1 && entry.negate ? { ...entry, negate: false } : entry, '');
     });
     if (documents.length) newline('', false);
   }

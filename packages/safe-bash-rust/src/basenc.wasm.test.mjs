@@ -49,7 +49,7 @@ test("Rust basenc GNU usage failure status", async t => {
     for (const command of ["base32", "base64"]) {
       for (const args of ["-x", "-w", "-wno", "-w-1", "--decode=bad", "a b"]) {
         const result = await shell.exec(`${command} ${args}`, {stdin: "4142"});
-        assert.deepEqual([result.exitCode, result.stdout], [2, ""], `${command} ${args}`);
+        assert.deepEqual([result.exitCode, result.stdout], [1, ""], `${command} ${args}`);
         assert.ok(result.stderr.length > 0);
       }
     }

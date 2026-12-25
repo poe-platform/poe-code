@@ -13220,7 +13220,7 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
         }
     }
     if paths.is_empty() {
-        return err_out("pathchk: missing operand\n", 1);
+        return err_out("pathchk: missing operand\nTry 'pathchk --help' for more information.\n", 1);
     }
     let path_max = if posix_portable { 256usize } else { 4096usize };
     let name_max = if posix_portable { 14usize } else { 255usize };

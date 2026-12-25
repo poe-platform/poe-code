@@ -94,6 +94,33 @@ test("resume appends a matching partial response to the original file", async ()
   assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/file")), "partrest");
 });
 
+// Recorded GNU Wget 1.21.4: --tries=1 -O - rejects bytes 1-3/8
+// with status 4 and empty stdout, even with --header='Range: bytes=1-3'.
+// A response beginning at zero succeeds, including Range: bytes=0-3.
+// The transfer engine's status 56 maps to Wget's network failure status 4.
+for (const scenario of [
+  { name: "unsolicited nonzero offset", range: "bytes 1-3/8", body: "lph", code: 56 },
+  { name: "explicit nonzero range", request: "bytes=1-3", range: "bytes 1-3/8", body: "lph", code: 56 },
+  { name: "explicit zero range", request: "bytes=0-3", range: "bytes 0-3/8", body: "alph", code: 0 },
+  { name: "unsolicited zero offset", range: "bytes 0-3/8", body: "alph", code: 0 },
+]) test(`download partial response: ${scenario.name}`, async () => {
+  let disposed = false, read = false;
+  const result = await run({ remoteName: false, output: "-", download: { ...download, verbose: true },
+    headers: scenario.request ? [["Range", scenario.request]] : [],
+  }, {}, { transport: async request => {
+    assert.equal(request.headers.find(([name]) => name === "Range")?.[1], scenario.request);
+    return { status: 206, statusText: "Partial Content", headers: [["Content-Range", scenario.range], ["Content-Length", String(scenario.body.length)]],
+      body: { async *[Symbol.asyncIterator]() { read = true; yield new TextEncoder().encode(scenario.body); } },
+      async dispose() { disposed = true; },
+    };
+  } });
+  assert.equal(result.exitCode, scenario.code, result.stderr);
+  assert.equal(result.stdout, scenario.code ? "" : scenario.body);
+  assert.equal(read, scenario.code === 0, "reject the offset before consuming the body");
+  assert.equal(disposed, true);
+  assert.equal(result.stderr.includes("saved"), scenario.code === 0);
+});
+
 test("content-disposition names also preserve existing downloads", async () => {
   const result = await run({ download: { ...download, contentDisposition: true } }, { "/report": "local" }, { transport: async () => ({
     status: 200, statusText: "OK", headers: [["Content-Disposition", 'attachment; filename="report"']], body: toByteSource("new"), async dispose() {},

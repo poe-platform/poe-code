@@ -102,6 +102,17 @@ test("plain Fetch responses still validate Content-Length", async () => {
   assert.equal(result.stdout.toString(), "hello\n");
 });
 
+test("curl accepts an explicit nonzero range without resuming", async () => {
+  const result = await run({ transport: async request => {
+    assert.ok(request.headers.some(([name, value]) => name === "Range" && value === "bytes=1-3"));
+    return { status: 206, statusText: "Partial Content", headers: [["Content-Range", "bytes 1-3/8"], ["Content-Length", "3"]],
+      body: toByteSource("lph"), async dispose() {},
+    };
+  } }, { range: "1-3" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.toString(), "lph");
+});
+
 for (const raw of [false, true]) test(`encoded transport preserves wire size with raw=${raw}`, async () => {
   const result = await run({ transport: createFetchTransport({ contentDecoded: false, fetch: async () => new Response(gzip, {
     headers: { "content-encoding": "gzip", "content-length": String(gzip.length) },

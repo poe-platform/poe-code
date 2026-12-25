@@ -689,10 +689,10 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           normalizePath(pathOf(context, output)) === normalizePath(pathOf(context, args.dumpHeader))) throw new CurlError(23, "Body and header output files must differ");
       if (args.download?.noClobber && args.remoteName && output && output !== "-" && await existingSize(context, output, signal) !== undefined) return 0;
       let append = !!args.download && !args.remoteName && !args.download.resume && !args.download.overwrite;
-      if (resumeOffset && response.status === 206) {
+      if ((resumeOffset || args.download) && response.status === 206) {
         const range = header(response.headers, "content-range") ?? "";
         if (!range.startsWith(`bytes ${resumeOffset}-`)) throw new CurlError(args.continueAt === undefined ? 56 : 33, "Invalid resume Content-Range");
-        append = true;
+        if (resumeOffset) append = true;
       }
       if (resumeOffset && response.status === 416) {
         if (header(response.headers, "content-range") === `bytes */${resumeOffset}`) return 0;

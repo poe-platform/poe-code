@@ -6586,7 +6586,7 @@ fn collect_tree_children(
     show_all: bool,
     dirs_only: bool,
     follow_links: bool,
-    dirs_first: bool,
+    dirs_first: Option<bool>,
     sort_mode: &str,
     reverse: bool,
     filelimit: Option<usize>,
@@ -6675,8 +6675,10 @@ fn collect_tree_children(
         ));
         return Vec::new();
     }
-    if dirs_first {
-        children.sort_by(|a, b| b.is_dir.cmp(&a.is_dir));
+    if sort_mode != "none"
+        && let Some(dirs_first) = dirs_first
+    {
+        children.sort_by_key(|child| child.is_dir != dirs_first);
     }
     children
 }
@@ -6696,7 +6698,7 @@ fn visit_tree_entry(
     full_path: bool,
     indent: bool,
     json_mode: bool,
-    dirs_first: bool,
+    dirs_first: Option<bool>,
     sort_mode: &str,
     reverse: bool,
     filelimit: Option<usize>,
@@ -6901,7 +6903,7 @@ fn cmd_tree(
     let mut indent = true;
     let mut report = true;
     let mut reverse = false;
-    let mut dirs_first = false;
+    let mut dirs_first = None;
     let mut sort_mode = "name".to_string();
     let mut filelimit: Option<usize> = None;
     let mut max_depth: Option<usize> = None;
@@ -6925,7 +6927,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]\n",
+                "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -6935,6 +6937,8 @@ fn cmd_tree(
                 "cycles are skipped. -P includes files; -I excludes files and directories.\n",
                 "Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
+                "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
+                "-U and --sort=none disable grouping and reversal.\n",
                 "Unsupported options and path/globstar patterns are rejected before VFS I/O.\n",
             ));
         }
@@ -6944,8 +6948,8 @@ fn cmd_tree(
         if a == "--noreport" {
             report = false;
             i += 1;
-        } else if a == "--dirsfirst" {
-            dirs_first = true;
+        } else if a == "--dirsfirst" || a == "--filesfirst" {
+            dirs_first = Some(a == "--dirsfirst");
             i += 1;
         } else if let Some(s) = a.strip_prefix("--sort=") {
             sort_mode = s.to_string();

@@ -6439,6 +6439,10 @@ fn detect_tree_utf8(
         let up = tc.to_ascii_uppercase();
         return up == "UTF-8" || up == "UTF8";
     }
+    tree_locale_utf8(env)
+}
+
+fn tree_locale_utf8(env: &std::collections::BTreeMap<String, String>) -> bool {
     for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Some(loc) = env.get(key)
             && !loc.is_empty()
@@ -6840,7 +6844,7 @@ fn collect_tree_children(
     children
 }
 
-fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, literal: bool) {
+fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, literal: bool, utf8: bool) {
     if literal {
         if quote {
             out.push('"');
@@ -6854,6 +6858,14 @@ fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, li
     if !question {
         if quote {
             write_display_name(out, name, true);
+        } else if !utf8 {
+            for byte in crate::vfs::host_text(name).bytes() {
+                if byte.is_ascii() {
+                    out.push(char::from(byte));
+                } else {
+                    out.push_str(&format!("\\{byte:03o}"));
+                }
+            }
         } else {
             out.push_str(name);
         }
@@ -6928,6 +6940,7 @@ fn visit_tree_entry(
     quote_names: bool,
     question_names: bool,
     literal_names: bool,
+    utf8_names: bool,
     indent: bool,
     format: TreeFormat,
     html_base: &str,
@@ -7143,6 +7156,7 @@ fn visit_tree_entry(
                     quote_names,
                     question_names,
                     literal_names,
+                    utf8_names,
                     indent,
                     format,
                     html_base,
@@ -7232,7 +7246,7 @@ fn visit_tree_entry(
             out.push_str(&tree_xml_escape(&metadata));
             write_tree_html_name(out, html_base, &entry, shown_name, nolinks);
         } else {
-            write_tree_name(out, shown_name, quote_names, question_names, literal_names);
+            write_tree_name(out, shown_name, quote_names, question_names, literal_names, utf8_names);
         }
         if let Some(ref target) = entry.target {
             if format == TreeFormat::Html {
@@ -7240,7 +7254,7 @@ fn visit_tree_entry(
                 out.push_str(&tree_xml_escape(target));
             } else {
                 out.push_str(" -> ");
-                write_tree_name(out, target, quote_names, question_names, literal_names);
+                write_tree_name(out, target, quote_names, question_names, literal_names, utf8_names);
             }
         }
         if classify && !dirs_only && entry.is_dir {
@@ -7298,6 +7312,7 @@ fn visit_tree_entry(
                 quote_names,
                 question_names,
                 literal_names,
+                utf8_names,
                 indent,
                 format,
                 html_base,
@@ -7632,6 +7647,8 @@ fn cmd_tree(
     {
         ignores.push(file);
     }
+    // Branch charset overrides do not change the locale used to display names.
+    let utf8_names = tree_locale_utf8(env);
     let charset = explicit_charset.as_deref().or_else(|| env.get("TREE_CHARSET").map(String::as_str));
     let branches: [&[u8]; 3] = if charset.is_some_and(|cs| cs.eq_ignore_ascii_case("IBM437") || cs.eq_ignore_ascii_case("CP437")) {
         [b"\xc3\xc4\xc4 ", b"\xc0\xc4\xc4 ", b"\xb3   "]
@@ -7685,7 +7702,7 @@ fn cmd_tree(
             } else if format == TreeFormat::Html {
                 out.push_str(&format!("{}  [{}]<br>\n", tree_xml_escape(op), tree_xml_escape(&msg)));
             } else {
-                write_tree_name(&mut out, op, quote_names, question_names, literal_names);
+                write_tree_name(&mut out, op, quote_names, question_names, literal_names, utf8_names);
                 out.push_str(&format!("  [{msg}]\n"));
             }
             err_buf.push_str(&format!("tree: {op}: {msg}\n"));
@@ -7730,6 +7747,7 @@ fn cmd_tree(
             quote_names,
             question_names,
             literal_names,
+            utf8_names,
             indent,
             format,
             &html_base,

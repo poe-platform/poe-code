@@ -8,6 +8,7 @@ import { admitLines } from "./line-admission.js";
 import { settings, type ApplyPatchLimits } from "./options.js";
 import type { ParsedFile } from "./parser.js";
 import { PatchMetadata } from "./metadata.js";
+import { PathIndex } from "./path-index.js";
 import { parseDocument } from "./stored-parser.js";
 import type { StoredText } from "./stored-text.js";
 import { storedContents } from "./stored-matcher.js";
@@ -393,18 +394,16 @@ class Invocation {
         // overlapping group so later edits see the earlier published contents.
         let start = 0;
         while (start < files.length) {
-          const paths: string[] = [];
+          const paths = new PathIndex(work);
           let end = start;
           for (; end < files.length; end++) {
             const file = files[end]!;
             const next = [file.path, ...(file.destination ? [file.destination] : [])];
             let overlaps = false;
-            for (const path of next) for (const previous of paths) {
-              await work.charge(path.length + previous.length + 1);
-              if (path === previous || path.startsWith(previous + "/") || previous.startsWith(path + "/")) overlaps = true;
-            }
+            for (const path of next) if (await paths.overlaps(path)) overlaps = true;
             if (overlaps) break;
-            paths.push(...next);
+            // A move's source and destination must both query the previous group.
+            for (const path of next) await paths.add(path);
           }
           this.entries.clear();
           if (start) this.ordinal = start + 1;

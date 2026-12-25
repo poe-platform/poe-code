@@ -130,7 +130,7 @@ fn hue_keeps_shell_limits_and_cancellation() {
     );
     let command = "ffmpeg -v error -y -f lavfi -i color=red:s=128x128:r=100:d=1 -vf hue=s=0 -pix_fmt rgb24 -f rawvideo pixels";
     shell.set_limits(ShellLimits {
-        max_input_bytes: 128 * 1024,
+        max_memory_bytes: 128 * 1024,
         ..Default::default()
     });
     let result = shell.exec(command).unwrap();

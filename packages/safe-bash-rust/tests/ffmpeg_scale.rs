@@ -160,7 +160,7 @@ fn bilinear_limits_and_cancellation_preserve_the_destination() {
     ))
     .unwrap();
     for (input_limit, memory_limit, output_limit, cancelled, error) in [
-        (2048, 32 * 1024 * 1024, usize::MAX, false, "memory budget"),
+        (128, 32 * 1024 * 1024, usize::MAX, false, "EFBIG"),
         (32 * 1024 * 1024, 4096, usize::MAX, false, "memory budget"),
         (
             32 * 1024 * 1024,

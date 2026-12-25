@@ -6575,6 +6575,7 @@ struct TreeEntry {
     is_symlink: bool,
     is_dir: bool,
     identity: Option<EntryIdentity>,
+    mtime_ns: Option<i128>,
     target: Option<String>,
     cycle: bool,
     limited: Option<String>,
@@ -6593,6 +6594,7 @@ fn inspect_tree_entry(
     let is_symlink = target.is_some();
     let stat = operand_stat(fs, budget, &path, true).ok();
     let is_dir = stat.as_ref().is_some_and(|e| e.metadata.kind == VfsEntryKind::Directory);
+    let mtime_ns = stat.as_ref().and_then(|e| e.mtime_ns);
     let identity = stat.and_then(|e| e.metadata.identity);
     TreeEntry {
         path,
@@ -6601,6 +6603,7 @@ fn inspect_tree_entry(
         is_symlink,
         is_dir,
         identity,
+        mtime_ns,
         target,
         cycle: false,
         limited: None,
@@ -6672,7 +6675,7 @@ fn collect_tree_children(
     let Ok(listing) = directory_entries(fs, budget, &entry.path) else {
         return Vec::new();
     };
-    let mut candidates: Vec<String> = listing
+    let candidates = listing
         .into_iter()
         .map(|entry| bytes_to_stream_string(&entry.name))
         .filter(|name| {
@@ -6689,18 +6692,7 @@ fn collect_tree_children(
                 return false;
             }
             true
-        })
-        .collect();
-    if sort_mode != "none" {
-        candidates.sort_by(|a, b| {
-            let ord = if sort_mode == "version" {
-                tree_version_cmp(a.as_bytes(), b.as_bytes())
-            } else {
-                a.as_bytes().cmp(b.as_bytes())
-            };
-            if reverse { ord.reverse() } else { ord }
         });
-    }
     let mut children = Vec::new();
     for item_name in candidates {
         let child_path = resolve_posix_path(&entry.path, &item_name);
@@ -6744,10 +6736,23 @@ fn collect_tree_children(
         ));
         return Vec::new();
     }
-    if sort_mode != "none"
-        && let Some(dirs_first) = dirs_first
-    {
-        children.sort_by_key(|child| child.is_dir != dirs_first);
+    if sort_mode != "none" {
+        children.sort_by(|a, b| {
+            let grouping = dirs_first.map_or(std::cmp::Ordering::Equal, |dirs_first| {
+                (a.is_dir != dirs_first).cmp(&(b.is_dir != dirs_first))
+            });
+            if !grouping.is_eq() {
+                return grouping;
+            }
+            let ord = match sort_mode {
+                "version" => tree_version_cmp(a.name.as_bytes(), b.name.as_bytes()),
+                "mtime" => a.mtime_ns.unwrap_or(0)
+                    .cmp(&b.mtime_ns.unwrap_or(0))
+                    .then_with(|| a.name.as_bytes().cmp(b.name.as_bytes())),
+                _ => a.name.as_bytes().cmp(b.name.as_bytes()),
+            };
+            if reverse { ord.reverse() } else { ord }
+        });
     }
     if prune {
         let mut next_ancestors = ancestors.to_vec();
@@ -7243,8 +7248,8 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adxlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
-                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
+                "Usage: tree [-adxlfirnJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "            [--sort=name|version|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "            [--info] [--infofile=file]\n",
@@ -7272,6 +7277,7 @@ fn cmd_tree(
                 "-S selects CP437 branch bytes (equivalent to --charset=IBM437).\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
+                "-t and --sort=mtime order oldest first, with name ties; -r reverses the order.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
                 "Unsupported options are rejected before VFS I/O.\n",
             ));
@@ -7349,6 +7355,7 @@ fn cmd_tree(
                     'X' => format = TreeFormat::Xml,
                     'r' => reverse = true,
                     'v' => sort_mode = "version".to_string(),
+                    't' => sort_mode = "mtime".to_string(),
                     'U' => sort_mode = "none".to_string(),
                     'n' => {}
                     'L' | 'P' | 'I' => {

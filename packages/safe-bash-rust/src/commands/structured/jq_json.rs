@@ -104,7 +104,9 @@ impl Parser {
                     "Invalid literal"
                 });
             }
-            _ if self.yq && (text.starts_with("0x") || text.starts_with("0X")) => return Err(invalid),
+            _ if self.yq && (text.starts_with("0x") || text.starts_with("0X")) => {
+                return Err(invalid);
+            }
             _ => if self.yq {
                 super::yq_sequence::number(text)
             } else {
@@ -150,7 +152,9 @@ impl Parser {
                     .take()
                     .ok_or("Objects must consist of key:value pairs")?;
                 if !self.stream {
-                    if !self.yq && let Some((_, v)) = object.iter_mut().find(|(k, _)| k == &key) {
+                    if !self.yq
+                        && let Some((_, v)) = object.iter_mut().find(|(k, _)| k == &key)
+                    {
                         *v = value;
                     } else {
                         object.push((key, value));
@@ -334,10 +338,7 @@ fn number(text: &str) -> Option<JVal> {
     } else if let Ok(n) = number.parse::<f64>() {
         Some(JVal::Number(n, None))
     } else {
-        let name = number
-            .strip_prefix(['+', '-'])
-            .unwrap_or(number)
-            .trim_end_matches(|c: char| c.is_ascii_digit());
+        let name = number.strip_prefix(['+', '-']).unwrap_or(number);
         if name.eq_ignore_ascii_case("nan") || name.eq_ignore_ascii_case("snan") {
             Some(JVal::Number(f64::NAN, None))
         } else {

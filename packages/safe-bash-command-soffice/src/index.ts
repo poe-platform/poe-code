@@ -3681,7 +3681,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
                   // The separately shaped gap still follows the last visible
                   // character. Its preceding run owns the pair adjustment.
                   if (previous) previous.advance += kern;
-                  shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width + kern})));
+                  // Scaled shaping can carry more wrap blanks; keep the admitted source extent.
+                  shaped.glyphs.push(...gap.glyphs.filter(glyph => glyph.sourceOffset < byteOffsets[gapEnd]!)
+                    .map(glyph => ({...glyph, x: glyph.x + shaped.width + kern})));
                 }
                 // Shape the complete hole for border joins and clearance, while
                 // keeping the already-painted words and blank glyphs unchanged.

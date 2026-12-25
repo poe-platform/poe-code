@@ -5706,3 +5706,29 @@ validated. An explicit function -i remains invalid even alongside +i, whereas
 plain +i permits other function attributes to change. The correction removes the
 skip and tests the explicit integer flag. No snapshot shape changes; format 133
 remains. Focused/full checks and a separate atomic delivery follow.
+
+
+Owning CI 51808992331 succeeded and published 0.0.183 (format 133). Downloaded
+gitHead and SHA-512 matched; 241 installed tests, seven background process
+restarts and nine readonly-function restarts passed. Integrity:
+sha512-MF7ng7SCKLue6Z6lhVzoKLl/hgCubGXIk0w0pP0KqrMvDBZMyodVytdoNIaj5UcOTawLUge1FsBJfVVWtdtvgg==.
+The operand-validation follow-up is committed locally as 2598ec75c64. Its
+build/lint, 252 focused tests and all 3,413 local tests passed; independent
+checkout verification is in progress. No consumer pins were changed.
+
+
+The operand correction passed independent build/lint and all 3,413 tests.
+Tested package/workflow trees matched after isolated rebase and delivery as
+3d7cd65f53c325024a8e89c23379286a43acdc59 on remote main. The delivery checkout
+was removed. Publication and downloaded-artifact checks follow.
+
+
+Owning CI 51809454491 succeeded and published 0.0.184 (format 133). The
+downloaded artifact's gitHead and SHA-512 matched; 252 installed tests, seven
+background process restarts and nine readonly-function restarts passed. Integrity:
+sha512-BPgohMawe/W7xOiKdd83PdPiKb54vRxlEnfLqLejuDahWVlah3IHBYD0A7NzGb1hSrRGyt83+7D+aT1jYXOPrw==.
+Source Pages 51809454377 was cancelled. Root CI 51809454493 and earlier
+51808992376 remain monitored separately; no repository-wide success is claimed.
+The package remains unhooked, and the 96-hour goal remains active. Next:
+implement readonly variable/builtin semantics against the 55 original plus 29
+writer-order fixtures retained under out. No readonly variable source edits exist.

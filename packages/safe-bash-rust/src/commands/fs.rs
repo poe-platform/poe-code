@@ -98,8 +98,11 @@ pub(super) fn try_run_fs_with_input(
                 combine_cleanup(result, directory.forget())
             },
         ) {
-            Ok(output) => ok_out(&output),
-            Err(safe_bash_command_trash::Error::Io(error)) => err_out(&format!("{cmd}: {error}\n"), 74),
+            Ok(output) => BuiltinOutcome {
+                stdout: output.stdout,
+                stderr: output.stderr,
+                exit_code: output.exit_code,
+            },
             Err(safe_bash_command_trash::Error::Usage(error)) => err_out(&format!("{cmd}: {error}\n"), 2),
             Err(safe_bash_command_trash::Error::Operation(error)) => err_out(&format!("{cmd}: {error}\n"), 1),
         },

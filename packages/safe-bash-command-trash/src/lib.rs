@@ -10,7 +10,13 @@ pub struct Item {
 pub enum Error {
     Usage(String),
     Operation(String),
-    Io(String),
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
 }
 
 pub fn run(
@@ -21,32 +27,39 @@ pub fn run(
     put: impl Fn(&str) -> Result<(), String>,
     list: impl Fn(&str) -> Result<Vec<Item>, String>,
     restore: impl Fn(&str, &str) -> Result<(), String>,
-) -> Result<String, Error> {
+) -> Result<Output, Error> {
     if command == "trash-restore" {
         return restore_candidates(args, cwd, read_selection, list, restore)
+            .map(|stdout| Output {
+                stdout,
+                ..Output::default()
+            })
             .map_err(Error::Operation);
     }
     match command {
         "trash-put" => {
-            let end = args
-                .iter()
-                .position(|arg| arg == "--")
-                .unwrap_or(args.len());
-            let mut information = None;
-            let mut force = false;
             let mut operands = Vec::new();
-            let help = "Usage: trash-put [OPTION]... PATH...\n  -h, --help  show help and exit\n  --version   show implementation information\n  -f, --force ignore missing files\n  --          treat remaining arguments as paths\n";
-            for arg in &args[..end] {
+            let mut information = None;
+            let mut ended = false;
+            let mut verbose = false;
+            let mut force = false;
+            for arg in args {
+                if ended || arg == "-" || !arg.starts_with('-') {
+                    operands.push(arg);
+                    continue;
+                }
                 match arg.as_str() {
-                    "--help" => information = Some(help),
-                    "--version" => information = Some("trash-put (safe-bash)\n"),
+                    "--" => ended = true,
+                    "--help" => information = Some(true),
+                    "--version" => information = Some(false),
+                    "--verbose" => verbose = true,
                     "--force" => force = true,
                     "--directory" | "--recursive" => {}
-                    "-" => operands.push(arg),
-                    _ if arg.starts_with('-') && !arg.starts_with("--") => {
+                    _ if !arg.starts_with("--") => {
                         for flag in arg[1..].chars() {
                             match flag {
-                                'h' => information = Some(help),
+                                'h' => information = Some(true),
+                                'v' => verbose = true,
                                 'f' => force = true,
                                 'd' | 'r' | 'R' => {}
                                 _ => {
@@ -57,16 +70,21 @@ pub fn run(
                             }
                         }
                     }
-                    _ if arg.starts_with('-') => {
+                    _ => {
                         return Err(Error::Usage(format!("unrecognized option '{arg}'")));
                     }
-                    _ => operands.push(arg),
                 }
             }
-            if let Some(output) = information {
-                return Ok(output.into());
+            if let Some(help) = information {
+                return Ok(Output {
+                    stdout: if help {
+                        "Usage: trash-put [OPTION]... PATH...\n  -h, --help     show help and exit\n  --version      show implementation information\n  -f, --force    ignore missing files\n  -v, --verbose  explain successful trash operations\n  --             treat remaining arguments as paths\n"
+                    } else {
+                        "trash-put (safe-bash)\n"
+                    }.into(),
+                    ..Output::default()
+                });
             }
-            operands.extend(args[end..].iter().skip(1));
             if operands.is_empty() {
                 return Err(Error::Usage("missing operand".into()));
             }
@@ -79,27 +97,33 @@ pub fn run(
             {
                 return Err(Error::Operation("invalid path".into()));
             }
-            let mut failure = None;
+            let mut output = Output::default();
             for arg in operands {
                 let path = if arg.starts_with('/') {
                     arg.clone()
                 } else {
                     format!("{cwd}/{arg}")
                 };
-                if let Err(error) = put(&path) {
-                    if error.starts_with("ECANCELED:") || error.contains("Execution aborted:") {
-                        return Err(Error::Operation(error));
+                let line = match put(&path) {
+                    Ok(()) if verbose => format!("{command}: trashed '{arg}'\n"),
+                    Ok(()) => continue,
+                    Err(error) => {
+                        if error.starts_with("ECANCELED:") || error.contains("Execution aborted:") {
+                            return Err(Error::Operation(error));
+                        }
+                        if force && (error == "ENOENT" || error.starts_with("ENOENT:")) {
+                            continue;
+                        }
+                        output.exit_code = 74;
+                        format!("{command}: {error}\n")
                     }
-                    if force && (error == "ENOENT" || error.starts_with("ENOENT:")) {
-                        continue;
-                    }
-                    failure.get_or_insert(error);
+                };
+                if output.stderr.len() + line.len() > 16 * 1024 * 1024 {
+                    return Err(Error::Operation("trash output exceeds output limit".into()));
                 }
+                output.stderr.push_str(&line);
             }
-            match failure {
-                Some(error) => Err(Error::Io(error)),
-                None => Ok(String::new()),
-            }
+            Ok(output)
         }
         "trash-list" if args.is_empty() || args == ["--"] => {
             let mut output = String::new();
@@ -115,7 +139,10 @@ pub fn run(
                     ));
                 }
             }
-            Ok(output)
+            Ok(Output {
+                stdout: output,
+                ..Output::default()
+            })
         }
         _ => Err(Error::Operation(format!(
             "usage: {command}{}",
@@ -299,12 +326,15 @@ mod tests {
                 |_| unreachable!(),
                 |_, _| unreachable!()
             )
-            .is_err()
+            .unwrap()
+            .exit_code
+                == 74
         );
         assert!(command("trash-restore", &["../item".into()], "/").is_ok());
         assert!(
             command("trash-list", &[], "/")
                 .unwrap()
+                .stdout
                 .eq("2026-11-25 10:00:00 /a\n")
         );
         command("trash-restore", &["item".into()], "/").unwrap();
@@ -345,7 +375,7 @@ mod restore_tests {
             },
         )
         .unwrap();
-        assert!(output.starts_with("   0 2026-12-01 /work/a\n"));
+        assert!(output.stdout.starts_with("   0 2026-12-01 /work/a\n"));
         assert_eq!(*calls.borrow(), ["a", "b"]);
     }
 }

@@ -33,7 +33,13 @@ fn put_continues_after_independent_operand_failures() {
         ["/work/missing", "/work/a", "/work/missing-again", "/work/b"]
     );
     assert_eq!(*files.borrow(), ["/work/-dash"]);
-    assert_eq!(result, Err(Error::Io("ENOENT: /work/missing".into())));
+    let output = result.unwrap();
+    assert_eq!(output.exit_code, 74);
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        output.stderr,
+        "trash-put: ENOENT: /work/missing\ntrash-put: ENOENT: /work/missing-again\n"
+    );
 }
 
 #[test]

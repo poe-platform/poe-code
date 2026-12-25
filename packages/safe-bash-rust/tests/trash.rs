@@ -519,6 +519,38 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
 }
 
 #[test]
+fn trash_put_verbose_reports_success_on_stderr() {
+    let fs = Arc::new(Trash {
+        inner: MemoryVfs::new().fuse(),
+        calls: Mutex::new(vec![]),
+        plain: true,
+    });
+    run_fuse_future(write_fuse_file(
+        &fs.inner,
+        b"/a",
+        b"saved",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+    let result = shell.exec("trash-put -fv /a").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(result.stdout.is_empty());
+    assert_eq!(result.stderr, "trash-put: trashed '/a'\n");
+    assert_eq!(*fs.calls.lock().unwrap(), ["/a"]);
+    assert!(stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.inner,
+            b"/.trash/files/item",
+            &Default::default(),
+        ))
+        .unwrap(),
+        b"saved"
+    );
+}
+
+#[test]
 fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
     let fs = Arc::new(Trash {
         inner: MemoryVfs::new().fuse(),
@@ -537,7 +569,7 @@ fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
         assert!(!result.stdout.is_empty());
         assert!(fs.calls.lock().unwrap().is_empty());
     }
-    for script in ["trash-put file --bad", "trash-put --help --bad"] {
+    for script in ["trash-put file --bad", "trash-put --help --bad", "trash-put -fv file --bad"] {
         let result = shell.exec(script).unwrap();
         assert_eq!(result.exit_code, 2, "{script}");
         assert_eq!(result.stderr, "trash-put: unrecognized option '--bad'\n");

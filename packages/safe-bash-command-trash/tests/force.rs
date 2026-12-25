@@ -1,4 +1,4 @@
-use safe_bash_command_trash::{Error, run};
+use safe_bash_command_trash::{Error, Output, run};
 use std::cell::RefCell;
 
 #[test]
@@ -21,7 +21,7 @@ fn force_ignores_missing_files_and_keeps_processing_operands() {
             |_| unreachable!(),
             |_, _| unreachable!(),
         );
-        assert_eq!(result, Ok(String::new()), "{flag}");
+        assert_eq!(result, Ok(Output::default()), "{flag}");
         assert_eq!(*calls.borrow(), ["/work/missing", "/work/file"]);
     }
 }
@@ -48,14 +48,10 @@ fn force_does_not_hide_other_provider_failures() {
             |_| unreachable!(),
             |_, _| unreachable!(),
         );
-        assert_eq!(
-            result,
-            Err(if error.starts_with("ECANCELED:") {
-                Error::Operation(error.into())
-            } else {
-                Error::Io(error.into())
-            })
-        );
+        let output = result.unwrap();
+        assert_eq!(output.exit_code, 74);
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, format!("trash-put: {error}\n"));
         assert_eq!(*calls.borrow(), ["/work/file"]);
     }
 }
@@ -110,7 +106,7 @@ fn force_validates_all_options_and_paths_before_provider_calls() {
             |_, _| unreachable!(),
         );
         match expected {
-            Ok(prefix) => assert!(result.unwrap().starts_with(prefix)),
+            Ok(prefix) => assert!(result.unwrap().stdout.starts_with(prefix)),
             Err(error) => assert_eq!(
                 result,
                 Err(if error == "invalid path" {
@@ -138,7 +134,7 @@ fn force_flags_after_delimiter_are_literal_paths() {
         |_| unreachable!(),
         |_, _| unreachable!(),
     );
-    assert_eq!(result, Ok(String::new()));
+    assert_eq!(result, Ok(Output::default()));
     assert_eq!(*calls.borrow(), ["/work/-f", "/work/--force", "/work/-ff"]);
 }
 
@@ -159,6 +155,6 @@ fn force_options_do_not_count_toward_the_operand_limit() {
         |_| unreachable!(),
         |_, _| unreachable!(),
     );
-    assert_eq!(result, Ok(String::new()));
+    assert_eq!(result, Ok(Output::default()));
     assert_eq!(*calls.borrow(), 10_000);
 }

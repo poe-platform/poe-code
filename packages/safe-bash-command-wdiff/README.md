@@ -37,7 +37,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-`-h` / `--help`, `-v` / `--version`, and `-C` / `--copyright` print information and exit successfully without reading inputs. Version and copyright output identify the Safe Bash implementation and its MIT license. Unknown options return status 2; use `--` before filenames beginning with `-`.
+`-h` / `--help`, `-v` / `--version`, and `-C` / `--copyright` print information and exit successfully without reading inputs. Version and copyright output identify the Safe Bash implementation and its MIT license. Long options accept unambiguous abbreviations, such as `--stat` for `--statistics`. Unknown options and ambiguous prefixes return status 2; use `--` before filenames beginning with `-`.
 
 `-d` / `--diff-input` reads one unified diff file, or stdin when omitted or `-`. Leading `-` and `+` route lines to the old and new text; a leading space is removed from common lines. File headers are compared too, while hunk headers remain visible. The comparison uses the same formatting and resource limits as two-file mode.
 

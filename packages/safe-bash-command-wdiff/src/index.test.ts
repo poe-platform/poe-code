@@ -57,6 +57,35 @@ test("information options after -- remain literal filenames", async () => {
     .toMatchObject({ code: 2, stdout: "", stderr: "wdiff: expected two files (at most one stdin operand)\n" });
 });
 
+test("accepts an unambiguous statistics abbreviation", async () => {
+  expect(await compare("a", "b", {}, ["--stat", "old", "new"]))
+    .toMatchObject({ code: 1, stderr: "", stdout:
+      "[-a-]{+b+}old: 1 word  0 0% common  0 0% deleted  1 100% changed\n" +
+      "new: 1 word  0 0% common  0 0% inserted  1 100% changed\n" });
+});
+
+test("accepts abbreviated flags and marker options with separate or attached values", async () => {
+  expect(await compare("A old", "a new", {}, ["--ig", "--start-d=<", "--end-d", ">", "--start-i=", "--end-i", "", "old", "new"]))
+    .toMatchObject({ code: 1, stdout: "a <old> new", stderr: "" });
+  expect(await compare("", "", {}, ["--h", "missing", "other"]))
+    .toMatchObject({ code: 0, stderr: "", stdout: expect.stringContaining("Usage: wdiff") });
+});
+
+test.each(["--s", "--st", "--start", "--end", "--no", "--a", "--start=value"])("rejects ambiguous long-option prefixes: %s", async flag => {
+  expect(await compare("a", "b", {}, [flag, "old", "new"]))
+    .toMatchObject({ code: 2, stdout: "", stderr: `wdiff: option is ambiguous: ${flag}\n` });
+});
+
+test.each(["--start-d", "--end-d", "--start-i", "--end-i", "--start-delete"])("requires a marker argument: %s", async flag => {
+  expect(await compare("a", "b", {}, ["old", "new", flag]))
+    .toMatchObject({ code: 2, stdout: "", stderr: `wdiff: option requires an argument: ${flag}\n` });
+});
+
+test.each(["--stat=yes", "--ig=yes", "--h=yes"])("rejects arguments on abbreviated flags: %s", async flag => {
+  expect(await compare("a", "b", {}, [flag, "old", "new"]))
+    .toMatchObject({ code: 2, stdout: "", stderr: `wdiff: option does not take an argument: ${flag}\n` });
+});
+
 test("compares and preserves distinct non-UTF-8 words", async () => {
   const result = await compare(Uint8Array.of(0xff), Uint8Array.of(0xfe));
   expect(result.code).toBe(1);

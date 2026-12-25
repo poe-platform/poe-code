@@ -79,7 +79,12 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           if (arg === "--") { optionsEnded = true; continue; }
           const equals = arg.indexOf("=");
           const long = arg.startsWith("--");
-          const name = arg.slice(2, equals < 0 ? undefined : equals);
+          let name = arg.slice(2, equals < 0 ? undefined : equals);
+          if (long && !Object.hasOwn(longOptions, name)) {
+            const matches = Object.keys(longOptions).filter(option => option.startsWith(name));
+            if (matches.length > 1) { error = `option is ambiguous: ${arg}`; break; }
+            if (matches.length === 1) name = matches[0]!;
+          }
           const flags = long ? (Object.hasOwn(longOptions, name) ? longOptions[name]! : "?") : arg.slice(1);
           for (let offset = 0; offset < flags.length; offset++) {
             const flag = flags[offset]!;

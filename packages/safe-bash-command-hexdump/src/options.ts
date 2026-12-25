@@ -82,7 +82,14 @@ export async function parse(lifecycle: Lifecycle, name: string, dialect: Hexdump
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
       const option = equals < 0 ? argument : argument.slice(0, equals);
-      const flag = Object.hasOwn(longOptions, option) ? longOptions[option] : undefined;
+      let flag = Object.hasOwn(longOptions, option) ? longOptions[option] : undefined;
+      if (!flag) {
+        for (const [name, candidate] of Object.entries(longOptions)) {
+          if (!name.startsWith(option)) continue;
+          if (flag) throw new HexdumpError(`option '${option}' is ambiguous`);
+          flag = candidate;
+        }
+      }
       if (!flag) throw new HexdumpError(`unrecognized option '${option}'`);
       if (equals >= 0) {
         if (!"nsefL".includes(flag)) throw new HexdumpError(`option '${option}' does not allow an argument`);

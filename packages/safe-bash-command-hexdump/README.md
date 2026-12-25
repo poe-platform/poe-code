@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `hd` defaults to canonical hex/ASCII display. Multiple files form one byte stream; `-s` skips bytes, `-n` limits input, and `-v` disables repeated-row squeezing. `-e` accepts custom layouts; `-f` / `--format-file` reads one layout per line from a virtual file, ignoring blank lines and lines whose first nonblank character is `#`. Repeat or combine `-e` and `-f` to display layouts in option order. For `_c` and `_u`, precision truncates escape/control labels but leaves printable characters intact. In the C locale, high-byte `_u` conversions honor hexadecimal flags and precision: `%#.4_u` displays byte `80` as `0x0080`.
 
+Long options accept unambiguous prefixes: `--len=3` and `--len 3` both limit input to three bytes. Ambiguous prefixes such as `--for` are rejected; the exact `--format` option keeps its meaning.
+
 Offsets are limited to JavaScript’s safe integer range (up to 9,007,199,254,740,991). A block or custom address that would cross that boundary fails with an explicit diagnostic instead of printing rounded offsets.
 
 For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs, including FIFOs exposed by the filesystem provider, are consumed sequentially. Data and format-file operands preserve filename bytes, including non-UTF-8 names when the provider supports them. Provider access restrictions still apply; block devices are outside SafeFS’s supported file types.

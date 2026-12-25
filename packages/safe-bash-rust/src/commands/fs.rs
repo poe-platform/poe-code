@@ -973,12 +973,11 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         .size
                         .cmp(&a.stat.as_ref().unwrap().size),
                     "version" => natural_version_cmp(&a.name, &b.name),
-                    "ext" => file_ext_key(&a.name)
-                        .encode_utf16()
-                        .cmp(file_ext_key(&b.name).encode_utf16()),
+                    "ext" => stream_string_to_bytes(file_ext_key(&a.name))
+                        .cmp(&stream_string_to_bytes(file_ext_key(&b.name))),
                     _ => std::cmp::Ordering::Equal,
                 })
-                .then_with(|| a.name.encode_utf16().cmp(b.name.encode_utf16()))
+                .then_with(|| stream_string_to_bytes(&a.name).cmp(&stream_string_to_bytes(&b.name)))
             });
         }
         if reverse {
@@ -1120,13 +1119,14 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     display_name(&mut out, &dir.name);
                     out.push_str(":\n");
                 }
-                let entries = directory_entries(fs, budget, &dir.path).map_err(|e| {
+                let mut entries = directory_entries(fs, budget, &dir.path).map_err(|e| {
                     if e.starts_with("EACCES:") {
                         format!("EACCES: permission denied, readdir '{}'", dir.path)
                     } else {
                         e
                     }
                 })?;
+                entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
                 let mut entries: Vec<_> = entries.into_iter().map(|entry| {
                     let mode = match entry.kind {
                         VfsEntryKind::Directory => 0o040000,
@@ -1138,7 +1138,6 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     };
                     (bytes_to_stream_string(&entry.name), mode)
                 }).collect();
-                entries.sort_unstable_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
                 if show_dots {
                     for dot in [".", ".."] {
                         let pos = entries

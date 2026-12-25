@@ -7189,7 +7189,7 @@ pub(super) fn cmd_gzip(
             err_out(&format!("{invoked}: {display}: {msg}\n"), 2)
         } else if is_zstd {
             let msg = match error {
-                "Src size is incorrect" | "unexpected end of file" => {
+                "Src size is incorrect" => {
                     return err_out(&format!("{display} : Read error (39) : premature end \n"), 1);
                 }
                 "Unknown frame descriptor" => {

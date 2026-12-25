@@ -9,7 +9,7 @@ import { createTypstCommand } from '../dist/index.js';
 
 function context(fs: CommandContext['fs'], overrides: Partial<CommandContext> = {}): CommandContext {
   return { command: 'typst', args: ['compile', '-', '/document.pdf'], fs, cwd: '/', env: {},
-    stdin: toByteSource('A short document'), stdout: { async write() {} }, stderr: { async write() {} },
+    stdin: toByteSource('#set document(date: none)\nA short document'), stdout: { async write() {} }, stderr: { async write() {} },
     signal: AbortSignal.timeout(5000), ...overrides };
 }
 

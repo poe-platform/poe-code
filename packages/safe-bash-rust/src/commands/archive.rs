@@ -10191,6 +10191,29 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Str
         }
     }
 }
+fn strings_minimum_length(value: &str) -> Option<usize> {
+    // GNU strings uses strtoul(..., 0) and excludes UINT_MAX itself.
+    let value = value.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+    let value = value.strip_prefix('+').unwrap_or(value);
+    let (digits, radix) = if let Some(digits) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        (digits, 16)
+    } else if value.starts_with('0') {
+        (value, 8)
+    } else {
+        (value, 10)
+    };
+    // from_str_radix accepts a plus sign, but it is only valid before the prefix.
+    if digits.starts_with('+') {
+        return None;
+    }
+    usize::from_str_radix(digits, radix)
+        .ok()
+        .filter(|minimum| (1..4_294_967_295).contains(minimum))
+}
+
 fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut min_len = 4usize;
     let mut radix_str: Option<String> = None;
@@ -10219,16 +10242,16 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             data_mode = false;
             i += 1;
         } else if (a == "-n" || a == "--bytes") && i + 1 < args.len() {
-            match args[i + 1].parse::<usize>() {
-                Ok(v) if v >= 1 => min_len = v,
+            match strings_minimum_length(&args[i + 1]) {
+                Some(v) => min_len = v,
                 _ => return err_out(&format!("strings: invalid number '{}'\n", args[i + 1]), 1),
             }
             i += 2;
-        } else if let Some(rest) = a.strip_prefix("-n").or_else(|| a.strip_prefix("--bytes="))
-            && !rest.is_empty()
-        {
-            match rest.parse::<usize>() {
-                Ok(v) if v >= 1 => min_len = v,
+        } else if let Some(rest) = a.strip_prefix("--bytes=").or_else(|| {
+            a.strip_prefix("-n").filter(|rest| !rest.is_empty())
+        }) {
+            match strings_minimum_length(rest) {
+                Some(v) => min_len = v,
                 _ => return err_out(&format!("strings: invalid number '{rest}'\n"), 1),
             }
             i += 1;
@@ -10289,16 +10312,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             i += 1;
         } else if a.starts_with('-') && a.len() > 1 && a[1..].chars().all(|c| c.is_ascii_digit()) {
             let num_str = &a[1..];
-            let parsed =
-                if num_str.starts_with('0') && num_str.chars().all(|c| ('0'..='7').contains(&c)) {
-                    usize::from_str_radix(num_str, 8).ok()
-                } else if !num_str.starts_with('0') {
-                    num_str.parse::<usize>().ok()
-                } else {
-                    None
-                };
-            match parsed {
-                Some(v) if v >= 1 && v < 4_294_967_295 => min_len = v,
+            match strings_minimum_length(num_str) {
+                Some(v) => min_len = v,
                 _ => return err_out(&format!("strings: invalid number '{num_str}'\n"), 1),
             }
             i += 1;
@@ -10329,8 +10344,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                             );
                         };
                         match ch {
-                            'n' => match val.parse::<usize>() {
-                                Ok(v) if v >= 1 => min_len = v,
+                            'n' => match strings_minimum_length(&val) {
+                                Some(v) => min_len = v,
                                 _ => {
                                     return err_out(
                                         &format!("strings: invalid number '{val}'\n"),
@@ -10536,7 +10551,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                                         code = code * 64 + ((cont & 63) as u32);
                                     }
                                     if utf8_width == 4 {
-                                        code = (((utf8[0] & 7) as u32) << 18)
+                                        // GNU strings 2.44 uses historical byte shifts, not scalar decoding.
+                                        code = (((utf8[0] & 7) as u32) << 22)
                                             | (((utf8[1] & 63) as u32) << 14)
                                             | (((utf8[2] & 63) as u32) << 6)
                                             | ((utf8[3] & 63) as u32);

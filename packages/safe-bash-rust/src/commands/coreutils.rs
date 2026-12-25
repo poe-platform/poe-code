@@ -5280,6 +5280,7 @@ fn cmd_sponge(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let mut output = ok_out("");
     let mut append = false;
     let mut files = Vec::new();
     let mut end_opts = false;
@@ -5293,19 +5294,20 @@ fn cmd_sponge(
             continue;
         }
         if !end_opts && (a == "--help" || a == "-h") {
-            return ok_out(
-                "Usage: sponge [-a] [FILE]\nSoak up standard input and write to FILE (or stdout).\n",
-            );
+            output.stdout =
+                "Usage: sponge [-a] [FILE]\nSoak up standard input and write to FILE (or stdout).\n".into();
+            return output;
         }
         if !end_opts && a == "--version" {
-            return ok_out("sponge (virtual-bash)\n");
+            output.stdout = "sponge (virtual-bash)\n".into();
+            return output;
         }
         if !end_opts && a.starts_with('-') && a.len() > 1 {
             for ch in a[1..].chars() {
                 if ch == 'a' {
                     append = true;
                 } else {
-                    return err_out(&format!("sponge: invalid option -- '{ch}'\n"), 2);
+                    output.stderr.push_str(&format!("sponge: invalid option -- '{ch}'\n"));
                 }
             }
             continue;
@@ -5316,7 +5318,8 @@ fn cmd_sponge(
         }
     }
     if files.is_empty() {
-        return ok_out(stdin);
+        output.stdout = stdin.into();
+        return output;
     }
     let f = &files[0];
     let path = absolute_operand(cwd, f);
@@ -5369,9 +5372,10 @@ fn cmd_sponge(
         } else {
             "ENOENT: no such file or directory"
         };
-        return err_out(&format!("sponge: {reason}, writeFile '{path}'\n"), 1);
+        output.stderr.push_str(&format!("sponge: {reason}, writeFile '{path}'\n"));
+        output.exit_code = 1;
     }
-    ok_out("")
+    output
 }
 
 #[derive(Clone, Debug)]

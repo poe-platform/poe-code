@@ -8,7 +8,6 @@ import { createSofficeCommand } from "./index.js";
 
 {
   it(`preserves explicit numbering fonts independently of the body (command)`, async () => {
-    const bodies: string[] = [];
     // LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) reopens
     // these labels as LiberationSerif / LiberationSans, with an 11pt sans body.
     for (const [fixture, family] of [["times11", "Times New Roman"], ["arial11", "Arial"]] as const) {
@@ -50,10 +49,10 @@ import { createSofficeCommand } from "./index.js";
         assert.equal(rtf.split("\\ls1\\ilvl0").length, 3);
         let html = "";
         for await (const bytes of renderRtf(toByteSource(output), {format: "html", signal})) html += new TextDecoder().decode(bytes);
-        for (const text of ["Alpha item", "Beta item"]) assert.ok(html.includes(`font-family:&#39;Arial&#39;;font-size:11pt">${text}</span>`), html);
-        bodies.push(rtf.slice(rtf.indexOf("\\sectd")));
+        // Resolve font IDs and empty control groups before comparing visible formatting.
+        assert.equal(html, "<!DOCTYPE html><html><body>" + ["Alpha item", "Beta item"].map((text, index) =>
+          `<p style="text-align:left"><span style="font-family:&#39;${family}&#39;;font-size:11pt">${index + 1}.&#9;</span><span style="font-family:&#39;Arial&#39;;font-size:11pt">${text}</span></p>`).join("") + "</body></html>");
       } finally { await fs.destroy(); }
     }
-    assert.equal(bodies[0], bodies[1], "changing the label family does not change body formatting");
   });
 }

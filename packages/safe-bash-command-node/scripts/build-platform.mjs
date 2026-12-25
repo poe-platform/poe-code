@@ -34,7 +34,7 @@ const result = await build({
       streamProcess.nextTick = globalThis.process.nextTick;
       for (const name of ['stdout','stderr']) Object.defineProperty(streamProcess, name, {get: () => globalThis.process[name]});
       const stream = require('readable-stream/lib/stream');
-      module.exports = { stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
+      module.exports = { equalCryptoBytes: require('@noble/ciphers/utils.js').equalBytes, stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',

@@ -403,6 +403,8 @@ function __setup(config, platformSource) {
     return builtins[name];
   };
   new Function('require', 'module', platformSource)(platformRequire, platform);
+  const equalCryptoBytes = platform.exports.equalCryptoBytes;
+  delete platform.exports.equalCryptoBytes;
   Object.assign(builtins, platform.exports);
   ${cryptoSigningSource}
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);

@@ -191,7 +191,8 @@
     "@formatjs/intl-locale": "https://registry.npmjs.org/@formatjs/intl-locale/-/intl-locale-5.6.1.tgz",
     "@formatjs/intl-numberformat": "https://registry.npmjs.org/@formatjs/intl-numberformat/-/intl-numberformat-11.0.0.tgz",
     "@formatjs/intl-datetimeformat": "https://registry.npmjs.org/@formatjs/intl-datetimeformat/-/intl-datetimeformat-9.0.1.tgz",
-    "webcrypto-liner": "https://registry.npmjs.org/webcrypto-liner/-/webcrypto-liner-1.4.3.tgz"
+    "webcrypto-liner": "https://registry.npmjs.org/webcrypto-liner/-/webcrypto-liner-1.4.3.tgz",
+    "@noble/ciphers": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz"
   },
   "poeCode": {
     "packageLint": {

@@ -12,6 +12,23 @@ const hashDataBuffer = Function.prototype.call.bind(Object.getOwnPropertyDescrip
 const hashDataOffset = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashDataView.prototype, 'byteOffset').get);
 const hashDataLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashDataView.prototype, 'byteLength').get);
 const copyHashBytes = Function.prototype.call.bind(HashBytes.prototype.set);
+const cryptoArrayLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get);
+const cryptoDefineProperty = Object.defineProperty, cryptoParse = JSON.parse;
+const comparisonBytes = value => {
+  let bytes;
+  try {
+    if (!hashIsView(value)) bytes = new HashBytes(value, 0, cryptoArrayLength(value));
+    else {
+      try { bytes = new HashBytes(hashBuffer(value), hashOffset(value), hashLength(value)); }
+      catch { bytes = new HashBytes(hashDataBuffer(value), hashDataOffset(value), hashDataLength(value)); }
+    }
+  } catch {
+    throw Object.assign(new TypeError('Expected an ArrayBuffer or ArrayBufferView'), {code:'ERR_INVALID_ARG_TYPE'});
+  }
+  // Noble reads length; do not let a replaced prototype getter change its scan.
+  cryptoDefineProperty(bytes, 'length', {value:hashLength(bytes)});
+  return bytes;
+};
 const finalized = () => Object.assign(new Error('Digest already called'), {code:'ERR_CRYPTO_HASH_FINALIZED'});
 const hashOptions = (options, length) => {
   const size = options?.outputLength;
@@ -74,6 +91,16 @@ const randomFillView = (value, offset, size) => {
   return new Uint8Array(view ? value.buffer : value, (view ? value.byteOffset : 0) + offset, size);
 };
 const crypto = {
+  timingSafeEqual(left, right) {
+    const a = comparisonBytes(left), b = comparisonBytes(right);
+    if (a.length !== b.length) throw Object.assign(new RangeError('Input buffers must have the same byte length'), {code:'ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH'});
+    // Primitive metadata avoids guest JSON hooks. Views allocate no byte copies;
+    // Noble equalBytes XORs every byte without an early exit on mismatches.
+    // Its full scan runs under the guest heap and interrupt budgets.
+    const result = cryptoParse(bridge('cryptoBound', '[' + a.length + ']'));
+    if (result.error) throw new RangeError(result.error.message);
+    return equalCryptoBytes(a, b);
+  },
   createHash(algorithm, options) {
     const handle = call('hashCreate', algorithm, null);
     try { hashOptions(options, handle[1]); }

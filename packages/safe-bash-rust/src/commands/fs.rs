@@ -6552,6 +6552,7 @@ struct TreeEntry {
     target: Option<String>,
     cycle: bool,
     limited: Option<String>,
+    children: Option<Vec<TreeEntry>>,
 }
 
 fn inspect_tree_entry(
@@ -6573,6 +6574,7 @@ fn inspect_tree_entry(
         target,
         cycle: false,
         limited: None,
+        children: None,
     }
 }
 
@@ -6585,6 +6587,7 @@ fn collect_tree_children(
     max_depth: Option<usize>,
     show_all: bool,
     dirs_only: bool,
+    prune: bool,
     follow_links: bool,
     dirs_first: Option<bool>,
     sort_mode: &str,
@@ -6596,6 +6599,9 @@ fn collect_tree_children(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> Vec<TreeEntry> {
+    if let Some(children) = entry.children.take() {
+        return children;
+    }
     if !entry.is_dir || (entry.is_symlink && !follow_links) {
         return Vec::new();
     }
@@ -6611,7 +6617,7 @@ fn collect_tree_children(
         return Vec::new();
     }
     if follow_links {
-        observed_dirs.push(canon);
+        observed_dirs.push(canon.clone());
     }
     if let Some(md) = max_depth
         && depth >= md
@@ -6684,6 +6690,38 @@ fn collect_tree_children(
     {
         children.sort_by_key(|child| child.is_dir != dirs_first);
     }
+    if prune {
+        let mut next_ancestors = ancestors.to_vec();
+        next_ancestors.push(canon);
+        children.retain_mut(|child| {
+            let descendants = collect_tree_children(
+                child,
+                &next_ancestors,
+                observed_dirs,
+                depth + 1,
+                max_depth,
+                show_all,
+                dirs_only,
+                prune,
+                follow_links,
+                dirs_first,
+                sort_mode,
+                reverse,
+                filelimit,
+                ignore_case,
+                include_pats,
+                exclude_pats,
+                fs,
+                budget,
+            );
+            if child.is_dir && descendants.is_empty() && child.limited.is_none() {
+                return false;
+            }
+            // Rendering reuses this traversal instead of scanning directories again.
+            child.children = Some(descendants);
+            true
+        });
+    }
     children
 }
 
@@ -6698,6 +6736,7 @@ fn visit_tree_entry(
     max_depth: Option<usize>,
     show_all: bool,
     dirs_only: bool,
+    prune: bool,
     follow_links: bool,
     full_path: bool,
     indent: bool,
@@ -6724,6 +6763,7 @@ fn visit_tree_entry(
         max_depth,
         show_all,
         dirs_only,
+        prune,
         follow_links,
         dirs_first,
         sort_mode,
@@ -6801,6 +6841,7 @@ fn visit_tree_entry(
                     max_depth,
                     show_all,
                     dirs_only,
+                    prune,
                     follow_links,
                     full_path,
                     indent,
@@ -6874,6 +6915,7 @@ fn visit_tree_entry(
                 max_depth,
                 show_all,
                 dirs_only,
+                prune,
                 follow_links,
                 full_path,
                 indent,
@@ -6906,6 +6948,7 @@ fn cmd_tree(
     let mut json_mode = false;
     let mut show_all = false;
     let mut dirs_only = false;
+    let mut prune = false;
     let mut follow_links = false;
     let mut full_path = false;
     let mut indent = true;
@@ -6937,7 +6980,7 @@ fn cmd_tree(
         if a == "--help" {
             return ok_out(concat!(
                 "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
-                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case]\n",
+                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
@@ -6946,6 +6989,7 @@ fn cmd_tree(
                 "cycles are skipped. -P includes files; -I excludes files and directories.\n",
                 "Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.\n",
                 "--ignore-case ignores ASCII case in -P and -I patterns.\n",
+                "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
@@ -6955,7 +6999,10 @@ fn cmd_tree(
         if a == "--version" {
             return ok_out("tree (virtual-bash bounded profile) 1\n");
         }
-        if a == "--noreport" {
+        if a == "--prune" {
+            prune = true;
+            i += 1;
+        } else if a == "--noreport" {
             report = false;
             i += 1;
         } else if a == "--ignore-case" {
@@ -7081,6 +7128,7 @@ fn cmd_tree(
             max_depth,
             show_all,
             dirs_only,
+            prune && !dirs_only,
             follow_links,
             full_path,
             indent,

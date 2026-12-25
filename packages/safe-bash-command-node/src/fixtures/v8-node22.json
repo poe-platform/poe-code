@@ -1,0 +1,45 @@
+{
+  "node": "v22.22.0",
+  "cases": [
+    {
+      "source": "({n:12n,m:new Map([[\"a\",1]])})",
+      "hex": "ff0f6f22016e5a100c0000000000000022016d3b22016149023a027b02"
+    },
+    {
+      "source": "[undefined,null,true,false,0,-0,1,-1,2147483647,2147483648,4294967295,1.25,NaN,Infinity,-Infinity,0n,-12n,2n**100n]",
+      "hex": "ff0f41125f30544649004e00000000000000804902490149feffffff0f4e000000000000e0414e0000e0ffffffef414e000000000000f43f4e000000000000f87f4e000000000000f07f4e000000000000f0ff5a005a110c000000000000005a2000000000000000000000000010000000240012"
+    },
+    {
+      "source": "[\"\", \"ASCII\", \"café\", \"漢字😀\", \"\\ud800\", \"\\udfff\", \"a\".repeat(130)]",
+      "hex": "ff0f41072200220541534349492204636166e9006308226f575b3dd800de630200d86302ffdf22820161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161240007"
+    },
+    {
+      "source": "(() => {const a={};a.self=a;a.list=[a,a];a.map=new Map([[a,new Set([a])]]);return a;})()",
+      "hex": "ff0f6f220473656c665e0022046c69737441025e005e0024000222036d61703b5e00275e002c013a027b03"
+    },
+    {
+      "source": "(() => {const a=[,undefined,3];a.extra=\"yes\";return a;})()",
+      "hex": "ff0f610349025f49044906220565787472612203796573400303"
+    },
+    {
+      "source": "[new Date(123456789),new RegExp(\"café\", \"dgimsuy\"),Object(true),Object(false),Object(1.5),Object(\"hello\"),Object(42n)]",
+      "hex": "ff0f41074400000054346f9d41522204636166e9bf0179786e000000000000f83f73220568656c6c6f7a102a00000000000000240007"
+    },
+    {
+      "source": "(() => {const bytes=new Uint8Array([0,1,2,3,4,5,6,7]);return [bytes.buffer,Buffer.from([0,255,42]),bytes.subarray(2,5),new DataView(bytes.buffer,2,4),new Int8Array([-1]),new Uint8ClampedArray([255]),new Int16Array([-42]),new Uint16Array([65535]),new Int32Array([-123]),new Uint32Array([4294967295]),new Float32Array([1.25]),new Float64Array([Math.PI]),new BigInt64Array([-12n]),new BigUint64Array([2n**63n])];})()",
+      "hex": "ff0f410e420800010203040506075c0a0300ff2a5c01030203045c0904020304055c0001ff5c0201ff5c0302d6ff5c0402ffff5c050485ffffff5c0604ffffffff5c07040000a03f5c0808182d4454fb2109405c0b08f4ffffffffffffff5c0c08000000000000008024000e"
+    },
+    {
+      "source": "(() => {const e=new TypeError(\"failure\",{cause:{n:12n}});Object.defineProperty(e,\"stack\",{value:\"TypeError: failure\",writable:true,configurable:true});return [e,e];})()",
+      "hex": "ff0f410272546d22076661696c757265732212547970654572726f723a206661696c757265636f22016e5a100c000000000000007b012e5e01240002"
+    },
+    {
+      "source": "JSON.parse('{\"__proto__\":{\"polluted\":true},\"constructor\":12,\"prototype\":42}')",
+      "hex": "ff0f6f22095f5f70726f746f5f5f6f2208706f6c6c75746564547b01220b636f6e7374727563746f724918220970726f746f7479706549547b03"
+    },
+    {
+      "source": "new Date(NaN)",
+      "hex": "ff0f44000000000000f87f"
+    }
+  ]
+}

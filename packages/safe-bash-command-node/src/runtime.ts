@@ -15,6 +15,7 @@ import { zlibStreamsSource } from './zlib-streams.js';
 import { timersSource } from './timers.js';
 import { childProcessSource } from './child-process.js';
 import { intlSource } from './intl.js';
+import { v8Source } from './v8.js';
 
 /** Executed only inside QuickJS. Private bridges never expose host objects to the guest. */
 export const bootstrap = String.raw`
@@ -391,10 +392,11 @@ function __setup(config, platformSource) {
   path.posix = path;
   ${builtinsSource}
   ${cryptoSource}
+  ${v8Source}
   const child = {};
   globalThis.performance = { now: () => call('performanceNow') };
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
-    crypto, os, util, url, assert, 'assert/strict': strictAssert, perf_hooks: { performance },
+    crypto, os, util, url, v8, assert, 'assert/strict': strictAssert, perf_hooks: { performance },
     timers: { setTimeout, clearTimeout, setInterval, clearInterval, setImmediate, clearImmediate },
     'timers/promises': timerPromises };
   const platform = {exports:{}};

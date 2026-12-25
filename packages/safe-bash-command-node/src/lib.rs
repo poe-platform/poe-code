@@ -853,6 +853,19 @@ mod tests {
         assert_eq!(host.0, "undefined\n");
     }
     #[test]
+    fn v8_serialization_roundtrips_in_the_native_guest() {
+        let mut host = Output::default();
+        let result = execute(
+            &mut host,
+            "const v=require('node:v8');const value={n:12n,m:new Map([['a',1]])};value.self=value;const x=v.deserialize(v.serialize(value));console.log(x.n===12n && x.m.get('a')===1 && x.self===x);console.log(structuredClone(value).n===12n,typeof process.binding)",
+            json!({"cwd":"/","env":{},"argv":["node"],"filename":"[eval]","moduleMode":false}),
+            64 * 1024 * 1024,
+            10_000_000_000,
+        );
+        assert_eq!(result, Ok(0));
+        assert_eq!(host.0, "true\ntrue undefined\n");
+    }
+    #[test]
     fn portable_intl_preserves_dates_calendars_and_locale_names() {
         for (source, expected) in [
             (

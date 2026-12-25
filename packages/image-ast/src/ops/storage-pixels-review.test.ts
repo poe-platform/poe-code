@@ -106,3 +106,28 @@ it.each(Object.entries(chains))("matches public PNG pixels and output metadata f
   expect(actual.size).toBe(output.length);
   expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in.png","out.png"]);
 });
+
+it("converts ICC colors through bounded borrowed storage and drops stale color planes", async () => {
+  const {stored,storage,memory,image}=fixture();
+  const actual=await transformStoredImage({...stored,storedPngIndices:{position:0,width:stored.width,height:stored.height},storedEvaluateSamples:0,storedHueSamples:0,storedDataFloat:{position:0,length:image.data.length}},storage,
+    {kind:"withIccProfile",profile:"p3",attach:true,ignoreInput:false},new AbortController().signal);
+  expect(storage.read.mock.calls.map(([,length])=>length)).toEqual([4096,image.data.length-4096]);
+  expect(storage.write.mock.calls.every(([,bytes])=>bytes.length<=4096)).toBe(true);
+  expect(memory.subarray(actual.position,actual.position+image.data.length)).not.toEqual(image.data);
+  expect(memory.subarray(8,8+image.data.length)).toEqual(image.data);
+  expect(actual.icc).toBeDefined();
+  expect(actual.storedPngIndices).toBeUndefined();
+  expect(actual.storedEvaluateSamples).toBeUndefined();
+  expect(actual.storedHueSamples).toBeUndefined();
+  expect(actual.storedDataFloat).toBeUndefined();
+});
+
+it.each(["before","read","write"])("stops ICC conversion on %s cancellation",async phase=>{
+  const {stored,storage}=fixture(),controller=new AbortController(),reason={phase};
+  if(phase==="before")controller.abort(reason);
+  if(phase==="read")storage.read.mockImplementationOnce(async(_position,length)=>{controller.abort(reason);return new Uint8Array(length);});
+  if(phase==="write")storage.write.mockImplementationOnce(async()=>{controller.abort(reason);});
+  await expect(transformStoredImage(stored,storage,{kind:"withIccProfile",profile:"p3",attach:false,ignoreInput:false},controller.signal)).rejects.toBe(reason);
+  expect(storage.read).toHaveBeenCalledTimes(phase==="before"?0:1);
+  expect(storage.write).toHaveBeenCalledTimes(phase==="write"?1:0);
+});

@@ -55,7 +55,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.269",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.441",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.20",
     "@stacksjs/ts-webp": "0.1.7",

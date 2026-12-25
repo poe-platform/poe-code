@@ -562,6 +562,7 @@ export type ImageAstNode =
   | { readonly kind: "extractChannel"; readonly channel: 0 | 1 | 2 | 3 }
   | { readonly kind: "recomb"; readonly matrix: readonly (readonly number[])[] }
   | { readonly kind: "toColorspace"; readonly space: ColorSpace }
+  | { readonly kind: "withIccProfile"; readonly profile: string; readonly attach: boolean; readonly ignoreInput: boolean }
   | { readonly kind: "bandbool"; readonly op: "and" | "or" | "eor" }
   | {
       readonly kind: "boolean";

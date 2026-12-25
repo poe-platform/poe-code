@@ -25,7 +25,8 @@ const postStageRank: Record<string, number> = {
   boolean: 220,
   joinChannel: 230,
   extractChannel: 240,
-  withMetadata: 250
+  withMetadata: 250,
+  withIccProfile: 260
 };
 
 export function orderImageNodes<Node extends ImageAstNode>(nodes:readonly Node[]):Node[] {

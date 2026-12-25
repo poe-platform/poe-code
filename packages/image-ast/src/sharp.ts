@@ -1,3 +1,4 @@
+import { createIccImageTransform } from "./ops/icc.js";
 import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {isStoredOutputFormat} from "./image-encode.js";
 import {tryImageStream,type RetainedImageOutput} from "./image-stream.js";
@@ -845,6 +846,9 @@ export class SharpInstance extends Duplex {
         }
         case "affine":
           img = affineImage(img, node);
+          break;
+        case "withIccProfile":
+          img = createIccImageTransform(img, node)(img, this.inputOptions?.signal);
           break;
         case "withMetadata":
           img = {
@@ -2012,6 +2016,8 @@ export class SharpInstance extends Duplex {
   }
 
   keepIccProfile(): this {
+    const conversion = this.nodes.find(node => node.kind === "withIccProfile");
+    if (conversion) this.upsertNode({ ...conversion, attach: true });
     this.outputOptions = {
       ...this.outputOptions,
       pngExcludeChunks: this.outputOptions.pngExcludeChunks?.filter(chunk => chunk !== "iCCP") ?? []
@@ -2019,10 +2025,18 @@ export class SharpInstance extends Duplex {
     return this;
   }
 
-  withIccProfile(profile: string, _options?: { readonly attach?: boolean }): this {
+  withIccProfile(profile: string, options?: { readonly attach?: boolean }): this {
     if (typeof profile !== "string") {
       throw new Error(`Expected string for icc but received ${profile}`);
     }
+    if (options?.attach !== undefined && typeof options.attach !== "boolean") {
+      throw new Error(`Expected boolean for attach but received ${options.attach}`);
+    }
+    const attach = options?.attach ?? true;
+    this.upsertNode({ kind: "withIccProfile", profile, attach, ignoreInput: this.inputOptions?.ignoreIcc ?? false });
+    const chunks = this.outputOptions.pngExcludeChunks ?? [];
+    this.outputOptions = { ...this.outputOptions, pngExcludeChunks: attach
+      ? chunks.filter(chunk => chunk !== "iCCP") : [...chunks.filter(chunk => chunk !== "iCCP"), "iCCP"] };
     return this;
   }
 

@@ -1,14 +1,15 @@
+import {createIccImageTransform} from "./icc.js";
 import type {ImageAstNode,RgbaImage} from "../ast.js";
 import type {ImageByteStorage,StoredRgbaImage} from "../codecs/png-storage.js";
 import {defaultRuntime} from "@poe-code/compression";
 import {premultiplyRgbaImage,unpremultiplyRgbaImage,grayscaleImage,flattenImage,unflattenImage,negateImage,modulateImage,tintImage,gammaImage,linearImage,thresholdImage,ensureAlphaImage,removeAlphaImage,extractChannelImage,recombImage,toColorspaceImage,bandboolImage} from "./transform.js";
 
-export type StoredPixelOperation=Extract<ImageAstNode,{kind:"grayscale"|"flatten"|"unflatten"|"negate"|"modulate"|"tint"|"gamma"|"linear"|"threshold"|"ensureAlpha"|"removeAlpha"|"extractChannel"|"recomb"|"toColorspace"|"bandbool"|"withMetadata"}>;
+export type StoredPixelOperation=Extract<ImageAstNode,{kind:"grayscale"|"flatten"|"unflatten"|"negate"|"modulate"|"tint"|"gamma"|"linear"|"threshold"|"ensureAlpha"|"removeAlpha"|"extractChannel"|"recomb"|"toColorspace"|"bandbool"|"withMetadata"|"withIccProfile"}>;
 export function isStoredPixelOperation(node:ImageAstNode):node is StoredPixelOperation {
-  return ["grayscale","flatten","unflatten","negate","modulate","tint","gamma","linear","threshold","ensureAlpha","removeAlpha","extractChannel","recomb","toColorspace","bandbool","withMetadata"].includes(node.kind);
+  return ["grayscale","flatten","unflatten","negate","modulate","tint","gamma","linear","threshold","ensureAlpha","removeAlpha","extractChannel","recomb","toColorspace","bandbool","withMetadata","withIccProfile"].includes(node.kind);
 }
 type InternalPixelOperation=StoredPixelOperation|{readonly kind:"premultiply"|"unpremultiply"};
-function apply(image:RgbaImage,node:InternalPixelOperation):RgbaImage {
+function apply(image:RgbaImage,node:Exclude<InternalPixelOperation,{kind:"withIccProfile"}>):RgbaImage {
   switch(node.kind) {
     case "premultiply":return premultiplyRgbaImage(image);
     case "unpremultiply":return unpremultiplyRgbaImage(image);
@@ -34,10 +35,12 @@ export async function transformStoredPixels(image:StoredRgbaImage,storage:ImageB
   signal.throwIfAborted();
   // Selected operators have pixel-independent metadata. Validate their arguments
   // before acquiring output space, using the same implementation as each chunk.
-  const {data:ignoredData,...metadata}=apply({...image,width:0,height:0,data:new Uint8Array()},operation);
+  const transform=operation.kind==="withIccProfile"?createIccImageTransform(image,operation):(input:RgbaImage)=>apply(input,operation);
+  const {storedPngIndices:ignoredIndices,storedEvaluateSamples:ignoredSamples,storedHueSamples:ignoredHue,storedDataFloat:ignoredFloat,...colorImage}=image;
+  const {data:ignoredData,...metadata}=transform({...(operation.kind==="withIccProfile"?colorImage:image),width:0,height:0,data:new Uint8Array()});
   if(operation.kind==="withMetadata") return {...metadata,width:image.width,height:image.height,position:image.position};
   const position=storage.allocate(image.width*image.height*4);
-  const storedData16=operation.kind==="extractChannel" && image.storedData16
+  const storedData16=(operation.kind==="extractChannel" || operation.kind==="withIccProfile") && image.storedData16
     ? {position:storage.allocate(image.width*image.height*8),length:image.width*image.height*4}:undefined;
   for(let offset=0;offset<image.width*image.height*4;offset+=4096) {
     signal.throwIfAborted();
@@ -54,7 +57,7 @@ export async function transformStoredPixels(image:StoredRgbaImage,storage:ImageB
       if(!(bytes16 instanceof Uint8Array) || bytes16.length!==length*2) throw new Error("Truncated image backing storage");
       data16=new Uint16Array(new Uint8Array(bytes16).buffer);
     }
-    const result=apply({...image,width:length/4,height:1,data,...(data16?{data16}:{})},operation);
+    const result=transform({...image,width:length/4,height:1,data,...(data16?{data16}:{})});
     await storage.write(position+offset,result.data,{signal});
     signal.throwIfAborted();
     if(storedData16) {

@@ -43,6 +43,11 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
           }
         };
       }
+      // Instrumented CPU loops turn the negative cancellation sentinel into
+      // a Wasm trap, which upstream C/C++ exception handlers cannot catch.
+      const now = imports.env?.emscripten_get_now;
+      if (typeof now === 'function') imports.env!.emscripten_get_now = () =>
+        Atomics.load(control, 1) ? -1 : now();
       const getdents = imports.env?.__syscall_getdents64;
       if (typeof getdents === 'function') imports.env!.__syscall_getdents64 = (fd: number, pointer: number, length: number) => {
         try {

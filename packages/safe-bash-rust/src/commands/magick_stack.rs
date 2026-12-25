@@ -312,7 +312,7 @@ impl Images {
                     limit,
                 )
             }
-            "rgb" | "rgba" | "ppm" | "pgm" | "pbm" => self
+            "rgb" | "rgba" | "ppm" | "pgm" | "pbm" | "tga" => self
                 .frames
                 .into_iter()
                 .try_fold(Vec::new(), |mut output, scene| {
@@ -683,7 +683,8 @@ pub(super) fn evaluate(
                 let (format, path) =
                     super::png_pixels::named_destination(spec).unwrap_or((top.format, *spec));
                 let name = SceneName::parse(path);
-                let split = stack.len() > 1 && (!adjoin || !matches!(name, SceneName::Literal));
+                let split = stack.len() > 1
+                    && (format == "tga" || !adjoin || !matches!(name, SceneName::Literal));
                 let join = !split && matches!(format, "tiff" | "webp" | "ppm" | "pgm" | "pbm" | "miff");
                 let mut frames = Vec::new();
                 let mut writes = Vec::new();

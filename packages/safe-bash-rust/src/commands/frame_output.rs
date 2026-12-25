@@ -234,6 +234,28 @@ pub(super) fn encode(
             }
             out
         }
+        "tga" => {
+            if w == 0 || h == 0 || w > u16::MAX as usize || h > u16::MAX as usize {
+                return Err("TGA dimensions exceed 16-bit fields");
+            }
+            let size = 18 + im.pixels.len() * 3;
+            if size > limit {
+                return Err("output byte limit exceeded");
+            }
+            let mut out = Vec::with_capacity(size);
+            // Uncompressed true-color, no palette or image ID, top-left origin.
+            out.extend_from_slice(&[0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&(w as u16).to_le_bytes());
+            out.extend_from_slice(&(h as u16).to_le_bytes());
+            out.extend_from_slice(&[24, 32]);
+            for &[r, g, b, alpha] in &im.pixels {
+                if alpha != 255 {
+                    return Err("TGA output requires opaque RGB pixels");
+                }
+                out.extend_from_slice(&[b, g, r]);
+            }
+            out
+        }
         "bmp" => {
             let row = (3 * w).next_multiple_of(4);
             let size = row * h;

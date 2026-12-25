@@ -6717,8 +6717,7 @@ fn collect_tree_children(
         ignores.push(file);
     }
     let selected_name = |name: &str| {
-        (fromfile || (name != "." && name != ".." && (show_all || !name.starts_with('.'))))
-            && !exclude_pats.iter().any(|p| tree_matches_pattern(p, name, ignore_case))
+        fromfile || (name != "." && name != ".." && (show_all || !name.starts_with('.')))
     };
     let candidates = if let Some(listed) = entry.listed_children.as_mut() {
         std::mem::take(listed).into_iter().filter(|child| selected_name(&child.name)).collect::<Vec<_>>()
@@ -6738,6 +6737,20 @@ fn collect_tree_children(
     let mut children = Vec::new();
     for mut child in candidates {
         let item_name = &child.name;
+        if exclude_pats
+            .iter()
+            .flat_map(|p| p.split('|'))
+            .any(|p| {
+                let pattern = match p.strip_suffix('/') {
+                    Some(pattern) if child.is_dir => pattern,
+                    Some(_) => return false,
+                    None => p,
+                };
+                crate::shell::expand::glob_match_ext(pattern, item_name, ignore_case)
+            })
+        {
+            continue;
+        }
         if tree_ignore::ignored(ignores, &child, ignore_case, budget) {
             continue;
         }

@@ -42,7 +42,7 @@ export function formatAssignmentTransform(name: string, values: Value[], declara
   work(prefix.length + values.length + 1);
   if (keys) {
     const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
-    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work);
+    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work, attributes.includes('i'));
     return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
   }
   if (vector) return [prefix];

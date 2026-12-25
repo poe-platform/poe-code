@@ -14,7 +14,7 @@ test('getopts rejects forged scan results, cursors, and integer binding metadata
       if (mutation === 'cursor') state.getopts = null;
       if (mutation === 'index') state.getopts.index = -1;
       if (mutation === 'offset') state.getopts.active = { argument: 0, offset: 0 };
-      if (mutation === 'integer') state.optindInteger = 'yes';
+      if (mutation === 'integer') state.integers = 'yes';
       if (mutation === 'result') frame.result.cursor.index++;
       if (mutation === 'option') frame.result.option = 'z';
       if (mutation === 'argument') frame.result.argument = 'forged';

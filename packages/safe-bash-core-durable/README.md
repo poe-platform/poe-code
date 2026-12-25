@@ -830,7 +830,11 @@ variable names, positional numbers and the supported special parameters `?`, `#`
 `@` and `*`. Defaults, assignments, slices, case conversion, replacement and edge
 removal also work through a reference. Assignments update the selected target.
 Invalid references fail before expanding their fallback; nounset diagnostics and
-EXIT cleanup remain resumable. Array references and nameref declarations are not
+EXIT cleanup remain resumable. Indirect references to array vectors, such as `ref='items[@]'` followed by
+`${!ref}`, retain their selected target across checkpoints. `[@]` and `[*]`
+keep their normal splitting, substring and transformation behavior, including
+`${!ref@a}` and `${!ref@A}` for integer arrays.
+Scalar array references and nameref declarations are not
 implemented yet.
 
 `parameter-reference` follows `parameter-enter` and exposes the original `name`
@@ -1963,8 +1967,19 @@ The initial `OPTIND` binding evaluates arithmetic assignments. Those evaluations
 use saved AST frames and emit `before-integer-value` and `before-integer-write`,
 so arithmetic side effects are not repeated after restore. A new local binding
 or `unset OPTIND` removes that initial integer attribute; leaving the local
-scope restores it. General `declare -i/+i` attributes remain part of the pending
-variable-attribute work.
+scope restores it. `declare -i`, `typeset -i`, and `local -i` give scalar or array bindings the
+same arithmetic behavior. `+=` adds numerically, and `+i` removes the attribute.
+Setting `-i` without an assignment keeps the existing text until the next write.
+Local bindings save and restore attributes independently of global declarations;
+subshells, substitutions and background jobs keep their own copies.
+
+Integer assignments from `read`, `mapfile`, loops, parameter defaults and
+`getopts` use those same saved evaluation frames. The selected array subscript
+and completed arithmetic result survive an interruption without reevaluation.
+Temporary command prefixes create string bindings and restore the caller's
+attributes when their scope ends. `declare -p`, `export -p`, `${value@a}` and
+`${value@A}` include the integer attribute. Readonly and nameref attributes
+remain pending.
 
 A successful flag clears `OPTARG` while retaining its binding and export state.
 For arrays, the cleared first element remains a null entry with its key intact;
@@ -2072,7 +2087,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 128. It includes getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 129. It includes scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

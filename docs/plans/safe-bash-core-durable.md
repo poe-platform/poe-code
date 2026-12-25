@@ -5369,3 +5369,38 @@ Subsequent review validated that declare/local OPTIND (including -g), even
 without an assignment, resets the scanner; export without assignment does not.
 Nine added regression cases pass after the fix. Final isolated validation and
 delivery follow. The package remains unhooked and the 96-hour goal stays active.
+
+Getopts local d810b64ae5 was isolated and revalidated with build/lint, all
+2,799 tests and twelve fresh-process checks, then delivered as
+77b7af637fae6101da7b04071768962e2f8bfcde on remote main. The relevant rebased
+source tree matched the tested tree and the delivery checkout was removed.
+CI 51795890750 succeeded, publishing 0.0.176. The downloaded gitHead and
+SHA-512 matched; all 154 installed getopts tests, seven background restarts,
+and twelve getopts restarts passed. Integrity:
+sha512-JRTNxEaVnm1TvxwkOM9dqPf6bmlqRIO/xH9dpbaKCBGOewCggf1Ed5SBB+x7UklGxLI93MXjhFSj/7/MHDrP/g==.
+
+General integer attributes are now under implementation. The initial 47 recorded
+Bash cases failed before support and pass with saved integer bindings, scoped
+metadata and existing integer-value frames. An initial full run passed 2,846
+tests. Additional recorded cases cover listings, arrays, prefixes, nested scopes,
+getopts null clearing, wait destination unsetting and arithmetic side effects.
+This increment is not yet committed or delivered. Readonly/nameref attributes,
+terminal ownership, process substitution and host process parameters remain open.
+
+Integer attributes now use a saved name set, local binding metadata and isolated
+global writes (snapshot format 129). `declare`/`typeset`/`local -i/+i`, arithmetic
+append, scalar/indexed/associative writes, temporary prefixes, read/mapfile,
+getopts, wait unsetting, export/listing/transformation output and child scopes
+are covered by 151 recorded native cases. Five recovery tests cover malformed
+metadata, signals between evaluation and publication, retained subscripts,
+budgets and descriptor assignment. Thirty-six additional native cases cover
+indirect array vectors, discovered while checking integer attribute transforms.
+The resolved vector target now survives checkpoints through splitting, substring,
+replacement and transformation operations; scalar indirect array references
+remain a separate unfinished requirement.
+
+Local build/lint and all 2,991 tests passed. Twelve actual process restarts
+preserve integer values, scoped attributes, arithmetic side effects and command
+ceilings. Isolated validation and remote delivery follow. The 96-hour goal stays
+active; readonly/nameref, terminal ownership, process substitution, scalar
+indirect references and host process parameters remain unfinished.

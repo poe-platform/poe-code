@@ -1868,11 +1868,9 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     if (serialized.kind === "guest-array" && serialized.templateOwner !== undefined)
       deserializeValue(serialized.templateOwner, state);
     if (objectState !== undefined) state.initializeIterators.push(() => {
-      const intrinsicProperties = isSandboxClosure(value) ? value.properties : undefined;
       const target = isSandboxClosure(value)
-        ? isGuestClosure(value) ? materializeFunctionProperties(value) : intrinsicProperties
+        ? materializeFunctionProperties(value)
         : isSandboxRegex(value) ? getRegexProperties(value) : isSandboxPromise(value) ? getPromiseProperties(value) : value as object;
-      if (target === undefined) throw new TypeError(`Missing restored function properties for ${serialized.kind === "intrinsic" ? serialized.id : serialized.kind}.`);
       if (objectState.prototype !== undefined)
         setSandboxPrototype(value as object, deserializeValue(objectState.prototype, state) as object | null, valueBudget);
       if (serialized.kind === "guest-object" && serialized.errorType !== undefined)

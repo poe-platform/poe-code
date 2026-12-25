@@ -344,6 +344,7 @@ fn cmd_sed(
     let mut posix = false;
     let mut separate = false;
     let mut null_data = false;
+    let mut sandbox = false;
     let mut in_place = false;
     let mut in_place_suffix = String::new();
     let mut line_length = 70usize;
@@ -368,6 +369,8 @@ fn cmd_sed(
                 // Virtual filesystem I/O already preserves bytes without text-mode translation.
             } else if a == "--posix" {
                 posix = true;
+            } else if a == "--sandbox" {
+                sandbox = true;
             } else if a == "-E" || a == "-r" || a == "--regexp-extended" {
                 extended = true;
             } else if a == "-s" || a == "--separate" {
@@ -576,7 +579,7 @@ fn cmd_sed(
     };
     let mut parsed_cmds = Vec::new();
     for part in stmts {
-        match parse_sed_cmd(&part, extended, posix, cwd, bytewise) {
+        match parse_sed_cmd(&part, extended, posix, sandbox, cwd, bytewise) {
             Ok(Some(c)) => parsed_cmds.push(c),
             Ok(None) => {}
             Err(msg) => return err_out(&msg, 1),
@@ -1211,6 +1214,7 @@ fn parse_sed_cmd(
     stmt: &str,
     extended: bool,
     posix: bool,
+    sandbox: bool,
     cwd: &str,
     bytewise: bool,
 ) -> Result<Option<SedCmd>, String> {
@@ -1263,6 +1267,9 @@ fn parse_sed_cmd(
             return Err(format!("sed: unexpected text after '{first}' command in POSIX mode\n"));
         }
     }
+    if sandbox && matches!(first, 'e' | 'r' | 'R' | 'w' | 'W') {
+        return Err("sed: e/r/w commands disabled in sandbox mode\n".into());
+    }
     let op = match first {
         'v' if !posix => {
             let argument = rest[1..].trim_start();
@@ -1308,7 +1315,7 @@ fn parse_sed_cmd(
                 }
             }
             // A version requirement is checked during compilation, regardless of addresses.
-            return parse_sed_cmd(&argument[end..], extended, posix, cwd, bytewise);
+            return parse_sed_cmd(&argument[end..], extended, posix, sandbox, cwd, bytewise);
         }
         'd' => {
             if !rest[1..].trim().is_empty() && !rest[1..].trim().starts_with('#') {
@@ -1418,7 +1425,7 @@ fn parse_sed_cmd(
             };
             let mut sub_cmds = Vec::new();
             for part in split_sed_statements(inner)? {
-                if let Some(c) = parse_sed_cmd(&part, extended, posix, cwd, bytewise)? {
+                if let Some(c) = parse_sed_cmd(&part, extended, posix, sandbox, cwd, bytewise)? {
                     sub_cmds.push(c);
                 }
             }
@@ -1509,12 +1516,15 @@ fn parse_sed_cmd(
             while fi < flag_chars.len() {
                 let (f_idx, ch) = flag_chars[fi];
                 match ch {
-                    ' ' | '\t' => break,
+                    ' ' | '\t' => {}
                     '#' => break,
                     'g' => global = true,
                     'i' | 'I' if !posix => ignore_case = true,
                     'm' | 'M' if !posix => multiline = true,
                     'p' => print_flag = true,
+                    'e' | 'w' if sandbox => {
+                        return Err("sed: e/r/w commands disabled in sandbox mode\n".into());
+                    }
                     '1'..='9' => {
                         if nth.is_some() {
                             return Err("sed: multiple number options to 's' command\n".to_string());

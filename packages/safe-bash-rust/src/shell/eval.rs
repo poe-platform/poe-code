@@ -7472,6 +7472,13 @@ impl<'a> EvalState<'a> {
     }
 
     fn builtin_caller(&self, args: &[String]) -> BuiltinOutcome {
+        if self.caller_frames.is_empty() {
+            return BuiltinOutcome {
+                stdout: String::new(),
+                stderr: String::new(),
+                exit_code: 1,
+            };
+        }
         let terminated = args.first().map(|s| s.as_str()) == Some("--");
         let operand = args.get(if terminated { 1 } else { 0 });
         let invalid = |value: &str, reason: &str| BuiltinOutcome {

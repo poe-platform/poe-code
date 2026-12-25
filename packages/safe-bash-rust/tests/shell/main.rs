@@ -1,3 +1,4 @@
+mod shell_caller;
 mod shell_case;
 mod shell_escapes;
 mod shell_integer_assignment;

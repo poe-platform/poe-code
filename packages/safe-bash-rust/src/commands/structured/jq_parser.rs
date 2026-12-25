@@ -1169,6 +1169,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "min_by",
             "path",
             "pick",
+            "repeat",
             "rindex",
             "rtrimstr",
             "select",

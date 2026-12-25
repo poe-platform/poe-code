@@ -491,6 +491,22 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }) {
             return flow;
         }
+        if let ("repeat", Some(filter)) = (name, args) {
+            loop {
+                vars.budget
+                    .check_cancelled()
+                    .map_err(|error| JqFault::Halt(5, error))?;
+                let remaining = vars
+                    .remaining_loop_iterations
+                    .get()
+                    .checked_sub(1)
+                    .ok_or(JqFault::Limit("maxLoopIterations"))?;
+                vars.remaining_loop_iterations.set(remaining);
+                if visit_jq(filter, input, vars, emit)?.is_break() {
+                    return Ok(Break(()));
+                }
+            }
+        }
         if let Some(args) = args
             && matches!(name, "while" | "until")
             && let Some((condition, step)) = split_jq_binary(args, ";")

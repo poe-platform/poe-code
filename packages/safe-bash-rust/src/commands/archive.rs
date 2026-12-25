@@ -10232,10 +10232,6 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         if a == "--" {
             files.extend(args[i + 1..].iter().cloned());
             break;
-        } else if a == "-" {
-            data_mode = false;
-            files.push("-".to_string());
-            i += 1;
         } else if let Some(option) = a.strip_prefix("--") {
             let (name, inline_value) = option
                 .split_once('=')
@@ -10395,22 +10391,16 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         encoding = 'S';
     }
 
-    let non_dash: Vec<String> = files
-        .iter()
-        .filter(|s| s.as_str() != "-")
-        .cloned()
-        .collect();
-    if !files.is_empty() && non_dash.is_empty() {
+    let read_stdin = files.is_empty();
+    if !read_stdin && files.iter().all(|file| file == "-") {
         return err_out(
             "strings: missing file operand after '-' (use no operands for stdin)\n",
             1,
         );
     }
-    let targets: Vec<String> = if files.is_empty() {
-        vec!["-".to_string()]
-    } else {
-        non_dash
-    };
+    if read_stdin {
+        files.push("-".to_string());
+    }
     let width: usize = match encoding {
         'b' | 'l' => 2,
         'B' | 'L' => 4,
@@ -10421,7 +10411,12 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
     let mut err_buf = String::new();
     let mut exit_code = 0;
 
-    for f in &targets {
+    for f in &files {
+        // Options select the initial mode; positional dashes affect later files only.
+        if f == "-" && !read_stdin {
+            data_mode = false;
+            continue;
+        }
         let data = if f == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {

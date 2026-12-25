@@ -8096,9 +8096,10 @@ fn split_bc_if_branches(after_cond: &str) -> (&str, Option<&str>) {
 }
 
 fn split_top_level_assign(s: &str) -> Option<(&str, &str, &str)> {
-    // In bc, assignment binds more tightly than comparisons and logical OR.
+    // In bc, assignment binds more tightly than comparisons and logical operators.
     if split_bc_comparison(s).is_some()
         || find_top_level(s, '|').is_some_and(|i| s[i..].starts_with("||"))
+        || find_top_level(s, '&').is_some_and(|i| s[i..].starts_with("&&"))
     {
         return None;
     }

@@ -1,5 +1,6 @@
 pub(crate) mod cat;
 pub(super) mod fmt_quote;
+mod date_debug;
 mod date_output;
 mod fold_widths;
 mod sort_keys;
@@ -10311,6 +10312,7 @@ fn cmd_date(
     budget: &ExecutionBudget,
 ) -> Result<BuiltinOutcome, CommandFailure> {
     let mut utc = false;
+    let mut debug = false;
     let mut ended = false;
     let mut input_spec: Option<String> = None;
     let mut ref_spec: Option<(String, bool)> = None;
@@ -10356,10 +10358,16 @@ fn cmd_date(
             match name {
                 "--help" => {
                     return Ok(ok_out(
-                        "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS]] [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n",
+                        "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS]] [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin.\n--debug prints date parsing diagnostics to stderr.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n",
                     ));
                 }
                 "--version" => return Ok(ok_out("date (safe-bash virtual command)\n")),
+                "--debug" => {
+                    if attached.is_some() {
+                        return Ok(err_out("date: option '--debug' doesn't allow an argument\n", 1));
+                    }
+                    debug = true;
+                }
                 "--utc" | "--universal" => utc = true,
                 "--date" => {
                     let val = if let Some(v) = attached {
@@ -10541,23 +10549,34 @@ fn cmd_date(
     let (tz_offset, _) = parse_tz_spec(tz_env, utc, now.0);
 
     let mut formatted = DateOutput::new(budget);
+    let mut diagnostics = DateOutput::new(budget);
+    let parse = |spec: &str, diagnostics: &mut DateOutput<'_>| {
+        if debug {
+            date_debug::parse(spec, tz_env, now, utc, diagnostics)
+        } else {
+            parse_date_spec_full(spec, tz_env, now)
+        }
+    };
     if let Some(fpath) = batch_file {
         let mut output = ok_out("");
         let mut format_failed = false;
         let result = stdin.read_records(&fpath, cwd, fs, budget, false, b'\n', |line| {
             let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
             let text = String::from_utf8_lossy(line);
-            let (sec, ns) = match parse_date_spec_full(text.trim_end_matches('\r'), tz_env, now)
-            {
+            diagnostics.limit = budget.remaining_output_bytes().saturating_sub(formatted.value.len());
+            let (sec, ns) = match parse(text.trim_end_matches('\r'), &mut diagnostics) {
                 Ok(instant) => instant,
                 Err(msg) => {
-                    output.stderr.push_str(&msg);
+                    diagnostics.append(&[&msg])?;
                     output.exit_code = 1;
                     return Ok(());
                 }
             };
+            if debug {
+                diagnostics.append(&["date: output format: '", &fmt, "'\n"])?;
+            }
             let row_start = formatted.value.len();
-            formatted.limit = budget.remaining_output_bytes().saturating_sub(output.stderr.len());
+            formatted.limit = budget.remaining_output_bytes().saturating_sub(diagnostics.value.len());
             let rendered = apply_bsd_adjustments(sec, &adjustments, tz_offset)
                 .and_then(|sec| {
                     let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, sec);
@@ -10573,6 +10592,7 @@ fn cmd_date(
             }
         });
         output.stdout = formatted.value;
+        output.stderr = diagnostics.value;
         if let Err(message) = result {
             if !format_failed && fpath == "-" && message.starts_with("EFBIG:") {
                 return Err(CommandFailure { output, message });
@@ -10590,9 +10610,18 @@ fn cmd_date(
     }
 
     let (mut epoch_sec, ns) = if let Some(ref spec) = input_spec {
-        match parse_date_spec_full(spec, tz_env, now) {
+        match parse(spec, &mut diagnostics) {
             Ok(v) => v,
-            Err(msg) => return Ok(err_out(&msg, 1)),
+            Err(msg) => {
+                if let Err(error) = diagnostics.append(&[&msg]) {
+                    return Ok(err_out(&error, 1));
+                }
+                return Ok(BuiltinOutcome {
+                    stdout: String::new(),
+                    stderr: diagnostics.value,
+                    exit_code: 1,
+                });
+            }
         }
     } else if let Some((ref rval, allow_epoch)) = ref_spec {
         let path = absolute_operand(cwd, rval);
@@ -10636,12 +10665,18 @@ fn cmd_date(
         };
     }
 
+    if debug {
+        if let Err(msg) = diagnostics.append(&["date: output format: '", &fmt, "'\n"]) {
+            return Ok(err_out(&msg, 1));
+        }
+        formatted.limit = budget.remaining_output_bytes().saturating_sub(diagnostics.value.len());
+    }
     let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, epoch_sec);
     Ok(
         match append_date_format(&fmt, epoch_sec, ns, tz_offset, &tz_label, &mut formatted) {
             Ok(()) => BuiltinOutcome {
                 stdout: formatted.value,
-                stderr: String::new(),
+                stderr: diagnostics.value,
                 exit_code: 0,
             },
             Err(msg) => err_out(&msg, 1),

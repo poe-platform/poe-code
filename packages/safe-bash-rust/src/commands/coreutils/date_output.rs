@@ -60,6 +60,19 @@ impl<'a> DateOutput<'a> {
         Ok(())
     }
 
+    pub fn append(&mut self, parts: &[&str]) -> Result<(), String> {
+        self.reserve(
+            parts
+                .iter()
+                .fold(0usize, |size, part| size.saturating_add(part.len())),
+        )?;
+        for part in parts {
+            self.budget.check_cancelled()?;
+            self.value.push_str(part);
+        }
+        Ok(())
+    }
+
     pub fn field(
         &mut self,
         text: &str,

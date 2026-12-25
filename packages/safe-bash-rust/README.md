@@ -127,7 +127,7 @@ Native and WebAssembly `jpegtran -copy all -rotate 90 -perfect -outfile rotated.
 
 Native and WebAssembly `vips invert input.png output.png` invert 8-bit RGB PNG pixels through the caller's SafeFS. Input, working memory, output, work and cancellation budgets apply; completed output is published atomically. Other operations, input color formats, transparency, filename options and output formats return explicit errors.
 
-Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly.
+Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly. Add `--debug` to report the parsed input, selected timezone, final UTC/local time, and output format on stderr without changing the date on stdout. Diagnostics also cover each `-f` input line and share the shell’s output and memory limits.
 
 Native `ffprobe -f asf -show_streams -show_packets -of json input.asf` probes WMV2 video in ASF, including grouped payloads and objects fragmented across transport packets. It preserves millisecond timestamps, sizes, and transport positions, accepts stdin, and detects the ASF signature automatically. Parsing and packet indexing obey shell budgets; malformed headers and payloads fail natively. WMV2 frame decoding and other ASF stream types are outside this profile.
 

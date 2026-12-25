@@ -150,8 +150,10 @@ pub(super) fn workbook(bytes: &[u8], state: &mut State<'_>) -> Result<Vec<u8>, S
             return Err(INVALID.into());
         }
         let name = data[..length - 2]
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b))
             .collect::<Vec<_>>();
         let name = String::from_utf16(&name).map_err(|_| INVALID)?;
         if data[66] == 2 {

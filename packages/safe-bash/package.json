@@ -3353,7 +3353,7 @@
           "portable": true
         },
         "safe-bash-command-fontconfig-wasm": {
-          "version": "0.0.10",
+          "version": "0.0.11",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.22"

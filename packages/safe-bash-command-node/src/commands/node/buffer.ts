@@ -56,6 +56,42 @@ class Buffer extends Uint8Array {
     const view = super.subarray(start, end);
     return new Buffer(view.buffer, view.byteOffset, view.byteLength);
   }
+  fill(value, offset, end, encoding) {
+    const length = bufferLength(this);
+    if (typeof value === "string") {
+      if (offset === undefined || typeof offset === "string") {
+        encoding = offset; offset = 0; end = length;
+      } else if (typeof end === "string") { encoding = end; end = length; }
+      if (encoding == null) encoding = undefined;
+      if (encoding !== undefined && encoding !== "") {
+        if (typeof encoding !== "string") throw Object.assign(new TypeError("encoding must be a string"), { code: "ERR_INVALID_ARG_TYPE" });
+        if (!Buffer.isEncoding(encoding)) throw Object.assign(new TypeError("Unknown encoding: " + encoding), { code: "ERR_UNKNOWN_ENCODING" });
+      }
+      if (value === "") value = 0;
+    }
+    if (offset === undefined) { offset = 0; end = length; }
+    else {
+      for (const [name, index, maximum] of [["offset", offset, Number.MAX_SAFE_INTEGER], ["end", end === undefined ? length : end, length]]) {
+        if (typeof index !== "number") throw Object.assign(new TypeError(name + " must be a number"), { code: "ERR_INVALID_ARG_TYPE" });
+        if (!Number.isInteger(index) || index < 0 || index > maximum) throw Object.assign(new RangeError("Invalid Buffer fill " + name), { code: "ERR_OUT_OF_RANGE" });
+      }
+      if (end === undefined) end = length;
+      if (offset >= end) return this;
+    }
+    if (typeof value === "string") value = Buffer.from(value, encoding);
+    if (!ArrayBuffer.isView(value)) return super.fill(value, offset, end);
+    if (offset === end) return this;
+    const pattern = new bufferBytes(value.buffer, value.byteOffset, value.byteLength);
+    if (pattern.length === 0) throw Object.assign(new TypeError("Invalid Buffer fill pattern"), { code: "ERR_INVALID_ARG_VALUE" });
+    const count = Math.min(pattern.length, end - offset);
+    // Seed with memmove semantics for aliased patterns, then repeat guest-owned
+    // bytes without per-byte callbacks or allocating another pattern copy.
+    super.set(new bufferBytes(pattern.buffer, pattern.byteOffset, count), offset);
+    for (let filled = count; filled < end - offset; filled *= 2) {
+      super.copyWithin(offset + filled, offset, offset + Math.min(filled, end - offset - filled));
+    }
+    return this;
+  }
   copy(target, targetStart = 0, sourceStart = 0, sourceEnd = this.length) {
     if (!(target instanceof Uint8Array)) throw new TypeError("Buffer.copy target must be a byte array");
     const index = value => { const number = +value; return Number.isFinite(number) ? Math.floor(number) : 0; };
@@ -137,12 +173,7 @@ Buffer.alloc = function alloc(size, fill = 0, encoding) {
   if (typeof size !== "number") throw new TypeError("Buffer size must be a number");
   if (!Number.isFinite(size) || size < 0) throw new RangeError("Invalid Buffer size");
   const result = new Buffer(size);
-  if (fill === "") return result;
-  if (typeof fill === "string" || fill instanceof Uint8Array) {
-    const pattern = Buffer.from(fill, encoding);
-    if (pattern.length === 0 && size > 0) throw new TypeError("Invalid Buffer fill");
-    for (let i = 0; i < result.length; i++) result[i] = pattern[i % pattern.length];
-  } else result.fill(fill);
+  if (result.length > 0) result.fill(fill, 0, result.length, typeof encoding === "string" ? encoding : undefined);
   return result;
 };
 Buffer.allocUnsafe = Buffer.alloc;

@@ -155,3 +155,91 @@ fn expr_literal_stars_preserve_output_limits_and_cancellation() {
     );
     assert!(!result.used_typescript_bridge);
 }
+
+#[test]
+fn expr_word_classes_match_recorded_gnu_results() {
+    let mut shell = shell();
+    // GNU 9.7 C-locale regressions and the equivalent POSIX-class control.
+    // The remaining cases exercise the same classes with existing BRE operators.
+    for (expression, code, stdout) in [
+        (r"abc_09 : '\w\+'", 0, "6\n"),
+        (r"abc_09 : '[[:alnum:]_]\+'", 0, "6\n"),
+        (r"'! +' : '\W\+'", 0, "3\n"),
+        (r"abc : '\W\+'", 1, "0\n"),
+        (r"AZaz09_ : '\w\+'", 0, "7\n"),
+        (r"'!abc' : '\w\+'", 1, "0\n"),
+        (r"'abc!' : '\w\+'", 0, "3\n"),
+        (r"'!_A' : '\W\+'", 0, "1\n"),
+        (r"'' : '\w*'", 1, "0\n"),
+        (r"'a!' : '\w\?\W'", 0, "2\n"),
+        (r"'!' : '\w\?\W'", 0, "1\n"),
+        (r"ab_9 : '\w\{2,3\}'", 0, "3\n"),
+        (r"'! +a' : '\W\{2,3\}'", 0, "3\n"),
+        (r"'a_9!' : '\(\w\+\)\W'", 0, "a_9\n"),
+        (r"'a_a_' : '\(\w\{2\}\)\1'", 0, "a_\n"),
+        (r"'!!' : '\(\W\)\1'", 0, "!\n"),
+        (r"w : '[\w]'", 0, "1\n"),
+        (r"a : '[\w]'", 1, "0\n"),
+        (r"'\w' : '\\w'", 0, "2\n"),
+        ("'\t\n' : '\\W\\+'", 0, "2\n"),
+    ] {
+        let result = shell.exec(&format!("LC_ALL=C expr {expression}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (code, stdout, ""),
+            "{expression}"
+        );
+        assert!(!result.used_typescript_bridge, "{expression}");
+    }
+}
+
+#[test]
+fn expr_word_classes_preserve_matcher_budgets() {
+    use safe_bash_rust::{ExecutionBudget, ShellLimits, commands::coreutils::try_run_coreutil};
+
+    for (work, memory, cancel, message) in [
+        (1, usize::MAX, false, "maxLoopIterations"),
+        (usize::MAX, 1, false, "Memory budget exceeded"),
+        (usize::MAX, usize::MAX, true, "cancelled"),
+    ] {
+        let budget = ExecutionBudget::new(
+            ShellLimits {
+                max_loop_iterations: work,
+                max_memory_bytes: memory,
+                ..Default::default()
+            },
+            None,
+        );
+        if cancel {
+            budget.cancel_token.cancel();
+        }
+        let result = try_run_coreutil(
+            "expr",
+            &["abc_09! +".into(), ":".into(), r"\w\+\W\+".into()],
+            "",
+            "/",
+            &Default::default(),
+            &MemoryVfs::new().fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str()), (2, ""));
+        assert!(result.stderr.contains(message), "{result:?}");
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+    }
+    let mut shell = shell();
+    shell.set_limits(ShellLimits {
+        max_output_bytes: 1,
+        ..Default::default()
+    });
+    assert!(
+        shell
+            .exec(r"LC_ALL=C expr abc_09 : '\w\+'")
+            .unwrap_err()
+            .contains("maxOutputBytes")
+    );
+}

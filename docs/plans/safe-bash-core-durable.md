@@ -5195,4 +5195,33 @@ pass, including tiny positive deadlines, rounding carry, signed fractions and
 integer wrap. Isolated delivery follows. Read-option local 9d4a2385734 was
 isolated as aeae0d74e68e4b1fdc49eac024b32a645a758def and delivered to remote main
 7a94ff758d0fba4ccfaebc6fae8f56f6a417e41e. Its delivery checkout is removed;
-CI 51785396903 and artifact verification remain in progress.
+CI 51785396903 succeeded, publishing 0.0.170. Downloaded gitHead and SHA-512
+matched; fourteen installed option tests, seven background restarts and six
+option restarts passed. Integrity:
+sha512-xvM9vJ/PdB9bdqV8o9LwyVsAiLObDeHe75Adou336GWanNyXekWRVGTET4rQDQYbmp+56qJj03eUhDbmTJj+cw==.
+
+Timeout conversion local ea446d7def5 was isolated as 4996043770905536651e422c4a7295111f4bb172
+and delivered to remote main fbeaf44439c24759b3440b2faef7c47d56005141.
+CI 51786032555 succeeded and published 0.0.171. Downloaded gitHead and SHA-512
+matched; installed timeout tests, seven background restarts and ten timeout
+restarts passed. Delivery checkout removed. Integrity:
+sha512-piot0Q2yCZp3qJqUQ5kL7sseGRc3N+vk2zuYcK4/IBxdg1Qgx2kZkTQ0IacopVvXBqtUInJAAK0o6+kmB6MzuA==.
+
+Mapfile/readarray now use serializable record and callback AST frames. The
+implementation covers delimiter/strip, skip/count/origin, descriptor and callback
+options; temporary prefixes; raw bytes; NUL truncation; unsigned index wrap;
+shared pipe/device input; and regular-file read-ahead synchronization. Callback
+commands retain their own boundaries and control flow. Native probes exposed
+callback-specific errexit, fatal parameter/nounset statuses, recoverable arithmetic
+expansion errors and detached destination behavior; focused regressions now cover
+those paths, including EXIT ordering and local/subshell shadowing.
+
+Sixty-eight focused tests cover every-boundary restoration, invalid options
+before consumption, file mutation visibility, three-byte streaming pipelines,
+retained-buffer budgets, signal-time destination replacement, raw callback
+quoting, device pause/ownership transfer and forged snapshots. Fourteen actual
+process restarts compare final output, variables, commands and input counts
+against uninterrupted runs. Full 2,544 tests and build pass; lint/typecheck and
+isolated delivery follow. Snapshot format is 125. Package remains unhooked;
+terminal ownership and remaining Bash compatibility work continue under the
+active 96-hour goal.

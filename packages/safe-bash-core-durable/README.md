@@ -42,6 +42,7 @@ here-document delimiter remains literal and never runs a command.
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
+| Record arrays | `mapfile` / `readarray` retain record bytes, skip/count/origin progress and callback AST frames |
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [-t seconds] [names…]` saves partial input, deadlines and pending assignments |
 | Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
@@ -1582,6 +1583,28 @@ response arriving after the deadline stays in shared read-ahead for the next
 read; the timed-out read assigns only input accepted before expiration. Caller
 cancellation and unrelated backend failures still fail execution. The host must
 rebind retained device handles when restoring in another process.
+
+`mapfile` and `readarray` collect records into an indexed array, defaulting to
+`MAPFILE`. They support `-d`, `-t`, `-n`, `-s`, `-O`, `-u`, `-C` and `-c`.
+An explicit origin preserves existing elements; otherwise the destination is
+cleared before input begins. Each record keeps its delimiter unless `-t` is set.
+Callbacks receive the destination index and record before assignment, every
+selected quantum (5,000 by default). Their shell commands have the same pause
+boundaries as other commands, including nested reads from the shared input.
+
+```text
+before-mapfile → before-array-assignment (clear) → before-read
+  → before-mapfile-callback → callback AST frames → mapfile-callback-leave
+  → before-array-assignment (record) → before-read … → after-command
+```
+
+Snapshots retain partial records, callback progress, destination indexes and
+cumulative input limits. `maxReadBytes` includes records held while callbacks
+run nested reads. Callbacks can change existing array elements; unsetting the
+whole destination detaches the original target, so subsequent records do not
+recreate it or overwrite a replacement. Regular-file read-ahead is discarded
+before callbacks and on completion, preserving the consumed offset for the next
+reader. Pipes and devices keep unread bytes shared across callbacks and aliases.
 
 Filesystem reads yield `before-file-read`, `file-read-started` and
 `after-file-read`, each carrying a stable `operation` ID and retained file

@@ -109,6 +109,13 @@ export function setSshOption(config: SshConfig, key: string, values: string[]): 
   if (!values.length || values.some(value => !value.length)) throw new PublicDiagnostic(`no argument after keyword "${key}"`);
   if (values.length > 1 && !words.has(key)) throw new PublicDiagnostic(`keyword ${key} extra arguments at end of line`);
   let value = values.join(" ");
+  if (key === "localforward" && values.length === 2) {
+    const destination = values[1]!;
+    const colon = destination.lastIndexOf(":");
+    if (colon > 0 && !destination.startsWith("[") && !destination.includes("/")) {
+      value = `${values[0]} [${destination.slice(0, colon)}]${destination.slice(colon)}`;
+    }
+  }
   if (Object.hasOwn(booleanDefaults, key)) {
     value = value.toLowerCase();
     if (value !== "yes" && value !== "no") throw new PublicDiagnostic(`unsupported option "${value}" for ${key}`);

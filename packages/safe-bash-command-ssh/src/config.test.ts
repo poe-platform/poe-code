@@ -22,6 +22,26 @@ async function setup(files: Record<string, string> = {}, maxBufferedBytes?: numb
 }
 const fields = (stdout: string) => Object.fromEntries(stdout.trimEnd().split("\n").map(line => [line.slice(0, line.indexOf(" ")), line.slice(line.indexOf(" ") + 1)]));
 
+test("ssh -G prints recorded OpenSSH LocalForward destination brackets", async () => {
+  const {run, fs} = await setup({"/config": ""});
+  // OpenSSH 9.6p1: ssh -G -F config -oForwardAgent=yes '-oLocalForward=8080 localhost:80' node.example.
+  // IPv6 destinations are already bracketed; Unix socket destinations keep their path.
+  for (const [destination, expected] of [
+    ["localhost:80", "[localhost]:80"],
+    ["127.0.0.1:80", "[127.0.0.1]:80"],
+    ["[::1]:80", "[::1]:80"],
+    ["/run/app:socket", "/run/app:socket"],
+  ]) {
+    const result = await run(["-G", "-F", "config", "-oForwardAgent=yes", `-oLocalForward=8080 ${destination}`, "node.example"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(fields(result.stdout).localforward, `8080 ${expected}`);
+    assert.equal(fields(result.stdout).forwardagent, "yes");
+  }
+  assert.equal((await readFuseFile(fs, "/config")).byteLength, 0);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["config"]);
+});
+
 test("ssh -G applies command-line configuration and retains explicit login and port", async () => {
   const {run, fs} = await setup();
   // OpenSSH offline reference: ssh -G -F none -o User=alice -o Hostname=real.example alias.

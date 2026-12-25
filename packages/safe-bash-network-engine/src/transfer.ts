@@ -667,7 +667,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
                 (response.status === 301 && !args.post301 || response.status === 302 && !args.post302) && requestMethod === "POST") {
               currentBody = undefined;
               requestMethod = "GET";
-              if (args.method === undefined) method = "GET";
+              if (args.method === undefined || args.download && response.status === 303) method = "GET";
             }
             previous = currentUrl;
             current = target;

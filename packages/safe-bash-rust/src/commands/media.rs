@@ -3114,7 +3114,7 @@ fn decode_wav_pcm(bytes: &[u8]) -> Result<(PcmAudio, WavStreamInfo), String> {
     ))
 }
 
-fn encode_wav_pcm(pcm: &PcmAudio, bits: u32, floating: bool) -> Result<Vec<u8>, String> {
+fn encode_wav_pcm(pcm: &PcmAudio, bits: u32, floating: bool, budget: &crate::ExecutionBudget) -> Result<Vec<u8>, String> {
     if (floating && !matches!(bits, 32 | 64)) || (!floating && !matches!(bits, 8 | 16 | 24 | 32)) {
         return Err("Unsupported WAV precision".to_string());
     }
@@ -3133,6 +3133,7 @@ fn encode_wav_pcm(pcm: &PcmAudio, bits: u32, floating: bool) -> Result<Vec<u8>, 
     let mut data = vec![0u8; frames * align];
     let scale = 2f64.powi((bits as i32) - 1);
     for frame in 0..frames {
+        if frame % 1024 == 0 { budget.check_cancelled()?; }
         for ch in 0..ch_count {
             let pos = frame * align + ch * width;
             let value = pcm.channels[ch][frame];
@@ -18121,7 +18122,7 @@ fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
 fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         return ok_out(
-            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [trim|pad|norm|gain -n|rate|channels|remix|fade|reverse|stat|stats|synth ...]\n       sox --i [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING; -n is the null device. PCM processing reads and writes WAV.\n",
+            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [trim|pad|norm|gain -n|rate|channels|remix|fade|reverse|repeat COUNT|stat|stats|synth ...]\n       sox --i [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING; -n is the null device. PCM processing reads and writes WAV.\n",
         );
     }
     if args.first().map(|s| s.as_str()) == Some("--i") {
@@ -18159,6 +18160,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 | "remix"
                 | "fade"
                 | "reverse"
+                | "repeat"
                 | "stat"
                 | "stats"
                 | "synth"
@@ -18707,6 +18709,51 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     ch.reverse();
                 }
             }
+            "repeat" => {
+                ei += 1;
+                let count = match eff_args.get(ei).and_then(|value| value.parse::<usize>().ok()) {
+                    Some(count) => count,
+                    None => return err_out("sox: Expected a finite nonnegative integer repeat count\n", 1),
+                };
+                let frames = pcm.channels.first().map_or(0, Vec::len);
+                let Some(length) = count.checked_add(1).and_then(|copies| frames.checked_mul(copies)) else {
+                    return err_out("sox: repeat sample limit exceeded\n", 1);
+                };
+                if count != 0 && frames != 0 {
+                    let Some(bytes) = length.checked_mul(pcm.channels.len())
+                        .and_then(|samples| samples.checked_mul(size_of::<f64>()))
+                        .filter(|&bytes| bytes <= isize::MAX as usize) else {
+                        return err_out("sox: repeat sample limit exceeded\n", 1);
+                    };
+                    // Retain admission through encoding, including old and new PCM
+                    // while a channel is replaced. WAV input may not be charged yet.
+                    let current = pcm.channels.iter().fold(0usize, |sum, ch| {
+                        sum.saturating_add(ch.capacity().saturating_mul(size_of::<f64>()))
+                    });
+                    if let Err(error) = memory.reserve(bytes.saturating_add(current)) {
+                        return err_out(&format!("sox: {error}\n"), 1);
+                    }
+                    // Admit all copying work before allocating the expanded channels.
+                    for _ in 0..(bytes / size_of::<f64>()).div_ceil(1024) {
+                        if let Err(error) = budget.tick_iteration() {
+                            return err_out(&format!("sox: {error}\n"), 1);
+                        }
+                    }
+                    for ch in &mut pcm.channels {
+                        let mut repeated = Vec::new();
+                        if repeated.try_reserve_exact(length).is_err() {
+                            return err_out("sox: repeat allocation failed\n", 1);
+                        }
+                        for start in (0..length).step_by(1024) {
+                            if let Err(error) = budget.check_cancelled() {
+                                return err_out(&format!("sox: {error}\n"), 1);
+                            }
+                            repeated.extend((start..(start + 1024).min(length)).map(|i| ch[i % frames]));
+                        }
+                        *ch = repeated;
+                    }
+                }
+            }
             "fade" => {
                 let mut shape = "l";
                 if let Some(nx) = eff_args.get(ei + 1).map(|s| s.as_str())
@@ -18932,20 +18979,25 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             }
         }
         let frames = pcm.channels.first().map_or(0, Vec::len);
-        let data_length = frames.saturating_mul(pcm.channels.len()).saturating_mul((bits / 8) as usize);
-        let length = data_length.saturating_add(data_length % 2).saturating_add(if floating { 56 } else { 44 });
+        let length = frames.checked_mul(pcm.channels.len())
+            .and_then(|samples| samples.checked_mul((bits / 8) as usize))
+            .and_then(|data| data.checked_add(data % 2))
+            .and_then(|data| data.checked_add(if floating { 56 } else { 44 }));
+        let Some(length) = length.filter(|&length| length <= u32::MAX as usize) else {
+            return err_out("sox: WAV output size limit exceeded\n", 1);
+        };
         if length > budget.remaining_output_bytes() {
             return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 1);
         }
-        // The encoder retains the sample bytes, growing RIFF body and final WAV.
-        // Binary stdout additionally retains its stream string until publication.
+        // The encoder holds PCM payload, a growing RIFF body and the final file.
+        // Binary stdout additionally retains its stream-string representation.
         if let Err(error) = memory.reserve(length.saturating_mul(if output.0 == "-" { 8 } else { 4 })) {
             return err_out(&format!("sox: {error}\n"), 1);
         }
         if let Err(error) = budget.check_cancelled() {
             return err_out(&format!("sox: {error}\n"), 1);
         }
-        match encode_wav_pcm(&pcm, bits, floating) {
+        match encode_wav_pcm(&pcm, bits, floating, budget) {
             Ok(b) => b,
             Err(e) => return err_out(&format!("sox: {e}\n"), 1),
         }
@@ -19453,7 +19505,7 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![0.0; 80]],
         };
-        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap(), &Default::default()))
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false, &Default::default()).unwrap(), &Default::default()))
             .unwrap();
         for writer in ["compact", "csv"] {
             for key in ["s", "item_sep"] {
@@ -23509,7 +23561,7 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![0.0; 80]],
         };
-        let bytes = encode_wav_pcm(&pcm, 24, false).unwrap();
+        let bytes = encode_wav_pcm(&pcm, 24, false, &Default::default()).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/tone", &bytes, &Default::default())).unwrap();
         let probe =
             |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).stdout;
@@ -39979,7 +40031,7 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![0.5]],
         };
-        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 64, true).unwrap(), &Default::default()))
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 64, true, &Default::default()).unwrap(), &Default::default()))
             .unwrap();
         for (writer, expected) in [
             ("csv=p=0", "pcm_f64le,64\n"),
@@ -40106,7 +40158,7 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![0.5]],
         };
-        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap(), &Default::default()))
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false, &Default::default()).unwrap(), &Default::default()))
             .unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/preserved.wav", b"preserve destination", &Default::default()))
             .unwrap();
@@ -40198,7 +40250,7 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![f64::INFINITY; 1055]],
         };
-        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 32, true).unwrap(), &Default::default()))
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 32, true, &Default::default()).unwrap(), &Default::default()))
             .unwrap();
         for filter in ["anull", "areverse"] {
             let result = cmd_media_doc(

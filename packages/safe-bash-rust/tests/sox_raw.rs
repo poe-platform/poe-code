@@ -855,3 +855,303 @@ fn pcm16_raw_validates_chunks_and_preserves_input_overrides() {
         data.repeat(2)
     );
 }
+
+fn float_wave_samples(bytes: &[u8], channels: u16) -> Vec<f32> {
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WAVE");
+    let mut offset = 12;
+    let mut samples = Vec::new();
+    while offset + 8 <= bytes.len() {
+        let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap()) as usize;
+        let payload = &bytes[offset + 8..offset + 8 + size];
+        match &bytes[offset..offset + 4] {
+            b"fmt " => {
+                assert_eq!(u16::from_le_bytes(payload[..2].try_into().unwrap()), 3);
+                assert_eq!(
+                    u16::from_le_bytes(payload[2..4].try_into().unwrap()),
+                    channels
+                );
+                assert_eq!(u32::from_le_bytes(payload[4..8].try_into().unwrap()), 8000);
+                assert_eq!(u16::from_le_bytes(payload[14..16].try_into().unwrap()), 32);
+            }
+            b"data" => samples.extend(
+                payload
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|sample| f32::from_le_bytes(*sample)),
+            ),
+            _ => {}
+        }
+        offset += 8 + size + size % 2;
+    }
+    samples
+}
+
+#[test]
+fn finite_repeat_matches_recorded_sox_and_preserves_frame_order() {
+    // Recorded SoX 14.4.2+git20190427 result: 16 mono 0.5 samples, repeat 1,
+    // explicit float32 output => 32 samples of 0.5 at 8000 Hz.
+    for (channels, samples, effects, expected) in [
+        (1, vec![0.5; 16], "repeat 1", vec![0.5; 32]),
+        (1, vec![0.5; 16], "repeat 0", vec![0.5; 16]),
+        (1, vec![0.5; 16], "reverse", vec![0.5; 16]),
+        (
+            2,
+            vec![0.5, -0.25, 0.125, -0.5],
+            "repeat 2",
+            [0.5, -0.25, 0.125, -0.5].repeat(3),
+        ),
+        (
+            1,
+            vec![0.5, -0.25],
+            "repeat 1 reverse repeat 1 trim 1s 5s",
+            vec![0.5, -0.25, 0.5, -0.25, 0.5],
+        ),
+        (1, vec![], "repeat 1000000", vec![]),
+    ] {
+        let fs = MemoryVfs::new();
+        let data: Vec<u8> = samples.into_iter().flat_map(f32::to_le_bytes).collect();
+        let input = wave(32, channels, true, &data);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/tone.wav",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            std::sync::Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec(&format!(
+                "sox tone.wav -e floating-point -b 32 output.wav {effects}"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{effects}: {}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let output = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.wav",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(float_wave_samples(&output, channels), expected, "{effects}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/tone.wav",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
+    }
+}
+
+#[test]
+fn repeat_rejects_invalid_counts_and_limits_without_publishing() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let fs = MemoryVfs::new();
+    let input = wave(32, 1, true, &0.5f32.to_le_bytes().repeat(16));
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    for (effect, output_limit, memory_limit, work_limit, cancelled, error) in [
+        ("repeat", usize::MAX, usize::MAX, 100, false, "repeat count"),
+        (
+            "repeat -1",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat count",
+        ),
+        (
+            "repeat 1.5",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat count",
+        ),
+        (
+            "repeat inf",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat count",
+        ),
+        (
+            "repeat 18446744073709551616",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat count",
+        ),
+        (
+            "repeat 18446744073709551615",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat",
+        ),
+        (
+            "repeat 1152921504606846976",
+            usize::MAX,
+            usize::MAX,
+            100,
+            false,
+            "repeat",
+        ),
+        ("repeat 1", 183, usize::MAX, 100, false, "maxOutputBytes"),
+        ("repeat 1", usize::MAX, 256, 100, false, "Memory budget"),
+        (
+            "repeat 1",
+            usize::MAX,
+            usize::MAX,
+            0,
+            false,
+            "maxLoopIterations",
+        ),
+        ("repeat 1", usize::MAX, usize::MAX, 100, true, "cancelled"),
+    ] {
+        for output in ["output.wav", "-", "tone.wav"] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output.wav",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = ExecutionBudget::new(
+                ShellLimits {
+                    max_output_bytes: output_limit,
+                    max_memory_bytes: memory_limit,
+                    max_loop_iterations: work_limit,
+                    ..Default::default()
+                },
+                None,
+            );
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let args = format!("tone.wav -e floating-point -b 32 {output} {effect}")
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let result = try_run_archive_command(
+                "sox",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_ne!(result.exit_code, 0, "{effect}: {result:?}");
+            assert!(result.stderr.contains(error), "{effect}: {result:?}");
+            assert!(result.stdout.is_empty());
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.wav",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"KEEP"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/tone.wav",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
+        }
+    }
+}
+
+#[test]
+fn repeat_honors_exact_output_and_shared_work_limits() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let fs = MemoryVfs::new();
+    let samples = 0.5f32.to_le_bytes().repeat(16);
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &wave(32, 1, true, &samples),
+        &Default::default(),
+    ))
+    .unwrap();
+    for (format, effects, work, expected, succeeds) in [
+        ("wav", "repeat 1", 1, 184, true),
+        ("raw", "repeat 1", 1, 128, true),
+        ("wav", "repeat 0", 0, 120, true),
+        ("raw", "repeat 0", 0, 64, true),
+        ("wav", "repeat 1 repeat 1", 1, 312, false),
+    ] {
+        let budget = ExecutionBudget::new(
+            ShellLimits {
+                max_output_bytes: expected,
+                max_loop_iterations: work,
+                ..Default::default()
+            },
+            None,
+        );
+        let args = format!("tone.wav -t {format} -e floating-point -b 32 - {effects}")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let result = try_run_archive_command(
+            "sox",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(
+            result.exit_code == 0,
+            succeeds,
+            "{format} {effects}: {result:?}"
+        );
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        if succeeds {
+            let bytes = safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout);
+            assert_eq!(bytes.len(), expected);
+            if format == "wav" {
+                assert_eq!(
+                    float_wave_samples(&bytes, 1),
+                    vec![0.5; if work == 0 { 16 } else { 32 }]
+                );
+            } else {
+                assert_eq!(bytes, samples.repeat(if work == 0 { 1 } else { 2 }));
+            }
+        } else {
+            assert!(result.stderr.contains("maxLoopIterations"), "{result:?}");
+            assert!(result.stdout.is_empty());
+        }
+    }
+}

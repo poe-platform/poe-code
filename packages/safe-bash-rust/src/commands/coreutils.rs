@@ -5387,6 +5387,19 @@ struct SeqDecimal {
     width: usize,
 }
 
+fn seq_infinity(text: &str) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+
+    let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+    let magnitude = text.strip_prefix(['-', '+']).unwrap_or(text);
+    (magnitude.eq_ignore_ascii_case("inf") || magnitude.eq_ignore_ascii_case("infinity"))
+        .then_some(if text.starts_with('-') {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        })
+}
+
 fn parse_seq_decimal(text: &str) -> Result<SeqDecimal, String> {
     let invalid = || {
         format!(
@@ -5641,7 +5654,8 @@ fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
     while i < args.len() {
         let a = &args[i];
         let is_neg_num = a.len() > 1 && a.starts_with('-') && a.as_bytes()[1].is_ascii_digit()
-            || a.starts_with("-.");
+            || a.starts_with("-.")
+            || seq_infinity(a).is_some();
         if ended || !a.starts_with('-') || a == "-" || is_neg_num {
             operands.push(a.clone());
             i += 1;
@@ -5794,6 +5808,49 @@ fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
             output.push('\n');
         }
         return ok_out(&output);
+    }
+
+    // Infinity orders outside every finite endpoint. Check empty ranges before
+    // decimal conversion, but keep operand, increment, and format validation.
+    let first_infinity = if operands.len() == 1 {
+        None
+    } else {
+        seq_infinity(&operands[0])
+    };
+    let last_infinity = seq_infinity(operands.last().unwrap());
+    if first_infinity.is_some() || last_infinity.is_some() {
+        use std::cmp::Ordering;
+
+        for operand in &operands {
+            if seq_infinity(operand).is_none()
+                && let Err(message) = parse_seq_decimal(operand)
+            {
+                return err_out(&message, 1);
+            }
+        }
+        let increment = match parse_seq_decimal(if operands.len() == 3 {
+            &operands[1]
+        } else {
+            "1"
+        }) {
+            Ok(value) => value.coefficient,
+            Err(message) => return err_out(&message, 1),
+        };
+        if increment == 0 {
+            return err_out("seq: invalid Zero increment value\n", 1);
+        }
+        if let Some(format) = fmt_str.as_deref()
+            && let Err(message) = parse_seq_format(format)
+        {
+            return err_out(&message, 1);
+        }
+        let direction = increment.cmp(&0);
+        if first_infinity.unwrap_or(Ordering::Equal)
+            .cmp(&last_infinity.unwrap_or(Ordering::Equal))
+            == direction
+        {
+            return ok_out("");
+        }
     }
 
     let first = match parse_seq_decimal(if operands.len() == 1 {

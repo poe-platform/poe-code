@@ -13,6 +13,7 @@ use crate::ExecutionBudget;
 use super::{collect_operand, write_operand, operand_stat};
 use std::collections::BTreeMap;
 use safe_bash_command_gpg as openpgp;
+mod seven_zip;
 mod xxd;
 mod zip_stage;
 mod gpg_digest;
@@ -117,6 +118,7 @@ pub fn try_run_archive_command(
             }
             Some(result)
         }
+        "7zz" | "7z" => Some(seven_zip::run(cmd, args, cwd, fs, budget)),
         "unzip" => Some(cmd_unzip(args, stdin, cwd, env, fs, budget)),
         "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
         "gpg" => Some(cmd_gpg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, env, fs, budget, &mut super::capture_write)),

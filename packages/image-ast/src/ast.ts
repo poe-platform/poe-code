@@ -612,6 +612,7 @@ export interface OutputEncodeOptions {
   readonly forceOpaque?: boolean;
   readonly omitPngResolution?: boolean;
   readonly pngExcludeChunks?: readonly string[];
+  readonly pngKeepXmp?: boolean;
   readonly pngPreserveColormap?: boolean | undefined;
   readonly pngInterlace?: boolean | undefined;
   readonly gifInterlace?: boolean | undefined;

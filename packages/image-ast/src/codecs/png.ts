@@ -239,6 +239,7 @@ export function encodePngImage(
     readonly orientation?: number;
     readonly omitPngResolution?: boolean;
     readonly pngExcludeChunks?: readonly string[];
+    readonly pngKeepXmp?: boolean;
     readonly pngPreserveColormap?: boolean | undefined;
     readonly pngInterlace?: boolean | undefined;
     readonly pngPrediction?: number | undefined;
@@ -518,6 +519,7 @@ export function encodePngImage(
     ? [makeChunk("eXIf", buildExifApp1Segment({ synthesizeExif: options?.synthesizeExif, exif: img.exif, width: img.width, height: img.height, orientation, density, resolution }).subarray(6))]
     : [];
   const background = img.backgroundColor === undefined ? undefined : backgroundChunk(img.backgroundColor, ihdr[8]!, colorType, exactPalette?.bytes ?? pngPalette?.bytes);
+  const xmp = img.xmp ? xmpChunk(img.xmp, orientation) : undefined;
   const chunks = [
     PNG_SIGNATURE,
     makeChunk("IHDR", ihdr),
@@ -533,13 +535,13 @@ export function encodePngImage(
     ...(orientation !== undefined ? [makeChunk("orNT", Uint8Array.of(orientation))] : []),
     ...textChunks(img.properties),
     ...rawProfileChunks({ ...img, density, resolution }),
-    ...(img.xmp ? [xmpChunk(img.xmp, orientation)] : []),
+    ...(xmp ? [xmp] : []),
     ...(img.virtualCanvas === undefined || img.virtualCanvas.width === width && img.virtualCanvas.height === height && img.virtualCanvas.x === 0 && img.virtualCanvas.y === 0 ? [] : [canvasChunk(img.virtualCanvas)]),
     makeChunk("IDAT", compressed),
     makeChunk("IEND", new Uint8Array(0))
   ];
 
-  const retainedChunks = chunks.filter((chunk, index) => index === 0 || (chunk[4]! & 32) === 0 || !excludePngChunk(String.fromCharCode(...chunk.subarray(4, 8)), options?.pngExcludeChunks));
+  const retainedChunks = chunks.filter((chunk, index) => index === 0 || (chunk[4]! & 32) === 0 || chunk === xmp && options?.pngKeepXmp || !excludePngChunk(String.fromCharCode(...chunk.subarray(4, 8)), options?.pngExcludeChunks));
   return joinPngChunks(retainedChunks);
 }
 

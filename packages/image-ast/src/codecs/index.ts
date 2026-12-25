@@ -673,6 +673,7 @@ export function encodeImage(
         ...(options.synthesizeExif === undefined ? {} : { synthesizeExif: options.synthesizeExif }),
         ...(options.palette === undefined ? {} : { palette: options.palette }),
         ...(options.pngExcludeChunks === undefined ? {} : { pngExcludeChunks: options.pngExcludeChunks }),
+        ...(options.pngKeepXmp === undefined ? {} : { pngKeepXmp: options.pngKeepXmp }),
         pngCoder: options.pngCoder,
         pngInterlace: options.pngInterlace,
         pngColorType: options.pngColorType,

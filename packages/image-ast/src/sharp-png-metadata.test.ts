@@ -18,7 +18,8 @@ for (const [offset, tag, type, count, value] of [[10, 0x112, 3, 1, 6], [22, 0x13
 exif.set(new TextEncoder().encode("Original artist\0Original description"), 62);
 directory.setUint16(100, 1, true);
 const input = encodePngImage({ width: 3, height: 2, data: pixels, channels: 3,
-  hasAlpha: false, space: "srgb", orientation: 6, exif, icc, xmp });
+  hasAlpha: false, space: "srgb", orientation: 6, exif, icc, xmp,
+  properties: { Comment: "Unrelated text" } });
 
 function chunks(bytes: Uint8Array): Map<string, Uint8Array> {
   const result = new Map<string, Uint8Array>();
@@ -33,8 +34,9 @@ function chunks(bytes: Uint8Array): Map<string, Uint8Array> {
 // EXIF, XMP or ICC; keepMetadata retains all three without rotating pixels.
 // keepExif retains Orientation=6, Artist, ImageDescription and ColorSpace=65535
 // without XMP or ICC. Compare emitted chunks directly, not our metadata reader.
-for (const route of ["buffer", "stream", "file"] as const) {
-  for (const keep of ["none", "all", "exif", "icc"]) it(`matches Sharp PNG metadata defaults: ${route}, keep=${keep}`, async () => {
+// keepXmp retains only XMP, with the same unchanged stored pixels.
+for (const route of ["sync", "buffer", "stream", "file"] as const) {
+  for (const keep of ["none", "all", "exif", "icc", "xmp"] as const) it(`matches Sharp PNG metadata retention: ${route}, keep=${keep}`, async () => {
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     const image = sharp(input, route === "buffer" ? undefined : { filesystem: fs, workingDirectory: "/" }).png();
@@ -42,6 +44,7 @@ for (const route of ["buffer", "stream", "file"] as const) {
     if (keep === "all") image.keepMetadata();
     if (keep === "exif") image.keepExif();
     if (keep === "icc") image.keepIccProfile();
+    if (keep === "xmp") image.keepXmp();
     let output: Uint8Array;
     if (route === "file") {
       await image.toFile("/out.png");
@@ -52,7 +55,7 @@ for (const route of ["buffer", "stream", "file"] as const) {
         for (;;) { const next = await reader.read(); if (next.done) break; parts.push(next.value); }
       } finally { reader.releaseLock(); }
       output = new Uint8Array(Buffer.concat(parts));
-    } else output = await image.toBuffer();
+    } else output = route === "sync" ? image.toBufferSync() : await image.toBuffer();
     const emitted = chunks(output);
     if (keep === "all" || keep === "exif") expect(emitted.get("eXIf")).toEqual(exif);
     if (keep === "all") {
@@ -67,6 +70,11 @@ for (const route of ["buffer", "stream", "file"] as const) {
       const profile = emitted.get("iCCP")!;
       expect(new Uint8Array(inflateSync(profile.subarray(profile.indexOf(0) + 2)))).toEqual(icc);
       expect([...emitted.keys()].filter(type => ["eXIf", "iTXt", "zTXt", "tEXt", "orNT"].includes(type))).toEqual([]);
+    } else if (keep === "xmp") {
+      expect([...emitted.keys()].filter(type => ["eXIf", "iCCP", "iTXt", "zTXt", "tEXt", "orNT"].includes(type))).toEqual(["iTXt"]);
+      expect(emitted.get("iTXt")).toEqual(new Uint8Array(Buffer.concat([Buffer.from("XML:com.adobe.xmp\0\0\0\0\0"), xmp])));
+      // The chunk map alone would hide additional iTXt chunks.
+      expect(Buffer.from(output).includes(Buffer.from("Unrelated text"))).toBe(false);
     } else {
       expect([...emitted.keys()].filter(type => ["eXIf", "iCCP", "iTXt", "zTXt", "tEXt", "orNT"].includes(type))).toEqual([]);
     }
@@ -98,6 +106,29 @@ it.each([
   expect(emitted.has("iTXt")).toBe(test.xmp);
 });
 
+it("preserves XMP selection through cloning without changing the original", async () => {
+  const original = sharp(input).png();
+  const selected = original.clone().keepXmp().keepXmp().clone();
+  onTestFinished(() => original.dispose());
+  onTestFinished(() => selected.dispose());
+  expect(chunks(await original.toBuffer()).has("iTXt")).toBe(false);
+  const emitted = chunks(await selected.toBuffer());
+  expect(emitted.get("iTXt")?.subarray(22)).toEqual(xmp);
+  expect(emitted.has("eXIf")).toBe(false);
+  expect(emitted.has("iCCP")).toBe(false);
+});
+
+it.each([true, false])("combines keepXmp with keepMetadata in either order (XMP first=%s)", async first => {
+  const image = sharp(input).png();
+  onTestFinished(() => image.dispose());
+  if (first) image.keepXmp().keepMetadata();
+  else image.keepMetadata().keepXmp();
+  const emitted = chunks(await image.toBuffer());
+  expect(emitted.get("eXIf")).toEqual(exif);
+  expect(emitted.has("iCCP")).toBe(true);
+  expect(emitted.get("iTXt")?.subarray(22)).toEqual(xmp);
+});
+
 it("retains explicit orientation and density across cloning and repeated metadata options", async () => {
   const image = sharp(input).png().withMetadata({ orientation: 3 }).withMetadata({ density: 144 }).clone();
   onTestFinished(() => image.dispose());
@@ -107,12 +138,14 @@ it("retains explicit orientation and density across cloning and repeated metadat
   expect(emitted.has("pHYs")).toBe(true);
 });
 
-it("uses input orientation for rotation before removing output metadata", async () => {
+it.each([false, true])("uses input orientation before removing output metadata (keepXmp=%s)", async keepXmp => {
   const image = sharp(input).clone().autoOrient().png();
   onTestFinished(() => image.dispose());
+  if (keepXmp) image.keepXmp();
   const output = await image.toBuffer();
   expect(chunks(output).has("eXIf")).toBe(false);
   expect(chunks(output).has("orNT")).toBe(false);
+  expect(chunks(output).has("iTXt")).toBe(keepXmp);
   const rotated = new Uint8Array([3, 0, 4, 1, 5, 2].flatMap(index => [...pixels.subarray(index * 4, index * 4 + 4)]));
   expect(decodePngImage(output)).toMatchObject({ width: 2, height: 3, data: rotated });
 });
@@ -153,3 +186,14 @@ for (const methods of [
     expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
   });
 }
+
+it("does not synthesize XMP for an input without it", async () => {
+  const bytes = encodePngImage({ width: 3, height: 2, data: pixels, channels: 3,
+    hasAlpha: false, space: "srgb", exif, icc });
+  const image = sharp(bytes).keepXmp().png();
+  onTestFinished(() => image.dispose());
+  const emitted = chunks(await image.toBuffer());
+  expect(emitted.has("iTXt")).toBe(false);
+  expect(emitted.has("eXIf")).toBe(false);
+  expect(emitted.has("iCCP")).toBe(false);
+});

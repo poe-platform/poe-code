@@ -421,7 +421,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   if (!excludePngChunk("zTXt", options.pngExcludeChunks)) for (const chunk of rawProfileChunks({ ...image, density, resolution })) {
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }
-  if (image.xmp && !excludePngChunk("iTXt", options.pngExcludeChunks)) {
+  if (image.xmp && (options.pngKeepXmp || !excludePngChunk("iTXt", options.pngExcludeChunks))) {
     const chunk = xmpChunk(image.xmp, options.orientation ?? image.orientation);
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }

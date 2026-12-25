@@ -2016,10 +2016,7 @@ export class SharpInstance extends Duplex {
   }
 
   keepXmp(): this {
-    this.outputOptions = {
-      ...this.outputOptions,
-      pngExcludeChunks: this.outputOptions.pngExcludeChunks?.filter(chunk => chunk !== "iTXt") ?? []
-    };
+    this.outputOptions = { ...this.outputOptions, pngKeepXmp: true };
     return this;
   }
 

@@ -559,7 +559,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut show_owner = true;
     let mut show_group = true;
     let mut inode = false;
-    let mut follow = false;
+    let mut dereference = "default";
     let mut human = false;
     let mut time_key = "default";
     let mut indicator = "none";
@@ -692,7 +692,11 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         } else if a == "--inode" {
             inode = true;
         } else if a == "--dereference" {
-            follow = true;
+            dereference = "all";
+        } else if a == "--dereference-command-line" {
+            dereference = "operands";
+        } else if a == "--dereference-command-line-symlink-to-dir" {
+            dereference = "operand-directories";
         } else if a == "--human-readable" {
             human = true;
         } else if a == "--color=never" {
@@ -732,7 +736,8 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     'i' => inode = true,
                     '1' => {}
                     'h' => human = true,
-                    'L' => follow = true,
+                    'L' => dereference = "all",
+                    'H' => dereference = "operands",
                     'u' => time_key = "atime",
                     'c' => time_key = "ctime",
                     other => return err_out(&format!("ls: invalid option -- '{other}'\n"), 2),
@@ -756,6 +761,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             "name"
         };
     }
+    let follow = dereference == "all";
     struct Entry {
         name: String,
         path: String,
@@ -789,12 +795,11 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     )
                 })
         };
-        let mut st = checked(follow)?;
+        let mut st = checked(follow || operand && dereference == "operands")?;
         if operand
             && st.kind == VfsEntryKind::Symlink
-            && !dir_only
-            && !long
-            && indicator != "classify"
+            && (dereference == "operand-directories"
+                || dereference == "default" && !dir_only && !long && indicator != "classify")
         {
             match checked(true) {
                 Ok(target) if target.kind == VfsEntryKind::Directory => st = target,
@@ -7248,7 +7253,7 @@ mod tests {
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sCxmkqNbH".chars() {
+        for ch in "sCxmkqNb".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",

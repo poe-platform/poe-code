@@ -6,6 +6,7 @@ import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts'
 import { writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
+import { yieldTurn } from 'safe-bash-contracts/yield';
 import { limitRubyMemory } from './wasm.js';
 
 export interface RubyLimits {
@@ -133,7 +134,9 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           const length = args[0] as number;
           if (!Number.isSafeInteger(length) || length < 0 || length > 65536) throw new TypeError('Invalid Ruby input request');
           if (length === 0) return new Uint8Array();
+          let pulls = 0;
           while (offset === fragment.length) {
+            if (++pulls % 128 === 0) await yieldTurn(signal);
             const next = await input.next();
             signal.throwIfAborted();
             if (next.done) return new Uint8Array();

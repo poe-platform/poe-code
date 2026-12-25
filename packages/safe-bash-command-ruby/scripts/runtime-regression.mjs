@@ -5,11 +5,11 @@ import { createRubyCommand } from '../dist/index.js';
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const memory = createMemoryFuseFileSystem();
-async function execute(code, { command = createRubyCommand(), fs = memory, controller = new AbortController(), onOutput, stdin = (async function* () {})() } = {}) {
+async function execute(code, { command = createRubyCommand(), fs = memory, controller = new AbortController(), onOutput, inputBudget, stdin = (async function* () {})() } = {}) {
   let stdout = '', stderr = '', cleanup;
   try {
     const result = await command.execute({ command: 'ruby', args: ['-e', code], cwd: '/', env: {}, fs,
-      signal: controller.signal, stdin,
+      signal: controller.signal, stdin, inputBudget,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); await onOutput?.(stdout); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
       registerCleanup(close) { cleanup = close; },
@@ -22,7 +22,7 @@ try {
   // Rescue and ensure must not catch or postpone host interruption.
   const loop = '$stdout.sync=true; puts "loop-started"; begin; loop {}; rescue Exception; retry; ensure; loop {}; end';
   const scenario = process.argv[2];
-  assert.ok(['deadline', 'abort', 'threads', 'filesystem', 'stdin', 'shared', 'repeated'].includes(scenario));
+  assert.ok(['deadline', 'abort', 'threads', 'filesystem', 'stdin', 'empty-stdin', 'shared', 'repeated'].includes(scenario));
   if (scenario === 'deadline') {
     const deadline = await execute(loop, { command: createRubyCommand({ limits: { timeoutMs: 3000 } }) });
     assert.equal(deadline.exitCode, 1);
@@ -71,6 +71,69 @@ try {
     }; } };
     await assert.rejects(execute('STDIN.read', { controller: input, stdin }), error => error === inputReason);
     assert.ok(returned);
+  }
+
+  if (scenario === 'empty-stdin') {
+    const buffer = new Uint8Array(65539), empty = new Uint8Array();
+    const command = createRubyCommand({ limits: { fileBytes: buffer.length * 2 } });
+    // Compile the same command before scheduling cancellation from its first pull.
+    assert.deepEqual(await execute('print "ready"', { command }), { exitCode: 0, stdout: 'ready', stderr: '' });
+    const controller = new AbortController(), reason = new Error('cancel empty stdin');
+    const emptyCount = 4096;
+    let pulls = 0, pullsAtAbort = 0, returns = 0, cancellation;
+    const stdin = { [Symbol.asyncIterator]() { return {
+      async next() {
+        assert.equal(controller.signal.aborted, false, 'no source reads after cancellation');
+        if (++pulls === 1) cancellation = setImmediate(() => {
+          pullsAtAbort = pulls;
+          controller.abort(reason);
+        });
+        if (pulls <= emptyCount) return { done: false, value: empty };
+        if (pulls === emptyCount + 1) return { done: false, value: encoder.encode('hello\n') };
+        return { done: true };
+      },
+      async return() { returns++; return { done: true }; },
+    }; } };
+    try {
+      await assert.rejects(execute('print STDIN.read', { command, controller, stdin }), error => error === reason);
+      assert.ok(pullsAtAbort > 0 && pullsAtAbort < emptyCount, `host turn must precede draining ${emptyCount} empty chunks; pulled ${pullsAtAbort}`);
+      assert.equal(pulls, pullsAtAbort);
+      assert.equal(returns, 1, 'retire the source exactly once, including repeated cleanup');
+    } finally { clearImmediate(cancellation); }
+
+    let charged = 0, completed = false;
+    const successful = await execute('print STDIN.read', { command,
+      inputBudget: { maxBytes: buffer.length * 2, check(bytes) {
+        assert.ok(bytes <= buffer.length * 2, 'empty chunks do not consume the byte budget');
+        charged = bytes;
+      } },
+      stdin: (async function* () {
+        try {
+          for (const byte of [65, 66]) {
+            for (let index = 0; index < 256; index++) yield empty;
+            buffer.fill(byte);
+            yield buffer;
+          }
+          for (let index = 0; index < 256; index++) yield empty;
+        } finally { completed = true; }
+      })(),
+    });
+    assert.deepEqual(successful, { exitCode: 0, stdout: 'A'.repeat(buffer.length) + 'B'.repeat(buffer.length), stderr: '' });
+    assert.equal(charged, buffer.length * 2);
+    assert.ok(completed);
+
+    let retired = 0;
+    const partial = await execute('print STDIN.read(1)', { command,
+      stdin: (async function* () {
+        try {
+          for (let index = 0; index < 256; index++) yield empty;
+          yield encoder.encode('xy');
+          assert.fail('partial reads must not prefetch another producer chunk');
+        } finally { retired++; }
+      })(),
+    });
+    assert.deepEqual(partial, { exitCode: 0, stdout: 'x', stderr: '' });
+    assert.equal(retired, 1);
   }
 
   if (scenario === 'shared') {

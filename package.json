@@ -646,7 +646,8 @@
       "@poe-platform/safe-fs": "$@poe-code/safe-fs"
     },
     "safe-bash-contracts": {
-      "@poe-code/safe-fs": "$@poe-code/safe-fs"
+      "@poe-code/safe-fs": "$@poe-code/safe-fs",
+      ".": "npm:@poe-platform/safe-bash-contracts@0.0.68"
     },
     "@poe-code/config-extends@0.0.13": {
       "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
@@ -668,12 +669,6 @@
     },
     "auth-store@0.0.13": {
       "@poe-platform/safe-fs@1.0.43": "$@poe-platform/safe-fs"
-    },
-    "safe-bash-command-pdftoppm": {
-      "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.68"
-    },
-    "safe-bash-command-pdftotext": {
-      "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.68"
     }
   },
   "name": "poe-code",

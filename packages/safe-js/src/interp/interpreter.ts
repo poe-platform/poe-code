@@ -3177,8 +3177,8 @@ async function evaluateTryStatement(
     getProperty: (value: SandboxValue, key: PropertyKey) => getPropertyValue(value, key, context)
   }, evaluateNode, (pattern, value, catchContext) =>
     bindPattern(pattern, value, { kind: "let" }, catchContext.scope, createPatternContext(catchContext)));
-  if (!context.evalCompletion) return evaluation;
   const result = await evaluation;
+  if (!context.evalCompletion && result.kind === "normal") return normalEmptyResult();
   return context.evalCompletion && result.kind !== "error" && !result.hasValue
     ? {...result, hasValue: true, value: undefined} : result;
 }

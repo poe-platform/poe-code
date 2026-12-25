@@ -11960,6 +11960,8 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     let utf8 = is_utf8(&ctype_loc);
     let cmap = if utf8 { "UTF-8" } else { "ANSI_X3.4-1968" };
     let mb_max = if utf8 { "6" } else { "1" };
+    let (messages_loc, _) = effective_for_cat("LC_MESSAGES");
+    let messages_codeset = if is_utf8(&messages_loc) { "UTF-8" } else { "ANSI_X3.4-1968" };
     let (numeric_loc, _) = effective_for_cat("LC_NUMERIC");
     let (thousands, grouping, thousands_wc, numeric_codeset) = match numeric_loc.as_str() {
         "C" | "POSIX" => ("", "-1", "0", "ANSI_X3.4-1968"),
@@ -11985,8 +11987,9 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("numeric-codeset", "LC_NUMERIC", numeric_codeset, true),
         ("yesexpr", "LC_MESSAGES", "^[yY]", true),
         ("noexpr", "LC_MESSAGES", "^[nN]", true),
-        ("yesstr", "LC_MESSAGES", "yes", true),
-        ("nostr", "LC_MESSAGES", "no", true),
+        ("yesstr", "LC_MESSAGES", "", true),
+        ("nostr", "LC_MESSAGES", "", true),
+        ("messages-codeset", "LC_MESSAGES", messages_codeset, true),
         ("abday", "LC_TIME", "Sun;Mon;Tue;Wed;Thu;Fri;Sat", true),
         (
             "day",

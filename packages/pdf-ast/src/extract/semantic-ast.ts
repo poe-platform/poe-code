@@ -74,13 +74,21 @@ export function buildSemanticAstFromPages(
         width: image.width,
         height: image.height,
       };
-    }).sort((a, b) => b.bbox[3] - a.bbox[3] || a.bbox[0] - b.bbox[0]);
-    let nextImage = 0;
+    });
+    const positioned: { bbox: PdfTextBlock["bbox"]; node: PdfSemanticNode }[] = [
+      ...images.map(image => ({ bbox: image.bbox, node: image })),
+      ...pageTables.map(table => ({
+        bbox: table.bbox,
+        node: { kind: "table" as const, headers: table.headers, rows: table.rows },
+      })),
+    ];
+    positioned.sort((a, b) => b.bbox[3] - a.bbox[3] || a.bbox[0] - b.bbox[0]);
+    let nextPositioned = 0;
 
     for (const block of page.blocks) {
-      // Insert pictures without changing the text extractor's reading order.
-      while (nextImage < images.length && images[nextImage]!.bbox[3] >= block.bbox[3]) {
-        nodes.push(images[nextImage++]!);
+      // Merge tables and pictures without re-sorting columns or rotated text.
+      while (nextPositioned < positioned.length && positioned[nextPositioned]!.bbox[3] >= block.bbox[3]) {
+        nodes.push(positioned[nextPositioned++]!.node);
       }
       // Skip blocks that fall inside an extracted table's bounding box
       const inTable = pageTables.some(
@@ -134,15 +142,7 @@ export function buildSemanticAstFromPages(
       }
     }
 
-    for (const tbl of pageTables) {
-      nodes.push({
-        kind: "table",
-        headers: tbl.headers,
-        rows: tbl.rows,
-      });
-    }
-
-    while (nextImage < images.length) nodes.push(images[nextImage++]!);
+    while (nextPositioned < positioned.length) nodes.push(positioned[nextPositioned++]!.node);
   }
 
   return nodes;

@@ -18,6 +18,8 @@ const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Arr
 
 export interface FuseDescriptorSource {
   readonly identity: object;
+  /** Borrowed identity proof. The host keeps this inode live while the source is in use. */
+  readonly backing?: { readonly fs: FuseFileSystem; readonly ino: FuseInode };
   getattr(options?: FuseGetattrOptions): Promise<FuseStat>;
   access(mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
   /** Honor synchronization admission before acquiring the descriptor. */
@@ -1417,14 +1419,18 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
     });
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {
-    const node = inode(ino);
+    const node = inode(ino), retained = node.source?.backing;
+    if (retained) return resolveFuseIdentity(retained.fs, retained.ino, options);
     return node.backing === undefined ? { domain: core, node, isolated: true } : resolveFuseIdentity(backing!, node.backing, options);
   }, ino));
   core.sameInode = (ino, other, options = {}) => invoke(() => invoke(async () => {
     options.signal?.throwIfAborted();
     const left = inode(ino), right = inode(other);
-    if (left.backing === undefined || right.backing === undefined) return left === right;
-    return compareFuseInodes(backing!, left.backing, backing!, right.backing, options);
+    const leftRetained = left.source?.backing, rightRetained = right.source?.backing;
+    const leftInode = leftRetained?.ino ?? left.backing, rightInode = rightRetained?.ino ?? right.backing;
+    options.signal?.throwIfAborted();
+    if (leftInode === undefined || rightInode === undefined) return left === right;
+    return compareFuseInodes(leftRetained?.fs ?? backing!, leftInode, rightRetained?.fs ?? backing!, rightInode, options);
   }, other), ino);
   if (backing) {
     inheritFuseRuntimeIdentity(core, backing);

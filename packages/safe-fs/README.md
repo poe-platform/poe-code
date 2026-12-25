@@ -135,6 +135,12 @@ cleanup remains available after cancellation. Matching SafeFS, SafeJS, and Safe
 Bash releases share types and runtime constructors; keep factories and errors in
 the same import family.
 
+Descriptor projections can supply `backing: { fs, ino }` to compare a retained
+file with its ordinary pathname or another filesystem view using `sameInode`.
+Renaming or replacing the pathname does not change the retained identity. Keep
+the borrowed inode live while the descriptor source is in use. Sources without
+this proof retain their synthetic identity; metadata alone never proves equality.
+
 ## Options
 
 Limits are explicit: memory backends accept byte and metadata quotas; quota views

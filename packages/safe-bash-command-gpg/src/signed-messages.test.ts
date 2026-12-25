@@ -130,6 +130,44 @@ test("cleartext armor deliberately rejects the SIGOATURE footer accepted by GnuP
   }
 });
 
+test("compressed messages reject malformed trailing packets before signature classification", async () => {
+  const {deflateRawSync, inflateRawSync} = await import("node:zlib");
+  const message = Buffer.from(reference.cases.find(row => row.name === "zip")!.message, "hex");
+  const malformed = Buffer.from(message);
+  assert.equal(malformed[146], 0xc7);
+  malformed[146] ^= 1;
+  // The old-format ZIP packet has a two-byte header and consumes the input.
+  const packets = inflateRawSync(message.subarray(2));
+  assert.equal(packets.length, 163);
+  assert.equal(inflateRawSync(malformed.subarray(2)).length, 386);
+  const tampered = Buffer.from(packets);
+  const offset = tampered.indexOf("hello");
+  assert.notEqual(offset, -1);
+  tampered[offset] = "j".charCodeAt(0);
+  const alteredPayload = Buffer.concat([message.subarray(0, 2), deflateRawSync(tampered)]);
+
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/public", Buffer.from(reference.public, "hex"));
+  const imported = await run(fs, ["--batch", "--import", "/public"]);
+  assert.equal(imported.exitCode, 0, imported.stderr);
+  // Recorded GnuPG 2.4.4 / libgcrypt 1.10.3 reports BADSIG/1 for this
+  // one-byte DEFLATE mutation. We deliberately reject its packet envelope
+  // with exit 2 before classifying the signature. No native gpg runs here.
+  const signer = "AA8E8ABA2CC245FA Signed Message Reference <signature@example.test>";
+  for (const [bytes, exitCode, status] of [
+    [malformed, 2, ""],
+    [message, 0, `[GNUPG:] GOODSIG ${signer}\n`
+      + "[GNUPG:] VALIDSIG 8573DF3645EEAFFB1866E0BEAA8E8ABA2CC245FA 2026-12-16 1797415394 0 4 0 22 10 00 8573DF3645EEAFFB1866E0BEAA8E8ABA2CC245FA\n"],
+    [alteredPayload, 1, `[GNUPG:] BADSIG ${signer}\n`],
+  ] as const) {
+    await writeFuseFile(fs, "/signature", bytes);
+    const result = await run(fs, ["--batch", "--status-fd=1", "--verify", "/signature"]);
+    assert.equal(result.exitCode, exitCode, result.stderr);
+    assert.equal(result.stdout.toString(), status);
+    if (bytes === malformed) assert.equal(result.stderr, "gpg: invalid or unsupported signed message\n");
+  }
+});
+
 test("attached text packets store canonical CRLF bytes for native verifiers", async () => {
   const fs = createMemoryFuseFileSystem();
   await run(fs, ["--quick-generate-key", "Alice"]);

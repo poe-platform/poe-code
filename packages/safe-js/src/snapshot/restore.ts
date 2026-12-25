@@ -233,7 +233,8 @@ export type RestoredSnapshot = {
 type RestoreState = {
   globals?: RestoreOptions["globals"];
   onYield?: AsyncEvaluationContext["onYield"];
-  pendingYield?: import("../interp/async.js").InterpreterYieldPoint;
+  onAwaitReady?: () => void;
+  executionRoots: AsyncFunctionDriver[];
   hostCalls?: HostCallJournal;
   resumeHostCalls: Array<() => void>;
   finalizationActivation: FinalizationActivation;
@@ -309,8 +310,19 @@ export function restore(
       throw new Error(`Snapshot references unknown AST node ${snapshot.currentAstNodeId}.`);
     }
 
+    const pendingYields: import("../interp/async.js").InterpreterYieldPoint[] = [];
+    const executionRoots: AsyncFunctionDriver[] = [];
+    const onAwaitReady = options.onYield === undefined ? undefined : () => {
+      if (executionRoots.some(driver => driver.phase === "running")) return;
+      for (const point of pendingYields.splice(0)) options.onYield!(point);
+    };
     const state: RestoreState = {
-      globals: options.globals, onYield: options.onYield,
+      globals: options.globals,
+      onYield: options.onYield === undefined ? undefined : point => {
+        if (point.kind === "await") pendingYields.push(point);
+        else options.onYield!(point);
+      },
+      onAwaitReady, executionRoots,
       hostCalls: options.hostCalls,
       resumeHostCalls: [],
       finalizationActivation,
@@ -1296,15 +1308,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       Object.assign(driver, {generator, capability: {promise, resolve, reject}, phase: serialized.phase, generation: serialized.generation});
       asyncFunctionResultOwners.set(promise, driver);
       promiseCancellationOwners.add(promise);
-      if (state.onYield !== undefined) asyncFunctionSuspensionNotifications.set(driver, () => {
-        const point = state.pendingYield;
-        if (point !== undefined) {
-          state.pendingYield = undefined;
-          state.onYield!(point);
-        }
-      });
+      if (getGeneratorOrigin(generator)?.executionRoot !== undefined) state.executionRoots.push(driver);
+      if (state.onAwaitReady !== undefined) asyncFunctionSuspensionNotifications.set(driver, state.onAwaitReady);
       const release = () => {
         if (getGeneratorOrigin(generator)?.executionRoot === undefined) asyncFunctionResultOwners.delete(promise);
+        state.onAwaitReady?.();
       };
       void promise.promise.then(release, release);
     });
@@ -1748,6 +1756,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const fields: Field[] = [];
       const constructor = createClassConstructor(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
         stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
@@ -1789,6 +1798,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
       value = createInterpretedClosure(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name, functionEnvironment: environment,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
         stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
@@ -1936,7 +1946,7 @@ function restoreGuestGenerator(
     evalCompletion: serialized.executionRoot?.script,
     scriptScope: serialized.executionRoot?.script ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
-    onYield: state.onYield === undefined ? undefined : point => {state.pendingYield = point;},
+    onYield: state.onYield, onAwaitReady: state.onAwaitReady,
     signal: state.signal, rootNode: serialized.executionRoot ? node : state.rootNode,
     callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }

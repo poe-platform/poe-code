@@ -580,7 +580,7 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates, context.statementCompletions);
   context.onSuspend?.();
   const otelSpan = getBoundOtelSpan(value);
-  emitResumeBreakpoint(context, {kind: "await", nodeId: node.nodeId, span: node.span, replayState,
+  if (!restoring) emitResumeBreakpoint(context, {kind: "await", nodeId: node.nodeId, span: node.span, replayState,
     ...(otelSpan === undefined ? {} : {otelSpan})});
   const leaveAwait = context.budget.enterAwait();
   const generator = context.asyncGeneratorFrame;

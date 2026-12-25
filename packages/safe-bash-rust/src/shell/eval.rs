@@ -9834,15 +9834,14 @@ impl<'a> EvalState<'a> {
                     self.swap_saved_binding(&name, frame);
                 }
                 if cmd == "local" && op == "-" {
-                    // Function cleanup already restores local bindings. Keep the first
-                    // snapshot there, including options held in dedicated state fields.
+                    // Each local - replaces the state restored on function return,
+                    // including options held in dedicated state fields.
                     for option in SET_OPTIONS.iter().copied().chain(["xtrace"]) {
                         let enabled = self.get_shopt_enabled(option, true);
                         self.local_scopes
                             .last_mut()
                             .unwrap()
-                            .entry(format!("\0set_{option}"))
-                            .or_insert_with(|| Some(if enabled { "1" } else { "0" }.to_string()));
+                            .insert(format!("\0set_{option}"), Some(if enabled { "1" } else { "0" }.to_string()));
                     }
                     continue;
                 }
@@ -18718,6 +18717,15 @@ mod tests {
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout, "declare -- OPTIND=\"4+5\"\n");
         assert_eq!(result.stderr, "shell: line 2: declare: OPTIND: not found\n");
+    }
+
+    #[test]
+    fn repeated_local_dash_replaces_the_saved_option_state() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let result = shell.exec("set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; [[ -o nounset ]] && echo restored; [[ -o noglob ]] || echo glob").unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout, "outer\nglob\nrestored\nglob\n");
+        assert_eq!(result.stderr, "");
     }
 
     #[test]

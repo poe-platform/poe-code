@@ -20996,7 +20996,7 @@ test("hashall survives session snapshots while independent executions enable it"
 });
 
 
-test("local dash restores set options once per function on normal and early returns",async () => {
+test("local dash restores the latest saved set options on normal and early returns",async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const js=new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
   try {

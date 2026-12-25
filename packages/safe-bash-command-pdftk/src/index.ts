@@ -1369,11 +1369,12 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
     }
     if (operation === "dump_data" || operation === "dump_data_utf8") {
         const text = formatDumpData(primaryDoc, operation === "dump_data_utf8");
+        const stderr = primaryDoc.cos.resolveDict(primaryDoc.cos.infoRef) ? "" : "Warning: no info dictionary found\n";
         if (outputTarget && outputTarget !== "-") {
             files.set(outputTarget, new TextEncoder().encode(text));
-            return { exitCode: 0, stdout: "", stderr: "" };
+            return { exitCode: 0, stdout: "", stderr };
         }
-        return { exitCode: 0, stdout: text, stderr: "" };
+        return { exitCode: 0, stdout: text, stderr };
     }
     if (operation === "dump_data_annots" || operation === "dump_data_annots_utf8") {
         const text = formatDumpDataAnnots(primaryDoc, operation === "dump_data_annots_utf8");

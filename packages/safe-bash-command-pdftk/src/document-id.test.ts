@@ -60,7 +60,7 @@ for (const retained of [false, true]) {
         const source = input("A", id), files = new Map([["/in", source.slice()]]);
         if (id === undefined) expect(ids(source)).toBeUndefined();
         else expect(ids(source)).toHaveLength(2);
-        expect(await execute(retained, ["/in", operation, "output", "/report"], files)).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await execute(retained, ["/in", operation, "output", "/report"], files)).toMatchObject({ exitCode: 0, stderr: "Warning: no info dictionary found\n" });
         const report = new TextDecoder().decode(files.get("/report")!);
         const prefix = id === undefined ? "" : `PdfID0: ${id.toString(16).padStart(2, "0").repeat(16)}\nPdfID1: ${(id + 1).toString(16).padStart(2, "0").repeat(16)}\n`;
         expect(report).toBe(prefix + "NumberOfPages: 2\n" + [0, 90].map((rotation, index) =>

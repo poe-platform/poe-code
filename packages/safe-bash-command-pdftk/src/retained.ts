@@ -9,7 +9,7 @@ import { retainedOutput } from "./retained-output.js";
 import { retainedUnpack } from "./retained-unpack.js";
 import { retainedFdf } from "./retained-fdf.js";
 import { retainedFieldReport } from "./retained-fields.js";
-import { PdfPasswordError, PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
+import { PdfPasswordError, PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, dictGet, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -132,6 +132,10 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     }
     if (options.operation === "cat" || options.operation === "shuffle") {
       assembled = await assembleRetainedPdftk(document, storage, options, counts, handles, async input => PdfRetainedDocument.open(inputs.get(input.file)!, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) }), signal);
+    }
+    if (options.operation === "dump_data" || options.operation === "dump_data_utf8") {
+      const info = await document.lookup(document.crossReference.infoRef ?? dictGet(document.crossReference.trailer, "Info"));
+      if (info?.value.kind !== "dict") await writeBytes(context.stderr, new TextEncoder().encode("Warning: no info dictionary found\n"), signal);
     }
     output = await PdfFileSource.fromStream(context.fs, storage.directory, (["output", "rotate", "attach_files", "stamp", "multistamp", "background", "multibackground", "update_info", "update_info_utf8", "cat", "shuffle", "fill_form", "flatten"].includes(options.operation) ? retainedOutput(assembled?.document ?? document, storage, options, selectedId, signal, new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }])), counts.get(primary), attachments(), attachmentPage, overlayDocument ? [{ source: overlayDocument, mode: options.operation.includes("background") ? "underlay" : "overlay", preserveStreams: true, pages: stampPages() }] : undefined, infoSource ? { updates: retainedInfoUpdates(infoSource.stream(0, infoSource.size, signal), signal, storage, options.operation === "update_info_utf8"), useUpdatedId: idInput === primary } : undefined, formSource) : options.operation === "generate_fdf" ? retainedFdf(document, storage, signal) : options.operation === "dump_data_fields" || options.operation === "dump_data_fields_utf8" ? retainedFieldReport(document, options.operation.endsWith("_utf8"), signal, memoryBudget) : retainedInspectionReport(document, storage, options.operation.endsWith("_utf8"), signal, options.operation === "dump_data" || options.operation === "dump_data_utf8" ? "document" : "annotations")), { ...(memoryBudget ? { memoryBudget } : {}), signal });
     const destination = options.outputTarget;

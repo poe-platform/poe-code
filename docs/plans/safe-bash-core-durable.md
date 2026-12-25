@@ -6077,3 +6077,57 @@ being watched. Owning package releases passed independently; no repository-wide
 success or full Bash compatibility is claimed. The delivery worktrees and
 installed consumers have been removed. The only pending package source is the
 uncommitted ANSI-C parsing-locale regression suite described above.
+
+
+2026-12-25 parsing-locale delivery and compound-function continuation:
+
+- Local parsing-locale commit `a8259762ce` was delivered as remote main
+  `b199652bbdcde98d3b1b3e7c0ec18e934e1b5c0e`. The independent package
+  build, lint and all 4,230 tests passed both locally and in a clean checkout
+  with exact published dependencies. Owning CI/publication `51833053384`
+  and Pages `51833053355` succeeded. The delivery checkout was removed.
+- Snapshot format 139 retains initial and dynamic parsing locales, source-unit
+  cursors and owners, and deferred backtick syntax. `before-source-unit` pauses
+  before parsing further input. Functions and `$(...)` retain their enclosing
+  unit's decoding; backticks read units using the execution locale. Later syntax
+  failures preserve completed effects and return status 2 in the affected scope.
+  Shared source references avoid copying the entire script for every input unit.
+- The 72 recorded Bash locale cases cover semicolons, newlines, comments,
+  continuations, functions, eval, heredoc delimiters, C-locale fallback and
+  extended/surrogate bytes. Fifteen input-unit tests cover errors, signal-driven
+  locale changes, live pause, changed source files, original byte/UTF-16 offsets,
+  forged owners/cursors, cumulative limits, and bounded checkpoint size.
+- A fresh-process probe restarted 82 times, matched Bash output, retained the
+  original command ceiling and invoked its tracked effect once. A 3,000-unit
+  ad-hoc probe produced a 204,654-byte checkpoint for 19,889 source characters;
+  local execution and restore took approximately 1.01 and 0.87 seconds.
+- Independent verification of the newly published tarball remains outstanding.
+  The shell lost its configured toolchain and GitHub credentials after the push.
+  The public GitHub API confirms publisher success; GitHub Packages returns 401,
+  authenticated gh is unavailable, and the SSH agent has no usable identity.
+  The user was asked to restore gh authentication without sharing a token.
+  Do not treat workflow success as independently verified artifact delivery.
+- Cached Node 26.15.0 remains at
+  `/home/kjopek/.npm/_npx/ee842cc2a0a6f564/node_modules/node/bin/node`.
+  A temporary npm 12.2.3 tool installation in `out/durable-npm` restores the
+  maintained package build/lint/test routes without changing package manifests.
+- Next local atomic improvement `f577b80b7b` supports compound function bodies
+  (`if`, loops, `case`, `[[ ]]`, arithmetic) with all three definition spellings.
+  Thirty-eight new tests record Bash execution and declaration rendering, plus
+  recursion, redefinition, eval, exported definitions, pipelines, EXIT traps,
+  redirection lifetime and rejected non-compound bodies. Build, lint and all
+  4,268 tests pass. Another fresh-process probe restarted 89 times, matched Bash
+  and retained one effect. This commit is LOCAL ONLY until authentication returns.
+- Root CI `51830347101` and `51829672163` failed. Available logs identify
+  package-boundary lint and unrelated workspace failures including portable
+  secret U+FEFF preservation, frontmatter parsing and Markdown section scanning.
+  Current root run `51833053413` is still being monitored. No repository-wide
+  green result or full Bash compatibility is claimed.
+
+Next delivery actions: restore GitHub authentication; verify the exact published
+parsing-locale artifact, SHA-512 and gitHead; run its focused recovery suites and
+fresh-process probes; deliver `f577b80b7b` on top of current remote main with
+appropriate checks; monitor and independently verify its owning publication.
+The 96-hour implementation/testing goal remains active through at least
+2026-12-28 04:51:24 UTC. Neither the missing artifact verification nor the
+remaining shell-compatibility work is complete.

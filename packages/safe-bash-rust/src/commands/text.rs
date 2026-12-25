@@ -11179,6 +11179,8 @@ fn cmd_wdiff(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut statistics = false;
+    let mut avoid_wraps = false;
+    let mut markers = [None; 4];
     let mut ignore_case = false;
     let mut no_deleted = false;
     let mut no_inserted = false;
@@ -11187,21 +11189,33 @@ fn cmd_wdiff(
     let mut less = false;
     let mut options_ended = false;
     let mut operands = Vec::new();
-    for arg in args {
+    let mut arguments = args.iter();
+    while let Some(arg) = arguments.next() {
         if options_ended || arg == "-" || !arg.starts_with('-') {
             operands.push(arg.as_str());
             continue;
         }
-        let flags = match arg.as_str() {
-            "--" => {
+        let (option, attached) = if arg.starts_with("--") {
+            arg.split_once('=')
+                .map_or((arg.as_str(), None), |(name, value)| (name, Some(value)))
+        } else {
+            (arg.as_str(), None)
+        };
+        let flags = match option {
+            "--" if attached.is_none() => {
                 options_ended = true;
                 continue;
             }
-            "--help" => {
+            "--help" if attached.is_none() => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -n, --avoid-wraps  close and reopen change markers at each newline\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
                 );
             }
+            "--avoid-wraps" => "n",
+            "--start-delete" => "w",
+            "--end-delete" => "x",
+            "--start-insert" => "y",
+            "--end-insert" => "z",
             "--statistics" => "s",
             "--ignore-case" => "i",
             "--no-deleted" => "1",
@@ -11212,8 +11226,28 @@ fn cmd_wdiff(
             "--auto-pager" => "a",
             _ => &arg[1..],
         };
-        for flag in flags.bytes() {
+        if attached.is_some() && !matches!(flags, "w" | "x" | "y" | "z") {
+            return err_out(
+                &format!("wdiff: option does not allow an argument: {option}\n"),
+                2,
+            );
+        }
+        for (index, flag) in flags.bytes().enumerate() {
             match flag {
+                b'n' => avoid_wraps = true,
+                b'w'..=b'z' => {
+                    let Some(value) = attached
+                        .or_else(|| flags.get(index + 1..).filter(|value| !value.is_empty()))
+                        .or_else(|| arguments.next().map(String::as_str))
+                    else {
+                        return err_out(
+                            &format!("wdiff: option requires an argument: {option}\n"),
+                            2,
+                        );
+                    };
+                    markers[usize::from(flag - b'w')] = Some(value);
+                    break;
+                }
                 b's' => statistics = true,
                 b'i' => ignore_case = true,
                 b'1' => no_deleted = true,
@@ -11268,6 +11302,12 @@ fn cmd_wdiff(
         } else {
             ("[-", "-]", "{+", "+}")
         });
+    let [delete_start, delete_end, insert_start, insert_end] = [
+        markers[0].unwrap_or(delete_start),
+        markers[1].unwrap_or(delete_end),
+        markers[2].unwrap_or(insert_start),
+        markers[3].unwrap_or(insert_end),
+    ];
     #[derive(Clone)]
     struct WWord {
         space: String,
@@ -11391,17 +11431,17 @@ fn cmd_wdiff(
             if emphasis {
                 out.push_str(start);
             }
-            if emphasis && (less || terminal_markers.is_some()) {
+            if emphasis && (avoid_wraps || less || terminal_markers.is_some()) {
                 let mut rendered = Vec::new();
                 for (idx, word) in words.iter().enumerate() {
                     for text in [if idx > 0 { word.space.as_str() } else { "" }, &word.text] {
                         for byte in crate::vfs::stream_string_to_bytes(text) {
                             if byte == b'\n' {
-                                if terminal_markers.is_some() {
+                                if avoid_wraps || terminal_markers.is_some() {
                                     rendered.extend_from_slice(end.as_bytes());
                                 }
                                 rendered.push(byte);
-                                if terminal_markers.is_some() {
+                                if avoid_wraps || terminal_markers.is_some() {
                                     rendered.extend_from_slice(start.as_bytes());
                                 }
                             } else {

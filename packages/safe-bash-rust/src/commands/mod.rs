@@ -1461,7 +1461,7 @@ where
         .map(Some);
     }
     if cmd == "ssh" {
-        return Ok(Some(archive::cmd_ssh(args, fs, budget)));
+        return Ok(Some(archive::cmd_ssh(args, cwd, env, fs, budget)));
     }
     if archive::is_compression_command(cmd) {
         return Ok(Some(archive::cmd_gzip(

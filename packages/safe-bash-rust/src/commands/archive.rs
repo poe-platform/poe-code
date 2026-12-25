@@ -20,6 +20,8 @@ mod gpg_digest;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
 mod ssh_pkcs8;
+#[path = "archive/ssh_config_file.rs"]
+mod ssh_config_file;
 mod ssh_options;
 #[path = "../../../safe-bash-command-mupdf-wasm/src/native.rs"]
 mod mutool;
@@ -133,7 +135,7 @@ pub fn try_run_archive_command(
         "unzip" => Some(cmd_unzip(args, stdin, cwd, env, fs, budget)),
         "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
         "gpg" => Some(cmd_gpg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, env, fs, budget, &mut super::capture_write)),
-        "ssh" => Some(cmd_ssh(args, fs, budget)),
+        "ssh" => Some(cmd_ssh(args, cwd, env, fs, budget)),
         "ssh-keygen" => Some(cmd_ssh_keygen(args, stdin, cwd, env, fs, budget)),
         "dot" | "neato" => Some(cmd_graphviz(cmd, args, stdin, cwd, fs, budget)),
         _ => None,
@@ -13115,6 +13117,8 @@ fn ssh_vis(byte: u8) -> String {
 
 pub(super) fn cmd_ssh(
     args: &[String],
+    cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
@@ -13129,6 +13133,7 @@ pub(super) fn cmd_ssh(
        ssh [-Q query_option]
 ";
     let mut dump_config = false;
+    let mut config_file = None;
     let mut port = None;
     let mut settings = BTreeMap::<String, Vec<String>>::new();
     let mut destination = None;
@@ -13213,6 +13218,10 @@ sntrup761x25519-sha512@openssh.com
                                 }
                             };
                             return ok_out(inventory);
+                        }
+                        if flag == 'F' {
+                            config_file = Some(value);
+                            break;
                         }
                         let config = if flag == 'o' {
                             match ssh_options::parse(value) {
@@ -13354,21 +13363,44 @@ sntrup761x25519-sha512@openssh.com
     let Some(host) = destination else {
         return err_out(USAGE, 255);
     };
-    let user = settings.get("user").map(|v| v[0].as_str()).unwrap_or("git");
+    let local_user = env
+        .get("USER")
+        .or_else(|| env.get("LOGNAME"))
+        .map_or("git", String::as_str);
+    if dump_config {
+        if let Some(port) = port {
+            settings.insert("port".into(), vec![port.to_string()]);
+        }
+        if let Some(file) = config_file.filter(|file| *file != "none") {
+            let home = env.get("HOME").map_or("/home/user", String::as_str);
+            let path = if let Some(relative) = file.strip_prefix("~/") {
+                crate::vfs::path::absolute_operand(cwd, &format!("{home}/{relative}"))
+            } else {
+                crate::vfs::path::absolute_operand(cwd, file)
+            };
+            if let Err(error) =
+                ssh_config_file::read(&path, host, local_user, &mut settings, fs, budget)
+            {
+                return err_out(&format!("{error}\r\n"), 255);
+            }
+        }
+    }
+    let user = settings
+        .get("user")
+        .map(|v| v[0].as_str())
+        .unwrap_or(local_user);
     let hostname = settings
         .get("hostname")
         .map(|v| v[0].as_str())
         .unwrap_or(host);
     if dump_config {
-        let mut output = format!(
-            "host {host}\nuser {user}\nhostname {hostname}\nport {}\n",
-            port.unwrap_or(22)
-        );
+        let port = settings.get("port").map_or("22", |v| v[0].as_str());
+        let mut output = format!("host {host}\nuser {user}\nhostname {hostname}\nport {port}\n");
         settings
             .entry("identityfile".into())
             .or_insert_with(|| vec!["/home/user/.ssh/id_ed25519".into()]);
         for (key, values) in &settings {
-            if key != "user" && key != "hostname" {
+            if key != "user" && key != "hostname" && key != "port" {
                 for value in values {
                     output.push_str(&format!("{key} {value}\n"));
                 }

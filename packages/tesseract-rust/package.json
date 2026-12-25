@@ -52,5 +52,10 @@
     "scriptTests": [
       "scripts/tesseract-private-binding.test.ts"
     ]
+  },
+  "overrides": {
+    "safe-bash-command-node": {
+      "@poe-platform/safe-fs@1.0.115": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.115.tgz"
+    }
   }
 }

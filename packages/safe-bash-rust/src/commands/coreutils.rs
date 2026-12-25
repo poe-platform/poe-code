@@ -5310,9 +5310,6 @@ fn cmd_sponge(
         }
         files.push(a.clone());
     }
-    if files.len() > 1 {
-        return err_out("sponge: too many arguments\n", 2);
-    }
     if files.is_empty() || files[0] == "-" {
         return ok_out(stdin);
     }

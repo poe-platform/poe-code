@@ -6,6 +6,42 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn sponge_uses_first_destination_and_ignores_later_operands() {
+    for (args, expected) in [("a b", "NEW"), ("-a a b", "OLDNEW"), ("-- a b", "NEW")] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let setup = shell.exec("printf OLD >a; printf KEEP >b").unwrap();
+        assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+
+        let result = shell.exec(&format!("printf NEW | sponge {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "", ""),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge, "{args}");
+        for (path, bytes) in [(b"/a", expected.as_bytes()), (b"/b", b"KEEP".as_slice())] {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&*fs, path, &Default::default())).unwrap(),
+                bytes,
+                "{args}/{path:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn sponge_replaces_regular_files_and_preserves_symlink_writes() {
     for profile in ["memory", "mount", "overlay"] {
         for (operand, append) in [("/report", false), ("/report", true), ("/link", false)] {

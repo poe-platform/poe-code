@@ -39,7 +39,7 @@ function compatibleRowArgument(node: FormulaNode): boolean {
   if (node.kind === "parentheses") return compatibleRowArgument(node.child);
   if (node.kind === "binary" && node.op === "&")
     return compatibleRowArgument(node.left) && compatibleRowArgument(node.right);
-  return node.kind === "call" && node.name === "INDIRECT" && node.args.every(compatibleRowArgument);
+  return node.kind === "call" && ["INDIRECT", "EXCEL.INDIRECT"].includes(node.name) && node.args.every(compatibleRowArgument);
 }
 
 /** Standard Sunday/Monday WEEKNUM modes agree; other modes differ in Calc. */

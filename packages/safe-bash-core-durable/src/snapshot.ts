@@ -74,6 +74,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     Array.isArray(value.inheritedJobs) && value.inheritedJobs.every(job => jobReceipt(job) && job.inherited === undefined) && value.jobs.length + value.inheritedJobs.length <= maxJobs &&
     new Set([...value.inheritedJobs, ...value.jobs].map(job => job.id)).size === value.jobs.length + value.inheritedJobs.length &&
     new Set([...value.inheritedJobs, ...value.jobs].filter(job => job.listed).map(job => job.number)).size === [...value.inheritedJobs, ...value.jobs].filter(job => job.listed).length &&
+    (value.currentJob === null ? value.previousJob === null : jobId(value.currentJob) && jobId(value.previousJob) &&
+      [...value.inheritedJobs, ...value.jobs].some(job => job.listed && job.id === value.currentJob) &&
+      [...value.inheritedJobs, ...value.jobs].some(job => job.listed && job.id === value.previousJob)) &&
     (value.lastBackground === null || jobId(value.lastBackground)) &&
     record(value.globalWrites) && Object.entries(value.globalWrites).every(([name, saved]) => identifier(name) && record(saved) && variable(saved.value) && typeof saved.exported === 'boolean') && strings(value.exported) &&
     Array.isArray(value.signals) && value.signals.every(signal) && new Set(value.signals).size === value.signals.length &&
@@ -200,7 +203,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 106 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
+  if (value.version !== 107 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -247,7 +250,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     let scope = 0;
     if (id !== '0') {
-      if (Object.keys(task).some(key => !['kind', 'jobs', 'inheritedJobs', 'lastBackground', 'variables', 'globalWrites', 'exported', 'exportedFunctions', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
+      if (Object.keys(task).some(key => !['kind', 'jobs', 'inheritedJobs', 'currentJob', 'previousJob', 'lastBackground', 'variables', 'globalWrites', 'exported', 'exportedFunctions', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
         'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'execfail', 'physical', 'allexport', 'inherit_errexit', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
       if (task.kind !== 'pipeline' && task.kind !== 'background' || !decimal(id) || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
         !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();

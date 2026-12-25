@@ -1160,7 +1160,12 @@ for a later wait.
 An ordinary wait leaves a completed job selectable by `%1`, `%%`, `%+`, or
 `%-` until cleanup; with one visible job, `%+` and `%-` both select it.
 An explicit `wait -n` for an already-waited but still visible job returns 127
-without an unknown-job diagnostic. A successful `wait -n` removes that job's
+without an unknown-job diagnostic. Current and previous selectors are saved as
+job identities. Creating a background job chooses the latest running job and
+its preceding running job; a single running job serves as both selectors.
+Completion retains the existing markers until cleanup changes the selected
+entries. Removing either selected entry chooses the remaining running jobs,
+or clears both selectors when none remain. A successful `wait -n` removes that job's
 selector immediately, while its numeric status remains available.
 Launching an external command, background job, pipeline, subshell, or command
 substitution removes notified completed jobs from the visible job table.
@@ -1170,7 +1175,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 106
+job without losing the selected result during restore. Checkpoint format 107
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including logical task identifiers, `-p`
@@ -1204,7 +1209,7 @@ converts an internal `-1` to exit status `255`; the parent still receives its re
 child's eventual status. Copied completions already known at entry retain their
 recorded status.
 Long listings currently describe one durable background task per row; further
-job-table cleanup and current/previous marker cases, stage-level process reporting
+job-table cleanup cases, stage-level process reporting
 and terminal job control remain unfinished.
 
 Child completion and resource retirement are separate. A child can finish while

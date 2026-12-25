@@ -73,7 +73,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "signals">;
+type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -143,7 +143,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 106;
+  version: 107;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -199,6 +199,8 @@ export interface Snapshot {
   pipes: Record<string, Pipe>;
   jobs: { id: string; script: number; list: number; number: number; listed: boolean; notified: boolean; status: number | null; completed: number | null }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
+  currentJob: string | null;
+  previousJob: string | null;
   lastBackground: string | null;
   retainedPipes: string[];
   nextTask: number;
@@ -331,14 +333,14 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 106, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 107, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
       commands: 0, iterations: 0, sequence: 0, limits,
-      tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], lastBackground: null, retainedPipes: [], nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     this.#task = this.#state;
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
@@ -2533,7 +2535,7 @@ export class DurableExecution {
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
           state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.physical = frame.saved.physical; state.allexport = frame.saved.allexport; state.inherit_errexit = frame.saved.inherit_errexit;
-          state.signals = frame.saved.signals; state.jobs = frame.saved.jobs; state.inheritedJobs = frame.saved.inheritedJobs; state.lastBackground = frame.saved.lastBackground;
+          state.signals = frame.saved.signals; state.jobs = frame.saved.jobs; state.inheritedJobs = frame.saved.inheritedJobs; state.currentJob = frame.saved.currentJob; state.previousJob = frame.saved.previousJob; state.lastBackground = frame.saved.lastBackground;
           if (descriptorReferences(this.#state).has(frame.capture)) this.#state.retained.push(frame.capture);
           else delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -3023,7 +3025,7 @@ export class DurableExecution {
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             state.signals = [];
-            state.inheritedJobs = [];
+            state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
             state.jobs = [];
             frame.phase = "body";
             state.frames.push({ kind: "script", script: command.body, list: 0 });
@@ -3053,7 +3055,7 @@ export class DurableExecution {
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
           state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit;
-          state.signals = frame.saved!.signals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.lastBackground = frame.saved!.lastBackground;
+          state.signals = frame.saved!.signals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.currentJob = frame.saved!.currentJob; state.previousJob = frame.saved!.previousJob; state.lastBackground = frame.saved!.lastBackground;
           state.frames.pop();
           state.status = negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
@@ -3078,11 +3080,11 @@ export class DurableExecution {
           const options = frame.options, explicit = options.index < frame.args.length;
           const task = this.#state.tasks[this.#taskId], scope = task?.frames[task.scope];
           const pipeline = scope?.kind === 'pipeline' ? this.#program[scope.script]!.lists[scope.list]!.commands[scope.command] : undefined;
-          const jobs = scope?.kind === 'pipeline' && pipeline?.kind === 'pipeline' && pipeline.stages[scope.index] === frame.script
-            ? [...scope.saved.inheritedJobs, ...scope.saved.jobs] : [...state.inheritedJobs, ...state.jobs];
+          const environment = scope?.kind === 'pipeline' && pipeline?.kind === 'pipeline' && pipeline.stages[scope.index] === frame.script ? scope.saved : state;
+          const jobs = [...environment.inheritedJobs, ...environment.jobs];
           if (frame.phase === 'enter') {
             if (!options.execute && !explicit) {
-              for (const job of jobs) if (job.notified && job.status !== null) job.listed = false;
+              this.#cleanupJobs(environment);
               frame.selected = jobs.filter(job => job.listed).map(job => job.id);
             }
             frame.phase = 'apply';
@@ -3092,13 +3094,12 @@ export class DurableExecution {
             const argument = frame.args[options.index + frame.index];
             const { job, ambiguous } = options.execute && indexValue(argument!, '%') !== 0
               ? { job: undefined, ambiguous: false }
-              : explicit ? this.#selectJob(argument!, jobs) : { job: jobs.find(job => job.id === frame.selected[frame.index] && job.listed), ambiguous: false };
+              : explicit ? this.#selectJob(argument!, environment) : { job: jobs.find(job => job.id === frame.selected[frame.index] && job.listed), ambiguous: false };
             if (ambiguous) await this.#diagnostic(joinValues(['jobs: ', indexValue(argument!, '%') === 0 ? sliceValue(argument!, 1) : argument!, ': ambiguous job spec\n']));
             if (options.execute) frame.transformed.push(job ? job.id : argument!);
             else if (!job && explicit) { await this.#diagnostic(joinValues(['jobs: ', argument!, ': no such job\n'])); frame.status = 1; }
             else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null) && (options.format !== 'changed' || !job.notified)) {
-              const listed = jobs.filter(job => job.listed);
-              const marker = job === listed.at(-1) ? '+' : job === listed.at(-2) ? '-' : ' ';
+              const marker = job.id === environment.currentJob ? '+' : job.id === environment.previousJob ? '-' : ' ';
               const status = job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
               const output = options.format === 'pid' ? job.id + '\n' : joinValues([
                 '[' + job.number + ']' + marker + (options.format === 'long' ? ' ' + job.id + ' ' : '  '),
@@ -3154,7 +3155,7 @@ export class DurableExecution {
               const pid = waitPid(argument, frame.next);
               const digitLeading = typeof argument === 'string' && argument[0]! >= '0' && argument[0]! <= '9';
               if (pid !== null) job = [...state.inheritedJobs, ...state.jobs].find(job => job.id === String(pid) && (!frame.next || job.listed));
-              else if (indexValue(argument, '%') === 0) ({ job, ambiguous } = this.#selectJob(argument, [...state.inheritedJobs, ...state.jobs]));
+              else if (indexValue(argument, '%') === 0) ({ job, ambiguous } = this.#selectJob(argument, state));
               if (!job) {
                 if (ambiguous) { await this.#diagnostic(joinValues(['wait: ', sliceValue(argument, 1), ': ambiguous job spec\n'])); frame.status = 127; }
                 else if (frame.next || indexValue(argument, '%') === 0) { await this.#diagnostic(joinValues(['wait: ', argument, ': no such job\n'])); frame.status = 127; }
@@ -3188,12 +3189,12 @@ export class DurableExecution {
               for (const job of state.inheritedJobs) if (job.status === null) {
                 job.status = 0; job.completed = this.#state.sequence; job.observation = 'wait-all';
               }
-              if (frame.all) { for (const job of state.inheritedJobs) if (job.id !== state.lastBackground) { job.notified = true; job.listed = false; } }
+              if (frame.all) { for (const job of state.inheritedJobs) if (job.id !== state.lastBackground) { job.notified = true; this.#hideJob(job); } }
               else done = foreign[0];
             }
             if (!done && jobs.length) return;
             frame.status = frame.all ? 0 : foreignStatus ?? done?.status ?? 127;
-            for (const job of frame.next ? done ? [done] : [] : owned) { job.notified = true; if (frame.next) job.listed = false; }
+            for (const job of frame.next ? done ? [done] : [] : owned) { job.notified = true; if (frame.next) this.#hideJob(job); }
             frame.selected = [];
             frame.result = !frame.all && done ? { ...done, notified: true, ...(state.inheritedJobs.includes(done) ? { inherited: true } : {}) } : null;
             frame.phase = frame.all ? done ? 'select' : 'finish' : frame.next || frame.index === frame.args.length ? frame.variable !== null && frame.result !== null ? 'publish' : 'finish' : 'select';
@@ -3201,7 +3202,10 @@ export class DurableExecution {
             if (frame.phase === 'publish') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'finish') {
-            if (frame.all && frame.status === 0) state.jobs = state.jobs.filter(job => job.id === state.lastBackground && !job.notified);
+            if (frame.all && frame.status === 0) {
+              state.jobs = state.jobs.filter(job => job.id === state.lastBackground && !job.notified);
+              if ([state.currentJob, state.previousJob].some(id => id !== null && ![...state.inheritedJobs, ...state.jobs].some(job => job.listed && job.id === id))) this.#resetCurrentJobs(state);
+            }
             state.status = negate ? Number(frame.status === 0) : frame.status;
             state.frames.pop(); return this.#completed(frame);
           }
@@ -3567,7 +3571,7 @@ export class DurableExecution {
       }
       this.#eventSource = this.#state.source;
       state.signals = [];
-            state.jobs = []; state.inheritedJobs = [];
+            state.jobs = []; state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
       state.fds = {};
       const released = await this.#collectDescriptors(); if (released) return released;
       return { kind: "finished", sequence: this.#state.sequence, exitCode: state.status };
@@ -3982,13 +3986,14 @@ export class DurableExecution {
     return program;
   }
 
-  #selectJob(argument: Value, jobs: Snapshot['jobs']): { job: TaskState['jobs'][number] | undefined; ambiguous: boolean } {
+  #selectJob(argument: Value, environment: Environment): { job: TaskState['jobs'][number] | undefined; ambiguous: boolean } {
     if (argument === '') return { job: undefined, ambiguous: false };
+    const jobs = [...environment.inheritedJobs, ...environment.jobs];
     const spec = indexValue(argument, '%') === 0 ? sliceValue(argument, 1) : argument;
     this.#patternWork(spec.length + jobs.length + 1);
     const listed = jobs.filter(job => job.listed);
-    if (spec === '' || spec === '%' || spec === '+') return { job: listed.at(-1), ambiguous: false };
-    if (spec === '-') return { job: listed.at(-2) ?? listed.at(-1), ambiguous: false };
+    if (spec === '' || spec === '%' || spec === '+') return { job: listed.find(job => job.id === environment.currentJob), ambiguous: false };
+    if (spec === '-') return { job: listed.find(job => job.id === environment.previousJob), ambiguous: false };
     if (typeof spec === 'string' && [...spec].every(unit => unit >= '0' && unit <= '9')) return { job: listed.find(job => job.number === Number(spec)), ambiguous: false };
     const substring = indexValue(spec, '?') === 0, pattern = substring ? sliceValue(spec, 1) : spec;
     const matches = listed.filter(candidate => {
@@ -4000,13 +4005,24 @@ export class DurableExecution {
     return { job: matches.length === 1 ? matches[0] : undefined, ambiguous: matches.length > 1 };
   }
 
-  #cleanupJobs(): void {
-    for (const job of [...this.#task.inheritedJobs, ...this.#task.jobs]) if (job.notified && job.status !== null) job.listed = false;
+  #resetCurrentJobs(environment: Environment): void {
+    const running = [...environment.inheritedJobs, ...environment.jobs].filter(job => job.listed && job.status === null);
+    environment.currentJob = running.at(-1)?.id ?? null;
+    environment.previousJob = running.at(-2)?.id ?? environment.currentJob;
+  }
+
+  #hideJob(job: Snapshot['jobs'][number], environment: Environment = this.#task): void {
+    job.listed = false;
+    if (environment.currentJob === job.id || environment.previousJob === job.id) this.#resetCurrentJobs(environment);
+  }
+
+  #cleanupJobs(environment: Environment = this.#task): void {
+    for (const job of [...environment.inheritedJobs, ...environment.jobs]) if (job.notified && job.status !== null) this.#hideJob(job, environment);
   }
 
   #environment(): Environment {
     const state = this.#task;
-    return { jobs: state.jobs, inheritedJobs: state.inheritedJobs, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, exportedFunctions: state.exportedFunctions, functions: state.functions,
+    return { jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, exportedFunctions: state.exportedFunctions, functions: state.functions,
       positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, inherit_errexit: state.inherit_errexit, signals: state.signals };
   }
 
@@ -4031,10 +4047,10 @@ export class DurableExecution {
     frames[scope] = { kind: 'background', script: frame.script, list: frame.list, command: 0, phase: 'body', saved,
       locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
-    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobs: [], inheritedJobs: [], fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
+    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
       parent: this.#taskId, scope, endpoints, traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')),
       inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
-    this.#task.jobs.push({ id, script: frame.script, list: frame.list, number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, listed: true, notified: false, status: null, completed: null }); this.#task.lastBackground = id; this.#notify(); return id;
+    this.#task.jobs.push({ id, script: frame.script, list: frame.list, number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, listed: true, notified: false, status: null, completed: null }); this.#task.lastBackground = id; this.#resetCurrentJobs(this.#task); this.#notify(); return id;
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -4059,7 +4075,7 @@ export class DurableExecution {
     frames[scope] = { kind: 'pipeline', script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
       input, output, saved, locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'script', script, list: 0 });
-    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'pipeline', jobs: [], inheritedJobs: [], fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
+    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'pipeline', jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
       traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     frame.stages.push({ id, status: null }); this.#notify();
   }

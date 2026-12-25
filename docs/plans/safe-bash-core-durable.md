@@ -4373,3 +4373,39 @@ control retaining status 1 for a raw operand without %. All 103 selected wait
 and inherited-wait tests, lint/source/test typechecks, build and diff checks pass.
 Awaiting isolated delivery after the inherited-wait push. No snapshot shape or
 consumer integration changes are needed for this diagnostic correction.
+
+Inherited-wait delivery verified: local 66e6818498 became remote main
+f6db48081583ca3cd195681514d75f11ae3148f0. Isolated Node 26 Turbo build/lint/tests
+passed all 2,090 tests and four fresh-process recoveries. Owning CI 51750183257
+succeeded and published 0.0.139. Downloaded archive: 49 files, exact gitHead,
+sha512-LA+sUQueG/mer4vrW0akwkVIYKI7id00rHqPOyeXuy0djpAr//UP0ERDrZO0gOmORbWRRMAN7fPBWTy8BorNGg==.
+All 22 installed public-import tests, seven background fresh-process checks and
+four inherited-wait fresh-process checks passed. Delivery worktree removed.
+
+Current/previous job selection is locally verified. Native evidence in
+out/durable-job-markers-native.json confirms that a completed predecessor does
+not become the '-' job when a new running job is launched. It also confirms
+that completion retains existing markers, while deleting either selected job
+resets selectors to remaining running jobs (or clears both). Format 107 stores
+currentJob and previousJob in each environment, including inherited views.
+Creation, cleanup, next-wait removal and wait-all receipt retirement update the
+selectors explicitly. Jobs formatting and %/%%/%+/%- lookup use those saved IDs.
+Simple pipeline listings modify only their copied environment; substitutions
+preserve their private selectors through return to the enclosing shell.
+
+The full 2,102-test suite passed, followed by two additional recovery checks
+for malformed/hidden selector IDs and live pause before background creation.
+Lint/source/test typechecks and build pass. Four actual process restarts preserve
+selectors before launch, after launch, after listing and before release, while
+retaining one execution per child. Awaiting isolated delivery/publication.
+The full 96-hour goal remains active; older completed-selector cleanup, stage
+reporting and terminal control remain unfinished.
+
+Raw-selector diagnostic delivery verified: local b06d91c603 became remote main
+df4260f2bf7cddbbfa4eaa2ea930e63237f3a9cb. Isolated Node 26 Turbo build/lint/tests
+passed all 2,094 tests and four existing inherited-wait process restarts. Owning
+CI 51750812457 succeeded and published 0.0.140. Downloaded archive: 49 files,
+exact gitHead,
+sha512-IzwKFg2trqcqsKbLfZz0paQAvPy/qhXJGjRPIDp+64xf2WkPPmbm1IlX7FxklSsvmrpffB4qzyrrkIQmo5FvKA==.
+All four installed public-import byte diagnostic tests and seven background
+fresh-process checks passed. Delivery worktree removed.

@@ -435,7 +435,7 @@ fn read_pax<'a>(
     Ok(())
 }
 
-// Copy whole records, including local metadata and padding. Never regenerate an
+// Copy whole records, including extended metadata and padding. Never regenerate an
 // existing member: its header can carry fields our writer does not produce.
 pub(super) fn copy_members(
     data: &[u8],
@@ -447,12 +447,14 @@ pub(super) fn copy_members(
     {
         return Err("cannot modify compressed archives".into());
     }
-    read_members(data, ignore_zeros, true, |member, raw| {
+    let trailing = read_members(data, ignore_zeros, true, |member, raw| {
         if keep(member.name, member.mtime_ns) {
             out.extend_from_slice(raw.ok_or("archive changed during preparation")?);
         }
         Ok(())
-    })
+    })?;
+    out.extend_from_slice(trailing);
+    Ok(())
 }
 
 pub(super) struct Member<'a> {
@@ -470,13 +472,16 @@ pub(super) struct Member<'a> {
     pub sparse: Option<sparse::Sparse>,
 }
 
+// Return any trailing global headers so mutations retain their state for new
+// members. Other extended headers must be followed by a member.
 pub(super) fn read_members(
     data: &[u8],
     ignore_zeros: bool,
     mutation: bool,
     mut visit: impl FnMut(Member<'_>, Option<&[u8]>) -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<&[u8], String> {
     let (mut start, mut pos) = (0, 0);
+    let mut pending = false;
     let mut fields = std::collections::BTreeMap::new();
     let mut global = std::collections::BTreeMap::new();
     let mut sparse_map = Vec::new();
@@ -496,7 +501,7 @@ pub(super) fn read_members(
         pos += 512;
         if block.iter().all(|&b| b == 0) {
             if ignore_zeros {
-                if start == pos - 512 {
+                if !pending {
                     start = pos;
                 }
                 continue;
@@ -505,7 +510,7 @@ pub(super) fn read_members(
             if second.iter().any(|&b| b != 0) {
                 return Err("missing second end-of-archive block".into());
             }
-            if start != pos - 512 {
+            if pending {
                 return Err("orphan extended header at end of archive".into());
             }
             let trailing = &data[pos + 512..];
@@ -517,7 +522,7 @@ pub(super) fn read_members(
             if mutation && !trailing.len().is_multiple_of(512) {
                 return Err("truncated archive trailing record".into());
             }
-            return Ok(());
+            return Ok(&data[start..pos - 512]);
         }
         let expected = number(&block[148..156], false)?;
         let sum: i64 = block[..148]
@@ -547,9 +552,6 @@ pub(super) fn read_members(
             return Err("invalid archive permission bits".into());
         }
         let mut kind = block[156];
-        if mutation && kind == b'g' {
-            return Err("global PAX headers are unsupported for archive mutation".into());
-        }
         if matches!(kind, b'x' | b'g' | b'L' | b'K') {
             let size = usize::try_from(number(&block[124..136], false)?)
                 .map_err(|_| "truncated archive")?;
@@ -565,11 +567,9 @@ pub(super) fn read_members(
                 if global.keys().any(|key| key.starts_with("GNU.sparse.")) {
                     return Err("global GNU sparse metadata is unsupported".into());
                 }
-                if start == pos - size - padding - 512 {
-                    start = pos;
-                }
             } else if kind == b'x' {
                 read_pax(body, &mut fields, &mut sparse_map)?;
+                pending = true;
             } else {
                 let name = text(
                     body.strip_suffix(&[0])
@@ -583,6 +583,7 @@ pub(super) fn read_members(
                 } else {
                     long_link = Some(name);
                 }
+                pending = true;
             }
             continue;
         }
@@ -695,14 +696,19 @@ pub(super) fn read_members(
         }
         pos = end;
         start = pos;
+        pending = false;
         fields.clear();
         sparse_map.clear();
     }
-    if start != pos {
+    if pending {
         return Err("orphan extended header at end of archive".into());
     }
-    Ok(())
+    Ok(&data[start..pos])
 }
+
+#[cfg(test)]
+#[path = "tar_global_pax_tests.rs"]
+mod global_pax_tests;
 
 #[cfg(test)]
 mod tests {
@@ -795,7 +801,7 @@ mod tests {
                     assert_eq!(entry.content, b"hi\n");
                     Ok(())
                 }),
-                Ok(())
+                Ok([].as_slice())
             );
             assert_eq!(listing, "a.txt\n");
             assert!(read_members(&archive, false, true, |_, _| Ok(())).is_err());

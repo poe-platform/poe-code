@@ -5526,7 +5526,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
         }
         Ok(())
     });
-    let result = read.and_then(|()| {
+    let result = read.and_then(|_| {
         if let Some(idx) = matched_ops.iter().position(|m| !m) {
             return Err(format!(
                 "member not found: {}",

@@ -419,6 +419,14 @@ impl ChecksumInputs<'_, '_> {
         report: SumReport,
         write: &mut super::CommandWriter,
     ) -> BuiltinOutcome {
+        let read_error = |name: &str, error: &str| {
+            let reason = super::coreutils::file_error_reason(error);
+            if reason == error {
+                format!("{cmd}: {error}\n")
+            } else {
+                format!("{cmd}: {}: {reason}\n", escape_sum_name(name).1)
+            }
+        };
         let mut result = ok_out("");
         'manifest: for manifest in manifests {
             let disp = escape_sum_name(manifest).1;
@@ -426,7 +434,7 @@ impl ChecksumInputs<'_, '_> {
                 Ok(reader) => reader,
                 Err(e) => {
                     result.exit_code = 1;
-                    if !write(2, &format!("{cmd}: {e}\n"), &mut result) {
+                    if !write(2, &read_error(manifest, &e), &mut result) {
                         break;
                     }
                     continue;
@@ -439,7 +447,7 @@ impl ChecksumInputs<'_, '_> {
             loop {
                 if let Err(e) = self.next(&mut source, &mut chunk) {
                     result.exit_code = 1;
-                    if !write(2, &format!("{cmd}: {e}\n"), &mut result) {
+                    if !write(2, &read_error(manifest, &e), &mut result) {
                         return result;
                     }
                     continue 'manifest;
@@ -503,7 +511,7 @@ impl ChecksumInputs<'_, '_> {
                                 continue;
                             }
                             failures += 1;
-                            if !write(2, &format!("{cmd}: {e}\n"), &mut result) {
+                            if !write(2, &read_error(&name, &e), &mut result) {
                                 return result;
                             }
                             "FAILED open or read"
@@ -542,7 +550,7 @@ impl ChecksumInputs<'_, '_> {
             } else if report.mode != SumReportMode::Status {
                 for (n, reason) in [
                     (malformed, "improperly formatted checksum line(s)"),
-                    (failures, "listed file(s) could not be read"),
+                    (failures, if failures == 1 { "listed file could not be read" } else { "listed files could not be read" }),
                     (mismatched, "computed checksum(s) did NOT match"),
                 ] {
                     if n != 0 && !write(2, &format!("{cmd}: WARNING: {n} {reason}\n"), &mut result)

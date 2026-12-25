@@ -20430,7 +20430,19 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 }
             }
             let mut row = Vec::with_capacity(values.len());
-            for (idx, val) in values.into_iter().enumerate() {
+            for (idx, mut val) in values.into_iter().enumerate() {
+                if let Some(error) = crate::vfs::stream_utf8(&val).err() {
+                    use std::fmt::Write;
+                    val.clear();
+                    // Escape after splitting so separators cannot split a generated escape.
+                    // Keep valid Unicode in the shell's reversible byte representation.
+                    for chunk in error.as_bytes().utf8_chunks() {
+                        val.push_str(&crate::vfs::shell_text(chunk.valid()));
+                        for byte in chunk.invalid() {
+                            write!(val, "\\x{byte:02x}").unwrap();
+                        }
+                    }
+                }
                 let entry = col_cell(&val);
                 let w = entry.width;
                 row.push(if opts.json {

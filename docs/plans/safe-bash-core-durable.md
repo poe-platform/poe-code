@@ -3791,3 +3791,21 @@ reports implemented options; unsupported Bash option behaviors are not faked.
 Seven recovery tests cover signal changes, saved expanded arguments, bounded
 pipeline writes/SIGPIPE, live pauses, persistent quotas, forged actions and byte
 arguments. Focused tests pass; broad verification and delivery are pending.
+
+Set committed locally as 0d5a2ae40a and verified on remote main as
+98dddf81949c016148efd684039f7c523c211657. Fresh isolated Node 26.15.0
+build, lint/typechecks, all 1,582 tests and three fresh-process checks passed.
+The owning CI 51726947242 succeeded and published 0.0.122. Downloaded archive
+has 45 runtime/declaration/readme/license files, correct gitHead and SHA-512
+E65QQK+/ZE4dx3DUFU9lqsXpB7qb8tTmxvKsdTtI0ZjwfQRgmbr/u5jpJR4/plrANC9HDDWafqaLW3HzTSTfGA==.
+A fresh consumer passed all 54 focused set tests and the three fresh-process
+checks. Delivery checkout and consumed verification artifacts were removed.
+
+Physical directory option increment: 16 recorded Bash fixtures failed before
+implementation. The option now propagates through saved/child environments,
+set/shopt, and cd/pushd/popd; snapshot format is 96. Native evidence showed
+physical CDPATH and cd-minus printing must retain the selected path spelling,
+including relative prefixes, dots and repeated slashes, while PWD becomes
+physical. Twenty recorded fixtures pass, plus three recovery tests for pipeline
+isolation, signal changes before cd, and snapshot validation. Broad verification
+and delivery are pending. Full shell coverage and the 96-hour goal remain active.

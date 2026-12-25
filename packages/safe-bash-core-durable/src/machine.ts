@@ -67,7 +67,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -132,7 +132,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 95;
+  version: 96;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -155,6 +155,7 @@ export interface Snapshot {
   noclobber: boolean;
   varredir_close: boolean;
   execfail: boolean;
+  physical: boolean;
   retained: string[];
   closing: string | null;
   frames: Frame[];
@@ -310,7 +311,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 95, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 96, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2413,7 +2414,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.physical = frame.saved.physical;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2906,7 +2907,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -3664,7 +3665,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -3959,7 +3960,7 @@ export class DurableExecution {
   }
 
   async #cd(args: Value[], assignments: Variables, name = "cd"): Promise<number> {
-    let physical = false;
+    let physical = this.#task.physical;
     let index = 0;
     for (; index < args.length && indexValue(args[index]!, "-") === 0 && args[index] !== "-"; index++) {
       const option = args[index]!;
@@ -3987,7 +3988,7 @@ export class DurableExecution {
     const target = valueString(variable === null ? operand! : readVariable(variables, variable, amount => this.#patternWork(amount))!);
     const first = target.split("/")[0];
     const search = operand !== undefined && operand !== "-" && target !== "" && !target.startsWith("/") && first !== "." && first !== ".." && readVariable(variables, "CDPATH", amount => this.#patternWork(amount)) !== undefined;
-    const candidates = search ? valueString(readVariable(variables, 'CDPATH', amount => this.#patternWork(amount))!).split(":").map(prefix => ({ path: prefix ? `${prefix}/${target}` : target, print: prefix !== "" })) : [];
+    const candidates = search ? valueString(readVariable(variables, 'CDPATH', amount => this.#patternWork(amount))!).split(":").map(prefix => ({ path: prefix ? `${prefix}${prefix.endsWith("/") ? "" : "/"}${target}` : target, print: prefix !== "" })) : [];
     if (!candidates.some(candidate => candidate.path === target)) candidates.push({ path: target, print: false });
     let last: FsError | undefined;
     for (const candidate of candidates) {
@@ -4020,7 +4021,7 @@ export class DurableExecution {
       else delete state.variables.OLDPWD;
       writeVariable(state.variables, "PWD", path, amount => this.#patternWork(amount));
       if (operand === "-" || candidate.print) {
-        try { await this.#write("stdout", new TextEncoder().encode(path + "\n")); }
+        try { await this.#write("stdout", new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }
         catch (reason) {
           if (this.#failure || !(reason instanceof FsError) || reason.code !== "EBADF") throw reason;
           await this.#diagnostic(`${name}: write error: ${reason.message}\n`);

@@ -30,7 +30,7 @@ here-document delimiter remains literal and never runs a command.
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
 | Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots`, `globstar` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
-| Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
+| Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections; `set -P` makes physical resolution the default |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar/positional slices, variable names and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
@@ -191,7 +191,7 @@ arguments. Option changes pause individually at `before-shell-option`; a resumed
 `set -fu` does not reapply `-f` after a signal handler has changed it.
 `set -o` lists the implemented options and `set +o` prints reusable settings,
 with a boundary before each row. The current options are `braceexpand`,
-`errexit`, `noclobber`, `noglob`, `nounset` and `pipefail`. Other Bash option
+`errexit`, `noclobber`, `noglob`, `nounset`, `physical` and `pipefail`. Other Bash option
 implementations remain in progress and are rejected explicitly.
 An invalid short flag changes no options. An invalid `-o` name returns status 2
 while retaining changes made before that name. A lone `-` ends option parsing;
@@ -1655,3 +1655,10 @@ script identifiers, eval/source/trap frames, retained source text and arguments,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.
+
+`set -P`, `set -o physical`, and `shopt -so physical` make subsequent `cd`,
+`pushd`, and `popd` resolve symbolic links physically. `cd -L` overrides that
+mode for one command, and `set +P` restores logical resolution. The option
+survives checkpoints, is shared by function calls, and is isolated in subshells,
+command substitutions and pipeline stages. In physical mode, `CDPATH` and
+`cd -` print the selected path spelling while `PWD` records the resolved path.

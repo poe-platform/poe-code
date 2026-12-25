@@ -14001,7 +14001,6 @@ fn cmd_magick(
                 ops.push(PixelOp::Trim(fuzz));
                 i += 1;
             }
-            "-gamma" => {
             "-evaluate" => {
                 if i + 2 >= args.len() - usize::from(!is_mogrify) {
                     return err_out("magick: missing operator or value for '-evaluate'\n", 1);
@@ -14018,6 +14017,7 @@ fn cmd_magick(
                 ops.push(PixelOp::Multiply(value, channels.unwrap_or([true; 4])));
                 i += 3;
             }
+            "-gamma" => {
                 let g = if i + 1 < args.len() - usize::from(!is_mogrify) {
                     i += 1;
                     js_number(&args[i], 0.)
@@ -14746,10 +14746,10 @@ fn cmd_magick(
                     PixelOp::Vignette(bg) => image.vignette(*bg),
                     PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, budget.limits.max_input_bytes)?,
                     PixelOp::Gamma(g, ch) => image.gamma(*g, *ch),
+                    PixelOp::Multiply(value, ch) => image.multiply(*value, *ch, budget.limits.max_input_bytes)?,
                     PixelOp::Trim(fuzz) => image.trim(*fuzz, budget.limits.max_input_bytes)?,
                     PixelOp::Clear => image.pixels.fill([0; 4]),
                     PixelOp::Morph(method, kernel) => {
-                    PixelOp::Multiply(value, ch) => image.multiply(*value, *ch, budget.limits.max_input_bytes)?,
                         image.morphology(method, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Convolve(weights, bias) => {

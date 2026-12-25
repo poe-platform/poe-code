@@ -13692,6 +13692,7 @@ fn cmd_magick(
     let mut fuzz = 10.;
     let mut quality = 92.;
     let mut adjoin = true;
+    let mut dither = true;
     let mut output_depth = None;
     let mut output_msb = true;
     let mut info_format: Option<&str> = None;
@@ -13715,7 +13716,7 @@ fn cmd_magick(
         Histogram(magick_histogram::Adjustment<'a>),
         Sepia(f64),
         Solarize(f64, Option<[bool; 4]>),
-        Posterize(f64, [bool; 4]),
+        Posterize(f64, [bool; 4], bool),
         UniqueColors,
         Raise(Geometry, bool),
         Vignette([u8; 4]),
@@ -14348,6 +14349,22 @@ fn cmd_magick(
                 ops.push(PixelOp::Histogram(op));
                 i += 1;
             }
+            "+dither" => {
+                dither = false;
+                i += 1;
+            }
+            "-dither" => {
+                let Some(method) = args.get(i + 1)
+                    .filter(|_| i + 1 < args.len() - usize::from(!is_mogrify)) else {
+                    return err_out("magick: missing argument for '-dither'\n", 1);
+                };
+                dither = match method.to_ascii_lowercase().as_str() {
+                    "none" => false,
+                    "riemersma" => true,
+                    _ => return err_out("magick: unsupported dither method\n", 1),
+                };
+                i += 2;
+            }
             "-unique-colors" => {
                 ops.push(PixelOp::UniqueColors);
                 i += 1;
@@ -14381,6 +14398,7 @@ fn cmd_magick(
                         } else {
                             [true, true, true, false]
                         },
+                        arg == "-posterize" && dither,
                     ),
                 });
                 i += 1;
@@ -14706,7 +14724,7 @@ fn cmd_magick(
                         image.width = image.pixels.len();
                         image.height = 1;
                     }
-                    PixelOp::Posterize(levels, ch) => image.posterize(*levels, *ch),
+                    PixelOp::Posterize(levels, ch, dither) => image.posterize(*levels, *ch, *dither),
                     PixelOp::Raise(g, raised) => image.raise(*g, *raised),
                     PixelOp::Vignette(bg) => image.vignette(*bg),
                     PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, budget.limits.max_input_bytes)?,
@@ -24200,7 +24218,7 @@ mod media_unit_tests {
         ] {
             let r = cmd_media_doc(
                 "convert",
-                &media_args(&["rgba.png", op, geometry, "o.png"]),
+                &media_args(&["rgba.png", "-channel", "RGB", "+dither", op, geometry, "o.png"]),
                 "",
                 "/",
                 &fs, &crate::ExecutionBudget::default(),

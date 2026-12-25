@@ -392,20 +392,50 @@ impl super::png_pixels::Raster {
         }
     }
 
-    pub fn posterize(&mut self, levels: f64, mut channels: [bool; 4]) {
+    pub fn posterize(&mut self, levels: f64, mut channels: [bool; 4], dither: bool) {
         let max = levels - 1.;
         let step = 255. / max;
-        let lut: [u8; 256] = std::array::from_fn(|v| {
-            ((v as f64 / 255. * max).round() * step).round() as u8
-        });
         channels[3] &= self.alpha;
-        for pixel in &mut self.pixels {
-            for (value, selected) in pixel.iter_mut().zip(channels) {
-                if selected {
-                    *value = lut[usize::from(*value)];
+        if !dither || !(2. ..=16.).contains(&levels) {
+            let lut: [u8; 256] = std::array::from_fn(|v| {
+                ((v as f64 / 255. * max).round() * step).round() as u8
+            });
+            for pixel in &mut self.pixels {
+                for (value, selected) in pixel.iter_mut().zip(channels) {
+                    if selected {
+                        *value = lut[usize::from(*value)];
+                    }
                 }
             }
+            return;
         }
+
+        // ImageMagick's Riemersma diffusion carries sixteen errors along a
+        // Hilbert curve. The oldest error has the greatest weight.
+        let weights: [f64; 16] = std::array::from_fn(|i| 16_f64.powf(-1. - i as f64 / 15.));
+        let mut errors = [[0.; 4]; 16];
+        let dimensions = [self.width as i64, self.height as i64];
+        let extent = self.width.max(self.height).next_power_of_two() as i64;
+        hilbert_pixels([0, 0], [0, extent], [extent, 0], extent, dimensions, &mut |index| {
+            let pixel = &mut self.pixels[index];
+            let mut error = [0.; 4];
+            for channel in 0..4 {
+                if !channels[channel] {
+                    continue;
+                }
+                let mut sample = f64::from(pixel[channel]);
+                for (weight, previous) in weights.iter().zip(&errors) {
+                    sample += weight * previous[channel];
+                }
+                sample = sample.clamp(0., 255.);
+                let quantized = (sample / 255. * max).round() * step;
+                pixel[channel] = quantized.round() as u8;
+                // Keep fractional palette levels in the propagated error.
+                error[channel] = sample - quantized;
+            }
+            errors.rotate_left(1);
+            errors[15] = error;
+        });
     }
 
     pub fn gamma(&mut self, gamma: f64, mut channels: [bool; 4]) {
@@ -497,5 +527,49 @@ impl super::png_pixels::Raster {
             }
             _ => {}
         }
+    }
+}
+
+// Skip empty quadrants so a narrow image never traverses its enclosing square.
+fn hilbert_pixels(
+    origin: [i64; 2],
+    axis: [i64; 2],
+    other: [i64; 2],
+    extent: i64,
+    dimensions: [i64; 2],
+    visit: &mut impl FnMut(usize),
+) {
+    for dimension in 0..2 {
+        let corners = [
+            origin[dimension],
+            origin[dimension] + axis[dimension],
+            origin[dimension] + other[dimension],
+            origin[dimension] + axis[dimension] + other[dimension],
+        ];
+        if *corners.iter().min().unwrap() >= dimensions[dimension]
+            || *corners.iter().max().unwrap() <= 0
+        {
+            return;
+        }
+    }
+    if extent == 1 {
+        let x = origin[0] + (axis[0] + other[0]).div_euclid(2);
+        let y = origin[1] + (axis[1] + other[1]).div_euclid(2);
+        visit((y * dimensions[0] + x) as usize);
+        return;
+    }
+    let axis = axis.map(|v| v / 2);
+    let other = other.map(|v| v / 2);
+    for (origin, axis, other) in [
+        (origin, other, axis),
+        (std::array::from_fn(|i| origin[i] + axis[i]), axis, other),
+        (std::array::from_fn(|i| origin[i] + axis[i] + other[i]), axis, other),
+        (
+            std::array::from_fn(|i| origin[i] + axis[i] + 2 * other[i]),
+            other.map(|v| -v),
+            axis.map(|v| -v),
+        ),
+    ] {
+        hilbert_pixels(origin, axis, other, extent / 2, dimensions, visit);
     }
 }

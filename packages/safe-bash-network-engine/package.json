@@ -96,8 +96,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts"
+    "test": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts src/fetch-credentials.test.ts",
+    "test:unit": "node --import tsx --test src/*.test.ts && bun test src/default-transport.test.ts src/fetch-credentials.test.ts"
   },
   "dependencies": {},
   "devDependencies": {

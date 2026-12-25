@@ -5,6 +5,7 @@ import { scheduleNetworkDeadline } from "./deadline.js";
 import { withSignal } from "./shared.js";
 
 export interface FetchTransportOptions {
+  /** Must honor RequestInit overrides, including credentials: "omit". */
   readonly fetch?: typeof globalThis.fetch;
   /** Set false only for a host Fetch implementation that preserves encoded body bytes. */
   readonly contentDecoded?: boolean;
@@ -85,7 +86,8 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
       } as RequestInit & { duplex?: "half" });
       response = await withSignal(async () => {
         signal.throwIfAborted();
-        const received = await fetchRequest(request);
+        // Bun 1.4.2 reports Request.credentials as "include" even when constructed with "omit".
+        const received = await fetchRequest(request, { credentials: "omit" });
         if (signal.aborted) {
           void received.body?.cancel().catch(() => undefined);
           signal.throwIfAborted();

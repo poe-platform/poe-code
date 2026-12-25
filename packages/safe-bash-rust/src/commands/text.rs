@@ -9672,47 +9672,39 @@ fn cmd_apply_patch(
     };
 
     for f in &parsed_files {
-        let entry = publications.targets[&f.path].target.entry.as_ref();
-        let stat = entry.map(|entry| &entry.stat.metadata);
-        if let Some(st) = stat
-            && (st.kind != crate::vfs::VfsEntryKind::File || (st.mode & 0o170000) == 0o020000)
+        for (path, label) in std::iter::once((&f.path, &f.label))
+            .chain(f.destination.iter().zip(f.destination_label.iter()))
         {
-            return err_out(
-                &format!("apply_patch: target is not a regular file: {}\n", f.label),
-                1,
-            );
-        }
-        if let Some(entry) = entry {
-            for &ino in &identities {
-                match fs.same_inode(entry.ino, ino, &operation) {
-                    Ok(Some(true)) => {
-                        return err_out(
-                            "apply_patch: patch operations refer to the same backing entry\n",
-                            1,
-                        );
+            if let Some(entry) = publications.targets[path].target.entry.as_ref() {
+                let stat = &entry.stat.metadata;
+                if stat.kind != crate::vfs::VfsEntryKind::File || (stat.mode & 0o170000) == 0o020000 {
+                    return err_out(
+                        &format!("apply_patch: target is not a regular file: {label}\n"),
+                        1,
+                    );
+                }
+                for &ino in &identities {
+                    match fs.same_inode(entry.ino, ino, &operation) {
+                        Ok(Some(true)) => {
+                            return err_out(
+                                "apply_patch: patch operations refer to the same backing entry\n",
+                                1,
+                            );
+                        }
+                        Ok(_) => (),
+                        Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
                     }
-                    Ok(_) => (),
-                    Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
+                }
+                identities.push(entry.ino);
+                if stat.mode & 0o400 == 0 && unreadable.is_none() {
+                    unreadable = Some(path);
                 }
             }
-            identities.push(entry.ino);
-            if entry.stat.metadata.mode & 0o400 == 0 && unreadable.is_none() {
-                unreadable = Some(&f.path);
-            }
         }
-        if stat.is_none() && !matches!(f.kind, ApplyPatchFileKind::Add) {
-            return err_out(&format!("apply_patch: missing target: {}\n", f.label), 1);
-        }
-        if let Some(dest) = &f.destination
-            && publications.targets[dest].target.entry.is_some()
+        if publications.targets[&f.path].target.entry.is_none()
+            && !matches!(f.kind, ApplyPatchFileKind::Add)
         {
-            return err_out(
-                &format!(
-                    "apply_patch: Move destination already exists: {}\n",
-                    f.destination_label.as_deref().unwrap_or("")
-                ),
-                1,
-            );
+            return err_out(&format!("apply_patch: missing target: {}\n", f.label), 1);
         }
     }
     for f in &parsed_files {

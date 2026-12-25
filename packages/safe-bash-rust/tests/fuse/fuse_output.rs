@@ -2798,6 +2798,85 @@ fn apply_patch_ordinary_failure_keeps_prefix_and_stops_later_targets() {
 }
 
 #[test]
+fn apply_patch_move_ordinary_failure_or_source_race_keeps_source() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    for race in [false, true] {
+        let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
+            max_file_bytes: 400,
+            ..Default::default()
+        })
+        .unwrap();
+        for path in [b"/source".as_slice(), b"/destination"] {
+            run_fuse_future(write_fuse_file(
+                &storage.fuse(),
+                path,
+                b"old\n",
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let fs = PartialFs::new(&storage);
+        if race {
+            *fs.after_write.lock().unwrap() = Some(|storage| {
+                run_fuse_future(write_fuse_file(
+                    &storage.fuse(),
+                    b"/source",
+                    b"concurrent\n",
+                    &Default::default(),
+                ))
+                .unwrap();
+            });
+        }
+        let fs = Arc::new(fs);
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell.exec(&format!(
+            "apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: /source\n*** Move to: /destination\n@@\n-old\n+{}\n*** End Patch\nPATCH",
+            "x".repeat(1000),
+        )).unwrap();
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(result.exit_code, 1);
+        assert!(
+            result
+                .stderr
+                .contains(if race { "EAGAIN:" } else { "file too large" }),
+            "{}",
+            result.stderr
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/source",
+                &Default::default(),
+            ))
+            .unwrap(),
+            if race {
+                b"concurrent\n".as_slice()
+            } else {
+                b"old\n"
+            }
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/destination",
+                &Default::default(),
+            ))
+            .unwrap(),
+            vec![b'x'; 257]
+        );
+        assert_eq!(fs.flushes.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+}
+
+#[test]
 fn apply_patch_ordinary_writes_reject_target_parent_and_other_target_races() {
     use safe_bash_rust::{BackendMode, Shell, ShellOptions};
     use std::sync::Arc;

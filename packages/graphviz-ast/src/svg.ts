@@ -42,6 +42,16 @@ function shape(node: LayoutNode): string {
   const top = y - h / 2;
   const right = x + w / 2;
   const bottom = y + h / 2;
+  if (["box", "rect", "rectangle", "square"].includes(s) &&
+      a.style?.split(",").some(value => value.trim() === "striped")) {
+    let offset = 0;
+    const stripes = stripeColors(a.fillcolor ?? "lightgrey").map(([color, weight]) => {
+      const stripe = `<rect ${style({ ...a, fillcolor: color, penwidth: "0.5" }, true)} x="${f(left + w * offset)}" y="${f(top)}" width="${f(w * weight)}" height="${f(h)}"/>`;
+      offset += weight;
+      return stripe;
+    }).join("");
+    return stripes + `<rect ${style({ ...a, fillcolor: "none" })} x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"/>`;
+  }
   const diagonals = a.style?.split(",").some(value => value.trim() === "diagonals");
   const marks = (segments: Point[][]) => diagonals ? segments.map(points =>
     `<polyline ${style({ ...a, fillcolor: "none" })} points="${points.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`
@@ -128,6 +138,25 @@ function shape(node: LayoutNode): string {
   if (["box", "rect", "rectangle", "square", "record", "Mrecord"].includes(s))
     return rect(s === "Mrecord" || a.style?.includes("rounded") ? 8 : 0);
   throw new SyntaxError(`Unsupported DOT shape: ${s}`);
+}
+function stripeColors(value: string): [string, number][] {
+  const colors: [string, number][] = value.split(":").map(part => {
+    const [color, weight] = part.split(";");
+    return [color!, weight === undefined ? 0 : Number(weight)];
+  });
+  if (colors.some(([, weight]) => !Number.isFinite(weight) || weight < 0)) return [];
+  let remaining = 1;
+  const unweighted = colors.filter(([, weight]) => weight === 0).length;
+  for (const color of colors) {
+    color[1] = Math.min(color[1], remaining);
+    remaining -= color[1];
+  }
+  if (unweighted) {
+    for (const color of colors) if (color[1] === 0) color[1] = remaining / unweighted;
+  } else {
+    colors.at(-1)![1] += remaining;
+  }
+  return colors.filter(([, weight]) => weight > 0);
 }
 function record(node: LayoutNode): string {
   const walk = (

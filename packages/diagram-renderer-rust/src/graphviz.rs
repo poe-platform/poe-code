@@ -2672,6 +2672,40 @@ fn gv_diagonals(node: &GvLayoutNode) -> Vec<[[f64; 2]; 2]> {
     }).collect()
 }
 
+// Zero/omitted fractions share the remainder; a fully weighted list extends its last color.
+fn gv_stripe_colors(a: &GvAttrs) -> Option<Vec<(&str, f64)>> {
+    if !matches!(a.get("shape"), Some("box" | "rect" | "rectangle" | "square"))
+        || !a.get("style").is_some_and(|s| s.split(',').any(|s| s.trim() == "striped")) {
+        return None;
+    }
+    let mut colors = Vec::new();
+    for part in a.get("fillcolor").unwrap_or("lightgrey").split(':') {
+        let (color, weight) = match part.split_once(';') {
+            Some((color, value)) => (color, value.trim().parse::<f64>().unwrap_or(f64::NAN)),
+            None => (part, 0.),
+        };
+        if !weight.is_finite() || weight < 0. {
+            return Some(vec![]);
+        }
+        colors.push((color, weight));
+    }
+    let unweighted = colors.iter().filter(|(_, weight)| *weight == 0.).count();
+    let mut remaining = 1.;
+    for (_, weight) in &mut colors {
+        *weight = weight.min(remaining);
+        remaining -= *weight;
+    }
+    if unweighted > 0 {
+        for (_, weight) in &mut colors {
+            if *weight == 0. { *weight = remaining / unweighted as f64; }
+        }
+    } else if let Some((_, weight)) = colors.last_mut() {
+        *weight += remaining;
+    }
+    colors.retain(|(_, weight)| *weight > 0.);
+    Some(colors)
+}
+
 fn gv_svg_shape(node: &GvLayoutNode) -> String {
     let x = node.x;
     let y = node.y;
@@ -2683,6 +2717,27 @@ fn gv_svg_shape(node: &GvLayoutNode) -> String {
     let top = y - h / 2.0;
     let right = x + w / 2.0;
     let bottom = y + h / 2.0;
+    if let Some(colors) = gv_stripe_colors(a) {
+        let mut paint = a.clone();
+        paint.insert("penwidth", "0.5");
+        let mut offset = 0.;
+        let mut svg = String::new();
+        for (color, weight) in colors {
+            paint.insert("fillcolor", color);
+            svg.push_str(&format!(
+                "<rect {} x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>",
+                gv_svg_style(&paint, true), gv_fmt(left + w * offset), gv_fmt(top), gv_fmt(w * weight), gv_fmt(h)
+            ));
+            offset += weight;
+        }
+        let mut outline = a.clone();
+        outline.insert("fillcolor", "none");
+        svg.push_str(&format!(
+            "<rect {} x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>",
+            gv_svg_style(&outline, false), gv_fmt(left), gv_fmt(top), gv_fmt(w), gv_fmt(h)
+        ));
+        return svg;
+    }
     let st = gv_svg_style(a, false);
     let path = |d: &str| format!("<path {st} d=\"{d}\"/>");
     let polygon = |pts: &[GvPoint]| {

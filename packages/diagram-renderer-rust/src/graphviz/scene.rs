@@ -65,6 +65,21 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     let (l, t, r, b) = (x - w / 2., y - h / 2., x + w / 2., y + h / 2.);
     let a = &node.attributes;
     let name = a.get("shape").unwrap_or("ellipse");
+    if let Some(colors) = gv_stripe_colors(a) {
+        let mut outline = a.clone();
+        outline.insert("fillcolor", "none");
+        let (_, stroke) = style(&outline, false)?;
+        outline.insert("penwidth", "0.5");
+        let (_, stripe_stroke) = style(&outline, false)?;
+        let mut nodes = Vec::new();
+        let mut offset = 0.;
+        for (color, weight) in colors {
+            nodes.push(g::rect([l + w * offset, t, w * weight, h], 0., Some(g::color(color)?), stripe_stroke.clone()));
+            offset += weight;
+        }
+        nodes.push(g::rect([l, t, w, h], 0., None, stroke));
+        return Ok(nodes);
+    }
     let (fill, stroke) = style(a, false)?;
     let marks = gv_diagonals(node).iter().map(|points| g::polygon(points, false, None, stroke.clone())).collect::<Vec<_>>();
     let polygon = |p: &[[f64; 2]]| g::polygon(p, true, fill, stroke.clone());

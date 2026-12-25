@@ -360,7 +360,7 @@ impl super::png_pixels::Raster {
         }
     }
 
-    pub fn level(&mut self, spec: &str, inverse: bool) {
+    pub fn level(&mut self, spec: &str, inverse: bool, mut channels: [bool; 4]) {
         let mut parts = spec.split(',');
         let percent = spec.contains('%');
         let point = |s: Option<&str>, default| s.filter(|s| !s.is_empty()).map_or(default, |s| {
@@ -372,7 +372,8 @@ impl super::png_pixels::Raster {
         let gamma = parts.next().map_or(1., super::parse_float_prefix);
         let exponent = 1. / gamma.max(0.01);
         let span = (white - black).max(1e-6);
-        self.map_rgb(|v| {
+        let lut: [u8; 256] = std::array::from_fn(|i| {
+            let v = i as f64;
             if gamma.is_nan() || black.is_nan() || white.is_nan() { return 0; }
             let n = if inverse {
                 black + (v / 255.).powf(exponent) * span
@@ -381,6 +382,14 @@ impl super::png_pixels::Raster {
             };
             if n.is_finite() { n.round() as u8 } else { 0 }
         });
+        channels[3] &= self.alpha;
+        for pixel in &mut self.pixels {
+            for (sample, selected) in pixel.iter_mut().zip(channels) {
+                if selected {
+                    *sample = lut[usize::from(*sample)];
+                }
+            }
+        }
     }
 
     pub fn posterize(&mut self, levels: f64, mut channels: [bool; 4]) {

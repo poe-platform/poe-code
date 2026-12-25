@@ -5,6 +5,7 @@ mod magick_contrast_stretch;
 mod magick_equalize;
 mod magick_gamma;
 mod magick_gray;
+mod magick_level;
 mod magick_luminance;
 mod magick_modulate;
 mod magick_posterize;

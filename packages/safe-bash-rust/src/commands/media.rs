@@ -13708,7 +13708,7 @@ fn cmd_magick(
         Replace([u8; 4], Option<[u8; 4]>, f64, bool),
         Linear(f64, f64),
         Sigmoid(&'a str, Option<[bool; 4]>),
-        Level(&'a str, bool),
+        Level(&'a str, bool, Option<[bool; 4]>),
         Clahe(magick_clahe::Geometry),
         Cycle(i64),
         Type(&'a str),
@@ -14317,7 +14317,7 @@ fn cmd_magick(
                         let (slope, offset) = Geometry::parse(spec).brightness_contrast();
                         PixelOp::Linear(slope, offset)
                     }
-                    "-level" | "+level" => PixelOp::Level(spec, arg == "+level"),
+                    "-level" | "+level" => PixelOp::Level(spec, arg == "+level", channels),
                     _ => PixelOp::Sigmoid(spec, channels),
                 });
                 i += 1;
@@ -14655,7 +14655,7 @@ fn cmd_magick(
                     }
                     PixelOp::Linear(slope, offset) => image.linear(*slope, *offset, channels == 2),
                     PixelOp::Sigmoid(spec, ch) => image.sigmoidal_contrast(spec, ch.unwrap_or([true; 4])),
-                    PixelOp::Level(spec, inverse) => image.level(spec, *inverse),
+                    PixelOp::Level(spec, inverse, ch) => image.level(spec, *inverse, ch.unwrap_or([true; 4])),
                     PixelOp::Histogram(op) => op.apply(image),
                     PixelOp::Sepia(strength) => image.sepia(*strength),
                     PixelOp::Solarize(threshold, ch) => {
@@ -24038,23 +24038,23 @@ mod media_unit_tests {
                 "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
-                "-level 10%,90%,1.2",
+                "-channel RGB -level 10%,90%,1.2",
                 "c0e79e38143667fda72596cf87abf9d1a42dcf52b2fdda5ad9d5252d89bd6333",
             ),
             (
-                "+level 23,210,2",
+                "-channel RGB +level 23,210,2",
                 "aa21d6987f25a5ef303edbe66991ef327d36d7bd401f1db842d15451dbdefa77",
             ),
             (
-                "-level 80%,20%",
+                "-channel RGB -level 80%,20%",
                 "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
-                "-level bad",
+                "-channel RGB -level bad",
                 "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
-                "-level 0,255,bad",
+                "-channel RGB -level 0,255,bad",
                 "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (

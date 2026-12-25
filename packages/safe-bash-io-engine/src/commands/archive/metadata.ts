@@ -1,4 +1,4 @@
-import { metadataKeyCacheSignals, type ArchiveMetadataFactory, type ArchiveMetadataSpool, type ArchiveReadSource } from "./metadata-types.js";
+import { metadataFactorySignals, type ArchiveMetadataFactory, type ArchiveMetadataSpool, type ArchiveReadSource } from "./metadata-types.js";
 export type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
 import { fail } from "./internal.js";
 
@@ -43,12 +43,10 @@ function unpack(value: unknown): unknown {
   if (type === "object") return Object.fromEntries(body.map(([key, item]: [string, unknown]) => [key, unpack(item)]));
   fail("ZIP invalid staged metadata");
 }
-interface RecordValue<T> { key: string; value?: T | undefined; deleted: boolean }
+interface RecordValue<T> { key: string; value?: T | undefined; deleted: boolean; encoded?: Uint8Array }
 interface Run<T> {
   count: number;
-  keys: Map<number, string> | undefined;
-  data: ArchiveReadSource;
-  index: ArchiveReadSource;
+  range(key: string): [number, number];
   close(): Promise<void>;
   get(index: number): Promise<RecordValue<T>>;
 }
@@ -61,19 +59,17 @@ class Records<T> {
   constructor(private readonly factory: ArchiveMetadataFactory, private readonly signal: AbortSignal, private readonly window: number) {}
   async get(key: string): Promise<RecordValue<T> | undefined> {
     this.signal.throwIfAborted();
+    metadataFactorySignals.get(this.factory)?.throwIfAborted();
     const pending = this.pending.get(key);
     if (pending) return pending;
     for (const run of this.levels) {
       if (!run) continue;
-      let low = 0, high = run.count;
+      let [low, high] = run.range(key);
       while (low < high) {
         const middle = Math.floor((low + high) / 2);
-        const cached = run.keys?.get(middle);
-        if (cached !== undefined) metadataKeyCacheSignals.get(this.factory)!.throwIfAborted();
-        const item = cached === undefined ? await run.get(middle) : undefined;
-        const candidate = cached ?? item!.key;
-        if (cached === undefined && run.keys && run.keys.size < 256 && candidate.length <= 64) run.keys.set(middle, candidate);
-        if (candidate === key) return item ?? await run.get(middle);
+        const item = await run.get(middle);
+        const candidate = item.key;
+        if (candidate === key) return item;
         if (candidate < key) low = middle + 1;
         else high = middle;
       }
@@ -94,33 +90,73 @@ class Records<T> {
   }
   private async run(records: AsyncIterable<RecordValue<T>>): Promise<Run<T>> {
     const owned: ArchiveMetadataSpool[] = [];
-    const keys = metadataKeyCacheSignals.has(this.factory) ? new Map<number, string>() : undefined;
+    // At most 256 prefixes of 64 UTF-16 units per run. Doubling the stride
+    // keeps the index bounded even for runs larger than the pending window.
+    const fences: string[] = [];
+    let stride = 1, last = "";
     let closing: Promise<void> | undefined;
-    const close = () => { keys?.clear(); return closing ??= Promise.all(owned.map(spool => spool.close())).then(() => {}); };
+    const close = () => { fences.length = 0; last = ""; return closing ??= Promise.all(owned.map(spool => spool.close())).then(() => {}); };
     try {
       const dataSpool = await this.factory(); owned.push(dataSpool);
       const indexSpool = await this.factory(); owned.push(indexSpool);
       let count = 0, size = 0;
       for await (const record of records) {
         this.signal.throwIfAborted();
-        const bytes = encoder.encode(JSON.stringify(pack(record)));
+        // Keep values opaque during lookup and compaction. Only the record
+        // returned to a caller needs its tagged payload materialized.
+        const bytes = record.encoded ?? encoder.encode(JSON.stringify([record.key, record.deleted]) + "\n" + JSON.stringify(pack(record.value)));
         const pointer = new Uint8Array(16);
         const view = new DataView(pointer.buffer);
         view.setBigUint64(0, BigInt(size), true);
         view.setBigUint64(8, BigInt(bytes.length), true);
         await indexSpool.append(pointer);
         for (let offset = 0; offset < bytes.length; offset += 65536) await dataSpool.append(bytes.subarray(offset, offset + 65536));
+        // Copy the prefix so a sliced string cannot retain a large key's backing.
+        last = record.key.slice(0, 64).split("").join("");
+        if (count % stride === 0) {
+          if (fences.length === 256) {
+            for (let index = 0; index < 128; index++) fences[index] = fences[index * 2]!;
+            fences.length = 128;
+            stride *= 2;
+          }
+          if (count % stride === 0) fences.push(last);
+        }
         size += bytes.length; count++;
         if (!Number.isSafeInteger(size) || !Number.isSafeInteger(count)) fail("ZIP metadata index overflow");
       }
       const data = await dataSpool.finish(), index = await indexSpool.finish();
-      return { count, keys, data, index, close, get: async ordinal => {
+      return { count, close, range: key => {
+        const prefix = key.slice(0, 64);
+        if (prefix > last) return [count, count];
+        let low = 0, high = fences.length;
+        while (low < high) {
+          const middle = Math.floor((low + high) / 2);
+          if (fences[middle]! < prefix) low = middle + 1;
+          else high = middle;
+        }
+        // A short exact fence identifies the ordinal without a staged search.
+        if (key.length < 64 && fences[low] === key) return [low * stride, low * stride + 1];
+        const start = low ? (low - 1) * stride + 1 : 0;
+        high = fences.length;
+        while (low < high) {
+          const middle = Math.floor((low + high) / 2);
+          if (fences[middle]! <= prefix) low = middle + 1;
+          else high = middle;
+        }
+        return [start, Math.min(count, low * stride)];
+      }, get: async ordinal => {
         this.signal.throwIfAborted();
         if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= count) fail("ZIP metadata ordinal out of range");
         const bytes = await exact(index, ordinal * 16, 16);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const offset = Number(view.getBigUint64(0, true)), length = Number(view.getBigUint64(8, true));
-        return unpack(JSON.parse(decoder.decode(await exact(data, offset, length)))) as RecordValue<T>;
+        const encoded = await exact(data, offset, length);
+        const separator = encoded.indexOf(10);
+        if (separator < 0) fail("ZIP invalid staged metadata");
+        const [key, deleted] = JSON.parse(decoder.decode(encoded.subarray(0, separator))) as [string, boolean];
+        return { key, deleted, encoded, get value() {
+          return unpack(JSON.parse(decoder.decode(encoded.subarray(separator + 1)))) as T;
+        } };
       } };
     } catch (error) { await close(); throw error; }
   }
@@ -220,8 +256,9 @@ export class ArchiveMetadataMap<T> {
   }
   async *entries(): AsyncIterable<[string, T]> {
     for await (const record of this.order.entries()) {
-      const value = await this.keys.get(record.value!);
-      if (value && !value.deleted) yield [record.value!, value.value!.value];
+      const key = record.value!;
+      const value = await this.keys.get(key);
+      if (value && !value.deleted) yield [key, value.value!.value];
     }
   }
   async *sortedEntries(): AsyncIterable<[string, T]> {

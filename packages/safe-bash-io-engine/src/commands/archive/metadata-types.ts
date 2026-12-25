@@ -11,5 +11,5 @@ export interface ArchiveMetadataSpool {
 }
 export type ArchiveMetadataFactory = () => Promise<ArchiveMetadataSpool>;
 
-/** Internal scratch admission; unknown factories keep their original read accounting. */
-export const metadataKeyCacheSignals = new WeakMap<ArchiveMetadataFactory, AbortSignal>();
+/** Internal scratch lifetime; index-only lookups must still observe factory closure. */
+export const metadataFactorySignals = new WeakMap<ArchiveMetadataFactory, AbortSignal>();

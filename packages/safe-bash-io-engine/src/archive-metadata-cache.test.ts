@@ -33,7 +33,7 @@ async function fill(map: ArchiveMetadataMap<{ number: number }>, count = 32, pre
   for (let number = 0; number < count; number++) await map.set(prefix + String(number).padStart(4, "0"), { number });
 }
 
-test("immutable metadata searches reuse short keys but read exact records afresh", async t => {
+test("immutable metadata searches use bounded fences but read exact records afresh", async t => {
   const f = fixture(t);
   await fill(f.map);
   await f.map.has("0000!");
@@ -55,19 +55,19 @@ for (const length of [64, 65]) test(`metadata search key length ${length}`, asyn
   await f.map.has(prefix + "0000!");
   const before = f.operations;
   await f.map.has(prefix + "0000!");
-  assert.equal(f.operations - before, length === 64 ? 0 : 8);
+  assert.equal(f.operations - before, length === 64 ? 2 : 8);
 });
 
 for (const limits of [{ maxPatternSteps: 100000 }, { maxInputMemoryBytes: 4096 }, { maxBufferedFileBytes: 1024 }]) {
-  test(`finite archive budgets keep all metadata reads: ${JSON.stringify(limits)}`, async t => {
+  test(`finite archive budgets keep exact record reads: ${JSON.stringify(limits)}`, async t => {
     const f = fixture(t, limits);
     await fill(f.map);
     const before = f.operations;
-    await f.map.has("0000!");
+    await f.map.has("0000");
     const cold = f.operations - before;
     const warm = f.operations;
-    await f.map.has("0000!");
-    assert.ok(cold > 2);
+    await f.map.has("0000");
+    assert.equal(cold, 2);
     assert.equal(f.operations - warm, cold);
   });
 }
@@ -75,15 +75,15 @@ for (const limits of [{ maxPatternSteps: 100000 }, { maxInputMemoryBytes: 4096 }
 for (const known of [true, false]) test(`finite or unknown filesystem accounting preserves reads and failures: known=${known}`, async t => {
   const f = fixture(t, { chunkSize: 512 }, 100000, known);
   await fill(f.map);
-  await f.map.has("0000!");
+  await f.map.has("0000");
   const before = f.fsOperations;
-  await f.map.has("0000!");
+  await f.map.has("0000");
   assert.ok(f.fsOperations > before);
   f.failNextFsOperation();
-  await assert.rejects(f.map.has("0000!"), error => error === f.failure);
+  await assert.rejects(f.map.has("0000"), error => error === f.failure);
 });
 
-test("cached metadata preserves replacement, deletion, reinsertion and merged order", async t => {
+test("indexed metadata preserves replacement, deletion, reinsertion and merged order", async t => {
   const f = fixture(t);
   const expected = new Map<string, { number: number }>();
   for (let number = 0; number < 96; number++) {
@@ -103,7 +103,7 @@ test("cached metadata preserves replacement, deletion, reinsertion and merged or
   assert.deepEqual(await f.map.get("0000"), { number: 123 });
 });
 
-for (const close of [false, true]) test(`cached misses respect ${close ? "factory close" : "cancellation"}`, async t => {
+for (const close of [false, true]) test(`indexed misses respect ${close ? "factory close" : "cancellation"}`, async t => {
   const f = fixture(t);
   await fill(f.map);
   await f.map.has("0000!");
@@ -112,8 +112,7 @@ for (const close of [false, true]) test(`cached misses respect ${close ? "factor
   await assert.rejects(f.map.has("0000!"), close ? /closed/ : /cancelled/);
 });
 
-test("each immutable run retains at most 256 search keys and retires its storage", async () => {
-  const { metadataKeyCacheSignals } = await import("./commands/archive/metadata-types.js");
+test("each immutable run retains at most 256 fences and retires its storage", async () => {
   const signal = new AbortController().signal;
   const reads = new Set<number>();
   let spools = 0, live = 0;
@@ -138,15 +137,14 @@ test("each immutable run retains at most 256 search keys and retires its storage
       async close() { if (!closed) { live--; closed = true; bytes = new Uint8Array(); chunks.length = 0; } },
     };
   };
-  metadataKeyCacheSignals.set(factory, signal);
   const map = new ArchiveMetadataMap<number>(factory, signal);
   try {
-    for (let number = 0; number < 512; number++) await map.set(String(number).padStart(4, "0"), number);
-    // Every gap visits its neighboring ordinal without fetching an exact hit.
-    for (let number = 0; number < 512; number++) assert.equal(await map.has(String(number).padStart(4, "0") + "!"), false);
+    for (let number = 0; number < 1024; number++) await map.set(String(number).padStart(4, "0"), number);
+    // Every gap visits non-fence neighbors without fetching an exact hit.
+    for (let number = 0; number < 1024; number++) assert.equal(await map.has(String(number).padStart(4, "0") + "!"), false);
     reads.clear();
-    for (let number = 0; number < 512; number++) assert.equal(await map.has(String(number).padStart(4, "0") + "!"), false);
-    assert.equal(reads.size, 256, "the other half of the run must still be read");
+    for (let number = 0; number < 1024; number++) assert.equal(await map.has(String(number).padStart(4, "0") + "!"), false);
+    assert.equal(reads.size, 768, "only 256 fence keys may be retained; the other ordinals must be read");
   } finally { await map.close(); }
   assert.equal(live, 0);
   const next = new ArchiveMetadataMap<number>(factory, signal);

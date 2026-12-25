@@ -9,7 +9,7 @@ import { associativeHash } from './variable.js';
 import { joinValues, valueFromBytes, valueBytes, indexValue, sliceValue, valueCharacters, equalValues, type Value } from './value.js';
 import { identifier, parse, wordAt, arrayElements, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
-import { signalNumbers, trapOptions, type Signal } from "./signals.js";
+import { signalNumbers, isStopSignal, trapOptions, type Signal } from "./signals.js";
 import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
 import { validatePipe } from "./pipe.js";
@@ -71,13 +71,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const jobId = (value: unknown): value is string => typeof value === 'string' && decimal(value) && Number(value) > 0 && Number(value) < nextTask && String(Number(value)) === value;
   const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] & { observation?: unknown; inherited?: unknown; pid?: unknown } => {
     if (!(record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.controlled === 'boolean' && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.observation === undefined || ['wait-job', 'wait-all'].includes(String(job.observation)) && job.status === 0) && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence))) return false;
-    if (job.stopped !== undefined && (!record(job.stopped) || job.stopped.signal !== 'STOP' || !integer(job.stopped.sequence) || job.stopped.sequence > sequence || job.status !== null)) return false;
+    if (job.stopped !== undefined && (!record(job.stopped) || !isStopSignal(job.stopped.signal) || !integer(job.stopped.sequence) || job.stopped.sequence > sequence || job.status !== null)) return false;
     const list = program[job.script]!.lists[job.list]!, command = list.commands[0]!;
     if (list.commands.length !== 1 || command.kind !== 'pipeline') return job.processes === undefined;
     return Array.isArray(job.processes) && job.processes.length === command.stages.length &&
       job.processes.every((process, index) => record(process) && jobId(process.id) && process.id === String(Number(job.id) + index + 1) && (process.status === null || integer(process.status) && process.status <= 255) &&
-        (process.stopped === undefined || process.stopped === 'STOP' && process.status === null) &&
-        (process.signal === undefined || signal(process.signal) && process.signal !== 'STOP' && process.signal !== 'CONT' &&
+        (process.stopped === undefined || isStopSignal(process.stopped) && process.status === null) &&
+        (process.signal === undefined || signal(process.signal) && !isStopSignal(process.signal) && process.signal !== 'CONT' &&
           (process.status === null || process.status === 128 + signalNumbers[process.signal as keyof typeof signalNumbers]))) &&
       new Set(job.processes.map(process => process.id)).size === job.processes.length;
   };
@@ -215,7 +215,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 114 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 115 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -247,7 +247,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   for (const [id, task] of [['0', root], ...taskEntries] as [string, unknown][]) {
     if (!record(task) || !Array.isArray(task.frames) || !environment(task) || !shellStatus(task.status) ||
       !Array.isArray(task.signals) || !task.signals.every(signal) || new Set(task.signals).size !== task.signals.length) return invalid();
-    if (task.stopped !== undefined && (task.stopped !== 'STOP' || !task.frames.length || task.signals.includes('CONT'))) return invalid();
+    if (task.stopped !== undefined && (!isStopSignal(task.stopped) || !task.frames.length || task.signals.includes('CONT') ||
+      task.stopped !== 'STOP' && Object.hasOwn(task.traps as object, task.stopped))) return invalid();
     if (Object.keys(task.globalWrites as object).some(name => !(task.frames as unknown[]).some(frame => record(frame) && record(frame.locals) && Object.hasOwn(frame.locals, name)))) return invalid();
     if (!Array.isArray(task.writes) || task.writes.length && task.boundary === null || task.boundary !== null && (!record(task.boundary) || typeof task.boundary.kind !== 'string' ||
       task.boundary.kind === 'finished' || task.boundary.kind === 'foreground-finished' || task.boundary.kind === 'waiting' ||
@@ -470,7 +471,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const signalScope = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') &&
         (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
       if (!parent || command?.kind !== "simple" || !signal(frame.signal) || !["dispatch", "finish"].includes(String(frame.phase)) ||
-        !shellStatus(frame.status) || frame.signal === 'STOP' || frame.signal === 'CONT' && frame.handler === null || frame.signal === 'KILL' && frame.handler !== null || frame.signal !== 'KILL' && value.frames.slice(signalScope + 1, index).some(entry => entry.kind === "signal" || entry.kind === "trap" || entry.kind === "unwind")) return invalid();
+        !shellStatus(frame.status) || frame.signal === 'STOP' || (frame.signal === 'CONT' || isStopSignal(frame.signal)) && frame.handler === null || frame.signal === 'KILL' && frame.handler !== null || frame.signal !== 'KILL' && value.frames.slice(signalScope + 1, index).some(entry => entry.kind === "signal" || entry.kind === "trap" || entry.kind === "unwind")) return invalid();
       if (frame.handler === null) {
         const source = `exit ${128 + signalNumbers[frame.signal as keyof typeof signalNumbers]}`;
         if (frame.phase !== "dispatch" || sources.get(JSON.stringify(source)) !== frame.script || frame.list !== 0 || frame.command !== 0) return invalid();
@@ -1421,7 +1422,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (!record(stage) || !record(scope) || scope.kind !== 'pipeline' || !['leave', 'close'].includes(String(scope.phase)) || stage.status !== 128 + signalNumbers[process.signal]) return invalid();
           }
         }
-        const stopped = task.stopped ?? (job.processes?.some(process => process.stopped) && job.processes.every(process => process.status !== null || process.stopped) ? 'STOP' : undefined);
+        const stopped = task.stopped ?? (job.processes?.every(process => process.status !== null || process.stopped) ? job.processes.find(process => process.stopped)?.stopped : undefined);
         if (job.stopped?.signal !== stopped) return invalid();
         const frame = (task.frames as Record<string, unknown>[])[Number(task.scope)];
         if (frame?.script !== job.script || frame.list !== job.list || !record(frame.saved) || frame.saved.jobControl !== job.controlled) return invalid();

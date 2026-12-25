@@ -72,7 +72,7 @@ test('stopped snapshots reject invalid state and an inconsistent CONT queue', as
   } finally { await fs.destroy(); }
 });
 
-test('a stopped invocation keeps its completed result parked until CONT', async () => {
+for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('a stopped invocation keeps its completed result parked until CONT: ' + signal, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), release = Promise.withResolvers<void>();
   let calls = 0, records = 0;
   const commands = new CommandRegistry([
@@ -83,7 +83,7 @@ test('a stopped invocation keeps its completed result parked until CONT', async 
   let execution = new DurableExecution(source, { fs, commands, signal: controller.signal });
   try {
     while ((await execution.step()).kind !== 'command-started') { /* Start the owned invocation. */ }
-    execution.deliverSignal('STOP'); assert.equal((await execution.step()).kind, 'signal');
+    execution.deliverSignal(signal); assert.equal((await execution.step()).kind, 'signal');
     execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, signal: controller.signal, invocations: execution.invocations });
     release.resolve(); let advanced = false;
     const pending = execution.step().then(event => { advanced = true; return event; });
@@ -94,7 +94,7 @@ test('a stopped invocation keeps its completed result parked until CONT', async 
   } finally { controller.abort(); release.resolve(); await fs.destroy(); }
 });
 
-test('owned pipeline cancellation releases a stopped stage', async () => {
+for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('owned pipeline cancellation releases a stopped stage: ' + signal, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), stops: (() => void)[] = [];
   let calls = 0, aborts = 0, stopped = false;
   const commands = new CommandRegistry([{ name: 'gate', execute: async context => {
@@ -104,8 +104,8 @@ test('owned pipeline cancellation releases a stopped stage', async () => {
   } }]);
   const execution = new DurableExecution('gate | gate', { fs, commands, signal: controller.signal });
   const running = execution.run({ onBoundary: event => {
-    if (!stopped && event.kind === 'command-started' && calls === 2) { execution.deliverSignal('STOP', event.task); stopped = true; }
-    if (event.kind === 'signal' && event.signal === 'STOP') execution.deliverSignal('TERM', '0');
+    if (!stopped && event.kind === 'command-started' && calls === 2) { execution.deliverSignal(signal, event.task); stopped = true; }
+    if (event.kind === 'signal' && event.signal === signal) execution.deliverSignal('TERM', '0');
   } });
   const settled = running.catch(() => undefined);
   try {
@@ -116,7 +116,7 @@ test('owned pipeline cancellation releases a stopped stage', async () => {
   } finally { controller.abort(); for (const stop of stops) stop(); await settled; await fs.destroy(); }
 });
 
-test('STOP retains bounded pipeline output and CONT drains it once after every-boundary restore', async () => {
+for (const signal of ['STOP', 'TSTP', 'TTIN', 'TTOU'] as const) test('stop signals retain bounded pipeline output through recovery: ' + signal, async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0, requested = false, stopped = false;
   const commands = new CommandRegistry([{ name: 'copy', execute: async context => {
     calls++; for await (const bytes of context.stdin) await context.stdout.write(bytes); return { exitCode: 0 };
@@ -126,12 +126,12 @@ test('STOP retains bounded pipeline output and CONT drains it once after every-b
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      if (!requested && event.kind === 'before-shell-write') { execution.deliverSignal('STOP', event.task); requested = true; }
+      if (!requested && event.kind === 'before-shell-write') { execution.deliverSignal(signal, event.task); requested = true; }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
-      if (event.kind === 'signal' && event.signal === 'STOP') {
+      if (event.kind === 'signal' && event.signal === signal) {
         stopped = true;
         const saved = JSON.parse(execution.snapshot()) as Snapshot, task = saved.tasks[event.task!]!;
-        assert.equal(task.stopped, 'STOP'); assert.ok(task.writes.length); assert.ok(saved.pendingBytes > 0);
+        assert.equal(task.stopped, signal); assert.ok(task.writes.length); assert.ok(saved.pendingBytes > 0);
         assert.equal(execution.result.stdout.length, 0); execution.deliverSignal('CONT', event.task);
       }
     }

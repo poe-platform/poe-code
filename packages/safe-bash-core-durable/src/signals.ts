@@ -1,5 +1,14 @@
-export const signalNumbers = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, USR1: 10, USR2: 12, PIPE: 13, ALRM: 14, TERM: 15, CONT: 18, STOP: 19 } as const;
+export const signalNumbers = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, USR1: 10, USR2: 12, PIPE: 13, ALRM: 14, TERM: 15, CONT: 18, STOP: 19, TSTP: 20, TTIN: 21, TTOU: 22 } as const;
 export type Signal = keyof typeof signalNumbers;
+export type StopSignal = 'STOP' | 'TSTP' | 'TTIN' | 'TTOU';
+
+export function isStopSignal(value: unknown): value is StopSignal {
+  return value === 'STOP' || value === 'TSTP' || value === 'TTIN' || value === 'TTOU';
+}
+
+export function stopDescription(signal: StopSignal): string {
+  return signal === 'STOP' ? 'Stopped (signal)' : signal === 'TTIN' ? 'Stopped (tty input)' : signal === 'TTOU' ? 'Stopped (tty output)' : 'Stopped';
+}
 
 export function signalName(value: string): Signal | "EXIT" {
   const name = value.startsWith("SIG") ? value.slice(3) : value;

@@ -4,7 +4,7 @@ import type { Snapshot } from './machine.js';
 
 export function stoppedWaitResult(job: Snapshot['jobs'][number], operand: Value): { status: number; publish: boolean } {
   const first = job.processes?.[0];
-  const status = 128 + (first?.signal ? 0 : first?.status ?? signalNumbers[job.stopped!.signal]);
+  const status = 128 + (first?.signal ? 0 : first?.status ?? signalNumbers[first?.stopped ?? job.stopped!.signal]);
   if (status > 256 && waitPid(operand, false) !== null) return { status: 127, publish: false };
   return { status: status <= 256 ? status : status <= 258 ? 2 : 1, publish: true };
 }

@@ -4789,3 +4789,30 @@ A new failing boundary test required a separate checkpoint before selecting the
 next operand. Thirty focused tests cover these behaviors and forged snapshots;
 all 2,268 package tests pass. Final lint and fresh-process checks are in progress.
 fg, job-control stop signals and terminal ownership remain unfinished.
+
+Background continuation delivery verified: local d08514b628 became remote main
+9b5953b7a4e2b18a3b5a19b87b1a5082e45f19da. Isolated Node 26 Turbo build/lint/tests
+passed all 2,268 tests and six fresh-process recoveries. Owning CI 51766314228
+succeeded and published 0.0.154. Downloaded archive: 49 files, exact gitHead,
+sha512-No79C+shklbp4yQ2diI2jenDGHAVtfP1fGRglE0Njor8FLsRoqEbvdGVsmtoTLQZo2l//1LVWQ5pSe/RZm2ilA==.
+All 60 installed public-import tests, seven background process restarts and
+six bg process restarts passed. Delivery worktree removed.
+
+Job-control stop signals now include TSTP, TTIN and TTOU. Their default action
+stops the selected task, while registered handlers and ignored dispositions are
+honored. CONT cancels every pending stop signal; any new stop signal cancels
+pending CONT. Format 115 retains the exact stop cause in tasks, stage receipts
+and jobs. Long listings distinguish terminal input/output stops; ordinary waits
+use the first stage's actual stop cause. Mixed-stage snapshot forgery and fatal
+signal provenance are rejected. A new failing validation test exposed impossible
+stopped-plus-caught states, now rejected for catchable signals (STOP remains
+uncatchable regardless of stored traps).
+
+All 2,294 package tests, lint and build passed before the final pause regression.
+Twenty-seven actual process restarts cover each new signal queued, stopped and
+continued at command dispatch, opaque invocation and buffered-pipeline boundaries.
+They retain single invocation counts, byte accounting and cumulative budgets.
+Existing STOP tests were expanded to verify all stop signals park completed
+invocations, preserve pending pipe bytes and release during pipeline cancellation.
+A live pause test also verifies acknowledgement while every task is stopped.
+Final checks and isolated delivery follow. fg and terminal ownership remain.

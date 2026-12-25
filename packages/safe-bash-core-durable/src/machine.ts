@@ -15,7 +15,7 @@ import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, s
 import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
-import { signalName, signalNumbers, trapOptions, type Signal } from "./signals.js";
+import { signalName, signalNumbers, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
 import { expandedElement, formatDeclaration, formatAssignmentTransform, formatArrayTransform } from './declaration.js';
 import { formatShell } from './display.js';
@@ -144,14 +144,14 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 114;
+  version: 115;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
-  stopped?: 'STOP';
+  stopped?: StopSignal;
   exitTrapFired: boolean;
   errexit: boolean;
   pipefail: boolean;
@@ -201,7 +201,7 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { id: string; script: number; list: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: 'STOP'; sequence: number }; processes?: { id: string; status: number | null; stopped?: 'STOP'; signal?: Exclude<Signal, 'STOP' | 'CONT'> }[] }[];
+  jobs: { id: string; script: number; list: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
@@ -338,7 +338,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 114, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 115, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -443,8 +443,8 @@ export class DurableExecution {
     const task = taskId === '0' ? this.#state : this.#state.tasks[taskId];
     if (!task) throw new Error(`Unknown task: ${taskId}`);
     if (!task.frames.length) throw new Error(`Task is finished: ${taskId}`);
-    if (signal === 'CONT') { delete task.stopped; this.#updateJobStopped(taskId); task.signals = task.signals.filter(signal => signal !== 'STOP'); }
-    else if (signal === 'STOP') task.signals = task.signals.filter(signal => signal !== 'CONT');
+    if (signal === 'CONT') { delete task.stopped; this.#updateJobStopped(taskId); task.signals = task.signals.filter(signal => !isStopSignal(signal)); }
+    else if (isStopSignal(signal)) task.signals = task.signals.filter(signal => signal !== 'CONT');
     if (!task.signals.includes(signal)) task.signals.push(signal);
     this.#notify();
   }
@@ -541,10 +541,11 @@ export class DurableExecution {
       const killed = state.signals.includes('KILL') || active?.kind === 'unwind' && active.interrupt === 'KILL';
       if (killed) { delete state.stopped; this.#updateJobStopped(this.#taskId); }
       else if (state.stopped) return;
-      if (!killed && state.signals.includes('STOP')) {
-        state.signals = state.signals.filter(signal => signal !== 'STOP'); state.stopped = 'STOP'; this.#updateJobStopped(this.#taskId);
+      const stop = state.signals.find(signal => signal === 'STOP' || isStopSignal(signal) && !state.traps[signal]);
+      if (!killed && isStopSignal(stop)) {
+        state.signals = state.signals.filter(signal => signal !== stop); state.stopped = stop; this.#updateJobStopped(this.#taskId);
         this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
-        return { kind: 'signal', sequence: ++this.#state.sequence, signal: 'STOP', action: 'stop' };
+        return { kind: 'signal', sequence: ++this.#state.sequence, signal: stop, action: 'stop' };
       }
       for (const [id, description] of Object.entries(this.#state.descriptions)) if (description.kind === "file") this.#file(id);
       if (state.writes.length && killed) {
@@ -681,7 +682,7 @@ export class DurableExecution {
                 }
                 const script = this.#compile(`exit ${frame.status}`);
                 delete task.stopped; this.#updateJobStopped(stage.id);
-                task.signals = task.signals.filter(signal => signal !== 'STOP');
+                task.signals = task.signals.filter(signal => !isStopSignal(signal));
                 task.status = frame.status;
                 task.frames.push({ kind: 'unwind', script, list: 0, command: 0, phase: 'before', action: 'exit', status: frame.status, target: task.scope, interrupt: frame.interrupt === 'KILL' ? 'KILL' : 'TERM' });
               }
@@ -724,7 +725,7 @@ export class DurableExecution {
             state.frames.pop();
             state.status = frame.status;
             const signal = frame.interrupt && Object.hasOwn(signalNumbers, frame.interrupt) ? frame.interrupt as Signal : undefined;
-            if (pending.kind === 'pipeline' && signal && signal !== 'STOP' && signal !== 'CONT' && frame.status === 128 + signalNumbers[signal]) {
+            if (pending.kind === 'pipeline' && signal && !isStopSignal(signal) && signal !== 'CONT' && frame.status === 128 + signalNumbers[signal]) {
               const task = this.#state.tasks[this.#taskId]!;
               const process = this.#ownedJob(task.parent)?.job.processes?.find(process => process.id === this.#taskId);
               if (process) process.signal = signal;
@@ -3205,11 +3206,11 @@ export class DurableExecution {
             else if (!job && explicit) { await this.#diagnostic(joinValues(['jobs: ', argument!, ': no such job\n'])); frame.status = 1; }
             else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null && !job.stopped || options.state === 'stopped' && job.stopped) && (options.format !== 'changed' || !job.notified)) {
               const marker = job.id === environment.currentJob ? '+' : job.id === environment.previousJob ? '-' : ' ';
-              const status = job.stopped ? options.format === 'long' ? 'Stopped (signal)' : 'Stopped' : job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
+              const status = job.stopped ? options.format === 'long' ? stopDescription(job.stopped.signal) : 'Stopped' : job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
               const pipeline = this.#program[job.script]!.lists[job.list]!.commands[0];
               const output = options.format === 'pid' ? (job.processes?.[0]?.id ?? job.id) + '\n' : options.format === 'long' && job.processes && pipeline?.kind === 'pipeline'
                 ? joinValues(job.processes.map((process, index) => {
-                  const status = job.status === null && !job.stopped ? 'Running' : process.stopped ? 'Stopped (signal)' : process.status === null && job.status === null ? 'Running' : (process.status ?? 0) === 0 ? 'Done' : 'Exit ' + process.status;
+                  const status = job.status === null && !job.stopped ? 'Running' : process.stopped ? stopDescription(process.stopped) : process.status === null && job.status === null ? 'Running' : (process.status ?? 0) === 0 ? 'Done' : 'Exit ' + process.status;
                   const same = index > 0 && process.status === job.processes![0]!.status && process.stopped === job.processes![0]!.stopped;
                   return joinValues([
                     (index === 0 ? '[' + job.number + ']' + marker + ' ' : '     ') + process.id + ' ',
@@ -4214,7 +4215,7 @@ export class DurableExecution {
       job.notified = false;
     }
     const stopped = this.#state.tasks[job.id]?.stopped ??
-      (job.processes?.some(process => process.stopped) && job.processes.every(process => process.status !== null || process.stopped) ? 'STOP' : undefined);
+      (job.processes?.every(process => process.status !== null || process.stopped) ? job.processes.find(process => process.stopped)?.stopped : undefined);
     if (job.stopped?.signal === stopped) return;
     if (stopped) job.stopped = { signal: stopped, sequence: this.#state.sequence };
     else delete job.stopped;

@@ -477,7 +477,7 @@ handlers that can run. Ignored signals retain their ordinary inherited behavior.
 
 `deliverSignal(name)` queues a host event for the current shell scope. Supported
 names are `HUP`, `INT`, `QUIT`, `KILL`, `USR1`, `USR2`, `PIPE`, `ALRM`, `TERM`,
-`CONT`, and `STOP`.
+`CONT`, `STOP`, `TSTP`, `TTIN`, and `TTOU`.
 `KILL` takes priority over queued signals, bypasses stored handlers and ignored
 dispositions, and skips EXIT traps. It cancels in-flight invocations and owned
 foreground pipeline stages, including a pipeline already running termination
@@ -485,8 +485,12 @@ cleanup. Checkpoints preserve that escalation while releasing owned resources.
 `STOP` suspends the selected task's dispatch and interpreter I/O, emitting a
 `signal` event with action `stop`. It cannot be caught or ignored. Its AST frames,
 pending invocation receipts and unwritten pipe buffers survive restoration.
-`CONT` makes the task runnable again and cancels queued STOP delivery; a new STOP
-cancels queued CONT delivery. A CONT handler runs through normal trap boundaries;
+`TSTP`, `TTIN`, and `TTOU` also stop a task by default, but can be caught or
+ignored. Snapshots preserve the specific stop signal for wait statuses and
+long job listings, including tty-input and tty-output labels. These are
+host-delivered signals; the interpreter does not infer terminal ownership.
+`CONT` makes the task runnable again and cancels every queued stop signal;
+a newly delivered stop signal cancels queued CONT delivery. A CONT handler runs through normal trap boundaries;
 without a handler, its event has action `continue`. KILL and owned pipeline
 cancellation release a stopped task. Other queued signals wait until it resumes.
 An already-running host command can finish independently, but the interpreter
@@ -494,7 +498,7 @@ keeps its result and I/O pending while stopped. This API controls interpreter
 tasks; external process suspension belongs to the host command implementation.
 `trap action signal…` can install or remove several handlers at once, accepting
 these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 9, 10, 12, 13,
-14, 15, 18, and 19 respectively. This API operates on the interpreter; it does not
+14, 15, 18, 19, 20, 21, and 22 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
 `before-trap-change` pauses before each installation or removal. A lone signal
 operand resets that signal; an initial valid numeric signal resets all supplied
@@ -1218,7 +1222,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 114
+job without losing the selected result during restore. Checkpoint format 115
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including each pipeline stage's logical
@@ -1807,7 +1811,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 114. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 115. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

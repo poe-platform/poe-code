@@ -2956,7 +2956,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const leadingChange = wrappedRow && wrappedRow.index > 0 ? 0 : firstLine
         ? spacingRule?.rule === "leading" && followsParagraph ? Math.max(0, spacingRule.line / 20 - precedingLeading) : 0
         : leading - previousLeading;
-      let protectedNeed = Math.max(lineNeeded, firstLine && drop ? (dropCap!.lines - 1) * advance + lineNeeded : 0);
+      let protectedNeed = firstLine && drop ? Math.max(lineNeeded, (dropCap!.lines - 1) * advance + lineNeeded) : lineNeeded;
       if (widowControl && !sameRow && following && (firstLine || following.end === count)) {
         protectedNeed = Math.max(protectedNeed, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
         // Three lines cannot split without leaving either a widow or an orphan.

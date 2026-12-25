@@ -2526,7 +2526,6 @@ fn parse_od_numeric(text: &str, allow_suffixes: bool) -> Result<u64, String> {
     u64::from_str_radix(digits, radix)
         .ok()
         .and_then(|n| n.checked_mul(multiplier))
-        .filter(|&n| n < (1u64 << 53))
         .ok_or_else(|| format!("number out of range '{text}'"))
 }
 

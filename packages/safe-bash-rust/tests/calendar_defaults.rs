@@ -101,7 +101,7 @@ fn ncal_defaults_to_sunday_and_honors_explicit_week_starts() {
     let (mut shell, _) = Shell::with_memory_fs();
     for (flags, first, last) in [
         ("", "Su     4 11 18 25", "Sa  3 10 17 24 31"),
-        ("-s", "Su     4 11 18 25", "Sa  3 10 17 24 31"),
+        ("-S", "Su     4 11 18 25", "Sa  3 10 17 24 31"),
         ("-M", "Mo     5 12 19 26", "Su  4 11 18 25"),
         ("-N", "Mo     5 12 19 26", "Su  4 11 18 25"),
     ] {

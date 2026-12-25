@@ -10944,61 +10944,78 @@ fn parse_cal_month_name(s: &str) -> Option<u32> {
     None
 }
 
-fn cal_is_leap(year: u32, julian_calendar: bool) -> bool {
-    year.is_multiple_of(4)
-        && (julian_calendar
-            || year <= 1752
-            || !year.is_multiple_of(100)
-            || year.is_multiple_of(400))
+fn cal_day_number(year: u32, month: u32, day: u32, julian: bool) -> i64 {
+    let a = (14 - month as i64) / 12;
+    let y = year as i64 + 4800 - a;
+    let m = month as i64 + 12 * a - 3;
+    let base = day as i64 + (153 * m + 2) / 5 + 365 * y + y / 4;
+    if julian {
+        base - 32083
+    } else {
+        base - y / 100 + y / 400 - 32045
+    }
 }
 
-fn cal_days_in_month(year: u32, month: u32, julian_calendar: bool) -> u32 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
+fn cal_country_reform(country: &str) -> Option<i64> {
+    // Last Julian dates from the BSD ncal country table.
+    let (year, month, day) = match country {
+        "AL" => (1912, 11, 30),
+        "AT" => (1583, 10, 5),
+        "AU" | "CA" | "GB" | "US" => (1752, 9, 2),
+        "BE" | "LU" | "NL" => (1582, 12, 14),
+        "BG" => (1916, 3, 31),
+        "CH" => (1655, 2, 28),
+        "CN" => (1911, 12, 18),
+        "CZ" => (1584, 1, 6),
+        "DE" | "DK" | "NO" => (1700, 2, 18),
+        "ES" | "IT" | "PL" | "PT" => (1582, 10, 4),
+        "FI" | "SE" => (1753, 2, 17),
+        "FR" => (1582, 12, 9),
+        "GR" => (1924, 3, 9),
+        "HU" => (1587, 10, 21),
+        "IS" => (1700, 11, 16),
+        "JP" => (1918, 12, 18),
+        "LT" | "LV" => (1918, 2, 1),
+        "RO" => (1919, 3, 31),
+        "RU" => (1918, 1, 31),
+        "SI" | "YU" => (1919, 3, 4),
+        "TR" => (1926, 12, 18),
+        _ => return None,
+    };
+    Some(cal_day_number(year, month, day, true))
+}
+
+fn cal_calendar_day(year: u32, month: u32, day: u32, reform: i64) -> Option<i64> {
+    let julian_day = cal_day_number(year, month, day, true);
+    let julian = julian_day <= reform;
+    let leap =
+        year.is_multiple_of(4) && (julian || !year.is_multiple_of(100) || year.is_multiple_of(400));
+    let length = match month {
         2 => {
-            if cal_is_leap(year, julian_calendar) {
+            if leap {
                 29
             } else {
                 28
             }
         }
-        _ => 30,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day < 1 || day > length {
+        return None;
     }
+    let absolute_day = if julian {
+        julian_day
+    } else {
+        cal_day_number(year, month, day, false)
+    };
+    (julian || absolute_day > reform).then_some(absolute_day)
 }
 
-fn cal_day_of_week(year: u32, month: u32, day: u32, julian_calendar: bool) -> usize {
-    let t = [0i64, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
-    let mut y = year as i64;
-    if month < 3 {
-        y -= 1;
-    }
-    let m_idx = (month.clamp(1, 12) - 1) as usize;
-    let d = day as i64;
-    if !julian_calendar
-        && (year > 1752 || (year == 1752 && (month > 9 || (month == 9 && day >= 14))))
-    {
-        (y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + t[m_idx] + d).rem_euclid(7)
-            as usize
-    } else {
-        (y + y.div_euclid(4) + t[m_idx] + d + 5).rem_euclid(7) as usize
-    }
-}
-
-fn cal_day_of_year(year: u32, month: u32, day: u32, julian_calendar: bool) -> u32 {
-    let mut total = 0u32;
-    for m in 1..month {
-        if !julian_calendar && year == 1752 && m == 9 {
-            total += 19;
-        } else {
-            total += cal_days_in_month(year, m, julian_calendar);
-        }
-    }
-    if !julian_calendar && year == 1752 && month == 9 && day >= 14 {
-        total + (day - 11)
-    } else {
-        total + day
-    }
+fn cal_day_of_year(year: u32, month: u32, day: u32, reform: i64) -> u32 {
+    (cal_calendar_day(year, month, day, reform).unwrap()
+        - cal_calendar_day(year, 1, 1, reform).unwrap()
+        + 1) as u32
 }
 
 struct CalMonthGrid {
@@ -11012,8 +11029,8 @@ fn render_cal_month_grid(
     month: u32,
     monday_first: bool,
     julian: bool,
-    julian_calendar: bool,
     include_year: bool,
+    reform: i64,
 ) -> CalMonthGrid {
     let month_names = [
         "January",
@@ -11051,21 +11068,11 @@ fn render_cal_month_grid(
         .collect::<Vec<_>>()
         .join(" ");
 
-    let mut days: Vec<u32> = Vec::new();
-    if !julian_calendar && year == 1752 && month == 9 {
-        days.push(1);
-        days.push(2);
-        for d in 14..=30 {
-            days.push(d);
-        }
-    } else {
-        let dim = cal_days_in_month(year, month, julian_calendar);
-        for d in 1..=dim {
-            days.push(d);
-        }
-    }
-
-    let first_dow = cal_day_of_week(year, month, days[0], julian_calendar);
+    let days: Vec<u32> = (1..=31)
+        .filter(|&day| cal_calendar_day(year, month, day, reform).is_some())
+        .collect();
+    let first_dow =
+        (cal_calendar_day(year, month, days[0], reform).unwrap() + 1).rem_euclid(7) as usize;
     let start_col = if monday_first {
         (first_dow + 6) % 7
     } else {
@@ -11078,7 +11085,7 @@ fn render_cal_month_grid(
     }
     for d in days {
         let val = if julian {
-            cal_day_of_year(year, month, d, julian_calendar)
+            cal_day_of_year(year, month, d, reform)
         } else {
             d
         };
@@ -11122,9 +11129,9 @@ fn render_vertical_ncal_month(
     month: u32,
     monday_first: bool,
     julian: bool,
-    julian_calendar: bool,
     include_year: bool,
     show_weeks: bool,
+    reform: i64,
 ) -> Vec<String> {
     let month_names = [
         "January",
@@ -11156,21 +11163,11 @@ fn render_vertical_ncal_month(
         sun_days.to_vec()
     };
 
-    let mut days: Vec<u32> = Vec::new();
-    if !julian_calendar && year == 1752 && month == 9 {
-        days.push(1);
-        days.push(2);
-        for d in 14..=30 {
-            days.push(d);
-        }
-    } else {
-        let dim = cal_days_in_month(year, month, julian_calendar);
-        for d in 1..=dim {
-            days.push(d);
-        }
-    }
-
-    let first_dow = cal_day_of_week(year, month, days[0], julian_calendar);
+    let days: Vec<u32> = (1..=31)
+        .filter(|&day| cal_calendar_day(year, month, day, reform).is_some())
+        .collect();
+    let first_dow =
+        (cal_calendar_day(year, month, days[0], reform).unwrap() + 1).rem_euclid(7) as usize;
     let start_row = if monday_first {
         (first_dow + 6) % 7
     } else {
@@ -11202,7 +11199,7 @@ fn render_vertical_ncal_month(
         for c in 0..6 {
             if let Some(d) = cols[c][row_idx] {
                 let val = if julian {
-                    cal_day_of_year(year, month, d, julian_calendar)
+                    cal_day_of_year(year, month, d, reform)
                 } else {
                     d
                 };
@@ -11243,6 +11240,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     let mut ncal_mode = is_ncal_default;
     let mut easter = false;
     let mut orthodox = false;
+    let mut reform = cal_day_number(1752, 9, 2, true);
     let mut vertical_layout = is_ncal_default;
     let mut monday_first = false;
     let mut julian = false;
@@ -11257,7 +11255,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     let mut explicit_year: Option<u32> = None;
     let mut operands: Vec<String> = Vec::new();
 
-    let parse_date_ym = |spec: &str, julian_calendar: bool| -> Option<(u32, u32)> {
+    let parse_date_ym = |spec: &str, reform: i64| -> Option<(u32, u32)> {
         let parts: Vec<&str> = spec.split('-').collect();
         if parts.len() < 2 || parts.len() > 3 {
             return None;
@@ -11277,10 +11275,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                 return None;
             }
             let d = parts[2].parse::<u32>().ok()?;
-            if d < 1
-                || d > cal_days_in_month(y, m, julian_calendar)
-                || (!julian_calendar && y == 1752 && m == 9 && (3..=13).contains(&d))
-            {
+            if cal_calendar_day(y, m, d, reform).is_none() {
                 return None;
             }
         }
@@ -11296,7 +11291,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
         }
         if a == "--help" {
             return ok_out(
-                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (default)\n -m, --monday          Monday as first day of week (cal); -M also accepted\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n     --month <month>   show specified month (-m in ncal)\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -o                    show Orthodox Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
+                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (cal default)\n -s <country>          select calendar reform country (ncal)\n -m, --monday          Monday as first day of week (cal); -M also accepted\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n     --month <month>   show specified month (-m in ncal)\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -o                    show Orthodox Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
             );
         }
         if a == "--version" {
@@ -11310,7 +11305,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             span_months = 3;
             span_around = true;
             i += 1;
-        } else if a == "-s" || a == "--sunday" {
+        } else if (a == "-s" && !is_ncal_default) || a == "--sunday" {
             monday_first = false;
             i += 1;
         } else if a == "-M" || a == "--monday" || (a == "-m" && !is_ncal_default) {
@@ -11395,7 +11390,8 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             } else {
                 return err_out("cal: invalid date ''\n", 1);
             };
-            let Some((y, m)) = parse_date_ym(&val, julian_calendar) else {
+            let Some((y, m)) = parse_date_ym(&val, if julian_calendar { i64::MAX } else { reform })
+            else {
                 return err_out(&format!("cal: invalid date '{val}'\n"), 1);
             };
             explicit_year = Some(y);
@@ -11431,6 +11427,20 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                     '3' => {
                         span_months = 3;
                         span_around = true;
+                    }
+                    's' if is_ncal_default => {
+                        let rest: String = chars[j + 1..].iter().collect();
+                        let country = if rest.is_empty() {
+                            i += 1;
+                            args.get(i).map(String::as_str).unwrap_or("")
+                        } else {
+                            &rest
+                        };
+                        let Some(selected) = cal_country_reform(country) else {
+                            return err_out(&format!("ncal: unknown country '{country}'\n"), 1);
+                        };
+                        reform = selected;
+                        break;
                     }
                     's' => monday_first = false,
                     'M' => monday_first = true,
@@ -11508,7 +11518,10 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                                 span_months = n;
                             }
                             'd' => {
-                                let Some((y, m)) = parse_date_ym(&val, julian_calendar) else {
+                                let Some((y, m)) = parse_date_ym(
+                                    &val,
+                                    if julian_calendar { i64::MAX } else { reform },
+                                ) else {
                                     return err_out(&format!("cal: invalid date '{val}'\n"), 1);
                                 };
                                 explicit_year = Some(y);
@@ -11546,6 +11559,8 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             i += 1;
         }
     }
+
+    let reform = if julian_calendar { i64::MAX } else { reform };
 
     if easter && operands.len() > 1 {
         return err_out("cal: Easter accepts only a year in 1..9999\n", 1);
@@ -11610,11 +11625,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             let Ok(d) = operands[0].parse::<u32>() else {
                 return err_out("cal: invalid date arguments\n", 1);
             };
-            if !(1..=9999).contains(&y)
-                || d < 1
-                || d > cal_days_in_month(y, m, julian_calendar)
-                || (!julian_calendar && y == 1752 && m == 9 && (3..=13).contains(&d))
-            {
+            if !(1..=9999).contains(&y) || cal_calendar_day(y, m, d, reform).is_none() {
                 return err_out("cal: invalid date arguments\n", 1);
             }
             month = Some(m);
@@ -11698,9 +11709,9 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                 gm,
                 monday_first,
                 julian,
-                julian_calendar,
                 !whole_year,
                 show_weeks,
+                reform,
             ));
         }
         if count == 1 && !whole_year {
@@ -11761,8 +11772,8 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                         start_m + k,
                         monday_first,
                         julian,
-                        julian_calendar,
                         false,
+                        reform,
                     ));
                 }
             }
@@ -11806,14 +11817,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     let start_month = (first_total.rem_euclid(12) + 1) as u32;
 
     if span_months == 1 {
-        let g = render_cal_month_grid(
-            start_year,
-            start_month,
-            monday_first,
-            julian,
-            julian_calendar,
-            true,
-        );
+        let g = render_cal_month_grid(start_year, start_month, monday_first, julian, true, reform);
         let mut lines = Vec::new();
         lines.push(format!("{:<grid_w$}  ", g.header));
         lines.push(format!("{:<grid_w$}  ", g.day_header));
@@ -11834,8 +11838,8 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             cm,
             monday_first,
             julian,
-            julian_calendar,
             true,
+            reform,
         ));
         cm += 1;
         if cm > 12 {

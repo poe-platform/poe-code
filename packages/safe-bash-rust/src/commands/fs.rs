@@ -2341,54 +2341,28 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
 pub(super) fn canonicalize_posix_path(
     raw: &str,
     mode: char,
-    no_symlinks: bool,
+    logical: bool,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    if no_symlinks {
-        let lexical = normalize_posix_path(raw);
-        if mode == 'e' {
-            if !optional_operand_stat(fs, budget, &lexical, true)?.is_some() {
-                return Err(format!(
-                    "ENOENT: no such file or directory, stat '{lexical}'"
-                ));
-            }
-            let segs: Vec<&str> = lexical.split('/').filter(|s| !s.is_empty()).collect();
-            let mut prefix = String::new();
-            for seg in segs.iter().take(segs.len().saturating_sub(1)) {
-                prefix.push('/');
-                prefix.push_str(seg);
-                if !optional_operand_stat(fs, budget, &prefix, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
-                    return Err(format!("ENOTDIR: not a directory, stat '{lexical}'"));
-                }
-            }
-        } else if mode != 'm' {
-            let parent = crate::vfs::dirname_posix_path(&lexical);
-            if !optional_operand_stat(fs, budget, &parent, true)?.is_some() {
-                return Err(format!(
-                    "ENOENT: no such file or directory, stat '{parent}'"
-                ));
-            }
-            if !optional_operand_stat(fs, budget, &parent, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
-                return Err(format!("ENOTDIR: not a directory, stat '{parent}'"));
-            }
-        }
-        return Ok(lexical);
-    }
-
     enum Pending {
         Component(String),
         EndLink(String),
     }
+    let memory = budget.alloc_guard.scope();
+    let components = raw.split('/').filter(|s| !s.is_empty());
+    memory.reserve(raw.len().saturating_add(
+        components.clone().count().saturating_mul(2 * std::mem::size_of::<Pending>()),
+    ))?;
     let mut expanding = std::collections::BTreeSet::new();
-    let mut queue: VecDeque<Pending> = raw
-        .split('/')
-        .filter(|s| !s.is_empty())
+    let mut queue: VecDeque<Pending> = components
         .map(|s| Pending::Component(s.to_string()))
         .collect();
+    let mut pending_components = queue.len();
     let mut cur = String::from("/");
     let mut hops = 0usize;
     while let Some(item) = queue.pop_front() {
+        budget.tick_loop()?;
         let part = match item {
             Pending::Component(part) => part,
             Pending::EndLink(path) => {
@@ -2396,6 +2370,7 @@ pub(super) fn canonicalize_posix_path(
                 continue;
             }
         };
+        pending_components -= 1;
         if part == "." {
             if mode != 'm' && (!optional_operand_stat(fs, budget, &cur, true)?.is_some() || !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory)) {
                 return Err(format!(
@@ -2428,29 +2403,48 @@ pub(super) fn canonicalize_posix_path(
         } else {
             format!("{cur}/{part}")
         };
-        if let Ok(link_t) = read_link_operand(fs, budget, &next) {
-            if mode == 'm' {
-                if !expanding.insert(next.clone()) {
+        let link = read_link_operand(fs, budget, &next);
+        budget.check_cancelled()?;
+        if let Ok(link_t) = link {
+            if expanding.contains(&next) {
+                if mode == 'm' {
                     cur = next;
                     continue;
                 }
-                queue.push_front(Pending::EndLink(next));
-            }
-            hops += 1;
-            if hops > 40 {
                 return Err(format!(
                     "ELOOP: too many symbolic links encountered '{raw}'"
                 ));
             }
+            // Logical canonicalization keeps its existing hop limit. Physical
+            // traversal is bounded by active-link cycles and the shared budget.
+            if logical {
+                hops += 1;
+                if hops > 40 {
+                    return Err(format!(
+                        "ELOOP: too many symbolic links encountered '{raw}'"
+                    ));
+                }
+            }
+            let target = link_t.split('/').filter(|s| !s.is_empty());
+            // Admit target components, the queue marker and the active-set key
+            // before retaining them. The scope releases admissions on every exit.
+            memory.reserve(next.len().saturating_mul(2)
+                .saturating_add(link_t.len())
+                .saturating_add(target.clone().count().saturating_add(2)
+                    .saturating_mul(2 * std::mem::size_of::<Pending>())))?;
+            expanding.insert(next.clone());
+            queue.push_front(Pending::EndLink(next));
             if link_t.starts_with('/') {
                 cur = "/".to_string();
             }
-            for seg in link_t.split('/').filter(|s| !s.is_empty()).rev() {
+            for seg in target.rev() {
+                pending_components += 1;
                 queue.push_front(Pending::Component(seg.to_string()));
             }
             continue;
         }
-        if !queue.is_empty() {
+        // EndLink markers do not make the last target component a directory.
+        if pending_components > 0 {
             if mode != 'm' {
                 if !optional_operand_stat(fs, budget, &next, true)?.is_some() {
                     return Err(format!(
@@ -2569,7 +2563,7 @@ fn canonicalize_realpath_operand(
         } else {
             lexical
         };
-        return canonicalize_posix_path(&next_raw, mode, false, fs, budget);
+        return canonicalize_posix_path(&next_raw, mode, true, fs, budget);
     }
     canonicalize_posix_path(raw, mode, false, fs, budget)
 }

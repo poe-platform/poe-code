@@ -503,6 +503,10 @@ class JsonParser {
     this.#finishToken();
     if (!this.#token) return;
     const text = this.#token;
+    const parent = this.#stack.at(-1);
+    if (!this.#profile && text[0] === "'" && parent && typeof parent === "object" && !Array.isArray(parent)) {
+      this.#fail("Invalid string literal; expected \", but got '");
+    }
     const pattern = text[0] === "t" ? "true" : text[0] === "f" ? "false" : text.startsWith("nu") ? "null" : undefined;
     let value: Json | undefined;
     if (pattern) {

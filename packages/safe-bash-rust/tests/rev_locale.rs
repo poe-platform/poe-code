@@ -22,7 +22,7 @@ fn rev_locale_keeps_encoding_errors() {
             ))
             .unwrap();
         assert_eq!(result.exit_code, 1, "{locale}");
-        assert_eq!(result.stdout, "ba\n", "{locale}");
+        assert_eq!(result.stdout, "", "{locale}");
         assert_eq!(
             result.stderr, "rev: stdin: Illegal byte sequence\n",
             "{locale}"

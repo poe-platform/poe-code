@@ -4522,15 +4522,15 @@ fn cmd_rev(
                 if utf8 {
                     let text = match std::str::from_utf8(record) {
                         Ok(text) => text,
-                        Err(e) => {
+                        Err(_) => {
                             valid = false;
-                            std::str::from_utf8(&record[..e.valid_up_to()]).unwrap()
+                            return false;
                         }
                     };
                     for ch in text.chars().rev() {
                         output.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
                     }
-                    if valid && terminated || !valid && !text.is_empty() {
+                    if terminated {
                         output.push(delimiter);
                     }
                 } else {
@@ -4590,7 +4590,7 @@ fn cmd_rev(
         if more && read.is_ok() {
             consume(&[], true);
         }
-        if !writable {
+        if !writable || !valid {
             break;
         }
         if let Err(e) = read {

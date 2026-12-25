@@ -1978,12 +1978,12 @@ test("rev publishes completed lines before pulling stdin and stops on quota fail
 });
 
 
-test("rev retains diagnostic order for invalid UTF-8 and continues to the next file", async () => {
+test("rev retains diagnostic order for invalid UTF-8 and stops before the next file", async () => {
   const bash = new RustWasmBash({ files: { "/bad": Uint8Array.of(97,10,98,99,255,10), "/ok": "12" } });
   try {
     const r = await bash.exec("LC_ALL=UTF-8 rev /missing /bad /ok 2>&1");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1,
-      "rev: ENOENT: no such file or directory, stat '/missing'\nrev: /bad: Illegal byte sequence\na\ncb\n21", ""]);
+      "rev: ENOENT: no such file or directory, stat '/missing'\nrev: /bad: Illegal byte sequence\na\n", ""]);
   } finally { await bash.dispose(); }
 });
 
@@ -2028,7 +2028,7 @@ test("rev stops reading a shared descriptor after an invalid UTF-8 record", asyn
     const valid = await bash.exec("rev </valid");
     assert.deepEqual([valid.exitCode, valid.stdout, valid.stderr], [0, "é" + prefix + "\nba", ""]);
     const r = await bash.exec("{ rev; head -c1; } </bad");
-    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "cb\nZ", "rev: stdin: Illegal byte sequence\n"]);
+    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "Z", "rev: stdin: Illegal byte sequence\n"]);
   } finally { await bash.dispose(); }
 });
 

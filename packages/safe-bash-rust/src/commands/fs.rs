@@ -3742,7 +3742,7 @@ fn cmd_stat(
                             (mapped, 1)
                         }
                     } else {
-                        if ch != '%' && !ch.is_ascii_alphabetic() {
+                        if !ch.is_ascii_graphic() || ".*-+#0123456789".contains(ch) {
                             break Some("invalid stat format directive".into());
                         }
                         (single, 1usize)
@@ -3777,6 +3777,10 @@ fn cmd_stat(
                     let mut link_text: Option<String> = None;
                     let mut numeric = false;
                     if filesystem && !matches!(dir_code, "%" | "n" | "T") {
+                        if !matches!(dir_code, "a" | "b" | "c" | "d" | "f" | "i" | "l" | "s" | "S" | "t") {
+                            rendered.push(b'?');
+                            continue;
+                        }
                         break Some(format!(
                             "ENOTSUP: unsupported filesystem stat format: %{dir_code}"
                         ));
@@ -3915,7 +3919,11 @@ fn cmd_stat(
                             "512".to_string()
                         }
                         "m" => "/".to_string(),
-                        other => break Some(format!("ENOTSUP: unsupported stat format: %{other}")),
+                        "C" | "r" | "R" => break Some(format!("ENOTSUP: unsupported stat format: %{dir_code}")),
+                        _ => {
+                            rendered.push(b'?');
+                            continue;
+                        }
                     };
 
                     rendered.extend(format_stat_field(

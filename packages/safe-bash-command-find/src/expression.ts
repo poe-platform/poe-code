@@ -468,7 +468,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         }
         if (token === "-perm") {
           needsStat = true;
-          const comparison = operand[0] === "-" || operand[0] === "/" || (operand[0] === "+" && /^[0-7]/u.test(operand.slice(1))) ? operand[0] : "";
+          if (operand[0] === "+" && operand.charAt(1) >= "0" && operand.charAt(1) <= "9") throw new PublicDiagnostic(`invalid mode '${operand}'`);
+          const comparison = operand[0] === "-" || operand[0] === "/" ? operand[0] : "";
           const spec = comparison ? operand.slice(1) : operand;
           const evalMode = modeChange(spec, 0);
           return async entry => {
@@ -476,7 +477,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             if (entry.stat!.mode === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "file mode unavailable" });
             const permissions = entry.stat!.mode & 0o7777;
             return comparison === "-" ? (permissions & bits) === bits
-              : (comparison === "/" || comparison === "+") ? bits === 0 || (permissions & bits) !== 0 : permissions === bits;
+              : comparison === "/" ? bits === 0 || (permissions & bits) !== 0 : permissions === bits;
           };
         }
         if (token === "-links") {

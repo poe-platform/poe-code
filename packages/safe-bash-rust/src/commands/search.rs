@@ -9105,7 +9105,7 @@ fn parse_size_arg_strict(s: &str) -> Result<(i8, usize, usize), String> {
 fn parse_perm_arg_strict(s: &str) -> Result<(char, u32), String> {
     let (kind, rest) = if let Some(r) = s.strip_prefix('-') {
         ('-', r)
-    } else if let Some(rest) = s.strip_prefix('/').or_else(|| s.strip_prefix('+')) {
+    } else if let Some(rest) = s.strip_prefix('/') {
         ('/', rest)
     } else {
         ('=', s)
@@ -9403,6 +9403,9 @@ impl<'a> FindParseContext<'a> {
             }
             "-perm" => {
                 let raw = take_arg(self, tok)?;
+                if raw.starts_with('+') && raw.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
+                    return Err((1, format!("find: invalid mode '{raw}'\n")));
+                }
                 let (mode_kind, mask) =
                     parse_perm_arg_strict(raw).map_err(|m| (2, format!("{m}\n")))?;
                 FindPred::Perm { mode_kind, mask }

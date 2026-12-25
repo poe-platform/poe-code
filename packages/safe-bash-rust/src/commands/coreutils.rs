@@ -15643,9 +15643,11 @@ fn cmd_fmt(
         .iter()
         .find_map(|key| env.get(*key).filter(|v| !v.is_empty()))
         .map_or("C", String::as_str);
-    let unicode = match locale.to_ascii_lowercase().as_str() {
+    let locale = locale.split('@').next().unwrap_or(locale).to_ascii_lowercase();
+    // Locale encoding selects diagnostic quotes; wrapping still counts bytes.
+    let unicode = match locale.as_str() {
         "c" | "posix" => false,
-        "c.utf8" | "c.utf-8" | "en_us.utf8" | "en_us.utf-8" => true,
+        _ if locale.ends_with(".utf8") || locale.ends_with(".utf-8") => true,
         _ => return err_out("fmt: Unavailable fmt byte/locale profile\n", 1),
     };
     let mut width_opt: Option<String> = None;
@@ -28416,8 +28418,8 @@ mod tests {
             crate::vfs::stream_string_to_bytes(&r.stderr)
         };
         assert_eq!(
-            run(&["--version"], &env),
-            b"fmt: Unavailable fmt byte/locale profile\n"
+            run(&["-w", "é\t’"], &env),
+            "fmt: invalid width: ‘é\\t\\’’\n".as_bytes()
         );
         env.insert("LC_CTYPE".into(), "EN_US.utf8".into());
         assert_eq!(

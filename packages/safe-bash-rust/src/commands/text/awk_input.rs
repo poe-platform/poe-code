@@ -1,5 +1,7 @@
-use super::{AwkState, AwkTarget, Scalar, is_valid_awk_ident, decode_awk_string};
+use super::{AwkState, AwkTarget, Scalar, decode_awk_string, is_valid_awk_ident};
+use crate::budget::alloc::AllocationScope;
 use crate::vfs::{ChunkReader, bytes_to_stream_string};
+use std::sync::Arc;
 
 enum Source<'a> {
     Stdin,
@@ -12,20 +14,26 @@ pub(super) struct Reader<'a> {
     source: Source<'a>,
     chunk: Vec<u8>,
     at: usize,
+    previous: Option<u8>,
+    retained: Option<Arc<AllocationScope>>,
 }
 
 impl<'a> Reader<'a> {
     fn record(
         &mut self,
-        rs: Option<u8>,
+        rs: &str,
         stdin: &mut super::super::CommandInput,
         output: &mut super::AwkOutput,
         fs: &'a dyn super::FuseFileSystem,
         budget: &'a super::ExecutionBudget,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<(String, String)>, String> {
+        let separator = crate::vfs::stream_string_to_bytes(rs);
+        let regex = (separator.len() > 1).then(|| super::ZeroRegex::awk(rs));
+        let memory = budget.alloc_guard.scope();
         let mut partial = Vec::new();
         let mut newlines = 0;
         loop {
+            budget.check_cancelled()?;
             if self.at == self.chunk.len() {
                 if !matches!(self.source, Source::Buffered) && !output.flush() {
                     return Err(String::new());
@@ -34,8 +42,7 @@ impl<'a> Reader<'a> {
                     Source::Stdin => stdin.next_stdin_chunk(&mut self.chunk)?,
                     Source::Named(path) => {
                         let mut next = super::super::coreutils::open_record_input(
-                            path, "/", fs, budget, false,
-                            65536,
+                            path, "/", fs, budget, false, 65536,
                         )?;
                         next(&mut self.chunk)?;
                         self.source = Source::File(next);
@@ -44,34 +51,71 @@ impl<'a> Reader<'a> {
                     Source::Buffered => self.chunk.clear(),
                 }
                 self.at = 0;
+                self.retained = None;
                 if self.chunk.is_empty() {
                     self.source = Source::Buffered;
-                    if partial.is_empty() {
-                        return Ok(None);
-                    }
-                    if rs.is_none() {
-                        partial.truncate(partial.len() - newlines);
-                    }
-                    return Ok(Some(bytes_to_stream_string(&partial)));
                 }
             }
+            let eof = self.chunk.is_empty();
             let rest = &self.chunk[self.at..];
-            if let Some(sep) = rs {
+            if let Some(regex) = &regex {
+                // Cover the retained bytes, vector growth and lossless output
+                // strings before extending a record across input chunks.
+                memory
+                    .reserve(rest.len().saturating_mul(6))
+                    .map_err(|error| budget.record_exceeded(error))?;
+                partial.extend_from_slice(rest);
+                self.at = self.chunk.len();
+                self.retained = None;
+                if let Some((start, end)) =
+                    regex.awk_record_separator(&partial, self.previous, eof, budget)?
+                {
+                    let record = bytes_to_stream_string(&partial[..start]);
+                    let rt = bytes_to_stream_string(&partial[start..end]);
+                    self.previous = Some(partial[end - 1]);
+                    self.chunk = partial;
+                    self.at = end;
+                    self.retained = Some(memory);
+                    return Ok(Some((record, rt)));
+                }
+                if !eof {
+                    continue;
+                }
+            }
+            if eof {
+                if partial.is_empty() {
+                    return Ok(None);
+                }
+                self.previous = partial.last().copied();
+                let rt = if separator.is_empty() {
+                    let rt = bytes_to_stream_string(&partial[partial.len() - newlines..]);
+                    partial.truncate(partial.len() - newlines);
+                    rt
+                } else {
+                    String::new()
+                };
+                return Ok(Some((bytes_to_stream_string(&partial), rt)));
+            }
+            if let Some(&sep) = separator.first() {
                 if let Some(n) = rest.iter().position(|&b| b == sep) {
                     self.at += n + 1;
+                    self.previous = Some(sep);
+                    let rt = bytes_to_stream_string(&[sep]);
                     if partial.is_empty() {
-                        return Ok(Some(bytes_to_stream_string(&rest[..n])));
+                        return Ok(Some((bytes_to_stream_string(&rest[..n]), rt)));
                     }
                     partial.extend_from_slice(&rest[..n]);
-                    return Ok(Some(bytes_to_stream_string(&partial)));
+                    return Ok(Some((bytes_to_stream_string(&partial), rt)));
                 }
                 partial.extend_from_slice(rest);
                 self.at = self.chunk.len();
             } else {
                 for &b in rest {
                     if b != b'\n' && newlines >= 2 {
+                        let rt = bytes_to_stream_string(&partial[partial.len() - newlines..]);
                         partial.truncate(partial.len() - newlines);
-                        return Ok(Some(bytes_to_stream_string(&partial)));
+                        self.previous = Some(b'\n');
+                        return Ok(Some((bytes_to_stream_string(&partial), rt)));
                     }
                     self.at += 1;
                     if partial.is_empty() && b == b'\n' {
@@ -105,12 +149,6 @@ impl AwkState<'_> {
             );
             return Scalar::Number(-1.0);
         }
-        let rs = crate::vfs::stream_string_to_bytes(&self.rs);
-        if rs.len() > 1 {
-            self.runtime_err =
-                Some("awk: RS must be one byte or empty for paragraph records\n".into());
-            return Scalar::Number(-1.0);
-        }
         let path = crate::vfs::path::absolute_operand(&self.cwd, name);
         let stdin = matches!(name, "-" | "/dev/stdin");
         let reader = self
@@ -124,15 +162,18 @@ impl AwkState<'_> {
                 },
                 chunk: Vec::new(),
                 at: 0,
+                previous: None,
+                retained: None,
             });
         match reader.record(
-            rs.first().copied(),
+            &self.rs,
             &mut self.stdin,
             &mut self.output,
             self.vfs,
             self.budget,
         ) {
-            Ok(Some(line)) => {
+            Ok(Some((line, rt))) => {
+                self.set_var("RT", Scalar::Text(rt));
                 if let Some(target) = target {
                     target.set(Scalar::input(line), self);
                 } else {
@@ -201,6 +242,8 @@ impl AwkState<'_> {
                     },
                     chunk: Vec::new(),
                     at: 0,
+                    previous: None,
+                    retained: None,
                 });
                 self.set_var("FILENAME", Scalar::Text(name));
                 if reset_fnr {
@@ -208,20 +251,15 @@ impl AwkState<'_> {
                     self.vars.remove("FNR");
                 }
             }
-            let rs = crate::vfs::stream_string_to_bytes(&self.rs);
-            if rs.len() > 1 {
-                self.runtime_err =
-                    Some("awk: RS must be one byte or empty for paragraph records\n".into());
-                return None;
-            }
             match self.reader.as_mut().unwrap().record(
-                rs.first().copied(),
+                &self.rs,
                 &mut self.stdin,
                 &mut self.output,
                 self.vfs,
-            self.budget,
+                self.budget,
             ) {
-                Ok(Some(line)) => {
+                Ok(Some((line, rt))) => {
+                    self.set_var("RT", Scalar::Text(rt));
                     self.nr = self.nr.wrapping_add(1);
                     self.fnr = self.fnr.wrapping_add(1);
                     self.vars.remove("NR");
@@ -235,6 +273,168 @@ impl AwkState<'_> {
                     return None;
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ExecutionBudget, MemoryVfs, ShellLimits};
+
+    #[test]
+    fn regex_rs_preserves_records_across_every_chunk_boundary() {
+        for (rs, input, expected) in [
+            ("[|]+", "a||b|c", vec![("a", "||"), ("b", "|"), ("c", "")]),
+            ("::", "a::b::", vec![("a", "::"), ("b", "::")]),
+            ("x*", "abxxcd", vec![("ab", "xx"), ("cd", "")]),
+            ("ab+c|b", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
+            ("ab+c|a", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
+            ("[|]+$", "a||b||", vec![("a||b", "||")]),
+            ("^[|]+", "||a||b", vec![("", "||"), ("a||b", "")]),
+            ("(ab)+", "xababy", vec![("x", "abab"), ("y", "")]),
+            (
+                "[|]+",
+                "é||日本|z",
+                vec![("é", "||"), ("日本", "|"), ("z", "")],
+            ),
+            (
+                "",
+                "\n\na\nb\n\n\nc\n",
+                vec![("a\nb", "\n\n\n"), ("c", "\n")],
+            ),
+            ("\n", "a\nb", vec![("a", "\n"), ("b", "")]),
+        ] {
+            for width in 1..=input.len() {
+                let budget = ExecutionBudget::default();
+                let fs = MemoryVfs::new().fuse();
+                let mut chunks = input.as_bytes().chunks(width);
+                let mut reader = Reader {
+                    source: Source::File(Box::new(move |chunk| {
+                        *chunk = chunks.next().unwrap_or_default().to_vec();
+                        Ok(())
+                    })),
+                    chunk: Vec::new(),
+                    at: 0,
+                    previous: None,
+                    retained: None,
+                };
+                let mut text = String::new();
+                let mut stdin = super::super::super::CommandInput {
+                    text: &mut text,
+                    file: None,
+                };
+                let mut send = |_, _: &str| true;
+                let mut output = super::super::AwkOutput {
+                    pending: String::new(),
+                    send: &mut send,
+                };
+                let mut actual = Vec::new();
+                while let Some(record) = reader
+                    .record(rs, &mut stdin, &mut output, &fs, &budget)
+                    .unwrap()
+                {
+                    actual.push(record);
+                }
+                assert_eq!(
+                    actual,
+                    expected
+                        .iter()
+                        .map(|&(a, b)| (a.into(), b.into()))
+                        .collect::<Vec<_>>(),
+                    "RS={rs}, width={width}"
+                );
+                drop(reader);
+                assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn regex_rs_stops_after_a_complete_separator() {
+        let budget = ExecutionBudget::default();
+        let fs = MemoryVfs::new().fuse();
+        let mut chunks = [Ok(b"a||b".to_vec()), Err("must not read ahead".to_owned())].into_iter();
+        let mut reader = Reader {
+            source: Source::File(Box::new(move |chunk| {
+                *chunk = chunks.next().unwrap()?;
+                Ok(())
+            })),
+            chunk: Vec::new(),
+            at: 0,
+            previous: None,
+            retained: None,
+        };
+        let mut text = String::new();
+        let mut stdin = super::super::super::CommandInput {
+            text: &mut text,
+            file: None,
+        };
+        let mut send = |_, _: &str| true;
+        let mut output = super::super::AwkOutput {
+            pending: String::new(),
+            send: &mut send,
+        };
+        assert_eq!(
+            reader
+                .record("[|]+", &mut stdin, &mut output, &fs, &budget)
+                .unwrap(),
+            Some(("a".into(), "||".into()))
+        );
+        assert!(budget.alloc_guard.current_bytes() > 0);
+        drop(reader);
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn regex_rs_honors_memory_work_and_cancellation_limits() {
+        for (limits, cancelled, expected) in [
+            (
+                ShellLimits {
+                    max_memory_bytes: 32,
+                    ..Default::default()
+                },
+                false,
+                "Memory budget exceeded",
+            ),
+            (
+                ShellLimits {
+                    max_loop_iterations: 8,
+                    ..Default::default()
+                },
+                false,
+                "maxLoopIterations",
+            ),
+            (ShellLimits::default(), true, "cancelled"),
+        ] {
+            let budget = ExecutionBudget::new(limits, None);
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let fs = MemoryVfs::new().fuse();
+            let mut reader = Reader {
+                source: Source::Buffered,
+                chunk: b"aaaaaaaaaaaaaaaa||b".to_vec(),
+                at: 0,
+                previous: None,
+                retained: None,
+            };
+            let mut text = String::new();
+            let mut stdin = super::super::super::CommandInput {
+                text: &mut text,
+                file: None,
+            };
+            let mut send = |_, _: &str| true;
+            let mut output = super::super::AwkOutput {
+                pending: String::new(),
+                send: &mut send,
+            };
+            let error = reader
+                .record("[|]+", &mut stdin, &mut output, &fs, &budget)
+                .unwrap_err();
+            assert!(error.contains(expected), "{error}");
+            drop(reader);
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
         }
     }
 }

@@ -9,6 +9,7 @@ mod awk_print_keyword;
 mod awk_ranges;
 mod awk_record_numbers;
 mod awk_record_truth;
+mod awk_regex_rs;
 mod awk_startup;
 mod awk_string_field;
 mod awk_strtonum;

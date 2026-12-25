@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `awk` accepts regular-expression record separators and exposes the exact matched text in `RT`: `awk 'BEGIN{RS="[|]+"}{print $0, RT}'` reads `a||b|c` as three records. Normal input and file `getline` preserve separators across read boundaries and honor input, memory, work, and cancellation limits.
+
 Native `LC_ALL=C.UTF-8 iconv -f UTF-8 -t ASCII//TRANSLIT input` converts `café ü` to `cafe u`; `C.utf8` selects the same policy. Accented letters reduce to their ASCII base when the destination cannot represent them. C/POSIX retain their substitution policy, and representable characters keep their original encoding. Invalid input still returns status 1 with the converted prefix; output and conversion work obey the caller's limits.
 
 Native `iconv -f UTF-8 -t GBK input` converts Simplified Chinese text in either direction; `CP936`, `MS936`, and `WINDOWS-936` are aliases. It rejects undefined GBK bytes, incomplete characters, and unrepresentable output with status 1, preserving the converted prefix. Binary files and pipelines obey the caller's execution budgets.

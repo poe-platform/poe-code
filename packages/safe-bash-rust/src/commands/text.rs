@@ -12410,7 +12410,7 @@ mod tests {
         assert_eq!(awk_fn.exit_code, 0);
         assert_eq!(awk_fn.stdout, "1 120\n");
 
-        let awk_rs_err = try_run_text_command(
+        let awk_rs = try_run_text_command(
             "awk",
             &args(&["BEGIN { RS = \"::\" } { print $0 }"]),
             "a::b::",
@@ -12419,8 +12419,9 @@ mod tests {
             &session, &budget,
         )
         .unwrap();
-        assert_eq!(awk_rs_err.exit_code, 2);
-        assert!(awk_rs_err.stderr.contains("RS must be one byte or empty"));
+        assert_eq!(awk_rs.exit_code, 0);
+        assert_eq!(awk_rs.stdout, "a\nb\n");
+        assert_eq!(awk_rs.stderr, "");
     }
 
     #[test]

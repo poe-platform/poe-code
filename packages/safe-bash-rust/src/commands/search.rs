@@ -1,3 +1,4 @@
+mod awk_record;
 mod expr_bre;
 mod fd_glob;
 mod grep_stream;
@@ -598,6 +599,7 @@ pub fn is_known_command(name: &str) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RxSearch {
     Longest,
+    AwkRecord,
     JqLongest,
     Expr,
     BytewiseLongest,
@@ -4110,6 +4112,7 @@ struct RxProgram {
 
 #[derive(Clone)]
 struct RxMatch {
+    incomplete: bool,
     pc: usize,
     start: usize,
     pos: usize,
@@ -4334,7 +4337,7 @@ impl RxProgram {
     ) -> Option<RxMatch> {
         let first = !matches!(
             search,
-            RxSearch::Longest | RxSearch::BytewiseLongest | RxSearch::Expr
+            RxSearch::Longest | RxSearch::AwkRecord | RxSearch::BytewiseLongest | RxSearch::Expr
         );
         let (start, stop) = range.into_inner();
         charge(
@@ -4342,6 +4345,7 @@ impl RxProgram {
                 .saturating_mul(std::mem::size_of::<Option<(usize, usize)>>()),
         )?;
         let mut state = RxMatch {
+            incomplete: false,
             pc: 0,
             start,
             pos: start,
@@ -4434,6 +4438,7 @@ impl RxProgram {
                         let body = state.pc;
                         state.pc = after;
                         let probe = RxMatch {
+                            incomplete: false,
                             pc: body,
                             start: state.start,
                             pos: origin,
@@ -4629,6 +4634,14 @@ impl RxProgram {
                         }
                     }
                     RxOp::Atom(tok) => {
+                        // A streaming record separator must not treat the current
+                        // chunk boundary as EOF, including end/word assertions.
+                        if search == RxSearch::AwkRecord && state.pos == hay.len() {
+                            return Some(RxMatch {
+                                incomplete: true,
+                                ..state
+                            });
+                        }
                         if let RxAtom::CaptureSet(slot) = tok.atom {
                             if state.caps.get(slot).is_none_or(Option::is_none) {
                                 break;
@@ -4723,6 +4736,15 @@ impl RxProgram {
                             }
                             end += width;
                         }
+                        if search == RxSearch::AwkRecord
+                            && end == hay.len()
+                            && (end - state.pos) / width < tok.max.unwrap_or(usize::MAX)
+                        {
+                            return Some(RxMatch {
+                                incomplete: true,
+                                ..state
+                            });
+                        }
                         if (end - state.pos) / width < tok.min {
                             break;
                         }
@@ -4766,6 +4788,7 @@ impl RxProgram {
                     frame.origin += 1;
                     seen.clear();
                     state = RxMatch {
+                        incomplete: false,
                         pc: frame.body,
                         start: frame.resume.start,
                         pos: frame.origin,

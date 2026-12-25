@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 #[test]
 fn bc_exponentiation_is_right_associative() {
     for (input, expected) in [
+        // Recorded GNU bc output: unary minus binds more tightly than powers.
+        ("-2^2;(-2)^2;-(2^2)", "4\n4\n-4\n"),
+        ("-2^3^2;2^-2^2;3*-2^2;1+-2^2", "-512\n16\n12\n5\n"),
         ("2*3^2;2^3^2", "18\n512\n"),
         ("(2^3)^2;2^(3^2)", "64\n512\n"),
         ("2^2^3^1", "256\n"),
@@ -28,6 +31,7 @@ fn bc_exponentiation_is_right_associative() {
         assert_eq!(result.exit_code, 0, "{input}: {}", result.stderr);
         assert_eq!(result.stderr, "", "{input}");
         assert_eq!(result.stdout, expected, "{input}");
+        assert!(!result.used_typescript_bridge, "{input}");
     }
 }
 
@@ -35,7 +39,10 @@ fn bc_exponentiation_is_right_associative() {
 fn bc_negative_integer_powers_use_division_scale() {
     for (input, expected) in [
         ("scale=5; 2^(-3); 3^(-2)", ".12500\n.11111\n"),
-        ("scale=5; x=2; x^=-3; x; scale(x); x*8", ".12500\n5\n1.00000\n"),
+        (
+            "scale=5; x=2; x^=-3; x; scale(x); x*8",
+            ".12500\n5\n1.00000\n",
+        ),
         (
             "scale=5; 2.0^(-3); 3^(-2.0); .2^(-3)",
             ".12500\n.11111\n125.00000\n",
@@ -118,4 +125,3 @@ fn bc_exponentiation_is_right_associative_and_preserves_precedence() {
         assert_eq!(result.stderr, "", "{input}");
     }
 }
-

@@ -8397,22 +8397,17 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             return BcVal::from_i64(if ok { 1 } else { 0 });
         }
     }
-    if let Some((idx, op)) = rfind_top_level_add_sub(s) {
+    let add_sub = rfind_top_level_add_sub(s);
+    if let Some((idx, op)) = add_sub {
         if idx + 1 == s.len() {
             bc.runtime_err = Some("syntax error".to_string());
             return BcVal::default();
         }
-        if idx == 0 {
-            let r = eval_bc_val(&s[1..], bc, depth);
-            return if op == '-' {
-                apply_bc_binop(&BcVal::from_i64(0), &r, "-", bc)
-            } else {
-                r
-            };
+        if idx != 0 {
+            let l = eval_bc_val(&s[..idx], bc, depth);
+            let r = eval_bc_val(&s[idx + 1..], bc, depth);
+            return apply_bc_binop(&l, &r, if op == '+' { "+" } else { "-" }, bc);
         }
-        let l = eval_bc_val(&s[..idx], bc, depth);
-        let r = eval_bc_val(&s[idx + 1..], bc, depth);
-        return apply_bc_binop(&l, &r, if op == '+' { "+" } else { "-" }, bc);
     }
     if let Some((idx, op)) = rfind_top_level_any(s, &['*', '/', '%']) {
         if idx + 1 == s.len() {
@@ -8446,6 +8441,14 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         let l = eval_bc_val(&s[..idx], bc, depth);
         let r = eval_bc_val(&s[idx + 1..], bc, depth);
         return apply_bc_binop(&l, &r, "^", bc);
+    }
+    if let Some((0, op)) = add_sub {
+        let r = eval_bc_val(&s[1..], bc, depth);
+        return if op == '-' {
+            apply_bc_binop(&BcVal::from_i64(0), &r, "-", bc)
+        } else {
+            r
+        };
     }
     for (op, bin_op) in [("++", "+"), ("--", "-")] {
         let (operand, postfix) = if let Some(operand) = s.strip_suffix(op) {

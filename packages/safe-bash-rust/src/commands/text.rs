@@ -571,8 +571,12 @@ fn cmd_sed(
             Err(msg) => return err_out(&msg, 1),
         }
     }
-    if let Err(msg) = validate_sed_labels(&parsed_cmds) {
+    let mut labels = std::collections::BTreeSet::new();
+    if let Err(msg) = collect_sed_labels(&parsed_cmds, &mut labels) {
         return err_out(&msg, 1);
+    }
+    if let Err(msg) = check_sed_branches(&parsed_cmds, &labels) {
+        return err_out(&msg, 4);
     }
 
     let mut write_files = BTreeMap::new();
@@ -1008,12 +1012,6 @@ fn check_sed_branches(
         }
     }
     Ok(())
-}
-
-fn validate_sed_labels(cmds: &[SedCmd]) -> Result<(), String> {
-    let mut labels = std::collections::BTreeSet::new();
-    collect_sed_labels(cmds, &mut labels)?;
-    check_sed_branches(cmds, &labels)
 }
 
 fn sed_bracket_char(chars: &mut std::str::Chars<'_>, shorthands: bool) -> Result<char, &'static str> {

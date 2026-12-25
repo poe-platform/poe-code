@@ -18,7 +18,9 @@ test("command, plain-text and retained-block paths cannot eagerly load rendering
       eager.add(path);
       for (const edge of inputs[path]?.imports ?? []) if (!edge.external && edge.kind !== "dynamic-import") visit(edge.path);
     }
-    visit(Object.keys(inputs).find(path => path.endsWith(`/src/${entry}.ts`))!);
+    const entryPoint = Object.values(result.metafile!.outputs).find(output => output.entryPoint)?.entryPoint;
+    assert.ok(entryPoint, "Bundled entry point is present");
+    visit(entryPoint);
     for (const path of eager) assert.ok(!["/pdf-ast/", "/image-ast/", "/spreadsheet-engine/", "/safe-bash-command-pandoc/",
       "/retained-docx-text.ts", "/retained-xlsx.ts", "/retained-odt.ts", "/retained-rtf.ts", "/retained-pptx.ts",
       "/pdfa-font-data.ts", "/pdfa-cjk-data.ts", "/docx-run-size.ts", "/docx-character-rotation.ts",

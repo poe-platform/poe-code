@@ -631,3 +631,123 @@ fn trash_put_preserves_io_status_and_continues_after_missing_operands() {
         assert!(stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err());
     }
 }
+
+#[test]
+fn trash_put_interactive_uses_invocation_input_and_output() {
+    for (script, moved) in [
+        ("printf 'y\\n' | trash-put -i /a", true),
+        ("printf 'n\\n' | trash-put --interactive /a", false),
+        ("trash-put -i /a </dev/null", false),
+        ("printf 'n\\ny\\n' | trash-put -i /b /a", true),
+        ("trash-put -i /b /a <<EOF\nn\ny\nEOF", true),
+    ] {
+        let fs = Arc::new(Trash {
+            inner: MemoryVfs::new().fuse(),
+            calls: Mutex::new(vec![]),
+            plain: true,
+        });
+        run_fuse_future(write_fuse_file(
+            &fs.inner,
+            b"/a",
+            b"saved",
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.exit_code, 0, "{script}: {}", result.stderr);
+        assert!(result.stderr.is_empty());
+        assert!(
+            result.stdout.ends_with("trash-put: trash '/a'? "),
+            "{}",
+            result.stdout
+        );
+        assert_eq!(
+            *fs.calls.lock().unwrap(),
+            if moved { vec!["/a"] } else { vec![] }
+        );
+        assert_eq!(
+            stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err(),
+            moved
+        );
+    }
+}
+
+#[test]
+fn trash_put_interactive_checks_options_and_retains_prompt_on_provider_error() {
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let result = shell.exec("printf 'y\\n' | trash-put -i /a --bad").unwrap();
+    assert_eq!(result.exit_code, 2);
+    assert!(result.stdout.is_empty());
+    let result = shell.exec("printf 'y\\n' | trash-put -i /a").unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(result.stdout, "trash-put: trash '/a'? ");
+}
+
+#[test]
+fn trash_put_writes_each_prompt_before_pulling_streamed_answers() {
+    let fs = Arc::new(Trash {
+        inner: MemoryVfs::new().fuse(),
+        calls: Mutex::new(vec![]),
+        plain: true,
+    });
+    run_fuse_future(write_fuse_file(
+        &fs.inner,
+        b"/a",
+        b"saved",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+    let observed = fs.clone();
+    let mut read = 0;
+    let input = std::iter::from_fn(move || {
+        let prompts = run_fuse_future(read_fuse_file(
+            &observed.inner,
+            b"/prompts",
+            &Default::default(),
+        ))
+        .unwrap();
+        read += 1;
+        match read {
+            1 => {
+                assert_eq!(prompts, b"trash-put: trash '/b'? ");
+                Some(Ok(b"n\n".to_vec()))
+            }
+            2 => {
+                assert_eq!(prompts, b"trash-put: trash '/b'? trash-put: trash '/a'? ");
+                Some(Ok(b"y\n".to_vec()))
+            }
+            _ => panic!("read beyond the required answers"),
+        }
+    });
+    let result = shell
+        .exec_with_stream("trash-put -i /b /a >/prompts", input)
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(result.stdout.is_empty());
+    assert_eq!(*fs.calls.lock().unwrap(), ["/a"]);
+}
+
+#[test]
+fn trash_put_prompt_output_limit_prevents_mutation() {
+    let fs = Arc::new(Trash {
+        inner: MemoryVfs::new().fuse(),
+        calls: Mutex::new(vec![]),
+        plain: true,
+    });
+    let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_output_bytes: 1,
+        ..Default::default()
+    });
+    let result = shell.exec_with_options(
+        "trash-put -i /a",
+        safe_bash_rust::shell::ExecOptions {
+            stdin: Some("y\n".into()),
+            ..Default::default()
+        },
+    );
+    assert!(result.unwrap_err().contains("maxOutputBytes"));
+    assert!(fs.calls.lock().unwrap().is_empty());
+}

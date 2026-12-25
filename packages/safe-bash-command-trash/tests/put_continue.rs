@@ -14,7 +14,7 @@ fn put_continues_after_independent_operand_failures() {
             "b".into(),
         ],
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |path| {
             calls.borrow_mut().push(path.to_owned());
             let mut files = files.borrow_mut();
@@ -54,7 +54,7 @@ fn put_stops_on_cancellation_or_execution_limits_after_an_operand_failure() {
             "trash-put",
             &["missing".into(), "cancelled".into(), "a".into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 match path {

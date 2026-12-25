@@ -23,7 +23,7 @@ pub fn run(
     command: &str,
     args: &[String],
     cwd: &str,
-    read_selection: impl FnOnce() -> Result<String, String>,
+    mut read_selection: impl FnMut(&str) -> Result<String, String>,
     put: impl Fn(&str) -> Result<(), String>,
     list: impl Fn(&str) -> Result<Vec<Item>, String>,
     restore: impl Fn(&str, &str) -> Result<(), String>,
@@ -43,6 +43,7 @@ pub fn run(
             let mut ended = false;
             let mut verbose = false;
             let mut force = false;
+            let mut interactive = false;
             for arg in args {
                 if ended || arg == "-" || !arg.starts_with('-') {
                     operands.push(arg);
@@ -54,6 +55,7 @@ pub fn run(
                     "--version" => information = Some(false),
                     "--verbose" => verbose = true,
                     "--force" => force = true,
+                    "--interactive" => interactive = true,
                     "--directory" | "--recursive" => {}
                     _ if !arg.starts_with("--") => {
                         for flag in arg[1..].chars() {
@@ -61,6 +63,7 @@ pub fn run(
                                 'h' => information = Some(true),
                                 'v' => verbose = true,
                                 'f' => force = true,
+                                'i' => interactive = true,
                                 'd' | 'r' | 'R' => {}
                                 _ => {
                                     return Err(Error::Usage(format!(
@@ -78,7 +81,7 @@ pub fn run(
             if let Some(help) = information {
                 return Ok(Output {
                     stdout: if help {
-                        "Usage: trash-put [OPTION]... PATH...\n  -h, --help     show help and exit\n  --version      show implementation information\n  -f, --force    ignore missing files\n  -v, --verbose  explain successful trash operations\n  --             treat remaining arguments as paths\n"
+                        "Usage: trash-put [OPTION]... PATH...\n  -h, --help     show help and exit\n  --version      show implementation information\n  -i, --interactive ask before each disposal\n  -f, --force    ignore missing files\n  -v, --verbose  explain successful trash operations\n  --             treat remaining arguments as paths\n"
                     } else {
                         "trash-put (safe-bash)\n"
                     }.into(),
@@ -98,7 +101,25 @@ pub fn run(
                 return Err(Error::Operation("invalid path".into()));
             }
             let mut output = Output::default();
+            let mut output_bytes = 0;
             for arg in operands {
+                if interactive {
+                    let prompt = format!("trash-put: trash '{arg}'? ");
+                    output_bytes += prompt.len();
+                    if output_bytes > 16 * 1024 * 1024 {
+                        return Err(Error::Operation("trash output exceeds output limit".into()));
+                    }
+                    let answer = read_selection(&prompt).map_err(Error::Operation)?;
+                    if answer.len() > 16 * 1024 * 1024 {
+                        return Err(Error::Operation(
+                            "trash confirmation exceeds input limit".into(),
+                        ));
+                    }
+                    let answer = answer.lines().next().unwrap_or("").trim();
+                    if !answer.eq_ignore_ascii_case("y") && !answer.eq_ignore_ascii_case("yes") {
+                        continue;
+                    }
+                }
                 let path = if arg.starts_with('/') {
                     arg.clone()
                 } else {
@@ -118,7 +139,8 @@ pub fn run(
                         format!("{command}: {error}\n")
                     }
                 };
-                if output.stderr.len() + line.len() > 16 * 1024 * 1024 {
+                output_bytes += line.len();
+                if output_bytes > 16 * 1024 * 1024 {
                     return Err(Error::Operation("trash output exceeds output limit".into()));
                 }
                 output.stderr.push_str(&line);
@@ -158,7 +180,7 @@ pub fn run(
 fn restore_candidates(
     args: &[String],
     cwd: &str,
-    read_selection: impl FnOnce() -> Result<String, String>,
+    mut read_selection: impl FnMut(&str) -> Result<String, String>,
     list: impl Fn(&str) -> Result<Vec<Item>, String>,
     restore: impl Fn(&str, &str) -> Result<(), String>,
 ) -> Result<String, String> {
@@ -242,7 +264,8 @@ fn restore_candidates(
         }
     }
     output.push_str(&format!("What file to restore [0..{}]: ", items.len() - 1));
-    let answer = read_selection()?;
+    let answer = read_selection(&output)?;
+    output.clear();
     if answer.len() > 16 * 1024 * 1024 {
         return Err("trash selection exceeds input limit".into());
     }
@@ -296,7 +319,7 @@ mod tests {
                 name,
                 args,
                 cwd,
-                || Ok(String::new()),
+                |_| Ok(String::new()),
                 |path| {
                     requests.borrow_mut().push(path.to_owned());
                     Ok(())
@@ -321,7 +344,7 @@ mod tests {
                 "trash-put",
                 &["a".into()],
                 "/",
-                || Ok(String::new()),
+                |_| Ok(String::new()),
                 |_| Err("ENOTSUP: atomic trash is unavailable".into()),
                 |_| unreachable!(),
                 |_, _| unreachable!()
@@ -349,11 +372,15 @@ mod restore_tests {
     #[test]
     fn lists_current_directory_candidates() {
         let calls = RefCell::new(Vec::new());
+        let mut prompt = String::new();
         let output = run(
             "trash-restore",
             &[],
             "/work",
-            || Ok("0-1".into()),
+            |text| {
+                prompt.push_str(text);
+                Ok("0-1".into())
+            },
             |_| Ok(()),
             |_| {
                 Ok(vec![
@@ -375,7 +402,8 @@ mod restore_tests {
             },
         )
         .unwrap();
-        assert!(output.stdout.starts_with("   0 2026-12-01 /work/a\n"));
+        assert!(prompt.starts_with("   0 2026-12-01 /work/a\n"));
+        assert!(output.stdout.is_empty());
         assert_eq!(*calls.borrow(), ["a", "b"]);
     }
 }

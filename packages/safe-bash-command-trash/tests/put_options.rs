@@ -9,7 +9,7 @@ fn verbose_put_reaches_the_provider() {
             "trash-put",
             &[flag.into(), "a".into(), "--".into(), "-dash".into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Ok(())
@@ -37,7 +37,7 @@ fn verbose_force_only_ignores_missing_files() {
         "trash-put",
         &["-fv".into(), "missing".into(), "a".into()],
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |path| {
             calls.borrow_mut().push(path.to_owned());
             if path == "/work/missing" {
@@ -62,7 +62,7 @@ fn verbose_put_retains_success_diagnostics_when_another_operand_fails() {
         "trash-put",
         &["-fv".into(), "a".into(), "denied".into(), "b".into()],
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |path| {
             if path == "/work/denied" {
                 Err("EACCES: denied".into())
@@ -141,7 +141,7 @@ fn put_options_are_parsed_before_provider_calls() {
             "trash-put",
             &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Ok(())
@@ -177,7 +177,7 @@ fn put_preserves_literal_paths_and_only_consumes_the_first_delimiter() {
             "trash-put",
             &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Ok(())
@@ -201,7 +201,7 @@ fn put_delimiter_does_not_count_toward_operand_limit() {
             "trash-put",
             &args,
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Ok(())
@@ -225,7 +225,7 @@ fn verbose_output_is_bounded() {
         "trash-put",
         &args,
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |_| {
             *calls.borrow_mut() += 1;
             Ok(())
@@ -247,7 +247,7 @@ fn put_continues_after_an_operand_io_failure() {
         "trash-put",
         &["missing".into(), "file".into()],
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |path| {
             calls.borrow_mut().push(path.to_owned());
             if path == "/work/missing" {
@@ -289,7 +289,7 @@ fn force_suppresses_only_missing_files_and_keeps_later_operands() {
             "trash-put",
             &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| match path {
                 "/work/missing" => Err("ENOENT: missing file".into()),
                 "/work/denied" => Err("EACCES: denied".into()),

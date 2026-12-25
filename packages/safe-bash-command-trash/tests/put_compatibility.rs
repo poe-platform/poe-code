@@ -16,7 +16,7 @@ fn directory_and_recursive_options_leave_atomic_put_unchanged() {
                 flag.into(),
             ],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Ok(())
@@ -34,7 +34,7 @@ fn directory_and_recursive_options_leave_atomic_put_unchanged() {
             "trash-put",
             &[flag.into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |_| panic!("flags are not operands"),
             |_| unreachable!(),
             |_, _| unreachable!(),

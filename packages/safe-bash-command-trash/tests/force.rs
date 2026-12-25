@@ -9,7 +9,7 @@ fn force_ignores_missing_files_and_keeps_processing_operands() {
             "trash-put",
             &["missing".into(), flag.into(), "file".into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 if path == "/work/missing" {
@@ -40,7 +40,7 @@ fn force_does_not_hide_other_provider_failures() {
             "trash-put",
             &["-f".into(), "file".into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Err(error.into())
@@ -67,7 +67,7 @@ fn force_preserves_cancellation_and_stops_provider_calls() {
             "trash-put",
             &["-ff".into(), "first".into(), "later".into()],
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |path| {
                 calls.borrow_mut().push(path.to_owned());
                 Err(error.into())
@@ -100,7 +100,7 @@ fn force_validates_all_options_and_paths_before_provider_calls() {
             "trash-put",
             &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
             "/work",
-            || unreachable!(),
+            |_| unreachable!(),
             |_| panic!("provider called for {args:?}"),
             |_| unreachable!(),
             |_, _| unreachable!(),
@@ -126,7 +126,7 @@ fn force_flags_after_delimiter_are_literal_paths() {
         "trash-put",
         &["--".into(), "-f".into(), "--force".into(), "-ff".into()],
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |path| {
             calls.borrow_mut().push(path.to_owned());
             Ok(())
@@ -147,7 +147,7 @@ fn force_options_do_not_count_toward_the_operand_limit() {
         "trash-put",
         &args,
         "/work",
-        || unreachable!(),
+        |_| unreachable!(),
         |_| {
             *calls.borrow_mut() += 1;
             Ok(())

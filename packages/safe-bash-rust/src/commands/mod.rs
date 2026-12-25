@@ -1432,7 +1432,7 @@ where
         return Ok(Some(out));
     }
     if let Some(out) =
-        fs::try_run_fs_with_input(cmd, args, CommandInput { text: stdin, file }, cwd, env, fs, budget)
+        fs::try_run_fs_with_input(cmd, args, CommandInput { text: stdin, file }, cwd, env, fs, budget, write)
     {
         return Ok(Some(out));
     }

@@ -57,7 +57,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
       const raw = getCommandArguments(context).args;
       const args: string[] = [];
       const directories: string[] = [];
-      let force = false, verbose = false, endOfOptions = false;
+      let force = false, verbose = false, interactive = false, endOfOptions = false;
       let sort = "date";
       let information: "help" | "version" | undefined;
       const absolute = (path: string) => path.startsWith("/") ? path : `${context.cwd.endsWith("/") ? context.cwd : `${context.cwd}/`}${path}`;
@@ -80,10 +80,12 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         } else if (isPut && arg === "--verbose") verbose = true;
         else if (isPut && arg === "--force") force = true;
         else if (isPut && (arg === "--directory" || arg === "--recursive")) continue;
+        else if (isPut && arg === "--interactive") interactive = true;
         else if (!arg.startsWith("--")) {
           for (const flag of arg.slice(1)) {
             if (flag === "h") information = "help";
             else if (isPut && flag === "f") force = true;
+            else if (isPut && flag === "i") interactive = true;
             else if (isPut && flag === "v") verbose = true;
             else if (isPut && "drR".includes(flag)) continue;
             else throw new UsageError(`unrecognized option '-${flag}'`);
@@ -95,7 +97,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           : `Usage: ${name} [OPTION]...${isPut ? " PATH..." : name === "trash-restore" ? " [PATH|ITEM]" : ""}\n`
             + "  -h, --help             show help and exit\n  --version              show implementation information\n"
             + (name === "trash-restore" ? "" : "  --trash-dir=TRASHDIR   select a trash directory through the backend\n")
-            + (isPut ? "  -f, --force            ignore missing files\n  -v, --verbose          explain successful trash operations\n  --                     treat remaining arguments as paths\n"
+            + (isPut ? "  -i, --interactive      ask before each disposal\n  -f, --force            ignore missing files\n  -v, --verbose          explain successful trash operations\n  --                     treat remaining arguments as paths\n"
               : name === "trash-restore" ? "  --sort=date|path|none  sort restore candidates (default: date)\n" : "                         may be repeated to list multiple directories\n");
         await writeText(context.stdout, text);
         return {exitCode: 0};
@@ -105,24 +107,54 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         if (args.length > limits.maxItems) throw new Error("expected PATH... within item limit");
         if (args.some(arg => !arg || arg.includes("\0"))) throw new Error("invalid path");
         let bytes = 0, exitCode = 0;
-        for (const arg of args) {
-          context.signal.throwIfAborted();
-          let line = "";
-          try {
-            await backend.put(absolute(arg), context, directories.at(-1));
-            if (verbose) line = `${name}: trashed '${arg}'\n`;
-          } catch (error) {
+        const answers = (async function* () {
+          let answer = "", bytes = 0;
+          const decoder = new TextDecoder();
+          for await (const chunk of readBytes(context.stdin, context.signal)) {
+            let start = 0;
+            while (start < chunk.length) {
+              const end = chunk.indexOf(10, start);
+              const part = chunk.subarray(start, end < 0 ? chunk.length : end);
+              bytes += part.length;
+              if (bytes > limits.maxOutputBytes) throw new Error("trash confirmation exceeds input limit");
+              answer += decoder.decode(part, { stream: end < 0 });
+              if (end < 0) break;
+              yield answer;
+              answer = ""; bytes = 0; start = end + 1;
+            }
+          }
+          if (bytes) yield answer + decoder.decode();
+        })();
+        try {
+          for (const arg of args) {
             context.signal.throwIfAborted();
-            if (force && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
-            exitCode = 74;
-            line = `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`;
+            if (interactive) {
+              const prompt = `${name}: trash '${arg}'? `;
+              bytes += new TextEncoder().encode(prompt).length;
+              if (bytes > limits.maxOutputBytes) throw new Error("trash output exceeds output limit");
+              await writeText(context.stdout, prompt);
+              context.signal.throwIfAborted();
+              const answer = (await answers.next()).value?.trim().toLowerCase();
+              context.signal.throwIfAborted();
+              if (answer !== "y" && answer !== "yes") continue;
+            }
+            let line = "";
+            try {
+              await backend.put(absolute(arg), context, directories.at(-1));
+              if (verbose) line = `${name}: trashed '${arg}'\n`;
+            } catch (error) {
+              context.signal.throwIfAborted();
+              if (force && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
+              exitCode = 74;
+              line = `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`;
+            }
+            if (line) {
+              bytes += new TextEncoder().encode(line).length;
+              if (bytes > limits.maxOutputBytes) throw new Error("trash output exceeds output limit");
+              await writeText(context.stderr, line);
+            }
           }
-          if (line) {
-            bytes += new TextEncoder().encode(line).length;
-            if (bytes > limits.maxOutputBytes) throw new Error("trash output exceeds output limit");
-            await writeText(context.stderr, line);
-          }
-        }
+        } finally { await answers.return(); }
         return {exitCode};
       } else if (name === "trash-list") {
         if (args.length) throw new Error("usage: trash-list");

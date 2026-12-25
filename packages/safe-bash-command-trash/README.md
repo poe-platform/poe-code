@@ -2,7 +2,7 @@
 
 Clear unwanted files while keeping a way to recover them. `trash` moves entries into the filesystem provider’s trash and exposes listing and restoration, which is useful when an agent is tidying a workspace and the user may need an item back.
 
-`trash` is an alias for `trash-put`, with the same options and limits. Recovery depends on the provider’s trash support and the saved entries it retains. A failed `trash-put` operand reports an error and processing continues with the remaining files; the command exits with status `74` if any unsuppressed operand I/O failure occurs. Invalid options or missing operands return status `2`. Use `trash-put -f` to ignore missing files, `-v` to report successful operations, and `--` before filenames beginning with a dash. All commands support `--help` and `--version` without accessing the trash.
+`trash` is an alias for `trash-put`, with the same options and limits. Recovery depends on the provider’s trash support and the saved entries it retains. A failed `trash-put` operand reports an error and processing continues with the remaining files; the command exits with status `74` if any unsuppressed operand I/O failure occurs. Invalid options or missing operands return status `2`. Use `trash-put -i` or `--interactive` to confirm each file on stdin before moving it, `trash-put -f` to ignore missing files, `-v` to report successful operations, and `--` before filenames beginning with a dash. All commands support `--help` and `--version` without accessing the trash.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-`trash-put` requires at least one file, even with `-f`. Missing operands and invalid or ambiguous options exit with status 2 without accessing the backend. Unsuppressed operand I/O failures exit with status 74.
+`trash-put` requires at least one file, even with `-f`. Interactive prompts go to stdout before reading one line per file. Answer `y` or `yes` (case insensitive) to confirm; other answers, a blank line, or end of input leave the file untouched and succeed. Arguments are validated before any prompt or mutation. Prompts share the output byte limit and each answer is bounded by the same limit. Missing operands and invalid or ambiguous options exit with status 2 without accessing the backend. Unsuppressed operand I/O failures exit with status 74.
 
 `-d`/`--directory` and `-r`/`-R`/`--recursive` are accepted as `rm` compatibility no-ops. Files and directories still go through the provider’s atomic trash operation; these flags do not enable recursive deletion.
 

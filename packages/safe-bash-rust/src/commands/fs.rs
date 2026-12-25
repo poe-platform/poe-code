@@ -40,9 +40,11 @@ pub fn try_run_fs_command(
         env,
         fs,
         &ExecutionBudget::default(),
+        &mut super::capture_write,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn try_run_fs_with_input(
     cmd: &str,
     args: &[String],
@@ -51,60 +53,71 @@ pub(super) fn try_run_fs_with_input(
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
+    write: &mut super::CommandWriter<'_>,
 ) -> Option<BuiltinOutcome> {
     Some(match cmd {
         "ls" => cmd_ls(args, cwd, fs, budget),
         "mkdir" => cmd_mkdir(args, cwd, env, fs, budget),
         "rmdir" => cmd_rmdir(args, cwd, fs, budget),
         "rm" => cmd_rm(args, stdin, cwd, fs, budget),
-        "trash-put" | "trash-list" | "trash-restore" => match safe_bash_command_trash::run(
-            cmd, args, cwd,
-            || {
-                const LIMIT: usize = 16 * 1024 * 1024;
-                let mut answer = Vec::new();
-                if let Some(source) = stdin.file {
-                    source.read(stdin.text, LIMIT + 1, |chunk, _| {
-                        let end = chunk.iter().position(|&byte| byte == b'\n');
-                        let count = end.unwrap_or(chunk.len());
-                        if answer.len() + count > LIMIT { return Err("trash selection exceeds input limit".into()); }
-                        answer.extend_from_slice(&chunk[..count]);
-                        Ok((end.is_none(), count + usize::from(end.is_some())))
-                    })?;
-                } else {
-                    let line = stdin.text.lines().next().unwrap_or("");
-                    if line.len() > LIMIT { return Err("trash selection exceeds input limit".into()); }
-                    answer.extend_from_slice(line.as_bytes());
-                }
-                Ok(bytes_to_stream_string(&answer))
-            },
-            |path| {
-                let options = budget.fuse_path_options(path)?;
-                let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options)?;
-                let result = run_fuse_future(fs.trash_put(parent.path.entry.ino, &parent.name, &options.operation));
-                combine_cleanup(result, parent.path.forget())
-            },
-            |path| {
-                let options = budget.fuse_path_options(path)?;
-                let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
-                let result = run_fuse_future(fs.trash_list(directory.entry.ino, &options.operation));
-                Ok(combine_cleanup(result, directory.forget())?.into_iter().map(|item| safe_bash_command_trash::Item {
-                    name: item.item, path: item.path, deletion_date: item.deletion_date,
-                }).collect())
-            },
-            |path, item| {
-                let options = budget.fuse_path_options(path)?;
-                let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
-                let result = run_fuse_future(fs.trash_restore(directory.entry.ino, item, &options.operation));
-                combine_cleanup(result, directory.forget())
-            },
-        ) {
-            Ok(output) => BuiltinOutcome {
-                stdout: output.stdout,
-                stderr: output.stderr,
-                exit_code: output.exit_code,
-            },
-            Err(safe_bash_command_trash::Error::Usage(error)) => err_out(&format!("{cmd}: {error}\n"), 2),
-            Err(safe_bash_command_trash::Error::Operation(error)) => err_out(&format!("{cmd}: {error}\n"), 1),
+        "trash-put" | "trash-list" | "trash-restore" => {
+            let mut out = ok_out("");
+            let result = safe_bash_command_trash::run(
+                cmd, args, cwd,
+                |prompt| {
+                    budget.check_cancelled()?;
+                    if !write(1, prompt, &mut out) { return Err("trash prompt could not be written".into()); }
+                    budget.check_cancelled()?;
+                    const LIMIT: usize = 16 * 1024 * 1024;
+                    let mut answer = Vec::new();
+                    if let Some(source) = stdin.file {
+                        source.read(stdin.text, LIMIT + 1, |chunk, _| {
+                            let end = chunk.iter().position(|&byte| byte == b'\n');
+                            let count = end.unwrap_or(chunk.len());
+                            if answer.len() + count > LIMIT { return Err("trash selection exceeds input limit".into()); }
+                            answer.extend_from_slice(&chunk[..count]);
+                            Ok((end.is_none(), count + usize::from(end.is_some())))
+                        })?;
+                    } else {
+                        let line = stdin.text.split_once('\n').map_or(stdin.text.as_str(), |(line, _)| line);
+                        if line.len() > LIMIT { return Err("trash selection exceeds input limit".into()); }
+                        answer.extend_from_slice(line.as_bytes());
+                        let consumed = line.len() + usize::from(stdin.text.as_bytes().get(line.len()) == Some(&b'\n'));
+                        stdin.text.drain(..consumed);
+                    }
+                    budget.check_cancelled()?;
+                    Ok(bytes_to_stream_string(&answer))
+                },
+                |path| {
+                    let options = budget.fuse_path_options(path)?;
+                    let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options)?;
+                    let result = run_fuse_future(fs.trash_put(parent.path.entry.ino, &parent.name, &options.operation));
+                    combine_cleanup(result, parent.path.forget())
+                },
+                |path| {
+                    let options = budget.fuse_path_options(path)?;
+                    let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+                    let result = run_fuse_future(fs.trash_list(directory.entry.ino, &options.operation));
+                    Ok(combine_cleanup(result, directory.forget())?.into_iter().map(|item| safe_bash_command_trash::Item {
+                        name: item.item, path: item.path, deletion_date: item.deletion_date,
+                    }).collect())
+                },
+                |path, item| {
+                    let options = budget.fuse_path_options(path)?;
+                    let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+                    let result = run_fuse_future(fs.trash_restore(directory.entry.ino, item, &options.operation));
+                    combine_cleanup(result, directory.forget())
+                },
+            );
+            let result = match result {
+                Ok(output) => BuiltinOutcome { stdout: output.stdout, stderr: output.stderr, exit_code: output.exit_code },
+                Err(safe_bash_command_trash::Error::Usage(error)) => err_out(&format!("{cmd}: {error}\n"), 2),
+                Err(safe_bash_command_trash::Error::Operation(error)) => err_out(&format!("{cmd}: {error}\n"), 1),
+            };
+            out.stdout.push_str(&result.stdout);
+            out.stderr.push_str(&result.stderr);
+            if out.exit_code == 0 { out.exit_code = result.exit_code; }
+            out
         },
         "cp" => cp::cmd_cp(args, stdin, cwd, env, fs, budget),
         "mv" => cmd_mv(args, stdin, cwd, env, fs, budget),

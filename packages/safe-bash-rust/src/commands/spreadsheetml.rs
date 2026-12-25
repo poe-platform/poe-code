@@ -82,18 +82,31 @@ fn formula(input: &str, row: usize, column: usize) -> Result<String, &'static st
     Ok(output)
 }
 
-pub(super) fn probe(bytes: &[u8], limit: usize) -> bool {
-    if bytes.len() > limit { return false; }
-    let Ok(source) = std::str::from_utf8(bytes) else { return false; };
-    let Ok(document) = xml::parse(source, None, None) else { return false; };
+fn parse(bytes: &[u8], remaining: &mut usize) -> Result<xml::Document, &'static str> {
+    if bytes.len() > *remaining { return Err(LIMIT); }
+    if !bytes.starts_with(&[0xff, 0xfe]) && !bytes.starts_with(&[0xfe, 0xff]) {
+        let source = std::str::from_utf8(bytes).map_err(|_| INVALID)?;
+        return xml::parse(source, Some("UTF-8"), None).map_err(|_| INVALID);
+    }
+    let mut decoder = xml::Decoder::default();
+    let mut source = String::new();
+    for part in bytes.chunks(4096) {
+        let text = decoder.decode(part).map_err(|_| INVALID)?;
+        spend(remaining, text.len())?;
+        source.push_str(&text);
+    }
+    decoder.finish().map_err(|_| INVALID)?;
+    xml::parse(&source, decoder.encoding, None).map_err(|_| INVALID)
+}
+
+pub(super) fn probe(bytes: &[u8], mut limit: usize) -> bool {
+    let Ok(document) = parse(bytes, &mut limit) else { return false; };
     document.nodes.iter().find_map(|node| if let XmlNode::Element(el) = node { Some(el) } else { None })
         .is_some_and(|root| named(root, &[], "Workbook"))
 }
 
 pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<Vec<WorkbookSheet>, String> {
-    if bytes.len() > remaining { return Err(LIMIT.into()); }
-    let source = std::str::from_utf8(bytes).map_err(|_| INVALID)?;
-    let document = xml::parse(source, None, None).map_err(|_| INVALID)?;
+    let document = parse(bytes, &mut remaining)?;
     let root = document.nodes.iter().find_map(|node| if let XmlNode::Element(el) = node { Some(el) } else { None }).ok_or(INVALID)?;
     if !named(root, &[], "Workbook") { return Err(INVALID.into()); }
     let mut sheets = Vec::new();

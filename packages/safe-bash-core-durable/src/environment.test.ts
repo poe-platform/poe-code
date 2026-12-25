@@ -191,13 +191,14 @@ test("environment builtins obey command budgets and do not dispatch registry ove
   } finally { await fs.destroy(); }
 });
 
-test("exported functions reject explicitly", async () => {
-  const fs = createMemoryFuseFileSystem();
-  const commands = new CommandRegistry();
+test("exporting a missing function returns failure without creating a variable", async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   try {
-    for (const source of ['export -f name', 'export -nf', 'export -pf']) {
+    for (const source of ['export -f name', 'export -fn name']) {
       const execution = new DurableExecution(source, { commands, fs });
-      await assert.rejects(execution.run(), /unsupported/i, source);
+      assert.equal((await execution.run()).exitCode, 1);
+      assert.ok(new TextDecoder().decode(execution.result.stderr).includes('not a function'));
+      assert.equal(Object.hasOwn(JSON.parse(execution.snapshot()).variables, 'name'), false);
     }
   } finally { await fs.destroy(); }
 });

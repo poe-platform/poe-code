@@ -29,7 +29,7 @@ here-document delimiter remains literal and never runs a command.
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
 | Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots`, `globstar` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
-| Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
+| Environment | Variable and function exports, export removal, and `unset [-v|-f]` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections; `set -P` makes physical resolution the default |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar/positional slices, variable names and prefix/suffix removal retain nested progress |
@@ -1058,8 +1058,8 @@ substitutions and arithmetic writes are not repeated after restore.
 `before-declaration-list` precedes each declaration read and output;
 `before-unset-element` precedes removal.
 
-Only exported variables reach registered commands, together with that command's
-prefix assignments. Supplied environment entries retain their names and values
+Exported variables and functions reach registered commands, together with that
+command's prefix assignments. Supplied environment entries retain their names and values
 across snapshots, including names that shell assignment syntax cannot express.
 `export name` marks even an unset variable for future export;
 `export name=value` accepts spaces without field splitting. `export -n name`
@@ -1662,3 +1662,22 @@ mode for one command, and `set +P` restores logical resolution. The option
 survives checkpoints, is shared by function calls, and is isolated in subshells,
 command substitutions and pipeline stages. In physical mode, `CDPATH` and
 `cd -` print the selected path spelling while `PWD` records the resolved path.
+
+`export -f name` and `declare -fx name` make a function available in registered
+commands' environments as `BASH_FUNC_<name>%%`. `export -nf name` or
+`declare +x -f name` removes that attribute. Redefining an exported function
+keeps its attribute; unsetting the function removes it. Subshells, substitutions
+and pipeline stages isolate these changes, while functions share their shell's
+function table.
+
+`export -pf` lists exported definitions with their attributes. Declaration
+listings with `-p` inspect attributes without changing them, so
+`declare -fxp name` does not export an unexported function. Each selected
+mutation or listing has a declaration boundary and retains its operand cursor.
+
+Environment serialization preserves the function's body bytes, here-documents,
+nested syntax and redirections without executing the body. A prepared invocation
+keeps that exact environment even when a later signal redefines the function.
+`exec -c` clears function exports along with the rest of the command environment.
+Host-provided `BASH_FUNC_` entries remain environment data; execution requires an
+explicitly supplied shell definition rather than an automatic environment import.

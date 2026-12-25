@@ -3809,3 +3809,72 @@ including relative prefixes, dots and repeated slashes, while PWD becomes
 physical. Twenty recorded fixtures pass, plus three recovery tests for pipeline
 isolation, signal changes before cd, and snapshot validation. Broad verification
 and delivery are pending. Full shell coverage and the 96-hour goal remain active.
+
+Physical directory mode committed locally as 6a1c4c90b1 and verified on remote
+main as ad6ebe6dcd135bf66e4d371cfc6f0dc44947e34f. Fresh isolated Node 26.15.0
+build, lint/typechecks and all 1,605 tests passed. Three fresh-process checks
+passed: pending option, pending cd against a changed symlink, and completed cd
+without rechecking filesystem access. Owning CI 51727802242 succeeded and published 0.0.123.
+
+Next investigation: allexport (-a). Thirty native probes are retained in
+out/durable-allexport-native.json; they are evidence for the next test-first
+increment, not maintained tests. Scalars assigned by plain assignment, read,
+for, arithmetic, parameter defaults and named-fd opens become exported. Explicit
+indexed/associative element and compound-array writes do not newly add export;
+scalar assignment to an existing array does. Existing export flags survive array
+conversion and read -a. Bare global declare creates an exported unset variable;
+bare local/declare-in-function does not, but local assignment does. export -n
+assignment clears export after the write, while declare/local +x assignment
+under -a ends exported. Temporary prefix assignments restore prior export flags.
+Crucially, function definitions under -a also become exported (native export -pf
+confirms it); implement exported-function state/command environment and its
+explicit export/declare behavior as part of this work instead of silently
+limiting -a to scalars. Inspect existing function display/source paths and
+Contracts environment transport before selecting the representation. No
+allexport code or maintained tests have been added yet. Full goal is active.
+
+Existing aggregate reference confirms exported functions use BASH_FUNC_<name>%%
+environment entries (runtime.ts exportedEnvironment), and its child-runtime
+transfer only admits bodies already known to the parent when the matching env
+text survives. Do not add arbitrary environment-function imports. Durable
+formatFunction currently renders a name-prefixed display definition; export
+serialization needs the body form without the name/trailing newline while
+retaining bytes, here-documents and function-body redirections. Relevant durable
+paths are function installation near machine.ts:2597, unset function removal,
+export frames, declaration function listing, invocation environment preparation,
+and environment cloning/restoration. Existing declare function attributes
+explicitly reject x; export currently accepts only n/p. This is the necessary
+foundation for allexport rather than an unrelated extra API.
+
+Physical-mode publication verified: registry gitHead matches
+ad6ebe6dcd135bf66e4d371cfc6f0dc44947e34f; downloaded SHA-512 is
+4TvGJ29Qz0whYzIr1ZODHo0jwGzAaQP6+6VffUqWPr2L4RoWGxBJqqCoQfmMt9yD2FDGnpUp82Zaip1cS3Zvjw==.
+The archive has 45 runtime/declaration/readme/license files. A fresh consumer
+passed all 23 focused public-import tests and the three fresh-process checks.
+The delivery checkout, archive, consumer and consumed physical-mode logs were
+removed. Only out/durable-allexport-native.json remains as needed evidence for
+the next implementation. This progress receipt is pending the next atomic
+commit. The full 96-hour objective is active; do not mark it complete.
+
+Function-export implementation is in progress (uncommitted). Twenty-five
+recorded export/declare/listing fixtures and fifteen recorded environment-body
+fixtures were red before implementation and now pass. Snapshot format is 97;
+exportedFunctions is validated alongside each environment's function table.
+Export/declare operand cursors checkpoint flag changes and listings; unsetting
+a function clears its flag and redefinition preserves it. The existing function
+renderer produces native compact environment bodies without dropping bytes,
+here-documents or redirects. Prepared invocations capture exported bodies and
+exec -c omits them. No arbitrary environment function import is added. Ten
+recovery tests pass for signals, body retention, streaming/SIGPIPE, pending-write
+reconciliation, byte transport, dynamic eval sources, validation, budgets and
+explicit re-evaluation of transferred bodies. The first broad run passed 1,644
+of 1,645 tests; its sole failure was the old exported-functions-unsupported
+expectation, now replaced with missing-function failure semantics. Final broad
+verification, fresh-process tests and delivery are pending. Allexport remains
+the following implementation after this function-export foundation.
+
+Final local function-export verification passed: all 1,655 maintained tests,
+lint/source and test typechecks, and build. Four fresh-process checks passed
+before the export flag change, before invocation, at a pending stdout write
+with explicit recovery, and after completed command output with no replay.
+Isolated delivery checks and publication verification follow.

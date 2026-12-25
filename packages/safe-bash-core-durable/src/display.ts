@@ -2,8 +2,9 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatFunction(name: string, body: number, program: Script[], work: (amount: number) => void): Value {
+export function formatFunction(name: string | null, body: number, program: Script[], work: (amount: number) => void): Value {
   const output: Value[] = [];
+  let first = name === null;
   let documents: Extract<Redirection, { document: Value }>[] = [];
   const put = (value: Value): void => { work(value.length + 1); output.push(value); };
   const spelling = (parts: (Value | { script: number })[], trim = false): void => {
@@ -31,11 +32,12 @@ export function formatFunction(name: string, body: number, program: Script[], wo
   };
   const word = (value: Word): void => { spelling(value.spelling ?? [value.plain ?? "''"]); };
   const newline = (indent: string, blank = true): void => {
+    if (first) { first = false; put(' '); return; }
     put('\n');
     for (const document of documents) { put(document.document); put(document.delimiter); put('\n'); }
     if (documents.length && blank) put('\n');
     documents.length = 0;
-    put(indent);
+    put(name === null && indent ? ' ' : indent);
   };
   function script(id: number, indent: string, terminate = false, separators = false): void {
     const lists = program[id]!.lists;
@@ -150,8 +152,8 @@ export function formatFunction(name: string, body: number, program: Script[], wo
     if (value.kind === 'group') command(value, indent);
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
   }
-  put(name + ' () '); newline('');
+  if (name === null) put('() '); else { put(name + ' () '); newline(''); }
   definition(program[body]!.functionBody!, '');
-  newline('');
+  if (name !== null || documents.length) newline('', name !== null);
   return joinValues(output);
 }

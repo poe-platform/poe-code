@@ -673,6 +673,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 layout = match (formats.next(), formats.next()) {
                     (Some("vertical"), None) => "vertical",
                     (Some("commas"), None) => "commas",
+                    (Some("across" | "horizontal"), None) => "horizontal",
                     (Some("long" | "verbose"), None) => "long",
                     (Some("single-column"), None) => "single-column",
                     _ => return err_out(&format!("ls: unsupported format '{value}'\n"), 2),
@@ -955,6 +956,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     '1' => { if layout != "long" { layout = "single-column"; } }
                     'C' => layout = "vertical",
                     'm' => layout = "commas",
+                    'x' => layout = "horizontal",
                     'w' | 'T' => {
                         let value = if flags.as_str().is_empty() {
                             i += 1;
@@ -1230,12 +1232,16 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             row.push_str(suffix(entry.mode));
         }
         let terminator = if zero { '\0' } else { '\n' };
-        if layout == "vertical" {
+        if matches!(layout, "horizontal" | "vertical") {
             row_memory.reserve(row.capacity().saturating_add(2 * std::mem::size_of::<String>()))
                 .map_err(|e| budget.record_exceeded(e))?;
             names.push(row);
             if last {
-                ls_columns::render(names, width, tabsize, unicode, out, budget)?;
+                if layout == "vertical" {
+                    ls_columns::render(names, width, tabsize, unicode, out, budget)?;
+                } else {
+                    render_ls_rows(names, out, width, tabsize, terminator, budget)?;
+                }
             }
         } else if layout == "commas" {
             if !last { row.push(','); }
@@ -1418,6 +1424,77 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         stderr,
         exit_code: code,
     }
+}
+
+fn render_ls_rows(
+    names: &[String], out: &mut String, width: usize, tabsize: usize, terminator: char,
+    budget: &ExecutionBudget,
+) -> Result<(), String> {
+    if names.is_empty() { return Ok(()); }
+    // One cell per name, two between columns, and one spare terminal cell.
+    // Width zero and huge widths still allocate only from the entry count.
+    let mut columns = if width == 0 { names.len() } else { names.len().min((width / 3).max(1)) };
+    let memory = budget.alloc_guard.scope();
+    memory.reserve(columns.saturating_mul(std::mem::size_of::<usize>()))
+        .map_err(|e| budget.record_exceeded(e))?;
+    let mut widths = vec![0usize; columns];
+    let display_width = |name: &str, start: usize| {
+        name.chars().fold(start, |cell, ch| {
+            cell.saturating_add(if ch == '\t' && tabsize > 0 {
+                tabsize - cell % tabsize
+            } else {
+                super::coreutils::fold_char_width(ch as u32)
+            })
+        }).saturating_sub(start)
+    };
+    loop {
+        widths.fill(0);
+        let mut total = 0usize;
+        for (column, maximum) in widths.iter_mut().enumerate() {
+            for name in names.iter().skip(column).step_by(columns) {
+                budget.tick_loop()?;
+                *maximum = (*maximum).max(display_width(name, total));
+            }
+            total = total.saturating_add(*maximum).saturating_add(2);
+        }
+        // GNU wraps an exact-width row rather than filling the final cell.
+        if width == 0 || columns == 1 || total.saturating_sub(2) < width { break; }
+        columns -= 1;
+        widths.truncate(columns);
+    }
+    for row in names.chunks(columns) {
+        let mut cell = 0usize;
+        for (column, name) in row.iter().enumerate() {
+            budget.tick_loop()?;
+            let target = cell.saturating_add(widths[column]).saturating_add(2);
+            cell = cell.saturating_add(display_width(name, cell));
+            let mut tabs = 0usize;
+            let spaces = if column + 1 < row.len() {
+                // GNU emits tabs only when the remaining tab stops save bytes.
+                while tabsize > 0 && target - cell > 1 && target / tabsize > (cell + 1) / tabsize {
+                    budget.tick_loop()?;
+                    tabs += 1;
+                    cell += tabsize - cell % tabsize;
+                }
+                target - cell
+            } else { 0 };
+            let padding = tabs.saturating_add(spaces);
+            let needed = out.len().saturating_add(name.len()).saturating_add(padding).saturating_add(1);
+            if needed > budget.remaining_output_bytes() {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes", budget.limits.max_output_bytes,
+                )));
+            }
+            memory.reserve(name.len().saturating_add(padding).saturating_add(1))
+                .map_err(|e| budget.record_exceeded(e))?;
+            out.push_str(name);
+            out.extend(std::iter::repeat_n('\t', tabs));
+            out.extend(std::iter::repeat_n(' ', spaces));
+            cell = target;
+        }
+        out.push(terminator);
+    }
+    Ok(())
 }
 
 fn cmd_mkdir(
@@ -7611,7 +7688,7 @@ mod tests {
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sxk".chars() {
+        for ch in "sk".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",

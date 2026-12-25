@@ -306,7 +306,9 @@ impl<'a> Document<'a> {
                         {
                             return Err("Invalid NUT audio parameters");
                         }
-                    } else if kind == 0 && matches!(&tag, b"RGB\x18" | b"BGR\x18") {
+                    } else if kind == 0
+                        && matches!(&tag, b"RGB\x18" | b"BGR\x18" | b"FFV1" | b"FMP4")
+                    {
                         track.width = reader.size()?;
                         track.height = reader.size()?;
                         track.sar = (reader.word()?, reader.word()?);
@@ -509,6 +511,9 @@ impl<'a> Document<'a> {
     }
 }
 impl Track<'_> {
+    fn compressed_video(&self) -> bool {
+        matches!(&self.tag, b"FFV1" | b"FMP4")
+    }
     pub fn kind(&self) -> &'static str {
         if self.format.is_some() {
             "audio"
@@ -648,6 +653,15 @@ impl Document<'_> {
                     .count(),
             )
         };
+        if counts.0
+            && self
+                .tracks
+                .iter()
+                .enumerate()
+                .any(|(i, t)| enabled(i) && t.compressed_video())
+        {
+            return Err("NUT compressed video decoding is not supported");
+        }
         let codec = |t: &Track| {
             if let Some(f) = t.format {
                 Codec::Audio {
@@ -690,13 +704,21 @@ impl Document<'_> {
                         };
                         let mut row = info.stream(i, counts);
                         row.retain(|(k, _)| {
-                            !matches!(
+                            !(matches!(
                                 *k,
                                 "sample_aspect_ratio"
                                     | "display_aspect_ratio"
                                     | "color_range"
                                     | "color_space"
-                            )
+                            ) || t.compressed_video()
+                                && matches!(
+                                    *k,
+                                    "pix_fmt"
+                                        | "coded_width"
+                                        | "coded_height"
+                                        | "has_b_frames"
+                                        | "nb_frames"
+                                ))
                         });
                         let tag = t
                             .tag
@@ -709,13 +731,20 @@ impl Document<'_> {
                                 }
                             })
                             .collect::<String>();
-                        let name = t
-                            .format
-                            .map_or_else(|| "rawvideo".into(), |f| format!("pcm_{}", f.name()));
+                        let name = t.format.map_or_else(
+                            || match &t.tag {
+                                b"FFV1" => "ffv1".into(),
+                                b"FMP4" => "mpeg4".into(),
+                                _ => "rawvideo".into(),
+                            },
+                            |f| format!("pcm_{}", f.name()),
+                        );
                         let long = match name.as_str() {
                             "pcm_s16le" => "PCM signed 16-bit little-endian",
                             "pcm_s16be" => "PCM signed 16-bit big-endian",
                             "rawvideo" => "raw video",
+                            "ffv1" => "FFmpeg video codec #1",
+                            "mpeg4" => "MPEG-4 part 2",
                             _ => &name,
                         };
                         for (key, value) in &mut row {
@@ -1245,6 +1274,9 @@ impl Track<'_> {
         Ok(times)
     }
     pub fn image(&self, i: usize, limit: usize) -> Result<super::png_pixels::Raster, &'static str> {
+        if self.compressed_video() {
+            return Err("NUT compressed video decoding is not supported");
+        }
         let pixels = self
             .width
             .checked_mul(self.height)
@@ -1272,7 +1304,8 @@ impl Track<'_> {
         }
         Ok(super::png_pixels::Raster {
             page: Default::default(),
-            quantum: None, properties: Default::default(),
+            quantum: None,
+            properties: Default::default(),
             resolution: Default::default(),
             width: self.width,
             height: self.height,

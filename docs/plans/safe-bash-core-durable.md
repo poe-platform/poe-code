@@ -5179,3 +5179,20 @@ numeric range. Fourteen focused tests include every-boundary restoration,
 invalid early descriptors before later flags/zero-timeout/count-zero modes,
 preserved unread input and rejected forged frames. Build/lint/all 2,473 tests
 and six actual process restarts pass. Format stays 124; isolated delivery follows.
+
+Timeout-conversion probes found that Bash rounds at the seventh fractional
+digit; the previous truncation turned .0000009 into a non-consuming zero poll.
+Further native probes establish signed-64-bit whole seconds and an unsigned
+fraction: -.1 is positive fractional time, while -1.1 rejects; whole-second
+overflow wraps before the negative-seconds check. The parser now matches those
+observations and keeps its existing safe deadline ceiling. The decimal fixture
+matrix covers rounding, zero fractions, signed fractions and wrap boundaries;
+three checkpoint tests verify fractional carry to exactly one second and expiry
+without consuming input. Full checks and fresh-process verification follow.
+
+Timeout conversion build/lint/all 2,476 tests and ten actual process restarts
+pass, including tiny positive deadlines, rounding carry, signed fractions and
+integer wrap. Isolated delivery follows. Read-option local 9d4a2385734 was
+isolated as aeae0d74e68e4b1fdc49eac024b32a645a758def and delivered to remote main
+7a94ff758d0fba4ccfaebc6fae8f56f6a417e41e. Its delivery checkout is removed;
+CI 51785396903 and artifact verification remain in progress.

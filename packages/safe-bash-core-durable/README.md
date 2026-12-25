@@ -1568,9 +1568,13 @@ running a signal handler, or restoring in a fresh process does not extend it.
 Once input is complete, later pauses cannot turn a successful read into a timeout.
 The scheduler wakes blocked readers when their deadline arrives and removes the
 wake timer when paused or interrupted. Timeout completion uses the ordinary
-assignment boundaries; it does not deliver an ALRM trap. Decimal input retains
-microsecond precision, while wakeup scheduling follows the host's clock and timer
+assignment boundaries; it does not deliver an ALRM trap. Decimal input rounds
+to microsecond precision, while wakeup scheduling follows the host's clock and timer
 resolution. Hosts restoring on another machine must keep their clocks aligned.
+Conversion follows Bash's signed 64-bit seconds component and unsigned fraction:
+negative whole seconds reject, while a negative sign on a zero whole-second
+component does not negate the fraction. For example, `-.1` selects 100 ms and
+`.0000009` selects one microsecond rather than readiness polling.
 
 Special-file reads, including character devices, keep positive deadlines. The
 backend receives a cancellation signal when the deadline expires. A successful backend

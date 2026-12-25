@@ -20,7 +20,7 @@ export interface ReadProgress {
   characters: number;
 }
 
-// Bash accepts decimal seconds and discards digits below microsecond precision.
+// Bash parses signed machine-width seconds and rounds the unsigned fractional part.
 export function readTimeout(value: Value): number | undefined {
   if (typeof value !== 'string') return;
   let digits = value;
@@ -28,8 +28,13 @@ export function readTimeout(value: Value): number | undefined {
   if (negative || digits[0] === '+') digits = digits.slice(1);
   const parts = digits.split('.');
   if (parts.length > 2 || !parts.every(part => [...part].every(char => char >= '0' && char <= '9'))) return;
-  const milliseconds = Number(parts[0]) * 1000 + Number((parts[1] ?? '').slice(0, 6).padEnd(6, '0')) / 1000;
-  if (negative && milliseconds !== 0) return;
+  let seconds = 0n;
+  for (const digit of parts[0]!) seconds = BigInt.asIntN(64, seconds * 10n + BigInt(digit));
+  if (negative) seconds = BigInt.asIntN(64, -seconds);
+  if (seconds < 0n) return;
+  const fraction = parts[1] ?? '';
+  const microseconds = Number(fraction.slice(0, 6).padEnd(6, '0')) + Number((fraction[6] ?? '0') >= '5');
+  const milliseconds = Number(seconds) * 1000 + microseconds / 1000;
   return Math.min(Number.MAX_SAFE_INTEGER, milliseconds);
 }
 

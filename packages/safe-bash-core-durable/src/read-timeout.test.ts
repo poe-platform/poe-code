@@ -21,13 +21,16 @@ test('zero-timeout readiness preserves variables, input cursors and descriptor v
   } finally { await fs.destroy(); }
 });
 
-test('timeout operands retain Bash decimal grammar, errors and microsecond truncation', async t => {
+test('timeout operands retain Bash decimal grammar, errors and microsecond rounding', async t => {
   t.mock.method(Date, 'now', () => 100_000);
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures: [string, string, string][] = [
     ['-t +1', '0', 'hi'], ['-t 1.', '0', 'hi'], ['-t 00.01', '0', 'hi'], ['-t 2147483648', '0', 'hi'],
     ['-t .', '0', 'old'], ["-t ''", '0', 'old'], ['-t +', '0', 'old'], ['-t +.', '0', 'old'], ['-t -0', '0', 'old'], ['-t -.0', '0', 'old'], ['-t 0.0000001', '0', 'old'],
+    ['-t .00000049', '0', 'old'], ['-t -.00000049', '0', 'old'], ['-t .0000005', '0', 'hi'], ['-t .0000009', '0', 'hi'], ['-t -.0000005', '0', 'hi'],
+    ['-t -.1', '0', 'hi'], ['-t -.9999999', '0', 'hi'], ['-t -1.1', '1', 'old'],
+    ['-t 9223372036854775808', '1', 'old'], ['-t 18446744073709551616', '0', 'old'], ['-t 18446744073709551617', '0', 'hi'], ['-t -9223372036854775809', '0', 'hi'],
     ['-t -1', '1', 'old'], ["-t ' .1'", '1', 'old'], ['-t 1e0', '1', 'old'], ['-t 0x1', '1', 'old'], ['-t NaN', '1', 'old'], ['-t 1.2.3', '1', 'old'], ['-t', '2', 'old'],
   ];
   try {
@@ -39,6 +42,19 @@ test('timeout operands retain Bash decimal grammar, errors and microsecond trunc
       }
       assert.equal(execution.executionState, 'finished', source); assert.deepEqual(rows.splice(0), [[status, value]], source);
     }
+  } finally { await fs.destroy(); }
+});
+
+for (const options of ['-t .9999999', '-t 0.9999995', '-t 1.0000004']) test('rounded read deadlines carry fractional seconds across checkpoints: ' + options, async t => {
+  let now = 100_000; t.mock.method(Date, 'now', () => now);
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  const source = 'read ' + options + ' x'; let execution = new DurableExecution(source, { fs, commands, stdin: 'unread\n' });
+  try {
+    for (let count = 0; count < 80; count++) if ((await execution.step()).kind === 'before-read') break;
+    const saved = JSON.parse(execution.snapshot()); assert.equal(saved.frames.at(-1).timeout, 1000); assert.equal(saved.frames.at(-1).deadline, 101_000);
+    now = 101_000;
+    execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    await execution.run(); assert.equal(execution.result.exitCode, 142); assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
   } finally { await fs.destroy(); }
 });
 

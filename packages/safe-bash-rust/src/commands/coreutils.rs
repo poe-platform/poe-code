@@ -9491,7 +9491,24 @@ pub(super) fn parse_absolute_date_spec(
     let mut work = s;
     let mut named_date = None;
     let (first, rest) = s.split_once(char::is_whitespace).unwrap_or((s, ""));
-    if let Some((name, day_year)) = first.split_once('-') {
+    let named_parts = if let Some((name, day_year)) = first.split_once('-') {
+        day_year
+            .split_once('-')
+            .map(|(day, year)| (name, day, year, rest))
+    } else {
+        let mut fields = rest.split_whitespace();
+        match (fields.next(), fields.next(), fields.next()) {
+            (Some(second), Some(year), None) => {
+                if first.bytes().all(|b| b.is_ascii_digit()) {
+                    Some((second, first, year, ""))
+                } else {
+                    Some((first, second, year, ""))
+                }
+            }
+            _ => None,
+        }
+    };
+    if let Some((name, day, year, rest)) = named_parts {
         let months = [
             "January",
             "February",
@@ -9516,9 +9533,6 @@ pub(super) fn parse_absolute_date_spec(
                 || month[..3].eq_ignore_ascii_case(name)
                 || (*month == "September" && name.eq_ignore_ascii_case("sept"))
         }) {
-            let (day, year) = day_year
-                .split_once('-')
-                .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
             if day.is_empty()
                 || day.len() > 2
                 || year.len() < 4

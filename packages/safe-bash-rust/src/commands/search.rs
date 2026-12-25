@@ -5959,6 +5959,7 @@ fn cmd_grep(
         replace: None,
         multiline: false,
         show_column: false,
+        vimgrep: false,
         ignore_binary: binary_files == "without-match",
         count_matches: false,
         include_zero: true,
@@ -6059,6 +6060,7 @@ fn cmd_rg(
     let mut crlf = false;
     let mut line_number = false;
     let mut show_column = false;
+    let mut vimgrep = false;
     let mut byte_offset = false;
     let mut null_delim = false;
     let mut null_data = false;
@@ -6261,6 +6263,12 @@ fn cmd_rg(
                 "--column" => {
                     show_column = true;
                     line_number = true;
+                }
+                "--vimgrep" => {
+                    vimgrep = true;
+                    show_column = true;
+                    line_number = true;
+                    with_filename = true;
                 }
                 "--no-column" => show_column = false,
                 "--no-line-number" => line_number = false,
@@ -6669,7 +6677,7 @@ fn cmd_rg(
 
     if help_requested {
         return ok_out(
-            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n      --max-columns-preview Show the start of omitted long lines\n      --no-max-columns-preview Disable long-line previews\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=never       Disable color\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase selection supports Unicode simple case folding.\nWord selection (-w, \\w, \\b) supports Unicode letters, marks and numbers.\nExtended regex syntax requires a configured executor.\n",
+            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n      --max-columns-preview Show the start of omitted long lines\n      --no-max-columns-preview Disable long-line previews\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n      --vimgrep           Print each match with filename, line and column\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=never       Disable color\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase selection supports Unicode simple case folding.\nWord selection (-w, \\w, \\b) supports Unicode letters, marks and numbers.\nExtended regex syntax requires a configured executor.\n",
         );
     }
     if let Some(vmode) = version_mode {
@@ -7047,11 +7055,12 @@ fn cmd_rg(
             replace,
             multiline: multiline && cross_line,
             show_column,
+            vimgrep,
             ignore_binary: false,
             count_matches,
             include_zero,
             trim,
-            heading,
+            heading: heading && !vimgrep,
             crlf,
             context_separator,
             initial_tab: false,
@@ -7104,6 +7113,7 @@ struct GrepConfig<'a> {
     replace: Option<String>,
     multiline: bool,
     show_column: bool,
+    vimgrep: bool,
     ignore_binary: bool,
     count_matches: bool,
     include_zero: bool,
@@ -7669,9 +7679,10 @@ fn render_search_record(
     mut finish_piece: impl FnMut(&mut String) -> bool,
 ) -> bool {
     let sep = if selected { ':' } else { '-' };
-    let pieces = cfg.only_matching && !cfg.invert && selected;
+    let pieces = (cfg.only_matching || cfg.vimgrep) && !cfg.invert && selected;
     for i in 0..if pieces { spans.len() } else { 1 } {
-        let piece = pieces.then(|| spans[i]);
+        let matched = pieces.then(|| spans[i]);
+        let piece = matched.filter(|_| cfg.only_matching);
         if !is_rg && piece.is_some_and(|(s, e)| s == e) {
             continue;
         }
@@ -7683,7 +7694,7 @@ fn render_search_record(
             out.push_str(&format!("{}{sep}", number));
         }
         if cfg.show_column
-            && let Some((start, _)) = piece.or_else(|| spans.first().copied())
+            && let Some((start, _)) = matched.or_else(|| spans.first().copied())
         {
             out.push_str(&format!("{}{sep}", start + 1));
         }

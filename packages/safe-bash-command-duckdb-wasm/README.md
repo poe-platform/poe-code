@@ -41,6 +41,8 @@ DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
 in both delimited output and JSON strings.
 Timestamps use calendar text with their exact fractional seconds, including
 nanoseconds; timezone-aware timestamps include their UTC offset.
+TIME values use time-of-day text with exact fractional seconds; TIMETZ values
+also preserve their original UTC offset, including in nested values.
 Intervals retain their year/month, day and exact time components as text,
 including mixed signs and zero intervals.
 

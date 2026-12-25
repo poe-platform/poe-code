@@ -19,7 +19,7 @@ Interactive dot commands, extension loading and networking are unavailable.
 `;
 
 export async function createMedia(options) {
-  let db;
+  let db, arrowMetadata;
   const handles = new Map();
   const empty = new Uint8Array();
   const fail = (mod, error) => {
@@ -44,6 +44,31 @@ export async function createMedia(options) {
       // Instrumented native loops call this sentinel. A zero-byte shell write
       // checks cancellation and caller budgets without changing output.
       if (feature === -1) { if (db?.mod) mod.FS.write(mod.FS.getStream(1), empty, 0, 0); return 0; }
+      if (feature < -1) {
+        // Read the standard Arrow C schema ABI before upstream ImportSchema
+        // discards map entry metadata. Only schema metadata is retained, never rows.
+        const memory = new DataView(mod.HEAPU8.buffer);
+        const schema = pointer => {
+          const metadata = new Map();
+          let position = memory.getUint32(pointer + 8, true);
+          if (position) {
+            const count = memory.getInt32(position, true);
+            position += 4;
+            const read = () => {
+              const length = memory.getInt32(position, true);
+              position += 4;
+              const value = text(mod, position, length);
+              position += length;
+              return value;
+            };
+            for (let index = 0; index < count; index++) metadata.set(read(), read());
+          }
+          const count = memory.getUint32(pointer + 24, true), children = memory.getUint32(pointer + 32, true);
+          return { metadata, children: Array.from({ length: count }, (_, index) => schema(memory.getUint32(children + index * 4, true))) };
+        };
+        arrowMetadata = schema(~feature);
+        return 0;
+      }
       return feature === 1;
     },
     getDefaultDataProtocol() { return 1; },
@@ -172,7 +197,9 @@ export async function createMedia(options) {
         let offset = 0; for (const bytes of chunks) { input.set(bytes, offset); offset += bytes.length; }
         sql.push(new TextDecoder().decode(input));
       }
-      db.open({ path, accessMode: readonly ? 2 : 3, maximumThreads: 1, useDirectIO: true, allowUnsignedExtensions: true });
+      // Ordinary Arrow TIME64 conversion discards TIMETZ offsets. Preserve the
+      // upstream logical types in extension metadata and decode each batch.
+      db.open({ path, accessMode: readonly ? 2 : 3, maximumThreads: 1, useDirectIO: true, allowUnsignedExtensions: true, arrowLosslessConversion: true });
       connection = db.connect();
       // Instrumented extension bytes differ from the signed upstream payload. The
       // dynamic linker accepts only the two build-time hash-verified modules.
@@ -183,9 +210,42 @@ export async function createMedia(options) {
         return mode === 'csv' && [separator, '"', '\n', '\r'].some(char => text.includes(char)) ? '"' + text.split('"').join('""') + '"' : text;
       };
       const timezoneFormats = new Map();
-      const value = (data, row) => {
+      const arrowTypes = new WeakMap();
+      const value = (data, row, field) => {
         if (!data.getValid(row)) return null;
         const { type } = data;
+        let extension = arrowTypes.get(field);
+        if (extension === undefined) {
+          extension = field.metadata.get('ARROW:extension:name') ?? '';
+          if (extension === 'arrow.opaque') {
+            const metadata = JSON.parse(field.metadata.get('ARROW:extension:metadata'));
+            extension = metadata.vendor_name + ':' + metadata.type_name;
+          }
+          arrowTypes.set(field, extension);
+        }
+        if (DataType.isTime(type) || extension === 'DuckDB:time_tz') {
+          let ticks, digits, zone = '';
+          if (extension === 'DuckDB:time_tz') {
+            const bytes = arrowGet.visit(data, row);
+            const bits = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
+            // DuckDB dtime_tz_t stores microseconds in the high 40 bits and
+            // a reverse-biased offset in seconds in the low 24 bits.
+            ticks = bits >> 24n;
+            digits = 6;
+            const offset = 57599 - Number(bits & 0xffffffn), absolute = Math.abs(offset);
+            zone = (offset < 0 ? '-' : '+') + String(Math.floor(absolute / 3600)).padStart(2, '0');
+            if (absolute % 3600) zone += ':' + String(Math.floor(absolute / 60) % 60).padStart(2, '0');
+            if (absolute % 60) zone += ':' + String(absolute % 60).padStart(2, '0');
+          } else {
+            ticks = data.values[row];
+            digits = { [TimeUnit.MICROSECOND]: 6, [TimeUnit.NANOSECOND]: 9 }[type.unit];
+          }
+          const scale = 10n ** BigInt(digits), seconds = ticks / scale, fraction = ticks % scale;
+          let suffix = fraction ? '.' + fraction.toString().padStart(digits, '0') : '';
+          while (suffix.endsWith('0')) suffix = suffix.slice(0, -1);
+          return [seconds / 3600n, seconds / 60n % 60n, seconds % 60n]
+            .map(part => part.toString().padStart(2, '0')).join(':') + suffix + zone;
+        }
         if (DataType.isInterval(type)) {
           // DuckDB sends MONTH_DAY_NANO: int32 months, int32 days, int64
           // nanoseconds. Arrow 17 treats it as YEAR_MONTH and uses the wrong
@@ -244,18 +304,33 @@ export async function createMedia(options) {
           }
           return (bc ? date.replace(' ', ' (BC) ') : date) + suffix + zone;
         }
-        if (DataType.isStruct(type)) return Object.fromEntries(type.children.map((child, index) => [child.name, value(data.children[index], row)]));
+        if (DataType.isUnion(type)) {
+          const index = type.typeIdToChildIndex[data.typeIds[row]];
+          return value(data.children[index], data.valueOffsets?.[row] ?? row, type.children[index]);
+        }
+        if (DataType.isStruct(type)) return Object.fromEntries(type.children.map((child, index) => [child.name, value(data.children[index], row, child)]));
         if (DataType.isMap(type)) {
           const entries = data.children[0], result = [];
-          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) result.push([value(entries.children[0], index), value(entries.children[1], index)]);
+          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) result.push([value(entries.children[0], index, entries.type.children[0]), value(entries.children[1], index, entries.type.children[1])]);
           return Object.fromEntries(result);
         }
         if (DataType.isList(type) || DataType.isFixedSizeList(type)) {
           const start = DataType.isList(type) ? data.valueOffsets[row] : row * type.listSize;
           const end = DataType.isList(type) ? data.valueOffsets[row + 1] : start + type.listSize;
-          return Array.from({ length: end - start }, (_entry, index) => value(data.children[0], start + index));
+          return Array.from({ length: end - start }, (_entry, index) => value(data.children[0], start + index, type.children[0]));
         }
         const item = arrowGet.visit(data, row);
+        // Lossless Arrow also changes these existing scalar representations.
+        if (extension === 'arrow.bool8') return item !== 0;
+        if (extension === 'arrow.uuid') {
+          const hex = Array.from(item, byte => byte.toString(16).padStart(2, '0')).join('');
+          return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+        }
+        if (extension === 'DuckDB:hugeint' || extension === 'DuckDB:uhugeint') {
+          const bytes = new DataView(item.buffer, item.byteOffset, item.byteLength);
+          const high = extension === 'DuckDB:hugeint' ? bytes.getBigInt64(8, true) : bytes.getBigUint64(8, true);
+          return ((high << 64n) | bytes.getBigUint64(0, true)).toString();
+        }
         if (DataType.isDate(type)) {
           // Arrow exposes DATE days as epoch milliseconds, including DuckDB's
           // int32 infinity sentinels. Gregorian day arithmetic retains the full
@@ -288,7 +363,16 @@ export async function createMedia(options) {
         const result = connection.useUnsafe((bindings, id) => {
           let header = bindings.startPendingQuery(id, query, true);
           while (header === null) header = bindings.pollPendingQuery(id);
-          return RecordBatchReader.from(new ResultStreamIterator(bindings, id, header)).open();
+          const reader = RecordBatchReader.from(new ResultStreamIterator(bindings, id, header)).open();
+          const restoreMetadata = (fields, schemas) => {
+            if (fields.length !== schemas.length) throw new Error('DuckDB Arrow schema layout changed');
+            fields.forEach((field, index) => {
+              field.metadata = schemas[index].metadata;
+              restoreMetadata(field.type.children ?? [], schemas[index].children);
+            });
+          };
+          restoreMetadata(reader.schema.fields, arrowMetadata.children);
+          return reader;
         });
         const fields = result.schema.fields, names = fields.map(field => field.name);
         if (mode === 'json') emit('[');
@@ -296,7 +380,7 @@ export async function createMedia(options) {
         let first = true;
         for (const batch of result) {
           for (let row = 0; row < batch.numRows; row++) {
-            const values = batch.data.children.map(column => value(column, row));
+            const values = batch.data.children.map((column, index) => value(column, row, fields[index]));
             if (mode === 'json') {
               emit((first ? '' : ',') + JSON.stringify(Object.fromEntries(names.map((name, index) => [name, values[index]])), (_key, item) => typeof item === 'bigint' ? item.toString() : item));
               first = false;

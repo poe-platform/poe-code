@@ -6525,6 +6525,25 @@ fn tree_version_cmp(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
 }
 
 fn tree_matches_pattern(pat: &str, name: &str, ignore_case: bool) -> bool {
+    // tree negates bracket expressions only with ^. Quote literal bangs before
+    // using the shell matcher, preserving any existing backslash escapes.
+    let mut quoted;
+    let pat = if pat.contains('!') {
+        quoted = String::with_capacity(pat.len());
+        let mut chars = pat.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '!' {
+                quoted.push('\\');
+            }
+            quoted.push(ch);
+            if ch == '\\' && let Some(next) = chars.next() {
+                quoted.push(next);
+            }
+        }
+        quoted.as_str()
+    } else {
+        pat
+    };
     pat.split('|')
         .any(|alt| crate::shell::expand::glob_match_ext(alt, name, ignore_case))
 }
@@ -6747,7 +6766,7 @@ fn collect_tree_children(
                     Some(_) => return false,
                     None => p,
                 };
-                crate::shell::expand::glob_match_ext(pattern, item_name, ignore_case)
+                tree_matches_pattern(pattern, item_name, ignore_case)
             })
         {
             continue;
@@ -6761,7 +6780,7 @@ fn collect_tree_children(
         child.matched_dir = matchdirs
             && child.is_dir
             && include_pats.iter().flat_map(|p| p.split('|')).any(|p| {
-                crate::shell::expand::glob_match_ext(
+                tree_matches_pattern(
                     p.strip_suffix('/').unwrap_or(p),
                     &item_name,
                     ignore_case,

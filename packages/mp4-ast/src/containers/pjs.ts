@@ -27,7 +27,14 @@ function parsePjs(bytes: Uint8Array): MediaDocument {
   let duration = 0;
   const samples: MediaSample[] = [];
   const seen = new Set<string>();
-  for (const line of new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes).replaceAll("\r", "\n").split("\n")) {
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  for (let offset = 0; offset < bytes.length;) {
+    // PJS locates packets at the original record start, before decoding text.
+    const packetOffset = offset;
+    while (offset < bytes.length && bytes[offset] !== 0x0d && bytes[offset] !== 0x0a) offset++;
+    const line = decoder.decode(bytes.subarray(packetOffset, offset));
+    if (bytes[offset] === 0x0d) offset++;
+    if (bytes[offset] === 0x0a) offset++;
     // Native PJS treats a BOM as part of the record, not as a text signature.
     if (line.startsWith("\uFEFF")) continue;
     const cue = readLine(line);
@@ -37,7 +44,7 @@ function parsePjs(bytes: Uint8Array): MediaDocument {
     seen.add(key);
     const data = encodeUtf8(cue.text);
     samples.push({ pts: cue.start, dts: cue.start, cts: 0,
-      duration: cue.end - cue.start, data, size: data.length, offset: 0,
+      duration: cue.end - cue.start, data, size: data.length, offset: packetOffset,
       isKeyframe: true, sampleDescriptionIndex: 1 });
     duration = Math.max(duration, cue.end);
   }

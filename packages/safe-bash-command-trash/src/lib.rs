@@ -64,15 +64,24 @@ pub fn run(
             {
                 return Err(Error::Operation("invalid path".into()));
             }
+            let mut failure = None;
             for arg in operands {
                 let path = if arg.starts_with('/') {
                     arg.clone()
                 } else {
                     format!("{cwd}/{arg}")
                 };
-                put(&path).map_err(Error::Operation)?;
+                if let Err(error) = put(&path) {
+                    if error.starts_with("ECANCELED:") || error.contains("Execution aborted:") {
+                        return Err(Error::Operation(error));
+                    }
+                    failure.get_or_insert(error);
+                }
             }
-            Ok(String::new())
+            match failure {
+                Some(error) => Err(Error::Operation(error)),
+                None => Ok(String::new()),
+            }
         }
         "trash-list" if args.is_empty() || args == ["--"] => {
             let mut output = String::new();

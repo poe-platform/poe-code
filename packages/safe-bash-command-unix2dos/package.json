@@ -28,7 +28,7 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.59",
+    "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.61",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   }
 }

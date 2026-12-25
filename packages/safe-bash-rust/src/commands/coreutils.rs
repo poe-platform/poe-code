@@ -8804,6 +8804,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                 };
                 return BcVal::from_f64_scaled(out_v, scale);
             }
+            _ if bc.funcs.contains_key(fname) => {
+                return eval_bc_func(fname, &raw_args, &arg_vals, bc, depth + 1).unwrap_or_default();
+            }
             "l" if first_val.neg
                 || first_val
                     .coefficient
@@ -8876,9 +8879,6 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                 return BcVal::from_f64_scaled(out_v, bc.scale);
             }
             _ => {
-                if let Some(res) = eval_bc_func(fname, &raw_args, &arg_vals, bc, depth + 1) {
-                    return res;
-                }
                 bc.runtime_err = Some(BcError::UndefinedFunction(fname.to_string()));
                 return BcVal::default();
             }

@@ -7265,6 +7265,7 @@ fn cmd_tree(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut format = TreeFormat::Text;
+    let mut output_file = None;
     let mut fromfile = false;
     let mut fromtabfile = false;
     let mut show_all = false;
@@ -7344,6 +7345,7 @@ fn cmd_tree(
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "            [--info] [--infofile=file]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
+                "-o filename writes the listing to a virtual file instead of stdout.\n",
                 "--fromfile reads path lists from virtual files; . (the default) reads stdin.\n",
                 "--fromtabfile reads tab-indented names, with children marking directories.\n",
                 "--info reads scoped .info comments; --infofile also reads an explicit virtual file.\n",
@@ -7468,7 +7470,7 @@ fn cmd_tree(
                     't' => sort_mode = "mtime".to_string(),
                     'U' => sort_mode = "none".to_string(),
                     'n' => {}
-                    'L' | 'P' | 'I' => {
+                    'L' | 'P' | 'I' | 'o' => {
                         let flag = chars[j];
                         let rest: String = chars[j + 1..].iter().collect();
                         let val = if !rest.is_empty() {
@@ -7491,6 +7493,7 @@ fn cmd_tree(
                             },
                             'P' => include_pats.push(val),
                             'I' => exclude_pats.push(val),
+                            'o' => output_file = Some(val),
                             _ => {}
                         }
                         break;
@@ -7676,6 +7679,23 @@ fn cmd_tree(
         out.push_str(&format!("{nl}]\n"));
     } else if format == TreeFormat::Xml {
         out.push_str("</tree>\n");
+    }
+    if let Some(filename) = output_file {
+        let path = match command_operand(cwd, &filename) {
+            Ok(path) => path,
+            Err(error) => return err_out(&format!("tree: {filename}: {error}\n"), 1),
+        };
+        if let Err(error) = super::write_operand(
+            fs,
+            budget,
+            &path,
+            &stream_string_to_bytes(&out),
+            FuseCreateFlag::Write,
+        ) {
+            err_buf.push_str(&format!("tree: {filename}: {error}\n"));
+            exit_code = 1;
+        }
+        out.clear();
     }
     BuiltinOutcome {
         stdout: out,

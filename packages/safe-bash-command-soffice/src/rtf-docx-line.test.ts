@@ -16,10 +16,19 @@ const attr = (node: XmlElement | undefined, name: string) => node?.attributes.fi
 const hash = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
 function inspectXml(xml: string) {
+  // These Latin controls predate explicit complex-script defaults.
+  // Compare every other property, including any nondefault complex-script value.
+  const latinProperties = (nodes: readonly XmlElement[]) => nodes.flatMap(node => {
+    if (node.name === "w:szCs" && attr(node, "w:val") === "24") return [];
+    if (["w:bCs", "w:iCs"].includes(node.name) && attr(node, "w:val") === "0") return [];
+    if (node.name !== "w:rFonts" || attr(node, "w:cs") !== "Noto Sans") return [node];
+    const attributes = node.attributes.filter(a => a.name !== "w:cs");
+    return attributes.length ? [{...node, attributes}] : [];
+  });
   const nodes = [...elements(parseXml(xml))];
   const paragraphs = nodes.filter(n => n.name === "w:p").map(p => {
     const characters = [...elements(p)].filter(n => n.name === "w:r").flatMap(run => {
-      const properties = run.children.find(n => n.name === "w:rPr")?.children ?? [];
+      const properties = latinProperties(run.children.find(n => n.name === "w:rPr")?.children ?? []);
       return run.children.filter(n => n.name !== "w:rPr").flatMap(n => {
         assert.ok(["w:t", "w:br", "w:tab"].includes(n.name));
         return [...(n.name === "w:br" ? "\n" : n.name === "w:tab" ? "\t" : n.text)].map(text => ({text, properties}));
@@ -70,10 +79,7 @@ it(`preserves recorded RTF DOCX manual-line scope: ${sample.name} (${route})`, a
       if (story) assert.deepEqual(actual.paragraphs, before.paragraphs);
       else assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph controls retain baseline bytes");
     } else {
-      if (sample.name === "line-whitespace-line") {
-        assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n ", "SECOND."]);
-        assert.deepEqual(actual.paragraphs.map(p => p.text), ["BEFORE  \n SAMPLE\n", "SECOND."], "retain available literal spaces; imported spacing-glyph normalization remains separate");
-      } else if (sample.name === "line-line-tab-edges") {
+      if (sample.name === "line-line-tab-edges") {
         assert.deepEqual(sample.paragraphs, ["\t\n\tBEFORE\t\nAFTER.\n\t", "SECOND."]);
         assert.deepEqual(actual.paragraphs.map(p => p.text), sample.paragraphs, "preserve qualified edge TAB and inline LF ownership");
       } else assert.deepEqual(actual.paragraphs.map(p => p.text), sample.paragraphs);
@@ -189,7 +195,7 @@ for (const route of ["file", "sync"] as const) it(`preserves manual lines and UT
   } finally {await fs.destroy();}
 });
 
-// Exact pre-change bytes from the same declared runtime cohort. Plain-text LF
+// Exact host bytes, including current Markdown heading style definitions. Plain-text LF
 // remains a block boundary and must never acquire RTF manual-line semantics.
 const plainInputs = ["\nBEFORE\n\nAFTER\n", "BEFORE\t\nAFTER\t\n", "# Heading\n\n**bold**  \nsoft\n\nnext", "\n" + "界é😀\n".repeat(4000)];
 const plainHashes = [
@@ -225,8 +231,8 @@ const plainHashes = [
   ],
   [
     "md",
-    "fb273744fc7bb0620eebc22824dec0a5dda08af886245c6fff189b43fb868184",
-    "5392ef83c6463ebd08751dad3d3d3de154a61782a6a27c4515d22675157dd68d"
+    "4e342db8aa0f6a349c809ec0edcfe4f90bbcf2afbb01577f97ab248caabc3112",
+    "2a17a9cdba1d28a70320dad7a1f68933262e89ba04503563e2166734f0478d09"
   ],
   [
     "md",

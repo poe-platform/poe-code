@@ -142,7 +142,7 @@ pub(super) fn try_run_coreutil_with_input(
         return Ok(Some(cmd_pr(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "nl" {
-        return Ok(Some(cmd_nl(args, input, cwd, fs, budget, write)));
+        return Ok(Some(cmd_nl(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "tee" {
         return Ok(Some(cmd_tee(args, input, cwd, env, fs, budget, write)));
@@ -3965,10 +3965,16 @@ fn cmd_nl(
     args: &[String],
     mut stdin: CommandInput,
     cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
+    let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+        .is_some_and(|locale| matches!(locale.as_str(), "C" | "POSIX"));
+    let mut patterns = BTreeMap::new();
     let mut values = BTreeMap::new();
     let mut no_renumber = false;
     let mut default_delim = [b'\\', b':'];
@@ -4052,6 +4058,14 @@ fn cmd_nl(
     for st in [header_style, body_style, footer_style] {
         if let Err(msg) = validate_nl_style(st) {
             return err_out(&msg, 1);
+        }
+        if let Some(pattern) = st.strip_prefix('p') {
+            match super::search::ZeroRegex::csplit(pattern, bytewise) {
+                Ok(rx) => {
+                    patterns.insert(st, rx);
+                }
+                Err(error) => return err_out(&format!("nl: {error}\n"), 1),
+            }
         }
     }
     let start_num = match parse_nl_signed(values.get(&'v').unwrap_or(&"1")) {
@@ -4147,14 +4161,7 @@ fn cmd_nl(
                         }
                         "t" => !line.is_empty(),
                         "n" => false,
-                        pattern => crate::commands::search::ZeroRegex::new(
-                            vec![pattern[1..].into()],
-                            false,
-                            false,
-                            false,
-                            false,
-                        )
-                        .is_match(&crate::vfs::bytes_to_stream_string(line)),
+                        pattern => patterns[pattern].scan(line, false, |_, _, _| false),
                     };
                     let mut label = String::new();
                     if numbered {

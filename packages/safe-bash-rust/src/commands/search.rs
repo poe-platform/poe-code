@@ -1025,7 +1025,7 @@ pub struct ZeroRegex {
     fold_required_literals: bool,
     needles_at_start: bool,
     anchored_prefix: Vec<u8>,
-    literal: Option<String>,
+    literal: Option<Vec<u8>>,
     ascii_folded_literal: Option<String>,
     branches: Vec<RxProgram>,
     pub(super) capture_names: Vec<(String, usize)>,
@@ -1036,7 +1036,7 @@ pub struct ZeroRegex {
     search: RxSearch,
 }
 
-// Find a nonempty ASCII literal without decoding the subject.
+// Find a nonempty literal without decoding the subject.
 fn find_binary_literal(subject: &[u8], needle: &[u8]) -> Option<usize> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
@@ -1077,14 +1077,31 @@ impl ZeroRegex {
         )
     }
 
-    pub(super) fn sed(
-        pattern: &str,
-        ignore_case: bool,
-        multiline: Option<char>,
-    ) -> Result<Self, String> {
-        let branches = parse_rx_branches(pattern, false, RxDialect::Sed { ignore_case, multiline })
+    pub(super) fn sed(pattern: &str, ignore_case: bool, multiline: Option<char>, bytewise: bool) -> Result<Self, String> {
+        let utf8 = crate::vfs::stream_utf8(pattern);
+        let invalid_utf8 = utf8.is_err();
+        let source = if bytewise {
+            stream_string_to_bytes(pattern)
+                .into_iter()
+                .map(char::from)
+                .collect()
+        } else {
+            utf8.unwrap_or_else(|_| pattern.into()).into_owned()
+        };
+        let branches = parse_rx_branches(&source, false, RxDialect::Sed { ignore_case, multiline })
             .map_err(|err| err.message)?;
-        Ok(Self::from_branches([branches], ignore_case, false, false))
+        let mut rx = Self::from_branches([branches], ignore_case, false, false);
+        if bytewise {
+            rx.search = RxSearch::BytewiseLongest;
+            if rx.literal.as_ref().is_some_and(|literal| !literal.is_ascii()) {
+                rx.literal = None;
+            }
+        } else if invalid_utf8 && let Some(literal) = &mut rx.literal {
+            // The parser retains stream markers for invalid pattern bytes.
+            // Literal matching must compare the original bytes, not the markers.
+            *literal = stream_string_to_bytes(std::str::from_utf8(literal).unwrap());
+        }
+        Ok(rx)
     }
 
     pub(super) fn extended(pattern: &str, ignore_case: bool) -> Result<Self, String> {
@@ -1333,7 +1350,7 @@ impl ZeroRegex {
             group_offset += program.groups;
             branches.push(program);
         }
-        let literal = match branches.as_slice() {
+        let literal: Option<String> = match branches.as_slice() {
             [program] if !ignore_case && !anchored && !program.ops.is_empty() => program
                 .ops
                 .iter()
@@ -1412,7 +1429,7 @@ impl ZeroRegex {
             fold_required_literals: false,
             needles_at_start: false,
             anchored_prefix,
-            literal,
+            literal: literal.map(String::into_bytes),
             ascii_folded_literal,
             branches,
             capture_names,
@@ -1431,27 +1448,28 @@ impl ZeroRegex {
         global: bool,
         nth: Option<usize>,
     ) -> (String, usize) {
+        let text = stream_string_to_bytes(text);
         let mut out = String::new();
         let mut last_end = 0;
         let mut occurrence = 0;
         let mut replace_count = 0;
-        self.scan(text.as_bytes(), replacement.contains('\\'), |s, e, caps| {
+        self.scan(&text, replacement.contains('\\'), |s, e, caps| {
             if s == e && s == last_end && occurrence != 0 {
                 return true;
             }
             occurrence += 1;
-            let matched = &text[s..e];
-            out.push_str(&text[last_end..s]);
+            let matched = bytes_to_stream_string(&text[s..e]);
+            out.push_str(&bytes_to_stream_string(&text[last_end..s]));
             last_end = e;
             if occurrence < nth.unwrap_or(1) {
-                out.push_str(matched);
+                out.push_str(&matched);
                 return true;
             }
-            out.push_str(&expand_regex_replacement(replacement, matched, text, caps));
+            out.push_str(&expand_regex_replacement(replacement, &matched, &text, caps));
             replace_count += 1;
             global
         });
-        out.push_str(&text[last_end..]);
+        out.push_str(&bytes_to_stream_string(&text[last_end..]));
         (out, replace_count)
     }
 
@@ -1522,15 +1540,15 @@ impl ZeroRegex {
         {
             charge(text.len())?;
             folded = text.to_ascii_lowercase();
-            (Some(needle), folded.as_slice())
+            (Some(needle.as_bytes()), folded.as_slice())
         } else {
-            (self.literal.as_ref(), text)
+            (self.literal.as_deref(), text)
         };
         let literal = literal.filter(|_| !self.unicode_word_regexp || text.is_ascii());
         if self.word_regexp
             && let Some(literal) = literal
         {
-            let needle = literal.as_bytes(); // Word literals are nonempty ASCII.
+            let needle = literal; // Word literals are nonempty ASCII.
             let word = |b: u8| is_word_char(char::from(b));
             if matches!(
                 self.search,
@@ -1566,26 +1584,7 @@ impl ZeroRegex {
             }
             return Some(found);
         }
-        if let Some(literal) = literal
-            && let Ok(subject) = std::str::from_utf8(text)
-        {
-            let mut found = false;
-            for (start, value) in subject.match_indices(literal.as_str()) {
-                charge(1)?;
-                found = true;
-                if !visit(start, start + value.len(), &[]) {
-                    break;
-                }
-            }
-            return Some(found);
-        }
-        // Invalid bytes cannot be part of a nonempty ASCII literal. Preserve
-        // byte offsets and non-overlapping matches without decoding the record.
-        if let Some(literal) = literal
-            && !literal.is_empty()
-            && literal.is_ascii()
-        {
-            let needle = literal.as_bytes();
+        if let Some(needle) = literal {
             let mut start = 0;
             let mut found = false;
             while let Some(i) = find_binary_literal(&text[start..], needle) {
@@ -2517,7 +2516,6 @@ fn parse_rx_branches(
     let jq = matches!(dialect, RxDialect::Jq(_));
     let csvgrep = matches!(dialect, RxDialect::Csvgrep);
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
-    let sed_command = matches!(dialect, RxDialect::Sed { .. });
     let sed_command = matches!(dialect, RxDialect::Sed { .. });
     let sed_multiline = match dialect {
         RxDialect::Sed { multiline, .. } => multiline,
@@ -4907,7 +4905,7 @@ pub fn regex_capture_spans_in_hay(
 fn expand_regex_replacement(
     replacement: &str,
     matched_str: &str,
-    text: &str,
+    text: &[u8],
     caps: &[Option<(usize, usize)>],
 ) -> String {
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -4959,7 +4957,7 @@ fn expand_regex_replacement(
                 Some(d @ '1'..='9') => {
                     let idx = (d as u8 - b'1') as usize;
                     if let Some(Some((lo, hi))) = caps.get(idx) {
-                        push_converted(&mut out, &text[*lo..*hi], mode, &mut next_char_case);
+                        push_converted(&mut out, &bytes_to_stream_string(&text[*lo..*hi]), mode, &mut next_char_case);
                     }
                 }
                 Some('U') => mode = CaseMode::UpperAll,

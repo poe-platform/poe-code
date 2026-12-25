@@ -109,6 +109,7 @@ pub(super) fn lines(
     let required = rx
         .literal
         .as_deref()
+        .and_then(|literal| std::str::from_utf8(literal).ok())
         .or_else(|| std::str::from_utf8(&rx.anchored_prefix).ok())
         .filter(|s| !s.is_empty());
     // The ASCII-record matcher relaxes -w's endpoint assertions. For a
@@ -117,8 +118,9 @@ pub(super) fn lines(
     let word_literal = rx.word_regexp
         && rx
             .literal
-            .as_ref()
-            .or(rx.ascii_folded_literal.as_ref())
+            .as_deref()
+            .and_then(|literal| std::str::from_utf8(literal).ok())
+            .or(rx.ascii_folded_literal.as_deref())
             .is_some_and(|lit| {
                 let bytes = lit.as_bytes();
                 is_word_char(char::from(bytes[0]))
@@ -134,7 +136,7 @@ pub(super) fn lines(
         && cfg.after_ctx == 0;
     // Filename and quiet modes need only one occurrence. A nonempty plain
     // ASCII literal without a delimiter cannot span two complete records.
-    let plain_literal = rx.literal.as_deref().filter(|s| {
+    let plain_literal = rx.literal.as_deref().and_then(|literal| std::str::from_utf8(literal).ok()).filter(|s| {
         !s.is_empty()
             && s.is_ascii()
             && !s.contains(['\n', '\r', '\0'])

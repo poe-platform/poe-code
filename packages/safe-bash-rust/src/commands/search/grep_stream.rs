@@ -296,6 +296,7 @@ pub(super) fn run(
     let presence_literal = rx
         .literal
         .as_deref()
+        .and_then(|literal| std::str::from_utf8(literal).ok())
         .or(rx.ascii_folded_literal.as_deref())
         .filter(|s| !s.is_empty() && !s.contains('\n') && presence);
     for input in files.inputs(&targets, cwd, fs, budget) {

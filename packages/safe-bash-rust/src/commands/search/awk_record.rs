@@ -14,7 +14,7 @@ impl ZeroRegex {
             && !literal.is_empty()
             && literal.is_ascii()
         {
-            return Ok(find_binary_literal(text, literal.as_bytes())
+            return Ok(find_binary_literal(text, literal)
                 .map(|start| (start, start + literal.len())));
         }
         let memory = budget.alloc_guard.scope();

@@ -333,6 +333,10 @@ fn cmd_sed(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+        .is_some_and(|locale| matches!(locale.as_str(), "C" | "POSIX"));
     let mut unbuffered = false;
     let mut quiet = false;
     let mut extended = false;
@@ -655,6 +659,7 @@ fn cmd_sed(
                     &mut cmds_copy,
                     quiet,
                     null_data,
+                    bytewise,
                     line_length,
                     &mut write_files,
                     &mut queue,
@@ -718,6 +723,7 @@ fn cmd_sed(
                     &mut cmds_copy,
                     quiet,
                     null_data,
+                    bytewise,
                     line_length,
                     &mut write_files,
                     &mut queue,
@@ -767,6 +773,7 @@ fn cmd_sed(
             &mut parsed_cmds,
             quiet,
             null_data,
+            bytewise,
             line_length,
             &mut write_files,
             &mut queue,
@@ -1419,7 +1426,7 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
                 return Err("sed: flags on an empty regex are not supported\n".to_string());
             }
             if !pat.is_empty() && ignore_case {
-                ZeroRegex::sed(&pat, true, None).map_err(|error| format!("sed: {error}\n"))?;
+                ZeroRegex::sed(&pat, true, None, false).map_err(|error| format!("sed: {error}\n"))?;
             }
             SedOp::Substitute {
                 pat,
@@ -1679,7 +1686,7 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),
                 };
                 if !conv.is_empty() && ic {
-                    if let Err(error) = ZeroRegex::sed(&conv, true, None) {
+                    if let Err(error) = ZeroRegex::sed(&conv, true, None, false) {
                         return (None, s, Some(format!("sed: {error}\n")));
                     }
                 }
@@ -1723,6 +1730,7 @@ fn addr_matches(
     is_last: bool,
     line: &str,
     last_regex: &mut Option<(String, bool, Option<char>)>,
+    bytewise: bool,
 ) -> Result<bool, String> {
     match addr {
         SedAddr::Line(n) => Ok(line_num == *n),
@@ -1749,14 +1757,9 @@ fn addr_matches(
                 *last_regex = Some(pair.clone());
                 pair
             };
-            if (pat == "^\\(.*\\)\\n\\1$" || pat == "^(.*)\\n\\1$")
-                && let Some((a, b)) = line.split_once('\n')
-            {
-                return Ok(a == b);
-            }
             let unescaped = eff_pat.replace("\\n", "\n");
-            ZeroRegex::sed(&unescaped, eff_ic, eff_multiline)
-                .map(|rx| rx.is_match(line))
+            ZeroRegex::sed(&unescaped, eff_ic, eff_multiline, bytewise)
+                .map(|rx| rx.scan(&crate::vfs::stream_string_to_bytes(line), false, |_, _, _| false))
                 .map_err(|error| format!("sed: {error}\n"))
         }
     }
@@ -1786,6 +1789,7 @@ fn exec_sed_cmds(
     rec_term: char,
     line_length: usize,
     last_regex: &mut Option<(String, bool, Option<char>)>,
+    bytewise: bool,
 ) -> SedFlow {
     let total = records.len();
     let mut pc = 0usize;
@@ -1802,7 +1806,7 @@ fn exec_sed_cmds(
         let matched = match (&cmd.addr1, &cmd.addr2) {
             (None, _) => true,
             (Some(a1), None) => {
-                match addr_matches(a1, line_num, is_last, &pattern_space.text, last_regex) {
+                match addr_matches(a1, line_num, is_last, &pattern_space.text, last_regex, bytewise) {
                     Ok(b) => b,
                     Err(e) => return SedFlow::Error(e),
                 }
@@ -1817,6 +1821,7 @@ fn exec_sed_cmds(
                             is_last,
                             &pattern_space.text,
                             last_regex,
+                            bytewise,
                         ) {
                             Ok(b) => b,
                             Err(e) => return SedFlow::Error(e),
@@ -1835,6 +1840,7 @@ fn exec_sed_cmds(
                                         is_last,
                                         &pattern_space.text,
                                         last_regex,
+                                        bytewise,
                                     ) {
                                         Ok(b) => b,
                                         Err(e) => return SedFlow::Error(e),
@@ -1866,6 +1872,7 @@ fn exec_sed_cmds(
                             is_last,
                             &pattern_space.text,
                             last_regex,
+                            bytewise,
                         ) {
                             Ok(b) => b,
                             Err(e) => return SedFlow::Error(e),
@@ -2049,6 +2056,7 @@ fn exec_sed_cmds(
                     rec_term,
                     line_length,
                     last_regex,
+                    bytewise,
                 ) {
                     SedFlow::Continue => {}
                     SedFlow::Branch(lbl) => {
@@ -2103,7 +2111,7 @@ fn exec_sed_cmds(
                     *last_regex = Some(pair.clone());
                     pair
                 };
-                let rx = match ZeroRegex::sed(&eff_pat, eff_ic, eff_multiline) {
+                let rx = match ZeroRegex::sed(&eff_pat, eff_ic, eff_multiline, bytewise) {
                     Ok(rx) => rx,
                     Err(error) => return SedFlow::Error(format!("sed: {error}\n")),
                 };
@@ -2157,6 +2165,7 @@ fn run_sed_on_inputs<'a>(
     cmds: &mut [SedCmd],
     quiet: bool,
     null_data: bool,
+    bytewise: bool,
     line_length: usize,
     write_files: &mut BTreeMap<String, SedFile<'_>>,
     queue: &mut SedQueue,
@@ -2204,6 +2213,7 @@ fn run_sed_on_inputs<'a>(
                 rec_term,
                 line_length,
                 &mut last_regex,
+                bytewise,
             ) {
                 SedFlow::Delete => {
                     deleted = true;

@@ -60,11 +60,11 @@ const defaults = (properties: string) => `<w:docDefaults><w:rPrDefault><w:rPr>${
 const style = (id: string, type: string, properties: string, parent = "", isDefault = false) => `<w:style w:type="${type}" w:styleId="${id}"${isDefault ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${parent ? `<w:basedOn w:val="${parent}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 const theme = '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Selected"><a:majorFont><a:latin typeface="ARIAL"/></a:majorFont><a:minorFont><a:latin typeface="arial"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>';
 const themed = '<w:rFonts w:ascii="Arial" w:asciiTheme="minorHAnsi"/>';
-for (const [name, definitions, paragraphProperties, runProperties, selected] of [
+for (const [name, definitions, paragraphProperties, runProperties, selected, pdfSelected = selected] of [
   ["document defaults", defaults(face("arial")), "", "", "arial"],
   ["default paragraph over defaults", defaults(face("Arial")) + style("Normal", "paragraph", face("arial"), "", true), "", "", "arial"],
   ["inherited paragraph", defaults(face("Arial")) + style("Base", "paragraph", face("ARIAL")) + style("Derived", "paragraph", "", "Base"), '<w:pStyle w:val="Derived"/>', "", "ARIAL"],
-  ["default character over paragraph", style("Normal", "paragraph", face("Arial"), "", true) + style("DefaultCharacter", "character", face("arial"), "", true), "", "", "arial"],
+  ["character default metadata", style("Normal", "paragraph", face("Arial"), "", true) + style("DefaultCharacter", "character", face("arial"), "", true), "", "", "arial", "Arial"],
   ["inherited named character", style("Base", "character", face("arial")) + style("Derived", "character", "", "Base"), "", '<w:rStyle w:val="Derived"/>', "arial"],
   ["direct over named character", namedStyle("Arial"), "", '<w:rStyle w:val="Alias"/>' + face("ARIAL"), "ARIAL"],
   ["default theme", defaults(themed), "", "", "arial"],
@@ -73,11 +73,13 @@ for (const [name, definitions, paragraphProperties, runProperties, selected] of 
   ["direct theme over literal", defaults(face("Arial")), "", themed, "arial"],
   ["inherited hAnsi without ASCII", defaults('<w:rFonts w:hAnsi="ARIAL"/>'), "", "", "ARIAL"]
 ]) for (const kern of [0, 2]) it(`selects ${name} for completed portions (kern=${kern})`, () => {
-  const sample = recorded.find(row => !row.named && row.kern === kern && row.family === selected && row.text === "AVTo ")!;
+  const sample = recorded.find(row => !row.named && row.kern === kern && row.family === pdfSelected && row.text === "AVTo ")!;
   const styles = `<w:styles ${namespace}>${definitions}</w:styles>`;
   const paragraph = `<w:p ${namespace}><w:pPr><w:ind w:left="360"/>${paragraphProperties}</w:pPr><w:r><w:rPr>${face("Arial")}<w:sz w:val="28"/><w:kern w:val="${kern}"/></w:rPr><w:t xml:space="preserve">AVTo </w:t></w:r><w:r><w:rPr>${runProperties}<w:sz w:val="28"/><w:kern w:val="${kern}"/></w:rPr><w:t>World</w:t></w:r></w:p>`;
   const parsed = parseXml(paragraph);
   assert.deepEqual(new DocxRunFonts(parseXml(styles), parseXml(theme)).resolve(parsed, parsed.children.at(-1)!), {fontFamily: "Arial", sourceFontFamily: selected});
+  // A character default remains metadata in PDF until selected with rStyle.
+  assert.deepEqual(new DocxRunFonts(parseXml(styles), parseXml(theme), true).resolve(parsed, parsed.children.at(-1)!), {fontFamily: "Arial", sourceFontFamily: pdfSelected});
   const encode = (value: string) => new TextEncoder().encode(value);
   const input = createStoredZipArchive({
     "word/styles.xml": encode(styles), "word/theme/theme1.xml": encode(theme),

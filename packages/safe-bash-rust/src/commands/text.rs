@@ -364,6 +364,8 @@ fn cmd_sed(
                 quiet = true;
             } else if a == "-u" || a == "--unbuffered" {
                 unbuffered = true;
+            } else if a == "--binary" {
+                // Virtual filesystem I/O already preserves bytes without text-mode translation.
             } else if a == "--posix" {
                 posix = true;
             } else if a == "-E" || a == "-r" || a == "--regexp-extended" {
@@ -461,6 +463,7 @@ fn cmd_sed(
                     match ch {
                         'n' => quiet = true,
                         'u' => unbuffered = true,
+                        'b' => {}
                         'i' => {
                             in_place = true;
                             in_place_suffix = chars[p + 1..].iter().collect();

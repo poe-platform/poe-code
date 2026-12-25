@@ -1625,6 +1625,8 @@ fn parse_hexdump_custom(text: &str) -> Result<HexdumpCustomFormat, String> {
                     precision.ok_or_else(|| format!("bad format: {text}"))?
                 } else if matches!(code.as_str(), "c" | "_c" | "_p" | "_u") {
                     1
+                } else if matches!(code.as_str(), "e" | "E" | "f" | "g" | "G") {
+                    8
                 } else {
                     4
                 };
@@ -1763,8 +1765,25 @@ fn format_hexdump_conv(
         } else {
             f64::from_le_bytes(copy)
         };
-        let prec = conv.precision.unwrap_or(6);
-        format!("{num:.prec$}")
+        use safe_bash_command_printf::{Float, NumericLocale, format_float_value};
+        let value = if num.is_finite() {
+            let (mantissa, exponent, sign) = num_traits::float::FloatCore::integer_decode(num);
+            Float::Number(safe_bash_command_numfmt::Binary {
+                coefficient: num_bigint_dig::BigInt::from(mantissa) * sign,
+                exponent: i32::from(exponent),
+                negative_zero: num.is_sign_negative() && num == 0.0,
+            })
+        } else {
+            Float::Special(if num.is_nan() { "nan" } else { "inf" }, num.is_sign_negative())
+        };
+        format_float_value(
+            &value,
+            conv.code.as_bytes()[0] as char,
+            conv.precision,
+            &conv.flags,
+            conv.width,
+            &NumericLocale::default(),
+        )
     } else {
         let is_addr = conv.code.starts_with('_');
         let raw_u = if is_addr {

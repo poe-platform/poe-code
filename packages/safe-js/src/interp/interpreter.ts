@@ -508,7 +508,7 @@ export async function interpret(
     if (options.script?.strict === false && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, { deletable: false });
     let execution = options.snapshot?.execution;
-    let pendingYield: InterpreterYieldPoint | undefined;
+    const pendingYields: InterpreterYieldPoint[] = [];
     const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
       snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
     const context: EvaluationContext = {
@@ -521,14 +521,13 @@ export async function interpret(
       budget,
       callStack: [],
       onYield: point => {
-        if (point.kind === "await" && options.generatorYield === undefined) pendingYield = point;
+        if (options.onYield === undefined) return;
+        if (point.kind === "await" && options.generatorYield === undefined) pendingYields.push(point);
         else reportYield(point);
       },
       onAwaitReady: () => {
-        if (execution !== undefined && asyncFunctionResultOwners.get(execution)?.phase === "waiting" && pendingYield !== undefined) {
-          const point = pendingYield;
-          pendingYield = undefined;
-          reportYield(point);
+        if (execution !== undefined && asyncFunctionResultOwners.get(execution)?.phase !== "running") {
+          for (const point of pendingYields.splice(0)) reportYield(point);
         }
       },
       onSuspend: options.onSuspend,
@@ -598,6 +597,7 @@ export async function interpret(
       options.nested ? runAsyncPrefix(execute, options.onSuspend === undefined) : jobs.run(execute)
     );
     if (!options.nested) await jobs.drain();
+    context.onAwaitReady?.();
     if ((options.script !== undefined || options.modulePhase === "evaluate") && evaluation.kind === "error" && referenceErrorDiagnostics.has(evaluation.error)) {
       evaluation = createThrowCompletion(evaluation.error, budget, context.callStack, evaluation.error.span);
     }

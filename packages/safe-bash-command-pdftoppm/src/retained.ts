@@ -69,8 +69,12 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
       if (!(error instanceof PdfError) || error.code === "E_LIMIT" || error.code === "E_CANCELLED") throw error;
       return await diagnostic(`PDF Error: ${error.message}\n`, 1);
     }
-    const totalPages = count, endPage = plan.lastPage > 0 ? Math.min(totalPages, plan.lastPage) : totalPages;
+    const totalPages = count, endPage = Math.min(totalPages, plan.lastPage > 0 ? plan.lastPage : plan.singleFile && !cairo ? plan.firstPage : totalPages);
     if (plan.firstPage > totalPages || plan.firstPage > endPage) return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${endPage}).\n`, 99);
+    if (!cairo && plan.firstPage === endPage && ((plan.evenOnly && plan.firstPage % 2 === 1) || (plan.oddOnly && plan.firstPage % 2 === 0))) {
+      await writeBytes(context.stderr, encoder.encode("Invalid even/odd page selection, no pages match criteria.\n"), signal);
+      return { exitCode: 99 };
+    }
     const prefix = plan.positionals[1], toStdout = !prefix || prefix === "-", retained = document;
     // Splash limits singlefile to the requested first page before parity filtering.
     const lastSelectedPage = plan.singleFile && !cairo ? plan.firstPage : endPage;

@@ -13020,7 +13020,7 @@ pub fn cmd_pdftoppm(
         }
     }
     let total = doc.pages.len().max(1);
-    let end_p = last_p.unwrap_or(total).min(total);
+    let end_p = last_p.unwrap_or(if singlefile && !is_cairo { first_p } else { total }).min(total);
     if first_p > total || first_p > end_p {
         let msg = if quiet {
             String::new()
@@ -13030,6 +13030,11 @@ pub fn cmd_pdftoppm(
             )
         };
         return err_out(&msg, 99);
+    }
+    if !is_cairo && first_p == end_p
+        && ((even_only && first_p % 2 == 1) || (odd_only && first_p % 2 == 0))
+    {
+        return err_out("Invalid even/odd page selection, no pages match criteria.\n", 99);
     }
     if fmt == "EPS" && first_p != end_p {
         return err_out("EPS files can only contain one page.\n", 99);

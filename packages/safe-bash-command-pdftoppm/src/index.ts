@@ -85,7 +85,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     const warnings = new Set<string>();
     doc.cos.onWarning = message => { if (!quiet) warnings.add(`Syntax Error: ${message}`); };
     const totalPages = doc.pageCount;
-    const endPage = lastPage > 0 ? Math.min(totalPages, lastPage) : totalPages;
+    const endPage = Math.min(totalPages, lastPage > 0 ? lastPage : singleFile && !cairo ? firstPage : totalPages);
     if (firstPage > totalPages || firstPage > endPage) {
         return {
             exitCode: 99,
@@ -94,6 +94,9 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 ? ""
                 : `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${endPage}).\n`),
         };
+    }
+    if (!cairo && firstPage === endPage && ((evenOnly && firstPage % 2 === 1) || (oddOnly && firstPage % 2 === 0))) {
+        return { exitCode: 99, stdout: "", stderr: parsed.jpegDiagnostics + "Invalid even/odd page selection, no pages match criteria.\n" };
     }
     const prefix = positionals[1];
     const ext = format;

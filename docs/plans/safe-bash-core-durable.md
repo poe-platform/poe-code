@@ -4054,3 +4054,41 @@ exit while a child remains active. Evidence helper: out/durable-background-fresh
 No background increment is committed/pushed/published yet. Full shell compatibility,
 process substitution, jobs/kill/job-control builtins and remaining options/attributes
 remain ongoing; this is not completion of the package or 96-hour objective.
+
+Background/wait delivery verified: local 98365be64c became remote main
+26cd0d37fa83b57c75a2e330026d3d304f3a0a5e. Owning CI 51738407259 succeeded
+and published 0.0.130. Isolated Node 26 Turbo build/lint/tests passed
+all 1,928 tests and seven fresh-process recoveries. Downloaded archive: 47
+runtime/declaration/readme/license files, exact gitHead and
+sha512-OD8S6HkFaSgbmxCRDjfiO/S4z1lbXUCzBuexWCMkUtk6oWOQAOw/I57z6W/iDWtVZTmss0aQ/8wBr21RFsK3qQ==.
+All 89 installed public-import tests and all seven fresh-process checks passed.
+The delivery checkout has been removed; published evidence will be cleaned after
+recording this receipt in the next commit. No consumer was hooked up.
+
+Next active increment: numeric wait operands and byte-preserving option diagnostics.
+Eighteen recorded native fixtures produced ten failing maintained tests. Ordinary
+wait accepts a leading ASCII digit and trailing C whitespace, canonicalizes PID
+diagnostics, and rejects malformed digit-leading or >2147483647 operands immediately
+instead of processing later operands. Other invalid operands continue. Next wait
+accepts signed and C-whitespace-padded numeric IDs, diagnosing unknown operands in
+their original spelling. A separate invalid-UTF8 option test failed, followed by
+two Unicode option tests proving Bash diagnoses only the first original byte.
+Implementation is local, uncommitted, pending full checks and delivery. Native
+jobs builtin and detailed retention audits are retained under out/durable-jobs-native.json
+and the aggregate jobs SEMANTICS.md is read-only reference, including its documented
+gaps; do not import or hook that Promise-based implementation into this package.
+
+Numeric/byte wait parsing is locally verified: 21 maintained tests pass both
+uninterrupted and restored runs; 13 initially failed (ten numeric, one invalid byte,
+and two Unicode flags). The diagnostic emits the first original UTF-8 option byte,
+matching native getopt behavior. All 1,949 package tests, lint/source/test typechecks,
+build and diff checks pass. Background publication artifacts/evidence were removed;
+out/durable-background-fresh.mjs is retained for isolated/installed checks.
+
+Additional native audit: system Bash is 5.2.21. Nounset and parameter errors return
+127 when run via bash -c (including eval), but 1 when the same script is supplied
+on stdin; nested substitutions/subshells also return 1. The durable core's existing
+status-1 behavior matches the stdin/script profile, so do not change it based only
+on the -c probe. The missing-$! diagnostic still needs focused validation against
+that profile. Evidence: out/durable-nounset-status-native.json and
+out/durable-nounset-profile-native.json. No nounset source was edited.

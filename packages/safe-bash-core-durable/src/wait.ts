@@ -1,21 +1,42 @@
-import { joinValues, type Value } from './value.js';
+import { indexValue, joinValues, valueBytes, valueFromBytes, type Value } from './value.js';
 
-export function parseWait(args: readonly Value[]): { next: boolean; variable: Value | null; operands: Value[] } | { error: Value; status: number } {
+export function parseWait(args: readonly Value[], work: (amount: number) => void): { next: boolean; variable: Value | null; operands: Value[] } | { error: Value; status: number } {
   let next = false, variable: Value | null = null, index = 0;
   for (; index < args.length; index++) {
     const argument = args[index]!;
     if (argument === '--') { index++; break; }
-    if (typeof argument !== 'string' || !argument.startsWith('-') || argument === '-') break;
-    for (let offset = 1; offset < argument.length; offset++) {
-      const flag = argument[offset]!;
+    work(argument.length + 1);
+    if (indexValue(argument, '-') !== 0 || argument === '-') break;
+    const bytes = valueBytes(argument);
+    for (let offset = 1; offset < bytes.length; offset++) {
+      const flag = valueFromBytes(bytes.subarray(offset, offset + 1));
       if (flag === 'n') next = true;
       else if (flag === 'f') continue; // Cooperative jobs have no stopped state.
       else if (flag === 'p') {
-        variable = offset + 1 < argument.length ? argument.slice(offset + 1) : args[++index] ?? null;
+        variable = offset + 1 < bytes.length ? valueFromBytes(bytes.subarray(offset + 1)) : args[++index] ?? null;
         if (variable === null) return { error: 'wait: -p: option requires an argument\nusage: wait [-fn] [-p var] [id ...]\n', status: 2 };
         break;
       } else return { error: joinValues(['wait: -', flag, ': invalid option\nusage: wait [-fn] [-p var] [id ...]\n']), status: 2 };
     }
   }
   return { next, variable, operands: args.slice(index) };
+}
+
+/** Ordinary waits require a leading digit; next waits accept signed, padded IDs. */
+export function waitPid(value: Value, next: boolean): number | null {
+  if (typeof value !== 'string' || !value.length) return null;
+  let start = 0, end = value.length;
+  while (end > 0 && ' \t\n\r\v\f'.includes(value[end - 1]!)) end--;
+  if (next) while (start < end && ' \t\n\r\v\f'.includes(value[start]!)) start++;
+  let sign = 1;
+  if (next && (value[start] === '+' || value[start] === '-')) { if (value[start] === '-') sign = -1; start++; }
+  if (start === end) return null;
+  let pid = 0;
+  for (; start < end; start++) {
+    const unit = value.charCodeAt(start) - 48;
+    if (unit < 0 || unit > 9) return null;
+    pid = pid * 10 + unit;
+    if (pid > (sign === 1 ? 2147483647 : 2147483648)) return null;
+  }
+  return sign * pid;
 }

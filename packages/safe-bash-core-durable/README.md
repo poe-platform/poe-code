@@ -1141,7 +1141,10 @@ while each shell can wait only for its own children.
 
 `wait` joins all owned children and returns zero. Numeric operands return the
 last selected child's status, retaining completed numeric receipts for repeated
-waits. `-n` selects a not-yet-waited child, optionally restricted by operands;
+waits. Ordinary numeric operands require a leading digit, accept trailing C
+whitespace, and stop on malformed digit-leading values or values above 2147483647.
+`-n` also accepts a sign and leading C whitespace in numeric operands.
+`-n` selects a not-yet-waited child, optionally restricted by operands;
 `-p name` clears a scalar destination before waiting and records the selected
 identifier on completion. Array destinations evaluate their subscript once,
 when publishing the result. `-f` is accepted; these cooperative jobs have no

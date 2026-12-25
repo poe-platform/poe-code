@@ -1,4 +1,4 @@
-import { parseWait } from './wait.js';
+import { parseWait, waitPid } from './wait.js';
 import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
@@ -3091,8 +3091,10 @@ export class DurableExecution {
               const argument = frame.args[frame.index++]!;
               let job: TaskState['jobs'][number] | undefined;
               let ambiguous = false;
-              const numeric = typeof argument === 'string' && argument.length > 0 && [...argument].every(unit => unit >= '0' && unit <= '9');
-              if (numeric) job = state.jobs.find(job => job.id === String(Number(argument)) && (!frame.next || job.listed));
+              this.#patternWork(argument.length + 1);
+              const pid = waitPid(argument, frame.next);
+              const digitLeading = typeof argument === 'string' && argument[0]! >= '0' && argument[0]! <= '9';
+              if (pid !== null) job = state.jobs.find(job => job.id === String(pid) && (!frame.next || job.listed));
               else if (typeof argument === 'string' && argument.startsWith('%')) {
                 const listed = state.jobs.filter(job => job.listed);
                 if (argument === '%' || argument === '%%' || argument === '%+') job = listed.at(-1);
@@ -3112,8 +3114,8 @@ export class DurableExecution {
               if (!job) {
                 if (ambiguous) { await this.#diagnostic(joinValues(['wait: ', sliceValue(argument, 1), ': ambiguous job spec\n'])); frame.status = 127; }
                 else if (frame.next || typeof argument === 'string' && argument.startsWith('%')) { await this.#diagnostic(joinValues(['wait: ', argument, ': no such job\n'])); frame.status = 127; }
-                else if (numeric) { await this.#diagnostic(joinValues(['wait: pid ', argument, ' is not a child of this shell\n'])); frame.status = 127; }
-                else { await this.#diagnostic(joinValues(['wait: `', argument, "': not a pid or valid job spec\n"])); frame.status = 1; }
+                else if (pid !== null) { await this.#diagnostic(`wait: pid ${pid} is not a child of this shell\n`); frame.status = 127; }
+                else { await this.#diagnostic(joinValues(['wait: `', argument, "': not a pid or valid job spec\n"])); frame.status = 1; if (digitLeading) { frame.phase = 'finish'; frame.result = null; } }
               } else if (frame.next) { if (!frame.selected.includes(job.id)) frame.selected.push(job.id); }
               else { frame.selected = [job.id]; frame.phase = 'wait'; }
             }
@@ -3304,7 +3306,7 @@ export class DurableExecution {
           return { kind: "function-enter", sequence: ++this.#state.sequence, offset: command.offset, name };
         }
         else if (frame.args[0] === 'wait') {
-          const options = parseWait(frame.args.slice(1));
+          const options = parseWait(frame.args.slice(1), amount => this.#patternWork(amount));
           if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
           else {
             state.frames[state.frames.length - 1] = { kind: 'wait', script: frame.script, list: frame.list, command: frame.command,

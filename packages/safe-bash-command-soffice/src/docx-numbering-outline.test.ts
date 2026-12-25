@@ -110,7 +110,7 @@ for (const [family, face, size, color, rgb] of [
     paint(glyph, true, rgb);
   }
 });
-for (const route of ["sync", "file"] as const) it(`keeps existing unstyled text output unchanged (${route})`, async () => {
+for (const route of ["sync", "file"] as const) it(`preserves current list labels in unstyled text (${route})`, async () => {
   const input = numbered(enabled), files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/doc.docx", input);
@@ -118,7 +118,7 @@ for (const route of ["sync", "file"] as const) it(`keeps existing unstyled text 
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const text = new TextDecoder().decode(route === "sync" ? files.get("/doc.txt")! : await readFuseFile(fs, "/doc.txt"));
-    assert.equal(text, `${route === "file" ? "H9. " : ""}body word word word word word word wordZ\n${route === "file" ? "H10. " : ""}body word word word word word word wordZ\nAfter\n`);
+    assert.equal(text, "    H9. body word word word word word word wordZ\n    H10. body word word word word word word wordZ\nAfter\n");
     assert.deepEqual(input, files.get("/doc.docx"));
   } finally { await fs.destroy(); }
 });

@@ -24126,8 +24126,8 @@ impl<'a> GetoptParser<'a> {
         if option == ':' || option == ';' {
             return Some(self.err(stderr, &format!(": invalid option -- '{option}'\n")));
         }
-        let spec_bytes = self.specification.as_bytes();
-        if option == 'W' && spec_bytes.get(found + 1) == Some(&b';') {
+        let spec_bytes = &self.specification.as_bytes()[found + option.len_utf8()..];
+        if option == 'W' && spec_bytes.first() == Some(&b';') {
             if self.offset == 0 && self.index == self.args.len() {
                 return Some(self.err(stderr, ": option requires an argument -- 'W'\n"));
             }
@@ -24139,11 +24139,11 @@ impl<'a> GetoptParser<'a> {
             return self.parse_long(&val, "-W ", false, stderr);
         }
         let mut argument: Option<String> = None;
-        if spec_bytes.get(found + 1) == Some(&b':') {
+        if spec_bytes.first() == Some(&b':') {
             if self.offset > 0 {
                 argument = Some(current[self.offset..].to_string());
                 self.index += 1;
-            } else if spec_bytes.get(found + 2) != Some(&b':') {
+            } else if spec_bytes.get(1) != Some(&b':') {
                 if self.index == self.args.len() {
                     return Some(self.err(
                         stderr,
@@ -24157,6 +24157,13 @@ impl<'a> GetoptParser<'a> {
         }
         if option == '?' {
             return Some(GetoptParsed::Error);
+        }
+        // Raw byte 0xff collides with EOF in the Linux signed-char profile.
+        // Keep the current index so an unfinished cluster remains in the tail.
+        if option == '\u{e0ff}' {
+            self.operands.clear();
+            self.ended = true;
+            return None;
         }
         Some(GetoptParsed::Short { option, argument })
     }
@@ -24370,7 +24377,7 @@ fn cmd_getopt(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
                     stdout.push_str(" -");
                     stdout.push(option);
                     if let Some(off) = getopt_find_short(&spec, option, 0)
-                        && spec.as_bytes().get(off + 1) == Some(&b':')
+                        && spec.as_bytes().get(off + option.len_utf8()) == Some(&b':')
                     {
                         getopt_normalized(
                             &mut stdout,

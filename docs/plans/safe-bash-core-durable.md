@@ -4503,3 +4503,53 @@ succeeded and published 0.0.143. Downloaded archive: 49 files, exact gitHead,
 sha512-eIV57vBJYG/C16IgC7X0jKD7PikvuM+BleOAwrL3r9mC75k7mizfQ7fwv2Qfr3cPKyX66R7Pp+iH1qtTk4hVtQ==.
 All ten installed public-import tests, seven background fresh-process checks
 and four inherited-retirement process restarts passed. Delivery worktree removed.
+
+Retired inherited-observation delivery verified: local febc417153 became remote
+main 624d4a53d732cb3aadf420d9ea1eeacebbb81071 (verified ancestor after later main
+advances). Isolated Node 26 Turbo build/lint/tests passed all 2,135 tests and four
+fresh-process recoveries. Owning CI 51753526180 succeeded and published 0.0.144.
+Downloaded archive: 49 files, exact gitHead,
+sha512-YT/FYwtr8U2TzaPzcVl6WxU9fupUMUz7NjD3DhSWWNQD7ZHrbpDdnj/kGjzE4K75mHSycp/z+1w6HJlQwkGd0w==.
+All 25 installed public-import tests, seven background fresh-process checks
+and four inherited-wait process restarts passed. Delivery worktree removed.
+
+Long pipeline listing native evidence is now retained in
+out/durable-pipeline-job-long-native.json. Bash displays a process per stage,
+with first-stage leader ID for jobs -p and last-stage ID for $!. Existing durable
+job IDs represent the enclosing scheduler task, so this requires preserving
+stage identity/receipt mapping as well as formatting; do not merely split one
+string into rows. Running aggregate jobs print Running even for completed
+stages, but duplicate-state suppression uses each process status. Completed
+pipelines display individual stage exit statuses. |& displays 2>&1 on its
+producer in long output. This remains unimplemented.
+
+Pipeline identity investigation also recorded
+out/durable-pipeline-job-wait-identities-native.json,
+out/durable-pipeline-retired-identities-native.json and
+out/durable-pipeline-job-publication-native.json. While visible, any stage PID
+waits for the aggregate pipeline status (including pipefail). After explicit
+listing/cleanup, only the last-stage numeric receipt survives; the leader is
+no longer waitable. wait -p with an ordinary numeric operand publishes that
+operand, whereas wait -n -p publishes the last-stage identifier. jobs -x uses
+the process-group identity, distinct from first/last process identities. The
+durable implementation needs explicit distinctions among controller/job ID,
+stage IDs and last-background identifier; do not alias all three accidentally.
+
+Substitution notification delivery verified: local 22af36765b became remote
+main ece205947f56afac23444bbc258e15b05e38c398. Isolated Node 26 Turbo build/lint/tests
+passed all 2,151 tests and four fresh-process recoveries. Owning CI 51754246178
+succeeded and published 0.0.145. Downloaded archive: 49 files, exact gitHead,
+sha512-VYSqV9/SGpw6WLQspZgFGdCmFAnksGpzB1lDVoerimqrNew3jSGOGrCBj84s0TWjIcakOCv4s+MRkaxqtEL31w==.
+All 16 installed public-import cleanup tests, seven background fresh-process
+checks and four cleanup process restarts passed. Delivery worktree removed.
+
+Background negation display is locally verified. Native stdin/script evidence
+(out/durable-job-negation-display-native.json) omits ! for one asynchronous
+command or pipeline, but retains it inside and/or lists and groups. Three of
+seven new cases failed first, including prefix selection. Job rendering now
+omits only that outer negation without modifying the AST or execution status.
+All 66 selected jobs/display tests, lint/source/test typechecks, build and diff
+checks pass. Six actual process restarts on a negated background command retain
+one child effect, one printf effect and the native completed-job text. Awaiting
+isolated delivery. Full pipeline identities/reporting and terminal job control
+remain unfinished; the 96-hour goal stays active.

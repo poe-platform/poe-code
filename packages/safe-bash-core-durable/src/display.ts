@@ -164,7 +164,7 @@ export function formatShell(target: { name: string | null; body: number } | { sc
     const list = program[target.script]!.lists[target.list]!;
     list.commands.forEach((entry, index) => {
       if (index) put(' ' + list.operators[index - 1] + ' ');
-      command(entry, '');
+      command(list.commands.length === 1 && entry.negate ? { ...entry, negate: false } : entry, '');
     });
     if (documents.length) newline('', false);
   }

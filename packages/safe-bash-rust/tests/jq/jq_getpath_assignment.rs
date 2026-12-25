@@ -1,5 +1,6 @@
-use safe_bash_rust::{ExecOptions, Shell};
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[test]
 fn getpath_updates_the_selected_value() {
@@ -60,8 +61,14 @@ fn getpath_assignment_rejects_invalid_paths_without_output() {
 }
 
 fn run(input: &str, filter: &str) -> safe_bash_rust::ExecOutput {
-    let (mut shell, _) = Shell::with_memory_fs();
-    shell
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let result = shell
         .exec_with_options(
             &format!("printf %s '{input}' | jq -c '{filter}'"),
             ExecOptions {
@@ -70,5 +77,7 @@ fn run(input: &str, filter: &str) -> safe_bash_rust::ExecOutput {
                 ..Default::default()
             },
         )
-        .unwrap()
+        .unwrap();
+    assert!(!result.used_typescript_bridge);
+    result
 }

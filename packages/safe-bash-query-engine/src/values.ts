@@ -1,6 +1,6 @@
 import { utf8ByteLength, utf8Encoder, utf8Decoder } from "./bytes.js";
 import { Budget, copyObject, isObject, JqError, JqLimitError, object, objectKeyIterator, objectKeys, put, type Json } from "./limits.js";
-import { compareNumbers, isNumber, numberValue, type Numeric } from "./numbers.js";
+import { compareNumbers, isNumber, numberText, numberValue, type Numeric } from "./numbers.js";
 import { jsonFragments, renderJsonFragment } from "./input.js";
 import { splitString } from "./split.js";
 
@@ -205,7 +205,9 @@ export function indexValue(value: Json, index: Json): Json {
     const integer = Math.trunc(numberValue(index));
     if (Array.isArray(value)) return value[integer < 0 ? value.length + integer : integer] ?? null;
   }
-  throw new JqError(`Cannot index ${type(value)} with ${type(index)}${typeof index === "string" && utf8ByteLength(index) < 30 ? ` ${JSON.stringify(index)}` : ""}`);
+  const detail = isNumber(index) ? ` (${numberText(index)})`
+    : typeof index === "string" && utf8ByteLength(index) < 30 ? ` (${JSON.stringify(index)})` : "";
+  throw new JqError(`Cannot index ${type(value)} with ${type(index)}${detail}`);
 }
 export async function sliceValue(value: Json, start: Json, end: Json, budget: Budget): Promise<Json> {
   if (start !== null && (!isNumber(start) || !Number.isFinite(numberValue(start)))) throw new JqError("slice start must be a finite number or null");

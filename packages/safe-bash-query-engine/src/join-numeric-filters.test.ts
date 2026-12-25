@@ -21,7 +21,7 @@ for (const [filter, expected] of [
   ['JOIN({a:10}; "a"; .; (.[1], .[0]))', [10,"a"]],
   ['JOIN({a:10}; "a"; .; empty)', []],
   ['first(JOIN({a:10}; ("a",error("unreachable")); .))', [["a",10]]],
-  ['JOIN({"1":10}; 1; .)', 'Cannot index object with number'],
+  ['JOIN({"1":10}; 1; .)', 'Cannot index object with number (1)'],
   ['{index:{a:10}, rows:["a"]} | JOIN(.index; .rows[]; .)', [["a",10]]],
   ['[0,1,-1,1e-310,2.2250738585072014e-308,infinite,nan,"x",null,false,[],{}] | map(normals)', [[1,-1,2.2250738585072014e-308]]],
   ['[0,1,-1,1e-310,infinite,-infinite,nan,"x",null,false,[],{}] | map(finites | if isnan then "nan" else . end)', [[0,1,-1,1e-310,"nan"]]],

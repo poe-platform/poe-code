@@ -803,6 +803,45 @@ export class Interpreter {
     }
     return input;
   }
+  async assignmentPath(candidate: Json, input: Json): Promise<Path> {
+    const budget = this.budget;
+    if (!Array.isArray(candidate)) throw new JqError("Path must be specified as an array");
+    const path: Path = [];
+    let base = input;
+    for (const component of candidate) {
+      { const _p = budget.tickSync(); if (_p) await _p; }
+      budget.collection(path.length + 1);
+      if (isObject(component) && (base === null || Array.isArray(base))) {
+        const start = Object.hasOwn(component, "start") ? component.start! : undefined;
+        const end = Object.hasOwn(component, "end") ? component.end! : undefined;
+        if ((start !== null && (!isNumber(start) || !Number.isFinite(numberValue(start))))
+          || (end !== null && (!isNumber(end) || !Number.isFinite(numberValue(end))))) {
+          throw new JqError("Array/string slice indices must be integers");
+        }
+        const length = base === null ? 0 : base.length;
+        let first = start === null ? 0 : Math.floor(numberValue(start as Numeric));
+        let last = end === null ? length : Math.ceil(numberValue(end as Numeric));
+        first = Math.max(0, Math.min(length, first < 0 ? length + first : first));
+        last = Math.max(first, Math.min(length, last < 0 ? length + last : last));
+        path.push({ start: first, end: last });
+        base = await sliceValue(base, first, last, budget);
+        continue;
+      }
+      // Read each old value before normalizing relative array indexes.
+      const previous = indexValue(base, component);
+      let key: string | number;
+      if (typeof component === "string") key = component;
+      else {
+        if (!isNumber(component)) throw new JqError(`Cannot index ${type(base)} with ${type(component)}`);
+        key = Math.trunc(numberValue(component));
+        if (key < 0) key += Array.isArray(base) ? base.length : 0;
+        if (key < 0) throw new JqError("Out of bounds negative array index");
+      }
+      path.push(key);
+      base = previous;
+    }
+    return path;
+  }
   async *paths(ast: Ast, input: Json, depth = 0): AsyncGenerator<Path> {
     { const _p = this.budget.tickSync(); if (_p) await _p; }
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
@@ -836,6 +875,10 @@ export class Interpreter {
       return;
     }
     if (ast.kind === "identity") { yield []; return; }
+    if (ast.kind === "call" && ast.name === "getpath") {
+      for await (const candidate of this.run(ast.args[0]!, input)) yield await this.assignmentPath(candidate, input);
+      return;
+    }
     if (ast.kind === "binary" && ast.operator === ",") { yield* this.paths(ast.left, input); yield* this.paths(ast.right, input); return; }
     if (ast.kind === "optional") {
       try { yield* this.paths(ast.operand, input); }
@@ -1281,41 +1324,7 @@ export class Interpreter {
     if (name === "setpath") {
       for await (const value of this.run(args[1]!, input)) {
         for await (const candidate of this.run(args[0]!, input)) {
-          if (!Array.isArray(candidate)) throw new JqError("Path must be specified as an array");
-          const path: Path = [];
-          let base = input;
-          for (const component of candidate) {
-            { const _p = budget.tickSync(); if (_p) await _p; }
-            budget.collection(path.length + 1);
-            if (isObject(component) && (base === null || Array.isArray(base))) {
-              const start = Object.hasOwn(component, "start") ? component.start! : undefined;
-              const end = Object.hasOwn(component, "end") ? component.end! : undefined;
-              if ((start !== null && (!isNumber(start) || !Number.isFinite(numberValue(start))))
-                || (end !== null && (!isNumber(end) || !Number.isFinite(numberValue(end))))) {
-                throw new JqError("Array/string slice indices must be integers");
-              }
-              const length = base === null ? 0 : base.length;
-              let first = start === null ? 0 : Math.floor(numberValue(start as Numeric));
-              let last = end === null ? length : Math.ceil(numberValue(end as Numeric));
-              first = Math.max(0, Math.min(length, first < 0 ? length + first : first));
-              last = Math.max(first, Math.min(length, last < 0 ? length + last : last));
-              path.push({ start: first, end: last });
-              base = await sliceValue(base, first, last, budget);
-              continue;
-            }
-            // Read each old value before normalizing relative array indexes.
-            const previous = indexValue(base, component);
-            let key: string | number;
-            if (typeof component === "string") key = component;
-            else {
-              if (!isNumber(component)) throw new JqError(`Cannot index ${type(base)} with ${type(component)}`);
-              key = Math.trunc(numberValue(component));
-              if (key < 0) key += Array.isArray(base) ? base.length : 0;
-              if (key < 0) throw new JqError("Out of bounds negative array index");
-            }
-            path.push(key);
-            base = previous;
-          }
+          const path = await this.assignmentPath(candidate, input);
           const result = await this.set(input, path, value);
           budget.value(result);
           yield result;

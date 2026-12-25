@@ -76,10 +76,10 @@ it(`matches recorded wrap-gap geometry: ${reference.name} (${route})`, async () 
     assert.ok(Math.abs(792 - glyph.baselineY - expected.y) < 0.1, `visible glyph ${index} baseline`);
   });
   const blanks = display.glyphs.filter(g => g.unicode === " ");
-  const expectedBlanks = reference.blanks[route === "sync" ? "sync" : "command"];
-  assert.equal(blanks.length, expectedBlanks.length, "preserve this API's recorded blank extraction");
+  const expectedBlanks = reference.blanks.command;
+  assert.equal(blanks.length, expectedBlanks.length, "both renderers retain the recorded wrap spaces");
   blanks.forEach((glyph, index) => {
-    assert.ok(Math.abs(glyph.matrix[4] - expectedBlanks[index]![0]!) < 0.01, `blank ${index} x`);
+    assert.ok(Math.abs(glyph.matrix[4] - expectedBlanks[index]![0]!) < 0.01, `blank ${index} x: ${glyph.matrix[4]} vs ${expectedBlanks[index]![0]}`);
     assert.ok(Math.abs(792 - glyph.baselineY - expectedBlanks[index]![1]!) < 0.01, `blank ${index} baseline`);
   });
   const borders = display.paths.filter(path => path.strokeColor?.b === 1 && path.strokeColor.r === 0 && path.strokeColor.g === 0);

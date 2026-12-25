@@ -4255,13 +4255,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ", kern) : 0;
               const paintFont = endnoteLayout ? runFont(paintFamily, active.bold ?? heading, active.italic, " ", true) : font;
-              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font: paintFont, color: spaceColor};
+              // Tracking advances the cursor after the blank; it does not shift its glyph.
+              const textOptions = {x: x + beforeSpace + spaceExpansion + (rotation ? 0 : glyphOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font: paintFont, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
               else paintText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                 const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + expansion + (rotation ? 0 : glyphOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + spaceExpansion + (rotation ? 0 : glyphOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                 ]});
                 page.setContentAst(content);
               }

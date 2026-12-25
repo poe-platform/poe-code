@@ -95,10 +95,12 @@ for (const route of ['command', 'sync'] as const) {
     const expected = [['Before', false], ...outline.map(b => [text, b] as const), ['After', false]] as const;
     let offset = 0;
     for (const [value, b] of expected) {
-      for (const char of value as string) {
-        if (char === ' ' && glyphs[offset]?.unicode !== ' ') continue;
+      for (let index = 0; index < value.length;) {
+        if (value[index] === ' ' && glyphs[offset]?.unicode !== ' ') { index++; continue; }
         const glyph = glyphs[offset++]!;
-        assert.equal(glyph.fontName, 'Helvetica', label);
+        assert.equal(glyph.unicode, value.slice(index, index + glyph.unicode.length));
+        index += glyph.unicode.length;
+        assert.equal(glyph.fontName, 'defaults' in options ? 'LiberationSerif' : 'Carlito-Regular', label);
         paint(glyph, b);
       }
     }
@@ -111,7 +113,7 @@ it(`keeps outline region precedence scoped to its own table (${route})`, async (
   const pdf = await convert(authored({base, columns: 2, rows: 4, otherTable: true, look: 'w:val="06a0"'}), route);
   const {glyphs} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(glyphs.map(g => g.unicode).join(""), `Before${"Target".repeat(8)}OtherAfter`);
-  [...glyphs.slice(0, 6), ...glyphs.slice(-10)].forEach(g => paint(g, false));
+  [...glyphs.slice(0, 6), ...glyphs.slice(54)].forEach(g => paint(g, false));
   for (let cell = 0; cell < 8; cell++)
     glyphs.slice(6 + cell * 6, 12 + cell * 6).forEach(g => paint(g, cell === 0 || cell % 2 === 1));
 });
@@ -148,13 +150,21 @@ it(`resolves outline regions with ${mode} (${route})`, async () => {
     const glyphs = display.flatMap(page => page.glyphs).filter(g => g.unicode !== " ");
     const compact = text.split(" ").join("");
     assert.equal(glyphs.map(g => g.unicode).join(""), `Before${compact.repeat(8)}After`);
-    assert.ok(glyphs.every(g => g.fontName === "Helvetica"));
-    [...glyphs.slice(0, 6), ...glyphs.slice(-5)].forEach(g => paint(g, false));
-    for (let cell = 0; cell < 8; cell++) {
-      const enabled = (selected as readonly number[]).includes(cell);
-      const outline = reset ? !enabled : mode === "inherited" || mode === "wrapped" ? enabled : mode === "disabled" && region === "wholeTable";
-      glyphs.slice(6 + cell * compact.length, 6 + (cell + 1) * compact.length).forEach(g => paint(g, outline));
+    const family = reset ? "Carlito" : "LiberationSerif";
+    let offset = 0;
+    for (let cell = -1; cell <= 8; cell++) {
+      const value = cell === -1 ? "Before" : cell === 8 ? "After" : compact;
+      const selectedCell = (selected as readonly number[]).includes(cell);
+      const enabled = cell >= 0 && cell < 8 && (reset ? !selectedCell : mode === "inherited" || mode === "wrapped" ? selectedCell : mode === "disabled" && region === "wholeTable");
+      for (let index = 0; index < value.length;) {
+        const glyph = glyphs[offset++]!;
+        assert.equal(glyph.unicode, value.slice(index, index + glyph.unicode.length));
+        index += glyph.unicode.length;
+        assert.equal(glyph.fontName, reset ? "Carlito-Regular" : family);
+        paint(glyph, enabled);
+      }
     }
+    assert.equal(offset, glyphs.length);
   }
 });
 

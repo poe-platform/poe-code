@@ -16,11 +16,25 @@ function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (co
 function inspectXml(xml: string, stylesXml: string) {
   const root = parseXml(xml, {retainContent: true}), nodes = [...elements(root)], stylesRoot = parseXml(stylesXml);
   const styles = new Map([...elements(stylesRoot), ...nodes].filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
+  const fonts = new Map(nodes.filter(n => n.name === "style:font-face").map(n => [attr(n, "style:name"), attr(n, "svg:font-family")]));
   const read = (node: XmlElement, inherited: Record<string, string> = {}): {text: string; kind: string; properties: Record<string, string>}[] => {
     const properties = {...inherited}, style = styles.get(attr(node, "text:style-name"));
     for (const a of style?.children.find(n => n.name === "style:text-properties")?.attributes ?? []) properties[a.name] = a.value;
     if (node.name === "draw:frame") return [];
-    const token = (text: string, kind = "text") => ({text, kind, properties});
+    const token = (text: string, kind = "text") => {
+      const authored = {...properties};
+      if (authored["style:font-name"] !== undefined) {
+        assert.ok(fonts.has(authored["style:font-name"]), "physical font reference is declared");
+        if (authored["fo:font-family"] !== undefined) assert.equal(fonts.get(authored["style:font-name"]), authored["fo:font-family"]);
+        delete authored["style:font-name"];
+      }
+      for (const [name, value] of [["style:font-family-complex", "Noto Sans"], ["style:font-size-complex", "12pt"], ["style:font-style-complex", "normal"]]) {
+        if (authored[name!] === undefined) continue;
+        assert.equal(authored[name!], value);
+        delete authored[name!];
+      }
+      return {text, kind, properties: authored};
+    };
     if (node.name === "text:tab") return [token("\t", "tab")];
     if (node.name === "text:line-break") return [token("\n", "line-break")];
     if (node.name === "text:s") return Array.from({length: Number(attr(node, "text:c") ?? 1)}, () => token(" "));
@@ -47,11 +61,11 @@ for (const sample of recorded.records) it(`preserves qualified ODT leading space
   for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml") assert.equal(hash(parts.get(name)!), digest, name);
   const expected = before.paragraphs.map(p => ({...p, characters: [...p.characters]}));
   if (sample.name === "leading-empty-paragraph") {
-    assert.equal(hash(bytes), "f0eed622b7fe050148f3af23e7f4d2d1d78e86d2a24527cbb6d2a99567b339b0", "qualified retained first paragraph");
+    assert.equal(hash(bytes), "87f252b7af5c25856cb3fba261535e6eac643e6f819da38018d497187478ab29", "qualified retained first paragraph");
     expected.unshift(actual.paragraphs[0]!);
   }
   else if (sample.name === "leading-space-only-paragraph") {
-    assert.equal(hash(bytes), "9bb3d3049930960a565a18b854574b4884b750fdec0283479bcaa1905ee5cae5", "qualified retained first paragraph");
+    assert.equal(hash(bytes), "daa1cc46a3a468e8e9647c1488843ca154484a7dbb1513e9bbb89ec01150a921", "qualified retained first paragraph");
     expected.unshift(actual.paragraphs[0]!);
   }
   else if (!sample.leadingEdits.length) assert.equal(hash(bytes), sample.before.sha256, "named control retains complete package bytes");

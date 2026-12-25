@@ -6422,6 +6422,8 @@ fn cmd_mktemp(
     failed("File exists")
 }
 
+mod tree_info;
+
 fn detect_tree_utf8(
     explicit_charset: Option<&str>,
     env: &std::collections::BTreeMap<String, String>,
@@ -6852,12 +6854,21 @@ fn visit_tree_entry(
     ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
+    show_info: bool,
+    info_files: &mut Vec<tree_info::InfoFile>,
     fs: &dyn FuseFileSystem,
     dir_count: &mut usize,
     file_count: &mut usize,
     out: &mut String,
     budget: &ExecutionBudget,
 ) -> bool {
+    let comments = match tree_info::comments(info_files, &entry, depth, ignore_case, budget) {
+        Ok(comments) => comments,
+        Err(error) => {
+            budget.record_exceeded(error);
+            return true;
+        }
+    };
     let children = collect_tree_children(
         &mut entry,
         ancestors,
@@ -6880,6 +6891,17 @@ fn visit_tree_entry(
         fs,
         budget,
     );
+    let info_count = info_files.len();
+    if show_info && !children.is_empty() {
+        match tree_info::InfoFile::load(&entry.path, &entry.display, Some(depth), fs, budget) {
+            Ok(Some(file)) => info_files.push(file),
+            Ok(None) => {}
+            Err(error) => {
+                budget.record_exceeded(error);
+                return true;
+            }
+        }
+    }
     // tree reports nested filelimit failures, but a limited root succeeds.
     let mut failed = format == TreeFormat::Xml && depth > 0 && entry.limited.is_some();
     if entry.is_dir {
@@ -6927,6 +6949,12 @@ fn visit_tree_entry(
                 "{{\"type\":\"{type_str}\",\"name\":{}",
                 tree_json_escape(shown_name)
             ));
+            if let Some(ref comments) = comments {
+                out.push_str(&format!(
+                    ",\"info\":{}",
+                    tree_json_escape(&comments.join("\n"))
+                ));
+            }
             if let Some(ref target) = entry.target {
                 out.push_str(&format!(",\"target\":{}", tree_json_escape(target)));
             }
@@ -6943,6 +6971,12 @@ fn visit_tree_entry(
                 "<{type_str} name=\"{}\"",
                 tree_xml_escape(shown_name)
             ));
+            if let Some(ref comments) = comments {
+                out.push_str(&format!(
+                    " info=\"{}\"",
+                    tree_xml_escape(&comments.join("\n"))
+                ));
+            }
             if let Some(ref target) = entry.target {
                 out.push_str(&format!(" target=\"{}\"", tree_xml_escape(target)));
             }
@@ -6993,6 +7027,8 @@ fn visit_tree_entry(
                     ignore_case,
                     include_pats,
                     exclude_pats,
+                    show_info,
+                    info_files,
                     fs,
                     dir_count,
                     file_count,
@@ -7044,6 +7080,9 @@ fn visit_tree_entry(
         }
         out.push_str(&annot_str);
         out.push('\n');
+        if let Some(ref comments) = comments {
+            tree_info::write_comments(out, comments, prefix, last, branches, ansi);
+        }
         let child_prefix = if depth == 0 {
             String::new()
         } else {
@@ -7088,6 +7127,8 @@ fn visit_tree_entry(
                 ignore_case,
                 include_pats,
                 exclude_pats,
+                show_info,
+                info_files,
                 fs,
                 dir_count,
                 file_count,
@@ -7096,6 +7137,7 @@ fn visit_tree_entry(
             );
         }
     }
+    info_files.truncate(info_count);
     failed
 }
 
@@ -7108,6 +7150,8 @@ fn cmd_tree(
 ) -> BuiltinOutcome {
     let mut format = TreeFormat::Text;
     let mut show_all = false;
+    let mut show_info = false;
+    let mut info_files = Vec::new();
     let mut dirs_only = false;
     let mut prune = false;
     let mut matchdirs = false;
@@ -7145,12 +7189,38 @@ fn cmd_tree(
             i += 1;
             continue;
         }
+        if a == "--info" {
+            show_info = true;
+            i += 1;
+            continue;
+        }
+        if a == "--infofile" || a.starts_with("--infofile=") {
+            let value = if let Some(value) = a.strip_prefix("--infofile=") {
+                Some(value)
+            } else {
+                i += 1;
+                args.get(i).map(String::as_str)
+            };
+            let Some(value) = value.filter(|value| !value.is_empty()) else {
+                return err_out(&format!("tree: Missing argument to {a}\n"), 1);
+            };
+            match tree_info::InfoFile::load(&resolve_posix_path(cwd, value), value, None, fs, budget) {
+                Ok(Some(file)) => info_files.push(file),
+                Ok(None) => return err_out("tree: Could not load infofile\n", 1),
+                Err(error) => return err_out(&format!("tree: {error}\n"), 1),
+            }
+            show_info = true;
+            i += 1;
+            continue;
+        }
         if a == "--help" {
             return ok_out(concat!(
                 "Usage: tree [-adxlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
+                "            [--info] [--infofile=file]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
+                "--info reads scoped .info comments; --infofile also reads an explicit virtual file.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
                 "escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,\n",
                 "then ASCII; UTF-8 changes branches only. -l follows directory links; ancestor\n",
@@ -7364,6 +7434,8 @@ fn cmd_tree(
             ignore_case,
             &include_pats,
             &exclude_pats,
+            show_info,
+            &mut info_files,
             fs,
             &mut dir_count,
             &mut file_count,

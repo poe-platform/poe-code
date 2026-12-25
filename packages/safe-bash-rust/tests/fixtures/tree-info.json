@@ -1,0 +1,496 @@
+{
+  "reference": {
+    "version": "tree 2.2.1",
+    "source": "https://oldmanprogrammer.net/tar/tree/tree-2.2.1.tgz",
+    "archive_sha256": "68ac45dc78c0c311ada06200ffc3c285e74223ba208061f8d15ffac25e44b2ec",
+    "LC_ALL": "C",
+    "TZ": "UTC0"
+  },
+  "cases": [
+    {
+      "name": "explicit",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ note\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "separate-argument",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile",
+        "info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ note\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "disabled",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "branchless",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-i",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\na.txt\n|    [ note\nb.js\nempty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "utf8",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "--charset=UTF-8",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n\u251c\u2500\u2500 a.txt\n\u2502\u00a0\u00a0  { note\n\u251c\u2500\u2500 b.js\n\u2514\u2500\u2500 empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "ansi",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-A",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n\u001b(0tqq \u001b(Ba.txt\n\u001b(0x   \u001b(B [ note\n\u001b(0tqq \u001b(Bb.js\n\u001b(0mqq \u001b(Bempty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "--noreport",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"note\"},{\"type\":\"file\",\"name\":\"b.js\"},{\"type\":\"directory\",\"name\":\"empty\"}]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "xml",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Xi",
+        "--noreport",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "<?xml version=\"1.0\"?><tree><directory name=\"r\">\n<file name=\"a.txt\" info=\"note\"></file><file name=\"b.js\"></file><directory name=\"empty\"></directory></directory></tree>\n",
+      "stderr": ""
+    },
+    {
+      "name": "filter",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-P",
+        "*.js",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- b.js\n`-- empty\n\n2 directories, 1 file\n",
+      "stderr": ""
+    },
+    {
+      "name": "full-path",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-f",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- r/a.txt\n|    [ note\n|-- r/b.js\n`-- r/empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "relative-spelling",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info",
+      "args": [
+        "--infofile=info",
+        "./r"
+      ],
+      "exit": 0,
+      "stdout": "./r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "bare",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'a.txt\n\tbare\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "bare-glob",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s '*.txt\n\tbare\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/*\n\tfirst\n\tsecond\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ first\n|    [ second\n|-- b.js\n|    [ first\n|    [ second\n`-- empty\n     [ first\n     [ second\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline--charset=UTF-8",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/*\n\tfirst\n\tsecond\n' > info",
+      "args": [
+        "--infofile=info",
+        "--charset=UTF-8",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n\u251c\u2500\u2500 a.txt\n\u2502\u00a0\u00a0  \u23a7 first\n\u2502\u00a0\u00a0  \u23a9 second\n\u251c\u2500\u2500 b.js\n\u2502\u00a0\u00a0  \u23a7 first\n\u2502\u00a0\u00a0  \u23a9 second\n\u2514\u2500\u2500 empty\n     \u23a7 first\n     \u23a9 second\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline-Ji",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/*\n\tfirst\n\tsecond\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"first\\nsecond\"},{\"type\":\"file\",\"name\":\"b.js\",\"info\":\"first\\nsecond\"},{\"type\":\"directory\",\"name\":\"empty\",\"info\":\"first\\nsecond\"}]},{\"type\":\"report\",\"directories\":2,\"files\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "multiline-Xi",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/*\n\tfirst\n\tsecond\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Xi",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "<?xml version=\"1.0\"?><tree><directory name=\"r\">\n<file name=\"a.txt\" info=\"first\nsecond\"></file><file name=\"b.js\" info=\"first\nsecond\"></file><directory name=\"empty\" info=\"first\nsecond\"></directory></directory><report><directories>2</directories><files>2</files></report></tree>\n",
+      "stderr": ""
+    },
+    {
+      "name": "directory",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/empty/\n\tdir\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n     [ dir\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "shared",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/a.txt\nr/b.js\n\tshared\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ shared\n|-- b.js\n|    [ shared\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "parse",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s '# ignored\n\torphan\n\nr/a.txt\n\tfirst  \n\tsecond\n\n# ignored\nr/a.txt\n\tlater\nr/b.js\n\tlast' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ first\n|    [ second\n|-- b.js\n|    [ last\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "parse--charset=UTF-8",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s '# ignored\n\torphan\n\nr/a.txt\n\tfirst  \n\tsecond\n\n# ignored\nr/a.txt\n\tlater\nr/b.js\n\tlast' > info",
+      "args": [
+        "--infofile=info",
+        "--charset=UTF-8",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n\u251c\u2500\u2500 a.txt\n\u2502\u00a0\u00a0  \u23a7 first\n\u2502\u00a0\u00a0  \u23a9 second\n\u251c\u2500\u2500 b.js\n\u2502\u00a0\u00a0  { last\n\u2514\u2500\u2500 empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "parse-Ji",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s '# ignored\n\torphan\n\nr/a.txt\n\tfirst  \n\tsecond\n\n# ignored\nr/a.txt\n\tlater\nr/b.js\n\tlast' > info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"first\\nsecond\"},{\"type\":\"file\",\"name\":\"b.js\",\"info\":\"last\"},{\"type\":\"directory\",\"name\":\"empty\"}]},{\"type\":\"report\",\"directories\":2,\"files\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "parse-Xi",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s '# ignored\n\torphan\n\nr/a.txt\n\tfirst  \n\tsecond\n\n# ignored\nr/a.txt\n\tlater\nr/b.js\n\tlast' > info",
+      "args": [
+        "--infofile=info",
+        "-Xi",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "<?xml version=\"1.0\"?><tree><directory name=\"r\">\n<file name=\"a.txt\" info=\"first\nsecond\"></file><file name=\"b.js\" info=\"last\"></file><directory name=\"empty\"></directory></directory><report><directories>2</directories><files>2</files></report></tree>\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-comment",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'r/a.txt\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "case",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'R/A.TXT\n\tcase\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "ignore-case",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf %s 'R/A.TXT\n\tcase\n' > info",
+      "args": [
+        "--infofile=info",
+        "--ignore-case",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ case\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "repeated",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info; printf 'r/a.txt\\n\\tnew\\n' > newer",
+      "args": [
+        "--infofile=info",
+        "--infofile=newer",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ new\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "local-precedence",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info; printf 'a.txt\\n\\tlocal\\n' > r/.info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ local\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "info-directory",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > r/.info",
+      "args": [
+        "--infofile=r",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ note\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "implicit-info",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'a.txt\\n\\tlocal\\n' > r/.info",
+      "args": [
+        "--info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ local\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; mkdir r/sub; touch r/sub/a.txt; printf 'r/**/a.txt\\n\\tdeep\\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ deep\n|-- b.js\n|-- empty\n`-- sub\n    `-- a.txt\n         [ deep\n\n3 directories, 3 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "missing",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; ",
+      "args": [
+        "--infofile=missing",
+        "r"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tree: Could not load infofile\n"
+    },
+    {
+      "name": "missing-arg",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; ",
+      "args": [
+        "--infofile"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tree: Missing argument to --infofile\n"
+    },
+    {
+      "name": "empty-arg",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; ",
+      "args": [
+        "--infofile=",
+        "r"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tree: Missing argument to --infofile=\n"
+    },
+    {
+      "name": "nested-local",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; mkdir r/sub; touch r/sub/a.txt; printf 'a.txt\\n\\troot\\n' > r/.info; printf 'a.txt\\n\\tsub\\n' > r/sub/.info",
+      "args": [
+        "--info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ root\n|-- b.js\n|-- empty\n`-- sub\n    `-- a.txt\n         [ sub\n\n3 directories, 3 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "parent-info",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'a.txt\\n\\tparent\\n' > .info",
+      "args": [
+        "--info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ parent\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "no-star-slash",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; mkdir r/sub; touch r/sub/a.txt; printf 'r/*.txt\\n\\troot only\\n' > info",
+      "args": [
+        "--infofile=info",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n|-- a.txt\n|    [ root only\n|-- b.js\n|-- empty\n`-- sub\n    `-- a.txt\n\n3 directories, 3 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty-json",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "--noreport",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"\"},{\"type\":\"file\",\"name\":\"b.js\"},{\"type\":\"directory\",\"name\":\"empty\"}]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested-formats",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; mkdir r/sub; touch r/sub/a.txt; printf 'r/**/a.txt\\n\\tdeep\\n' > info",
+      "args": [
+        "--infofile=info",
+        "--charset=UTF-8",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "r\n\u251c\u2500\u2500 a.txt\n\u2502\u00a0\u00a0  { deep\n\u251c\u2500\u2500 b.js\n\u251c\u2500\u2500 empty\n\u2514\u2500\u2500 sub\n    \u2514\u2500\u2500 a.txt\n         { deep\n\n3 directories, 3 files\n",
+      "stderr": ""
+    },
+    {
+      "name": "symlink",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\tnote\\n' > info; ln -s a.txt r/link; printf 'r/link\\n\\tlink note\\n' >> info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"note\"},{\"type\":\"file\",\"name\":\"b.js\"},{\"type\":\"directory\",\"name\":\"empty\"},{\"type\":\"link\",\"name\":\"link\",\"info\":\"link note\",\"target\":\"a.txt\"}]},{\"type\":\"report\",\"directories\":2,\"files\":3}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "escaping-Ji",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\t<>&quoted\\n\\tsecond\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Ji",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "[{\"type\":\"directory\",\"name\":\"r\",\"contents\":[{\"type\":\"file\",\"name\":\"a.txt\",\"info\":\"<>&quoted\\nsecond\"},{\"type\":\"file\",\"name\":\"b.js\"},{\"type\":\"directory\",\"name\":\"empty\"}]},{\"type\":\"report\",\"directories\":2,\"files\":2}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "escaping-Xi",
+      "setup": "mkdir -p r/empty; printf a > r/a.txt; printf b > r/b.js; printf 'r/a.txt\\n\\t<>&quoted\\n\\tsecond\\n' > info",
+      "args": [
+        "--infofile=info",
+        "-Xi",
+        "r"
+      ],
+      "exit": 0,
+      "stdout": "<?xml version=\"1.0\"?><tree><directory name=\"r\">\n<file name=\"a.txt\" info=\"&lt;&gt;&amp;quoted\nsecond\"></file><file name=\"b.js\"></file><directory name=\"empty\"></directory></directory><report><directories>2</directories><files>2</files></report></tree>\n",
+      "stderr": ""
+    }
+  ]
+}

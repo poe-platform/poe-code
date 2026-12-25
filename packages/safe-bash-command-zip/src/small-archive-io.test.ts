@@ -1,11 +1,61 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { decodeZipEntry, readZipArchive } from "safe-bash-zip-engine/zip-format";
 import { createZipCommand } from "./index.js";
+
+test("quiet ZIP creation avoids display-only metadata reads and preserves archive bytes", async t => {
+  const memory = createMemoryFuseFileSystem();
+  const files = new Map(Array.from({ length: 1000 }, (_, index) => [
+    `f${String(index).padStart(4, "0")}`,
+    Uint8Array.from({ length: 512 }, (_, offset) => (offset + index * 17) % 251),
+  ]));
+  const signal = new AbortController().signal;
+  const limits = settings({});
+  let reads = 0;
+  const fs: FuseFileSystem = { ...memory,
+    async read(...args) { reads++; return memory.read(...args); },
+  };
+  try {
+    for (const [name, bytes] of files) {
+      await writeFuseFile(memory, `/${name}`, bytes);
+    }
+    let quietArchiveHash: string | undefined;
+    for (const quiet of [true, false]) {
+      for (const name of files.keys()) await setattrFusePath(memory, `/${name}`, { mtimeNs: 1577836800000000000n, atimeNs: 1577836800000000000n });
+      let stdout = "", stderr = "";
+      reads = 0;
+      const path = quiet ? "/quiet.zip" : "/progress.zip";
+      const result = await createZipCommand().execute({ command: "zip",
+        args: [...(quiet ? ["-q"] : []), "-0", path, ...files.keys()], cwd: "/", env: {}, fs, signal,
+        stdin: toByteSource(""),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0, stdout + stderr);
+      assert.equal(stderr, "");
+      if (quiet) {
+        assert.equal(stdout, "");
+        t.diagnostic(`quiet backing reads: ${reads}`);
+        // The unused progress-count scan raised this fixture to 207,773 reads.
+        assert.ok(reads <= 190000, `display-only counting must not read metadata: ${reads}`);
+      } else assert.equal(stdout, [...files.keys()].map(name => `  adding: ${name} (stored 0%)\n`).join(""));
+      const bytes = await readFuseFile(memory, path);
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      if (quiet) quietArchiveHash = hash;
+      else assert.equal(hash, quietArchiveHash);
+      const archive = await readZipArchive(bytes, limits, signal);
+      assert.deepEqual(archive.entries.map(entry => entry.name), [...files.keys()]);
+      for (const entry of archive.entries) {
+        assert.deepEqual(await collectBytes(decodeZipEntry(entry, limits, signal), { signal }), files.get(entry.name));
+      }
+    }
+  } finally { await memory.destroy(); }
+});
 
 for (const store of [false, true]) for (const spill of [false, true]) test(`ZIP bounds scratch I/O (store=${store}, incompressible spill=${spill})`, async t => {
   const memory = createMemoryFuseFileSystem();

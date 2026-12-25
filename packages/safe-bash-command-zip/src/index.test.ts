@@ -330,6 +330,40 @@ for (const destination of ["archive.zip", "-"]) for (const method of ["bzip2", "
   } finally { await fs.destroy(); }
 });
 
+for (const action of ["create", "copy", "delete"] as const) for (const display of ["normal", "quiet", "quiet log"] as const) {
+  test(`zip ${action} preserves progress counts and bytes with ${display} output`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/a", new TextEncoder().encode("abc"));
+      await writeFuseFile(fs, "/b", new TextEncoder().encode("12345"));
+      if (action !== "create") {
+        const seed = await run(createZipCommand(), ["-q", "-0", "seed.zip", "a", "b"], "", fs);
+        assert.equal(seed.exitCode, 0, seed.stdout + seed.stderr);
+      }
+      const args = action === "create" ? ["-0", "result.zip", "a", "b"]
+        : action === "copy" ? ["-U", "seed.zip", "--out", "result.zip"]
+        : ["-d", "seed.zip", "a", "--out", "result.zip"];
+      const result = await run(createZipCommand(), [
+        "-dc", "-db", ...(display === "normal" ? [] : ["-q"]),
+        ...(display === "quiet log" ? ["-lf", "progress.log", "-li"] : []), ...args,
+      ], "", fs);
+      assert.equal(result.exitCode, 0, result.stdout + result.stderr);
+      assert.equal(result.stderr, "");
+      const expected = action === "delete" ? "  0/  1 [   0/   3] deleting: a\n"
+        : action === "copy" ? "  0/  2 [   0/   8]  copying: a\n  1/  1 [   3/   5]  copying: b\n"
+        : "  0/  2 [   0/   8]   adding: a (stored 0%)\n  1/  1 [   3/   5]   adding: b (stored 0%)\n";
+      assert.equal(result.stdout, display === "normal" ? expected : "");
+      if (display === "quiet log") assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/progress.log")), expected);
+      const signal = new AbortController().signal, limits = settings({});
+      const archive = await readZipArchive(await readFuseFile(fs, "/result.zip"), limits, signal);
+      assert.deepEqual(archive.entries.map(entry => entry.name), action === "delete" ? ["b"] : ["a", "b"]);
+      for (const entry of archive.entries) {
+        assert.equal(new TextDecoder().decode(await collectBytes(decodeZipEntry(entry, limits, signal), { signal })), entry.name === "a" ? "abc" : "12345");
+      }
+    } finally { await fs.destroy(); }
+  });
+}
+
 // Recorded with Info-ZIP 3.0 (Unix): store reads use 16 KiB buffers.
 for (const [size, interval, dots] of [[1, "32k", "."], [32768, "32k", ".."], [65536, "64k", "."]] as const) {
   test(`zip native store progress ${size}/${interval}`, async () => {

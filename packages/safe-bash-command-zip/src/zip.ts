@@ -1248,7 +1248,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   let countedLength = 0, remainingBytes = 0;
   if (parsed.action === "delete") {
     for await (const entry of archive.entries) if (await deleted.has(entry.name)) { countedLength++; remainingBytes += entry.compressedSize ?? entry.data.length; }
-  } else for await (const {entry, sourceSize} of selected.values()) {
+  } else if (!parsed.quiet) for await (const {entry, sourceSize} of selected.values()) {
     countedLength++; remainingBytes += parsed.action === "copy" ? entry.compressedSize ?? entry.data.length : sourceSize;
   }
   let doneBytes = 0;

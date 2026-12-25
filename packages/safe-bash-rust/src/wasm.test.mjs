@@ -1,4 +1,3 @@
-import "./seven-zip.wasm.test.mjs";
 import "./wget.wasm.test.mjs";
 import "./curl.wasm.test.mjs";
 import "./jpegtran.wasm.test.mjs";

@@ -2940,7 +2940,8 @@ export function buildProbeResultFromDoc(
             duration: unknownDuration ? undefined : packetDuration / probeTickDuration,
             duration_time: unknownDuration ? undefined : (packetDuration / Math.max(1, track.timescale)).toFixed(6),
             size: String(s.size),
-            pos: String(s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
+            pos: String(s.packetOffset ?? s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
+            ...(s.packetOffset !== undefined && s.offset !== undefined ? { dataOffset: s.offset } : {}),
             flags: `${s.isKeyframe ? "K" : "_"}${(audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) ||
               (rawVideoEdit && rawSample.pts < rawVideoEdit.mediaTime) ? "D" : "_"}_`,
             ...(sideData ? { side_data_list: sideData } : {}),

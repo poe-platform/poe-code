@@ -29,7 +29,7 @@ function parseAsf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
   bounds(30, headerEnd - 30);
   let packetSize = 0, preroll = 0, duration = 0;
   const tracks: MediaTrack[] = [];
-  const byId = new Map<number, { track: MediaTrack; samples: MediaSample[]; partial?: { data: Uint8Array; written: number; pts: number; key: boolean; offset: number; number: number } }>();
+  const byId = new Map<number, { track: MediaTrack; samples: MediaSample[]; partial?: { data: Uint8Array; written: number; pts: number; key: boolean; offset: number; packetOffset: number; number: number } }>();
   const count = view.getUint32(24, true);
   let offset = 30;
   for (let object = 0; object < count; object++) {
@@ -142,10 +142,10 @@ function parseAsf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
         const fragment = bytes.subarray(pos, pos + length), fragmentStart = pos;
         pos += length;
         if (!state) continue;
-        const append = (data: Uint8Array, pts: number, offset: number, key: boolean): void => {
+        const append = (data: Uint8Array, pts: number, offset: number, key: boolean, packetOffset = packetStart): void => {
           budget.checkSamples(state.samples.length + 1);
           budget.checkDuration(Math.max(0, pts / 1000));
-          state.samples.push({ data, size: data.length, offset, pts, dts: pts, cts: 0, duration: 0,
+          state.samples.push({ data, size: data.length, offset, packetOffset, pts, dts: pts, cts: 0, duration: 0,
             isKeyframe: key, sampleDescriptionIndex: 1 });
         };
         if (replicated === 1) {
@@ -162,7 +162,7 @@ function parseAsf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
           if (fragmentOffset === 0) {
             bounds(0, objectSize);
             budget.allocateMemory(objectSize);
-            state.partial = { data: new Uint8Array(objectSize), written: 0, pts, offset: fragmentStart, key: Boolean(stream & 128), number };
+            state.partial = { data: new Uint8Array(objectSize), written: 0, pts, offset: fragmentStart, packetOffset: packetStart, key: Boolean(stream & 128), number };
           }
           const partial = state.partial;
           if (!partial || partial.number !== number || partial.written !== fragmentOffset) throw new Error("Invalid ASF fragment sequence");
@@ -170,7 +170,7 @@ function parseAsf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
           partial.data.set(fragment, fragmentOffset);
           partial.written += length;
           if (partial.written === partial.data.length) {
-            append(partial.data, partial.pts, partial.offset, partial.key);
+            append(partial.data, partial.pts, partial.offset, partial.key, partial.packetOffset);
             delete state.partial;
           }
         }
@@ -192,8 +192,17 @@ export function asfAst(): MediaAstPlugin {
     detect: bytes => guid(bytes, 0) === headerGuid,
     parse: parseAsf,
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseAsf(bytes, options), bytes.length, options.filename,
+      const doc = parseAsf(bytes, options);
+      const result = buildProbeResultFromDoc(doc, bytes.length, options.filename,
         { ...options, formatName: "asf", formatLongName: "ASF (Advanced / Active Streaming Format)" });
+      // Several payloads can share both a transport packet position and size.
+      const packetData = new Map<string, Uint8Array>();
+      if (options.showPackets) for (const [index, track] of doc.tracks.entries()) {
+        for (const sample of track.samples) {
+          packetData.set(`${index}:${sample.offset}:${sample.size}`, sample.data);
+        }
+      }
+      return { ...result, packetData };
     },
     serialize() { throw new Error("ASF serialization is not supported"); }
   };

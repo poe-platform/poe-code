@@ -490,8 +490,6 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "zstdcat",
     "zip",
     "unzip",
-    "7zz",
-    "7z",
     "sha256sum",
     "sha224sum",
     "sha384sum",

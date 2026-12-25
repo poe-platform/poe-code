@@ -229,6 +229,8 @@ export interface MediaSample {
   readonly discardPaddingNs?: number;
   /** Absolute source file offset when the sample was parsed from a container. */
   readonly offset?: number;
+  /** Physical demux packet start when distinct from the sample payload offset. */
+  readonly packetOffset?: number;
   readonly data: Uint8Array;
   readonly dts: number; // in track timescale units
   readonly pts: number; // in track timescale units (dts + cts)

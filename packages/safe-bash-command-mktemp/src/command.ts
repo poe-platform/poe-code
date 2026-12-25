@@ -6,7 +6,7 @@ import { codeOf, diagnostic, pathOf, UsageError } from "safe-bash-io-engine/inte
 import { mkdirFusePath, removeFusePath, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { metadataCommand, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
-function parse(args: readonly string[]) {
+function parse(args: readonly string[], posixlyCorrect: boolean) {
   let directory = false;
   let dryRun = false;
   let quiet = false;
@@ -26,8 +26,10 @@ function parse(args: readonly string[]) {
       if (matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`);
       if (matches.length === 1) argument = matches[0]! + (equal < 0 ? "" : argument.slice(equal));
     }
-    if (literal || argument === "-" || !argument.startsWith("-")) operands.push(argument);
-    else if (argument === "--") literal = true;
+    if (literal || argument === "-" || !argument.startsWith("-")) {
+      operands.push(argument);
+      literal ||= posixlyCorrect;
+    } else if (argument === "--") literal = true;
     else if (argument === "--directory") directory = true;
     else if (argument === "--dry-run") dryRun = true;
     else if (argument === "--quiet") quiet = true;
@@ -83,7 +85,7 @@ export function createMktempCommand(configuration: MetadataCommandsOptions = {})
   const configured = settings(configuration);
   const configuredUmask = configuration.umask === undefined ? undefined : configured.umask;
   return metadataCommand("mktemp", async (context, budget) => {
-    const parsed = parse(context.args);
+    const parsed = parse(context.args, context.env.POSIXLY_CORRECT !== undefined);
     const parent = (parsed.deprecatedTmpdir && context.env.TMPDIR) || parsed.tmpdir || context.env.TMPDIR || "/tmp";
     validatePath(parent);
     try {

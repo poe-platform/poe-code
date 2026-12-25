@@ -23,6 +23,49 @@ async function run(args: string[], fs = createMemoryFuseFileSystem(), env: Recor
   return { ...result, stdout, stderr };
 }
 
+// Recorded GNU coreutils 9.7/9.10: POSIX ordering stops at the template.
+for (const value of ["1", ""]) {
+  for (const trailing of [["-d"], ["--help"], ["--version"], ["-V"], ["-p", "dir"], ["--"], ["--d"]]) {
+    test(`mktemp POSIXLY_CORRECT=${JSON.stringify(value)} rejects trailing ${trailing.join(" ")}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dir");
+      const before = await readFuseDirectory(fs, "/");
+      const result = await run(["a.XXX", ...trailing], fs, { POSIXLY_CORRECT: value });
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /too many templates/);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+      assert.deepEqual(await readFuseDirectory(fs, "/dir"), []);
+    });
+  }
+}
+
+test("mktemp preserves GNU permutation and POSIX options before the template", async () => {
+  for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }] as Record<string, string>[]) {
+    for (const args of [["-d", "a.XXX"], ["-p", "/dir", "a.XXX"], ["-t", "-p", "/dir", "prefix"]]) {
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dir");
+      const result = await run(args, fs, env);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal((await statFusePath(fs, `/${result.stdout.trim()}`)).type, args.includes("-d") ? "directory" : "file");
+      if (args.includes("-t")) assert.match(result.stdout, /^\/dir\/prefix\.[A-Za-z0-9]{10}\n$/);
+    }
+  }
+  for (const trailing of [["-d"], ["-p", "/dir"]]) {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    const result = await run(["a.XXX", ...trailing], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal((await statFusePath(fs, `/${result.stdout.trim()}`)).type, trailing[0] === "-d" ? "directory" : "file");
+  }
+  for (const option of ["--help", "--version"]) {
+    const fs = createMemoryFuseFileSystem();
+    assert.deepEqual(await run(["a.XXX", option], fs), await run([option], fs, { POSIXLY_CORRECT: "1" }));
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  }
+});
+
 for (const args of [[], ["-d"], ["-t", "myprefix"], ["-d", "-t", "myprefix"], ["-t", "prefixXX"]]) {
   test(`mktemp works on a fresh VFS: ${args.join(" ")}`, async () => {
     const fs = createMemoryFuseFileSystem();

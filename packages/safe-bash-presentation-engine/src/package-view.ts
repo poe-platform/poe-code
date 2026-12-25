@@ -9,7 +9,7 @@ import {
 import { loadShared, relPart } from "./masters.js";
 import type { PackageReader } from "./package-reader.js";
 import { partName } from "./package-uri.js";
-import { readRelationshipGraph } from "./relationships.js";
+import { readRelationshipGraph, type RelationshipGraph } from "./relationships.js";
 import type { SelectionContext } from "./selectors.js";
 import { parseXmlPart, type XmlPart } from "./xml.js";
 import { createXmlElementView, type XmlElementView, type XmlViewOwner } from "./xml-view.js";
@@ -49,6 +49,36 @@ export function createPackageView(
     maxBytes: Math.min(context.xmlLimits.maxBytes, context.relationshipLimits.maxBytes),
     maxEntries: context.archiveLimits.maxMembers
   };
+  let admitted:
+    | {
+        graph: RelationshipGraph;
+        parts: Set<string>;
+        changes: Map<string, Uint8Array>;
+        deleted: Set<string>;
+      }
+    | undefined;
+  function currentGraph() {
+    if (context.signal?.aborted)
+      throw new OfficeError("cancelled", "Operation cancelled.", "select");
+    // Edits replace owned byte arrays. Compare entries as well as sizes so
+    // replacements, deletions, and transaction rollbacks invalidate admission.
+    if (
+      !admitted ||
+      admitted.changes.size !== state.changes.size ||
+      admitted.deleted.size !== state.deleted.size ||
+      [...state.changes].some(([name, bytes]) => admitted!.changes.get(name) !== bytes) ||
+      [...state.deleted].some((name) => !admitted!.deleted.has(name))
+    ) {
+      const graph = readRelationshipGraph(current(), limits);
+      admitted = {
+        graph,
+        parts: new Set(graph.parts),
+        changes: new Map(state.changes),
+        deleted: new Set(state.deleted)
+      };
+    }
+    return admitted;
+  }
   function current(): PackageReader {
     if (context.signal?.aborted)
       throw new OfficeError("cancelled", "Operation cancelled.", "select");
@@ -141,8 +171,8 @@ export function createPackageView(
       },
       get rels() {
         return Object.freeze(
-          readRelationshipGraph(current(), limits)
-            .outgoing(name)
+          currentGraph()
+            .graph.outgoing(name)
             .map((edge) =>
               Object.freeze({
                 id: edge.id,
@@ -163,13 +193,12 @@ export function createPackageView(
   }
   const result: PackageView = Object.freeze({
     get parts() {
-      return Object.freeze(readRelationshipGraph(current(), limits).parts.map(view));
+      return Object.freeze(currentGraph().graph.parts.map(view));
     },
     get_part(name: string) {
       if (typeof name !== "string") throw new ModelTypeError("Expected a package part URI.");
       const canonical = partName(name, false);
-      const parts = readRelationshipGraph(current(), limits).parts;
-      return parts.includes(canonical) ? view(canonical) : null;
+      return currentGraph().parts.has(canonical) ? view(canonical) : null;
     }
   });
   return result;

@@ -73,7 +73,12 @@ it(`reserves exactly 18pt at the right edge without shifting left origins (${rou
   const left = await convert(authored({whole: "0", defaults: ""}), route);
   const leftIndented = await convert(authored({defaults: ""}), route);
   assert.equal(left.glyphs[0]!.matrix[4], leftIndented.glyphs[0]!.matrix[4]);
-  assert.ok(new Set(leftIndented.glyphs.map(g => g.baselineY)).size > new Set(left.glyphs.map(g => g.baselineY)).size);
+  // LibreOffice's default Liberation Serif keeps two lines with either inset.
+  for (const page of [plain, indented, left, leftIndented]) {
+    const lines = [...new Set(page.glyphs.map(g => g.baselineY))].map(y => page.glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join(""));
+    assert.deepEqual(lines, ["Alpha beta gamma", "delta epsilon zeta"]);
+    assert.ok(page.glyphs.every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
+  }
 });
 
 for (const route of ["command", "file"] as const)

@@ -18920,12 +18920,22 @@ fn cmd_unexpand(
     )
 }
 
+#[derive(Clone, Copy)]
+enum ColJsonType {
+    String,
+    Number,
+    Boolean,
+    ArrayString,
+    ArrayNumber,
+}
+
 #[derive(Clone)]
 struct ColDef {
     name: String,
     named: bool,
     flags: Vec<String>,
     width: f64,
+    json_type: ColJsonType,
 }
 
 #[derive(Clone)]
@@ -19525,10 +19535,25 @@ fn col_configured_table(
             }
             for (k_idx, key) in keys.iter().enumerate() {
                 let col_idx = columns[k_idx];
-                let val = match row.get(col_idx) {
-                    Some(entry) if !entry.text.is_empty() => col_json_quote(&entry.text),
-                    _ => "null".to_string(),
+                let text = row.get(col_idx).map_or("", |entry| entry.text.as_str());
+                let json_type = opts
+                    .definitions
+                    .get(col_idx)
+                    .map_or(ColJsonType::String, |def| def.json_type);
+                let mut val = match json_type {
+                    // Keep numeric precision and spelling, including trailing zeros and -0.
+                    ColJsonType::Number if !text.is_empty() => text.to_string(),
+                    ColJsonType::Boolean => {
+                        (!matches!(text.bytes().next(), None | Some(b'0' | b'N' | b'n')))
+                            .to_string()
+                    }
+                    _ if text.is_empty() => "null".to_string(),
+                    _ => col_json_quote(text),
                 };
+                // util-linux column has no custom array wrapping: both types emit one string.
+                if matches!(json_type, ColJsonType::ArrayString | ColJsonType::ArrayNumber) {
+                    val = format!("[\n             {val}\n         ]");
+                }
                 let comma = if k_idx + 1 < keys.len() { "," } else { "" };
                 out.push_str(&format!("         {key}: {val}{comma}\n"));
             }
@@ -19848,10 +19873,22 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 let mut named = false;
                 let mut flags = Vec::new();
                 let mut width = 0.0;
+                let mut json_type = ColJsonType::String;
                 for prop in value.split(',') {
                     if let Some(rest) = prop.strip_prefix("name=") {
                         name = rest.to_string();
                         named = true;
+                    } else if let Some(rest) = prop.strip_prefix("json=") {
+                        json_type = match rest {
+                            "string" => ColJsonType::String,
+                            "number" => ColJsonType::Number,
+                            "boolean" => ColJsonType::Boolean,
+                            "array-string" => ColJsonType::ArrayString,
+                            "array-number" => ColJsonType::ArrayNumber,
+                            _ => {
+                                return Err(format!("column: EINVAL: unsupported JSON type: {rest}\n"));
+                            }
+                        };
                     } else if let Some(rest) = prop.strip_prefix("width=") {
                         if rest.is_empty()
                             || rest.split('.').count() > 2
@@ -19879,7 +19916,13 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                         ));
                     }
                 }
-                opts.definitions.push(ColDef { name, named, flags, width });
+                opts.definitions.push(ColDef {
+                    name,
+                    named,
+                    flags,
+                    width,
+                    json_type,
+                });
             }
             _ => {
                 if value == "unlimited" {

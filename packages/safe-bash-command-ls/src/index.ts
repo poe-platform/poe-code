@@ -600,11 +600,11 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (header) {
           using rendering = new ListingMemory(context.memoryBudget);
           rendering.reserve(32 + display.length * 32);
-          const before = `${outputWritten ? eol : ""}${indent}`;
+          const before = `${outputWritten ? "\n" : ""}${indent}`;
           const name = formatName(display, rendering);
           const offset = outputBytes;
           if (dired) diredMemory.reserve(64);
-          await emit([before, name, ":", eol]);
+          await emit([before, name, ":\n"]);
           if (dired) recordRange(diredDirectories, offset, before, name);
           outputWritten = true;
         }

@@ -19,6 +19,8 @@ for (const [args, expected, prefix, failureCode = 1] of [
   [["-l", "--time-style=+Y", "d"], "total ?\n-rw-rw-rw- 1 0 0 0 Y b\n", "total ?\n", 2],
   [["d", "e"], "d:\nb\n\ne:\nc\n", "d:\nb\n\ne:\n", 2],
   [["-R", "d"], "d:\nb\n", "d:\n", 2],
+  [["--zero", "-R", "d"], "d:\nb\0", "d:\n", 2],
+  [["--zero", "d", "e"], "d:\nb\0\ne:\nc\0", "d:\nb\0\ne:\n", 2],
   [["-R", "."], ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\nc\n", ".:\na\nd\ne\né\n\n./d:\nb\n\n./e:\n"],
 ] as const) {
   test(`ls ${args.join(" ")} accounts for aggregate output bytes`, async () => {

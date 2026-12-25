@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BytePath, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs";
+import { BytePath, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, linkFusePath, readFuseFile, readlinkFusePath, setattrFusePath, statFusePath } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createLsCommand, type LsCommandsOptions } from "./index.js";
 
@@ -48,6 +48,46 @@ test("ls zero separates literal names and honors later quoting", async () => {
   assert.deepEqual(await list(["a\nb"], ["--zero", "-Q"]), { exitCode: 0, stdout: Buffer.from('"a\\nb"\0'), stderr: "" });
   const long = await list(["a"], ["-l", "--zero", "--time-style=+X", "a"]);
   assert.deepEqual(long, { exitCode: 0, stdout: Buffer.from("-rw-rw-rw- 1 0 0 0 X a\0"), stderr: "" });
+});
+
+// Recorded GNU coreutils 9.7/9.10 behavior: directory headings and group
+// separators keep LF even when file names are terminated by NUL.
+test("ls zero retains LF directory headings and group separators", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/d/tree", { recursive: true });
+  for (const [name, contents] of [["z", "a"], ["aa", "aaa"], ["b", "bb"]] as const) {
+    await writeFuseFile(fs, `/d/tree/${name}`, Buffer.from(contents));
+    await setattrFusePath(fs, `/d/tree/${name}`, { mode: 0o644 });
+  }
+  for (const [args, expected] of [
+    [["--zero", "-R", "tree"], "tree:\naa\0b\0z\0"],
+    [["--zero", "tree"], "aa\0b\0z\0"],
+    [["-R", "tree"], "tree:\naa\nb\nz\n"],
+  ] as const) {
+    assert.deepEqual(await list([], [...args], {}, { fs }), {
+      exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+    });
+  }
+
+  await mkdirFusePath(fs, "/d/tree/sub");
+  await linkFusePath(fs, "/d/tree/aa", "/d/tree/sub/hard");
+  await symlinkFusePath(fs, "../aa", "/d/tree/sub/link");
+  for (const [args, expected] of [
+    [["--zero", "-R", "tree"], "tree:\naa\0b\0sub\0z\0\ntree/sub:\nhard\0link\0"],
+    [["--zero", "tree", "tree/sub"], "tree:\naa\0b\0sub\0z\0\ntree/sub:\nhard\0link\0"],
+    [["--zero", "tree/z", "tree/sub"], "tree/z\0\ntree/sub:\nhard\0link\0"],
+    [["-R", "tree"], "tree:\naa\nb\nsub\nz\n\ntree/sub:\nhard\nlink\n"],
+  ] as const) {
+    assert.deepEqual(await list([], [...args], {}, { fs }), {
+      exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+    });
+  }
+  for (const [name, contents] of [["z", "a"], ["aa", "aaa"], ["b", "bb"]] as const) {
+    assert.deepEqual(await readFuseFile(fs, `/d/tree/${name}`), new TextEncoder().encode(contents));
+    assert.equal((await statFusePath(fs, `/d/tree/${name}`)).mode! & 0o7777, 0o644);
+  }
+  assert.equal((await statFusePath(fs, "/d/tree/aa")).ino, (await statFusePath(fs, "/d/tree/sub/hard")).ino);
+  assert.equal(await readlinkFusePath(fs, "/d/tree/sub/link"), "../aa");
 });
 
 test("ls hides controls after quoting and show-control-chars clears hiding", async () => {

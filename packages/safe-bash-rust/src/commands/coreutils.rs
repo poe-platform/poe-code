@@ -171,7 +171,7 @@ fn coreutil(
         "dos2unix" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, false),
         "unix2dos" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, true),
         "iconv" => cmd_iconv(args, input.buffered()?, cwd, env, fs, budget),
-        "sponge" => cmd_sponge(args, input.buffered()?, cwd, fs, budget),
+        "sponge" => cmd_sponge(args, input.buffered()?, cwd, env, fs, budget),
         "seq" => cmd_seq(args, budget),
         "basename" | "dirname" => cmd_pathname(cmd, args, env),
         "env" | "printenv" => cmd_printenv(args, env),
@@ -5276,6 +5276,7 @@ fn cmd_sponge(
     args: &[String],
     stdin: &str,
     cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
@@ -5310,6 +5311,9 @@ fn cmd_sponge(
             continue;
         }
         files.push(a.clone());
+        if env.contains_key("POSIXLY_CORRECT") {
+            break;
+        }
     }
     if files.is_empty() {
         return ok_out(stdin);

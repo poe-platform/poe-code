@@ -113,7 +113,7 @@ fn reports_only_authored_ids_in_both_text_encodings() {
                 &budget,
             )
             .unwrap();
-            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, "Warning: no info dictionary found\n"));
             assert_eq!(budget.alloc_guard.current_bytes(), 0);
             assert_eq!(
                 run_fuse_future(read_fuse_file(&fs.fuse(), b"/report", &Default::default()))

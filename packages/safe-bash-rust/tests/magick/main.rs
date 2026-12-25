@@ -2,6 +2,7 @@ mod magick_alpha_remove;
 mod magick_blur;
 mod magick_border;
 mod magick_chop;
+mod magick_clone;
 mod magick_composite;
 mod magick_density;
 mod magick_diamond;

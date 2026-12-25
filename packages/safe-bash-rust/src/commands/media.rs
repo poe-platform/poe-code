@@ -16140,7 +16140,7 @@ fn cmd_identify(
                     spec,
                     count,
                     budget.limits.max_input_bytes,
-                    false,
+                    magick_stack::IndexMode::IgnoreMissing,
                 ) {
                     Ok(frames) if !frames.is_empty() => {
                         if spec.split(',').any(|part| {

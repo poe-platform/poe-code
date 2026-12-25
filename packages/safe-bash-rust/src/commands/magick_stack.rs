@@ -407,7 +407,14 @@ pub(super) fn first_page(spec: &str, len: usize) -> usize {
     page_index(range(first).map_or(first, |(a, _)| a), len)
 }
 
-pub(super) fn indices(spec: &str, len: usize, limit: usize, clamp: bool) -> Result<Vec<usize>, &'static str> {
+pub(super) enum IndexMode {
+    Clamp,
+    IgnoreMissing,
+    RejectMissing,
+}
+
+pub(super) fn indices(spec: &str, len: usize, limit: usize, mode: IndexMode) -> Result<Vec<usize>, &'static str> {
+    let clamp = matches!(mode, IndexMode::Clamp);
     let mut out = Vec::new();
     if len == 0 {
         return Ok(out);
@@ -453,6 +460,8 @@ pub(super) fn indices(spec: &str, len: usize, limit: usize, clamp: bool) -> Resu
                 return Err("frame index exceeds memory budget");
             }
             out.push(index as usize);
+        } else if matches!(mode, IndexMode::RejectMissing) {
+            return Err("invalid image index");
         }
     }
     Ok(out)
@@ -590,7 +599,7 @@ pub(super) fn evaluate(
                         Err(_) => None,
                     };
                     let selected = if let Modifier::Pages(spec) = modifier {
-                        Some(indices(spec, delays.len().max(1), limit, true)?)
+                        Some(indices(spec, delays.len().max(1), limit, IndexMode::Clamp)?)
                     } else {
                         None
                     };
@@ -612,7 +621,7 @@ pub(super) fn evaluate(
                 } else if format == Some("tiff") {
                     let directories = super::tiff::Tiff::directories(bytes, limit)?;
                     let selected = if let Modifier::Pages(spec) = modifier {
-                        Some(indices(spec, directories.len(), limit, true)?)
+                        Some(indices(spec, directories.len(), limit, IndexMode::Clamp)?)
                     } else {
                         None
                     };
@@ -641,7 +650,7 @@ pub(super) fn evaluate(
                     let im = Raster::decode(bytes, limit)?;
                     push(im, format, None)?;
                     if let Modifier::Pages(spec) = modifier {
-                        order = Some(indices(spec, 1, limit, true)?);
+                        order = Some(indices(spec, 1, limit, IndexMode::Clamp)?);
                     }
                 } else {
                     return Ok(None);
@@ -778,7 +787,7 @@ pub(super) fn evaluate(
                     }
                     "+delete" | "-delete" => {
                         let mut remove = vec![false; len];
-                        for i in indices(spec, len, limit, false)? {
+                        for i in indices(spec, len, limit, IndexMode::IgnoreMissing)? {
                             remove[i] = true;
                         }
                         for ((scene, start), drop) in
@@ -802,7 +811,12 @@ pub(super) fn evaluate(
                         }
                     }
                     _ if *count > 0 => {
-                        let selected = indices(spec, len, limit, false)?;
+                        let mode = if matches!(*op, "-clone" | "+clone") {
+                            IndexMode::RejectMissing
+                        } else {
+                            IndexMode::IgnoreMissing
+                        };
+                        let selected = indices(spec, len, limit, mode)?;
                         if !selected.is_empty() {
                             retained = retained.saturating_add(
                                 selected

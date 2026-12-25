@@ -1,0 +1,27 @@
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -1387,13 +1387,17 @@
+ // interrupt: C -> Host
+ #ifdef __EMSCRIPTEN__
+ EM_JS(int, qts_host_interrupt_handler, (JSRuntime * rt), {
+-  // Async not supported here.
+-  // #ifdef QTS_ASYNCIFY
+-  //   const asyncify = Asyncify;
+-  // #else
+-  const asyncify = undefined;
+-  // #endif
+-  return Module['callbacks']['shouldInterrupt'](asyncify, rt);
++  // Reentrant calls from a suspended host operation cannot unwind twice.
++  // The rewind itself must enter handleSleep to restore the original stack.
++  if (!Module['nodeInterrupt'] ||
++      (Asyncify.currData && Asyncify.state !== Asyncify.State.Rewinding)) {
++    return Module['callbacks']['shouldInterrupt'](undefined, rt);
++  }
++  return Asyncify.handleSleep(function(wakeUp) {
++    Module['nodeInterrupt'](wakeUp, function() {
++      return Module['callbacks']['shouldInterrupt'](undefined, rt);
++    });
++  });
+ });
+ #endif
+ 

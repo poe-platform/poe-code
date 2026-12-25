@@ -143,3 +143,28 @@ test('explicit active time must be a positive finite safe integer', () => {
     assert.throws(() => createNodeCommand({ limits: { cpuTimeMs } }), /Invalid node limit: cpuTimeMs/);
   }
 });
+
+test('host turns during CPU work do not consume the active budget or reorder guest callbacks', async t => {
+  const f = await fixture(t);
+  let now = 0, yields = 0;
+  t.mock.method(performance, 'now', () => f.stdout() ? ++now : now);
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (...args: Parameters<typeof setTimeout>) => {
+    if (args[1] !== 0) return schedule(...args);
+    return schedule(() => { now += 10000; yields++; args[0](...args.slice(2)); }, 0);
+  });
+  const result = await createNodeCommand({ limits: { cpuTimeMs: 1000, timeoutMs: 5000 } }).execute({
+    ...f.context, args: ['-e', `
+      console.log('ready');
+      setTimeout(() => console.log('timer'), 1);
+      Promise.resolve().then(() => console.log('promise'));
+      process.nextTick(() => console.log('tick'));
+      let sum = 0;
+      for (let i = 0; i < 200000; i++) sum += i;
+      console.log(sum);
+    `],
+  });
+  assert.equal(result.exitCode, 0, f.stderr());
+  assert.ok(yields > 0, 'CPU work must service host turns');
+  assert.equal(f.stdout(), 'ready\n19999900000\ntick\npromise\ntimer\n');
+});

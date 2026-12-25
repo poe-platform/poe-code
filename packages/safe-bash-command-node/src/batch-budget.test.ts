@@ -8,7 +8,7 @@ for (const renew of [false, true]) test(`host can renew batch budgets without lo
   t.after(() => fs.destroy());
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
   let now = 0, reset!: () => void, stdout = '', stderr = '';
-  t.mock.method(performance, 'now', () => now++);
+  t.mock.method(performance, 'now', () => now);
   const result = await createNodeCommand({
     limits: { outputBytes: 4, timeoutMs: 100, cpuTimeMs: 1000 },
     onExecution(renewLimits) { reset = renewLimits; }
@@ -16,6 +16,7 @@ for (const renew of [false, true]) test(`host can renew batch budgets without lo
     command: 'node', args: ['-e', `let serial = 0; for (let i = 0; i < 4; i++) console.log(++serial);`],
     fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
     stdout: { async write(bytes) {
+      now++;
       stdout += new TextDecoder().decode(bytes);
       t.mock.timers.tick(40);
       if (renew) reset();

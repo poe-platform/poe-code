@@ -284,8 +284,24 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const [{ QuickJSAsyncFFI }, { default: loader }, { default: wasmModule }] = await Promise.all([
         import('@jitl/quickjs-ng-wasmfile-release-asyncify/ffi'), import('#node-engine'), import('#node-wasm'),
       ]);
+      let nextYield = performance.now() + 20;
       const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
-        type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => loader,
+        type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => module => loader({
+          ...module,
+          nodeInterrupt(resume: (interrupted: number) => void, interrupted: () => number) {
+            const stop = interrupted();
+            if (stop || performance.now() < nextYield) { resume(stop); return; }
+            // Suspend the existing guest stack, without running guest timers or
+            // microtasks. Host scheduling time is not active guest CPU time.
+            if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
+            setTimeout(() => {
+              const now = performance.now();
+              nextYield = now + 20;
+              if (limits.cpuTimeMs !== undefined) cpuStarted = now;
+              resume(interrupted());
+            }, 0);
+          },
+        }),
       }, { wasmModule }));
       const contextVm = engine.newContext();
       vm = contextVm;
@@ -956,7 +972,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       setupValue.dispose();
       for (const name of Object.keys(builtinExports)) builtinNames.add(name);
       setupComplete = true;
-      formatError = unwrapGuestResult(vm.evalCode(`(() => {
+      formatError = unwrapGuestResult(await vm.evalCodeAsync(`(() => {
         const inspect = require('util').inspect;
         return (value, rejection) => {
           if (rejection && !(value instanceof Error)) {
@@ -1037,7 +1053,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           check();
           if (!jobsFirst && nextTicks.length > 0) {
             const callback = nextTicks.shift()!;
-            try { await callGuestFunction(contextVm, callback); }
+            try { (await callGuestFunction(contextVm, callback)).dispose(); }
             finally { callback.dispose(); }
           } else {
             jobsFirst = true;
@@ -1076,7 +1092,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           if (nextTicks.length > 0) continue;
           checkRejections();
           if (childEvents.length) {
-            await callGuestFunction(vm, childEventsCallback!);
+            (await callGuestFunction(vm, childEventsCallback!)).dispose();
             if (callbackError) throw new GuestError(callbackError.dup());
             beforeExit = false;
             continue;
@@ -1110,7 +1126,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             if (timers.get(id) !== timer) continue;
             check(); bound(++operations, limits.operations, 'operations');
             timers.delete(id);
-            try { await callGuestFunction(vm, timer.callback); }
+            try { (await callGuestFunction(vm, timer.callback)).dispose(); }
             finally { timer.callback.dispose(); }
             if (callbackError) throw new GuestError(callbackError.dup());
             await drainTurn(false);
@@ -1152,9 +1168,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         let message: string;
         if (diagnostic instanceof GuestError && vm) {
           if (formatError) {
-            const rendered = vm.callFunction(formatError, vm.undefined, diagnostic.value, diagnostic.rejection ? vm.true : vm.false);
-            try { message = rendered.error ? 'Uncaught exception (diagnostic unavailable)' : vm.getString(rendered.value); }
-            finally { rendered.dispose(); }
+            try {
+              const rendered = await callGuestFunction(vm, formatError, diagnostic.value, diagnostic.rejection ? vm.true : vm.false);
+              try { message = vm.getString(rendered); }
+              finally { rendered.dispose(); }
+            } catch (renderingError) {
+              if (!(renderingError instanceof GuestError)) throw renderingError;
+              renderingError.value.dispose();
+              message = 'Uncaught exception (diagnostic unavailable)';
+            }
           } else {
             const value = vm.dump(diagnostic.value);
             message = value && typeof value === 'object' && 'message' in value
@@ -1164,6 +1186,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         } else {
           message = `node: ${diagnostic instanceof Error ? diagnostic.message : String(diagnostic)}\n`;
         }
+        checkBudget();
+        context.signal.throwIfAborted();
         await context.stderr.write(encoder.encode(message).slice(0, limits.outputBytes));
         return { exitCode: error instanceof UsageError ? 9 : 1 };
       } finally {

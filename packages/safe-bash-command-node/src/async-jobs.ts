@@ -46,22 +46,22 @@ export async function executePendingJob(context: QuickJSAsyncContext): Promise<v
 }
 
 /** Enter a retained guest callback through the same suspendable WASM boundary. */
-export async function callGuestFunction(context: QuickJSAsyncContext, callback: QuickJSHandle): Promise<void> {
+export async function callGuestFunction(context: QuickJSAsyncContext, callback: QuickJSHandle, ...arguments_: QuickJSHandle[]): Promise<QuickJSHandle> {
   context.runtime.assertOwned(callback);
+  for (const argument of arguments_) context.runtime.assertOwned(argument);
   const { memory } = context as unknown as { memory: ReturnType<QuickJSAsyncContext['getMemory']> };
   const ffi = memory.ffi;
   if (!('QTS_Call_MaybeAsync' in ffi)) throw new Error('Async QuickJS callback runner unavailable');
   const execute = memory.module.cwrap('QTS_Call', 'number', ['number', 'number', 'number', 'number', 'number'], { async: true }) as typeof ffi.QTS_Call_MaybeAsync;
-  const args = memory.toPointerArray([]);
+  const args = memory.toPointerArray(arguments_);
   try {
-    const result = await execute(memory.ctx.value, callback.value, context.undefined.value, 0, args.value);
+    const result = await execute(memory.ctx.value, callback.value, context.undefined.value, arguments_.length, args.value);
     const error = ffi.QTS_ResolveException(memory.ctx.value, result);
     const value = memory.heapValueHandle(error || result);
-    try {
-      if (error) {
-        ffi.QTS_FreeValuePointer(memory.ctx.value, result);
-        throw new GuestError(value.dup());
-      }
-    } finally { value.dispose(); }
+    if (error) {
+      ffi.QTS_FreeValuePointer(memory.ctx.value, result);
+      throw new GuestError(value);
+    }
+    return value;
   } finally { args.dispose(); }
 }

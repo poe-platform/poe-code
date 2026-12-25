@@ -5,7 +5,7 @@ import { createNodeCommand } from './index.js';
 
 for(const module of [false,true])for(const cause of ['caller cancellation','deadline','cleanup'])test(`a pending ${module?'ESM':'CJS'} library loader releases the invocation on ${cause}`,async t=>{
   const deadline=cause==='deadline';
-  if(deadline)t.mock.timers.enable({apis:['setTimeout']});
+  if(deadline){t.mock.timers.enable({apis:['setTimeout']});t.mock.method(performance,'now',()=>0);}
   const fs=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('cancel pending library');
   let enter!:()=>void,finish!:(value:{source:string;names:string[]})=>void;
   const entered=new Promise<void>(resolve=>{enter=resolve;});

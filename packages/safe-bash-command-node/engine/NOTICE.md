@@ -23,6 +23,14 @@ The command checks them after microtasks drain, before timers or successful
 return. Handled rejections remain successful; allocation failure while tracking
 rejections fails the invocation.
 
+The interrupt bridge also supports Asyncify suspension. The command yields a
+host event-loop turn at interrupt checkpoints about every 20 ms so caller abort
+timers can run during pure guest CPU loops. The guest stack resumes in place;
+guest microtasks and timers retain their normal ordering. Suspended host time is
+excluded from the command's active CPU allowance. Reentrant bridge calls while
+an outer host operation is suspended retain synchronous budget checks, since
+Asyncify cannot unwind a second stack concurrently.
+
 To reproduce the frozen artifacts, obtain the unpatched NG 0.18.0 release
 amalgam and the recorded quickjs-emscripten revision, then run:
 
@@ -31,7 +39,8 @@ node scripts/engine/build.mjs /path/to/ng-amalgam /path/to/quickjs-emscripten /p
 ```
 
 Use Emscripten 5.0.1. The recipe verifies consumed source files, applies the
-recorded module-detection, NG 0.18 C API, Promise rejection and Emscripten memory-accounting patches, builds inside the
+recorded module-detection, NG 0.18 C API, Promise rejection, interrupt suspension
+and Emscripten memory-accounting patches, builds inside the
 repository's `out` directory, and compares both artifacts byte for byte by hash.
 The C API patch changes the interrupt callback to receive a context and updates
 external ArrayBuffer callbacks to the realloc contract, preserving their original

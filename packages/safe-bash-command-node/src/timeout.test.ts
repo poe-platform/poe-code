@@ -10,6 +10,7 @@ for (const [entrypoint, factory] of Object.entries({ embedded: createNodeCommand
   for (const failure of [false, true]) {
     test(`${entrypoint}: omitted timeout permits elapsed time and ${failure ? 'guest errors' : 'completion'}`, async t => {
       t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+      t.mock.method(performance, 'now', () => 0);
       const schedule = t.mock.method(globalThis, 'setTimeout');
       const dispose = t.mock.method(QuickJSAsyncContext.prototype, 'dispose');
       const fs = createMemoryFuseFileSystem();
@@ -50,6 +51,7 @@ for (const timeoutMs of [undefined, 50]) {
   for (const outcome of ['completion', 'cancellation', 'cleanup', ...(timeoutMs === undefined ? [] : ['timeout'])]) {
     test(`${outcome} releases guest timers, VM and files with timeout ${timeoutMs}`, async t => {
       t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+      t.mock.method(performance, 'now', () => 0);
       const fs = createMemoryFuseFileSystem();
       const release = t.mock.method(fs, 'release');
       const dispose = t.mock.method(QuickJSAsyncContext.prototype, 'dispose');

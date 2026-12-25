@@ -30,12 +30,14 @@ export function filename(value: Uint8Array, args: Arguments, budget: WalkBudget)
     return quoted;
   }
   else if (args.names === "question") {
-    for (const character of nameParts(value)) {
+    const utf8 = budget.filenameCharset() === "UTF-8";
+    for (const part of utf8 ? nameParts(value) : value) {
       budget.step();
+      const character = typeof part === "number" && part < 128 ? String.fromCharCode(part) : part;
       if (typeof character === "number") { text += "?"; budget.checkOutput(text.length); continue; }
       const point = character.codePointAt(0)!;
       text += (point < 32 && !"\b\t\n\f\r".includes(character)) || (point >= 127 &&
-        (budget.filenameCharset() !== "UTF-8" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(character))) ? "?" : escapedName(character, budget);
+        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(character)) ? "?" : escapedName(character, budget);
       budget.checkOutput(text.length);
     }
   } else text = escapedName(value, budget);

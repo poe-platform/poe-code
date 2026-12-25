@@ -28,6 +28,40 @@ fn assert_tree(shell: &mut Shell, args: &str, expected: &str) {
 }
 
 #[test]
+fn question_matches_recorded_unicode_locale_outputs() {
+    let (fs, mut shell) = shell();
+    let setup = shell.exec("mkdir r; printf a > r/é; printf b > r/界").unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let before = fs.export_entries().unwrap();
+    // Recorded tree 2.2.1 unicode-C--qi output and C.UTF8 control.
+    for (locale, expected) in [("C", "r\n??\n???\n"), ("C.UTF8", "r\né\n界\n")] {
+        let result = shell.exec(&format!("LC_ALL={locale} TZ=UTC0 tree -qi --noreport r")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(result.stdout, expected, "{locale}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(fs.export_entries().unwrap(), before);
+    }
+}
+
+#[test]
+fn question_preserves_utf8_root_paths_and_link_targets() {
+    let (fs, mut shell) = shell();
+    let setup = shell.exec("mkdir é; printf a > é/界; ln -s 界 é/link").unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let before = fs.export_entries().unwrap();
+    for (env, expected) in [
+        ("LC_ALL=C TREE_CHARSET=UTF-8", "\"??\"\n\"??/link\" -> \"???\"\n\"??/???\"\n"),
+        ("LC_ALL=C.UTF8 TREE_CHARSET=ASCII", "\"é\"\n\"é/link\" -> \"界\"\n\"é/界\"\n"),
+    ] {
+        let result = shell.exec(&format!("{env} tree -qQfi --noreport é")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(result.stdout, expected);
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(fs.export_entries().unwrap(), before);
+    }
+}
+
+#[test]
 fn question_matches_recorded_tree_output_and_selection_controls() {
     let (fs, mut shell) = shell();
     let setup = shell.exec("mkdir -p r/empty r/sub; printf a > r/a.txt; printf bbbb > r/b.js; printf zz > r/z.txt; printf cc > r/sub/c.txt").unwrap();

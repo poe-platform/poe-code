@@ -6887,21 +6887,24 @@ fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, li
     if quote {
         out.push('"');
     }
-    // In the portable C-byte profile, -q replaces octal escapes with '?'.
+    // C locale replaces individual bytes; UTF-8 keeps printable characters.
     // Named control escapes and backslash escaping still take precedence.
-    for byte in crate::vfs::host_text(name).bytes() {
-        match byte {
-            b'"' if quote => out.push_str("\\\""),
-            b' ' if !quote => out.push_str("\\ "),
-            7 => out.push_str("\\a"),
-            8 => out.push_str("\\b"),
-            9 => out.push_str("\\t"),
-            10 => out.push_str("\\n"),
-            11 => out.push_str("\\v"),
-            12 => out.push_str("\\f"),
-            13 => out.push_str("\\r"),
-            b'\\' => out.push_str("\\\\"),
-            32..=126 => out.push(char::from(byte)),
+    let bytes = crate::vfs::stream_string_to_bytes(name);
+    for (unit, ch) in ls_quote::units(&bytes, utf8) {
+        match ch {
+            Some('"') if quote => out.push_str("\\\""),
+            Some(' ') if !quote => out.push_str("\\ "),
+            Some('\x07') => out.push_str("\\a"),
+            Some('\x08') => out.push_str("\\b"),
+            Some('\t') => out.push_str("\\t"),
+            Some('\n') => out.push_str("\\n"),
+            Some('\x0b') => out.push_str("\\v"),
+            Some('\x0c') => out.push_str("\\f"),
+            Some('\r') => out.push_str("\\r"),
+            Some('\\') => out.push_str("\\\\"),
+            Some(ch) if !ch.is_control() && !matches!(ch, '\u{2028}' | '\u{2029}') => {
+                out.push_str(&crate::vfs::bytes_to_stream_string(unit));
+            }
             _ => out.push('?'),
         }
     }

@@ -64,6 +64,35 @@ test("tree byte names retain traversal and output limits", async t => {
   await assert.rejects(run(fs, ["/work"], { limits: { maxOutputBytes: 12 } }), /output limit exceeded/);
 });
 
+test("tree -q replaces each C-locale byte and preserves UTF-8 names", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await mkdirFusePath(fs, "/r");
+  for (const name of ["é", "界"]) await writeFuseFile(fs, `/r/${name}`, Buffer.from("a"));
+  // Recorded tree 2.2.1 unicode-C--qi output and C.UTF8 control.
+  for (const [locale, expected] of [["C", "r\n??\n???\n"], ["C.UTF8", "r\né\n界\n"]] as const) {
+    assert.deepEqual(await run(fs, ["-qi", "--noreport", "r"], {}, { LC_ALL: locale, TZ: "UTC0" }),
+      { exitCode: 0, stderr: "", stdout: Buffer.from(expected) });
+  }
+  assert.deepEqual(await run(fs, ["-qQi", "--noreport", "r"], {}, { LC_ALL: "C" }),
+    { exitCode: 0, stderr: "", stdout: Buffer.from('"r"\n"??"\n"???"\n') });
+  assert.deepEqual(await run(fs, ["-qNi", "--noreport", "r"], {}, { LC_ALL: "C" }),
+    { exitCode: 0, stderr: "", stdout: Buffer.from("r\né\n界\n") });
+  await assert.rejects(run(fs, ["-qi", "--noreport", "r"], { limits: { maxOutputBytes: 8 } }, { LC_ALL: "C" }),
+    /output limit exceeded/);
+  assert.deepEqual(await readFuseFile(fs, "/r/é"), Uint8Array.of(97));
+  assert.deepEqual(await readFuseFile(fs, "/r/界"), Uint8Array.of(97));
+});
+
+test("tree -q preserves mixed valid and malformed filename bytes", async t => {
+  const fs = await fixture(Uint8Array.of(0xc3, 0xa9, 0xff, 0xc3, 0x28));
+  t.after(() => fs.destroy());
+  for (const [locale, name] of [["C", "????("], ["C.UTF8", "é??("]] as const) {
+    assert.deepEqual(await run(fs, ["-qi", "--noreport", "-I", "normal|*bom|�", "/work"], {}, { LC_ALL: locale }),
+      { exitCode: 0, stderr: "", stdout: Buffer.from(`/work\n${name}\nchild\n`) });
+  }
+});
+
 test("tree -x lists a foreign device without opening it and resets for each operand", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());

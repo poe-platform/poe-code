@@ -26,7 +26,7 @@ pub(super) fn select(value: &str) -> Option<&'static str> {
     }
 }
 
-fn units(mut bytes: &[u8], unicode: bool) -> impl Iterator<Item = (&[u8], Option<char>)> + Clone {
+pub(super) fn units(mut bytes: &[u8], unicode: bool) -> impl Iterator<Item = (&[u8], Option<char>)> + Clone {
     std::iter::from_fn(move || {
         let first = *bytes.first()?;
         let length = match first {

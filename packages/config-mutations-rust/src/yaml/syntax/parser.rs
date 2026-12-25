@@ -733,10 +733,9 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Parser<T, UNICODE> {
         }
     }
 
-    #[allow(clippy::unnecessary_wraps)]
     fn flow_sequence_entry_mapping_end(&mut self) -> ParseResult {
         self.state = State::FlowSequenceEntry;
-        Ok((Event::MappingEnd, self.scanner.mark()))
+        Ok((Event::MappingEnd, self.peek_token()?.0))
     }
 
     fn resolve_tag(&self, mark: Marker, handle: &Text, suffix: Text) -> Result<Tag, ScanError> {

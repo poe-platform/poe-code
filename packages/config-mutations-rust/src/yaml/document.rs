@@ -101,7 +101,15 @@ fn scan_impl<const UNICODE: bool, const FIRST: bool>(source: &[u16]) -> Result<D
                     });
                 };
                 nodes[index].end = if nodes[index].flow {
-                    (start + 1).min(source.len())
+                    // An implicit pair ends before its sequence delimiter. Its
+                    // key can itself start with '{', sharing the mapping start.
+                    let implicit_mapping = nodes[index].kind == Kind::Mapping
+                        && (source.get(nodes[index].start) != Some(&123)
+                            || nodes[index]
+                                .children
+                                .first()
+                                .is_some_and(|key| nodes[*key].start == nodes[index].start));
+                    (start + usize::from(!implicit_mapping)).min(source.len())
                 } else if start == source.len() {
                     source.len()
                 } else {
@@ -172,7 +180,8 @@ fn scan_impl<const UNICODE: bool, const FIRST: bool>(source: &[u16]) -> Result<D
                         Kind::Mapping,
                         vec![],
                         false,
-                        source.get(start) == Some(&123),
+                        source.get(start) == Some(&123)
+                            || stack.last().is_some_and(|parent| nodes[*parent].flow),
                         None,
                     ),
                     Event::SequenceStart(_, _) => (

@@ -2004,7 +2004,7 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Scanner<T, UNICODE> {
                 }
                 self.insert_token(
                     sk.token_number - self.tokens_parsed,
-                    Token(self.mark, TokenType::FlowMappingStart),
+                    Token(sk.mark, TokenType::FlowMappingStart),
                 );
             }
 
@@ -2022,7 +2022,7 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Scanner<T, UNICODE> {
         } else {
             if self.implicit_flow_mapping {
                 self.tokens
-                    .push_back(Token(self.mark, TokenType::FlowMappingStart));
+                    .push_back(Token(start_mark, TokenType::FlowMappingStart));
             }
             // The ':' indicator follows a complex key.
             if self.flow_level == 0 {

@@ -216,3 +216,100 @@ fn yq_flow_root_span_excludes_trailing_document_comments() {
         assert_eq!(config.end, source.len());
     }
 }
+
+#[test]
+fn implicit_flow_mappings_keep_spans_and_entry_slots() {
+    use config_mutations_rust::yaml::document::{mapping_slot, scan_yq, scan_yq_first};
+    for (input, entries) in [
+        ("[a: b]", vec![("a", "a: b", ": b")]),
+        (
+            "[a: b, c: d]",
+            vec![("a", "a: b", ": b"), ("c", "c: d", ": d")],
+        ),
+        ("[: b]", vec![("", ": b", ": b")]),
+        ("[: ]", vec![("", ": ", ": ")]),
+        ("[a:]", vec![("a", "a:", ":")]),
+        ("[😀: b]", vec![("😀", "😀: b", ": b")]),
+        ("[a: b,]", vec![("a", "a: b", ": b")]),
+        (
+            "[\n  a: b,\n  c: d\n]",
+            vec![("a", "a: b", ": b"), ("c", "c: d\n", ": d\n")],
+        ),
+        ("[? a: b]", vec![("a", "? a: b", ": b")]),
+        ("[{a: b}]", vec![("a", "{a: b}", ": b")]),
+        (
+            "[{a: b}, {c: d}]",
+            vec![("a", "{a: b}", ": b"), ("c", "{c: d}", ": d")],
+        ),
+    ] {
+        let source = text(input);
+        for doc in [
+            scan(&source).unwrap(),
+            scan_yq(&source).unwrap(),
+            scan_yq_first(&source).unwrap(),
+        ] {
+            for node in &doc.nodes {
+                assert!(
+                    node.start <= node.end && node.end <= source.len(),
+                    "{input:?}: {node:?}"
+                );
+            }
+            let root = &doc.nodes[doc.root];
+            assert_eq!(root.children.len(), entries.len(), "{input:?}");
+            for (&id, (name, span, slot)) in root.children.iter().zip(&entries) {
+                let mapping = &doc.nodes[id];
+                assert_eq!(mapping.kind, Kind::Mapping);
+                assert!(mapping.flow, "{input:?}: {mapping:?}");
+                assert_eq!(&source[mapping.start..mapping.end], text(span), "{input:?}");
+                let key = &doc.nodes[mapping.children[0]];
+                assert_eq!(
+                    &source[key.start..key.start + text(name).len()],
+                    text(name),
+                    "{input:?}"
+                );
+                let (colon, end) = mapping_slot(&source, &doc, id, &text(name));
+                assert_eq!(&source[colon.unwrap()..end], text(slot), "{input:?}");
+                assert_eq!(
+                    mapping_slot(&source, &doc, id, &text("missing")),
+                    (None, end),
+                    "{input:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn implicit_flow_mappings_retain_nested_key_spans() {
+    use config_mutations_rust::yaml::document::{scan_yq, scan_yq_first};
+    for (input, key_span, mapping_span) in [
+        ("[[a, b]: c]", "[a, b]", "[a, b]: c"),
+        ("[[[a], b]: c, d: e]", "[[a], b]", "[[a], b]: c"),
+        ("[{a: b}: c]", "{a: b}", "{a: b}: c"),
+        ("[? [a, b]: c]", "[a, b]", "? [a, b]: c"),
+        ("[{[a, b]: c}]", "[a, b]", "{[a, b]: c}"),
+    ] {
+        let source = text(input);
+        for doc in [
+            scan(&source).unwrap(),
+            scan_yq(&source).unwrap(),
+            scan_yq_first(&source).unwrap(),
+        ] {
+            for node in &doc.nodes {
+                assert!(
+                    node.start <= node.end && node.end <= source.len(),
+                    "{input:?}: {node:?}"
+                );
+            }
+            let mapping = &doc.nodes[doc.nodes[doc.root].children[0]];
+            assert!(mapping.flow, "{input:?}: {mapping:?}");
+            assert_eq!(
+                &source[mapping.start..mapping.end],
+                text(mapping_span),
+                "{input:?}"
+            );
+            let key = &doc.nodes[mapping.children[0]];
+            assert_eq!(&source[key.start..key.end], text(key_span), "{input:?}");
+        }
+    }
+}

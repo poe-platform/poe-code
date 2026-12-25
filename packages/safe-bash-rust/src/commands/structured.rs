@@ -21904,6 +21904,32 @@ fn sql_column_default(column: &str) -> Option<&str> {
     Some(&expression[..expression.len() - value.len() + end])
 }
 
+fn sql_strict_type_error(name: &str, table: &SqlTable) -> Option<String> {
+    let sql = strip_sql_comments(&table.create_sql);
+    let (_, options) = sql.rsplit_once(')')?;
+    if !options
+        .trim_end_matches(';')
+        .split(',')
+        .any(|option| option.trim().eq_ignore_ascii_case("STRICT"))
+    {
+        return None;
+    }
+    for (column, metadata) in table.columns.iter().zip(&table.metadata) {
+        if metadata.strict_type.is_some() {
+            continue;
+        }
+        return Some(if metadata.declared_type.is_empty() {
+            format!("missing datatype for {name}.{column}")
+        } else {
+            format!(
+                "unknown datatype for {name}.{column}: \"{}\"",
+                metadata.declared_type
+            )
+        });
+    }
+    None
+}
+
 fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Vec<bool>) {
     let original = create_sql.trim().trim_end_matches(';');
     let clean = strip_sql_comments(original);
@@ -26155,6 +26181,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 }
             } else if body.starts_with('(') && body.contains(')') {
                 let (mut table, _, _) = parse_create_table_metadata(&raw_stmt);
+                if let Some(error) = sql_strict_type_error(name, &table) {
+                    errors.push_str(&format!("Error: in prepare, {error}\n"));
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    failed_batch = Some(batch_id);
+                    continue 'statements;
+                }
                 table.imported_csv = false;
                 tables.schema_order.push(("table".into(), key.clone()));
                 if strip_sql_comments(&table.create_sql)

@@ -1427,6 +1427,14 @@ function columnAffinity(declaredType: string): "INTEGER" | "TEXT" | "BLOB" | "RE
   return "NUMERIC";
 }
 
+function strictColumnTypeError(column: ColumnDef, tableName: string): string | undefined {
+  if (!column.type) return `missing datatype for ${tableName}.${column.name}`;
+  if (!["INT", "INTEGER", "REAL", "TEXT", "BLOB", "ANY"].includes(column.type.toUpperCase())) {
+    return `unknown datatype for ${tableName}.${column.name}: "${column.type}"`;
+  }
+  return undefined;
+}
+
 function applyColumnAffinity(storedValue: SqlValue, declaredType: string, strict: boolean): SqlValue {
   let value = storedValue instanceof String ? storedValue.valueOf() : storedValue;
   if (value === null || value instanceof Uint8Array) return value;
@@ -3546,6 +3554,8 @@ export class SqliteDatabase {
         }
 
         const colDef = this.parseColumnDefTokens(part);
+        const typeError = strict && strictColumnTypeError(colDef, objName);
+        if (typeError) throw new Error(`in prepare, ${typeError}`);
         columns.push(colDef);
         if (colDef.primaryKey && !primaryKeyCols.includes(colDef.name)) {
           primaryKeyCols.push(colDef.name);
@@ -4143,6 +4153,8 @@ export class SqliteDatabase {
         idx += 1;
       }
       const colDef = this.parseColumnDefTokens(tokens.slice(idx));
+      const typeError = tbl.strict && strictColumnTypeError(colDef, tbl.name);
+      if (typeError) throw new Error(`in prepare, error in table ${tbl.name} after add column: ${typeError}`);
       tbl.columns.push(colDef);
       const defVal = colDef.defaultExpr
         ? yield* this.evalScalarSql(colDef.defaultExpr, {}, [])

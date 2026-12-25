@@ -1,0 +1,78 @@
+[
+  {
+    "type": "INT",
+    "error": ""
+  },
+  {
+    "type": "INTEGER",
+    "error": ""
+  },
+  {
+    "type": "REAL",
+    "error": ""
+  },
+  {
+    "type": "TEXT",
+    "error": ""
+  },
+  {
+    "type": "BLOB",
+    "error": ""
+  },
+  {
+    "type": "ANY",
+    "error": ""
+  },
+  {
+    "type": "int",
+    "error": ""
+  },
+  {
+    "type": "\"INTEGER\"",
+    "error": ""
+  },
+  {
+    "type": "`INTEGER`",
+    "error": ""
+  },
+  {
+    "type": "[INTEGER]",
+    "error": ""
+  },
+  {
+    "type": "NUMERIC",
+    "error": "unknown datatype for t.x: \"NUMERIC\""
+  },
+  {
+    "type": "VARCHAR(12)",
+    "error": "unknown datatype for t.x: \"VARCHAR(12)\""
+  },
+  {
+    "type": "DECIMAL(10,2)",
+    "error": "unknown datatype for t.x: \"DECIMAL(10,2)\""
+  },
+  {
+    "type": "DOUBLE",
+    "error": "unknown datatype for t.x: \"DOUBLE\""
+  },
+  {
+    "type": "FLOAT",
+    "error": "unknown datatype for t.x: \"FLOAT\""
+  },
+  {
+    "type": "BOOLEAN",
+    "error": "unknown datatype for t.x: \"BOOLEAN\""
+  },
+  {
+    "type": "DATE",
+    "error": "unknown datatype for t.x: \"DATE\""
+  },
+  {
+    "type": "INTEGER(8)",
+    "error": "unknown datatype for t.x: \"INTEGER(8)\""
+  },
+  {
+    "type": "",
+    "error": "missing datatype for t.x"
+  }
+]

@@ -1,7 +1,7 @@
 use super::{
     SQL_NULL, SqlColumnMetadata, SqlDatabase, SqlTable, apply_sql_row_affinity, eval_sql_predicate,
     eval_sql_row_value, find_matching_paren, parse_create_table_metadata, split_top_level_comma,
-    synthesize_table_create_sql,
+    sql_strict_type_error, synthesize_table_create_sql,
 };
 
 pub(super) fn add_column(
@@ -29,6 +29,11 @@ pub(super) fn add_column(
     let (added, _, _) = parse_create_table_metadata(&format!(
         "CREATE TABLE added_column ({declaration}){strict}"
     ));
+    if let Some(error) = sql_strict_type_error(name, &added) {
+        return Err(format!(
+            "Error: in prepare, error in table {name} after add column: {error}\n"
+        ));
+    }
     let column = added
         .columns
         .first()

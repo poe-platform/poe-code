@@ -352,21 +352,35 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
     let mut positional = Vec::new();
     let mut options = true;
     let mut i = 0;
+    let mut short_tail = None;
     while i < args.len() {
         let raw = args[i].as_str();
+        let short_option;
         let (arg, inline) = if options && raw.starts_with("--") {
             raw.split_once('=')
                 .map_or((raw, None), |(key, value)| (key, Some(value)))
-        } else if options
-            && raw.len() > 2
-            && matches!(raw.get(..2), Some("-l" | "-j" | "-O" | "-v"))
-        {
-            let (key, value) = raw.split_at(2);
-            (key, Some(value.strip_prefix('=').unwrap_or(value)))
+        } else if options && raw.starts_with('-') && raw.len() > 1 {
+            let tail = short_tail.take().unwrap_or(&raw[1..]);
+            let flag = tail.chars().next().unwrap();
+            let rest = &tail[flag.len_utf8()..];
+            short_option = format!("-{flag}");
+            // Boolean options consume one character; value options consume the
+            // remaining suffix (or the next argument), as argparse does.
+            if matches!(flag, 's' | 'f' | 'd' | 'r' | 'c' | 'q' | 'h') {
+                short_tail = (!rest.is_empty()).then_some(rest);
+                (short_option.as_str(), None)
+            } else {
+                (
+                    short_option.as_str(),
+                    (!rest.is_empty()).then_some(rest.strip_prefix('=').unwrap_or(rest)),
+                )
+            }
         } else {
             (raw, None)
         };
-        if options && arg == "--" {
+        if options && arg == "-h" {
+            return Ok(PdfAction::Help);
+        } else if options && raw == "--" {
             options = false;
         } else if options
             && matches!(
@@ -584,9 +598,11 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
         } else if options && arg.starts_with('-') && arg != "-" {
             return Err(format!("Unsupported ocrmypdf option: {arg}").into());
         } else {
-            positional.push(arg);
+            positional.push(raw);
         }
-        i += 1;
+        if short_tail.is_none() {
+            i += 1;
+        }
     }
     if positional.len() != 2 {
         return Err("Expected INPUT OUTPUT.pdf".into());

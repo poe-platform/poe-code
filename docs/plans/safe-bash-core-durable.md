@@ -4129,3 +4129,35 @@ package tests, lint/source/test typechecks, build and diff checks pass. Three
 fresh-process checks pass before bare wait, after bare wait and before a later
 numeric wait. README describes the precise receipt lifetime. This increment is
 awaiting isolated delivery; full-shell and 96-hour work remain active.
+
+Bare-wait retention delivery verified: local 9669fb6475 became remote main
+d2c6880aa7ec58ff434eb03b33ed6a60833ea7eb. Isolated Node 26 Turbo build/lint/tests
+passed all 1,969 tests and three fresh-process recoveries. Owning CI 51740865683
+succeeded and published 0.0.133. Downloaded archive: 47 files, exact gitHead,
+sha512-lYEJOu5hSP4e0U98WqIk5/rNB3uu0aox9uMT779YyTBA7s+RqMT3pz6dJIDH6r6zuOORpdIFsmi6U6BkIR6wMg==.
+Ten installed public-import tests, seven background and three wait-retention
+fresh-process checks passed. Consumed checkout/archive/evidence were removed.
+
+Wait publication recovery is locally verified. Six failing tests proved that a
+signal handler consuming the job table, entering a subshell/substitution, or
+starting another child invalidated legitimate checkpoints for outer wait -p.
+This also affected array destinations and waits inside background tasks. Format
+102 saves the complete selected receipt in the wait frame. It no longer depends
+on the current job-table scope or continued retention of a consumed receipt.
+A separate failing test reproduced a crash when a trap consumed a previously
+selected job; waiting now skips removed selections. Interrupted waits clear their
+pending selection. Selected IDs have borrowed lifetime; completed results have
+owned data. Snapshot validation rejects running-child results, invalid source
+references, future completion counters, wrong statuses, and disagreements with
+any retained authoritative job receipt. Validation tests reproduced the previous
+acceptance of conflicting completion records before tightening those checks.
+All 1,978 tests, lint/source/test typechecks and build pass. Four fresh-process
+checks pass after clearing receipts, inside a signal subshell, after a signal
+fork, and before array publication. Awaiting isolated delivery.
+
+Further jobs-builtin investigation: out/durable-jobs-stdin-native.json corrects
+the older -c audit. In the stdin/script profile completed jobs remain visible to
+jobs; normal/long listing consumes their notification while jobs -p does not.
+Do not copy the -c profile's automatic cleanup into this interpreter. Native
+reference jobs.c and wait.def are retained only for ongoing job semantics work.
+The full package and 96-hour objective remain unfinished and active.

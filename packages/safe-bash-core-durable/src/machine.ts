@@ -76,7 +76,7 @@ type WordFrame = { script: number; list: number; command: number; word: number; 
 export type Frame =
   | { kind: 'background-start'; script: number; list: number; command: number }
   | { kind: 'background'; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; all: boolean; variable: Value | null; result: string | null }
+  | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; all: boolean; variable: Value | null; result: Snapshot['jobs'][number] | null }
 
   | { kind: 'read-target' | 'descriptor-target' | 'wait-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
       reference: number; name: string; prefix: boolean; fd?: number | null; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
@@ -138,7 +138,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 101;
+  version: 102;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -325,7 +325,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 101, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 102, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -565,7 +565,7 @@ export class DurableExecution {
           const signal = state.signals.splice(signalIndex, 1)[0]!;
           const handler = state.traps[signal] ?? null;
           if (active?.kind === 'wait' && active.phase === 'wait' && handler?.source) {
-            active.status = 128 + signalNumbers[signal]; active.result = null; active.phase = 'finish'; state.status = active.status;
+            active.status = 128 + signalNumbers[signal]; active.result = null; active.selected = []; active.phase = 'finish'; state.status = active.status;
           }
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
           state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,
@@ -901,7 +901,7 @@ export class DurableExecution {
             }
             frame.arrayKind = associative ? 'associative' : 'indexed'; frame.phase = 'write';
             if (frame.kind === 'descriptor-target' && frame.fd === null) continue;
-            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: read ? read.values![read.index!]! : wait ? wait.result : String(frame.fd) };
+            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: read ? read.values![read.index!]! : wait ? wait.result!.id : String(frame.fd) };
           }
           if (frame.phase === 'write' && redirect?.kind === 'redirect') {
             let valid = frame.key!.length > 0;
@@ -929,7 +929,7 @@ export class DurableExecution {
           if (frame.phase === 'write' && wait) {
             const valid = frame.key!.length > 0 && (associative || typeof frame.key === 'string' && !frame.key.startsWith('-') && frame.key !== '@' && frame.key !== '*');
             if (!valid) { await this.#diagnostic(joinValues([frame.name, '[', frame.key!, ']: bad array subscript\n'])); wait.phase = 'finish'; }
-            else { writeElement(state.variables, frame.name, frame.key!, wait.result!, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount)); wait.phase = 'finish'; }
+            else { writeElement(state.variables, frame.name, frame.key!, wait.result!.id, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount)); wait.phase = 'finish'; }
             state.frames.pop(); continue;
           }
           if (frame.phase === 'write') {
@@ -3069,7 +3069,7 @@ export class DurableExecution {
               const name = frame.variable;
               if (typeof name === 'string' && identifier(name)) {
                 if (clearing) { delete state.variables[name]; state.exported = state.exported.filter(entry => entry !== name); }
-                else { writeVariable(state.variables, name, frame.result!, amount => this.#patternWork(amount)); this.#autoexport(name); }
+                else { writeVariable(state.variables, name, frame.result!.id, amount => this.#patternWork(amount)); this.#autoexport(name); }
               } else {
                 const target = this.#compileReference(name);
                 if (!target) { await this.#diagnostic(joinValues(['wait: `', name, "': not a valid identifier\n"])); frame.status = 1; frame.phase = 'finish'; }
@@ -3123,13 +3123,15 @@ export class DurableExecution {
             if (frame.phase === 'wait') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'wait') {
-            const jobs = frame.selected.map(id => state.jobs.find(job => job.id === id)!);
+            const jobs = frame.selected.flatMap(id => { const job = state.jobs.find(job => job.id === id); return job ? [job] : []; });
             const done = frame.next ? jobs.filter(job => job.status !== null).sort((a, b) => a.completed! - b.completed!)[0] : jobs.every(job => job.status !== null) ? jobs.at(-1) : undefined;
             if (!done && jobs.length) return;
             frame.status = frame.all ? 0 : done?.status ?? 127;
-            frame.result = frame.all ? null : done?.id ?? null;
             for (const job of frame.next ? done ? [done] : [] : jobs) job.listed = false;
+            frame.selected = [];
+            frame.result = !frame.all && done ? { ...done } : null;
             frame.phase = frame.all ? done ? 'select' : 'finish' : frame.next || frame.index === frame.args.length ? frame.variable !== null && frame.result !== null ? 'publish' : 'finish' : 'select';
+            if (frame.phase === 'select') frame.result = null;
             if (frame.phase === 'publish') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'finish') {

@@ -1157,6 +1157,10 @@ select jobs, and ambiguous names diagnose without choosing one. `before-wait`
 marks wait preparation, selection and result publication. A caught signal
 interrupts a pending wait with `128 + signal`, preserving the child's receipt
 for a later wait.
+After selection, a pending `-p` assignment carries its own completed receipt.
+A signal handler can consume the job table, enter a subshell, or start another
+job without losing the selected result during restore. Checkpoint format 102
+records this receipt; earlier experimental formats are rejected.
 
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains

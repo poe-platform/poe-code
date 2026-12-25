@@ -1535,7 +1535,12 @@ consuming input or assigning variables, returning 0 for available input or EOF
 and 1 for a pipe that would block. Polling checks whether the descriptor is open,
 without requiring read access: a write-only regular file reports ready, and a
 pipe writer reports ready when its readers have closed. Captured output sinks
-report not ready. None of these checks consume input.
+report not ready. File-backed descriptors use SafeFS `probeRead` on their retained
+handle, after checking saved read-ahead bytes. Explicit `blocked` or `unknown`
+results report not ready. If the backend lacks the operation or returns ENOTSUP,
+only a regular file is assumed ready; other device types remain unknown. Backend
+errors and cancellation fail the execution. None of these checks consume input,
+change the shared cursor, or repeat a recorded poll after restoration.
 
 The read frame saves an absolute wall-clock deadline. Pausing, stopping a task,
 running a signal handler, or restoring in a fresh process does not extend it.

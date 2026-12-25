@@ -5071,3 +5071,26 @@ and fatal unwind, retaining arithmetic limits. Final isolated delivery follows.
 Live input remains open: generic host iterators do not provide non-consuming
 readiness or serializable pending reads; their acceptance offsets and explicit
 reconciliation must be settled before adding that capability. The goal is active.
+
+
+Let delivery verified: local 6e76d66bfa became remote main
+3992e8a5810b3b428f5d219f58fd082ed01602e3. Isolated build/lint/all 2,414 tests and
+ten feature process restarts passed. CI 51779542835 succeeded, publishing
+0.0.165. Downloaded gitHead and SHA-512 matched; twenty installed let tests,
+seven background restarts and ten let restarts passed. Worktree removed.
+Integrity: sha512-bFrjvzHvcL7H162fNG5OfIqQVG3ZEf2G8T5J4hcIz3MLvYCD+q20wid6KbJ2Mfsvc9Zm+GD+1On9g4N3k2Z+Ag==.
+
+Device-readiness investigation found an existing SafeFS probeRead capability in
+the pinned dependency. Four failing device-overlay tests reproduced ignored
+ready/blocked/unknown results and incorrect polling after cached bytes ran out.
+Read now probes the retained handle without consuming data or changing its
+cursor, and uses saved read-ahead first. Explicit unknown never falls back to
+regular-file assumptions; absent support/ENOTSUP falls back only for regular
+files. Invalid results, backend errors and cancellation fail before a poll result.
+Thirteen device tests plus the 24 timed-read tests pass; final checks follow.
+Six process restarts explicitly rebind the host's known descriptor, preserving
+cached bytes and completed observations even when readiness changes on restore.
+Format stays 123. Positive-timeout handling for special-file backend reads still
+needs investigation: current file timeout exemption covers all file descriptions,
+and a host filesystem read awaits atomically. Live input ownership/reconciliation
+and terminal behavior remain open. The goal stays active.

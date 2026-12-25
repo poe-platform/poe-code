@@ -3468,9 +3468,22 @@ export class DurableExecution {
               if (!description) {
                 await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
               } else {
-                const ready = description.kind === 'pipe' ? description.mode === 'r'
+                let ready = description.kind === 'pipe' ? description.mode === 'r'
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
+                if (description.kind === 'file' && description.cursor === description.bytes.length) {
+                  ready = await this.#enqueue(id!, async () => {
+                    const { fs, file } = this.#file(id!);
+                    if (fs.probeRead) {
+                      try {
+                        const readiness = await fs.probeRead(file.ino, file.fh, this.#options.signal ? { signal: this.#options.signal } : {});
+                        if (readiness !== 'ready' && readiness !== 'blocked' && readiness !== 'unknown') throw new FsError('EIO');
+                        return readiness === 'ready';
+                      } catch (reason) { if (!(reason instanceof FsError) || reason.code !== 'ENOTSUP') throw reason; }
+                    }
+                    return file.attr.type === 'file';
+                  });
+                }
                 frame.status = ready ? 0 : 1;
               }
               state.status = negate ? Number(frame.status === 0) : frame.status;

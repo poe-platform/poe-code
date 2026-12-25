@@ -558,6 +558,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut long = false;
     let mut show_owner = true;
     let mut show_group = true;
+    let mut show_author = false;
     let mut inode = false;
     let mut dereference = "default";
     let mut human = false;
@@ -734,6 +735,8 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             dereference = "operand-directories";
         } else if option == "--human-readable" {
             human = true;
+        } else if option == "--author" {
+            show_author = true;
         } else if matches!(option, "--color" | "--colour") && inline == Some("never") {
             // Native output is already uncolored.
         } else if a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
@@ -961,6 +964,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             .unwrap();
             if show_owner { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
             if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
+            if show_author { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
             write!(row, " {size} {date} ").unwrap();
         }
         display_name(&mut row, &entry.name);

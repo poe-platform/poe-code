@@ -64,7 +64,7 @@ for (const route of ["async", "file"] as const) for (const sample of cases) it(`
       assert.equal(result.exitCode, 0);
       assert.deepEqual(await readFuseFile(fs, "/out/input.html"), output);
       assert.equal((await runSofficeFileCli(["--convert-to", "txt", "--outdir", "/out", "/input.rtf"], {filesystem: fs, ...sinks})).exitCode, 0);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/input.txt")), "Before\n\nAlpha\t\n\tDelta\n\nAfter\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/input.txt")), "Before\nAlpha\t\n\tDelta\nAfter\n");
     }
     assert.deepEqual(await readFuseFile(fs, "/input.rtf"), original);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.rtf", "out"]);

@@ -227,7 +227,7 @@
           "portable": true
         },
         "safe-bash-command-xan": {
-          "version": "0.0.43",
+          "version": "0.0.44",
           "dependencies": {
             "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
             "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
@@ -4947,7 +4947,7 @@
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.89",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.43",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.37",
-    "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.43",
+    "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.44",
     "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.44",
     "safe-bash-command-csplit": "npm:@poe-platform/safe-bash-command-csplit@0.0.53",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.40",

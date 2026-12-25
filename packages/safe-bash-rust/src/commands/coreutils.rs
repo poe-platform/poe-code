@@ -22287,7 +22287,6 @@ fn cmd_join(
     let mut order_unpaired = false;
     let mut order_failed = false;
     let mut order_warned = [false, false];
-    let mut order_pending = [false, false];
     let mut stderr = String::new();
 
     let report_disorder = |file_idx: usize,
@@ -22313,29 +22312,9 @@ fn cmd_join(
         Ok(())
     };
 
-    let mark_unpaired = |order_unpaired: &mut bool,
-                         order_pending: &mut [bool; 2],
-                         order_warned: &mut [bool; 2],
-                         order_failed: &mut bool,
-                         stderr: &mut String|
-     -> Result<(), String> {
-        if *order_unpaired {
-            return Ok(());
-        }
-        *order_unpaired = true;
-        for f_idx in 0..2 {
-            if order_pending[f_idx] {
-                order_pending[f_idx] = false;
-                report_disorder(f_idx, order_mode, order_warned, order_failed, stderr)?;
-            }
-        }
-        Ok(())
-    };
-
     let mut next_row = |file_idx: usize,
                         reset: bool,
-                        order_unpaired: &bool,
-                        order_pending: &mut [bool; 2],
+                        order_unpaired: bool,
                         order_warned: &mut [bool; 2],
                         order_failed: &mut bool,
                         stderr: &mut String|
@@ -22344,13 +22323,15 @@ fn cmd_join(
             return Ok(None);
         }
         let row = split_row(&record, file_idx);
-        if !reset && order_mode != OrderMode::None && !order_warned[file_idx] {
+        if !reset
+            && order_mode != OrderMode::None
+            && (order_mode == OrderMode::Check || order_unpaired)
+            && !order_warned[file_idx]
+        {
             let disordered = prev_keys[file_idx].as_ref().is_some_and(|pk| {
                 compare_join_keys(pk, &row.key, fold) == std::cmp::Ordering::Greater
             });
-            if order_mode == OrderMode::Default && !*order_unpaired {
-                order_pending[file_idx] = disordered;
-            } else if disordered {
+            if disordered {
                 report_disorder(file_idx, order_mode, order_warned, order_failed, stderr)?;
             }
         }
@@ -22368,8 +22349,7 @@ fn cmd_join(
             *row = next_row(
                 index,
                 false,
-                &order_unpaired,
-                &mut order_pending,
+                order_unpaired,
                 &mut order_warned,
                 &mut order_failed,
                 &mut stderr,
@@ -22446,8 +22426,7 @@ fn cmd_join(
                     rows[f_idx] = next_row(
                         f_idx,
                         true,
-                        &order_unpaired,
-                        &mut order_pending,
+                        order_unpaired,
                         &mut order_warned,
                         &mut order_failed,
                         &mut stderr,
@@ -22463,13 +22442,6 @@ fn cmd_join(
                 fold,
             );
             if cmp != std::cmp::Ordering::Equal {
-                mark_unpaired(
-                    &mut order_unpaired,
-                    &mut order_pending,
-                    &mut order_warned,
-                    &mut order_failed,
-                    &mut stderr,
-                )?;
                 let file_idx = if cmp == std::cmp::Ordering::Less {
                     0
                 } else {
@@ -22493,12 +22465,14 @@ fn cmd_join(
                 rows[file_idx] = next_row(
                     file_idx,
                     false,
-                    &order_unpaired,
-                    &mut order_pending,
+                    order_unpaired,
                     &mut order_warned,
                     &mut order_failed,
                     &mut stderr,
                 )?;
+                // GNU enables default checks after advancing past the first
+                // unmatched record; earlier descents are not checked retroactively.
+                order_unpaired = true;
                 continue;
             }
 
@@ -22512,8 +22486,7 @@ fn cmd_join(
                     rows[file_idx] = next_row(
                         file_idx,
                         false,
-                        &order_unpaired,
-                        &mut order_pending,
+                        order_unpaired,
                         &mut order_warned,
                         &mut order_failed,
                         &mut stderr,
@@ -22533,15 +22506,7 @@ fn cmd_join(
             if !unpaired[file_idx] && order_mode == OrderMode::None {
                 continue;
             }
-            if rows[file_idx].is_some() {
-                mark_unpaired(
-                    &mut order_unpaired,
-                    &mut order_pending,
-                    &mut order_warned,
-                    &mut order_failed,
-                    &mut stderr,
-                )?;
-            }
+            // An exhausted input does not itself enable default order checks.
             while let Some(ref cur) = rows[file_idx] {
                 if unpaired[file_idx] {
                     emit_row(
@@ -22553,8 +22518,7 @@ fn cmd_join(
                 rows[file_idx] = next_row(
                     file_idx,
                     false,
-                    &order_unpaired,
-                    &mut order_pending,
+                    order_unpaired,
                     &mut order_warned,
                     &mut order_failed,
                     &mut stderr,

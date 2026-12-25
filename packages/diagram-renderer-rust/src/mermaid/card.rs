@@ -134,6 +134,7 @@ pub(super) fn paint_members(
                 shape: Shape::Rounded,
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     radius: 4.,
                     header: None,

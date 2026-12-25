@@ -157,6 +157,7 @@ impl Packet {
                     shape: Shape::Rect,
                     shadow: None,
                     style: BoxStyle {
+                        dash: None,
                         dashed: false,
                         radius: 0.,
                         header: None,

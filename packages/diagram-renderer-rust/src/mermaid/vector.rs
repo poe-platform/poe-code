@@ -76,6 +76,7 @@ impl Scene {
                     stroke,
                     width,
                     dashed,
+                    dash,
                 } => {
                     let mut segments = vec![S::MoveTo([route.start.0, route.start.1])];
                     let mut from = route.start;
@@ -98,7 +99,9 @@ impl Scene {
                             }
                         }
                     }
-                    nodes.push(g::path(segments, None, g::stroke(*stroke, *width, *dashed)));
+                    let mut stroke = g::stroke(*stroke, *width, *dashed);
+                    if let (Some(stroke), Some(dash)) = (&mut stroke, dash) { stroke.dash.clone_from(dash); }
+                    nodes.push(g::path(segments, None, stroke));
                 }
                 Paint::Pie { cx, cy, ends } => {
                     let mut start = -std::f64::consts::FRAC_PI_2;
@@ -210,10 +213,9 @@ impl Scene {
                             nodes.push(shade);
                         }
                     }
-                    let shape_node = outline(
-                        Some(style.fill),
-                        g::stroke(style.border, style.thickness, style.dashed),
-                    );
+                    let mut stroke = g::stroke(style.border, style.thickness, style.dashed);
+                    if let (Some(stroke), Some(dash)) = (&mut stroke, &style.dash) { stroke.dash.clone_from(dash); }
+                    let shape_node = outline(Some(style.fill), stroke.clone());
                     if let Some((header, color)) = style.header {
                         // The group header is a rounded-top strip, retained as editable geometry.
                         let mut body = shape_node.clone();
@@ -269,7 +271,7 @@ impl Scene {
                             w / 2.,
                             ry,
                             Some(lid),
-                            g::stroke(style.border, style.thickness, false),
+                            stroke,
                         ));
                     }
                 }

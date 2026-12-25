@@ -262,6 +262,7 @@ fn draw_box(
         shape: Shape::Rounded,
         shadow: None,
         style: BoxStyle {
+            dash: None,
             dashed: false,
             radius: 6.,
             fill: fill.1,

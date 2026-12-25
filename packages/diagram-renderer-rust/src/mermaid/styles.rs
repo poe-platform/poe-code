@@ -11,6 +11,7 @@ pub(super) struct Style<'a> {
     pub stroke: Option<Color<'a>>,
     pub color: Option<Color<'a>>,
     pub width: Option<f64>,
+    pub dash: Option<&'a str>,
 }
 
 impl<'a> Style<'a> {
@@ -19,6 +20,7 @@ impl<'a> Style<'a> {
         self.stroke = other.stroke.or(self.stroke);
         self.color = other.color.or(self.color);
         self.width = other.width.or(self.width);
+        self.dash = other.dash.or(self.dash);
     }
     fn parse(text: &'a str) -> Result<Self, String> {
         let mut result = Self::default();
@@ -39,6 +41,10 @@ impl<'a> Style<'a> {
                 "fill" => result.fill = Some(css_color(value)?),
                 "stroke" => result.stroke = Some(css_color(value)?),
                 "color" => result.color = Some(css_color(value)?),
+                "stroke-dasharray" => {
+                    dash_array(value)?;
+                    result.dash = Some(value);
+                }
                 "stroke-width" => {
                     let width = number(value.strip_suffix("px").unwrap_or(value));
                     if !width.is_finite() || width < 0. {
@@ -51,6 +57,22 @@ impl<'a> Style<'a> {
         }
         Ok(result)
     }
+}
+
+pub(super) fn dash_array(value: &str) -> Result<Vec<f64>, String> {
+    if value == "none" { return Ok(Vec::new()); }
+    let mut lengths = Vec::new();
+    for length in value.split_ascii_whitespace() {
+        let number = length.strip_suffix("px").unwrap_or(length).parse::<f64>().unwrap_or(f64::NAN);
+        if !number.is_finite() || number < 0. || lengths.len() == 10000 {
+            return Err("mmdc: E_SYNTAX: Invalid stroke dasharray\n".into());
+        }
+        lengths.push(number);
+    }
+    if lengths.is_empty() { return Err("mmdc: E_SYNTAX: Invalid stroke dasharray\n".into()); }
+    // SVG treats an all-zero dash pattern as a solid stroke.
+    if lengths.iter().all(|n| *n == 0.) { lengths.clear(); }
+    Ok(lengths)
 }
 
 pub fn css_color(raw: &str) -> Result<Color<'_>, String> {

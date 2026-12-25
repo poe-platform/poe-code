@@ -321,6 +321,7 @@ impl Gantt {
                 },
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     radius: 3.,
                     fill: fill_rgba,

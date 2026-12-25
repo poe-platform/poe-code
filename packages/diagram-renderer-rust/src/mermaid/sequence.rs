@@ -793,6 +793,7 @@ impl Sequence {
                 shape: Shape::Rounded,
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     radius: 2.,
                     header: None,
@@ -827,6 +828,7 @@ impl Sequence {
                     shape: Shape::Rounded,
                     shadow: Some(shadow),
                     style: BoxStyle {
+                        dash: None,
                         dashed: false,
                         radius: 8.,
                         header: None,
@@ -903,6 +905,7 @@ impl Sequence {
                 i + 1
             );
             scene.paint.push(Paint::Edge {
+                dash: None,
                 route,
                 stroke: ink,
                 width: 1.5,
@@ -974,6 +977,7 @@ impl Sequence {
                 shape: Shape::Rounded,
                 shadow: note.map(|_| shadow),
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     radius,
                     header: None,

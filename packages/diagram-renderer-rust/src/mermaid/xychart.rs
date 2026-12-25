@@ -368,6 +368,7 @@ impl XyChart {
                         shape: Shape::Rect,
                         shadow: None,
                         style: BoxStyle {
+                            dash: None,
                             dashed: false,
                             header: None,
                             radius: 0.,

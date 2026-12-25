@@ -682,3 +682,13 @@ it("renders modern flowchart shapes through mmdc and preserves output after inva
   assert.ok(invalid.stderrText().includes("Unknown flowchart shape"));
   assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/diagram.svg")), output);
 });
+
+it("publishes authored node and link dash patterns through the mmdc command", async () => {
+  const source = "flowchart LR\nA --> B\nstyle A stroke-dasharray:8 4\nlinkStyle 0 stroke-dasharray:3 2";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  const { context } = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await createMmdcCommand().execute(context)).exitCode, 0);
+  const svg = new TextDecoder().decode(await readFuseFile(vfs.files, "/vfs/output.svg"));
+  assert.ok(svg.includes('stroke-dasharray="8 4"'));
+  assert.ok(svg.includes('stroke-dasharray="3 2"'));
+});

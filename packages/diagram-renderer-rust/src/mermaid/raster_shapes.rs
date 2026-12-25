@@ -1,9 +1,10 @@
 use super::super::Shape;
 use super::{Frame, SUB};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct BoxStyle {
     pub dashed: bool,
+    pub dash: Option<Vec<f64>>,
     pub radius: f64,
     pub fill: [u8; 4],
     pub header: Option<(f64, [u8; 4])>,
@@ -14,7 +15,7 @@ impl Frame {
     pub(super) fn box_shape(
         &mut self,
         bounds: [f64; 4],
-        style: BoxStyle,
+        style: &BoxStyle,
         shape: Shape,
         shadow: Option<[u8; 4]>,
     ) {

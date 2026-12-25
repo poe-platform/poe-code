@@ -1,0 +1,8 @@
+{
+  "reference": "Mermaid 12.2.0, Chrome 155.0.8059.79; default theme, strict security, htmlLabels false. Computed stroke-dasharray on the authored shape/path.",
+  "cases": [
+    { "name": "node", "source": "flowchart LR\nA[Alpha]\nstyle A stroke-dasharray:8 4", "target": "node", "dash": [8, 4] },
+    { "name": "link", "source": "flowchart LR\nA --> B\nlinkStyle 0 stroke-dasharray:8 4", "target": "edge", "dash": [8, 4] },
+    { "name": "stroke control", "source": "flowchart LR\nA[Alpha]\nstyle A stroke:#ff0000,stroke-width:3px", "target": "node", "dash": [], "stroke": "#ff0000", "width": 3 }
+  ]
+}

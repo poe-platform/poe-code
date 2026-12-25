@@ -12,6 +12,7 @@ pub(super) enum Paint {
         stroke: [u8; 4],
         width: f64,
         dashed: bool,
+        dash: Option<Vec<f64>>,
     },
     Pie {
         cx: f64,
@@ -137,12 +138,13 @@ impl Frame {
                 style,
                 shape,
                 shadow,
-            } => self.box_shape(*bounds, *style, *shape, *shadow),
+            } => self.box_shape(*bounds, style, *shape, *shadow),
             Paint::Edge {
                 route,
                 stroke,
                 width,
                 dashed,
+                ..
             } => self.path(&route.pixels(scale), 1., None, *stroke, *width, *dashed),
             Paint::Path {
                 points,

@@ -35,6 +35,7 @@ impl GroupFrame<'_> {
         paint.push(Paint::Box {
             bounds: self.bounds,
             style: BoxStyle {
+                dash: None,
                 dashed: self.dashed,
                 radius,
                 fill: fill_rgba,

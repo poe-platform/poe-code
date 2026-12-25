@@ -170,6 +170,7 @@ impl Block {
             shape: Shape::Rounded,
             shadow: None,
             style: BoxStyle {
+                dash: None,
                 dashed: false,
                 radius: 7.,
                 fill: header.1,
@@ -227,6 +228,7 @@ impl Block {
                 shape: Shape::Rounded,
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     radius: 4.,
                     header: None,

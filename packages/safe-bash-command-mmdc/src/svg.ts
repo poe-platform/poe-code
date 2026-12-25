@@ -132,28 +132,29 @@ function renderNode(
     return `<g><circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="1.5"/><circle cx="${cx}" cy="${cy}" r="${rInner}" fill="${escapeXml(node.stroke)}"/></g>`;
   }
 
+  const dashAttr = node.strokeDasharray === undefined ? "" : ` stroke-dasharray="${escapeXml(node.strokeDasharray)}"`;
   let shapeSvg: string;
   const contours = flowchartContours(node);
   if (contours) {
     shapeSvg = contours.map(contour => {
       const d = contour.points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ") + (contour.closed ? " Z" : "");
-      return `<path d="${d}" fill="${contour.filled ? escapeXml(node.fill) : "none"}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}" stroke-linejoin="round"/>`;
+      return `<path d="${d}" fill="${contour.filled ? escapeXml(node.fill) : "none"}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr} stroke-linejoin="round"/>`;
     }).join("");
   } else if (node.shape === "diamond") {
     const d = buildRoundedDiamondPath(node.x, node.y, node.width, node.height, 4);
-    shapeSvg = `<path d="${d}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${filterAttr}/>`;
+    shapeSvg = `<path d="${d}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr}${filterAttr}/>`;
   } else if (node.shape === "circle") {
     const cx = node.x + node.width / 2;
     const cy = node.y + node.height / 2;
     const r = Math.min(node.width, node.height) / 2;
-    shapeSvg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${filterAttr}/>`;
+    shapeSvg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr}${filterAttr}/>`;
   } else if (node.headerFill && node.headerHeight) {
     const clipId = `${idPrefix}mmdc-node-clip-${index}`;
     shapeSvg =
       `<defs><clipPath id="${clipId}"><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}"/></clipPath></defs>` +
       `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}" fill="${escapeXml(node.fill)}"${filterAttr}/>` +
       `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.headerHeight}" fill="${escapeXml(node.headerFill)}" clip-path="url(#${clipId})"/>` +
-      `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}" fill="none" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"/>`;
+      `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}" fill="none" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr}/>`;
   } else if (node.shape === "cylinder") {
     const x = node.x;
     const y = node.y;
@@ -164,8 +165,8 @@ function renderNode(
     const lidColor = node.fill.toLowerCase() === "#172554" ? "#1e3a8a" : "#dbeafe";
     const outerD = `M ${x} ${y + ry} A ${rx} ${ry} 0 0 1 ${x + w} ${y + ry} L ${x + w} ${y + h - ry} A ${rx} ${ry} 0 0 1 ${x} ${y + h - ry} Z`;
     shapeSvg =
-      `<path d="${outerD}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}" stroke-linejoin="round"${filterAttr}/>` +
-      `<ellipse cx="${x + rx}" cy="${y + ry}" rx="${rx}" ry="${ry}" fill="${lidColor}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"/>`;
+      `<path d="${outerD}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr} stroke-linejoin="round"${filterAttr}/>` +
+      `<ellipse cx="${x + rx}" cy="${y + ry}" rx="${rx}" ry="${ry}" fill="${lidColor}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr}/>`;
   } else if (node.shape === "hexagon") {
     const inset = 12;
     const x = node.x;
@@ -173,9 +174,9 @@ function renderNode(
     const w = node.width;
     const h = node.height;
     const cy = y + h / 2;
-    shapeSvg = `<polygon points="${x + inset},${y} ${x + w - inset},${y} ${x + w},${cy} ${x + w - inset},${y + h} ${x + inset},${y + h} ${x},${cy}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}" stroke-linejoin="round"${filterAttr}/>`;
+    shapeSvg = `<polygon points="${x + inset},${y} ${x + w - inset},${y} ${x + w},${cy} ${x + w - inset},${y + h} ${x + inset},${y + h} ${x},${cy}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr} stroke-linejoin="round"${filterAttr}/>`;
   } else {
-    shapeSvg = `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${filterAttr}/>`;
+    shapeSvg = `<rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="${node.rx}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${dashAttr}${filterAttr}/>`;
   }
 
   const dividersSvg = node.dividers
@@ -212,6 +213,9 @@ export function* serializeSceneToSvgSteps(
     scene.nodes.length + scene.edges.length + scene.groups.length + scene.notes.length +
     scene.lifelines.length + scene.activations.length + (scene.slices?.length ?? 0)
   ));
+  for (const item of [...scene.nodes, ...scene.edges]) {
+    budget?.chargeMemoryBytes((item.strokeDasharray?.length ?? 0) * 12);
+  }
   const { theme } = scene;
   const idPrefix = svgId === undefined ? "" : `svg-${Array.from(svgId, ch => ch.codePointAt(0)!.toString(16)).join("-")}-`;
   const parts: string[] = [];
@@ -314,7 +318,8 @@ export function* serializeSceneToSvgSteps(
   // Edges (strokes + arrowheads)
   for (const edge of scene.edges) {
     if (++work % 16 === 0) yield;
-    const dash = edge.lineStyle === "dotted" ? ` stroke-dasharray="5 4"` : "";
+    const dasharray = edge.strokeDasharray ?? (edge.lineStyle === "dotted" ? "5 4" : undefined);
+    const dash = dasharray === undefined ? "" : ` stroke-dasharray="${escapeXml(dasharray)}"`;
     parts.push(
       `<g class="mmdc-edge" data-id="${escapeXml(edge.id)}">` +
         `<path d="${edge.d}" fill="none" stroke="${escapeXml(edge.stroke)}" stroke-width="${edge.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dash}/>` +

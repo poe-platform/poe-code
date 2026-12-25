@@ -2,7 +2,7 @@ import { MermaidError, type DiagramStyle } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
 export function parseDiagramStyle(source: string): DiagramStyle {
-  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number } = {};
+  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; strokeDasharray?: string } = {};
   let start = 0, depth = 0;
   const declarations: string[] = [];
   for (let index = 0; index <= source.length; index++) {
@@ -15,6 +15,17 @@ export function parseDiagramStyle(source: string): DiagramStyle {
     if (colon < 0) continue;
     const name = declaration.slice(0, colon).trim(), value = declaration.slice(colon + 1).trim();
     if (name === 'fill' || name === 'stroke' || name === 'color') { parseCssColor(value); result[name] = value; }
+    if (name === 'stroke-dasharray') {
+      if (value !== 'none') {
+        const lengths = value.split(/\s+/u);
+        if (!value || lengths.length > 10000 || lengths.some(length => {
+          const token = length.endsWith('px') ? length.slice(0, -2) : length;
+          const number = Number(token);
+          return !token || [...token].some(char => !'0123456789.+-eE'.includes(char)) || !Number.isFinite(number) || number < 0;
+        })) throw new MermaidError('E_SYNTAX', 'Invalid stroke dasharray');
+      }
+      result.strokeDasharray = value;
+    }
     if (name === 'stroke-width') {
       const width = Number(value.endsWith('px') ? value.slice(0, -2) : value);
       if (!Number.isFinite(width) || width < 0) throw new MermaidError('E_SYNTAX', 'Invalid stroke width');

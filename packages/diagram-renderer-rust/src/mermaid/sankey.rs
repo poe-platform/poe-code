@@ -292,6 +292,7 @@ impl Sankey {
                 shape: Shape::Rect,
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     fill: [r, g, b, a],
                     border: [0; 4],
                     thickness: 0.,

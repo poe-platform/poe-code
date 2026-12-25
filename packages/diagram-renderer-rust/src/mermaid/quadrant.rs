@@ -275,6 +275,7 @@ fn shape(
         shape,
         shadow: None,
         style: BoxStyle {
+            dash: None,
             dashed: false,
             radius: 0.,
             fill,

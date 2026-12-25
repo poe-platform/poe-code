@@ -159,6 +159,7 @@ impl Pie {
                 shape: super::Shape::Rect,
                 shadow: None,
                 style: BoxStyle {
+                    dash: None,
                     dashed: false,
                     header: None,
                     radius: 3.,

@@ -2261,6 +2261,7 @@ struct AwkState<'a> {
     arrays: BTreeMap<String, BTreeMap<String, Scalar>>,
     funcs: AwkFuncMap,
     ordchr: bool,
+    traditional: bool,
     fields: Vec<Scalar>,
     field_widths: Option<Vec<awk_float::fields::FieldWidth>>,
     line: String,
@@ -2319,6 +2320,7 @@ impl<'a> AwkState<'a> {
             arrays: BTreeMap::new(),
             funcs,
             ordchr: false,
+            traditional: false,
             fields: Vec::new(),
             field_widths: None,
             line: String::new(),
@@ -2759,6 +2761,7 @@ fn run_awk<'a>(
     let mut program_parts: Vec<String> = Vec::new();
     let mut saw_explicit_prog = false;
     let mut ordchr = false;
+    let mut traditional = false;
     let mut posix = false;
     let mut saw_prog_file = false;
     let mut debug_file: Option<String> = None;
@@ -2798,6 +2801,11 @@ fn run_awk<'a>(
         }
         if !end_of_opts && (a == "--posix" || a == "-P") {
             posix = true;
+            i += 1;
+            continue;
+        }
+        if !end_of_opts && (a == "--traditional" || a == "-c") {
+            traditional = true;
             i += 1;
             continue;
         }
@@ -3065,6 +3073,7 @@ fn run_awk<'a>(
         .extract_if(.., |r| matches!(r.cond, AwkCond::BeginFile | AwkCond::EndFile))
         .collect();
     state.ordchr = ordchr;
+    state.traditional = traditional;
     for (name, value) in assignments {
         state.set_var(&name, Scalar::input(value));
         if state.runtime_err.is_some() {

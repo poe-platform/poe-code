@@ -25,13 +25,14 @@ impl<'a> Reader<'a> {
     fn record(
         &mut self,
         rs: &str,
+        traditional: bool,
         stdin: &mut super::super::CommandInput,
         output: &mut super::AwkOutput,
         fs: &'a dyn super::FuseFileSystem,
         budget: &'a super::ExecutionBudget,
     ) -> Result<Option<(String, String)>, String> {
         let separator = crate::vfs::stream_string_to_bytes(rs);
-        let regex = (separator.len() > 1).then(|| super::ZeroRegex::awk(rs, false));
+        let regex = (!traditional && separator.len() > 1).then(|| super::ZeroRegex::awk(rs, false));
         let memory = budget.alloc_guard.scope();
         let mut partial = Vec::new();
         let mut newlines = 0;
@@ -170,13 +171,16 @@ impl AwkState<'_> {
             });
         match reader.record(
             &self.rs,
+            self.traditional,
             &mut self.stdin,
             &mut self.output,
             self.vfs,
             self.budget,
         ) {
             Ok(Some((line, rt))) => {
-                self.set_var("RT", Scalar::Text(rt));
+                if !self.traditional {
+                    self.set_var("RT", Scalar::Text(rt));
+                }
                 if let Some(target) = target {
                     target.set(Scalar::input(line), self);
                 } else {
@@ -311,13 +315,16 @@ impl AwkState<'_> {
             }
             match self.reader.as_mut().unwrap().record(
                 &self.rs,
+                self.traditional,
                 &mut self.stdin,
                 &mut self.output,
                 self.vfs,
                 self.budget,
             ) {
                 Ok(Some((line, rt))) => {
-                    self.set_var("RT", Scalar::Text(rt));
+                    if !self.traditional {
+                        self.set_var("RT", Scalar::Text(rt));
+                    }
                     self.nr = self.nr.wrapping_add(1);
                     self.fnr = self.fnr.wrapping_add(1);
                     self.vars.remove("NR");
@@ -341,27 +348,47 @@ mod tests {
     use crate::{ExecutionBudget, MemoryVfs, ShellLimits};
 
     #[test]
-    fn regex_rs_preserves_records_across_every_chunk_boundary() {
-        for (rs, input, expected) in [
-            ("[|]+", "a||b|c", vec![("a", "||"), ("b", "|"), ("c", "")]),
-            ("::", "a::b::", vec![("a", "::"), ("b", "::")]),
-            ("x*", "abxxcd", vec![("ab", "xx"), ("cd", "")]),
-            ("ab+c|b", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
-            ("ab+c|a", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
-            ("[|]+$", "a||b||", vec![("a||b", "||")]),
-            ("^[|]+", "||a||b", vec![("", "||"), ("a||b", "")]),
-            ("(ab)+", "xababy", vec![("x", "abab"), ("y", "")]),
+    fn record_profiles_preserve_records_across_every_chunk_boundary() {
+        for (traditional, rs, input, expected) in [
             (
+                true,
+                "ab",
+                "1a2b3ab4",
+                vec![("1", "a"), ("2b3", "a"), ("b4", "")],
+            ),
+            (true, "[|]+", "a[b|c", vec![("a", "["), ("b|c", "")]),
+            (
+                true,
+                "",
+                "\n\na\nb\n\n\nc\n",
+                vec![("a\nb", "\n\n\n"), ("c", "\n")],
+            ),
+            (
+                false,
+                "[|]+",
+                "a||b|c",
+                vec![("a", "||"), ("b", "|"), ("c", "")],
+            ),
+            (false, "::", "a::b::", vec![("a", "::"), ("b", "::")]),
+            (false, "x*", "abxxcd", vec![("ab", "xx"), ("cd", "")]),
+            (false, "ab+c|b", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
+            (false, "ab+c|a", "xabbbcy", vec![("x", "abbbc"), ("y", "")]),
+            (false, "[|]+$", "a||b||", vec![("a||b", "||")]),
+            (false, "^[|]+", "||a||b", vec![("", "||"), ("a||b", "")]),
+            (false, "(ab)+", "xababy", vec![("x", "abab"), ("y", "")]),
+            (
+                false,
                 "[|]+",
                 "é||日本|z",
                 vec![("é", "||"), ("日本", "|"), ("z", "")],
             ),
             (
+                false,
                 "",
                 "\n\na\nb\n\n\nc\n",
                 vec![("a\nb", "\n\n\n"), ("c", "\n")],
             ),
-            ("\n", "a\nb", vec![("a", "\n"), ("b", "")]),
+            (false, "\n", "a\nb", vec![("a", "\n"), ("b", "")]),
         ] {
             for width in 1..=input.len() {
                 let budget = ExecutionBudget::default();
@@ -389,7 +416,7 @@ mod tests {
                 };
                 let mut actual = Vec::new();
                 while let Some(record) = reader
-                    .record(rs, &mut stdin, &mut output, &fs, &budget)
+                    .record(rs, traditional, &mut stdin, &mut output, &fs, &budget)
                     .unwrap()
                 {
                     actual.push(record);
@@ -400,7 +427,7 @@ mod tests {
                         .iter()
                         .map(|&(a, b)| (a.into(), b.into()))
                         .collect::<Vec<_>>(),
-                    "RS={rs}, width={width}"
+                    "traditional={traditional}, RS={rs}, width={width}"
                 );
                 drop(reader);
                 assert_eq!(budget.alloc_guard.current_bytes(), 0);
@@ -435,7 +462,7 @@ mod tests {
         };
         assert_eq!(
             reader
-                .record("[|]+", &mut stdin, &mut output, &fs, &budget)
+                .record("[|]+", false, &mut stdin, &mut output, &fs, &budget)
                 .unwrap(),
             Some(("a".into(), "||".into()))
         );
@@ -488,7 +515,7 @@ mod tests {
                 send: &mut send,
             };
             let error = reader
-                .record("[|]+", &mut stdin, &mut output, &fs, &budget)
+                .record("[|]+", false, &mut stdin, &mut output, &fs, &budget)
                 .unwrap_err();
             assert!(error.contains(expected), "{error}");
             drop(reader);

@@ -134,7 +134,7 @@ impl<'a> JavaScript<'_, 'a, '_> {
         if let Some(names) = node.get(b"Names")
             && let Value::Array(names) = self.resolve(names)?
         {
-            for (index, pair) in names.chunks_exact(2).enumerate() {
+            for (index, pair) in names.as_chunks::<2>().0.iter().enumerate() {
                 let key = self.resolve(&pair[0])?;
                 self.objects.tokens.reserve(key.allocation_bytes())?;
                 let name = match key {

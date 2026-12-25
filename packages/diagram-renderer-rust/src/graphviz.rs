@@ -3167,10 +3167,27 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
             let lbl = n.attributes.get("label").unwrap_or(&n.id);
             gv_svg_text(lbl, n.x, n.y, &n.attributes, &n.id)
         };
-        content.push(format!(
-            "<g class=\"node\"><title>{}</title>{shape_str}{body}</g>",
-            gv_xml_escape(&n.id)
-        ));
+        content.push(format!("<g class=\"node\"><title>{}</title>", gv_xml_escape(&n.id)));
+        let href = n.attributes.get("href")
+            .or_else(|| n.attributes.get("URL"))
+            .or_else(|| n.attributes.get("url"))
+            .filter(|value| !value.is_empty());
+        if let Some(href) = href {
+            content.push(format!("<a href=\"{}\"", gv_xml_escape(href)));
+            if let Some(target) = n.attributes.get("target").filter(|value| !value.is_empty()) {
+                content.push(format!(" target=\"{}\"", gv_xml_escape(target)));
+            }
+            content.push(">".to_string());
+            if let Some(tooltip) = n.attributes.get("tooltip").filter(|value| !value.is_empty()) {
+                content.push(format!("<title>{}</title>", gv_xml_escape(tooltip)));
+            }
+        }
+        content.push(shape_str);
+        content.push(body);
+        if href.is_some() {
+            content.push("</a>".to_string());
+        }
+        content.push("</g>".to_string());
     }
     if let Some(lbl) = layout.attributes.get("label") {
         content.push(gv_svg_text(

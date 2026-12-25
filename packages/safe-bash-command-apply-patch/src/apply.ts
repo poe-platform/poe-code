@@ -209,12 +209,15 @@ class Invocation {
         }
       }
     }
-    for (let left = 0; left < snapshots.length; left++) for (let right = left + 1; right < snapshots.length; right++) {
-      const source = snapshots[left]!;
-      const target = snapshots[right]!;
-      await this.work.charge(1);
-      if (source.entry.ino === target.entry.ino) throw new PatchError("patch operations refer to the same backing entry");
-      await this.work.checkpoint();
+    {
+      // At most two inodes per file already admitted by maxFiles; retain only
+      // their existing values, and charge each lookup/insertion before growing.
+      const seen = new Set<FuseEntry["ino"]>();
+      for (const snapshot of snapshots) {
+        await this.work.charge(1);
+        if (seen.has(snapshot.entry.ino)) throw new PatchError("patch operations refer to the same backing entry");
+        seen.add(snapshot.entry.ino);
+      }
     }
     for (const file of files) {
       for (const path of [file.path, file.destination]) {

@@ -106,7 +106,7 @@ test("HTML URL scanning retains method receivers and character coercion order",(
   function run(render){
     const trace=[];
     const ch={charCodeAt(index){trace.push(["code",index,this===ch]);return {valueOf(){trace.push("numeric");return 104;}};},[Symbol.toPrimitive](hint){trace.push(["coerce",hint]);return "h";}};
-    const trimmed={*[Symbol.iterator](){trace.push("iterate");try{yield ch;yield ":";}finally{trace.push("closed");}},length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
+    const trimmed={*[Symbol.iterator](){trace.push(["iterate",this===trimmed]);try{yield ch;yield ":";}finally{trace.push("closed");}},length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
     const url={trim(){trace.push(["trim",this===url]);return trimmed;}};
     return [render({type:"image",url,alt:"alt"}),trace];
   }

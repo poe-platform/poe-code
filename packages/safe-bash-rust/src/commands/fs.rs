@@ -1815,6 +1815,9 @@ fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
         return None;
     }
     let days = civil_to_epoch_days(y, m, d);
+    if epoch_days_to_civil(days) != (y, m, d) {
+        return None;
+    }
     let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
     Some(touch_local_to_epoch(secs, timezone).max(0) as u64 * 1000)
 }

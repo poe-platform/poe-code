@@ -1,0 +1,22 @@
+[
+  {"locale": "C", "name": "file", "outputs": {"c": "\"file\"", "c-maybe": "file", "escape": "file", "locale": "'file'", "clocale": "\"file\""}},
+  {"locale": "C", "name": "a b", "outputs": {"c": "\"a b\"", "c-maybe": "a b", "escape": "a b", "locale": "'a b'", "clocale": "\"a b\""}},
+  {"locale": "C", "name": "a\"b", "outputs": {"c": "\"a\\\"b\"", "c-maybe": "\"a\\\"b\"", "escape": "a\"b", "locale": "'a\"b'", "clocale": "\"a\\\"b\""}},
+  {"locale": "C", "name": "a'b", "outputs": {"c": "\"a'b\"", "c-maybe": "a'b", "escape": "a'b", "locale": "'a\\'b'", "clocale": "\"a'b\""}},
+  {"locale": "C", "name": "a\\b", "outputs": {"c": "\"a\\\\b\"", "c-maybe": "a\\b", "escape": "a\\\\b", "locale": "'a\\\\b'", "clocale": "\"a\\\\b\""}},
+  {"locale": "C", "name": "a\nb", "outputs": {"c": "\"a\\nb\"", "c-maybe": "\"a\\nb\"", "escape": "a\\nb", "locale": "'a\\nb'", "clocale": "\"a\\nb\""}},
+  {"locale": "C", "name": "é🙂", "outputs": {"c": "\"\\303\\251\\360\\237\\231\\202\"", "c-maybe": "\"\\303\\251\\360\\237\\231\\202\"", "escape": "\\303\\251\\360\\237\\231\\202", "locale": "'\\303\\251\\360\\237\\231\\202'", "clocale": "\"\\303\\251\\360\\237\\231\\202\""}},
+  {"locale": "C", "name": "‘a’", "outputs": {"c": "\"\\342\\200\\230a\\342\\200\\231\"", "c-maybe": "\"\\342\\200\\230a\\342\\200\\231\"", "escape": "\\342\\200\\230a\\342\\200\\231", "locale": "'\\342\\200\\230a\\342\\200\\231'", "clocale": "\"\\342\\200\\230a\\342\\200\\231\""}},
+  {"locale": "C", "name": "a\u0007\b\t\u000b\f\rb", "outputs": {"c": "\"a\\a\\b\\t\\v\\f\\rb\"", "c-maybe": "\"a\\a\\b\\t\\v\\f\\rb\"", "escape": "a\\a\\b\\t\\v\\f\\rb", "locale": "'a\\a\\b\\t\\v\\f\\rb'", "clocale": "\"a\\a\\b\\t\\v\\f\\rb\""}},
+  {"locale": "C", "name": "a\u001b\u007fb", "outputs": {"c": "\"a\\033\\177b\"", "c-maybe": "\"a\\033\\177b\"", "escape": "a\\033\\177b", "locale": "'a\\033\\177b'", "clocale": "\"a\\033\\177b\""}},
+  {"locale": "C.UTF-8", "name": "file", "outputs": {"c": "\"file\"", "c-maybe": "file", "escape": "file", "locale": "‘file’", "clocale": "‘file’"}},
+  {"locale": "C.UTF-8", "name": "a b", "outputs": {"c": "\"a b\"", "c-maybe": "a b", "escape": "a b", "locale": "‘a b’", "clocale": "‘a b’"}},
+  {"locale": "C.UTF-8", "name": "a\"b", "outputs": {"c": "\"a\\\"b\"", "c-maybe": "\"a\\\"b\"", "escape": "a\"b", "locale": "‘a\"b’", "clocale": "‘a\"b’"}},
+  {"locale": "C.UTF-8", "name": "a'b", "outputs": {"c": "\"a'b\"", "c-maybe": "a'b", "escape": "a'b", "locale": "‘a'b’", "clocale": "‘a'b’"}},
+  {"locale": "C.UTF-8", "name": "a\\b", "outputs": {"c": "\"a\\\\b\"", "c-maybe": "a\\b", "escape": "a\\\\b", "locale": "‘a\\\\b’", "clocale": "‘a\\\\b’"}},
+  {"locale": "C.UTF-8", "name": "a\nb", "outputs": {"c": "\"a\\nb\"", "c-maybe": "\"a\\nb\"", "escape": "a\\nb", "locale": "‘a\\nb’", "clocale": "‘a\\nb’"}},
+  {"locale": "C.UTF-8", "name": "é🙂", "outputs": {"c": "\"é🙂\"", "c-maybe": "é🙂", "escape": "é🙂", "locale": "‘é🙂’", "clocale": "‘é🙂’"}},
+  {"locale": "C.UTF-8", "name": "‘a’", "outputs": {"c": "\"‘a’\"", "c-maybe": "‘a’", "escape": "‘a’", "locale": "‘‘a\\’’", "clocale": "‘‘a\\’’"}},
+  {"locale": "C.UTF-8", "name": "a\u0007\b\t\u000b\f\rb", "outputs": {"c": "\"a\\a\\b\\t\\v\\f\\rb\"", "c-maybe": "\"a\\a\\b\\t\\v\\f\\rb\"", "escape": "a\\a\\b\\t\\v\\f\\rb", "locale": "‘a\\a\\b\\t\\v\\f\\rb’", "clocale": "‘a\\a\\b\\t\\v\\f\\rb’"}},
+  {"locale": "C.UTF-8", "name": "a\u001b\u007fb", "outputs": {"c": "\"a\\033\\177b\"", "c-maybe": "\"a\\033\\177b\"", "escape": "a\\033\\177b", "locale": "‘a\\033\\177b’", "clocale": "‘a\\033\\177b’"}}
+]

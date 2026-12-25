@@ -3282,9 +3282,48 @@ fn format_epoch_stat(ms: f64, precision: usize) -> String {
     }
 }
 
-fn quote_stat_name(text: &str, style: Option<&str>) -> String {
+fn quote_stat_name(text: &str, style: Option<&str>, unicode: bool) -> String {
     if style == Some("literal") {
         text.to_string()
+    } else if matches!(style, Some("c" | "c-maybe" | "escape" | "locale" | "clocale")) {
+        let nonprintable = |ch: char| {
+            ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') || (!unicode && !ch.is_ascii())
+        };
+        if style == Some("c-maybe") && !text.chars().any(|ch| ch == '"' || nonprintable(ch)) {
+            return text.to_string();
+        }
+        let (open, close) = match style {
+            Some("escape") => ("", ""),
+            Some("locale" | "clocale") if unicode => ("‘", "’"),
+            Some("locale") => ("'", "'"),
+            _ => ("\"", "\""),
+        };
+        let mut out = open.to_string();
+        for ch in text.chars() {
+            match ch {
+                '\\' => out.push_str("\\\\"),
+                '\x07' => out.push_str("\\a"),
+                '\x08' => out.push_str("\\b"),
+                '\t' => out.push_str("\\t"),
+                '\n' => out.push_str("\\n"),
+                '\x0b' => out.push_str("\\v"),
+                '\x0c' => out.push_str("\\f"),
+                '\r' => out.push_str("\\r"),
+                ch if nonprintable(ch) => {
+                    for byte in ch.encode_utf8(&mut [0; 4]).bytes() {
+                        out.push_str(&format!("\\{byte:03o}"));
+                    }
+                }
+                ch => {
+                    if close.starts_with(ch) {
+                        out.push('\\');
+                    }
+                    out.push(ch);
+                }
+            }
+        }
+        out.push_str(close);
+        out
     } else if style != Some("shell-always") && text.bytes().any(|b| b < 0x20 || b == 0x7f) {
         let mut out = String::from("$'");
         for ch in text.chars() {
@@ -3490,6 +3529,12 @@ fn cmd_stat(
         .min(limits.max_memory_bytes)
         .min(isize::MAX as usize);
     let quoting_style = env.get("QUOTING_STYLE").map(|s| s.as_str());
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+        .map_or("C", String::as_str)
+        .to_ascii_lowercase();
+    let unicode = locale.contains("utf-8") || locale.contains("utf8");
     let mut out = Vec::new();
     let mut stderr = String::new();
     let mut code = 0;
@@ -3783,9 +3828,9 @@ fn cmd_stat(
                             if st.kind == VfsEntryKind::Symlink
                                 && let Ok(lt) = read_link_operand(fs, budget, &p)
                             {
-                                link_text = Some(quote_stat_name(&lt, quoting_style));
+                                link_text = Some(quote_stat_name(&lt, quoting_style, unicode));
                             }
-                            quote_stat_name(&t, quoting_style)
+                            quote_stat_name(&t, quoting_style, unicode)
                         }
                         "%" => "%".to_string(),
                         "A" => sym_perm.clone(),

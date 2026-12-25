@@ -7240,6 +7240,49 @@ fn big_sqrt_scaled(n: &[u8], input_scale: usize, scale: usize) -> Vec<u8> {
     x
 }
 
+fn bc_cosine(digits: &[u8], input_scale: usize, scale: usize) -> BcVal {
+    use num_bigint_dig::{BigInt, Sign};
+    use num_traits::Pow;
+
+    // Halving avoids a large alternating series. Each double-angle step can
+    // amplify error fourfold, so retain two guard digits per integer digit.
+    // Fractional guard digits also preserve the correction near cos(0) = 1.
+    let precision = scale + 2 * digits.len().saturating_sub(input_scale).max(input_scale) + 32;
+    let ten = BigInt::from(10u8);
+    let unit = (&ten).pow(precision);
+    let mut x = BigInt::from_radix_be(Sign::Plus, digits, 10).unwrap()
+        * (&ten).pow(precision - input_scale);
+    let mut doubles = 0;
+    while x > &unit / 2u8 {
+        x /= 2u8;
+        doubles += 1;
+    }
+    let square = -(&x * &x / &unit);
+    let mut term = unit.clone();
+    let mut result = term.clone();
+    let mut k = 1u64;
+    while !term.is_zero() {
+        term = term * &square / &unit / k / (k + 1);
+        result += &term;
+        k += 2;
+    }
+    for _ in 0..doubles {
+        result = 2u8 * &result * &result / &unit - &unit;
+    }
+    result /= (&ten).pow(precision - scale);
+    let (sign, digits) = result.to_radix_be(10);
+    let neg = sign == Sign::Minus;
+    BcVal {
+        val: format_big_with_scale(&digits, scale, neg)
+            .parse::<f64>()
+            .unwrap_or(0.0),
+        coefficient: Some(digits),
+        neg,
+        scale,
+        is_void: false,
+    }
+}
+
 fn format_big_with_scale(digits: &[u8], scale: usize, neg: bool) -> String {
     if scale == 0 {
         let s: String = digits.iter().map(|&d| (b'0' + d) as char).collect();
@@ -8700,6 +8743,13 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                     rm
                 };
                 return BcVal::from_f64_scaled(out_v, scale);
+            }
+            "c" if first_val.coefficient.is_some() => {
+                return bc_cosine(
+                    first_val.coefficient.as_deref().unwrap(),
+                    first_val.scale,
+                    bc.scale,
+                );
             }
             "s" | "c" | "a" | "l" | "e" | "j" => {
                 let rm = match fname {

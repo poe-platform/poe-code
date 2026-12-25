@@ -99,7 +99,8 @@ pub(super) fn try_run_fs_with_input(
             },
         ) {
             Ok(output) => ok_out(&output),
-            Err(error) => err_out(&format!("{cmd}: {error}\n"), 1),
+            Err(safe_bash_command_trash::Error::Usage(error)) => err_out(&format!("{cmd}: {error}\n"), 2),
+            Err(safe_bash_command_trash::Error::Operation(error)) => err_out(&format!("{cmd}: {error}\n"), 1),
         },
         "cp" => cp::cmd_cp(args, stdin, cwd, env, fs, budget),
         "mv" => cmd_mv(args, stdin, cwd, env, fs, budget),

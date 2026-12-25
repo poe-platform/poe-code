@@ -33,6 +33,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`trash-put` requires at least one file, even with `-f`. Missing operands and invalid or ambiguous options exit with status 2 without accessing the backend. Backend failures exit with status 1.
+
 `trash-list` prints one `YYYY-MM-DD HH:MM:SS /original/path` line per entry, preserving the recorded local time. Replace `ITEM` with a saved item ID supplied by the filesystem provider or backend; listing output does not include internal IDs. With no operand, restore lists candidates from the current directory and its descendants. Use `./name` or an absolute path to match a deleted file or directory subtree. Bare names retain the direct opaque-ID interface. Candidates sort by deletion date by default; `--sort=path` sorts by path then date and `--sort=none` preserves backend order. Enter zero-based indexes separated by commas, inclusive ranges such as `0,2-4`, or a blank line to cancel. Piped selection input works too. The entire selection is validated before restoring; item, output and selection-input limits remain enforced.
 
 ```mermaid

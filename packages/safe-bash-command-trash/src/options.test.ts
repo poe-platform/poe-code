@@ -48,21 +48,32 @@ for (const command of ["trash-put", "trash-list"]) {
   test(`${command} rejects malformed options before calling the backend`, async () => {
     const { run, puts, lists } = recordingBackend();
     for (const args of [["file", "--unknown"], ["--trash-dir"], ["--trash-dir="], ["--trash-dir=a\0b"]]) {
-      assert.equal((await run(command, args)).exitCode, 1);
+      assert.equal((await run(command, args)).exitCode, command === "trash-put" ? 2 : 1);
     }
     assert.deepEqual(puts, []);
     assert.deepEqual(lists, []);
   });
 }
 
-test("trash-put force ignores only missing paths and permits missing operands", async () => {
+test("trash-put rejects usage errors with status 2 before calling the backend", async () => {
+  const { run, puts, lists } = recordingBackend();
+  for (const args of [[], ["--"], ["-f"], ["--force"], ["-fv"], ["--bad"], ["file", "--bad"], ["--for"], ["file", "--for"], ["-x"]]) {
+    const result = await run("trash-put", args);
+    assert.equal(result.exitCode, 2, JSON.stringify(args));
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith("trash-put: "));
+  }
+  assert.equal((await run("trash", ["-f"])).exitCode, 2);
+  assert.deepEqual(puts, []);
+  assert.deepEqual(lists, []);
+});
+
+test("trash-put force ignores only missing paths", async () => {
   const { run, puts } = recordingBackend();
-  assert.equal((await run("trash-put", ["-f"])).exitCode, 0);
   assert.deepEqual(await run("trash-put", ["missing", "-f", "file"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.deepEqual(puts.map(call => call.path), ["/work/missing", "/work/file"]);
   assert.equal((await run("trash-put", ["missing"])).exitCode, 1);
   assert.equal((await run("trash-put", ["-f", "denied"])).exitCode, 1);
-  assert.equal((await run("trash-put", [])).exitCode, 1);
 });
 
 // trash-put processes each operand; a failed file does not prevent independent files

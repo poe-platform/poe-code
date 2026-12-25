@@ -1,4 +1,4 @@
-use safe_bash_command_trash::run;
+use safe_bash_command_trash::{Error, run};
 use std::cell::RefCell;
 
 #[test]
@@ -9,17 +9,40 @@ fn put_options_are_parsed_before_provider_calls() {
         (vec!["file", "--version"], Ok("trash-put (safe-bash)\n")),
         (vec!["--help", "--version"], Ok("trash-put (safe-bash)\n")),
         (vec!["--version", "--help"], Ok("Usage:")),
-        (vec!["file", "--bad"], Err("unrecognized option '--bad'")),
+        (
+            vec!["file", "--bad"],
+            Err(Error::Usage("unrecognized option '--bad'".into())),
+        ),
         (
             vec!["--help", "file", "--bad"],
-            Err("unrecognized option '--bad'"),
+            Err(Error::Usage("unrecognized option '--bad'".into())),
         ),
-        (vec!["file", "-x"], Err("unrecognized option '-x'")),
-        (vec!["file", ""], Err("invalid path")),
-        (vec!["file", "a\0b"], Err("invalid path")),
-        (vec![], Err("missing operand")),
-        (vec!["--"], Err("missing operand")),
-        (vec!["file"; 10_001], Err("too many operands")),
+        (
+            vec!["file", "-x"],
+            Err(Error::Usage("unrecognized option '-x'".into())),
+        ),
+        (
+            vec!["file", "--for"],
+            Err(Error::Usage("unrecognized option '--for'".into())),
+        ),
+        (
+            vec!["-f"],
+            Err(Error::Usage("unrecognized option '-f'".into())),
+        ),
+        (
+            vec!["file", ""],
+            Err(Error::Operation("invalid path".into())),
+        ),
+        (
+            vec!["file", "a\0b"],
+            Err(Error::Operation("invalid path".into())),
+        ),
+        (vec![], Err(Error::Usage("missing operand".into()))),
+        (vec!["--"], Err(Error::Usage("missing operand".into()))),
+        (
+            vec!["file"; 10_001],
+            Err(Error::Operation("too many operands".into())),
+        ),
     ] {
         let calls = RefCell::new(Vec::new());
         let result = run(
@@ -37,7 +60,7 @@ fn put_options_are_parsed_before_provider_calls() {
         assert!(calls.borrow().is_empty(), "provider called for {args:?}");
         match expected {
             Ok(prefix) => assert!(result.unwrap().starts_with(prefix)),
-            Err(error) => assert_eq!(result, Err(error.into())),
+            Err(error) => assert_eq!(result, Err(error)),
         }
     }
 }

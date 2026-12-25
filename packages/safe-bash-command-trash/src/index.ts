@@ -15,6 +15,8 @@ export interface TrashCommandsOptions {
   readonly replace?: boolean;
   readonly limits?: Partial<TrashLimits>;
 }
+class UsageError extends Error {}
+
 const filesystemBackend: TrashBackend = {
   async put(path, context, trashDirectory) {
     if (trashDirectory !== undefined) throw new Error("filesystem does not support selecting a trash directory; supply a trash backend");
@@ -72,7 +74,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         }
         else if (arg === "--trash-dir" || arg.startsWith("--trash-dir=")) {
           const directory = arg === "--trash-dir" ? raw[++i] : arg.slice("--trash-dir=".length);
-          if (!directory || directory.includes("\0")) throw new Error("--trash-dir requires a nonempty directory");
+          if (!directory || directory.includes("\0")) throw new UsageError("--trash-dir requires a nonempty directory");
           if (name === "trash-restore") throw new Error("restore does not support selecting a trash directory");
           directories.push(absolute(directory));
         } else if (isPut && arg === "--verbose") verbose = true;
@@ -82,9 +84,9 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
             if (flag === "h") information = "help";
             else if (isPut && flag === "f") force = true;
             else if (isPut && flag === "v") verbose = true;
-            else throw new Error(`unrecognized option '-${flag}'`);
+            else throw new UsageError(`unrecognized option '-${flag}'`);
           }
-        } else throw new Error(`unrecognized option '${arg}'`);
+        } else throw new UsageError(`unrecognized option '${arg}'`);
       }
       if (information) {
         const text = information === "version" ? `${name} (safe-bash)\n`
@@ -97,7 +99,8 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
         return {exitCode: 0};
       }
       if (isPut) {
-        if ((!args.length && !force) || args.length > limits.maxItems) throw new Error("expected PATH... within item limit");
+        if (!args.length) throw new UsageError("Please specify the files to trash.");
+        if (args.length > limits.maxItems) throw new Error("expected PATH... within item limit");
         if (args.some(arg => !arg || arg.includes("\0"))) throw new Error("invalid path");
         let bytes = 0, exitCode = 0;
         for (const arg of args) {
@@ -205,7 +208,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
     } catch (error) {
       context.signal.throwIfAborted();
       await writeText(context.stderr, `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`);
-      return {exitCode: 1};
+      return {exitCode: isPut && error instanceof UsageError ? 2 : 1};
     }
   }};
 }

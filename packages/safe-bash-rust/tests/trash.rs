@@ -538,11 +538,24 @@ fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
     }
     for script in ["trash-put file --bad", "trash-put --help --bad"] {
         let result = shell.exec(script).unwrap();
-        assert_ne!(result.exit_code, 0, "{script}");
+        assert_eq!(result.exit_code, 2, "{script}");
         assert_eq!(result.stderr, "trash-put: unrecognized option '--bad'\n");
         assert!(fs.calls.lock().unwrap().is_empty());
     }
+    for script in [
+        "trash-put",
+        "trash-put --",
+        "trash-put -f",
+        "trash-put --force",
+        "trash-put --for",
+    ] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.exit_code, 2, "{script}");
+        assert!(result.stdout.is_empty());
+        assert!(!result.stderr.is_empty());
+        assert!(fs.calls.lock().unwrap().is_empty());
+    }
     let result = shell.exec("trash-put -- --help").unwrap();
-    assert_ne!(result.exit_code, 0);
+    assert_eq!(result.exit_code, 1);
     assert_eq!(*fs.calls.lock().unwrap(), ["/--help"]);
 }

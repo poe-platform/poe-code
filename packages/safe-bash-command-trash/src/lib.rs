@@ -6,6 +6,12 @@ pub struct Item {
     pub deletion_date: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Usage(String),
+    Operation(String),
+}
+
 pub fn run(
     command: &str,
     args: &[String],
@@ -14,9 +20,10 @@ pub fn run(
     put: impl Fn(&str) -> Result<(), String>,
     list: impl Fn(&str) -> Result<Vec<Item>, String>,
     restore: impl Fn(&str, &str) -> Result<(), String>,
-) -> Result<String, String> {
+) -> Result<String, Error> {
     if command == "trash-restore" {
-        return restore_candidates(args, cwd, read_selection, list, restore);
+        return restore_candidates(args, cwd, read_selection, list, restore)
+            .map_err(Error::Operation);
     }
     match command {
         "trash-put" => {
@@ -35,7 +42,7 @@ pub fn run(
                     "--version" => information = Some("trash-put (safe-bash)\n"),
                     "-" => {}
                     _ if arg.starts_with('-') => {
-                        return Err(format!("unrecognized option '{arg}'"));
+                        return Err(Error::Usage(format!("unrecognized option '{arg}'")));
                     }
                     _ => {}
                 }
@@ -45,17 +52,17 @@ pub fn run(
             }
             let count = args.len() - usize::from(end < args.len());
             if count == 0 {
-                return Err("missing operand".into());
+                return Err(Error::Usage("missing operand".into()));
             }
             if count > 10_000 {
-                return Err("too many operands".into());
+                return Err(Error::Operation("too many operands".into()));
             }
             let operands = args[..end].iter().chain(args[end..].iter().skip(1));
             if operands
                 .clone()
                 .any(|arg| arg.is_empty() || arg.contains('\0'))
             {
-                return Err("invalid path".into());
+                return Err(Error::Operation("invalid path".into()));
             }
             for arg in operands {
                 let path = if arg.starts_with('/') {
@@ -63,32 +70,34 @@ pub fn run(
                 } else {
                     format!("{cwd}/{arg}")
                 };
-                put(&path)?;
+                put(&path).map_err(Error::Operation)?;
             }
             Ok(String::new())
         }
         "trash-list" if args.is_empty() || args == ["--"] => {
             let mut output = String::new();
-            for item in list(cwd)? {
+            for item in list(cwd).map_err(Error::Operation)? {
                 output.push_str(&format!(
                     "{} {}\n",
                     item.deletion_date.replacen('T', " ", 1),
                     item.path
                 ));
                 if output.len() > 16 * 1024 * 1024 {
-                    return Err("trash listing exceeds output limit".into());
+                    return Err(Error::Operation(
+                        "trash listing exceeds output limit".into(),
+                    ));
                 }
             }
             Ok(output)
         }
-        _ => Err(format!(
+        _ => Err(Error::Operation(format!(
             "usage: {command}{}",
             if command == "trash-restore" {
                 " ITEM"
             } else {
                 ""
             }
-        )),
+        ))),
     }
 }
 

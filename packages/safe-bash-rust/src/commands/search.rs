@@ -13,7 +13,7 @@ mod office_regex;
 mod pcre_tests;
 use super::{ChildIo, ChildRun, CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
-use crate::shell::expand::glob_match;
+use crate::shell::expand::{glob_match, glob_match_full};
 use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem};
 use crate::vfs::fuse_runtime::{FuseReadDirectoryOptions, read_fuse_directory, resolve_fuse_path};
 use crate::vfs::path::absolute_operand;
@@ -8848,6 +8848,10 @@ enum FindPred {
         pat: String,
         ignore_case: bool,
     },
+    LinkName {
+        pat: String,
+        ignore_case: bool,
+    },
     Path {
         pat: String,
         ignore_case: bool,
@@ -9369,6 +9373,10 @@ impl<'a> FindParseContext<'a> {
                     ignore_case: tok == "-iname",
                 }
             }
+            "-lname" | "-ilname" => FindPred::LinkName {
+                pat: take_arg(self, tok)?.to_string(),
+                ignore_case: tok == "-ilname",
+            },
             "-path" | "-wholename" | "-ipath" | "-iwholename" => {
                 let pat = take_arg(self, tok)?.to_string();
                 FindPred::Path {
@@ -9704,6 +9712,15 @@ where
                 glob_match(&pat.to_ascii_lowercase(), &base.to_ascii_lowercase())
             } else {
                 glob_match(pat, &base)
+            }
+        }
+        FindPred::LinkName { pat, ignore_case } => {
+            if st.kind == VfsEntryKind::Symlink {
+                let target = super::fs::read_link_operand(state.fs, state.budget, full_path)
+                    .map_err(|error| search_fs_error(&error, "readlink", full_path))?;
+                glob_match_full(pat, &target, *ignore_case, false)
+            } else {
+                false
             }
         }
         FindPred::Path { pat, ignore_case } => {

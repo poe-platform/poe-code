@@ -318,7 +318,7 @@ fn with_rename_backup<T>(
     }
 }
 
-fn read_link_operand(
+pub(super) fn read_link_operand(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     path: &str,

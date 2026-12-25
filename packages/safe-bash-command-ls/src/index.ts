@@ -164,7 +164,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       } else if (key === "sort") {
         const sorts = ["name", "time", "size", "none", "extension", "version", "width"] as const;
         const matches = sorts.filter(name => name.startsWith(selection!));
-        if (matches.length !== 1) throw new UsageError(`${matches.length ? "ambiguous" : "invalid"} argument '${selection}' for '--sort'\nValid arguments are:\n${sorts.map(name => `  - '${name}'`).join("\n")}`);
+        if (matches.length !== 1) throw new PublicDiagnostic(`${matches.length ? "ambiguous" : "invalid"} argument '${selection}' for '--sort'\nValid arguments are:\n${sorts.map(name => `  - '${name}'`).join("\n")}`);
         sort = matches[0]!;
       }
       if (key === "l" || key === "n") layout = "long";

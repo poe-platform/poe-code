@@ -48,6 +48,8 @@ Long listings align link counts, identities, sizes, and device numbers across ea
 
 `--author` adds the owner identity after the group in long listings, including `-n`; it remains visible with `-g` or `-o` and has no effect on other listing formats.
 
+Invalid or ambiguous `--sort` values return status 1. A missing required option argument or an unknown option returns status 2.
+
 `--sort=width` lists the shortest printed filenames first, breaking ties by name. Quoting affects the measured width; `-r` reverses the order and `-C` retains columns. C/POSIX counts non-ASCII bytes individually; UTF-8 uses portable Unicode display cells.
 
 Name and extension sorting, including ties for size, time, and width, resolves `LC_ALL`, then `LC_COLLATE`, then `LANG` (ignoring empty settings, defaulting to `C`). `C`, `POSIX`, and C UTF-8 spellings use UTF-8 byte order. Other locales use the runtime's Unicode collation data through `Intl.Collator`; POSIX names such as `de_DE.UTF-8` are accepted. This portable collation can differ from a host libc's locale tables. Unavailable locales and locale modifiers fail with status 2 before listing; use `LC_ALL=C` for reproducible byte ordering. `-U` bypasses collation. `-v` / `--sort=version` follows GNU file-version ordering independently of locale: dot entries first, tilde before the end of a name, exact numeric runs, archive suffixes after their stem, and byte ordering for ties.

@@ -73,7 +73,7 @@ test("sort diagnostics describe all supported selections and reject missing valu
   const fs = await fixture();
   fs.lookup = async () => { assert.fail("invalid options must not access paths"); };
   const invalid = await list(fs, ["--sor=bogus"]);
-  assert.equal(invalid.exitCode, 2);
+  assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout, "");
   assert.ok(invalid.stderr.includes("invalid argument 'bogus' for '--sort'"), invalid.stderr);
   for (const mode of ["name", "time", "size", "none", "extension", "version", "width"]) assert.ok(invalid.stderr.includes(`'${mode}'`), invalid.stderr);
@@ -121,7 +121,28 @@ test("sort abbreviations retain last-option precedence and reject ambiguous valu
   }
   assert.deepEqual(await list(fs, ["-S", "--sor=na", "a", "bb"]), { exitCode: 0, stdout: "a\nbb\n", stderr: "" });
   const ambiguous = await list(fs, ["--sor=n"]);
-  assert.equal(ambiguous.exitCode, 2);
+  assert.equal(ambiguous.exitCode, 1);
   assert.equal(ambiguous.stdout, "");
   assert.ok(ambiguous.stderr.includes("ambiguous argument 'n' for '--sort'"), ambiguous.stderr);
+});
+
+// Recorded GNU coreutils 9.4 statuses; invalid values also verified on 9.7/9.10.
+// A separate "tree" token is consumed as an invalid value, not a path operand.
+test("sort value failures differ from missing arguments and unknown options", async () => {
+  const fs = await fixture();
+  fs.lookup = async () => { assert.fail("option failures must not access paths"); };
+  for (const [args, exitCode] of [
+    [["--sort=invalid", "tree"], 1],
+    [["--sort", "tree"], 1],
+    [["--sort="], 1],
+    [["--sort"], 2],
+    [["--bad-option", "tree"], 2],
+    [["--sort=invalid", "--bad-option"], 1],
+    [["--bad-option", "--sort=invalid"], 2],
+  ] as const) {
+    const result = await list(fs, [...args]);
+    assert.equal(result.exitCode, exitCode, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+  }
 });

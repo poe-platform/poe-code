@@ -367,7 +367,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 };
                 emit(JVal::Number(-n, text))
             }
-            _ => Err("negation requires a number".into()),
+            _ => Err(format!("{} cannot be negated", describe(&v)).into()),
         });
     }
     let operand = s.strip_suffix('?').unwrap_or(s).trim_end();
@@ -1297,25 +1297,43 @@ fn iterate(value: &JVal, emit: &mut Emit<'_>) -> Flow {
 }
 
 pub(super) fn describe(scalar: &JVal) -> String {
+    // Retain only jq's 30-byte diagnostic buffer, even for large containers.
+    struct Prefix {
+        bytes: [u8; 30],
+        length: usize,
+    }
+    impl std::fmt::Write for Prefix {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            let retained = text.len().min(self.bytes.len() - self.length);
+            self.bytes[self.length..self.length + retained]
+                .copy_from_slice(&text.as_bytes()[..retained]);
+            self.length += retained;
+            if self.length == self.bytes.len() { Err(std::fmt::Error) } else { Ok(()) }
+        }
+    }
     let prefix;
     let printable = if let JVal::Str(s) = scalar {
-        prefix = JVal::Str(s.chars().take(15).collect());
+        prefix = JVal::Str(s.chars().take(30).collect());
         &prefix
     } else {
         scalar
     };
-    let mut text = String::new();
-    super::JsonFormat {
+    let mut out = Prefix { bytes: [0; 30], length: 0 };
+    let _ = super::JsonFormat {
         indent: "",
         strings: super::JsonStrings::Jq,
         color: false,
         sort_keys: false,
     }
-    .write(printable, 0, &mut text)
-    .unwrap();
-    if text.len() >= 15 {
-        text = format!("{}...", String::from_utf8_lossy(&text.as_bytes()[..11]));
-    }
+    .write(printable, 0, &mut out);
+    let text = if out.length < out.bytes.len() {
+        std::str::from_utf8(&out.bytes[..out.length]).unwrap().to_owned()
+    } else {
+        let delimiter = match out.bytes[0] { b'"' => "\"", b'[' => "]", b'{' => "}", _ => "" };
+        let mut end = out.bytes.len() - if delimiter.is_empty() { 4 } else { 5 };
+        while out.bytes[end] & 0xc0 == 0x80 { end -= 1; }
+        format!("{}...{delimiter}", std::str::from_utf8(&out.bytes[..end]).unwrap())
+    };
     format!("{} ({text})", scalar.type_name())
 }
 

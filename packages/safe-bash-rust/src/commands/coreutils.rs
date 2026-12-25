@@ -19314,7 +19314,7 @@ fn col_fit_widths(
                 reduction
             };
             widths[idx] = width - amount;
-            if amount > 0 && widths[idx] == 0 {
+            if amount > 0 && widths[idx] == 0 && (!extreme || trunc) {
                 flags[idx].insert("hide".to_string());
             }
             total -= amount;
@@ -19325,10 +19325,13 @@ fn col_fit_widths(
     }
     if total < opts.width {
         for &idx in &sorted {
-            if !flags[idx].contains("noextreme") || widths[idx] == 0 {
+            if !flags[idx].contains("noextreme") || flags[idx].contains("hide") {
                 continue;
             }
             let maximum = stats[&idx].maximum as isize;
+            if widths[idx] == 0 && maximum == 0 {
+                continue;
+            }
             let cur_w = widths[idx] as isize;
             let rem_w = (opts.width - total) as isize;
             let add = if maximum > 0 {
@@ -19542,9 +19545,14 @@ fn col_configured_table(
     let mut widths: Vec<usize> = (0..count)
         .map(|i| natural_widths.get(i).copied().unwrap_or(0))
         .collect();
+    // Unwrapped noextreme cells can overflow a zero-width column without being hidden.
     let mut minimum: Vec<usize> = (0..count)
         .map(|i| {
-            if natural_widths.get(i).copied().unwrap_or(0) > 0 {
+            if natural_widths.get(i).copied().unwrap_or(0) > 0
+                && (!flags[i].contains("noextreme")
+                    || flags[i].contains("truncate")
+                    || flags[i].contains("wrap"))
+            {
                 1
             } else {
                 0

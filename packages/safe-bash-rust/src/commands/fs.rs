@@ -7510,10 +7510,75 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     }
 }
 
+// The portable filename profile keeps printable Unicode regardless of locale.
+// Escape bytes, not code points, so the original spelling remains recoverable.
+fn render_file_name(
+    name: &str,
+    raw: bool,
+    budget: &ExecutionBudget,
+) -> Result<(String, usize), String> {
+    use std::fmt::Write;
+
+    let limit = budget
+        .remaining_output_bytes()
+        .min(budget.limits.max_memory_bytes);
+    let exceeded = || {
+        let (name, maximum) = if limit == budget.remaining_output_bytes() {
+            ("maxOutputBytes", budget.limits.max_output_bytes)
+        } else {
+            ("maxMemoryBytes", budget.limits.max_memory_bytes)
+        };
+        budget.record_exceeded(crate::ShellLimits::limit_error(name, maximum))
+    };
+    budget.check_cancelled()?;
+    if crate::vfs::stream_byte_len(name) > limit {
+        return Err(exceeded());
+    }
+    let bytes = stream_string_to_bytes(name);
+    let mut out = String::new();
+    let mut width = 0usize;
+    for chunk in bytes.utf8_chunks() {
+        for ch in chunk.valid().chars() {
+            budget.tick_loop()?;
+            let dangerous = ch.is_control()
+                || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}');
+            if !raw && dangerous {
+                for byte in ch.encode_utf8(&mut [0; 4]).bytes() {
+                    write!(out, "\\{byte:03o}").unwrap();
+                    width += 4;
+                }
+            } else {
+                out.push_str(&crate::vfs::shell_text(ch.encode_utf8(&mut [0; 4])));
+                width += super::coreutils::fold_char_width(ch as u32).max(1);
+            }
+            if out.len() > limit {
+                return Err(exceeded());
+            }
+        }
+        for &byte in chunk.invalid() {
+            budget.tick_loop()?;
+            if raw {
+                out.push_str(&bytes_to_stream_string(&[byte]));
+                width += 1;
+            } else {
+                write!(out, "\\{byte:03o}").unwrap();
+                width += 4;
+            }
+            if out.len() > limit {
+                return Err(exceeded());
+            }
+        }
+    }
+    Ok((out, width))
+}
+
 #[derive(Clone)]
 struct FileFormatOpts {
     bytes: Option<usize>,
     brief: bool,
+    raw: bool,
+    no_pad: bool,
+    no_buffer: bool,
     follow: bool,
     error: bool,
     padding: usize,
@@ -7521,7 +7586,6 @@ struct FileFormatOpts {
     mime_encoding: bool,
     apple: bool,
     keep_going: bool,
-    raw: bool,
     extension: bool,
     separator: String,
     print0: usize,
@@ -7587,6 +7651,9 @@ fn cmd_file(
     let mut fmt = FileFormatOpts {
         bytes: None,
         brief: false,
+        raw: false,
+        no_pad: false,
+        no_buffer: false,
         follow: false,
         error: false,
         padding: 0,
@@ -7594,7 +7661,6 @@ fn cmd_file(
         mime_encoding: false,
         apple: false,
         keep_going: false,
-        raw: false,
         extension: false,
         separator: ":".to_string(),
         print0: 0,
@@ -7603,8 +7669,8 @@ fn cmd_file(
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
     let mut has_list = false;
-    let mut action = None;
     let mut options = true;
+    let mut information = None;
     let mut i = 0usize;
     'options: while i < args.len() {
         let a = &args[i];
@@ -7677,8 +7743,10 @@ fn cmd_file(
             }
             match flag.as_str() {
                 // Native output already awaits the writer for each record.
-                "-n" | "--no-buffer" => {},
+                "-n" | "--no-buffer" => fmt.no_buffer = true,
                 "-b" | "--brief" => fmt.brief = true,
+                "-r" | "--raw" => fmt.raw = true,
+                "-N" | "--no-pad" => fmt.no_pad = true,
                 "-E" => fmt.error = true,
                 "-L" | "--dereference" => fmt.follow = true,
                 "-h" | "--no-dereference" => fmt.follow = false,
@@ -7690,17 +7758,16 @@ fn cmd_file(
                 "--mime-encoding" => fmt.mime_encoding = true,
                 "--apple" => fmt.apple = true,
                 "-k" | "--keep-going" => fmt.keep_going = true,
-                "-r" | "--raw" => fmt.raw = true,
                 "--extension" => fmt.extension = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
-                    action = Some(
-                        "Usage: file [-bEiknrhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                    information = Some(
+                        "Usage: file [-bEiknrhLN0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }
                 "-v" | "--version" => {
-                    action = Some("file (virtual-bash-file-v1)\n");
+                    information = Some("file (virtual-bash-file-v1)\n");
                     break 'options;
                 }
                 _ => return err_out(&format!("file: unsupported option '{flag}'\n"), 2),
@@ -7709,12 +7776,12 @@ fn cmd_file(
         i += 1;
     }
 
-    if names.is_empty() && !has_list && action.is_none() {
+    if names.is_empty() && !has_list && information.is_none() {
         return err_out("file: missing file operand (use '-' for stdin)\n", 2);
     }
 
     let mut out = ok_out("");
-    for (list, fopts) in listed {
+    for (list, mut fopts) in listed {
         // A stdin filename list owns stdin; a '-' record in it sees EOF.
         let mut empty = String::new();
         let mut reader = if list == "-" {
@@ -7724,6 +7791,17 @@ fn cmd_file(
         };
         let mut stopped = false;
         let mut invalid_utf8 = false;
+        let mut pending = Vec::new();
+        let memory = budget.alloc_guard.scope();
+        let mut emit = |name: &str, options: &FileFormatOpts| -> Result<(), String> {
+            let (record, failed) = file_record(name, options, &mut input, cwd, fs, budget)?;
+            out.exit_code |= i32::from(failed);
+            if !write(1, &record, &mut out) {
+                stopped = true;
+                return Err(String::new());
+            }
+            Ok(())
+        };
         let read = (|| {
             if let Some(source) = reader.file {
                 source.admit_bounded_read()?;
@@ -7733,15 +7811,21 @@ fn cmd_file(
                     invalid_utf8 = true;
                     "filename list must contain UTF-8 names".to_string()
                 })?;
-                let (record, failed) = file_record(name, &fopts, &mut input, cwd, fs, budget)?;
-                out.exit_code |= i32::from(failed);
-                if !write(1, &record, &mut out) {
-                    stopped = true;
-                    return Err(String::new());
+                let name = crate::vfs::shell_text(name);
+                if fopts.no_buffer || fopts.no_pad || fopts.brief || fopts.print0 >= 2 {
+                    emit(&name, &fopts)
+                } else {
+                    memory.reserve(name.len().saturating_add(std::mem::size_of::<String>()))
+                        .map_err(|error| budget.record_exceeded(error))?;
+                    let display = if name == "-" { "/dev/stdin" } else { name.as_ref() };
+                    fopts.padding = fopts.padding.max(render_file_name(display, fopts.raw, budget)?.1);
+                    pending.push(name.into_owned());
+                    Ok(())
                 }
-                Ok(())
             })
         })();
+        let emitted = pending.into_iter().try_for_each(|name| emit(&name, &fopts));
+        let read = emitted.and(read);
         if stopped {
             return out;
         }
@@ -7751,15 +7835,23 @@ fn cmd_file(
             return out;
         }
     }
-    if let Some(message) = action {
-        write(1, message, &mut out);
+    if let Some(text) = information {
+        write(1, text, &mut out);
         return out;
     }
-    fmt.padding = names
-        .iter()
-        .map(|name| if name == "-" { "/dev/stdin".len() } else { name.chars().count() })
-        .max()
-        .unwrap_or(0);
+    if !fmt.no_pad && !fmt.brief && fmt.print0 < 2 {
+        for name in &names {
+            let display = if name == "-" { "/dev/stdin" } else { name };
+            match render_file_name(display, fmt.raw, budget) {
+                Ok((_, width)) => fmt.padding = fmt.padding.max(width),
+                Err(error) => {
+                    out.exit_code = 1;
+                    write(2, &format!("file: {error}\n"), &mut out);
+                    return out;
+                }
+            }
+        }
+    }
     for name in names {
         match file_record(&name, &fmt, &mut input, cwd, fs, budget) {
             Ok((record, failed)) => {
@@ -7896,30 +7988,41 @@ fn file_record(
             }
         }
     };
-    let label = if fopts.brief || name.is_empty() {
-        String::new()
+    let content = render_file_name(&content, fopts.raw, budget)?.0;
+    let labeled = !fopts.brief && !name.is_empty();
+    let (display, width) = if labeled {
+        render_file_name(if name == "-" { "/dev/stdin" } else { name }, fopts.raw, budget)?
     } else {
-        let disp = if name == "-" {
-            "/dev/stdin"
-        } else {
-            name
-        };
-        let nul_after = if fopts.print0 > 0 { "\0" } else { "" };
-        let sep_part = if fopts.print0 >= 2 {
-            String::new()
-        } else {
-            format!(
-                "{} {:padding$}",
-                fopts.separator,
-                "",
-                padding = fopts.padding.saturating_sub(disp.chars().count()),
-            )
-        };
-        format!("{disp}{nul_after}{sep_part}")
+        (String::new(), 0)
+    };
+    let nul_after = if labeled && fopts.print0 > 0 { "\0" } else { "" };
+    let separator = if labeled && fopts.print0 < 2 { fopts.separator.as_str() } else { "" };
+    let padding = if labeled && fopts.print0 < 2 {
+        if fopts.no_pad { 1 } else { fopts.padding.saturating_sub(width) + 1 }
+    } else {
+        0
     };
     let term = if fopts.print0 >= 2 { "\0" } else { "\n" };
+    let row_len = [display.len(), nul_after.len(), separator.len(), padding, content.len(), term.len()]
+        .into_iter().fold(0usize, usize::saturating_add);
+    let limit = budget.remaining_output_bytes().min(budget.limits.max_memory_bytes);
+    if row_len > limit {
+        let (name, maximum) = if limit == budget.remaining_output_bytes() {
+            ("maxOutputBytes", budget.limits.max_output_bytes)
+        } else {
+            ("maxMemoryBytes", budget.limits.max_memory_bytes)
+        };
+        return Err(budget.record_exceeded(crate::ShellLimits::limit_error(name, maximum)));
+    }
+    let mut record = String::with_capacity(row_len);
+    record.push_str(&display);
+    record.push_str(nul_after);
+    record.push_str(separator);
+    record.extend(std::iter::repeat_n(' ', padding));
+    record.push_str(&content);
+    record.push_str(term);
     budget.check_cancelled()?;
-    Ok((format!("{label}{content}{term}"), failed))
+    Ok((record, failed))
 }
 
 #[cfg(test)]
@@ -10161,6 +10264,164 @@ mod tests {
         )
         .unwrap();
         assert_eq!(st.stdout, "740:-rwxr-----\n");
+    }
+
+    #[test]
+    fn file_filename_padding_matches_recorded_reference() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/a", b"hello\n").unwrap();
+        fixture_file(&fs, "/longname", b"{\"x\":1}\n").unwrap();
+        fixture_file(&fs, "/names", b"a\nlongname\n").unwrap();
+        fixture_file(&fs, "/shortnames", b"a\n").unwrap();
+        // Recorded file/libmagic 5.45 output; no host executable is used by tests.
+        for (options, expected) in [
+            (
+                vec!["a", "longname"],
+                "a:        ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-N", "a", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["--no-pad", "a", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-i", "a", "longname"],
+                "a:        text/plain; charset=us-ascii\nlongname: application/json; charset=us-ascii\n",
+            ),
+            (
+                vec!["-iN", "a", "longname"],
+                "a: text/plain; charset=us-ascii\nlongname: application/json; charset=us-ascii\n",
+            ),
+            (
+                vec!["-F", "=>", "a", "longname"],
+                "a=>        ASCII text\nlongname=> JSON text data\n",
+            ),
+            (vec!["-b", "a", "longname"], "ASCII text\nJSON text data\n"),
+            (vec!["-bN", "a", "longname"], "ASCII text\nJSON text data\n"),
+            (
+                vec!["-0", "a", "longname"],
+                "a\0:        ASCII text\nlongname\0: JSON text data\n",
+            ),
+            (
+                vec!["-0N", "a", "longname"],
+                "a\0: ASCII text\nlongname\0: JSON text data\n",
+            ),
+            (
+                vec!["-00", "a", "longname"],
+                "a\0ASCII text\0longname\0JSON text data\0",
+            ),
+            (
+                vec!["-b00", "a", "longname"],
+                "ASCII text\0JSON text data\0",
+            ),
+            (
+                vec!["-f", "names"],
+                "a:        ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "shortnames", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "names", "a"],
+                "a:        ASCII text\nlongname: JSON text data\na: ASCII text\n",
+            ),
+            (
+                vec!["-f", "names", "-N", "a", "longname"],
+                "a:        ASCII text\nlongname: JSON text data\na: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "shortnames", "-f", "names"],
+                "a: ASCII text\na:        ASCII text\nlongname: JSON text data\n",
+            ),
+        ] {
+            let result =
+                try_run_fs_command("file", &args(&options), "", "/", &BTreeMap::new(), &fs)
+                    .unwrap();
+            assert_eq!(result.exit_code, 0, "{options:?}: {}", result.stderr);
+            assert_eq!(result.stderr, "", "{options:?}");
+            assert_eq!(result.stdout, expected, "{options:?}");
+        }
+    }
+
+    #[test]
+    fn file_padding_is_bounded_before_rendering() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/a", b"hello\n").unwrap();
+        fixture_file(&fs, "/longname", b"{\"x\":1}\n").unwrap();
+        let expected = "a:        ASCII text\nlongname: JSON text data\n";
+        for (output_limit, memory_limit, succeeds) in [
+            (expected.len(), 1024, true),
+            (expected.len() - 1, 1024, false),
+            (1024, 10, false),
+        ] {
+            let budget = ExecutionBudget::new(
+                crate::ShellLimits {
+                    max_output_bytes: output_limit,
+                    max_memory_bytes: memory_limit,
+                    ..Default::default()
+                },
+                None,
+            );
+            let result = cmd_file(
+                &args(&["a", "longname"]),
+                CommandInput {
+                    text: &mut String::new(),
+                    file: None,
+                },
+                "/",
+                &fs,
+                &budget,
+                &mut |fd, text, out| {
+                    let admission = if fd == 1 {
+                        budget.record_stdout(text.len())
+                    } else {
+                        budget.record_stderr(text.len())
+                    };
+                    if let Err(error) = admission {
+                        out.exit_code = 1;
+                        out.stderr = error;
+                        return false;
+                    }
+                    super::super::capture_write(fd, text, out)
+                },
+            );
+            assert_eq!(result.exit_code, i32::from(!succeeds), "{}", result.stderr);
+            if succeeds {
+                assert_eq!(result.stdout, expected);
+            } else {
+                assert!(
+                    result.stderr.contains("limit exceeded"),
+                    "{}",
+                    result.stderr
+                );
+                assert!(result.stdout.len() <= output_limit.min(memory_limit));
+            }
+        }
+    }
+
+    #[test]
+    fn file_padding_preserves_cancellation() {
+        let fs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        budget.cancel_token.cancel();
+        let result = cmd_file(
+            &args(&["a", "longname"]),
+            CommandInput {
+                text: &mut String::new(),
+                file: None,
+            },
+            "/",
+            &fs,
+            &budget,
+            &mut super::super::capture_write,
+        );
+        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("cancelled"), "{}", result.stderr);
     }
 
     #[test]

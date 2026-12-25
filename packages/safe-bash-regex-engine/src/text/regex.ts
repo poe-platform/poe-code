@@ -733,6 +733,9 @@ export class Pattern {
       if (!extended && (node.type === "begin" || node.type === "end")) return node;
       do {
         const quantifier = source[offset];
+        if (dialect === "sed" && !extended && quantifier === "*" && node.type === "repeat") {
+          throw new ProgramError("invalid repetition in basic regular expression");
+        }
         if (quantifier === "*" || quantifier === "+" || quantifier === "?") {
           offset++;
           node = { type: "repeat", node, minimum: quantifier === "+" ? 1 : 0, maximum: quantifier === "?" ? 1 : Infinity };

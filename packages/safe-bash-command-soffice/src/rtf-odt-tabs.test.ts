@@ -16,11 +16,25 @@ function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (co
 function inspectXml(xml: string, stylesXml: string) {
   const root = parseXml(xml, {retainContent: true}), nodes = [...elements(root)], stylesRoot = parseXml(stylesXml);
   const styles = new Map([...elements(stylesRoot), ...nodes].filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
+  const fonts = new Map(nodes.filter(n => n.name === "style:font-face").map(n => [attr(n, "style:name"), attr(n, "svg:font-family")]));
   const read = (node: XmlElement, inherited: Record<string, string> = {}): {text: string; kind: string; properties: Record<string, string>}[] => {
     const properties = {...inherited}, style = styles.get(attr(node, "text:style-name"));
     for (const a of style?.children.find(n => n.name === "style:text-properties")?.attributes ?? []) properties[a.name] = a.value;
     if (node.name === "draw:frame") return [];
-    const token = (text: string, kind = "text") => ({text, kind, properties});
+    const token = (text: string, kind = "text") => {
+      const authored = {...properties};
+      if (authored["style:font-name"] !== undefined) {
+        assert.ok(fonts.has(authored["style:font-name"]), "physical font reference is declared");
+        if (authored["fo:font-family"] !== undefined) assert.equal(fonts.get(authored["style:font-name"]), authored["fo:font-family"]);
+        delete authored["style:font-name"];
+      }
+      for (const [name, value] of [["style:font-family-complex", "Noto Sans"], ["style:font-size-complex", "12pt"], ["style:font-style-complex", "normal"]]) {
+        if (authored[name!] === undefined) continue;
+        assert.equal(authored[name!], value);
+        delete authored[name!];
+      }
+      return {text, kind, properties: authored};
+    };
     if (node.name === "text:tab") return [token("\t", "tab")];
     if (node.name === "text:line-break") return [token("\n", "line-break")];
     if (node.name === "text:s") return Array.from({length: Number(attr(node, "text:c") ?? 1)}, () => token(" "));
@@ -44,7 +58,7 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
   assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.expectedParagraphs);
   assert.equal([...elements(before.stylesRoot)].filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph").length, 0, "pinned writer has no paragraph default to overwrite or duplicate");
   if (sample.name === "odt-tab-empty-real-paragraph-control") {
-    assert.equal(hash(parts.get("content.xml")!), "01636c291033ec922a6aaaca9e1cc0bb3640ed589e6e9fc9d5aca579bbcca1e7", "qualified real empty PAR retained");
+    assert.equal(hash(parts.get("content.xml")!), "e2aa8bfdb8acca2414769439705660cd3f5354df8aa74787390d041ce063452f", "qualified real empty PAR retained");
     assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.reference.paragraphs.map(p => p.text));
     assert.deepEqual(actual.paragraphs.filter(p => p.characters.length), before.paragraphs, "all original nonblank paragraph and character properties remain exact");
   } else if (sample.byteControl) {

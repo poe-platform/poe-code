@@ -478,7 +478,10 @@ export class Pattern {
 
   private readonly recordSeparator: string;
 
-  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "jq-utf16" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "nl" | "awk" | "jq" | "jq-utf16" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+    // GNU nl leaves RE_NO_EMPTY_RANGES unset in its basic syntax profile.
+    const emptyRanges = dialect === "nl";
+    if (emptyRanges) this.dialect = dialect = "sed";
     this.utf16 = dialect === "jq-utf16";
     if (this.utf16) this.dialect = dialect = "jq";
     this.recordSeparator = dialect === "sed" && modifiers.includes("z") ? "\0" : "\n";
@@ -650,7 +653,10 @@ export class Pattern {
             offset--;
           }
           const end = readBracketChar();
-          if (collation ? collation.compare(start, end) > 0 : start > end) throw new ProgramError("reversed character range");
+          if (collation ? collation.compare(start, end) > 0 : start > end) {
+            if (emptyRanges) continue;
+            throw new ProgramError("reversed character range");
+          }
           const inRange = (character: string): boolean => [...character].length === 1 && (collation
             ? collation.compare(start, character) <= 0 && collation.compare(character, end) <= 0
             : character >= start && character <= end);

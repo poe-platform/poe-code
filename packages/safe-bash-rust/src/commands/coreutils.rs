@@ -363,7 +363,7 @@ pub fn gnu_information_sync(
             "Number input lines by section and numbering style.",
             "-b, --body-numbering=STYLE|-h, --header-numbering=STYLE|-f, --footer-numbering=STYLE|-v, --starting-line-number=NUM|-i, --line-increment=NUM|-s, --number-separator=STR|-w, --number-width=NUM|-n, --number-format=FORMAT|-d, --section-delimiter=STR|-l, --join-blank-lines=NUM|-p, --no-renumber",
             "",
-            0,
+            2,
         ),
         "od" => (
             "Print input bytes in selected numeric formats.",
@@ -4067,6 +4067,10 @@ fn cmd_nl(
             (key, value)
         } else {
             files.push(arg.clone());
+            if env.contains_key("POSIXLY_CORRECT") {
+                files.extend(args.cloned());
+                break;
+            }
             continue;
         };
         if key == 'd' {

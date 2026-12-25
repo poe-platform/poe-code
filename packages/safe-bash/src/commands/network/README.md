@@ -48,6 +48,10 @@ streamed; direct transport uploads require a known `Content-Length`. Curl's
 unframed upload streams are rejected for HTTP/1.0 because it has no chunked
 request encoding. Use HTTP/1.1 for those uploads.
 
+Bun uses the Node HTTP transport by default, including support for GET request
+bodies. Other runtimes default to Fetch. Pass `transport: createFetchTransport()`
+to select Fetch explicitly; it rejects GET/HEAD bodies before reading the upload.
+
 File inputs and downloads use the virtual filesystem. These commands do not
 launch host curl or wget processes.
 

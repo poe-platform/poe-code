@@ -18040,7 +18040,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         } else {
             None
         };
-        let data = if inp_name == "-" {
+        let mut data = if inp_name == "-" {
             if crate::vfs::stream_byte_len(stdin) > budget.limits.max_input_bytes {
                 return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error(
                     "maxInputBytes", budget.limits.max_input_bytes,
@@ -18094,6 +18094,70 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 Ok(info) => info,
                 Err(error) => return err_out(&format!("sox: {error}\n"), 1),
             };
+            if files.len() == 1
+                && index == args.len()
+                && inp_opts.is_empty()
+                && output.1.rate.is_none()
+                && output.1.channels.is_none()
+                && output.1.bits.is_none()
+                && output.1.encoding.is_none()
+                && info.codec == "pcm"
+                && info.bits_per_sample == 16
+            {
+                let length = info.samples.saturating_mul(info.channels).saturating_mul(2);
+                if length > budget.remaining_output_bytes() {
+                    return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 1);
+                }
+                // Reuse the input allocation; only binary stdout needs another buffer.
+                let working = data.capacity().saturating_add(if output.0 == "-" { length.saturating_mul(4) } else { 0 });
+                if let Err(error) = memory.reserve(working) {
+                    return err_out(&format!("sox: {error}\n"), 1);
+                }
+                let riff_size = u32::from_le_bytes(data[4..8].try_into().unwrap());
+                let end = if riff_size == u32::MAX { data.len() } else { riff_size as usize + 8 };
+                let mut offset = 12;
+                let mut written = 0;
+                while offset < end {
+                    if let Err(error) = budget.check_cancelled() {
+                        return err_out(&format!("sox: {error}\n"), 1);
+                    }
+                    let is_data = &data[offset..offset + 4] == b"data";
+                    let declared = u32::from_le_bytes(data[offset + 4..offset + 8].try_into().unwrap());
+                    let start = offset + 8;
+                    let size = if is_data && declared == u32::MAX { end - start } else { declared as usize };
+                    if is_data {
+                        if size % (info.channels * 2) != 0 {
+                            return err_out("sox: Truncated WAV PCM frame\n", 1);
+                        }
+                        // The probe validated all chunk bounds before any payload moves.
+                        for source in (start..start + size).step_by(64 * 1024) {
+                            if let Err(error) = budget.check_cancelled() {
+                                return err_out(&format!("sox: {error}\n"), 1);
+                            }
+                            let count = (start + size - source).min(64 * 1024);
+                            data.copy_within(source..source + count, written);
+                            written += count;
+                        }
+                    }
+                    offset = start + size + size % 2;
+                }
+                data.truncate(written);
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("sox: {error}\n"), 1);
+                }
+                let stdout = if output.0 == "-" {
+                    crate::vfs::bytes_to_stream_string(&data)
+                } else {
+                    if output.0 != "-n" {
+                        let full = crate::vfs::path::absolute_operand(cwd, &output.0);
+                        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &data, crate::vfs::fuse::FuseCreateFlag::Write) {
+                            return err_out(&format!("{error}\n"), 1);
+                        }
+                    }
+                    String::new()
+                };
+                return BuiltinOutcome { stdout, stderr: String::new(), exit_code: 0 };
+            }
             // Admit both the decoded channels and their concatenated copy.
             let working = info.samples.saturating_mul(info.channels).saturating_mul(16);
             if let Err(error) = memory.reserve(working.saturating_add(data.len())) {

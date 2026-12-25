@@ -584,3 +584,201 @@ fn s16_input_obeys_read_memory_and_cancellation_limits() {
         }
     }
 }
+
+#[test]
+fn unchanged_pcm16_raw_fits_without_float_buffers() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let data: Vec<u8> = (i16::MIN..=i16::MAX).flat_map(i16::to_le_bytes).collect();
+    let wav = wave(16, 2, false, &data);
+    let fs = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &wav,
+        &Default::default(),
+    ))
+    .unwrap();
+    for input in ["tone.wav", "-"] {
+        for output in ["output.raw", "-", "-n"] {
+            let budget = ExecutionBudget::new(
+                ShellLimits {
+                    // Enough for the input and binary output, but not two f64 copies.
+                    max_memory_bytes: wav.len() * 6,
+                    max_input_bytes: wav.len(),
+                    max_output_bytes: data.len(),
+                    ..Default::default()
+                },
+                None,
+            );
+            let args = [input, "-t", "raw", output].map(str::to_owned);
+            let result = try_run_archive_command(
+                "sox",
+                &args,
+                &safe_bash_rust::vfs::bytes_to_stream_string(&wav),
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(
+                result.exit_code, 0,
+                "{input} -> {output}: {}",
+                result.stderr
+            );
+            assert!(result.stderr.is_empty());
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            if output == "-" {
+                assert_eq!(
+                    safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout),
+                    data
+                );
+            } else if output != "-n" {
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/output.raw",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    data
+                );
+            }
+        }
+        let budget = ExecutionBudget::new(
+            ShellLimits {
+                max_input_bytes: wav.len() - 1,
+                ..Default::default()
+            },
+            None,
+        );
+        let args = [input, "-t", "raw", "-"].map(str::to_owned);
+        let result = try_run_archive_command(
+            "sox",
+            &args,
+            &safe_bash_rust::vfs::bytes_to_stream_string(&wav),
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(result.exit_code, 1, "{input}: {result:?}");
+        assert!(result.stderr.contains("maxInputBytes"), "{result:?}");
+        assert!(result.stdout.is_empty());
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+    }
+}
+
+#[test]
+fn pcm16_raw_validates_chunks_and_preserves_input_overrides() {
+    let data = [0u8, 128, 255, 127, 255, 255, 0, 0];
+    let plain = wave(16, 2, false, &data);
+    let mut chunked = plain[..36].to_vec();
+    chunked.extend_from_slice(b"JUNK\x03\0\0\0abc\0data\x04\0\0\0");
+    chunked.extend_from_slice(&data[..4]);
+    chunked.extend_from_slice(b"data\x04\0\0\0");
+    chunked.extend_from_slice(&data[4..]);
+    let size = chunked.len() as u32 - 8;
+    chunked[4..8].copy_from_slice(&size.to_le_bytes());
+    let mut trailing = plain.clone();
+    trailing.extend_from_slice(b"not part of RIFF");
+    let mut streaming = plain.clone();
+    streaming[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+    streaming[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+    let mut bad_data = plain.clone();
+    bad_data[40..44].copy_from_slice(&10u32.to_le_bytes());
+    let mut bad_align = plain.clone();
+    bad_align[32..34].copy_from_slice(&2u16.to_le_bytes());
+    let mut short_frame = wave(16, 2, false, &data[..2]);
+    short_frame.extend_from_slice(b"data\x02\0\0\0");
+    short_frame.extend_from_slice(&data[2..4]);
+    let size = short_frame.len() as u32 - 8;
+    short_frame[4..8].copy_from_slice(&size.to_le_bytes());
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (wav, expected, error) in [
+        (plain.clone(), data.to_vec(), ""),
+        (chunked, data.to_vec(), ""),
+        (trailing, data.to_vec(), ""),
+        (streaming, data.to_vec(), ""),
+        (wave(16, 1, false, &[]), vec![], ""),
+        (plain[..plain.len() - 1].to_vec(), vec![], "Truncated"),
+        (bad_data, vec![], "bounds"),
+        (bad_align, vec![], "layout"),
+        (short_frame, vec![], "frame"),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/tone.wav",
+            &wav,
+            &Default::default(),
+        ))
+        .unwrap();
+        for input in ["tone.wav", "- < tone.wav"] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output.raw",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec(&format!("sox {input} -t raw output.raw"))
+                .unwrap();
+            assert_eq!(result.exit_code == 0, error.is_empty(), "{result:?}");
+            assert!(!result.used_typescript_bridge);
+            assert!(result.stderr.contains(error), "{result:?}");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.raw",
+                    &Default::default()
+                ))
+                .unwrap(),
+                if error.is_empty() {
+                    expected.as_slice()
+                } else {
+                    b"KEEP"
+                }
+            );
+        }
+    }
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/tone.wav",
+        &plain,
+        &Default::default(),
+    ))
+    .unwrap();
+    for options in ["-c 1", "-b 8", "-e unsigned-integer"] {
+        let result = shell
+            .exec(&format!("sox {options} tone.wav -t raw -"))
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{options}: {result:?}");
+        assert!(result.stderr.contains("override disagrees"), "{result:?}");
+        assert!(result.stdout.is_empty());
+    }
+    let result = shell
+        .exec("sox -r 16000 tone.wav -t raw -r 8000 -")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(
+        safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout).len(),
+        data.len() / 2
+    );
+    let result = shell.exec("sox tone.wav tone.wav -t raw -").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(
+        safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout),
+        data.repeat(2)
+    );
+}

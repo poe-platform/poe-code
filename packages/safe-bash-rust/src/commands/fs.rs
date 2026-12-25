@@ -6575,6 +6575,7 @@ struct TreeEntry {
     is_symlink: bool,
     is_dir: bool,
     mode: u32,
+    size: u64,
     identity: Option<EntryIdentity>,
     mtime_ns: Option<i128>,
     target: Option<String>,
@@ -6595,6 +6596,7 @@ fn inspect_tree_entry(
     let is_symlink = target.is_some();
     let stat = operand_stat(fs, budget, &path, false).ok();
     let mode = stat.as_ref().map_or(0, |stat| stat.metadata.mode);
+    let size = stat.as_ref().map_or(0, |e| e.metadata.size);
     let stat = if is_symlink { operand_stat(fs, budget, &path, true).ok() } else { stat };
     let is_dir = stat.as_ref().is_some_and(|e| e.metadata.kind == VfsEntryKind::Directory);
     let mtime_ns = stat.as_ref().and_then(|e| e.mtime_ns);
@@ -6606,6 +6608,7 @@ fn inspect_tree_entry(
         is_symlink,
         is_dir,
         mode,
+        size,
         identity,
         mtime_ns,
         target,
@@ -6750,6 +6753,7 @@ fn collect_tree_children(
             }
             let ord = match sort_mode {
                 "version" => tree_version_cmp(a.name.as_bytes(), b.name.as_bytes()),
+                "size" => b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)),
                 "mtime" => a.mtime_ns.unwrap_or(0)
                     .cmp(&b.mtime_ns.unwrap_or(0))
                     .then_with(|| a.name.as_bytes().cmp(b.name.as_bytes())),
@@ -7273,7 +7277,7 @@ fn cmd_tree(
         if a == "--help" {
             return ok_out(concat!(
                 "Usage: tree [-adxlfirnpJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
-                "            [--sort=name|version|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
+                "            [--sort=name|version|size|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "            [--info] [--infofile=file]\n",
@@ -7303,6 +7307,7 @@ fn cmd_tree(
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-t and --sort=mtime order oldest first, with name ties; -r reverses the order.\n",
+                "--sort=size orders largest first, with name ties; -r reverses the order.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
                 "Unsupported options are rejected before VFS I/O.\n",
             ));

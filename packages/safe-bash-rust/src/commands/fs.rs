@@ -7495,12 +7495,24 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     if text.is_empty() && bytes.len() > bom {
         return ("data".to_string(), "application/octet-stream", "binary");
     }
+    let (mut crlf, mut cr, mut lf) = (false, false, false);
+    let mut previous = '\0';
     for ch in text.chars() {
         let code = ch as u32;
         if (code < 32 && !matches!(code, 8 | 9 | 10 | 12 | 13 | 27)) || (127..=159).contains(&code)
         {
             return ("data".to_string(), "application/octet-stream", "binary");
         }
+        if ch == '\n' {
+            if previous == '\r' {
+                crlf = true;
+            } else {
+                lf = true;
+            }
+        } else if previous == '\r' {
+            cr = true;
+        }
+        previous = ch;
     }
     if bom == 0 && encoding == "utf-8" && bytes.iter().all(|&b| b < 128) {
         encoding = "us-ascii";
@@ -7516,10 +7528,20 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         _ => "ASCII text",
     };
     // file's UTF-32 BOM description does not include a line-terminator suffix.
-    let terminators = if encoding.starts_with("utf-32") || text.contains(['\n', '\r']) {
+    let terminators = if encoding.starts_with("utf-32") {
         ""
     } else {
-        ", with no line terminators"
+        // As in libmagic, a trailing CR is only counted once its successor is known.
+        match (crlf, cr, lf) {
+            (false, false, false) => ", with no line terminators",
+            (false, false, true) => "",
+            (false, true, false) => ", with CR line terminators",
+            (false, true, true) => ", with CR, LF line terminators",
+            (true, false, false) => ", with CRLF line terminators",
+            (true, false, true) => ", with CRLF, LF line terminators",
+            (true, true, false) => ", with CRLF, CR line terminators",
+            (true, true, true) => ", with CRLF, CR, LF line terminators",
+        }
     };
     let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
     let output_encoding = if exclude.contains("encoding") { "binary" } else { encoding };

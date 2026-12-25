@@ -49,7 +49,8 @@ describe("generator template substitutions", () => {
 
   it.each(["`${'b'.repeat(2000)}${yield 'pause'}`", "tag`${'b'.repeat(2000)}${yield 'pause'}`"])(
     "accounts for the suspended template during a later allocation: %s", async (expression) => {
-      for (const dataSize of [6000, 14000]) {
+      // The live frame and its durable continuation both retain the template.
+      for (const dataSize of [6000, 16000]) {
         const budget = new Budget({ dataSize });
         const realm = createRealm({ budget });
         try {

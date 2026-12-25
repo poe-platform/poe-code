@@ -171,7 +171,7 @@ fn coreutil(
         "dos2unix" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, false),
         "unix2dos" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, true),
         "iconv" => cmd_iconv(args, input.buffered()?, cwd, env, fs, budget),
-        "sponge" => cmd_sponge(args, input.buffered()?, cwd, env, fs, budget),
+        "sponge" => cmd_sponge(args, input, cwd, env, fs, budget)?,
         "seq" => cmd_seq(args, budget),
         "basename" | "dirname" => cmd_pathname(cmd, args, env),
         "env" | "printenv" => cmd_printenv(args, env),
@@ -5274,12 +5274,13 @@ fn cmd_tee(
 
 fn cmd_sponge(
     args: &[String],
-    stdin: &str,
+    stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
-) -> BuiltinOutcome {
+) -> Result<BuiltinOutcome, String> {
+    const HELP: &str = "sponge [-a] <file>: soak up all input from stdin and write it to <file>\n";
     let mut output = ok_out("");
     let mut append = false;
     let mut files = Vec::new();
@@ -5293,19 +5294,21 @@ fn cmd_sponge(
             append = true;
             continue;
         }
-        if !end_opts && (a == "--help" || a == "-h") {
-            output.stdout =
-                "Usage: sponge [-a] [FILE]\nSoak up standard input and write to FILE (or stdout).\n".into();
-            return output;
+        if !end_opts && a == "--help" {
+            output.stdout = HELP.into();
+            return Ok(output);
         }
         if !end_opts && a == "--version" {
             output.stdout = "sponge (virtual-bash)\n".into();
-            return output;
+            return Ok(output);
         }
         if !end_opts && a.starts_with('-') && a.len() > 1 {
             for ch in a[1..].chars() {
                 if ch == 'a' {
                     append = true;
+                } else if ch == 'h' {
+                    output.stdout = HELP.into();
+                    return Ok(output);
                 } else {
                     output.stderr.push_str(&format!("sponge: invalid option -- '{ch}'\n"));
                 }
@@ -5317,9 +5320,10 @@ fn cmd_sponge(
             break;
         }
     }
+    let stdin = stdin.buffered()?;
     if files.is_empty() {
         output.stdout = stdin.into();
-        return output;
+        return Ok(output);
     }
     let f = &files[0];
     let path = absolute_operand(cwd, f);
@@ -5375,7 +5379,7 @@ fn cmd_sponge(
         output.stderr.push_str(&format!("sponge: {reason}, writeFile '{path}'\n"));
         output.exit_code = 1;
     }
-    output
+    Ok(output)
 }
 
 #[derive(Clone, Debug)]

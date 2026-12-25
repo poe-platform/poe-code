@@ -36,6 +36,25 @@ test('portable graphemes match Intl for Indic, emoji and UTF16 cases',async()=>{
  const parts=['A','e','\u0301','\r','\n','\u200d','👩','💻','🇺','🇸','क','्','क','\u093e','\ud800','\udfff','\u0600','\u1100','\u1161','\u11a8'];let state=11;
  for(let n=0;n<4096;n++){let input='';for(let i=0;i<12;i++){state=(Math.imul(state,1664525)+1013904223)>>>0;input+=parts[state%parts.length];}assert.deepEqual(native.terminalGraphemes(input),Array.from(segmenter.segment(input),value=>value.segment));}
 });
+test('regional indicator parity resets across grapheme rules and UTF16 boundaries', async () => {
+  const { createRequire } = await import('node:module');
+  const native = createRequire(import.meta.url)('../dist/terminal-png-rust.node');
+  const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
+  for (const count of [0, 1, 2, 3, 4, 7]) {
+    for (const separator of ['', 'x', '\u0301', '\u200d', '\u0600', '\u0903', '\r\n', 'क्‍क', '👩‍💻', '\ud800', '\udfff']) {
+      const input = '🇦'.repeat(count) + separator + '🇧🇨🇩🇪🇫';
+      assert.deepEqual(native.terminalGraphemes(input), Array.from(segmenter.segment(input), value => value.segment));
+      assert.deepEqual(parseAnsi(input), oracle(input));
+    }
+  }
+});
+test('long regional indicator runs preserve the SDK display cap and cursor updates', () => {
+  for (const count of [1024, 1025, 65536]) {
+    const input = '🇦'.repeat(count);
+    assert.deepEqual(parseAnsi(input), oracle(input));
+    assert.deepEqual(parseAnsi(input + '\rX\x1b[31m🇧🇨'), oracle(input + '\rX\x1b[31m🇧🇨'));
+  }
+});
 test('native raster preserves SDK dimensions and font pixels without resvg at runtime',async()=>{
  const own=await import('../dist/index.js'),sdk=await import(new URL("./index.js", import.meta.resolve("terminal-png"))),{Resvg}=await import('@resvg/resvg-js'),{createRequire}=await import('node:module'),native=createRequire(import.meta.url)('../dist/terminal-png-rust.node');
  for(const input of ['Hello │ é','\x1b[1mBold\x1b[3m italic\x1b[4m underline','\x1b[31;48;5;42mERROR\x1b[0m\nnext row']){

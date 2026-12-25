@@ -1,7 +1,8 @@
 //! Unicode 17 extended grapheme boundaries (UAX #29), preserving UTF-16 slices.
 #[path = "grapheme_tables.rs"]
 mod tables;
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Eq)]
+#[cfg_attr(not(test), derive(PartialEq))]
 enum Property {
     Other,
     CR,
@@ -51,7 +52,7 @@ struct Point {
     start: usize,
     property: Property,
 }
-fn boundary(points: &[Point], i: usize) -> bool {
+fn boundary(points: &[Point], i: usize, odd_regional_indicators: bool) -> bool {
     use Property::*;
     let left = points[i - 1].property;
     let right = points[i].property;
@@ -92,16 +93,8 @@ fn boundary(points: &[Point], i: usize) -> bool {
             return false;
         }
     }
-    if left == RegionalIndicator && right == RegionalIndicator {
-        let mut count = 0;
-        let mut j = i;
-        while j > 0 && points[j - 1].property == RegionalIndicator {
-            count += 1;
-            j -= 1;
-        }
-        if count % 2 == 1 {
-            return false;
-        }
+    if odd_regional_indicators && right == RegionalIndicator {
+        return false;
     }
     true
 }
@@ -131,8 +124,13 @@ pub fn segments(input: &[u16]) -> Vec<&[u16]> {
     }
     let mut start = 0;
     let mut out = Vec::new();
+    let mut odd_regional_indicators = false;
     for i in 1..points.len() {
-        if boundary(&points, i) {
+        // GB12/GB13 count consecutive indicators, across grapheme boundaries.
+        // Every non-indicator resets the run, even an attached combining mark.
+        odd_regional_indicators =
+            points[i - 1].property == Property::RegionalIndicator && !odd_regional_indicators;
+        if boundary(&points, i, odd_regional_indicators) {
             let end = points[i].start;
             out.push(&input[start..end]);
             start = end;
@@ -140,4 +138,49 @@ pub fn segments(input: &[u16]) -> Vec<&[u16]> {
     }
     out.push(&input[start..]);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    thread_local! {
+        static PROPERTY_COMPARISONS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    // Count actual property comparisons, including any backwards scans, without
+    // adding instrumentation or timing assumptions to the production scanner.
+    impl PartialEq for Property {
+        fn eq(&self, other: &Self) -> bool {
+            PROPERTY_COMPARISONS.set(PROPERTY_COMPARISONS.get() + 1);
+            std::mem::discriminant(self) == std::mem::discriminant(other)
+        }
+    }
+
+    #[test]
+    fn regional_indicator_work_is_linear() {
+        for count in [64, 256, 1024, 65536] {
+            let input: Vec<_> = "🇦".repeat(count).encode_utf16().collect();
+            PROPERTY_COMPARISONS.set(0);
+            let result = segments(&input);
+            let work = PROPERTY_COMPARISONS.get();
+            assert_eq!(result.len(), count / 2);
+            assert!(result.iter().all(|segment| *segment == &input[..4]));
+            assert!(
+                work <= 16 * count,
+                "{count} indicators took {work} comparisons"
+            );
+
+            PROPERTY_COMPARISONS.set(0);
+            let runs = crate::ansi::parse(&input);
+            let work = PROPERTY_COMPARISONS.get();
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0].text, input[..(count / 2).min(1000) * 4]);
+            assert!(
+                work <= 16 * count,
+                "ANSI: {count} indicators took {work} comparisons"
+            );
+        }
+    }
 }

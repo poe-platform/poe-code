@@ -87,7 +87,7 @@ export class Scanner {
     const cells: Cell[] = [];
     const countOnly = this.dialect === "count";
     let raw = countOnly ? undefined! : new Bytes(this.budget);
-    let decoded = countOnly ? undefined! : new Bytes(this.budget);
+    let decoded = raw;
     let state: "start" | "plain" | "quoted" | "closed" = "start";
     const quoted = (): boolean => state === "quoted";
     let active = false;
@@ -106,7 +106,7 @@ export class Scanner {
       this.budget.bound("maxColumns", ++width);
       if (!countOnly) {
         this.budget.hold(32); cells.push({ decoded, raw, faithful: faithful && this.quote === 34 });
-        raw = new Bytes(this.budget); decoded = new Bytes(this.budget);
+        raw = new Bytes(this.budget); decoded = raw;
       }
       cellBytes = 0; state = "start"; faithful = true;
     };
@@ -137,12 +137,13 @@ export class Scanner {
         return p ? p.then(cell) : cell();
       }
       if (byte === this.quote && state === "start") {
+        decoded = new Bytes(this.budget);
         state = "quoted";
         return account(byte);
       }
       if (this.dialect !== "headers" && (byte === this.quote || state === "closed")) throw new XanError("unsupported malformed CSV quoting");
       state = "plain";
-      return chain(account(byte), () => decoded.push(byte));
+      return decoded === raw ? account(byte) : chain(account(byte), () => decoded.push(byte));
     };
     try {
       while (true) {

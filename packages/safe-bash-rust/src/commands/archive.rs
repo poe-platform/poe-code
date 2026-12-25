@@ -17,6 +17,8 @@ mod seven_zip;
 mod xxd;
 mod zip_stage;
 mod gpg_digest;
+#[path = "archive/ssh_public_key.rs"]
+mod ssh_public_key;
 #[path = "../../../safe-bash-command-mupdf-wasm/src/native.rs"]
 mod mutool;
 #[path = "../../../safe-bash-command-libvips-wasm/src/native.rs"]
@@ -12886,8 +12888,8 @@ fn ssh_fingerprint_sha256(pub_key: &[u8]) -> String {
     format!("SHA256:{}", b64.trim_end_matches('='))
 }
 
-fn ssh_fingerprint_bubblebabble(pub_key: &[u8]) -> String {
-    let digest = openssl_hash("sha1", &ssh_ed25519_pubkey_blob(pub_key));
+fn ssh_fingerprint_bubblebabble(blob: &[u8]) -> String {
+    let digest = openssl_hash("sha1", blob);
     let vowels = b"aeiouy";
     let consonants = b"bcdfghklmnprstvzx";
     let mut seed = 1usize;
@@ -13874,22 +13876,24 @@ fn cmd_ssh_keygen(
         };
         let content = String::from_utf8_lossy(&key_bytes);
         let parsed = parse_openssh_ed25519_privkey(&content)
-            .map(|(_, pk, c)| (pk, c))
-            .or_else(|| parse_openssh_ed25519_pubkey(&content));
-        let Some((pub_key, cmt)) = parsed else {
+            .map(|(_, pk, c)| (ssh_ed25519_pubkey_blob(&pk), 256, "ED25519", c))
+            .or_else(|| ssh_public_key::parse(&content));
+        let Some((blob, bits, algorithm, cmt)) = parsed else {
             return err_out(
                 &format!("ssh-keygen: not a public key file: {key_path}\n"),
                 1,
             );
         };
-        let blob = ssh_ed25519_pubkey_blob(&pub_key);
         if export_pub {
             return ok_out(&format!(
-                "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"256-bit ED25519\"\n{}\n---- END SSH2 PUBLIC KEY ----\n",
+                "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"{bits}-bit {algorithm}\"\n{}\n---- END SSH2 PUBLIC KEY ----\n",
                 ssh_b64_wrap(&blob, 70),
             ));
         }
         if let Some(hostname) = dns_hostname {
+            if algorithm != "ED25519" {
+                return err_out(&format!("ssh-keygen: not a public key file: {key_path}\n"), 1);
+            }
             return ok_out(&format!(
                 "{hostname} IN SSHFP 4 1 {}\n{hostname} IN SSHFP 4 2 {}\n",
                 hex_encode(&sha1_bytes(&blob)),
@@ -13897,22 +13901,22 @@ fn cmd_ssh_keygen(
             ));
         }
         let digest = openssl_hash(&fingerprint_hash, &blob);
-        let algorithm = fingerprint_hash.to_ascii_uppercase();
+        let hash_name = fingerprint_hash.to_ascii_uppercase();
         let fp = if bubblebabble {
-            ssh_fingerprint_bubblebabble(&pub_key)
+            ssh_fingerprint_bubblebabble(&blob)
         } else if fingerprint_hash == "md5" {
-            format!("{algorithm}:{}", digest.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":"))
+            format!("{hash_name}:{}", digest.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":"))
         } else {
-            format!("{algorithm}:{}", ssh_b64_wrap(&digest, 0).trim_end_matches('='))
+            format!("{hash_name}:{}", ssh_b64_wrap(&digest, 0).trim_end_matches('='))
         };
         let label = if cmt.is_empty() {
             key_path.as_str()
         } else {
             cmt.as_str()
         };
-        let mut out = format!("256 {fp} {label} (ED25519)\n");
+        let mut out = format!("{bits} {fp} {label} ({algorithm})\n");
         if visual {
-            out.push_str(&ssh_randomart(&digest, &algorithm));
+            out.push_str(&ssh_randomart(&digest, &hash_name));
         }
         return ok_out(&out);
     }

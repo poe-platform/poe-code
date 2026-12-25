@@ -1,0 +1,29 @@
+{
+  "reference": "OpenSSH_9.6p1; portable key formats and fingerprints",
+  "cases": [
+    {
+      "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n"
+    },
+    {
+      "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w== rsa@test\n",
+      "stdout": "1024 SHA256:InJT6ypzFcodXErJh9dyUcpZs/vVHHMN9mDMiQ6A3Z0 rsa@test (RSA)\n"
+    },
+    {
+      "key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEtkt5K1o4S9Pq9WEBNlzFTsjVk68n78rZ4uTu6Z5Gf43NeXF6ohdGkqKpId/eZQQBjZJ9xhpMK/We5CpOUmlnI= ecdsa@test\n",
+      "stdout": "256 SHA256:bJcwXY+wFQu1w/dquD+LvITmib3qckC7DSGTparKTyA ecdsa@test (ECDSA)\n"
+    },
+    {
+      "key": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLOf1W7yRWcNve5H9vUGNesxW4Vzcb2uwc5hwTkr5iA9E0yAUHJmUff6nV+c5MpBBjuGsMqZ3S+98wKTUGr6Y4x6IFGpQR+rb6es3GP3PfkKZpEJ+C0+YjigRVgNTWNuoQ== imported@example.test\n",
+      "stdout": "384 SHA256:Acm/rVI4sbP0ssueo/P5TqXodMCorq+Evc8XN9RWHhA imported@example.test (ECDSA)\n"
+    },
+    {
+      "key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDEtSa5GeLKH4oXwfaduF3sVZoBym3RhbW0AOd1a0DhkbjfEvgifZ3tKcJS90FWxx3/tG6LW2vtIzKMGMwha/yDiJeYwjamOr7wVFlMjVYNE8bN2a9jRJP8K0rKmvBGruacZrN8ygO+dpBToV2y1TQB72aRoiHVyks4CtktWnUYDOS6WCPdGnjLrdG6Lhudz+pOt8+iTzt2VYNqyDCaAEQyrwdXdi4Edt+dYIIIgR3mi8DAiY45ELJBN4aYrP1QLq7okYRGi1RmCwPy53J3xYtSmrVbpEaYzFFLXUDaCRuuR+gP+fwLy1OtV5wUZoHntJW/j1KgMC/spwJBGeAq10Ap imported@example.test\n",
+      "stdout": "2048 SHA256:e+SSw9KGrgTjoEtdr9/Q22XWXgGbCfMpxp1yeuPKmGg imported@example.test (RSA)\n"
+    },
+    {
+      "key": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAB3k+II96beZIMuLMPEMybUc9RJ9360GLY1sYfx8XVd3FV070oMZ9gjPVrncrXuZ1UU12JDpvQt/r6th0/DxOZvEAGVtK5RumANuGxWdC3yiwhItcP52IazUGRIAlmMUy1m3PxfgKB3zomxlIJ7re90ra3WeWUT0EQsD0kpQlBNkE61ZQ== fixture@example.test\n",
+      "stdout": "521 SHA256:eO/6abw/rxel/VU3NBKGS6LJSole7D+ppRDI42/yH4M fixture@example.test (ECDSA)\n"
+    }
+  ]
+}

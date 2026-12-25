@@ -4,6 +4,7 @@ mod awk_input;
 mod awk_patsplit;
 mod awk_source;
 mod awk_value;
+mod patch_ed;
 mod zcompare;
 use awk_value::Scalar;
 type StagedPatchWrites = Vec<(String, Option<Vec<u8>>, Option<u32>)>;
@@ -7597,6 +7598,7 @@ fn cmd_patch(
     let mut backup_explicit = false;
     let mut fuzz_explicit = false;
     let mut binary = false;
+    let mut ed = false;
     let mut input_file: Option<String> = Some("-".to_string());
     let mut output_file: Option<String> = None;
     let mut reject_file: Option<String> = None;
@@ -7663,6 +7665,8 @@ fn cmd_patch(
             opts.force = true;
         } else if a == "--binary" {
             binary = true;
+        } else if a == "--ed" {
+            ed = true;
         } else if a == "--batch"
             || a == "--set-time"
             || a == "--set-utc"
@@ -7783,6 +7787,7 @@ fn cmd_patch(
                     'R' => opts.reverse = true,
                     's' => opts.silent = true,
                     'f' => opts.force = true,
+                    'e' => ed = true,
                     't' | 'T' | 'Z' | 'u' | 'c' | 'n' => {}
                     'b' => opts.always_backup = true,
                     'N' => opts.forward_only = true,
@@ -7930,7 +7935,7 @@ fn cmd_patch(
     let mut normal_index = None;
     let mut lines = patch_text.split_terminator('\n').peekable();
     while let Some(&line) = lines.peek() {
-        if line.starts_with("--- ") || line.starts_with("*** ") || line.starts_with("@@ ") {
+        if !ed && (line.starts_with("--- ") || line.starts_with("*** ") || line.starts_with("@@ ")) {
             break;
         }
         if let Some(path) = line.strip_prefix("Index: ") {
@@ -7945,12 +7950,31 @@ fn cmd_patch(
                 fs,
                 budget,
             ));
+            lines.next();
+            continue;
+        }
+        if !line.is_empty() && (ed || patch_ed::command(line, 0).is_some()) {
+            ed = true;
+            break;
         }
         if normal_diff_ranges(line).is_some() {
             opts.was_normal_diff = true;
             break;
         }
         lines.next();
+    }
+    if ed {
+        return match patch_ed::apply(
+            lines,
+            target_file.as_deref().or(normal_index.as_deref()),
+            output_file.as_deref(),
+            &opts,
+            fs,
+            budget,
+        ) {
+            Ok(stdout) => ok_out(&stdout),
+            Err(error) => err_out(&format!("patch: {error}\n"), 2),
+        };
     }
     let normalized_patch = if opts.was_normal_diff {
         if target_file.is_none() && normal_index.is_none() {

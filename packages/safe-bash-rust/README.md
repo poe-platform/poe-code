@@ -153,6 +153,8 @@ Native `ocrmypdf --quiet --output-type pdf --optimize 0 --image-dpi 300 --tesser
 
 Applications linking the native OCR feature must pass `-Wl,--wrap=_ZN9tesseract11get_debugfpEv` to the final linker, as this crate's build script does for its own targets. This routes the existing Tesseract engine's diagnostics into captured command stderr.
 
+Native `patch -e target <changes.ed` (or `--ed`) applies GNU diff's ed scripts directly to the supplied filesystem, without an external editor. It supports numeric append, change and delete commands, ranges, and literal-dot continuations; ed scripts are also detected automatically. All commands and addresses are validated before publication, so malformed scripts leave the destination unchanged. Existing backup and output options still apply.
+
 Native `apply_patch` accepts one nonempty `*** Environment ID:` preamble immediately after `*** Begin Patch`. The ID is metadata; every operation still uses the caller's virtual filesystem and its existing path and permission checks.
 
 Native `apply_patch` processes repeated file paths in patch order, including add-then-update, delete-and-recreate, and move-then-update. Later operations use earlier staged contents, and all hunks are validated before files change. Normalized paths share staged state; distinct paths that alias the same backing file remain rejected. Publication retains filesystem identity guards, and an I/O failure can leave earlier completed operations in place.

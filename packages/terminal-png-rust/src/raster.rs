@@ -154,6 +154,7 @@ struct Paint {
     italic: bool,
     underline: bool,
     strike: bool,
+    displayed: bool,
     visible: bool,
     even_odd: bool,
     matrix: Matrix,
@@ -170,6 +171,7 @@ impl Default for Paint {
             italic: false,
             underline: false,
             strike: false,
+            displayed: true,
             visible: true,
             even_odd: false,
             matrix: Matrix {
@@ -344,6 +346,7 @@ impl Paint {
     fn apply(&self, e: &Element) -> Result<Self, &'static str> {
         let mut out = self.clone();
         out.opacity = 1.0;
+        out.displayed = true;
         let mut attrs = e
             .attributes
             .iter()
@@ -383,7 +386,7 @@ impl Paint {
                     out.underline = value.split_whitespace().any(|v| v == "underline");
                     out.strike = value.split_whitespace().any(|v| v == "line-through");
                 }
-                "display" if value == "none" => out.visible = false,
+                "display" => out.displayed = value != "none",
                 "visibility" => out.visible = value != "hidden" && value != "collapse",
                 "fill-rule" => out.even_odd = value == "evenodd",
                 "transform" => out.matrix = out.matrix.then(transform(value)?),
@@ -692,6 +695,9 @@ impl Canvas {
         cursor: &mut (f64, f64),
     ) -> Result<(), &'static str> {
         let mut paint = parent.apply(e)?;
+        if !paint.displayed {
+            return Ok(());
+        }
         let opacity = paint.opacity;
         paint.opacity = 1.0;
         self.layer(opacity, |canvas| canvas.text_content(e, &paint, cursor))
@@ -796,7 +802,7 @@ impl Canvas {
             return self.text(e, parent, &mut (0.0, 0.0));
         }
         let paint = parent.apply(e)?;
-        if !paint.visible {
+        if !paint.displayed || (!paint.visible && !matches!(name, "svg" | "g")) {
             return Ok(());
         }
         match name {

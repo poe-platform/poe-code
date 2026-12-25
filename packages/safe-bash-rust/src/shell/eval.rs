@@ -9778,7 +9778,7 @@ impl<'a> EvalState<'a> {
                     continue;
                 }
                 if !has_var {
-                    stderr.push_str(&format!("{cmd}: {name}: not found\n"));
+                    stderr.push_str(&format!("{}{cmd}: {name}: not found\n", self.diag_prefix()));
                     status = 1;
                     continue;
                 }
@@ -18709,6 +18709,15 @@ mod tests {
             type_out.stdout,
             "keyword\nfunction\nbuiltin\nfile\nfn_d is a function\nfn_d () \n{ \n    echo d\n}\n"
         );
+    }
+
+    #[test]
+    fn missing_declarations_report_the_shell_source_line() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let result = shell.exec("unset OPTIND;\ndeclare -p OPTIND; OPTIND=4+5; declare -p OPTIND").unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout, "declare -- OPTIND=\"4+5\"\n");
+        assert_eq!(result.stderr, "shell: line 2: declare: OPTIND: not found\n");
     }
 
     #[test]

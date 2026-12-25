@@ -51,6 +51,7 @@ export class LineEndingError extends PublicDiagnostic {
   constructor(message: string, readonly status = 1) { super(message); }
 }
 export class Budget {
+  executionFailure: { reason: unknown } | undefined;
   private work = 0;
   private quantum = 0;
   private memory = 0;
@@ -71,6 +72,12 @@ export class Budget {
   assertOpen(): void {
     if (this.pollSignal ? this.signal.aborted : this.signalAborted) this.signal.throwIfAborted();
     if (this.admission.closed) throw new LineEndingError("command is closed");
+    this.checkExecution();
+  }
+  checkExecution(): void {
+    if (this.executionFailure) throw this.executionFailure.reason;
+    try { this.context.checkBudget?.(); }
+    catch (reason) { this.executionFailure = { reason }; throw reason; }
   }
   check(value: number, maximum: number, label: string): void {
     if (value > maximum || value < 0 || ((value | 0) !== value && !Number.isSafeInteger(value))) throw new LineEndingError(`${label} limit exceeded`);

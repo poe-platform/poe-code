@@ -15,6 +15,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
     let life: Lifecycle | undefined;
     const caller = context.signal;
     caller.throwIfAborted();
+    context.checkBudget?.();
     const stdout = context.stdout;
     caller.throwIfAborted();
     const capability = stdout.ownedOutput;
@@ -269,10 +270,10 @@ Virtual byte/UTF-16 profile; messages are English.
       if (!paired) { await diagnostic(`target of file ${args[Math.min(index - 1, args.length - 1)]} not specified in new-file mode`); status = 1; }
     } catch (error) {
       primary = { reason: error };
-      if (error instanceof LineEndingError && life && !output.signal.aborted) {
+      if (error instanceof LineEndingError && !budget.executionFailure && life && !output.signal.aborted) {
         status = error.status;
         try { await life.diagnostic(`${direction}: ${error.message}\n`); }
-        catch (reporting) { failure = { reason: new AggregateError([error, reporting], "line-ending failure reporting failed") }; }
+        catch (reporting) { failure = budget.executionFailure ?? { reason: new AggregateError([error, reporting], "line-ending failure reporting failed") }; }
       } else failure = { reason: error };
     }
     try { await output.close(); }

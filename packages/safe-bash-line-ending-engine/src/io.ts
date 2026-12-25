@@ -17,6 +17,7 @@ export class Lifecycle {
   assertOpen(): void { this.budget.assertOpen(); if (this.closing) throw new LineEndingError("command is closed"); }
   private assertDiagnosticOpen(): void {
     this.caller.throwIfAborted();
+    this.budget.checkExecution();
     const consumer = this.diagnosticDestination?.consumer;
     if (consumer?.aborted) {
       this.diagnosticCancellation = { reason: consumer.reason };

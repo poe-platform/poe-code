@@ -131,7 +131,7 @@ pub(super) fn still_format(bytes: &[u8]) -> Option<&'static str> {
     else if super::bmp::signature(bytes) { Some("bmp") }
     else if super::tiff::signature(bytes) { Some("tiff") }
     else if super::netpbm::signature(bytes) { Some(match bytes[1] {
-        b'1'|b'4' => "pbm", b'2'|b'5' => "pgm", _ => "ppm",
+        b'1'|b'4' => "pbm", b'2'|b'5' => "pgm", b'7' => "pam", _ => "ppm",
     }) }
     else if super::gif::signature(bytes) && !bytes[6..].starts_with(b"\n__IMG__:") { Some("gif") }
     else if super::webp::signature(bytes) && !bytes[12..].starts_with(b"\n__IMG__:") { Some("webp") }

@@ -431,13 +431,13 @@ fn inspect_raster(
     {
         meta.w = im.width as u32;
         meta.h = im.height as u32;
-        let gray = im.codec() != b"ppm ";
+        let gray = im.channels < 3;
         meta.fmt = std::str::from_utf8(im.codec())
             .unwrap()
             .trim_end()
             .to_ascii_uppercase();
         meta.cs = if gray { "Gray" } else { "sRGB" }.into();
-        (im.bit_depth(), if gray { 1 } else { 3 }, 72)
+        (im.bit_depth(), im.channels, 72)
     } else if gif::signature(bytes) && !bytes[6..].starts_with(b"\n__IMG__:") {
         (meta.w, meta.h) = gif::dimensions(bytes)?;
         (8, 4, 72)

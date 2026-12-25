@@ -8,7 +8,7 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import * as XLSX from "@e965/xlsx";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 // LibreOffice core, sc/qa/unit/data/xls/embedded-chart.xls,
 // revision 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
@@ -64,7 +64,7 @@ for (const route of ["buffered", "command"]) for (const variant of ["original", 
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-      const rejected = !csv && variant !== "chart-removed";
+      const rejected = selector === "pdf" && variant !== "chart-removed";
       assert.equal(result.exitCode, rejected ? 1 : 0, "stderr" in result ? result.stderr : stderr);
       if (rejected) assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported BIFF chart"));
       for (const path of paths) {
@@ -86,6 +86,16 @@ for (const route of ["buffered", "command"]) for (const variant of ["original", 
             assert.deepEqual(rows, [[sentence]]);
             if (selector === "default") assert.equal(text, sentence + "\n");
           }
+        } else if (selector === "xlsx") {
+          // Compatibility export keeps the native-qualified sheet data while
+          // omitting unsupported BIFF chart presentation. PDF still refuses it.
+          const book = XLSX.read(output, { type: "array" });
+          assert.deepEqual(book.SheetNames, ["Dummy", "Chart1"]);
+          assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets.Dummy!, { header: 1, defval: "" }),
+            [[`This sheet is ${variant === "edited" ? "HERE" : "here"} just to offset the sheet index.`]]);
+          assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets.Chart1!, { header: 1, defval: "" }),
+            [["Label", "Value"], ["A", 2], ["B", 3], ["C", 4]]);
+          assert.equal([...readZipArchiveEntries(output).keys()].some(path => path.startsWith("xl/charts/")), false);
         } else assert.ok(output.length > saved.length);
       }
       assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);

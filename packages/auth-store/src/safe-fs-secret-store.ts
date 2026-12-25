@@ -73,7 +73,7 @@ export class SafeFsSecretStore implements SecretStore {
       sealed.set(ciphertext);
       sealed.set(tag, ciphertext.length);
       const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, this.key, sealed);
-      return new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plaintext);
     } catch {
       throw new Error(
         "Invalid encrypted credential document; reset the store explicitly to recover"

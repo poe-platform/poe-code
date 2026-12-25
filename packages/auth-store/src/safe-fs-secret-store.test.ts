@@ -28,19 +28,25 @@ describe("portable encrypted secrets", () => {
     expect(await store.get()).toBeNull();
   });
 
-  it("reads the desktop AES-GCM document format with a host-imported key", async () => {
+  it.each(["\uFEFF", "\uFEFFfirst", "\uFEFF\uFEFFfirst"])("preserves leading U+FEFF in a portable round trip: %j", async (value) => {
+    const { store } = await setup();
+    await store.set(value);
+    expect(await store.get()).toBe(value);
+  });
+
+  it.each(["desktop secret", "\uFEFFdesktop secret"])("reads the desktop AES-GCM document format with a host-imported key: %j", async (value) => {
     const { fs } = await setup();
     const bytes = scryptSync("host:user", "application", 32);
     const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
     const iv = new Uint8Array(12).fill(7);
     const cipher = createCipheriv("aes-256-gcm", bytes, iv);
-    const ciphertext = Buffer.concat([cipher.update("desktop secret", "utf8"), cipher.final()]);
+    const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
     await mkdirFusePath(fs, "/credentials");
     await writeFuseFile(fs, "/credentials/secret.enc", new TextEncoder().encode(JSON.stringify({
       version: 1, iv: Buffer.from(iv).toString("base64"),
       authTag: cipher.getAuthTag().toString("base64"), ciphertext: ciphertext.toString("base64"),
     })));
-    expect(await new SafeFsSecretStore({ fs, filePath: "/credentials/secret.enc", key }).get()).toBe("desktop secret");
+    expect(await new SafeFsSecretStore({ fs, filePath: "/credentials/secret.enc", key }).get()).toBe(value);
   });
 
   it("fails closed on tampered documents and wrong keys without modifying the file", async () => {

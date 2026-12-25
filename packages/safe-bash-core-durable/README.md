@@ -476,14 +476,25 @@ subshells, command substitutions, pipelines and restoration separately from the
 handlers that can run. Ignored signals retain their ordinary inherited behavior.
 
 `deliverSignal(name)` queues a host event for the current shell scope. Supported
-names are `HUP`, `INT`, `QUIT`, `KILL`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
+names are `HUP`, `INT`, `QUIT`, `KILL`, `USR1`, `USR2`, `PIPE`, `ALRM`, `TERM`,
+`CONT`, and `STOP`.
 `KILL` takes priority over queued signals, bypasses stored handlers and ignored
 dispositions, and skips EXIT traps. It cancels in-flight invocations and owned
 foreground pipeline stages, including a pipeline already running termination
 cleanup. Checkpoints preserve that escalation while releasing owned resources.
+`STOP` suspends the selected task's dispatch and interpreter I/O, emitting a
+`signal` event with action `stop`. It cannot be caught or ignored. Its AST frames,
+pending invocation receipts and unwritten pipe buffers survive restoration.
+`CONT` makes the task runnable again and cancels queued STOP delivery; a new STOP
+cancels queued CONT delivery. A CONT handler runs through normal trap boundaries;
+without a handler, its event has action `continue`. KILL and owned pipeline
+cancellation release a stopped task. Other queued signals wait until it resumes.
+An already-running host command can finish independently, but the interpreter
+keeps its result and I/O pending while stopped. This API controls interpreter
+tasks; external process suspension belongs to the host command implementation.
 `trap action signal…` can install or remove several handlers at once, accepting
 these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 9, 10, 12, 13,
-14, and 15 respectively. This API operates on the interpreter; it does not
+14, 15, 18, and 19 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
 `before-trap-change` pauses before each installation or removal. A lone signal
 operand resets that signal; an initial valid numeric signal resets all supplied

@@ -74,7 +74,7 @@ export interface ExecutionOptions {
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
 type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "signals">;
-type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
+type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
@@ -143,13 +143,14 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 110;
+  version: 111;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
+  stopped?: 'STOP';
   exitTrapFired: boolean;
   errexit: boolean;
   pipefail: boolean;
@@ -260,7 +261,7 @@ type FrameBoundary = (
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-source-read" | "source-enter" | "source-leave"; sequence: number; offset: number; path: Value }
   | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" }
-  | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" }
+  | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" | "stop" | "continue" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: 'before-pipe-close'; sequence: number; offset: number; descriptor: string }
   | { kind: 'before-command-read' | 'before-command-write'; sequence: number; offset: number; invocation: string; request: number }
@@ -333,7 +334,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 110, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 111, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -437,6 +438,9 @@ export class DurableExecution {
     if (!this.#state.frames.length && !Object.keys(this.#state.tasks).length) throw new Error("Execution is finished");
     const task = taskId === '0' ? this.#state : this.#state.tasks[taskId];
     if (!task) throw new Error(`Unknown task: ${taskId}`);
+    if (!task.frames.length) throw new Error(`Task is finished: ${taskId}`);
+    if (signal === 'CONT') { delete task.stopped; task.signals = task.signals.filter(signal => signal !== 'STOP'); }
+    else if (signal === 'STOP') task.signals = task.signals.filter(signal => signal !== 'CONT');
     if (!task.signals.includes(signal)) task.signals.push(signal);
     this.#notify();
   }
@@ -528,9 +532,17 @@ export class DurableExecution {
   async #advanceTask(): Promise<FrameBoundary | undefined> {
       this.#options.signal?.throwIfAborted();
       const state = this.#task;
-      for (const [id, description] of Object.entries(this.#state.descriptions)) if (description.kind === "file") this.#file(id);
       const active = state.frames.at(-1);
-      if (state.writes.length && (state.signals.includes('KILL') || active?.kind === 'unwind' && active.interrupt === 'KILL')) {
+      const killed = state.signals.includes('KILL') || active?.kind === 'unwind' && active.interrupt === 'KILL';
+      if (killed) delete state.stopped;
+      else if (state.stopped) return;
+      if (!killed && state.signals.includes('STOP')) {
+        state.signals = state.signals.filter(signal => signal !== 'STOP'); state.stopped = 'STOP';
+        this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
+        return { kind: 'signal', sequence: ++this.#state.sequence, signal: 'STOP', action: 'stop' };
+      }
+      for (const [id, description] of Object.entries(this.#state.descriptions)) if (description.kind === "file") this.#file(id);
+      if (state.writes.length && killed) {
         for (const write of state.writes) { this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--; }
         state.writes = []; state.boundary = null;
       }
@@ -578,6 +590,10 @@ export class DurableExecution {
         if (state.signals.length && signalIndex >= 0 && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal"))) {
           const signal = state.signals.splice(signalIndex, 1)[0]!;
           const handler = signal === 'KILL' ? null : state.traps[signal] ?? null;
+          if (signal === 'CONT' && !handler) {
+            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
+            return { kind: 'signal', sequence: ++this.#state.sequence, signal, action: 'continue' };
+          }
           if (active?.kind === 'wait' && active.phase === 'wait' && handler?.source) {
             active.status = 128 + signalNumbers[signal]; active.result = null; active.selected = []; active.phase = 'finish'; state.status = active.status;
           }
@@ -659,6 +675,8 @@ export class DurableExecution {
                   this.#cancelInvocation(entry);
                 }
                 const script = this.#compile(`exit ${frame.status}`);
+                delete task.stopped;
+                task.signals = task.signals.filter(signal => signal !== 'STOP');
                 task.status = frame.status;
                 task.frames.push({ kind: 'unwind', script, list: 0, command: 0, phase: 'before', action: 'exit', status: frame.status, target: task.scope, interrupt: frame.interrupt === 'KILL' ? 'KILL' : 'TERM' });
               }

@@ -4641,3 +4641,22 @@ it waits for termination. wait -f waits for termination even with monitor mode.
 wait -n with only a stopped job returns 127. bg resumes and leaves the job
 waitable; fg resumes and returns the job's final exit status. Stopped output is
 not a completion receipt. Stop/continue and job control remain unimplemented.
+
+STOP/CONT scheduler support is locally verified with format 111. STOP is
+uncatchable and saves an optional stopped state on its owning task, outside the
+shell environment copied by subshells. A stopped task does not dispatch commands
+or advance interpreter I/O. CONT makes it runnable, cancels queued STOP and runs
+its handler if installed; default CONT reports continuation without terminating.
+STOP cancels queued CONT. KILL and owned pipeline cancellation release stopped
+tasks; ordinary signals remain pending. Host commands may finish independently,
+but their result/IO stays parked until continuation.
+
+Nine tests cover ignored/caught STOP dispositions, repeated snapshot recovery,
+CONT handlers/coalescing, queued TERM plus KILL, forged stopped state, a completed
+host invocation held while stopped, cancellation of a stopped stage (failed first),
+and bounded pending pipe output with every-boundary recovery. All 2,200 tests,
+lint/source/test typechecks and build pass. Nine actual process restarts cover
+queued STOP, stopped state and queued CONT in dispatch, active invocation and
+streaming pipeline cases; each launch effect occurs once and cumulative limits
+survive. Awaiting isolated delivery. Stopped-job receipts/display, monitor-mode
+waits, wait -f, fg/bg and remaining job-control signals are still unfinished.

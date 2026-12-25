@@ -6,6 +6,7 @@ pub(super) fn index_value<'a>(base: &'a JVal, index: &JVal) -> Result<&'a JVal, 
             .iter()
             .find(|(k, _)| k == key)
             .map_or(&JVal::Null, |(_, v)| v)),
+        (JVal::Array(_) | JVal::Null, JVal::Number(n, _)) if n.is_nan() => Ok(&JVal::Null),
         (JVal::Array(items), JVal::Number(n, _)) if n.is_finite() => {
             let mut i = n.trunc();
             if i < 0.0 {

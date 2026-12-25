@@ -198,6 +198,8 @@ export function indexValue(value: Json, index: Json): Json {
   if (typeof index === "string") {
     if (value === null) return null;
     if (isObject(value)) return Object.hasOwn(value, index) ? value[index]! : null;
+  } else if (isNumber(index) && Number.isNaN(numberValue(index))) {
+    if (value === null || Array.isArray(value)) return null;
   } else if (isNumber(index) && Number.isFinite(numberValue(index))) {
     if (value === null) return null;
     const integer = Math.trunc(numberValue(index));

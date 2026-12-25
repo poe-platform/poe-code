@@ -2694,34 +2694,14 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
     let base_resolved = match base_operand {
         Some(b) => match resolve_relative(b) {
             Ok(r) => Some(r),
-            Err(msg) => {
-                return BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: if quiet {
-                        String::new()
-                    } else {
-                        format!("realpath: {msg}\n")
-                    },
-                    exit_code: 1,
-                };
-            }
+            Err(msg) => return err_out(&format!("realpath: {msg}\n"), 1),
         },
         None => None,
     };
     let to_resolved = match to_operand {
         Some(t) => match resolve_relative(t) {
             Ok(r) => Some(r),
-            Err(msg) => {
-                return BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: if quiet {
-                        String::new()
-                    } else {
-                        format!("realpath: {msg}\n")
-                    },
-                    exit_code: 1,
-                };
-            }
+            Err(msg) => return err_out(&format!("realpath: {msg}\n"), 1),
         },
         None => None,
     };

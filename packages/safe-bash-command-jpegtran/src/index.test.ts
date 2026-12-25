@@ -37,11 +37,11 @@ test("copy modes preserve decoded colors across transforms and color spaces", as
       const label = `${entry.name} ${transform} ${copy}`;
       assert.equal(result.exitCode, 0, `${label}: ${result.stderr}`);
       assert.equal(result.stderr, "");
-      const { data, info } = await sharp(result.output).raw().toBuffer({ resolveWithObject: true });
+      const { data, info } = await sharp(result.output).pipelineColourspace(entry.colorSpace).toColourspace(entry.colorSpace).raw().toBuffer({ resolveWithObject: true });
       const expected = entry.outputs[transform];
       assert.deepEqual([info.width, info.height], [expected.width, expected.height], label);
       assert.equal(createHash("sha256").update(data).digest("hex"), expected.sha256, label);
-      assert.deepEqual([...data.subarray(0, 3)], expected.firstPixel, label);
+      assert.deepEqual([...data.subarray(0, info.channels)], expected.firstPixel, label);
       if (copy === "all") assert.deepEqual(metadata(result.output), metadata(new Uint8Array(input)), label);
     }
   }

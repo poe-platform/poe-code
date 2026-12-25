@@ -104,7 +104,9 @@ supplied image's djpeg PPM with cjpeg quality 90 (`-rgb` or `-grayscale`);
 the RGB control's Adobe marker was removed, leaving no color marker.
 The 16×16 YCCK control uses libjpeg quality 90 with CMYK input channels
 `17*x`, `13*y`, `7*x+11*y`, `5*(x+y)` and `jpeg_set_colorspace(JCS_YCCK)`.
-Records contain input bytes, dimensions, first RGB pixel, and full decoded RGB
-SHA-256 using Sharp 0.34.5/libvips 8.17.3. Tests decode in memory with Sharp and
+Records contain input bytes, dimensions, first pixel, and full decoded pixel
+SHA-256 using Sharp 0.34.5/libvips 8.17.3. CMYK/YCCK controls decode in CMYK
+throughout the pipeline, avoiding version-dependent default ICC conversion to
+RGB. The other controls decode in sRGB. Tests decode in memory with Sharp and
 never invoke native reference commands. The same records cover native/WASM
 rotation and every TypeScript transform under both copy policies.

@@ -2556,6 +2556,13 @@ fn canonicalize_realpath_operand(
             }
         }
         if no_symlinks {
+            if mode == 'E' {
+                match canonicalize_posix_path(&lexical, 'e', false, fs, budget) {
+                    Ok(_) => {}
+                    Err(error) if error.starts_with("ENOENT:") || error.starts_with("ENOTDIR:") => {}
+                    Err(error) => return Err(error),
+                }
+            }
             return Ok(lexical);
         }
         let next_raw = if raw != "/" && raw.ends_with('/') && lexical != "/" {

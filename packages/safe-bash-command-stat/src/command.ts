@@ -314,7 +314,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       index = offset;
       continue;
     }
-    if (format[index] !== "%") {
+    if (format[index] !== "%" || !bsd && index + 1 === format.length) {
       const start = index;
       do {
         // Keep surrogate pairs together at the bounded span's edge.

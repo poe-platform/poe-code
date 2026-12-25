@@ -69,11 +69,45 @@ test("batched output preserves escape warnings and discards rows with invalid di
     exitCode: 0, stdout: Buffer.from(prefix + "q\\"),
     stderr: Buffer.from("stat: warning: unrecognized escape '\\q'\nstat: warning: backslash at end of format\n"),
   });
-  const invalid = await run(["--printf", prefix + "\\q%", "/file"]);
+  const invalid = await run(["--printf", prefix + "\\q%2", "/file"]);
   assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout.length, 0);
   assert.ok(invalid.stderr.toString().startsWith("stat: warning: unrecognized escape '\\q'\n"));
   assert.ok(invalid.stderr.toString().includes("invalid stat format directive"));
+});
+
+test("GNU stat preserves a final literal percent and rejects incomplete width directives", async t => {
+  const run = await fixture(t);
+  // Recorded GNU stat output and status; no reference command runs in tests.
+  for (const [format, expected] of [["%", "%"], ["prefix%", "prefix%"], ["%%", "%"], ["%%%", "%%"]] as const) {
+    for (const option of ["--printf", "--format"]) {
+      for (const mode of [[], ["--file-system"]]) {
+        assert.deepEqual(await run([...mode, option, format, "/file"]), {
+          exitCode: 0, stdout: Buffer.from(expected + (option === "--format" ? "\n" : "")), stderr: Buffer.alloc(0),
+        });
+      }
+    }
+  }
+  for (const format of ["%2", "%2%", "%-", "%.", "%.2", "%0"]) {
+    const result = await run(["--printf", format, "/file"]);
+    assert.equal(result.exitCode, 1, format);
+    assert.equal(result.stdout.length, 0);
+    assert.ok(result.stderr.toString().includes("invalid stat format directive"));
+  }
+  assert.equal((await run(["-f", "%", "/file"])).exitCode, 1);
+});
+
+test("a final percent counts toward byte and aggregate output limits", async t => {
+  const run = await fixture(t, 3);
+  assert.deepEqual(await run(["--printf", "é%", "/file"]), {
+    exitCode: 0, stdout: Buffer.from("é%"), stderr: Buffer.alloc(0),
+  });
+  for (const format of ["éx%", "é%", "é%%"]) {
+    const result = await run(["--printf", format, "/file", "/file"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.toString(), format === "éx%" ? "" : "é%");
+    assert.ok(result.stderr.toString().includes("EFBIG"));
+  }
 });
 
 test("batched output retains exact byte limits and aggregate row accounting", async t => {
@@ -110,7 +144,7 @@ test("cancellation during formatting publishes no buffered row", async t => {
 test("unknown conversions retain format and output limits", async t => {
   const run = await fixture(t, 8);
   for (const [format, error] of [
-    ["%", "invalid stat format directive"],
+    ["%+", "invalid stat format directive"],
     ["%5", "invalid stat format directive"],
     ["%.2", "invalid stat format directive"],
     ["%1.2.3s", "invalid stat format directive"],

@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `find tree -type f -fprint result` writes matching paths to a virtual file; `-fprint0` uses NUL separators. Destinations are created or truncated while parsing, even when no paths match. File output obeys execution budgets and leaves stdout available for explicit print actions.
+
 Native `find tree -printf '%p %n\n'` prints each path and its hard-link count from the supplied filesystem, preserving integer precision. If link-count metadata is unavailable, `%n` reports an error instead of inventing a count.
 
 Native `find tree -regextype posix-extended -regex '.*/(a|c)\.txt'` matches complete paths using POSIX-extended grouping, alternatives, and repetition. Use `-iregex` for case-insensitive matching. The selector applies to following patterns; `-regextype emacs` restores the default dialect. Patterns compile before traversal or actions, and matching obeys execution budgets.

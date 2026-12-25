@@ -15,7 +15,10 @@ use super::{ChildIo, ChildRun, CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::shell::expand::{glob_match, glob_match_full};
 use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem, FuseStat, milliseconds_to_nanoseconds};
-use crate::vfs::fuse_runtime::{FuseReadDirectoryOptions, read_fuse_directory, resolve_fuse_path};
+use crate::vfs::fuse_runtime::{
+    FuseOutputStream, FuseReadDirectoryOptions, OpenFuseOutputOptions, read_fuse_directory,
+    resolve_fuse_path, run_fuse_future,
+};
 use crate::vfs::path::absolute_operand;
 use crate::vfs::{
     VfsEntryKind, basename_posix_path, bytes_to_stream_string, resolve_posix_path, stream_byte_len,
@@ -8893,6 +8896,10 @@ enum FindPred {
         null_delim: bool,
     },
     Printf(String),
+    FilePrint {
+        output: usize,
+        null_delim: bool,
+    },
     Exec {
         cmd: Vec<String>,
         batch_idx: Option<usize>,
@@ -9393,6 +9400,32 @@ struct FindExecBatch {
     path_bytes: usize,
 }
 
+struct FindFileOutput<'a> {
+    path: String,
+    stream: FuseOutputStream<'a, 'a>,
+    result: Result<(), String>,
+}
+
+fn finish_find_outputs(
+    outputs: Vec<FindFileOutput<'_>>,
+    mut result: BuiltinOutcome,
+    write: &mut CommandWriter<'_>,
+) -> BuiltinOutcome {
+    for output in outputs {
+        if let Err(error) = run_fuse_future(output.stream.finish(output.result)) {
+            write(
+                2,
+                &format!("find: {error}, output '{}'\n", output.path),
+                &mut result,
+            );
+            if result.exit_code == 0 {
+                result.exit_code = 1;
+            }
+        }
+    }
+    result
+}
+
 struct FindParseContext<'a, 'fs> {
     args: &'a [String],
     idx: usize,
@@ -9411,6 +9444,7 @@ struct FindParseContext<'a, 'fs> {
     prunes: bool,
     extended_regex: bool,
     exec_batches: Vec<FindExecBatch>,
+    file_outputs: Vec<FindFileOutput<'fs>>,
 }
 
 impl<'a, 'fs> FindParseContext<'a, 'fs> {
@@ -9793,6 +9827,43 @@ impl<'a, 'fs> FindParseContext<'a, 'fs> {
                 self.explicit_action = true;
                 FindPred::Print { null_delim: true }
             }
+            "-fprint" | "-fprint0" => {
+                let raw = take_arg(self, tok)?;
+                let path = absolute_operand(self.cwd, raw);
+                let open = || {
+                    let options = OpenFuseOutputOptions {
+                        resolution: self.budget.fuse_path_options(&path)?,
+                        ..Default::default()
+                    };
+                    run_fuse_future(FuseOutputStream::open(
+                        self.fs,
+                        &stream_string_to_bytes(&path),
+                        options,
+                    ))
+                };
+                let stream =
+                    open().map_err(|error| (1, format!("find: {error}, output '{raw}'\n")))?;
+                let output = if let Some(index) = self.file_outputs.iter().position(|output| {
+                    output.stream.file().path.entry.ino == stream.file().path.entry.ino
+                }) {
+                    run_fuse_future(stream.finish(Ok(())))
+                        .map_err(|error| (1, format!("find: {error}, output '{raw}'\n")))?;
+                    index
+                } else {
+                    let index = self.file_outputs.len();
+                    self.file_outputs.push(FindFileOutput {
+                        path,
+                        stream,
+                        result: Ok(()),
+                    });
+                    index
+                };
+                self.explicit_action = true;
+                FindPred::FilePrint {
+                    output,
+                    null_delim: tok == "-fprint0",
+                }
+            }
             "-printf" => {
                 let Some(fmt) = self.args.get(self.idx).cloned() else {
                     return Err((2, "find: -printf requires a format\n".to_string()));
@@ -9878,6 +9949,7 @@ where
     budget: &'a ExecutionBudget,
     exec_sub: &'a mut F,
     exec_batches: Vec<FindExecBatch>,
+    file_outputs: Vec<FindFileOutput<'a>>,
     write: &'a mut CommandWriter<'a>,
     result: BuiltinOutcome,
     quit: bool,
@@ -10130,6 +10202,21 @@ where
             state.print_path(disp_path, *null_delim);
             true
         }
+        FindPred::FilePrint { output, null_delim } => {
+            let mut bytes = stream_string_to_bytes(disp_path);
+            bytes.push(if *null_delim { 0 } else { b'\n' });
+            let output = &mut state.file_outputs[*output];
+            output.result = state
+                .budget
+                .add_output_bytes(bytes.len())
+                .and_then(|()| state.budget.tick_fs_op())
+                .and_then(|()| output.stream.push(&bytes));
+            if output.result.is_err() {
+                state.quit = true;
+                state.stopped = true;
+            }
+            true
+        }
         FindPred::Printf(fmt) => {
             let rendered = render_find_printf(fmt, entry, state.fs, state.budget)?;
             state.emit(1, &rendered);
@@ -10285,26 +10372,35 @@ where
         prunes: false,
         extended_regex: false,
         exec_batches: Vec::new(),
+        file_outputs: Vec::new(),
     };
 
     let (pred, tree) = if pctx.idx < args.len() {
         match pctx.parse_list() {
             Ok((p, t)) => {
                 if pctx.idx < args.len() {
-                    return BuiltinOutcome {
-                        stdout: String::new(),
-                        stderr: format!("find: unexpected expression '{}'\n", args[pctx.idx]),
-                        exit_code: 2,
-                    };
+                    return finish_find_outputs(
+                        pctx.file_outputs,
+                        BuiltinOutcome {
+                            stdout: String::new(),
+                            stderr: format!("find: unexpected expression '{}'\n", args[pctx.idx]),
+                            exit_code: 2,
+                        },
+                        write,
+                    );
                 }
                 (Some(p), t)
             }
             Err((code, msg)) => {
-                return BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: msg,
-                    exit_code: code,
-                };
+                return finish_find_outputs(
+                    pctx.file_outputs,
+                    BuiltinOutcome {
+                        stdout: String::new(),
+                        stderr: msg,
+                        exit_code: code,
+                    },
+                    write,
+                );
             }
         }
     } else {
@@ -10312,12 +10408,12 @@ where
     };
 
     if pctx.deletes && pctx.prunes && !pctx.explicit_depth {
-        return BuiltinOutcome {
+        return finish_find_outputs(pctx.file_outputs, BuiltinOutcome {
             stdout: String::new(),
             stderr: "find: -delete implies -depth; -prune is ineffective unless -depth is explicitly supplied\n"
                 .to_string(),
             exit_code: 1,
-        };
+        }, write);
     }
 
     let follow_mode = pctx.follow_mode;
@@ -10326,6 +10422,7 @@ where
     let depth_first = pctx.depth_first;
     let explicit_action = pctx.explicit_action;
     let exec_batches = pctx.exec_batches;
+    let file_outputs = pctx.file_outputs;
 
     let mut state = FindEvalState {
         cwd,
@@ -10334,6 +10431,7 @@ where
         budget,
         exec_sub,
         exec_batches,
+        file_outputs,
         write,
         result: ok_out(""),
         quit: false,
@@ -10387,7 +10485,7 @@ where
         }
         state.flush_batch(i);
     }
-    state.result
+    finish_find_outputs(state.file_outputs, state.result, state.write)
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -309,7 +309,7 @@ pub fn gnu_information_sync(
             "Wrap input lines to a selected width.",
             "-b, --bytes|-s, --spaces|-w, --width=COLS",
             "",
-            0,
+            2,
         ),
         "head" => (
             "Print the first ten lines by default, or a selected line/byte count.",
@@ -14980,6 +14980,10 @@ fn cmd_fold(
             break;
         } else if a == "-" || !a.starts_with('-') {
             files.push(a.clone());
+            if env.contains_key("POSIXLY_CORRECT") {
+                files.extend(iter.cloned());
+                break;
+            }
         } else if let Some(rest) = a.strip_prefix("--") {
             let (name, value) = rest
                 .split_once('=')

@@ -102,7 +102,8 @@ for (const sample of references) it(`retains raw citation identity and paragraph
     const expectedCharacters = reference.characters.filter(c => c.text !== "\ufffc").map(character => {
       if (sample.id !== "escaped-split-cache-repeated-identity") return character;
       assert.equal(character.appearance.family, "Liberation Serif");
-      return {...character, appearance: {...character.appearance, family: undefined}};
+      // The existing body fallback now has an explicit Arial font-face reference.
+      return {...character, appearance: {...character.appearance, family: "Arial"}};
     });
     assert.deepEqual(actual.characters.filter(c => c.text !== "\ufffc"), expectedCharacters, "surrounding text appearance is independent of field appearance");
     if (sample.id === "citation-inline-png") {

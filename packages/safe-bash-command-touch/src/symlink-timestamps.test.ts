@@ -18,6 +18,7 @@ for (const { flags, target, access, modify, follow } of [
  try {
   const contents = new TextEncoder().encode("preserved");
   await writeFuseFile(fs, "/target", contents);
+  await writeFuseFile(fs, "/ordinary", contents);
   const link = await fs.symlink!(fs.root, new TextEncoder().encode("link"), new TextEncoder().encode(target));
   await fs.setattr!(link.ino, { atimeNs: 111n, mtimeNs: 222n });
   await fs.forget(link.ino, 1);
@@ -50,6 +51,7 @@ for (const { flags, target, access, modify, follow } of [
 test("touch -h reports a backend rejection and still timestamps the next operand", async () => {
  const fs = createMemoryFuseFileSystem();
  try {
+  await writeFuseFile(fs, "/ordinary", new TextEncoder().encode("preserved"));
   const link = await fs.symlink!(fs.root, new TextEncoder().encode("link"), new TextEncoder().encode("missing"));
   await fs.setattr!(link.ino, { atimeNs: 111n, mtimeNs: 222n });
   const setattr = fs.setattr!.bind(fs);

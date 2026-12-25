@@ -45,6 +45,7 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         const path = operandPath(operand);
         const existing = await maybeStat(context, path, follow);
         if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
+        if (!existing && !follow) return;
         const modes = existing ? ["existing"] : parsed.flags.has("c") ? ["no-create"]
           : explicit ? ["create", "existing"] : ["create"];
         if (!existing && follow && !parsed.flags.has("c")) await touchTarget(context, path);
@@ -56,7 +57,8 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
         if (operand === "-" && !existing) throw new FsError("ENOENT", { syscall: "touch", path });
         if (!existing) {
           if (parsed.flags.has("c")) return;
-          if (follow) path = await touchTarget(context, path);
+          if (!follow) throw new FsError("ENOENT", { syscall: "touch", path });
+          path = await touchTarget(context, path);
           await admitFilesystemModes(context, "touch", explicit ? ["create", "existing"] : ["create"]);
           if (explicit && !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "touch", path });
           await writeFuseFile(context.fs, path, new Uint8Array(), { flag: "wx", signal: context.signal });

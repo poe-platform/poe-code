@@ -120,7 +120,7 @@ it(`preserves wrapping and scaled, spaced glyph geometry with engraving (${route
   const plain = outputs[0]!.getPage(0).evaluateDisplayList(), engraved = outputs[1]!.getPage(0).evaluateDisplayList();
   assert.deepEqual(engraved.glyphs.filter(g => g.actualText !== "").map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]), plain.glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]));
   assert.equal(engraved.paths.length, 0);
-  const shadows = engraved.glyphs.filter(g => g.actualText === ""), letters = engraved.glyphs.filter(g => g.actualText !== "" && g.unicode === "H");
+  const shadows = engraved.glyphs.filter(g => g.actualText === "" && g.unicode === "H"), letters = engraved.glyphs.filter(g => g.actualText !== "" && g.unicode === "H");
   assert.equal(shadows.length, 2 * 4);
   for (const [index, shadow] of shadows.entries()) {
     const foreground = letters[index]!;

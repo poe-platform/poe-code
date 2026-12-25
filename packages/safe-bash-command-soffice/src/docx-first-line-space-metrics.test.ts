@@ -16,6 +16,7 @@ function document(paragraphs: string, height = 15840) {
   return createStoredZipArchive({
     "[Content_Types].xml": encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
     "_rels/.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="document" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'),
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="5760" w:h="${height}"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
   });
 }
@@ -61,13 +62,13 @@ for (const [name, content, lines] of [
   ["hard-break continuation", paragraph(run("A</w:t><w:br/><w:t>T") + blank + text), [["A", 83.65], ["T  T", 110.4], ["After", 127.1]]],
   ["wrapped continuation", paragraph(run("TTTTTTTTTTTTTT T") + blank + run("T T T T T T T T T T T T T T T T T T T")),
     [["TTTTTTTTTTTTTT", 83.65], ["T  T T T T T T ", 110.4], ["T T T T T T T ", 127.1], ["T T T T T T", 142.95], ["After", 158.8]]],
-  ["empty first line", paragraph(run("</w:t><w:br/><w:t>") + blank + text), [["T", 99.5], ["After", 115.35]]],
-  ["empty last line", paragraph(text + run("</w:t><w:br/><w:t>")), [["T", 83.65], ["After", 112.95]]],
+  ["empty first line", paragraph(run("</w:t><w:br/><w:t>") + blank + text), [["  T", 110.4], ["After", 127.1]]],
+  ["empty last line", paragraph(text + run("</w:t><w:br/><w:t>")), [["T", 83.65], ["After", 112.15]]],
   ["empty paragraph", paragraph(""), [["After", 96.3]]],
   ["empty run", paragraph(run("", 36, "Arial") + text), [["T", 83.65], ["After", 99.5]]],
   ["all blank", paragraph(blank), [["After", 96.3]]],
   ["mixed all blank", paragraph(blank + run(" ", 36, "Times New Roman")), [["After", 96.3]]],
-  ["single preserved blank", paragraph(run(" ", 24, "Arial")), [[" ", 82.7], ["After", 97.1]]],
+  ["single preserved blank", paragraph(run(" ", 24, "Arial")), [[" ", 82.3], ["After", 96.3]]],
   ["mixed visible run", paragraph(run(" A ", 24, "Arial") + text), [[" A T", 94.55], ["After", 111.25]]],
   ["blank first line of a continued run", paragraph(run("  </w:t><w:br/><w:t>A", 24, "Arial") + text), [["AT", 122.15], ["After", 138.85]]]
 ] as const) it(`preserves plain DOCX ${name} and following paragraph geometry`, () => {

@@ -15,7 +15,7 @@ function table(look = 'w:val="0700" w:lastColumn="1"', direct = "", merged = fal
   return `<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, (_, column) => column).map(() => '<w:gridCol w:w="1600"/>').join("")}</w:tblGrid>${Array.from({length: rows}, (_, row) =>
     `<w:tr><w:trPr><w:trHeight w:val="600" w:hRule="exact"/>${header && row === 0 ? '<w:tblHeader/>' : ''}</w:trPr>${Array.from({length: columns}, (_, column) => column).flatMap(column => {
       if (merged && row === 3 && column === 2) return [];
-      return [`<w:tc><w:tcPr>${merged && row === 3 && column === 1 ? '<w:gridSpan w:val="2"/>' : ''}${row === 0 && column === 2 ? direct : ''}</w:tcPr><w:p><w:r><w:t>R${row + 1}C${column + 1}</w:t></w:r></w:p></w:tc>`];
+      return [`<w:tc><w:tcPr>${merged && row === 3 && column === 1 ? '<w:gridSpan w:val="2"/>' : ''}${row === 0 && column === 2 ? direct : ''}</w:tcPr><w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>R${row + 1}C${column + 1}</w:t></w:r></w:p></w:tc>`];
     }).join("")}</w:tr>`).join("")}</w:tbl>`;
 }
 function document(tables = table(), styles = style("Grid", conditional("FFCC66")), pageHeight = 15840) {
@@ -127,7 +127,11 @@ for (const route of ["command", "sync"] as const) {
     const actual = await convert(document(tables, undefined, 4680), route);
     const control = await convert(document(tables, "", 4680), route);
     assert.ok(actual.length > 1);
-    assert.deepEqual(actual.map(page => page.glyphs), control.map(page => page.glyphs));
+    assert.equal(actual.length, control.length);
+    actual.forEach((page, index) => {
+      assert.equal(page.glyphs.length, control[index]!.glyphs.length);
+      page.glyphs.forEach((glyph, offset) => assert.deepEqual(glyph, control[index]!.glyphs[offset]));
+    });
     const painted = actual.flatMap(page => fills(page));
     assert.ok(painted.length > 4, "header shading repeats at page boundaries");
     assert.ok(painted.every(fill => fill.rgb.join() === "255,204,102"));

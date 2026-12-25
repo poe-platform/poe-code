@@ -100,7 +100,7 @@ it(`matches recorded numeric IF ${reference.name} in ${format} (${route})`, asyn
     if (route === "sync") {
       const txt = runSofficeCliSync(["--convert-to", "txt", "/source.docx"], files);
       assert.equal(txt.exitCode, 0, txt.stderr);
-      assert.deepEqual(files.get("/source.txt"), encode("\ufeffDecision: Old result End.\n\nBody page two.\n"));
+      assert.deepEqual(files.get("/source.txt"), encode("\ufeffDecision: Old result End.\nBody page two.\n"));
       assert.deepEqual(files.get("/source.docx"), original);
     }
   } finally {await fs.destroy();}

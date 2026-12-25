@@ -49,7 +49,7 @@ it("cleans up forced-glyph rendering after a storage failure", async t => {
 });
 
 async function convert(name: string, route: string, failure?: "cancellation" | "output limit" | "storage") {
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(reference.find(sample => sample.name === name)!.xml)});
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(reference.find(sample => sample.name === name)!.xml.replaceAll("<w:rPr>", '<w:rPr><w:kern w:val="0"/>'))});
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   try {

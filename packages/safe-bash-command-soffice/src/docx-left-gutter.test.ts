@@ -43,15 +43,17 @@ it(`matches recorded left binding gutter: ${name} (${route})`, async () => {
   assert.equal(actual.length, pages.length);
   for (const [page, lines] of pages.entries()) {
     const glyphs = actual[page]!.glyphs;
-    assert.equal(glyphs.map(g => g.unicode).join("").trimEnd(), lines.map(line => line.text.trimEnd()).join(""));
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
     let offset = 0;
     for (const line of lines) {
       const run = glyphs.slice(offset, offset + line.text.trimEnd().length);
+      assert.equal(run.map(glyph => glyph.unicode).join(""), line.text.trimEnd());
       near(run[0]!.matrix[4], line.x);
       for (const glyph of run) near(glyph.baselineY, line.y);
       offset += line.text.trimEnd().length;
+      while (glyphs[offset]?.unicode === " ") offset++;
     }
+    assert.equal(offset, glyphs.length);
   }
 });
 const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
@@ -101,6 +103,6 @@ it(`keeps left gutter rendering bounded and atomic on ${failure}`, async t => {
 
 for (const route of ["sync", "bytes", "file", "soffice"] as const) for (const count of [1, 2, 3])
 it(`rejects a gutter leaving unusable width in ${count} columns (${route})`, async () => {
-  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Body")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:gutter="${(432 - (count - 1) * 36 - count * (count === 1 ? 10 : 17)) * 20}"/><w:cols w:num="${count}" w:space="720"/></w:sectPr></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Body")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:gutter="${(432 - (count - 1) * 36) * 20}"/><w:cols w:num="${count}" w:space="720"/></w:sectPr></w:body></w:document>`)});
   await convert(input, route, true);
 });

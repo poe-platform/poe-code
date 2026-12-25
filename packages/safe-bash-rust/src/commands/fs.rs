@@ -6765,7 +6765,17 @@ fn collect_tree_children(
     children
 }
 
-fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool) {
+fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, literal: bool) {
+    if literal {
+        if quote {
+            out.push('"');
+        }
+        out.push_str(name);
+        if quote {
+            out.push('"');
+        }
+        return;
+    }
     if !question {
         if quote {
             write_display_name(out, name, true);
@@ -6818,6 +6828,7 @@ fn visit_tree_entry(
     classify: bool,
     quote_names: bool,
     question_names: bool,
+    literal_names: bool,
     indent: bool,
     format: TreeFormat,
     dirs_first: Option<bool>,
@@ -6956,6 +6967,7 @@ fn visit_tree_entry(
                     classify,
                     quote_names,
                     question_names,
+                    literal_names,
                     indent,
                     format,
                     dirs_first,
@@ -7014,10 +7026,10 @@ fn visit_tree_entry(
             None => String::new(),
         };
         out.push_str(&branch);
-        write_tree_name(out, shown_name, quote_names, question_names);
+        write_tree_name(out, shown_name, quote_names, question_names, literal_names);
         if let Some(ref target) = entry.target {
             out.push_str(" -> ");
-            write_tree_name(out, target, quote_names, question_names);
+            write_tree_name(out, target, quote_names, question_names, literal_names);
         }
         if classify && !dirs_only && entry.is_dir {
             out.push('/');
@@ -7057,6 +7069,7 @@ fn visit_tree_entry(
                 classify,
                 quote_names,
                 question_names,
+                literal_names,
                 indent,
                 format,
                 dirs_first,
@@ -7096,6 +7109,7 @@ fn cmd_tree(
     let mut classify = false;
     let mut quote_names = false;
     let mut question_names = false;
+    let mut literal_names = false;
     let mut indent = true;
     let mut report = true;
     let mut reverse = false;
@@ -7125,7 +7139,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJXvUqQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJXvUqQNF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7141,6 +7155,7 @@ fn cmd_tree(
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
+                "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
                 "-q replaces non-printable bytes with ?; named escapes remain; combines with -Q.\n",
                 "-A uses ANSI line graphics for text branches.\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
@@ -7197,6 +7212,7 @@ fn cmd_tree(
                     'F' => classify = true,
                     'Q' => quote_names = true,
                     'q' => question_names = true,
+                    'N' => literal_names = true,
                     'A' => ansi = true,
                     'i' => indent = false,
                     'J' => format = TreeFormat::Json,
@@ -7284,7 +7300,7 @@ fn cmd_tree(
                 exit_code = 2;
                 continue;
             } else {
-                write_tree_name(&mut out, op, quote_names, question_names);
+                write_tree_name(&mut out, op, quote_names, question_names, literal_names);
                 out.push_str(&format!("  [{msg}]\n"));
             }
             err_buf.push_str(&format!("tree: {op}: {msg}\n"));
@@ -7310,6 +7326,7 @@ fn cmd_tree(
             classify,
             quote_names,
             question_names,
+            literal_names,
             indent,
             format,
             dirs_first,

@@ -4043,7 +4043,7 @@ fn set_jq_jval_path(val: &mut JVal, segs: &[JVal], new_val: JVal) -> Result<(), 
                 index += len as f64;
             }
             if index < 0.0 {
-                return Err("array index out of bounds".into());
+                return Err("Out of bounds negative array index".into());
             }
             // Check before converting to a platform-sized index or allocating padding.
             if index >= (crate::ShellLimits::default().max_memory_bytes / size_of::<JVal>()) as f64

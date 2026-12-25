@@ -4950,7 +4950,7 @@ test("jq validates array indexes and slice replacements before growing a path", 
   const bash = new RustWasmBash();
   try {
     for (const [filter, message] of [
-      ["[1] | .[-3]=9", "array index out of bounds"],
+      ["[1] | .[-3]=9", "Out of bounds negative array index"],
       ["2 | .x=4", 'Cannot index number with string "x"'],
       ["{} | .[2]=5", "Cannot index object with number"],
       ["[1,2] | .[0:1]=3", "slice assignment requires an array value"],

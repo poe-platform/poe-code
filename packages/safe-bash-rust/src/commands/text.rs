@@ -11188,6 +11188,7 @@ fn cmd_wdiff(
     let mut terminal = None;
     let mut less = false;
     let mut options_ended = false;
+    let mut diff_input = false;
     let mut operands = Vec::new();
     let mut arguments = args.iter();
     while let Some(arg) = arguments.next() {
@@ -11208,7 +11209,7 @@ fn cmd_wdiff(
             }
             "--help" if attached.is_none() => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -n, --avoid-wraps  close and reopen change markers at each newline\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -n, --avoid-wraps  close and reopen change markers at each newline\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -d, --diff-input   read a unified diff from one file or stdin\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
                 );
             }
             "--avoid-wraps" => "n",
@@ -11218,6 +11219,7 @@ fn cmd_wdiff(
             "--end-insert" => "z",
             "--statistics" => "s",
             "--ignore-case" => "i",
+            "--diff-input" => "d",
             "--no-deleted" => "1",
             "--no-inserted" => "2",
             "--no-common" => "3",
@@ -11234,6 +11236,7 @@ fn cmd_wdiff(
         }
         for (index, flag) in flags.bytes().enumerate() {
             match flag {
+                b'd' => diff_input = true,
                 b'n' => avoid_wraps = true,
                 b'w'..=b'z' => {
                     let Some(value) = attached
@@ -11266,7 +11269,14 @@ fn cmd_wdiff(
             }
         }
     }
-    if operands.len() != 2 || operands.iter().filter(|&&s| s == "-").count() > 1 {
+    if diff_input {
+        if operands.len() > 1 {
+            return err_out("wdiff: expected at most one unified diff file\n", 2);
+        }
+        if operands.is_empty() {
+            operands.push("-");
+        }
+    } else if operands.len() != 2 || operands.iter().filter(|&&s| s == "-").count() > 1 {
         return err_out("wdiff: expected two files (at most one stdin operand)\n", 2);
     }
     // Fixed GNU wdiff capability profiles: never consult host terminfo or spawn tput.
@@ -11337,7 +11347,7 @@ fn cmd_wdiff(
     };
     let mut inputs = Vec::new();
     for &name in &operands {
-        let bytes = if name == "-" {
+        let bytes = if name == "-" || (diff_input && name.is_empty()) {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
             let full = absolute_operand(cwd, name);
@@ -11346,7 +11356,27 @@ fn cmd_wdiff(
                 Err(e) => return err_out(&format!("wdiff: {name}: {e}\n"), 2),
             }
         };
-        inputs.push(tokenize(&bytes));
+        if diff_input {
+            let mut old = Vec::new();
+            let mut new = Vec::new();
+            // GNU routes by the first byte, even for file headers, and treats
+            // CR and LF independently as line boundaries.
+            for line in bytes.split_inclusive(|byte| matches!(byte, b'\r' | b'\n')) {
+                match line[0] {
+                    b'-' => old.extend_from_slice(&line[1..]),
+                    b'+' => new.extend_from_slice(&line[1..]),
+                    prefix => {
+                        let common = if prefix == b' ' { &line[1..] } else { line };
+                        old.extend_from_slice(common);
+                        new.extend_from_slice(common);
+                    }
+                }
+            }
+            inputs.push(tokenize(&old));
+            inputs.push(tokenize(&new));
+        } else {
+            inputs.push(tokenize(&bytes));
+        }
     }
     let (a, old_trailing) = &inputs[0];
     let (b, new_trailing) = &inputs[1];
@@ -11482,11 +11512,15 @@ fn cmd_wdiff(
         });
     }
     if statistics {
-        for (name, total, unique, kind) in [
-            (operands[0], a.len(), deleted, "deleted"),
-            (operands[1], b.len(), inserted, "inserted"),
+        for (index, total, unique, kind) in [
+            (0, a.len(), deleted, "deleted"),
+            (1, b.len(), inserted, "inserted"),
         ] {
-            let label = if name == "-" { "(null)" } else { name };
+            let label = if diff_input || operands[index] == "-" {
+                "(null)"
+            } else {
+                operands[index]
+            };
             out.push_str(&format!(
                 "{label}: {total} word{}",
                 if total == 1 { "" } else { "s" }

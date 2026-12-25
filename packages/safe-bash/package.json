@@ -5038,7 +5038,7 @@
     "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.51",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.50",
-    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.43",
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.45",
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.16",
     "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.109",
     "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.30",

@@ -106,6 +106,10 @@ fn readlink_reports_operand_errors_for_posix_or_verbose_mode() {
     assert_eq!(setup.exit_code, 0, "{setup:?}");
     assert_eq!(setup.stderr, "");
     for operand in [
+        "''",
+        "-f ''",
+        "-e ''",
+        "-m ''",
         "/locked/f",
         "/loop/f",
         "/missing",
@@ -155,6 +159,43 @@ fn readlink_reports_operand_errors_for_posix_or_verbose_mode() {
                 );
                 assert!(!result.used_typescript_bridge, "{script}");
             }
+        }
+    }
+}
+
+#[test]
+fn readlink_canonicalization_rejects_empty_operands_and_continues() {
+    let fs = MemoryVfs::new();
+    let mut sh = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let setup = sh
+        .exec("unset POSIXLY_CORRECT; mkdir /workspace; cd /workspace; touch file; ln -s file link")
+        .unwrap();
+    assert_eq!(setup.exit_code, 0, "{setup:?}");
+    assert_eq!(setup.stderr, "");
+
+    // Recorded GNU coreutils results: empty names fail without output; valid
+    // neighbors still print, and the command retains the failure status.
+    for mode in ["-f", "-e", "-m"] {
+        for (operands, stdout, status) in [
+            ("''", "", 1),
+            (". '' link", "/workspace\n/workspace/file\n", 1),
+            ("'' . link", "/workspace\n/workspace/file\n", 1),
+            (". link ''", "/workspace\n/workspace/file\n", 1),
+            (". link", "/workspace\n/workspace/file\n", 0),
+            ("/workspace/file", "/workspace/file\n", 0),
+        ] {
+            let script = format!("readlink {mode} {operands}");
+            let result = sh.exec(&script).unwrap();
+            assert_eq!(result.exit_code, status, "{script}: {result:?}");
+            assert_eq!(result.stdout, stdout, "{script}");
+            assert_eq!(result.stderr, "", "{script}");
+            assert!(!result.used_typescript_bridge, "{script}");
         }
     }
 }

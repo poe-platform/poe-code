@@ -2313,12 +2313,11 @@ fn cmd_readlink(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: 
                 }
             }
         } else {
-            let raw = if target.starts_with('/') {
-                target.clone()
-            } else {
-                format!("{}/{target}", cwd.trim_end_matches('/'))
-            };
-            match canonicalize_posix_path(&raw, mode, false, fs, budget) {
+            let result = (|| {
+                let raw = command_operand(cwd, target)?;
+                canonicalize_posix_path(&raw, mode, false, fs, budget)
+            })();
+            match result {
                 Ok(resolved) => {
                     out.push_str(&resolved);
                     out.push_str(term);

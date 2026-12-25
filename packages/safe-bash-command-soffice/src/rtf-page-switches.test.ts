@@ -50,9 +50,9 @@ for (const route of ["command", "async"] as const) {
     const pdf = await convert(String.raw`{\rtf1 Before ${field(undefined, String.raw`{\b\fs36 9}9`)}${field("PAGE", "")}99\par\plain\pard ${field(String.raw`PAGE \\* alphabetic`)} ${field("NUMPAGES")} ${field("UNKNOWN")} after}`, route);
     assert.deepEqual(text(pdf), ["Before I199a 1 99 after"]);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs[7]!.fontName, "Helvetica-Bold");
+    assert.equal(glyphs[7]!.fontName, "LiberationSerif-Bold");
     assert.equal(glyphs[7]!.fontSize, 18);
-    assert.ok(glyphs.slice(8).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(glyphs.slice(8).every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
   });
 
   it(`retains numeric PAGE fields through automatic pagination and logical starts (${route})`, async () => {

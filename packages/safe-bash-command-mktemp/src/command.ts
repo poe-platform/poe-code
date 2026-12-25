@@ -130,10 +130,22 @@ export function createMktempCommand(configuration: MetadataCommandsOptions = {})
         try { await budget.output(`${display}\n`); }
         catch (error) {
           if (!parsed.dryRun) {
+            // Output cancellation must not cancel rollback, but a stuck filesystem
+            // must not keep the invocation alive indefinitely either.
+            const cleanup = new AbortController();
+            let timer: ReturnType<typeof setTimeout>;
+            const deadline = new Promise<void>(resolve => {
+              timer = setTimeout(() => { cleanup.abort(); resolve(); }, 1000);
+            });
             try {
-              if (parsed.directory) await rmdirFusePath(context.fs, path, { signal: context.signal });
-              else await removeFusePath(context.fs, path, { signal: context.signal });
+              await Promise.race([
+                parsed.directory
+                  ? rmdirFusePath(context.fs, path, { signal: cleanup.signal })
+                  : removeFusePath(context.fs, path, { signal: cleanup.signal }),
+                deadline,
+              ]);
             } catch { /* Preserve the pathname output error if cleanup also fails. */ }
+            finally { clearTimeout(timer!); }
           }
           throw error;
         }

@@ -3982,8 +3982,7 @@ fn cmd_nl(
     let mut patterns = BTreeMap::new();
     let mut values = BTreeMap::new();
     let mut no_renumber = false;
-    let mut default_delim = [b'\\', b':'];
-    let mut delim_bytes = default_delim.to_vec();
+    let mut delim_bytes = b"\\:".to_vec();
     let mut files = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -4072,9 +4071,8 @@ fn cmd_nl(
         };
         if key == 'd' {
             let next = stream_string_to_bytes(value);
-            if matches!(next.len(), 1 | 2) {
-                default_delim[..next.len()].copy_from_slice(&next);
-                delim_bytes = default_delim.to_vec();
+            if matches!(next.len(), 1 | 2) && next.len() <= delim_bytes.len() {
+                delim_bytes[..next.len()].copy_from_slice(&next);
             } else {
                 delim_bytes = next;
             }

@@ -221,7 +221,7 @@ test("codec loader destroys failed initialization and preserves abort identity",
 
 test("codec loader maps truncation and corrupt-data failures to diagnostics", async () => {
   for (const [status, message] of [[-4, /unexpected end/u], [-3, /corrupt|memory/u]] as const) {
-    const codec = await createCodec(options, new AbortController().signal, () => raw({ bridge_step() { return status; } }));
+    const codec = await createCodec(options, new AbortController().signal, () => raw({ bridge_step() { return status; }, bridge_produced() { return 0; } }));
     try { assert.throws(() => codec.step(Uint8Array.of(1), new Uint8Array(1), true), message); }
     finally { codec.close(); }
   }

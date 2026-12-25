@@ -193,6 +193,7 @@ export async function createCodec(
     }
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();
+    let pendingError: CompressedDataError | undefined;
     return {
       ...(module.diagnostics ? { diagnostics: () => module?.diagnostics?.() ?? "" } : {}),
       ...(selected ? { selectXzFilters(chain: number) {
@@ -205,15 +206,23 @@ export async function createCodec(
         signal.throwIfAborted();
         const active = module;
         if (!active) throw new Error("codec is closed");
+        if (pendingError) throw pendingError;
         if (input.length > 65536 || output.length < 1 || output.length > 65536) throw new RangeError("invalid codec buffer size");
         new Uint8Array(active.memory.buffer, inputPointer, input.length).set(input);
-        const status = active.bridge_step(inputPointer, input.length, outputPointer, output.length, flush === "block" ? 2 : flush === "sync" ? 3 : Number(finish));
+        let status = active.bridge_step(inputPointer, input.length, outputPointer, output.length, flush === "block" ? 2 : flush === "sync" ? 3 : Number(finish));
         signal.throwIfAborted();
         if (status === -6) throw new CompressedDataError("data integrity (CRC) error");
         if (status === -7) throw new UnrecognizedCompressionFormatError("bad magic number (file not created by bzip2)");
         if (status === -4) throw new CompressedDataError("unexpected end of file");
         if (status === -5) throw new CompressedDataError("Restored data doesn't match checksum");
-        if (status === -2 || status === -3) throw new CompressedDataError("invalid compressed data or codec memory limit exceeded");
+        if (status === -2 || status === -3) {
+          const error = new CompressedDataError("invalid compressed data or codec memory limit exceeded");
+          if (status !== -3 || options.format !== "xz" || !options.decompress || active.bridge_produced() === 0) throw error;
+          // liblzma may decode bytes and detect corruption in the same step.
+          // Drain those bytes before failing, without reading more input or stepping again.
+          pendingError = error;
+          status = 3;
+        }
         if (status !== 1 && status !== 2 && status !== 3 && status !== 4) throw new Error(`invalid codec status ${status}`);
         const consumed = active.bridge_consumed();
         const produced = active.bridge_produced();

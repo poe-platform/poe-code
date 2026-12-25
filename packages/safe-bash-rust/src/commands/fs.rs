@@ -549,6 +549,8 @@ pub(super) fn write_display_name(text: &mut String, name: &str, quote_name: bool
 
 mod ls_columns;
 
+mod ls_quote;
+
 fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut show_all = false;
     let mut show_dots = false;
@@ -573,7 +575,17 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     let mut time_key = "default";
     let mut time_style = env.get("TIME_STYLE").map_or("locale", String::as_str);
     let mut indicator = "none";
-    let mut quote_name = false;
+    let mut quoting_style = None;
+    let mut quoting_warning = String::new();
+    if let Some(value) = env.get("QUOTING_STYLE") {
+        if let Some(style) = ls_quote::select(value) {
+            quoting_style = Some(style);
+        } else {
+            quoting_style = Some("literal");
+            quoting_warning = format!("ls: ignoring invalid value of environment variable QUOTING_STYLE: '{value}'\n");
+        }
+    }
+    let mut hide_controls = None;
     let mut zero = false;
     let mut ended = false;
     let mut targets = Vec::new();
@@ -632,7 +644,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify" | "--width" | "--tabsize") {
+            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify" | "--width" | "--tabsize" | "--quoting-style") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
@@ -654,6 +666,23 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 Ok(value) => tabsize = value,
                 Err(_) => return err_out(&format!("ls: invalid {}: '{value}'\n", if option == "--width" { "line width" } else { "tab size" }), 2),
             }
+            i += 1;
+            continue;
+        }
+        if option == "--quoting-style" {
+            let value = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out("ls: option '--quoting-style' requires an argument\n", 2);
+                };
+                value
+            };
+            let Some(style) = ls_quote::select(value) else {
+                return err_out(&format!("ls: invalid argument '{value}' for '--quoting-style'\n"), 2);
+            };
+            quoting_style = Some(style);
             i += 1;
             continue;
         }
@@ -806,9 +835,18 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             reverse = true;
         } else if option == "--zero" {
             zero = true;
-            quote_name = false;
+            quoting_style = Some("literal");
+            hide_controls = Some(false);
         } else if option == "--quote-name" {
-            quote_name = true;
+            quoting_style = Some("c");
+        } else if option == "--escape" {
+            quoting_style = Some("escape");
+        } else if option == "--literal" {
+            quoting_style = Some("literal");
+        } else if option == "--hide-control-chars" {
+            hide_controls = Some(true);
+        } else if option == "--show-control-chars" {
+            hide_controls = Some(false);
         } else if option == "--classify" {
             let sel = inline.unwrap_or("always");
             let mut modes = [
@@ -911,7 +949,10 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     'r' => reverse = true,
                     'F' => indicator = "classify",
                     'p' => indicator = "slash",
-                    'Q' => quote_name = true,
+                    'Q' => quoting_style = Some("c"),
+                    'b' => quoting_style = Some("escape"),
+                    'N' => quoting_style = Some("literal"),
+                    'q' => hide_controls = Some(true),
                     'l' | 'n' => { long = true; columns = false; }
                     'g' => { long = true; columns = false; show_owner = false; }
                     'o' => { long = true; columns = false; show_group = false; }
@@ -1042,18 +1083,22 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         .to_ascii_lowercase();
     let unicode = locale.contains("utf-8") || locale.contains("utf8");
     let display_name = |out: &mut String, name: &str| {
-        if quote_name {
-            out.push_str(&quote_stat_name(
-                &crate::vfs::host_text(name),
-                Some("c"),
-                unicode,
-            ));
-        } else if zero || !crate::vfs::host_text(name).chars()
-            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+        // Retain terminal safety unless the caller explicitly selects a
+        // quoting or visibility mode. Printable captured names stay literal.
+        if quoting_style.is_none()
+            && hide_controls.is_none()
+            && crate::vfs::host_text(name)
+                .chars()
+                .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
         {
-            out.push_str(name);
-        } else {
             write_display_name(out, name, false);
+        } else {
+            out.push_str(&ls_quote::render(
+                name,
+                quoting_style.unwrap_or("literal"),
+                unicode,
+                hide_controls.unwrap_or(false),
+            ));
         }
     };
     let order = |entries: &mut [Entry], lexical: bool| {
@@ -1179,7 +1224,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     };
     let mut files = Vec::new();
     let mut dirs = Vec::new();
-    let mut stderr = String::new();
+    let mut stderr = quoting_warning;
     let mut out = String::new();
     let mut code: i32 = 0;
     let mut error = |e: String, status| {
@@ -7517,7 +7562,7 @@ mod tests {
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sxmkqNb".chars() {
+        for ch in "sxmk".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",

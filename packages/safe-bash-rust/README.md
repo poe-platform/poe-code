@@ -49,7 +49,7 @@ Native `ls` preserves printable Unicode and literal backslashes in captured name
 
 Native `ls -C` fills columns from top to bottom. `-w` or `--width` sets the line width (`0` means unlimited); `COLUMNS` supplies the default. `-T` or `--tabsize` controls padding tabs (`0` uses spaces).
 
-Native `ls -l --time-style=+%s` prints file times as epoch seconds; `TIME_STYLE` supplies the default style, and command-line options override it. `--full-time` selects long output with fractional seconds and the timezone offset. Named styles `full-iso`, `long-iso`, `iso`, and `locale`, custom formats with separate old/recent lines, and the shell's `TZ` are supported. Formatting obeys the shell's output and memory limits.
+Native `ls -l --time-style=+%s` prints file times as epoch seconds; `TIME_STYLE` supplies the default style, and command-line options override it. `--full-time` selects long output with fractional seconds and the timezone offset. Named styles `full-iso`, `long-iso`, `iso`, and `locale`, custom formats with separate old/recent lines, and the shell's `TZ` are supported. Formatting obeys the shell's output and memory limits. Use `ls -q` or `--hide-control-chars` to replace unprintable filename characters with `?` after quoting; `--show-control-chars` preserves them. The last visibility option wins, `--zero` clears hiding, and plain `ls` keeps control characters escaped.
 
 Native `ls -n --block-size=2 file` rounds a three-byte file up to two units. `--block-size 1K` selects 1,024-byte units; suffix-only `K` also prints the unit label. Sizes must be positive safe integers, including their suffix multiplier. The last `--block-size` or `-h` selects the long-size format, and listing retains filesystem permissions and execution budgets.
 

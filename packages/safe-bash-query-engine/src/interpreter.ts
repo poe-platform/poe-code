@@ -1874,7 +1874,7 @@ export class Interpreter {
     if (name === "tonumber" || name === "fromjson") {
       if (name === "tonumber" && isNumber(input)) { yield input; return; }
       if (typeof input !== "string") throw new JqError(name === "fromjson" ? `${describe(input, budget)} only strings can be parsed` : `${describe(input, budget)} cannot be parsed as a number`);
-      if (name === "tonumber" && input.includes("\0")) {
+      if (name === "tonumber" && (input.includes("\0") || input.trim() !== input)) {
         throw new JqError(`string (${await stringify(input, budget)}) cannot be parsed as a number`);
       }
       let result: Json;

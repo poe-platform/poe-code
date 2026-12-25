@@ -78,10 +78,10 @@ const cases = [
 ] as const;
 function document(suffix = "tab") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (properties: string) => `<w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:suff w:val="${suffix}"/><w:rPr>${properties}</w:rPr></w:lvl>`;
+  const level = (properties: string) => `<w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:suff w:val="${suffix}"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="720"/></w:tabs><w:ind w:left="720"/></w:pPr><w:rPr>${properties}</w:rPr></w:lvl>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body>${cases.map((_, index) => `<w:p><w:pPr><w:pStyle w:val="S${index}"/><w:numPr><w:numId w:val="${index + 1}"/></w:numPr></w:pPr><w:r><w:rPr>${reset}</w:rPr><w:t>Body</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}>${cases.map(([paragraph], index) => `<w:style w:type="paragraph" w:styleId="Base${index}"><w:rPr>${paragraph}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="S${index}"><w:basedOn w:val="Base${index}"/></w:style>`).join("")}</w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>${cases.map(([paragraph], index) => `<w:style w:type="paragraph" w:styleId="Base${index}"><w:name w:val="Base${index}"/><w:rPr>${paragraph}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="S${index}"><w:name w:val="S${index}"/><w:basedOn w:val="Base${index}"/></w:style>`).join("")}</w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${ns}>${cases.map(([, properties, override], index) => `<w:abstractNum w:abstractNumId="${index + 1}">${level(properties)}</w:abstractNum><w:num w:numId="${index + 1}"><w:abstractNumId w:val="${index + 1}"/>${override ? `<w:lvlOverride w:ilvl="0">${level(override)}</w:lvlOverride>` : ""}</w:num>`).join("")}</w:numbering>`)
   });
 }
@@ -93,7 +93,7 @@ for (const route of ["sync", "command"] as const) for (const suffix of ["space",
     assert.equal(lines.length, cases.length);
     for (const [index, line] of lines.entries()) {
       assert.equal(line.filter(g => g.unicode.trim()).map(g => g.unicode).join(""), "9.Body");
-      const rectangles = paths.filter(path => path.segments.some(p => "y" in p && Math.abs(p.y - line[0]!.baselineY) < 3));
+      const rectangles = paths.filter(path => path.segments.some(p => p.kind === "rect" && p.y < line[0]!.baselineY && p.y + p.height > line[0]!.baselineY));
       assert.equal(rectangles.length, cases[index]![3] ? suffix === "tab" ? 2 : 1 : 0, `case ${index}`);
       for (const path of rectangles) {
         assert.deepEqual(path.fillColor, {r: 0, g: 1, b: 1});

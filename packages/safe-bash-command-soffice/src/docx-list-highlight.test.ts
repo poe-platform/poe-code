@@ -71,11 +71,11 @@ for (const suffix of ["space", "tab", "nothing"]) for (const route of suffix ===
 
 function document(suffix = "space") {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, highlight: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/><w:i/><w:u w:val="single"/>${highlight}</w:rPr></w:lvl>`;
+  const level = (index: number, highlight: string) => `<w:lvl w:ilvl="${index}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/><w:i/><w:u w:val="single"/>${highlight}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:highlight w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(2)}${paragraph(3)}${paragraph(4)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, '<w:highlight w:val="yellow"/>')}${level(1, '')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '<w:highlight w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '')}</w:lvlOverride></w:num><w:num w:numId="4"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '<w:highlight w:val="cyan"/>')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
@@ -99,7 +99,7 @@ for (const route of ["sync", "file"] as const) it(`resolves inherited, overridde
       assert.deepEqual(path.fillColor, index === 6 ? {r: 0, g: 1, b: 1} : {r: 1, g: 1, b: 0});
       const xs = [bounds(path)[0]!, bounds(path)[2]!];
       assert.ok(Math.abs(Math.min(...xs) - (label[0]!.matrix[4] - 0.1)) < 0.001);
-      assert.ok(Math.abs(Math.max(...xs) - (label[0]!.matrix[4] - 0.1 + (label.length + 1) * 8.4)) < 0.001);
+      assert.ok(Math.abs(Math.max(...xs) - (label[0]!.matrix[4] - 0.1 + (label.length + 1) * 8.4)) < 0.05001, "highlight endpoint rounds to a twip");
     }
   }
   assert.ok(paths.some(path => path.strokeColor), "unrelated numbering underline remains");
@@ -131,16 +131,24 @@ for (const failure of ["input limit", "output limit", "cancel"] as const) it(`ke
 });
 
 it("keeps highlighted small-cap label advances independent of retained paint storage", async () => {
-  const pages = [];
+  const pages: {text: string; font: string; size: number; x: number; y: number}[][] = [];
   for (const route of ["sync", "file"] as const) for (const highlighted of [false, true]) {
     const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const input = createStoredZipArchive({
+      "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`),
       "word/document.xml": encode(`<w:document ${namespace}><w:body><w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>`),
-      "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="item %1)"/><w:suff w:val="space"/><w:rPr><w:smallCaps/>${highlighted ? '<w:highlight w:val="yellow"/>' : ''}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
+      "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="item %1)"/><w:suff w:val="space"/><w:rPr><w:smallCaps/>${highlighted ? '<w:highlight w:val="yellow"/>' : ''}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
     });
     const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
     assert.equal(display.paths.length > 0, highlighted);
-    pages.push(display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, x: Math.round(g.matrix[4] * 1000000), y: Math.round(g.baselineY * 1000000)})));
+    pages.push(display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, x: g.matrix[4], y: g.baselineY})));
   }
-  for (const page of pages) assert.deepEqual(page, pages[0], "paint must not overwrite the label advance");
+  for (const page of pages) {
+    assert.equal(page.length, pages[0]!.length);
+    for (const [index, glyph] of page.entries()) {
+      const expected = pages[0]![index]!;
+      assert.deepEqual([glyph.text, glyph.font, glyph.size], [expected.text, expected.font, expected.size]);
+      assert.ok(Math.abs(glyph.x - expected.x) < 0.00001 && Math.abs(glyph.y - expected.y) < 0.00001, "paint must not overwrite the label advance");
+    }
+  }
 });

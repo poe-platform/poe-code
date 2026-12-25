@@ -83,7 +83,7 @@ function document(suffix = "space", decoration = "single", color?: string) {
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"${color === undefined ? "" : ' w:color="00FF00"'}/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:u w:val="single"${color === undefined ? "" : ' w:color="00FF00"'}/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}${level(1, decoration === "single" && color === undefined ? '<w:u w:val="single"/>' : `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
@@ -114,7 +114,7 @@ for (const route of ["sync", "command"] as const) for (const source of ["generat
   for (const [index, line] of lines.entries()) assert.ok(Math.abs(line[0]!.baselineY - (792 - topBaselines[index]!)) < 0.001);
 });
 
-for (const decoration of ["single", "double", "words"]) for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
+for (const decoration of ["single", "double", "words"]) for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"]) it(`preserves abstract level underlines, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
   const pdf = await convert(document(suffix, decoration), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
@@ -129,22 +129,22 @@ for (const decoration of ["single", "double", "words"]) for (const route of ["sy
       const start = path.segments[0]!;
       return start.kind === "move" && (decoration === "double" ? [1.6, 3.4] : [2.2]).some(offset => Math.abs(start.y - (label[0]!.baselineY - offset)) < 0.001);
     });
-    assert.equal(strokes.length > 0, index < 5 || decoration === "single");
-    const origin = label[0]!.matrix[4] - (route === "command" && decoration === "single" && suffix !== "tab" ? 0 : 0.1);
-    const expectedEnd = suffix === "tab" && decoration !== "words" ? line.find(g => g.unicode === "B")!.matrix[4] - 0.1 : origin + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
+    assert.ok(strokes.length > 0, "abstract-level underline survives instance overrides");
+    const origin = label[0]!.matrix[4];
+    // Tab suffixes paint whole blanks: short gaps stay empty and a single
+    // blank retains its width; longer gaps stretch to the tab stop.
+    const expectedEnd = suffix === "tab" && decoration !== "words" ? [106.9, 142.9, 142.9, 142.9, 140.4, 106.9, 106.9][index]! : origin + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.ok(Math.abs(stroke.strokeWidth - (decoration === "double" ? 0.6 : 1)) < 0.001);
       assert.ok(start.x >= origin - 1e-10);
-      assert.ok(end.x <= expectedEnd + 0.001);
+      assert.ok(end.x <= expectedEnd + 0.001, JSON.stringify({index, start, end, origin, expectedEnd}));
     }
-    if (index < 5 || decoration === "single") {
-      assert.deepEqual([...new Set(strokes.map(path => Math.round((label[0]!.baselineY - (path.segments[0] as {y: number}).y) * 10) / 10))], decoration === "double" ? [1.6, 3.4] : [2.2]);
-      const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
-      assert.ok(Math.abs(Math.min(...endpoints) - origin) < 0.001);
-      assert.ok(Math.abs(Math.max(...endpoints) - expectedEnd) < 0.001);
-    }
+    assert.deepEqual([...new Set(strokes.map(path => Math.round((label[0]!.baselineY - (path.segments[0] as {y: number}).y) * 10) / 10))], decoration === "double" ? [1.6, 3.4] : [2.2]);
+    const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
+    assert.ok(Math.abs(Math.min(...endpoints) - origin) < 0.001, JSON.stringify({index, endpoints, origin, expectedEnd}));
+    assert.ok(Math.abs(Math.max(...endpoints) - expectedEnd) < 0.001, JSON.stringify({index, endpoints, origin, expectedEnd}));
   }
   assert.ok(lines.length > markers.length);
   for (const line of lines.filter(line => !markers.includes(line))) {

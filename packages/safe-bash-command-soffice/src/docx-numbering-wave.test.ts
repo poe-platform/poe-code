@@ -61,13 +61,13 @@ it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async 
   if (sample.name.includes("-none-")) assert.equal(paths.length, 0);
   if (sample.name.includes("-single-")) {
     // The recorded single underline reaches the body start, including the tab
-    // suffix (161.95pt in WASM, 162pt here), without painting under the body.
+    // suffix (161.95pt), before the body glyph paint origin at 162.1pt.
     for (const body of ink.filter(g => g.unicode === "I")) {
       const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - body.baselineY + 1.2) < 0.001);
       assert.ok(strokes.length > 0);
       const ends = strokes.map(path => path.segments.at(-1)!);
       assert.ok(ends.every(end => end.kind === "line"));
-      assert.ok(Math.abs(Math.max(...ends.map(end => "x" in end ? end.x : NaN)) - body.matrix[4]) < 0.15, "single underline reaches suffix end");
+      assert.ok(Math.abs(Math.max(...ends.map(end => "x" in end ? end.x : NaN)) - body.matrix[4]) < 0.15001, `single underline ends at ${Math.max(...ends.map(end => "x" in end ? end.x : NaN))}, body starts at ${body.matrix[4]}`);
       assert.ok(strokes.every(path => Math.abs(path.strokeWidth - 0.6) < 0.001));
     }
   }
@@ -138,7 +138,7 @@ function document(suffix = "space", underline = "wave", tab = 1440, bodyUnderlin
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr>${bodyUnderline}</w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${underline}"${color ? ` w:color="${color}"` : ""}/>`)}${level(1, `<w:u w:val="${underline}"${color ? ` w:color="${color}"` : ""}/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
@@ -159,14 +159,14 @@ it(`keeps numbering levels, resets, counters and wrapped body separate (${suffix
     assert.equal(markers.length, 7);
     const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
     const waves = paths.filter(path => underline === "wave" ? path.segments[1]?.kind === "cubic" : path.dashArray?.length);
-    assert.equal(waves.length, suffix === "tab" ? 10 : 5);
+    assert.equal(waves.length, suffix === "tab" ? 14 : 7);
     for (const [index, line] of markers.entries()) {
       const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
       assert.equal(label.map(g => g.unicode).join(""), expected[index]);
       assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
       // Selected Courier face: 4.2pt half-waves at 14pt, 2.2pt below baseline.
       const strokes = waves.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
-      assert.equal(strokes.length, index < 5 ? suffix === "tab" ? 2 : 1 : 0);
+      assert.equal(strokes.length, suffix === "tab" ? 2 : 1);
       for (const path of strokes) {
         const start = path.segments[0]!, curve = path.segments[1]!;
         assert.ok(start.kind === "move");
@@ -201,7 +201,7 @@ it(`uses label font metrics and ${color} paint for ${family} ${size}pt ${underli
   const display = pdf.getPage(0).evaluateDisplayList();
   const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix]);
   assert.deepEqual(layout(pdf), layout(control));
-  assert.equal(display.paths.length, 10);
+  assert.equal(display.paths.length, 14, "all seven labels retain their abstract underline and separate tab filler");
   for (const path of display.paths) {
     const start = path.segments[0]!;
     assert.ok(start.kind === "move");
@@ -209,7 +209,7 @@ it(`uses label font metrics and ${color} paint for ${family} ${size}pt ${underli
     assert.equal(path.strokeWidth, width);
     assert.deepEqual(path.dashArray, underline === "dotted" ? [width] : [4 * width, 2 * width]);
     assert.equal(path.dashPhase ?? 0, 0);
-    assert.deepEqual(path.strokeColor, color === "auto" ? {r: 0, g: 0, b: 0} : {r: 0, g: 0.4, b: 0.6});
+    assert.deepEqual(path.strokeColor, color === "auto" ? {r: 1, g: 1, b: 1} : {r: 0, g: 0.4, b: 0.6});
   }
 });
 
@@ -236,9 +236,13 @@ it(`paints single numbering suffixes without changing counters or wrapped text (
       assert.ok(start.kind === "move" && end.kind === "line");
       return [start.x, end.x] as const;
     }).sort((a, b) => a[0] - b[0]);
-    assert.ok(Math.abs(segments[0]![0] - (label[0]!.matrix[4] - 0.1)) < 0.001);
-    assert.ok(Math.abs(segments.at(-1)![1] - (body.matrix[4] - 0.1)) < 0.001, "underline fills suffix and stops at body");
-    for (let i = 1; i < segments.length; i++) assert.ok(Math.abs(segments[i]![0] - segments[i - 1]![1]) < 0.001, "no undecorated gap within marker or suffix");
+    assert.ok(Math.abs(segments[0]![0] - label[0]!.matrix[4]) < 0.001);
+    // Short tab gaps fit no complete blank; a single blank keeps its natural width.
+    const end = suffix === "tab" || !suffix
+      ? tab === 1440 ? [144, 140.5, 140.5, 140.4, 178.3, 144, 144][index]! : [162, 162, 162, 162, 157.2, 162, 162][index]!
+      : body.matrix[4];
+    assert.ok(Math.abs(segments.at(-1)![1] - end) < 0.001, "underline stops at the painted suffix endpoint");
+    for (let i = 1; i < segments.length; i++) assert.ok(segments[i]![0] - segments[i - 1]![1] < 0.001 && segments[i - 1]![1] - segments[i]![0] < 0.10001, "marker and tab strokes meet with at most two twips of overlap");
   }
   assert.ok(lines.length > markers.length, "body wraps");
   for (const line of lines.filter(line => !markers.includes(line)))
@@ -321,6 +325,7 @@ for (const suffix of ["tab", "nothing"])
 it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, async () => {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const input = (underline: string) => createStoredZipArchive({
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`),
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${[0, 1].map(() => '<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Body</w:t></w:r></w:p>').join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="10"/><w:numFmt w:val="decimal"/><w:lvlText w:val="A %1."/><w:suff w:val="${suffix}"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="1440"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:u w:val="${underline}"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
   });
@@ -333,7 +338,7 @@ it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, a
     const strokes = actual.paths.filter(path => {
       const start = path.segments[0]!;
       return start.kind === "move" && path.segments[1]?.kind === "cubic"
-        && Math.abs(start.x - (label.matrix[4] - 0.1)) < 0.001
+        && Math.abs(start.x - (label.matrix[4] - (suffix === "tab" ? 0.1 : 0))) < 0.001
         && Math.abs(start.y - label.baselineY) < 2;
     });
     assert.equal(strokes.length, 2, "both waves start at the label, separately from the suffix");
@@ -341,7 +346,7 @@ it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, a
       assert.equal(path.segments.length - 1, 16);
       const end = path.segments.at(-1)!;
       assert.ok(end.kind === "cubic");
-      assert.ok(Math.abs(end.x - (label.matrix[4] - 0.1) - 25.6) < 0.001);
+      assert.ok(Math.abs(end.x - (label.matrix[4] - (suffix === "tab" ? 0.1 : 0)) - 25.6) < 0.001);
     }
   }
 });

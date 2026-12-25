@@ -64,8 +64,10 @@ fn fade_out_uses_the_exclusive_stop_position_without_bridge() {
                 b"data" => {
                     assert_eq!(length % 4, 0);
                     samples.extend(
-                        data.chunks_exact(4)
-                            .map(|v| f32::from_le_bytes(v.try_into().unwrap())),
+                        data.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|v| f32::from_le_bytes(*v)),
                     );
                 }
                 _ => {}
@@ -140,8 +142,10 @@ fn assert_fade(shape: &str, prefix: [f32; 4]) {
             }
             b"data" => samples.extend(
                 payload
-                    .chunks_exact(4)
-                    .map(|sample| f32::from_le_bytes(sample.try_into().unwrap())),
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|sample| f32::from_le_bytes(*sample)),
             ),
             _ => {}
         }

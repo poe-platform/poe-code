@@ -13,7 +13,7 @@ const oracle = PdfDocument.load(new Uint8Array(readFileSync(new URL("./fixtures/
 const previous = Uint8Array.of(1, 2, 3);
 function document(href = "./Pictures/red%20%26%20blue.png", position = 'text:anchor-type="as-char"', include = true) {
   return createStoredZipArchive({
-    "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p>Before</text:p><text:p><draw:frame ${position} svg:width="2.54cm" svg:height="12.7mm"><draw:image xlink:href="${href}"/></draw:frame></text:p><text:p>After</text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>Before</text:p><text:p><draw:frame ${position} svg:width="2.54cm" svg:height="12.7mm"><draw:image xlink:href="${href}"/></draw:frame></text:p><text:p>After</text:p></office:text></office:body></office:document-content>`),
     ...(include ? {"Pictures/red & blue.png": media} : {})
   });
 }
@@ -72,7 +72,7 @@ for (const mode of modes) it(`reports missing or external ODT resources without 
 });
 
 for (const mode of modes) it(`keeps ordinary ODT text and text export unchanged (${mode})`, async () => {
-  const input = createStoredZipArchive({"content.xml": encode('<office:document-content xmlns:office="office" xmlns:text="text"><office:body><office:text><text:p>Plain &amp; simple</text:p></office:text></office:body></office:document-content>')});
+  const input = createStoredZipArchive({"content.xml": encode('<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Plain &amp; simple</text:p></office:text></office:body></office:document-content>')});
   const result = await convert(mode, input);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(result.output);
@@ -106,7 +106,7 @@ it("publishes image data in bounded chunks and cancels during retained processin
     return at % 4 === 3 ? 255 : seed & 255;
   });
   const input = createStoredZipArchive({
-    "content.xml": encode('<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><text:p>Before</text:p><text:p><draw:frame text:anchor-type="as-char" svg:width="72pt" svg:height="72pt"><draw:image xlink:href="Pictures/image.png"/></draw:frame></text:p><text:p>After</text:p></office>'),
+    "content.xml": encode('<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><text:p>Before</text:p><text:p><draw:frame text:anchor-type="as-char" svg:width="72pt" svg:height="72pt"><draw:image xlink:href="Pictures/image.png"/></draw:frame></text:p><text:p>After</text:p></office>'),
     "Pictures/image.png": encodePng({width: 128, height: 128, data: pixels})
   });
   for (const cancel of [false, true]) {
@@ -144,8 +144,8 @@ it("publishes image data in bounded chunks and cancels during retained processin
 
 for (const mode of modes) it(`honors inherited graphic margins in ODT inline image flow (${mode})`, async () => {
   const make = (margin: boolean) => createStoredZipArchive({
-    "styles.xml": encode(`<office xmlns:style="style" xmlns:fo="fo"><style:style style:name="Base" style:family="graphic"><style:graphic-properties fo:margin="${margin ? 9 : 0}pt" fo:margin-left="${margin ? 1 : 0}in" fo:margin-right="${margin ? 18 : 0}pt"/></style:style></office>`),
-    "content.xml": encode(`<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink" xmlns:style="style" xmlns:fo="fo"><style:style style:name="Child" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties fo:margin-bottom="${margin ? 27 : 0}pt"/></style:style><text:p><draw:frame draw:style-name="Child" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame></text:p><text:p>After</text:p></office>`),
+    "styles.xml": encode(`<office xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><style:style style:name="Base" style:family="graphic"><style:graphic-properties fo:margin="${margin ? 9 : 0}pt" fo:margin-left="${margin ? 1 : 0}in" fo:margin-right="${margin ? 18 : 0}pt"/></style:style></office>`),
+    "content.xml": encode(`<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><style:style style:name="Child" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties fo:margin-bottom="${margin ? 27 : 0}pt"/></style:style><text:p><draw:frame draw:style-name="Child" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="Pictures/red.png"/></draw:frame></text:p><text:p>After</text:p></office>`),
     "Pictures/red.png": media
   });
   const results = [];
@@ -184,7 +184,7 @@ for (const mode of modes) it(`matches the WASM graphic-margin delta and image pi
 for (const mode of modes) it(`uses right graphic margins when wrapping inline images and rejects style cycles atomically (${mode})`, async () => {
   for (const cycle of [false, true]) {
     const input = createStoredZipArchive({
-      "content.xml": encode(`<office xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink" xmlns:style="style" xmlns:fo="fo"><style:style style:name="Margin" style:family="graphic" ${cycle ? 'style:parent-style-name="Margin"' : ""}><style:graphic-properties fo:margin-right="450pt"/></style:style><text:p><draw:frame draw:style-name="Margin" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame></text:p></office>`),
+      "content.xml": encode(`<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><style:style style:name="Margin" style:family="graphic" ${cycle ? 'style:parent-style-name="Margin"' : ""}><style:graphic-properties fo:margin-right="450pt"/></style:style><text:p><draw:frame draw:style-name="Margin" text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame><draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="image.png"/></draw:frame></text:p></office>`),
       "image.png": media
     });
     const result = await convert(mode, input);

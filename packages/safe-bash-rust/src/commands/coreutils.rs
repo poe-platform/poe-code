@@ -9777,6 +9777,8 @@ fn parse_date_spec_full(
                     | "secs"
                     | "minute"
                     | "minutes"
+                    | "min"
+                    | "mins"
                     | "hour"
                     | "hours"
                     | "day"
@@ -9828,7 +9830,7 @@ fn parse_date_spec_full(
                         Some(raw_amt)
                     }
                     .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
-                    if unit_tok.starts_with("minute") {
+                    if unit_tok.starts_with("min") {
                         return Ok((base_sec + amount * 60, base_ns));
                     } else if unit_tok.starts_with("hour") {
                         return Ok((base_sec + amount * 3600, base_ns));

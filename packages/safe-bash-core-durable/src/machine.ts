@@ -4717,7 +4717,7 @@ export class DurableExecution {
     const script = this.#program[reference]!, command = script.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
     const element = word?.array?.elements[0];
     if (script.lists.length !== 1 || script.lists[0]!.commands.length !== 1 || command?.kind !== 'simple' || command.redirects.length || command.words.length !== 1 ||
-      !word?.assignment || word.assignment.endsWith('+') || !word.array || word.array.compound || word.array.elements.length !== 1 || !element || element.subscript === null) return null;
+      !word?.assignment || word.assignment.endsWith('+') || !word.array || !equalValues(word.array.label, argument) || word.array.compound || word.array.elements.length !== 1 || !element || element.subscript === null) return null;
     const parts = word.array.words[element.value]!.parts;
     if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return null;
     return { reference, name: word.assignment };

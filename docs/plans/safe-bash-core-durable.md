@@ -5487,3 +5487,26 @@ returns status two. Function protection, unset, arrays, listings and scoped/glob
 attributes also need coverage. Implement these as explicit saved failure phases,
 with signal tests around admission/publication, rather than a generic setter
 exception. The package remains unhooked and the 96-hour goal remains active.
+
+Readonly investigation produced 55 failing checkpoint tests, retained temporarily
+in out/durable-readonly.test.ts until implementation begins. While tracing its
+write paths, the shared dynamic-target parser exposed the same partial-reference
+problem already fixed for indirect expansion: read and wait -p could execute
+substitution commands from malformed names such as a[$(effect)]= #ignored[1].
+All eight read/wait reproductions failed before the fix; native Bash rejects
+these targets without executing their substitutions. Runtime validation now
+requires the entire parsed array label to match the target, and read/wait/named
+descriptor snapshot validation requires the same source identity. Two snapshot
+forgery tests cover comment suffixes, command prefixes and leading whitespace.
+This is a separate atomic correction before readonly implementation. Format
+130 remains unchanged because valid snapshot shapes are unchanged.
+
+Indirect-release Pages run 51801031163 succeeded. Root Package CI 51801031136
+failed and its failure log is retained for current-source investigation; the
+owning durable publication and installed-package verification remain successful.
+
+The target correction passed local build/lint, all 3,184 tests and six actual
+process restarts at read/wait target admission, arithmetic writes and publication.
+The previous receipt's root Package CI 51801539263 and Pages 51801539204 both
+succeeded. The earlier source-run root failures were the same Markdown parser
+and renderer cases; this does not establish those cases are fixed.

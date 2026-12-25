@@ -36,7 +36,10 @@ async function convert(input: Uint8Array, route: "async" | "sync" | "file" | "co
   await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, path, previous);
   let stderr = "";
   const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
-  const args = ["--headless", "--convert-to", format, "/input.rtf"];
+  // Exact imported-pixel guards require lossless export; default quality is
+  // covered separately by pdf-image-quality-default.test.ts.
+  const conversion = format === "pdf" ? 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}' : format;
+  const args = ["--headless", "--convert-to", conversion, "/input.rtf"];
   const result = route === "async" ? await runSofficeCli(args, files) : route === "sync" ? runSofficeCliSync(args, files)
     : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...sinks})
     : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks});

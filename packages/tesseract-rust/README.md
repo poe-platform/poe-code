@@ -264,6 +264,10 @@ The upstream hOCR renderer and Python `--plugin` extensions are unavailable;
 requests fail explicitly before reading input or writing output. Python code
 is never loaded from the host or virtual filesystem.
 
+Supported long options accept unambiguous abbreviations, such as `--lang eng`,
+`--output-ty pdf`, and `--tit Audit`. Ambiguous prefixes such as `--o` are
+syntax errors. Use `--` to end option parsing for filenames beginning with `-`.
+
 The `ocrmypdf` CLI targets OCRmyPDF 16.10.4 error conventions; `--version`
 reports `16.10.4+poe` to identify this compatibility implementation. Syntax
 errors return 2, incompatible options 1, missing language models 3, filesystem

@@ -300,20 +300,56 @@ impl From<&str> for PdfCliError {
 }
 
 pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
-    if args
-        .iter()
-        .take_while(|arg| arg.as_str() != "--")
-        .any(|arg| matches!(arg.as_str(), "--help" | "-h"))
-    {
-        return Ok(PdfAction::Help);
-    }
-    if args
-        .iter()
-        .take_while(|arg| arg.as_str() != "--")
-        .any(|arg| arg == "--version")
-    {
-        return Ok(PdfAction::Version);
-    }
+    const FLAG_OPTIONS: &[&str] = &[
+        "--skip-text",
+        "-s",
+        "--force-ocr",
+        "-f",
+        "--deskew",
+        "-d",
+        "--redo-ocr",
+        "--rotate-pages",
+        "-r",
+        "--clean",
+        "-c",
+        "--clean-final",
+        "--remove-background",
+        "--quiet",
+        "-q",
+        "--progress-bar",
+        "--no-progress-bar",
+        "--use-threads",
+        "--jbig2-lossy",
+    ];
+    const VALUE_OPTIONS: &[&str] = &[
+        "-l",
+        "--language",
+        "--tessdata-dir",
+        "--oversample",
+        "--image-dpi",
+        "--output-type",
+        "-O",
+        "--optimize",
+        "--jpeg-quality",
+        "--jpg-quality",
+        "--png-quality",
+        "--jbig2-page-group-size",
+        "--jbig2-threshold",
+        "--mode",
+        "--tesseract-pagesegmode",
+        "--tesseract-oem",
+        "--tesseract-config",
+        "--pages",
+        "--rotate-pages-threshold",
+        "--title",
+        "--author",
+        "--subject",
+        "--keywords",
+        "--jobs",
+        "-j",
+        "--pdf-renderer",
+        "--plugin",
+    ];
     let mut request = PdfRequest {
         input: String::new(),
         output: String::new(),
@@ -378,34 +414,39 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
         } else {
             (raw, None)
         };
-        if options && arg == "-h" {
-            return Ok(PdfAction::Help);
-        } else if options && raw == "--" {
+        let arg = if options && arg.starts_with("--") && arg != "--" {
+            let declared = FLAG_OPTIONS
+                .iter()
+                .chain(VALUE_OPTIONS)
+                .chain(["--help", "--version", "--verbose", "--sidecar"].iter())
+                .copied();
+            if declared.clone().any(|option| option == arg) {
+                arg
+            } else {
+                let mut matches = declared.filter(|option| option.starts_with(arg));
+                match (matches.next(), matches.next()) {
+                    (Some(option), None) => option,
+                    (Some(_), Some(_)) => {
+                        return Err(format!("Ambiguous ocrmypdf option: {arg}").into());
+                    }
+                    _ => arg,
+                }
+            }
+        } else {
+            arg
+        };
+        if options && raw == "--" {
             options = false;
-        } else if options
-            && matches!(
-                arg,
-                "--skip-text"
-                    | "-s"
-                    | "--force-ocr"
-                    | "-f"
-                    | "--deskew"
-                    | "-d"
-                    | "--redo-ocr"
-                    | "--rotate-pages"
-                    | "-r"
-                    | "--clean"
-                    | "-c"
-                    | "--clean-final"
-                    | "--remove-background"
-                    | "--quiet"
-                    | "-q"
-                    | "--progress-bar"
-                    | "--no-progress-bar"
-                    | "--use-threads"
-                    | "--jbig2-lossy"
-            )
-        {
+        } else if options && matches!(arg, "--help" | "-h" | "--version") {
+            if inline.is_some() {
+                return Err(format!("{arg} does not take a value").into());
+            }
+            return Ok(if arg == "--version" {
+                PdfAction::Version
+            } else {
+                PdfAction::Help
+            });
+        } else if options && FLAG_OPTIONS.contains(&arg) {
             if inline.is_some() {
                 return Err(format!("{arg} does not take a value").into());
             }
@@ -453,37 +494,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
             } else {
                 String::new()
             });
-        } else if options
-            && matches!(
-                arg,
-                "-l" | "--language"
-                    | "--tessdata-dir"
-                    | "--oversample"
-                    | "--image-dpi"
-                    | "--output-type"
-                    | "-O"
-                    | "--optimize"
-                    | "--jpeg-quality"
-                    | "--jpg-quality"
-                    | "--png-quality"
-                    | "--jbig2-page-group-size"
-                    | "--jbig2-threshold"
-                    | "--mode"
-                    | "--tesseract-pagesegmode"
-                    | "--tesseract-oem"
-                    | "--tesseract-config"
-                    | "--pages"
-                    | "--rotate-pages-threshold"
-                    | "--title"
-                    | "--author"
-                    | "--subject"
-                    | "--keywords"
-                    | "--jobs"
-                    | "-j"
-                    | "--pdf-renderer"
-                    | "--plugin"
-            )
-        {
+        } else if options && VALUE_OPTIONS.contains(&arg) {
             let value = if let Some(value) = inline {
                 value
             } else {

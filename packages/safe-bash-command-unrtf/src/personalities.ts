@@ -75,7 +75,7 @@ export const personalities: Readonly<Record<string, Readonly<Record<string,strin
   "table_row_end": "\\row",
   "table_cell_begin": "",
   "table_cell_end": "\n\\cell",
-  "font_begin": "{\\f%",
+  "font_begin": "{\\f% ",
   "font_end": "}",
   "fontsize_begin": "{\\fs% ",
   "fontsize_end": "}",

@@ -74,7 +74,11 @@ export class PersonalityRenderer {
       const char = text[i]!;
       if (char === '\\' && text[i+1] === '%') { this.append('%',offset); i++; }
       else if (char === '%') {
-        for (const part of value) this.append(this.alias(part),offset);
+        for (const part of value) {
+          if (this.options.format === 'rtf' && name === 'fonttable_fontname' && (part === ';' || part.charCodeAt(0) < 32))
+            this.append('\\u'+part.charCodeAt(0)+"\\'3f",offset);
+          else this.append(this.alias(part),offset);
+        }
       } else this.append(char,offset);
     }
   }
@@ -92,6 +96,14 @@ export class PersonalityRenderer {
 
   private beginBody(offset:number):void {
     if (this.body) return;
+    if (this.fonts.size && this.personality.fonttable_begin !== undefined) {
+      this.template('fonttable_begin',offset);
+      for (const [id,name] of this.fonts) {
+        this.template('fonttable_fontnr',offset,String(id));
+        this.template('fonttable_fontname',offset,name);
+      }
+      this.template('fonttable_end',offset);
+    }
     if (!this.options.inline) { this.template('header_end',offset); this.template('body_begin',offset); }
     this.body = true;
   }
@@ -182,7 +194,7 @@ export class PersonalityRenderer {
         if (this.table && !this.row) { this.template('table_end',offset); this.table = false; }
         if (this.row && !this.cell) { this.template('table_cell_begin',offset); this.cell = true; }
         const font = this.defaultFont === undefined ? undefined : this.fonts.get(this.defaultFont);
-        if (font !== undefined && !this.active.some(attr => attr.kind === 'font')) this.setStyle('font','font',font,offset);
+        if (font !== undefined && !this.active.some(attr => attr.kind === 'font')) this.setStyle('font','font',this.options.format === 'rtf' ? String(this.defaultFont) : font,offset);
         this.beginStyles(offset);
         for (const char of event.text) {
           if (char === '\n') {
@@ -206,7 +218,7 @@ export class PersonalityRenderer {
         } else if (name === 'plain') {
           this.endStyles(offset); this.active = [];
         } else if (name === 'deff') this.defaultFont = parameter;
-        else if (name === 'f') this.setStyle('font','font',this.fonts.get(parameter!)!,offset);
+        else if (name === 'f') this.setStyle('font','font',this.options.format === 'rtf' ? String(parameter) : this.fonts.get(parameter!)!,offset);
         else if (name === 'fs') {
           if (parameter === undefined || parameter <= 0 || parameter > 32767) throw new UnrtfError('E_PARSE','Invalid font size',offset);
           const points = parameter / 2;

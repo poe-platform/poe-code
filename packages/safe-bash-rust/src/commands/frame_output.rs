@@ -20,6 +20,32 @@ pub(super) fn image_format(name: &str, numbered: bool) -> Option<&'static str> {
     })
 }
 
+pub(super) fn miff<'a>(
+    images: impl Iterator<Item = &'a Raster>,
+    limit: usize,
+) -> Result<Vec<u8>, &'static str> {
+    let mut out = Vec::new();
+    for im in images {
+        if im.pixels.iter().any(|p| p[3] != 255) {
+            return Err("MIFF output requires opaque RGB pixels");
+        }
+        let header = format!(
+            "id=ImageMagick version=1.0\nclass=DirectClass colors=0 matte=False\ncolumns={} rows={} depth=8\ncolorspace=sRGB\ncompression=None\n\x0c\n:\x1a",
+            im.width, im.height
+        );
+        let size = im.pixels.len().checked_mul(3)
+            .and_then(|n| n.checked_add(header.len()))
+            .filter(|n| *n <= limit.saturating_sub(out.len()))
+            .ok_or("output byte limit exceeded")?;
+        out.try_reserve_exact(size).map_err(|_| "image exceeds memory budget")?;
+        out.extend_from_slice(header.as_bytes());
+        for pixel in &im.pixels {
+            out.extend_from_slice(&pixel[..3]);
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn tiff<'a>(
     images: impl Iterator<Item = (&'a Raster, u32)>,
     limit: usize,
@@ -134,6 +160,7 @@ pub(super) fn encode(
         }
         "exr" => super::exr::encode_raster(im, limit)?,
         "qoi" => super::qoi::encode(im, im.alpha, false, limit)?,
+        "miff" => miff(std::iter::once(im), limit)?,
         "pdf" => pdf(im, limit)?,
         "heic" | "heif" | "avif" => super::heif::encode(im, format, density, limit)?,
         "jpeg" => jpeg::encode(jpeg::Input::Raster(im, quality, density), limit)?,

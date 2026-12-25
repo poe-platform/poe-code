@@ -145,6 +145,7 @@ pub(super) fn destination(spec: &str) -> Option<(&'static str, &str)> {
 
 pub(super) fn named_destination(spec: &str) -> Option<(&'static str, &str)> {
     let format=|name:&str| match name.to_ascii_lowercase().as_str() {
+        "miff" => Some("miff"),
         "png24"=>Some("png24"),"png32"=>Some("png32"),"png48"=>Some("png48"),"png64"=>Some("png64"),
         "rgb"=>Some("rgb"),"rgba"=>Some("rgba"),"pdf"=>Some("pdf"),"png"=>Some("png"),"webp"=>Some("webp"),"gif"=>Some("gif"),"jpg"|"jpeg"=>Some("jpeg"),"bmp"=>Some("bmp"),"tiff"|"tif"=>Some("tiff"),
         "heic"=>Some("heic"),"heif"=>Some("heif"),"avif"=>Some("avif"),"ppm"=>Some("ppm"),"pgm"=>Some("pgm"),"pbm"=>Some("pbm"),"qoi"=>Some("qoi"),_=>None

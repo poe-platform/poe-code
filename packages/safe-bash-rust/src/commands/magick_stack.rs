@@ -280,6 +280,7 @@ impl Images {
         limit: usize,
     ) -> Result<Vec<u8>, &'static str> {
         match format {
+            "miff" => super::frame_output::miff(self.frames.iter().map(|s| &s.image), limit),
             "tiff" => super::frame_output::tiff(
                 self.frames.iter().map(|s| (&s.image, s.image.density)),
                 limit,
@@ -683,7 +684,7 @@ pub(super) fn evaluate(
                     super::png_pixels::named_destination(spec).unwrap_or((top.format, *spec));
                 let name = SceneName::parse(path);
                 let split = stack.len() > 1 && (!adjoin || !matches!(name, SceneName::Literal));
-                let join = !split && matches!(format, "tiff" | "webp" | "ppm" | "pgm" | "pbm");
+                let join = !split && matches!(format, "tiff" | "webp" | "ppm" | "pgm" | "pbm" | "miff");
                 let mut frames = Vec::new();
                 let mut writes = Vec::new();
                 let mut size = 0usize;

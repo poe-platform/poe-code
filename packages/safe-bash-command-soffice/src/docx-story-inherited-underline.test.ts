@@ -155,7 +155,9 @@ it(`preserves inherited ODT ${kind} underline from ${source} with a direct reset
   const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true}))];
   const story = nodes.find(node => node.localName === kind);
   assert.ok(story);
-  const spans = [...elements(story)].filter(node => node.localName === "span");
+  // Named styles wrap the automatic spans; inspect each text run once.
+  assert.equal(text(story).trim(), "Alpha Beta Gamma");
+  const spans = [...elements(story)].filter(node => node.localName === "span" && node.content.some(part => part.kind === "text" && part.text.trim()));
   const runs = spans.map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
     const properties = style?.children.find(node => node.localName === "text-properties");

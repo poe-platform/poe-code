@@ -13,11 +13,11 @@ for (const quoting of [2, 4] as const) {
   }[] = [
     { name: "substring rejects a float after writing earlier rows", args: ["-m123"], options: { match: "123" },
       input: '"n"\n"123"\n123\n"123"\n', output: "n\n123\n",
-      error: "error: argument of type 'float' is not iterable\n" },
+      error: "TypeError: argument of type 'float' is not iterable\n" },
     { name: "sequence regex rejects a float", args: ["-r123"], options: { regex: "123" },
-      input: '"n"\n123\n', output: "n\n", error: "error: expected string or bytes-like object\n" },
+      input: '"n"\n123\n', output: "n\n", error: "TypeError: expected string or bytes-like object\n" },
     { name: "compiled regex rejects a float", args: ["-r(123)+"], options: { regex: "(123)+" },
-      input: '"n"\n123\n', output: "n\n", error: "error: expected string or bytes-like object\n" },
+      input: '"n"\n123\n', output: "n\n", error: "TypeError: expected string or bytes-like object\n" },
     { name: "file membership distinguishes numbers from strings", args: ["-fF"], options: { file: "F" },
       input: '"n"\n123\n"123.0"\n"123"\n', output: "n\n123.0\n" },
     { name: "inverted file membership retains floats until output", args: ["-fF", "-i"], options: { file: "F", invert: true },
@@ -35,7 +35,7 @@ for (const quoting of [2, 4] as const) {
       options: { columns: "1,2", match: "123" },
       input: '"n","v"\n"456",123\n', output: "n,v\n" },
     { name: "headerless input retains numeric cells", args: ["-H", "-m123"], options: { headerless: true, match: "123" },
-      input: '123\n', output: "a\n", error: "error: argument of type 'float' is not iterable\n" }
+      input: '123\n', output: "a\n", error: "TypeError: argument of type 'float' is not iterable\n" }
   ];
   for (const c of cases) test(`quoting ${quoting}: ${c.name}`, async () => {
     for (const sdk of [false, true]) {

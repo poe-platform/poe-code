@@ -56,6 +56,18 @@ async function fixture(args: readonly string[], input: string, files: Record<str
   };
 }
 const base = "x,y,id\na,a,1\na,b,2\nb,a,3\nb,b,4\n";
+// Recorded csvkit 2.2.0 / agate 1.14.2 on CPython 3.12.3.
+test("numeric substring failure preserves the TypeError diagnostic and partial stdout", async () => {
+  const f = await fixture(["-u", "2", "-c", "1", "-m", "0"], '"x","y"\n0,"a"\n"0","b"\n');
+  const result = await csvgrep(f.context);
+  assert.equal(result.exitCode, 1);
+  assert.equal(f.text(), "x,y\n");
+  assert.equal(f.error(), "TypeError: argument of type 'float' is not iterable\n");
+  assert.equal(f.closed(), 1);
+  assert.equal(f.reads(), 0);
+  assert.equal(result.accounting.retainedBytes, 0);
+});
+
 // Recorded csvkit 2.2.0 output: verbosity leaves successful CSV and names unchanged.
 test("verbose flags preserve filtering, names, grouped options, and BOM bytes", async () => {
   for (const [args, output] of [

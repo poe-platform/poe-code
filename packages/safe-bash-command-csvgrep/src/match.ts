@@ -245,7 +245,7 @@ export function createMatcher(
     const search = compile(options.regex, b);
     return cell => {
       if (typeof cell !== "string")
-        throw new CsvError("INPUT", "expected string or bytes-like object");
+        throw new CsvError("INPUT", "TypeError: expected string or bytes-like object");
       return search(cell);
     };
   }
@@ -258,7 +258,7 @@ export function createMatcher(
   const literal = options.match;
   return (text) => {
     if (typeof text !== "string")
-      throw new CsvError("INPUT", "argument of type 'float' is not iterable");
+      throw new CsvError("INPUT", "TypeError: argument of type 'float' is not iterable");
     for (let start = 0; start <= text.length - literal.length; start++) {
       let matched = true;
       for (let i = 0; i < literal.length; i++) {

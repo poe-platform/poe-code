@@ -645,7 +645,7 @@ export async function csvgrep(
       signal.throwIfAborted();
       await flushStdout();
       if (!(error instanceof CsvError) && !(error instanceof FsError)) throw error;
-      const prefix = error instanceof CsvError && error.message.startsWith("ColumnIdentifierError:") ? "" : "error: ";
+      const prefix = error instanceof CsvError && /^(ColumnIdentifierError|TypeError):/.test(error.message) ? "" : "error: ";
       await write(`${prefix}${error.message}\n`, true);
       return {
         exitCode: error instanceof CsvError && error.code === "ARGUMENT" ? 2 : 1,

@@ -92,7 +92,7 @@ export async function packedSort(
         if (next.done) break;
         const chunk = next.value;
         resources.admitInput(chunk.length);
-        const checkpoint = work.charge(chunk.length);
+        const checkpoint = work.charge(1 + chunk.length);
         if (checkpoint) await checkpoint;
         let offset = 0;
         while (offset < chunk.length) {
@@ -126,7 +126,7 @@ export async function packedSort(
                 const next = await iterator.next();
                 if (next.done) break;
                 resources.admitInput(next.value.length);
-                const checkpoint = work.charge(next.value.length);
+                const checkpoint = work.charge(1 + next.value.length);
                 if (checkpoint) await checkpoint;
                 yield next.value;
               }

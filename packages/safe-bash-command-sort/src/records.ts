@@ -182,7 +182,8 @@ export async function* readRecords(source: ByteSource, delimiter: number, resour
       const chunk = next.value;
       if (!inputAdmitted) {
         resources.admitInput(chunk.length);
-        await resources.work.charge(chunk.length);
+        // Pulls consume work even when the producer supplies no bytes.
+        await resources.work.charge(1 + chunk.length);
       }
       let start = 0;
       while (start < chunk.length) {

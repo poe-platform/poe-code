@@ -96,7 +96,7 @@ async function* tokenizeSource(sources: AsyncIterable<ProgramSource> | Iterable<
   for await (const source of sources) {
     sourceName = source.name;
     // A comment's closing delimiter can itself straddle a file boundary.
-    let text = comment && previous === "*" ? "*" : "";
+    let text: string = comment && previous === "*" ? "*" : "";
     let state: "code" | "string" | "comment" | "hash" = comment ? "comment" : "code";
     if (!comment) previous = "";
     line = 1;

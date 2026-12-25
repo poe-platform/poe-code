@@ -201,7 +201,7 @@ export function createOAuthAuthorizationServer(options) {
     let valid;
     try { valid = await webcrypto.subtle.verify(verification.algorithm, verification.key, signature, data); } catch { valid = false; }
     if (!valid) throw fromError({ name: "JWSSignatureVerificationFailed", code: "ERR_JWS_SIGNATURE_VERIFICATION_FAILED", message: "signature verification failed" });
-    const payload = unwrap(jwt.claims(issuer, normalized, new Date().getTime() / 1000));
+    const payload = unwrap(jwt.claims(issuer, normalized, currentTime / 1000));
     return call("verify_binding", { payload, storedToken, resource: normalized });
   }
   return { issuer, handle, completeAuthorization, denyAuthorization, verifyAccessToken, async revokeGrant(grantId) {

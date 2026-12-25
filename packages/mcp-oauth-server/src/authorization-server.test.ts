@@ -64,7 +64,7 @@ it("cancels a declared oversized authorization body without reading it", async (
 async function createServer(options: {
   onGrantRevoked?: (grant: AuthorizationGrantRecord) => Promise<void> | void;
   issuer?: string;
-} & Partial<Pick<OAuthAuthorizationServerOptions, "accessTokenTtlSeconds" | "authorizationCodeTtlSeconds" | "authorizationTransactionTtlSeconds" | "refreshTokenTtlSeconds">> = {}) {
+} & Partial<Pick<OAuthAuthorizationServerOptions, "now" | "accessTokenTtlSeconds" | "authorizationCodeTtlSeconds" | "authorizationTransactionTtlSeconds" | "refreshTokenTtlSeconds">> = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const publicJwk = await exportJWK(publicKey);
   const startedTransactions: string[] = [];
@@ -150,6 +150,45 @@ async function exchangeCode(input: {
 }
 
 describe("createOAuthAuthorizationServer", () => {
+  it("uses the injected clock for signed claims and stored access token expiry", async () => {
+    let currentTime = Date.UTC(2020, 0, 1) + 500;
+    const { server, startedTransactions } = await createServer({ now: () => currentTime });
+    const client = await registerClient(server);
+    expect((await authorize(server, client.client_id)).status).toBe(200);
+    const completion = await server.completeAuthorization({
+      transactionId: startedTransactions[0]!,
+      subject: "clock-test-user"
+    });
+    const response = await exchangeCode({
+      server,
+      clientId: client.client_id,
+      code: completion.redirectUrl.searchParams.get("code")!
+    });
+    expect(response.status).toBe(200);
+    const tokens = await response.json() as { access_token: string; expires_in: number };
+    expect(tokens.expires_in).toBe(300);
+    await expect(server.verifyAccessToken(tokens.access_token, resource)).resolves.toMatchObject({
+      subject: "clock-test-user",
+      expiresAt: Math.floor(currentTime / 1000) + tokens.expires_in
+    });
+
+    currentTime += tokens.expires_in * 1000 - 501;
+    await expect(server.verifyAccessToken(tokens.access_token, resource)).resolves.toMatchObject({
+      subject: "clock-test-user"
+    });
+    // JWT expiry is rounded to seconds, so it precedes the stored millisecond expiry.
+    currentTime += 1;
+    await expect(server.verifyAccessToken(tokens.access_token, resource)).rejects.toMatchObject({
+      name: "JWTExpired",
+      code: "ERR_JWT_EXPIRED",
+      claim: "exp"
+    });
+    currentTime += 500;
+    await expect(server.verifyAccessToken(tokens.access_token, resource)).rejects.toThrow(
+      "Access token is revoked, expired, or unknown."
+    );
+  });
+
   it.each(["ftp://localhost", "ftp://127.0.0.1", "https://user:secret@auth.example.com", "http://user@localhost"])(
     "rejects unsafe issuer URLs: %s", async (value) => {
       await expect(createServer({ issuer: value })).rejects.toThrow();

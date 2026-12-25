@@ -1,4 +1,59 @@
 use terminal_png_rust::{ansi::parse, raster::render, svg};
+
+#[test]
+fn css_fill_colors_match_recorded_rgba_at_four_times_zoom() {
+    // Solid 8x8 rectangles produce uniform 32x32 RGBA at zoom 4.
+    // Lime and its hex controls were recorded with librsvg 2.58.0.
+    for (fill, expected) in [
+        ("#00ff00", [0, 255, 0, 255]),
+        ("#0f0", [0, 255, 0, 255]),
+        ("rgb(0,255,0)", [0, 255, 0, 255]),
+        ("lime", [0, 255, 0, 255]),
+        ("black", [0, 0, 0, 255]),
+        ("white", [255, 255, 255, 255]),
+        ("red", [255, 0, 0, 255]),
+        ("green", [0, 128, 0, 255]),
+        ("blue", [0, 0, 255, 255]),
+        ("transparent", [0; 4]),
+        ("none", [0; 4]),
+        ("unknown-color", [0; 4]),
+    ] {
+        for body in [
+            format!("<rect width='8' height='8' fill='{fill}'/>"),
+            format!("<g fill='{fill}'><rect width='8' height='8'/></g>"),
+            format!("<rect width='8' height='8' style='fill:{fill}'/>"),
+        ] {
+            let image = render(&format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>{body}</svg>"
+            ))
+            .unwrap();
+            assert_eq!((image.width, image.height), (32, 32));
+            assert_eq!(image.rgba.len(), 32 * 32 * 4);
+            for (index, pixel) in image.rgba.chunks_exact(4).enumerate() {
+                assert_eq!(pixel, expected, "{body}, pixel {index}");
+            }
+        }
+    }
+}
+
+#[test]
+fn lime_fill_preserves_opacity_and_display() {
+    for (attributes, expected) in [
+        ("opacity='0.5'", [0, 255, 0, 128]),
+        ("fill-opacity='0.5'", [0, 255, 0, 128]),
+        ("display='none'", [0; 4]),
+        ("visibility='hidden'", [0; 4]),
+    ] {
+        let image = render(&format!(
+            "<svg width='8' height='8'><g fill='lime' {attributes}><rect width='8' height='8'/></g></svg>"
+        ))
+        .unwrap();
+        for pixel in image.rgba.chunks_exact(4) {
+            assert_eq!(pixel, expected, "{attributes}");
+        }
+    }
+}
+
 #[test]
 fn basic_svg_shapes_fill_at_four_times_zoom() {
     let image =

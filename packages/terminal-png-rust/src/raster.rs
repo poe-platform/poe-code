@@ -245,13 +245,8 @@ fn color(value: &str) -> Option<[u8; 4]> {
         return None;
     }
     match value {
-        "black" => Some([0, 0, 0, 255]),
-        "white" => Some([255, 255, 255, 255]),
-        "red" => Some([255, 0, 0, 255]),
-        "green" => Some([0, 128, 0, 255]),
-        "blue" => Some([0, 0, 255, 255]),
         "transparent" => Some([0, 0, 0, 0]),
-        _ => None,
+        _ => crate::color::css_named_color(value),
     }
 }
 fn transform(value: &str) -> Result<Matrix, &'static str> {

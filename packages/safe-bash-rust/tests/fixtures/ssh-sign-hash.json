@@ -1,0 +1,77 @@
+{
+  "reference": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.19; synthetic key from ssh-dns.json; signatures cross-verified with ssh-keygen -Y verify",
+  "message": "SSH signature hash selection\n",
+  "cases": [
+    {
+      "options": [],
+      "exitCode": 0,
+      "stdout": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgwEJ0NeYvjn9TJJcJ1wZLZRPklR\nsNNWnIVJZlyKm2nTUAAAAEZmlsZQAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUx\nOQAAAECMs3xoMaaIyLSAqvFJIkZPBAP519uqRzD8s4/+Q/Bp+2buXtUX6/1mRL5CWXlxPV\nWTWuptck3RdI3B+QDJPRED\n-----END SSH SIGNATURE-----\n",
+      "stderr": ""
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg=sha256"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgwEJ0NeYvjn9TJJcJ1wZLZRPklR\nsNNWnIVJZlyKm2nTUAAAAEZmlsZQAAAAAAAAAGc2hhMjU2AAAAUwAAAAtzc2gtZWQyNTUx\nOQAAAECvHes3UR4iiB+yt8eL8f/22Xs05YXIQqVEvf5A3z37QAEygB8I2I17IwMIvsdRBs\n+a1+8w/Wr7vyNo+YDkPHIC\n-----END SSH SIGNATURE-----\n",
+      "stderr": ""
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg=sha512"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgwEJ0NeYvjn9TJJcJ1wZLZRPklR\nsNNWnIVJZlyKm2nTUAAAAEZmlsZQAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUx\nOQAAAECMs3xoMaaIyLSAqvFJIkZPBAP519uqRzD8s4/+Q/Bp+2buXtUX6/1mRL5CWXlxPV\nWTWuptck3RdI3B+QDJPRED\n-----END SSH SIGNATURE-----\n",
+      "stderr": ""
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg=sha1"
+      ],
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "sshsig_check_hashalg: unsupported hash algorithm \"sha1\"\nsshsig_sign_fd: hash_file: signature algorithm not supported\nSigning (stdin) failed: signature algorithm not supported\n"
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg="
+      ],
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "sshsig_check_hashalg: unsupported hash algorithm \"\"\nsshsig_sign_fd: hash_file: signature algorithm not supported\nSigning (stdin) failed: signature algorithm not supported\n"
+    },
+    {
+      "options": [
+        "-O",
+        "unknown=sha256"
+      ],
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "Invalid option \"unknown=sha256\"\n"
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg=SHA256"
+      ],
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "sshsig_check_hashalg: unsupported hash algorithm \"SHA256\"\nsshsig_sign_fd: hash_file: signature algorithm not supported\nSigning (stdin) failed: signature algorithm not supported\n"
+    },
+    {
+      "options": [
+        "-O",
+        "hashalg=sha256",
+        "-O",
+        "hashalg=sha512"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgwEJ0NeYvjn9TJJcJ1wZLZRPklR\nsNNWnIVJZlyKm2nTUAAAAEZmlsZQAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUx\nOQAAAECMs3xoMaaIyLSAqvFJIkZPBAP519uqRzD8s4/+Q/Bp+2buXtUX6/1mRL5CWXlxPV\nWTWuptck3RdI3B+QDJPRED\n-----END SSH SIGNATURE-----\n",
+      "stderr": ""
+    }
+  ]
+}

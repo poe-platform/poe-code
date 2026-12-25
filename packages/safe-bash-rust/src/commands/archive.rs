@@ -13411,6 +13411,7 @@ fn cmd_ssh_keygen(
     let mut namespace_provided = false;
     let mut signer_identity: Option<String> = None;
     let mut signature_file: Option<String> = None;
+    let mut signature_hash = "sha512";
     let mut positional: Vec<String> = Vec::new();
 
     let mut i = 0usize;
@@ -13468,6 +13469,13 @@ fn cmd_ssh_keygen(
             "-Y" if i + 1 < args.len() => {
                 i += 1;
                 y_action = Some(args[i].clone());
+            }
+            "-O" if i + 1 < args.len() => {
+                i += 1;
+                let Some(hash) = args[i].strip_prefix("hashalg=") else {
+                    return err_out(&format!("ssh-keygen: unsupported signing option: {}\n", args[i]), 1);
+                };
+                signature_hash = hash;
             }
             "-n" if i + 1 < args.len() => {
                 i += 1;
@@ -13696,6 +13704,9 @@ fn cmd_ssh_keygen(
 
     if let Some(action) = y_action {
         if action == "sign" {
+            if !matches!(signature_hash, "sha256" | "sha512") {
+                return err_out(&format!("ssh-keygen: unsupported SSHSIG hash algorithm: {signature_hash}\n"), 1);
+            }
             let key_path = resolve_ssh_path(
                 cwd,
                 file_arg.as_deref().unwrap_or("/home/user/.ssh/id_ed25519"),
@@ -13728,10 +13739,10 @@ fn cmd_ssh_keygen(
             } else {
                 crate::vfs::stream_string_to_bytes(stdin)
             };
-            let msg_hash = sha512_bytes(&payload);
-            let to_sign = ssh::signature_payload(namespace.as_bytes(), b"sha512", &msg_hash);
+            let msg_hash = openssl_hash(signature_hash, &payload);
+            let to_sign = ssh::signature_payload(namespace.as_bytes(), signature_hash.as_bytes(), &msg_hash);
             let raw_sig = ed25519_sign(&to_sign, &seed);
-            let outer = ssh::signature_blob(&pub_key, namespace.as_bytes(), b"sha512", &raw_sig);
+            let outer = ssh::signature_blob(&pub_key, namespace.as_bytes(), signature_hash.as_bytes(), &raw_sig);
 
             let armor = format!(
                 "-----BEGIN SSH SIGNATURE-----\n{}\n-----END SSH SIGNATURE-----\n",

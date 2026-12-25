@@ -154,7 +154,8 @@ impl OverlayFuse {
             }
             if existing.as_ref().is_some_and(|(_, entry)| {
                 entry.stat.metadata.kind != VfsEntryKind::File
-                    && (!(matches!(&content, Content::Symlink(_)) || options.backup.as_ref().is_some_and(|b| b.rename)) || entry.stat.metadata.kind != VfsEntryKind::Symlink)
+                    && (entry.stat.metadata.kind != VfsEntryKind::Symlink || options.preserve_identity
+                        || options.backup.as_ref().is_some_and(|backup| !backup.rename))
             }) {
                 return Err("EINVAL: invalid publication target kind".into());
             }
@@ -183,7 +184,9 @@ impl OverlayFuse {
             let parent_node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             let existing_node = existing.as_ref().map(|(_, entry)| self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone());
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
-            if options.backup.as_ref().is_some_and(|b| b.rename) && original_upper.is_none() {
+            if options.backup.as_ref().is_some_and(|b| b.rename) && original_upper.is_none()
+                && existing.as_ref().is_none_or(|(_, entry)| entry.stat.metadata.kind != VfsEntryKind::Symlink)
+            {
                 return Err("ENOTSUP: lower backup displacement cannot preserve inode identity".into());
             }
             if options.preserve_identity {

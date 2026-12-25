@@ -932,11 +932,24 @@ fn cmd_sed(
                     stderr.push_str(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"));
                     continue;
                 };
-                if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
+                // Read through the final link, but keep its own binding and revision
+                // as the publication target for default in-place editing.
+                let referent = if source.stat.metadata.kind == crate::vfs::VfsEntryKind::Symlink {
+                    match budget.fuse_path_options(&full).and_then(|resolution| {
+                        crate::vfs::fuse_runtime::resolve_fuse_path(
+                            fs, &crate::vfs::stream_string_to_bytes(&full), &resolution,
+                        )
+                    }) {
+                        Ok(referent) => Some(referent),
+                        Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                    }
+                } else { None };
+                let input = referent.as_ref().map_or(source, |referent| &referent.entry);
+                if input.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
                     return err_out("sed: in-place editing requires regular files and directory parents\n", 1);
                 }
                 let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
-                let bytes = match super::read_observed_file(fs, budget, source, &operation) {
+                let bytes = match super::read_observed_file(fs, budget, input, &operation) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
@@ -966,7 +979,7 @@ fn cmd_sed(
                         }
                         if entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File
                             || entry.stat.revision.is_none()
-                            || !matches!(fs.same_inode(source.ino, entry.ino, &operation), Ok(Some(false))) {
+                            || !matches!(fs.same_inode(input.ino, entry.ino, &operation), Ok(Some(false))) {
                             return err_out(&format!("sed: invalid backup destination: {path}\n"), 1);
                         }
                     }
@@ -995,8 +1008,8 @@ fn cmd_sed(
                 let options = FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
                     expected: source.stat.revision.clone(),
-                    mode: Some(source.stat.metadata.mode & 0o7777),
-                    backup: backup.as_ref().map(|b| FusePublicationBackup { rename: false,
+                    mode: Some(input.stat.metadata.mode & 0o7777),
+                    backup: backup.as_ref().map(|b| FusePublicationBackup { rename: referent.is_some(),
                         mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &b.ancestors, ..Default::default() },
                         parent: b.parent, name: b.name.clone(), expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
                     }),

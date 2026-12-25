@@ -1298,6 +1298,7 @@ mod tests {
             Box::new(FuseBytesSource::new(b"PDF")),
             &FusePublicationOptions {
                 expected: link.expected_revision().unwrap(),
+                preserve_identity: true,
                 ..Default::default()
             },
         ))

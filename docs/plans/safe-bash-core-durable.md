@@ -5671,3 +5671,38 @@ Format 133 is under verification and not yet published.
 Local verification for function protection passed build/lint, the initial full
 3,392-test suite, the final 65 focused tests after ten extra native fixtures, and
 nine actual process restarts. Independent install/full verification is next.
+
+
+Function protection local 0e060939ee passed independent install/build/lint,
+all 3,402 tests and nine process restarts. The tested package/workflow inputs
+matched after isolated rebases; a concurrent main update caused one ordinary
+push rejection, then delivery succeeded as
+7456ad7e628ce5ab7ec8db16a680b23a20f15737. The delivery checkout was removed.
+Owning CI 51808992331 and root CI 51808992376 are monitored. Extraction root CI
+51807851182 failed in the same Markdown parser/renderer checks; its Pages run
+51807851269 was cancelled. Function-protection Pages 51808992294 was cancelled.
+
+An additional 29 recorded native readonly cases are retained in
+out/durable-readonly-writers.test.ts and
+out/durable-readonly-writers-reference.json; all 29 fail on current code.
+These supplement the earlier 55 fixtures. They validate PWD/OLDPWD, REPLY,
+read -a, compound versus element writes, descriptors, wait -p, BASH_REMATCH,
+mapfile callbacks, integer evaluation and global/local bindings. Notable ordering:
+unset rejects a protected array before its subscript effects, while read evaluates
+the subscript. Plain compound assignment rejects before RHS expansion, whereas
+declaration/readonly compound operands expand first and then exit the scope on
+rejection. Scalar integer assignment checks protection after word expansion but
+before integer evaluation; arithmetic writes evaluate their RHS first. cd can
+change directory while protected PWD/OLDPWD writes fail. wait -p rejects its
+initial clear. BASH_REMATCH replacement ignores readonly, and an active mapfile
+retains its array target even when the callback marks it readonly. Thus protecting
+all low-level variable setters uniformly would be incorrect. No variable
+protection implementation has started; retain the fixtures for that next change.
+
+
+A follow-up function-attribute comparison added eleven recorded cases; five
+failed. With -f +f, missing/malformed function operands were skipped instead of
+validated. An explicit function -i remains invalid even alongside +i, whereas
+plain +i permits other function attributes to change. The correction removes the
+skip and tests the explicit integer flag. No snapshot shape changes; format 133
+remains. Focused/full checks and a separate atomic delivery follow.

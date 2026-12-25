@@ -1506,10 +1506,8 @@ export class DurableExecution {
           if (frame.phase === 'function') {
             const name = frame.args[frame.index]!;
             this.#patternWork(name.length + 1);
-            if (frame.integerSet && !frame.integerUnset) {
+            if (frame.integerSet) {
               await this.#diagnostic(`${builtin}: -i: invalid option\n`); frame.status = 1;
-            } else if (frame.functionUnset && !frame.exportSet && !frame.exportUnset && !frame.readonlySet && !frame.readonlyUnset) {
-              // Removing the function attribute has no effect on an existing function.
             } else if (indexValue(name, '=') >= 0) {
               await this.#diagnostic(`${builtin}: cannot use -f to make functions\n`); frame.status = 1;
             } else if (typeof name !== 'string' || !Object.hasOwn(state.functions, name)) frame.status = 1;

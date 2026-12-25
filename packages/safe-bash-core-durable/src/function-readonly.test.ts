@@ -359,6 +359,72 @@ const fixtures = [
     "output": "f () \n{ \n    :\n}\ndeclare -fr f\ng () \n{ \n    :\n}\ndeclare -fx g\n",
     "status": 0,
     "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare +i -f missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare +i -f f=bad; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": "make functions"
+  },
+  {
+    "source": "f(){ :; }; declare +i -f -x missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare +i -f +x f; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<0>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare -f +f missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare -f +f f=bad; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": "make functions"
+  },
+  {
+    "source": "f(){ :; }; declare -f -i +i missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": "invalid option"
+  },
+  {
+    "source": "f(){ :; }; declare -f -ir +i missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": "invalid option"
+  },
+  {
+    "source": "f(){ :; }; declare -f -ir +i f; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": "invalid option"
+  },
+  {
+    "source": "f(){ :; }; declare -f -ir +i -p f; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "f () \n{ \n    :\n}\n<0>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
+  },
+  {
+    "source": "f(){ :; }; declare -f +f +r missing; printf \"<%s>\" \"$?\"; declare -Fp f",
+    "output": "<1>declare -f f\n",
+    "status": 0,
+    "diagnostic": null
   }
 ];
 for (const fixture of fixtures) test('readonly functions restore at every boundary: ' + fixture.source, async () => {

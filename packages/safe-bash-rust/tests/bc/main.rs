@@ -21,5 +21,6 @@ mod bc_logical_or;
 mod bc_missing_operand;
 mod bc_output_base;
 mod bc_power_scale;
+mod bc_registers;
 mod bc_remainder;
 mod bc_square_root;

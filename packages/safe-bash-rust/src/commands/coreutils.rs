@@ -8355,8 +8355,12 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     if s.is_empty() {
         return BcVal::default();
     }
-    if s == "last" || s == "." {
-        return bc.last.clone();
+    match s {
+        "scale" => return BcVal::from_i64(bc.scale as i64),
+        "ibase" => return BcVal::from_i64(bc.ibase as i64),
+        "obase" => return BcVal::from_i64(bc.obase as i64),
+        "last" | "." => return bc.last.clone(),
+        _ => {}
     }
     if let Some(inner) = s.strip_prefix('(').and_then(|r| r.strip_suffix(')'))
         && balanced_parens(inner)

@@ -1,4 +1,5 @@
 use safe_bash_command_awk::{self as awk_float, decimal_len as awk_decimal_len};
+mod awk_fpat;
 mod awk_input;
 mod awk_patsplit;
 mod awk_source;
@@ -2255,6 +2256,12 @@ impl AwkOutput<'_> {
 
 mod awk_time;
 
+enum AwkFieldMode {
+    Separator,
+    Widths(Vec<awk_float::fields::FieldWidth>),
+    Pattern(String),
+}
+
 struct AwkState<'a> {
     timezone: String,
     vars: BTreeMap<String, Scalar>,
@@ -2263,7 +2270,7 @@ struct AwkState<'a> {
     ordchr: bool,
     traditional: bool,
     fields: Vec<Scalar>,
-    field_widths: Option<Vec<awk_float::fields::FieldWidth>>,
+    field_mode: AwkFieldMode,
     line: String,
     record_value: Option<Scalar>,
     nr: i64,
@@ -2322,7 +2329,7 @@ impl<'a> AwkState<'a> {
             ordchr: false,
             traditional: false,
             fields: Vec::new(),
-            field_widths: None,
+            field_mode: AwkFieldMode::Separator,
             line: String::new(),
             nr: 0,
             fnr: 0,
@@ -2530,7 +2537,20 @@ impl<'a> AwkState<'a> {
         self.record_value = None;
         let fields = if line.is_empty() {
             Vec::new()
-        } else if let Some(widths) = &self.field_widths {
+        } else if let AwkFieldMode::Pattern(pattern) = &self.field_mode {
+            match awk_fpat::split(
+                pattern,
+                line,
+                self.vars.get("IGNORECASE").is_some_and(Scalar::truth),
+                self.budget,
+            ) {
+                Ok(fields) => fields,
+                Err(error) => {
+                    self.runtime_err = Some(format!("awk: {error}\n"));
+                    Vec::new()
+                }
+            }
+        } else if let AwkFieldMode::Widths(widths) = &self.field_mode {
             let bytes = crate::vfs::stream_string_to_bytes(line);
             let mut offset = 0;
             widths.iter()
@@ -2611,7 +2631,12 @@ impl<'a> AwkState<'a> {
             }
             "FS" => {
                 self.fs = self.formatted(val.text(Some(&self.convfmt)));
-                self.field_widths = None;
+                self.field_mode = AwkFieldMode::Separator;
+            }
+            "FPAT" => {
+                let pattern = self.formatted(val.text(Some(&self.convfmt)));
+                self.field_mode = AwkFieldMode::Pattern(pattern);
+                self.vars.insert(name.to_string(), val);
             }
             "FIELDWIDTHS" => {
                 let specification = self.formatted(val.text(Some(&self.convfmt)));
@@ -2634,7 +2659,7 @@ impl<'a> AwkState<'a> {
                         }
                     }
                 }
-                self.field_widths = Some(widths);
+                self.field_mode = AwkFieldMode::Widths(widths);
                 self.vars.insert(name.to_string(), val);
             }
             "RS" => self.rs = self.formatted(val.text(Some(&self.convfmt))),

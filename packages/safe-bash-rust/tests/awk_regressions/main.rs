@@ -4,6 +4,7 @@ mod awk_escapes;
 mod awk_fieldwidths;
 mod awk_file_lifecycle;
 mod awk_format_parser;
+mod awk_fpat;
 mod awk_hex_float;
 mod awk_ignorecase;
 mod awk_ignorecase_fields;

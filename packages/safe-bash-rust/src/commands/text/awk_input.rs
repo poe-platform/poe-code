@@ -56,6 +56,11 @@ impl<'a> Reader<'a> {
                 }
                 self.at = 0;
                 self.retained = None;
+                let retained = budget.alloc_guard.scope();
+                retained
+                    .reserve(self.chunk.len())
+                    .map_err(|error| budget.record_exceeded(error))?;
+                self.retained = Some(retained);
                 if self.chunk.is_empty() {
                     self.source = Source::Buffered;
                 }

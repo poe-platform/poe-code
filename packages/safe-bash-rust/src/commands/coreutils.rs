@@ -7333,6 +7333,8 @@ enum BcError {
 #[derive(Default, Clone)]
 struct BcEnv<'a> {
     stdin: &'a str,
+    standard: bool,
+    warn: bool,
     output: String,
     stderr: String,
     line_length: usize,
@@ -7469,6 +7471,8 @@ fn extract_bc_defines(input: &str, bc: &mut BcEnv) -> String {
 
 fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut mathlib = false;
+    let mut standard = false;
+    let mut warn = false;
     let mut exprs: Vec<String> = Vec::new();
     let mut files = Vec::new();
     let mut ended = false;
@@ -7494,10 +7498,13 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
         } else if let Some(rest) = a.strip_prefix("--expression=") {
             exprs.push(rest.to_string());
             i += 1;
-        } else if matches!(
-            a.as_str(),
-            "--quiet" | "--interactive" | "--warn" | "--standard"
-        ) {
+        } else if a == "--standard" {
+            standard = true;
+            i += 1;
+        } else if a == "--warn" {
+            warn = true;
+            i += 1;
+        } else if matches!(a.as_str(), "--quiet" | "--interactive") {
             i += 1;
         } else if a.starts_with('-') && a.len() > 1 {
             let chars: Vec<char> = a.chars().collect();
@@ -7515,7 +7522,11 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
                         exprs.push(args.get(i).cloned().unwrap_or_default());
                     }
                     break;
-                } else if matches!(f, 'q' | 'i' | 'w' | 's') {
+                } else if f == 's' {
+                    standard = true;
+                } else if f == 'w' {
+                    warn = true;
+                } else if matches!(f, 'q' | 'i') {
                     // valid no-op flags
                 } else {
                     return err_out(&format!("bc: invalid option -- '{f}'\n"), 2);
@@ -7552,6 +7563,8 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
     }
     let mut bc = BcEnv {
         stdin,
+        standard,
+        warn,
         output: String::new(),
         stderr: String::new(),
         line_length: env
@@ -7596,6 +7609,9 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
     let mut depth = 0i32;
     let mut quit = false;
     let mut unterminated_string_line = None;
+    let mut diagnostics = Vec::new();
+    let mut diagnostic_line = 1;
+    let mut diagnostic_offset = 0;
     let mut chars = input.char_indices().peekable();
     while let Some((offset, ch)) = chars.next() {
         match ch {
@@ -7628,6 +7644,32 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
                     no_comments.truncate(unit_start);
                     quit = true;
                     break;
+                }
+                let name = &no_comments[start..];
+                if (bc.standard || bc.warn)
+                    && name.len() > 1
+                    && !matches!(
+                        name,
+                        "auto" | "break" | "continue" | "define" | "else" | "for"
+                            | "halt" | "ibase" | "if" | "last" | "length" | "limits"
+                            | "obase" | "print" | "read" | "return" | "scale" | "sqrt"
+                            | "void" | "while" | "warranty"
+                    )
+                {
+                    diagnostic_line += input[diagnostic_offset..offset]
+                        .bytes()
+                        .filter(|&b| b == b'\n')
+                        .count();
+                    diagnostic_offset = offset;
+                    // GNU diagnoses a name after reading the following token;
+                    // a newline token has already advanced its line counter.
+                    let tail = input[offset + name.len()..].trim_start_matches([' ', '\t', '\r']);
+                    let line = diagnostic_line + usize::from(tail.starts_with('\n'));
+                    let severity = if bc.standard { "Error:" } else { "(Warning)" };
+                    diagnostics.push((
+                        start,
+                        format!("(standard_in) {line}: {severity} multiple letter name - {name}\n"),
+                    ));
                 }
             }
             '#' => {
@@ -7667,8 +7709,17 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
     // Runtime errors discard the current input unit, including statements
     // after semicolons, and resume at the next top-level newline.
     let (units, unfinished_block) = split_bc_top_stmts(&no_comments, false);
-    'input: for unit in units {
-        for stmt in split_bc_top_stmts(&unit, true).0 {
+    let mut diagnostics = diagnostics.into_iter().peekable();
+    'input: for (end, unit) in units {
+        let mut invalid = false;
+        while let Some((_, message)) = diagnostics.next_if(|(offset, _)| *offset < end) {
+            bc.stderr.push_str(&message);
+            invalid = bc.standard;
+        }
+        if invalid {
+            continue;
+        }
+        for (_, stmt) in split_bc_top_stmts(&unit, true).0 {
             let stmt = extract_bc_defines(&stmt, bc);
             let output_start = bc.output.len();
             let flow = exec_bc_stmt(&stmt, bc, 0);
@@ -7716,7 +7767,9 @@ enum BcFlow {
     Return(BcVal),
 }
 
-fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<String>, bool) {
+// Retain each unit's source end so parse diagnostics can be emitted before
+// executing it, including diagnostics from branches that will not run.
+fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut pdepth = 0i32;
@@ -7754,7 +7807,7 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<String>, bool) {
                     }
                     let t = cur.trim();
                     if !t.is_empty() {
-                        out.push(t.to_string());
+                        out.push((idx + ch.len_utf8(), t.to_string()));
                     }
                     cur.clear();
                 }
@@ -7768,7 +7821,7 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<String>, bool) {
                 }
                 let t = cur.trim();
                 if !t.is_empty() {
-                    out.push(t.to_string());
+                    out.push((idx + ch.len_utf8(), t.to_string()));
                 }
                 cur.clear();
             }
@@ -7781,7 +7834,7 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<String>, bool) {
     let t = cur.trim();
     // An unfinished string cannot form an executable input unit.
     if !in_quote && !t.is_empty() && !unfinished_block {
-        out.push(t.to_string());
+        out.push((s.len(), t.to_string()));
     }
     (out, unfinished_block)
 }
@@ -7936,7 +7989,7 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
         return BcFlow::Return(v);
     }
     if s.starts_with('{') && s.ends_with('}') {
-        for st in split_bc_top_stmts(&s[1..s.len() - 1], true).0 {
+        for (_, st) in split_bc_top_stmts(&s[1..s.len() - 1], true).0 {
             let flow = exec_bc_stmt(&st, bc, depth + 1);
             if !matches!(flow, BcFlow::None) {
                 return flow;
@@ -8453,7 +8506,7 @@ fn eval_bc_func(
     }
     let (stmts, _) = split_bc_top_stmts(&body, true);
     let mut auto_names: Vec<String> = params.clone();
-    for st in &stmts {
+    for (_, st) in &stmts {
         if let Some(rest) = st.trim().strip_prefix("auto ") {
             for v in rest.split(',') {
                 let vn = v.trim();
@@ -8523,7 +8576,7 @@ fn eval_bc_func(
     // Constants use the global input base at call entry, after argument evaluation.
     let saved_literal_base = bc.literal_base.replace(bc.ibase);
     let mut ret_val = BcVal::default();
-    for st in stmts {
+    for (_, st) in stmts {
         if let BcFlow::Return(v) = exec_bc_stmt(&st, bc, depth + 1) {
             ret_val = v;
             break;

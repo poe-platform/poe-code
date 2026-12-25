@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `iconv -f UTF-8 -t EUC-JP input` converts Japanese text in either direction; `EUCJP` and `UJIS` are aliases. It uses the built-in WHATWG EUC-JP mapping: output supports JIS X 0208 and halfwidth katakana, and input also supports JIS X 0212. Invalid or incomplete input and unrepresentable output return status 1, retaining the converted prefix. Binary files and pipelines obey the caller's execution budgets.
+
 Native `iconv -f UTF-8 -t UTF-32 input` converts UTF-32 text in either direction. `UTF-32` writes a little endian byte order mark and reads either byte order; `UTF-32LE` and `UTF-32BE` select an explicit byte order without adding or consuming a mark. Invalid Unicode scalars and incomplete four-byte units fail with a nonzero status, preserving the converted prefix.
 
 Native `iconv -f KOI8-R -t UTF-8 input` decodes KOI8-R text; reverse the encodings to produce KOI8-R bytes. Conversion supports stdout, pipes, and virtual output files. Invalid input or unrepresentable characters return status 1 with the converted prefix preserved.

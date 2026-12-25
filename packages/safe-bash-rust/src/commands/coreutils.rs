@@ -24577,7 +24577,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCSUNICODE11UTF7//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nSHIFT_JIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24771,6 +24771,7 @@ fn cmd_iconv(
             "ISO-8859-7" | "ISO8859-7" => Ok("ISO-8859-7"),
             "UTF7" | "UTF-7" | "CSUNICODE11UTF7" => Ok("UTF7"),
             "SHIFT_JIS" => Ok("SHIFT_JIS"),
+            "EUC-JP" | "EUCJP" | "UJIS" => Ok("EUC-JP"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
@@ -24836,7 +24837,7 @@ fn cmd_iconv(
                 out.push(byte);
                 true
             }
-            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" => {
+            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" | "EUC-JP" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
@@ -24851,13 +24852,13 @@ fn cmd_iconv(
                     return false;
                 }
                 let input = char::from_u32(cp).unwrap().encode_utf8(&mut utf8);
-                let mut byte = [0u8; 1];
+                let mut bytes = [0u8; 4];
                 let (result, _, written) = encoding_rs::Encoding::for_label(to_enc.as_bytes())
                     .unwrap()
                     .new_encoder()
-                    .encode_from_utf8_without_replacement(input, &mut byte, true);
+                    .encode_from_utf8_without_replacement(input, &mut bytes, true);
                 if result == encoding_rs::EncoderResult::InputEmpty {
-                    out.extend_from_slice(&byte[..written]);
+                    out.extend_from_slice(&bytes[..written]);
                     true
                 } else {
                     false
@@ -25041,6 +25042,42 @@ fn cmd_iconv(
                 )),
                 "CP1251" if first == 0x98 => Err((1, false)),
                 "CP1252" if matches!(first, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d) => Err((1, false)),
+                "EUC-JP" => {
+                    let count = match first {
+                        0..=0x7f => 1,
+                        0x8e | 0xa1..=0xfe => 2,
+                        0x8f => 3,
+                        _ => 0,
+                    };
+                    let invalid = (1..count).find(|&index| {
+                        raw_in.get(offset + index).is_some_and(|byte| {
+                            !(0xa1..=if first == 0x8e { 0xdf } else { 0xfe }).contains(byte)
+                        })
+                    });
+                    if count == 0 {
+                        Err((1, false))
+                    } else if let Some(index) = invalid {
+                        Err((index, false))
+                    } else if raw_in.len() - offset < count {
+                        Err((0, true))
+                    } else {
+                        // EUC-JP units are ASCII, JIS X 0208, halfwidth kana,
+                        // or a three-byte JIS X 0212 sequence: one BMP scalar.
+                        let mut unit = [0u16; 1];
+                        let (result, _, written) = encoding_rs::EUC_JP
+                            .new_decoder_without_bom_handling()
+                            .decode_to_utf16_without_replacement(
+                                &raw_in[offset..offset + count],
+                                &mut unit,
+                                true,
+                            );
+                        if result == encoding_rs::DecoderResult::InputEmpty && written == 1 {
+                            Ok((count, u32::from(unit[0])))
+                        } else {
+                            Err((count, false))
+                        }
+                    }
+                }
                 "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" => {
                     // Defined bytes map to one BMP scalar, including the C1 controls.
                     let mut unit = [0u16; 1];

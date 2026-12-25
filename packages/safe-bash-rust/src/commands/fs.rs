@@ -603,6 +603,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                 "size" => "size",
                 "version" => "version",
                 "extension" => "ext",
+                "width" => "width",
                 "none" => "none",
                 "name" => "name",
                 _ => return err_out("ls: --sort requires 'time' or 'size'\n", 1),
@@ -789,7 +790,15 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         if sort_mode == "none" {
             return;
         }
-        if sort_mode != "name" || !lexical {
+        if sort_mode == "width" {
+            entries.sort_by_cached_key(|entry| {
+                let mut name = String::new();
+                // Native names are rendered as printable ASCII escapes in every
+                // locale, so byte length is their displayed width.
+                write_display_name(&mut name, &entry.name, quote_name);
+                (name.len(), stream_string_to_bytes(&entry.name))
+            });
+        } else if sort_mode != "name" || !lexical {
             entries.sort_by(|a, b| {
                 (match sort_mode {
                     "time" => b

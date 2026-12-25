@@ -3995,29 +3995,54 @@ fn cmd_nl(
             let (name, inline) = long
                 .split_once('=')
                 .map_or((long, None), |(n, v)| (n, Some(v)));
-            let key = match name {
-                "no-renumber" => {
-                    if inline.is_some() {
-                        return err_out(
-                            "nl: option '--no-renumber' does not take an argument\n",
-                            1,
-                        );
-                    }
-                    no_renumber = true;
-                    continue;
+            const OPTIONS: &[(&str, char)] = &[
+                ("header-numbering", 'h'),
+                ("body-numbering", 'b'),
+                ("footer-numbering", 'f'),
+                ("starting-line-number", 'v'),
+                ("line-increment", 'i'),
+                ("no-renumber", 'p'),
+                ("join-blank-lines", 'l'),
+                ("number-separator", 's'),
+                ("number-width", 'w'),
+                ("number-format", 'n'),
+                ("section-delimiter", 'd'),
+                ("help", 'H'),
+                ("version", 'V'),
+            ];
+            let &(name, key) = if let Some(exact) = OPTIONS.iter().find(|(n, _)| *n == name) {
+                exact
+            } else {
+                let mut matches = OPTIONS.iter().filter(|(n, _)| n.starts_with(name));
+                let Some(option) = matches.next() else {
+                    return err_out(&format!("nl: unrecognized option '{arg}'\n"), 1);
+                };
+                if matches.next().is_some() {
+                    let choices: String = OPTIONS
+                        .iter()
+                        .filter(|(n, _)| n.starts_with(name))
+                        .map(|(n, _)| format!(" '--{n}'"))
+                        .collect();
+                    return err_out(
+                        &format!("nl: option '{arg}' is ambiguous; possibilities:{choices}\nTry 'nl --help' for more information.\n"),
+                        1,
+                    );
                 }
-                "header-numbering" => 'h',
-                "body-numbering" => 'b',
-                "footer-numbering" => 'f',
-                "starting-line-number" => 'v',
-                "line-increment" => 'i',
-                "join-blank-lines" => 'l',
-                "number-separator" => 's',
-                "number-width" => 'w',
-                "number-format" => 'n',
-                "section-delimiter" => 'd',
-                _ => return err_out(&format!("nl: unrecognized option '{arg}'\n"), 1),
+                option
             };
+            if matches!(key, 'p' | 'H' | 'V') {
+                if inline.is_some() {
+                    return err_out(
+                        &format!("nl: option '--{name}' does not take an argument\n"),
+                        1,
+                    );
+                }
+                if key != 'p' {
+                    return gnu_information_sync("nl", &[format!("--{name}")], false).unwrap();
+                }
+                no_renumber = true;
+                continue;
+            }
             let Some(value) = inline.or_else(|| args.next().map(String::as_str)) else {
                 return err_out(&format!("nl: option '--{name}' requires an argument\n"), 1);
             };

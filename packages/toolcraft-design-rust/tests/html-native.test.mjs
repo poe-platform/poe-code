@@ -142,3 +142,20 @@ test("HTML URL controls remain rejected after a path or query prefix",()=>{
     assert.equal(native.renderHtml({type:"image",url,alt:"image"}),'<img alt="image">');
   }
 });
+
+test("HTML URL control checks close iterators on rejection and thrown character access",()=>{
+  for(const fail of [false,true]){
+    const trace=[],thrown={};
+    const trimmed=new String("https://example.com");
+    trimmed[Symbol.iterator]=function*(){
+      try{
+        yield {charCodeAt(index){trace.push(index);if(fail)throw thrown;return 9;}};
+        trace.push("unexpected continuation");
+      }finally{trace.push("closed");}
+    };
+    const node={type:"image",url:{trim:()=>trimmed},alt:"alt"};
+    if(fail)assert.throws(()=>native.renderHtml(node),error=>error===thrown);
+    else assert.equal(native.renderHtml(node),'<img alt="alt">');
+    assert.deepEqual(trace,[0,"closed"]);
+  }
+});

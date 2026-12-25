@@ -12886,6 +12886,39 @@ fn ssh_fingerprint_sha256(pub_key: &[u8]) -> String {
     format!("SHA256:{}", b64.trim_end_matches('='))
 }
 
+fn ssh_randomart(digest: &[u8], algorithm: &str) -> String {
+    let symbols = b" .o+=*BOX@%&#/^SE";
+    let mut grid = [[0usize; 17]; 9];
+    let (mut x, mut y) = (8i32, 4i32);
+    for &byte in digest {
+        let mut bits = byte;
+        for _ in 0..4 {
+            x = (x + if bits & 1 != 0 { 1 } else { -1 }).clamp(0, 16);
+            y = (y + if bits & 2 != 0 { 1 } else { -1 }).clamp(0, 8);
+            let cell = &mut grid[y as usize][x as usize];
+            *cell = (*cell + 1).min(symbols.len() - 3);
+            bits >>= 2;
+        }
+    }
+    grid[4][8] = symbols.len() - 2;
+    grid[y as usize][x as usize] = symbols.len() - 1;
+    let mut art = String::from("+--[ED25519 256]--+\n");
+    for row in grid {
+        art.push('|');
+        for cell in row {
+            art.push(symbols[cell] as char);
+        }
+        art.push_str("|\n");
+    }
+    let padding = 17 - (algorithm.len() + 2);
+    art.push_str(&format!(
+        "+{}[{algorithm}]{}+\n",
+        "-".repeat(padding / 2),
+        "-".repeat(padding - padding / 2)
+    ));
+    art
+}
+
 fn format_openssh_ed25519_privkey(
     seed: &[u8; 32],
     pub_key: &[u8; 32],
@@ -13336,6 +13369,8 @@ fn cmd_ssh_keygen(
     let mut derive_pub = false;
     let mut quiet = false;
     let mut show_fp = false;
+    let mut visual = false;
+    let mut fingerprint_hash = "sha256".to_string();
     let mut host = None;
     let mut finding = false;
     let mut removing = false;
@@ -13366,8 +13401,13 @@ fn cmd_ssh_keygen(
                 i += 1;
                 key_type = &args[i];
             }
-            "-y" => derive_pub = true,
-            "-l" => show_fp = true,
+            "-E" if i + 1 < args.len() => {
+                i += 1;
+                fingerprint_hash = args[i].to_ascii_lowercase();
+                if !matches!(fingerprint_hash.as_str(), "md5" | "sha1" | "sha256" | "sha384" | "sha512") {
+                    return err_out(&format!("Invalid hash algorithm \"{}\"\r\n", args[i]), 255);
+                }
+            }
             "-F" if i + 1 < args.len() => {
                 i += 1;
                 finding = true;
@@ -13395,7 +13435,18 @@ fn cmd_ssh_keygen(
                 i += 1;
                 signature_file = Some(args[i].clone());
             }
-            "-q" => quiet = true,
+            _ if a.starts_with('-') && a.len() > 1
+                && a[1..].chars().all(|c| matches!(c, 'y' | 'l' | 'v' | 'q')) => {
+                for flag in a[1..].chars() {
+                    match flag {
+                        'y' => derive_pub = true,
+                        'l' => show_fp = true,
+                        'v' => visual = true,
+                        'q' => quiet = true,
+                        _ => unreachable!(),
+                    }
+                }
+            }
             _ if !a.starts_with('-') => positional.push(a.to_string()),
             _ => return err_out(&format!("ssh-keygen: unsupported option: {a}\n"), 1),
         }
@@ -13792,13 +13843,23 @@ fn cmd_ssh_keygen(
                 1,
             );
         };
-        let fp = ssh_fingerprint_sha256(&pub_key);
+        let digest = openssl_hash(&fingerprint_hash, &ssh_ed25519_pubkey_blob(&pub_key));
+        let algorithm = fingerprint_hash.to_ascii_uppercase();
+        let encoded = if fingerprint_hash == "md5" {
+            digest.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
+        } else {
+            ssh_b64_wrap(&digest, 0).trim_end_matches('=').to_string()
+        };
         let label = if cmt.is_empty() {
             key_path.as_str()
         } else {
             cmt.as_str()
         };
-        return ok_out(&format!("256 {fp} {label} (ED25519)\n"));
+        let mut out = format!("256 {algorithm}:{encoded} {label} (ED25519)\n");
+        if visual {
+            out.push_str(&ssh_randomart(&digest, &algorithm));
+        }
+        return ok_out(&out);
     }
 
     if encrypt {

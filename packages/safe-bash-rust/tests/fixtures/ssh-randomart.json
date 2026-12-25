@@ -1,0 +1,49 @@
+{
+  "reference": "OpenSSH 9.6p1; synthetic Ed25519 key from the retained key-inspection fixture",
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAJhj9MnVY/TJ\n1QAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQ\nAAAEDE8qUZbd+l3PSotPkE2F+Q8poqkVf7xkyxlHW9sJjj8cBCdDXmL45/UySXCdcGS2UT\n5JUbDTVpyFSWZciptp01AAAAEmFsaWNlQGV4YW1wbGUudGVzdAECAw==\n-----END OPENSSH PRIVATE KEY-----\n",
+  "cases": [
+    {
+      "flags": "-l -v",
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n+--[ED25519 256]--+\n|    +BXO+o       |\n|     ***o .      |\n|    ..O.   o     |\n|   . o o  o+.    |\n|    E + S *o=    |\n|     . o =.+ =   |\n|        B ..+    |\n|       . *...    |\n|          *+     |\n+----[SHA256]-----+\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-lv -E md5",
+      "stdout": "256 MD5:e8:54:0c:0a:0d:11:f6:17:92:92:09:02:d1:da:0d:0e alice@example.test (ED25519)\n+--[ED25519 256]--+\n|*+*B..o          |\n|E.*ooo +         |\n| = +o . o        |\n|. o .. o         |\n|      o S        |\n|     o           |\n|      .          |\n|                 |\n|                 |\n+------[MD5]------+\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-lv -E sha1",
+      "stdout": "256 SHA1:SPBLM0W3z7UyJ/Blf+1R/WSrnWM alice@example.test (ED25519)\n+--[ED25519 256]--+\n|    .  .o .      |\n|     o . . .    .|\n|      *   o   + =|\n|     o =   = + ==|\n|      o S   B oo=|\n|             =o.+|\n|             . E.|\n|              . .|\n|                 |\n+-----[SHA1]------+\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-lv -E sha384",
+      "stdout": "256 SHA384:LobbvZvFHIc6GNKRQSyTcJGJ43YrfDslm20/vYvCldA9hh1S0E+bBiQ/Sbdq506S alice@example.test (ED25519)\n+--[ED25519 256]--+\n|  .ooBo o=+ .    |\n|  o.* .o.++o..   |\n| . . oo. =+=.o   |\n|  o ....o =+=    |\n| o ...o.So=oo    |\n|  o +o.+o= *     |\n|   o.O+.+.E o    |\n|    =+=o.=.+     |\n|    .o.oB+oo.    |\n+----[SHA384]-----+\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-lv -E SHA512",
+      "stdout": "256 SHA512:Rhp3xN8Jyne3MsKVDgjoa9TauYHJvKy8aL5RR79JYFoniUFTUE3MJr2UIzc1TgNE8Y8Mce76G3HTEcNsn2xetQ alice@example.test (ED25519)\n+--[ED25519 256]--+\n|  .=+oXB=B. oo   |\n|    ++.&B.+ .+o .|\n|   ..BOoB=oo.++.+|\n|    =o=B+o=.+o=Eo|\n|   o+.BoS=.=+oo.o|\n|  . .O.=+ oo.+ o |\n| .  o .+o.  . o  |\n| .+  o .. .      |\n|o+.+o    o.      |\n+----[SHA512]-----+\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-l",
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-l -E md5",
+      "stdout": "256 MD5:e8:54:0c:0a:0d:11:f6:17:92:92:09:02:d1:da:0d:0e alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

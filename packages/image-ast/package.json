@@ -91,5 +91,8 @@
       "scripts/workerd-image-ast.test.ts",
       "scripts/image-ast-lazy-runtime.test.ts"
     ]
+  },
+  "overrides": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz"
   }
 }

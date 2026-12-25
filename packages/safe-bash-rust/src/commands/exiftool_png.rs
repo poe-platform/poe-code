@@ -41,6 +41,22 @@ fn color(code: u8) -> &'static str {
     }
 }
 
+pub(super) fn language_key(key: &str, language: &str) -> String {
+    let mut language = language.to_ascii_lowercase();
+    let mut subtags = language.split('-');
+    let primary = subtags.next().unwrap();
+    if (matches!(primary.len(), 2 | 3) || matches!(primary, "x" | "i"))
+        && primary.bytes().all(|b| b.is_ascii_alphabetic())
+        && let Some(region) = subtags.next()
+        && region.len() == 2
+        && region.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        let start = primary.len() + 1;
+        language[start..start + 2].make_ascii_uppercase();
+    }
+    format!("{key}-{language}")
+}
+
 fn scan(
     bytes: &[u8],
     strip: bool,
@@ -131,6 +147,7 @@ fn scan(
                     .ok_or("Invalid PNG text keyword")?;
                 let keyword: String = data[..pos].iter().map(|&b| char::from(b)).collect();
                 let raw = &data[pos + 1..];
+                let mut language = "";
                 let (value, binary) = if kind == b"tEXt" {
                     (raw.iter().map(|&b| char::from(b)).collect(), None)
                 } else {
@@ -144,14 +161,12 @@ fn scan(
                         return Err("Invalid PNG iTXt compression method");
                     }
                     let mut fields = raw[2..].splitn(3, |&b| b == 0);
-                    let lang = fields.next().unwrap();
-                    let translated = fields.next();
+                    language = std::str::from_utf8(fields.next().unwrap())
+                        .map_err(|_| "Invalid PNG iTXt language")?;
+                    let _translated = fields.next();
                     let value = fields.next().ok_or("PNG truncated iTXt language fields")?;
-                    if !lang.is_empty()
-                        || translated != Some(&[][..])
-                        || keyword == "XML:com.adobe.xmp"
-                    {
-                        return Err("PNG qualified/XMP iTXt not yet supported");
+                    if keyword == "XML:com.adobe.xmp" {
+                        return Err("PNG XMP iTXt not yet supported");
                     }
                     (String::from_utf8_lossy(value).into_owned(), Some(value))
                 };
@@ -159,6 +174,11 @@ fn scan(
                     .iter()
                     .find(|n| n.eq_ignore_ascii_case(&keyword))
                     .map_or(keyword, |s| s.to_string());
+                let key = if language.is_empty() {
+                    key
+                } else {
+                    language_key(&key, language)
+                };
                 Some((key, value, binary))
             }
             _ => None,

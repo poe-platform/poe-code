@@ -16983,13 +16983,20 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         ),
                         v.to_owned(),
                     ));
-                } else if let Some(tag) =
-                    known(selector).or_else(|| (selector == "MissingTag").then_some(selector))
+                } else if let Some(tag) = known(selector)
+                    .or_else(|| (selector == "MissingTag").then_some(selector))
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        let (key, language) = selector.split_once('-')?;
+                        known(key)
+                            .filter(|_| !language.is_empty())
+                            .map(|key| exiftool_png::language_key(key, language))
+                    })
                 {
                     if selector != name {
-                        value_conv_tags.insert(tag.to_owned());
+                        value_conv_tags.insert(tag.clone());
                     }
-                    requested_tags.push(tag.to_owned());
+                    requested_tags.push(tag);
                 } else {
                     return err_out(
                         &format!("Error: ExifTool option/tag not yet supported: {a}\n"),
@@ -17160,6 +17167,10 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     &requested_tags
                 } {
                     if let Some(v) = src_tags.get(k) {
+                        if k.split_once('-').is_some_and(|(key, _)| known(key).is_some()) {
+                            tags_from_file_err = Some(format!("Tag copy not yet supported: {k}"));
+                            break;
+                        }
                         updates.push((k.clone(), v.clone()));
                     }
                 }

@@ -1,5 +1,6 @@
 import { scopeFuseFileSystem } from '@poe-code/safe-fs/core';
 import { creationUmask } from 'safe-bash-contracts/runtime-control';
+import { builtinNames, hostedBuiltinNames, keywordNames, parseResolution, type LookupOptions } from './command-resolution.js';
 import { parseUmask } from './umask.js';
 import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
@@ -30,9 +31,6 @@ import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } f
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
 import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 import { mapfileOptions, type MapfileOptions } from './mapfile.js';
-
-// These standard shell builtins are supplied by the host command registry.
-const hostedBuiltinNames = new Set(['[', 'echo', 'false', 'printf', 'pwd', 'test', 'true']);
 
 const byteArrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 const byteArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
@@ -86,6 +84,7 @@ type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | 
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
+  | { kind: 'lookup'; script: number; list: number; command: number; args: Value[]; options: LookupOptions; index: number; status: number; failed: boolean }
   | { kind: 'umask'; script: number; list: number; command: number; args: Value[] }
   | { kind: 'background-start'; script: number; list: number; command: number }
   | { kind: 'background'; group: string; foreground?: true; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
@@ -153,12 +152,12 @@ export type Frame =
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | "failglob" | "handler" | "let" | null;
       reference?: number; cleanup?: { phase: 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
-  | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "execute" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
+  | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "resolve" | "execute" | "invoke" | "complete"; resolution?: 'command' | 'builtin'; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       close?: string;
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 126;
+  version: 127;
   umask: number;
   argv0: string;
   source: Value;
@@ -231,6 +230,8 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-command-resolution'; sequence: number; offset: number; args: readonly Value[] }
+  | { kind: 'before-command-lookup'; sequence: number; offset: number; name: Value }
   | { kind: 'before-umask'; sequence: number; offset: number; args: readonly Value[] }
   | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs' | 'before-bg' | 'before-fg'; sequence: number; offset: number }
   | { kind: 'background-started'; sequence: number; offset: number; child: string }
@@ -368,7 +369,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 126, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 127, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3519,6 +3520,44 @@ export class DurableExecution {
           }
           continue;
         }
+        if (frame.kind === 'lookup') {
+          const { options } = frame;
+          if (frame.index < frame.args.length) {
+            const name = frame.args[frame.index]!;
+            this.#patternWork(name.length + 1);
+            const kinds: ('keyword' | 'function' | 'builtin' | 'file')[] = [];
+            if (typeof name === 'string') {
+              if (!options.external) {
+                if (keywordNames.has(name)) kinds.push('keyword');
+                if (options.functions && Object.hasOwn(state.functions, name)) kinds.push('function');
+                if (builtinNames.has(name) || hostedBuiltinNames.has(name) && this.#options.commands.has(name)) kinds.push('builtin');
+              }
+              if (this.#options.commands.has(name) && !hostedBuiltinNames.has(name)) kinds.push('file');
+            }
+            if (!options.all && kinds.length > 1) kinds.splice(1);
+            if (frame.args[0] === 'command') { if (kinds.length) frame.status = 0; }
+            else if (!kinds.length) frame.status = 1;
+            if (!kinds.length && options.mode === 'verbose') await this.#diagnostic(joinValues([frame.args[0]!, ': ', name, ': not found\n']));
+            for (const kind of kinds) {
+              let output: Value;
+              if (options.mode === 'path' && kind !== 'file') continue;
+              if (options.mode === 'kind') output = kind + '\n';
+              else if (options.mode !== 'verbose') output = joinValues([name, '\n']);
+              else if (kind === 'function') output = joinValues([name, ' is a function\n', formatShell({ name: name as string, body: state.functions[name as string]! }, this.#program, amount => this.#patternWork(amount))]);
+              else output = joinValues([name, ' is ', kind === 'keyword' ? 'a shell keyword' : kind === 'builtin' ? 'a shell builtin' : name, '\n']);
+              try { await this.#write('stdout', valueBytes(output)); }
+              catch (reason) {
+                if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+                await this.#diagnostic(joinValues([frame.args[0]!, ': write error: ', reason.message, '\n'])); frame.failed = true; break;
+              }
+            }
+            frame.index++;
+            if (frame.index < frame.args.length) return { kind: 'before-command-lookup', sequence: ++this.#state.sequence, offset: command.offset, name: frame.args[frame.index]! };
+          }
+          const status = frame.failed ? 1 : frame.status;
+          state.status = negate ? Number(status === 0) : status;
+          state.frames.pop(); return this.#completed(frame);
+        }
         if (frame.kind === 'umask') {
           const result = parseUmask(frame.args, state.umask);
           state.umask = result.mask;
@@ -3770,8 +3809,37 @@ export class DurableExecution {
           return { kind: "before-dispatch", sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
         }
         if (frame.phase === "complete") { state.frames.pop(); continue; }
-        if (frame.phase !== 'execute') this.#admitCommand();
-        if (frame.phase === 'dispatch' && frame.args[0] === 'exec' && !Object.hasOwn(state.functions, 'exec')) {
+        if (frame.phase === 'dispatch') { this.#admitCommand(); frame.phase = 'resolve'; }
+        if (frame.phase === 'resolve') {
+          const name = frame.args[0];
+          const builtin = typeof name === 'string' && (builtinNames.has(name) || hostedBuiltinNames.has(name) && this.#options.commands.has(name));
+          if (frame.resolution === 'builtin' && frame.args.length && !builtin) {
+            await this.#diagnostic(joinValues(['builtin: ', name!, ': not a shell builtin\n']));
+            state.status = negate ? 0 : 1; frame.phase = 'complete'; return this.#completed(frame);
+          }
+          if ((name === 'command' || name === 'builtin' || name === 'type') && (frame.resolution || !Object.hasOwn(state.functions, name))) {
+            const options = parseResolution(frame.args, amount => this.#patternWork(amount));
+            if ('error' in options) {
+              if (options.help) {
+                try { await this.#write('stdout', valueBytes(options.error)); }
+                catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+              } else await this.#diagnostic(options.error);
+              state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame);
+            }
+            if ('mode' in options) {
+              if (options.index < frame.args.length) {
+                state.frames[state.frames.length - 1] = { kind: 'lookup', script: frame.script, list: frame.list, command: frame.command,
+                  args: frame.args, options, index: options.index, status: Number(name === 'command'), failed: false };
+                return { kind: 'before-command-lookup', sequence: ++this.#state.sequence, offset: command.offset, name: frame.args[options.index]! };
+              }
+            } else if (options.index < frame.args.length) {
+              frame.args = frame.args.slice(options.index); frame.resolution = name as 'command' | 'builtin';
+              return { kind: 'before-command-resolution', sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
+            }
+            state.status = negate ? 1 : 0; frame.phase = 'complete'; return this.#completed(frame);
+          }
+        }
+        if (frame.phase === 'resolve' && frame.args[0] === 'exec' && (frame.resolution || !Object.hasOwn(state.functions, 'exec'))) {
           frame.phase = 'execute';
           return { kind: 'before-exec', sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
         }
@@ -3819,7 +3887,7 @@ export class DurableExecution {
         let invoke = false;
         if (frame.exec) invoke = true;
         else if (frame.args.length === 0) for (const [name, value] of Object.entries(frame.assignments)) writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
-        else if (typeof frame.args[0] === 'string' && Object.hasOwn(state.functions, frame.args[0])) {
+        else if (!frame.resolution && typeof frame.args[0] === 'string' && Object.hasOwn(state.functions, frame.args[0])) {
           const name = frame.args[0]!;
           state.frames[state.frames.length - 1] = { kind: "call", script: frame.script, list: frame.list, command: frame.command,
             phase: "enter", name, body: state.functions[name]!, args: frame.args.slice(1), assignments: frame.assignments,

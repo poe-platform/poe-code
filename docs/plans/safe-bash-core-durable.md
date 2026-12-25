@@ -5276,3 +5276,43 @@ The cleanup-error regression passes and preserves both the handler and release
 failures. Eight actual process restarts pass, including prepared/started/pending-IO
 invocations whose saved mask differs from the shell mask after a signal. The
 final suite has 35 umask tests; isolated full validation and delivery follow.
+
+Umask local 33b5be390b was isolated and delivered as
+cece110217646fac3ea4447690068d028002b7b2 on remote main after build/lint/all
+2,587 tests and eight fresh-process checks. Checkout removed. Owning CI
+51790085076 is publishing; downloaded-artifact verification remains pending.
+Six additional recorded Bash comparisons for nested mapfile, temporary local
+bindings, global declarations and detached replacement arrays also match while
+restoring at every event. No code changes were needed for those probes.
+
+The terminal investigation still finds only generic SafeFS ioctl support and
+no shared termios/process-group ABI in SafeFS or Contracts. Terminal pilot and
+Toolcraft have UI terminal drivers, which are not shell descriptor contracts.
+Next work must supply explicit terminal capability semantics rather than infer
+terminal ownership from a character-device type. Other remaining scope includes
+getopts/OPTIND mutation, readonly/nameref attributes, command/builtin/type lookup,
+process substitution and host process parameters. The 96-hour goal stays active.
+
+Umask CI 51790085076 succeeded, publishing 0.0.174. Downloaded gitHead and
+SHA-512 matched; 35 installed umask tests, nine installed recovery tests, seven
+background restarts and eight umask restarts passed. Ninety recorded symbolic
+permission cases also matched Bash. Integrity:
+sha512-a1Er8I6JDZ2oYvVKnepNH+odaDlsIJA6543fRoz89eILwHfqajWqmNTtODoHF0Vi0IYm1yZzGaazWgwloi/SxQ==.
+
+Command/builtin/type resolution now uses saved AST resolution modes and lookup
+operand cursors (snapshot format 127). Fifty-five tests cover function bypass,
+nested modifiers, options, temporary assignments and splitting, control flow,
+exec, mixed lookup statuses, signals, snapshot rejection and one-byte pipes.
+The initial red suite reproduced all missing behavior. Build/lint pass; the
+full suite passed at 2,630 tests before twelve additional edge cases. Nine
+actual process restarts preserve modifier selection, prepared/started/pending-IO
+invocations, lookup output, invocation counts and command budgets. Registry
+names remain the sole executable authority; hosted builtins are listed only
+when supplied. Isolated full validation and publication follow.
+
+The additional native lookup matrix exposed `type -ap` status handling: known
+functions/builtins/keywords still count as found when path-only output is empty.
+A failing regression reproduced it; only `-P` now forces external-only matching.
+The final feature suite has 58 tests. Sixty recorded Bash lookup cases match
+with restoration at every boundary. The previous isolated run passed all
+2,642 tests; the three regression additions are included in final revalidation.

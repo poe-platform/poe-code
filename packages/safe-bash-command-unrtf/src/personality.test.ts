@@ -165,3 +165,52 @@ test('GNU HTML retains Unicode aliases', async () => {
   assert.equal(await render(input,options),header+'caf&eacute; &alpha;'+footer);
   assert.equal(renderRtfSync(new TextEncoder().encode(input),options),header+'caf&eacute; &alpha;'+footer);
 });
+
+// Recorded with GNU UnRTF 0.21.10 --html --inline --quiet and official html.conf.
+for (const [name,input,body] of [
+  ['column 1',String.raw`{\rtf1 A\tab B}`,'A&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+  ['column 7',String.raw`{\rtf1 ABCDEFG\tab B}`,'ABCDEFG&nbsp;\nB'],
+  ['column 8',String.raw`{\rtf1 ABCDEFGH\tab B}`,'ABCDEFGH&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+  ['repeated tabs',String.raw`{\rtf1 A\tab\tab B}`,'A&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\n&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+  ['line reset',String.raw`{\rtf1 ABCDEFG\line A\tab B}`,'ABCDEFG<br>\nA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+  ['paragraph reset',String.raw`{\rtf1 ABCDEFG\par A\tab B}`,'ABCDEFG<br>\nA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+  ['scoped styles',String.raw`{\rtf1 A{\b B}\tab C}`,'A<b>B</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nC'],
+  ['escaped characters',String.raw`{\rtf1 <&>\tab B}`,'&lt;&amp;&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB'],
+] as const) test('GNU HTML tab spacing preserves '+name, async () => {
+  for (const inline of [false,true]) {
+    const settings = {...options,inline};
+    const expected = inline ? body : header+body+footer;
+    assert.equal(await render(input,settings,1),expected);
+    assert.equal(await render(input,settings,1024),expected);
+    assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+  }
+});
+
+test('GNU HTML tabs use the selected forced-space template even with noremap', async () => {
+  const input = String.raw`{\rtf1 A\tab B}`;
+  const settings = {...options,inline:true,noremap:true,personality:{forced_space:'&#160;'}};
+  const expected = 'A&#160;&#160;&#160;&#160;&#160;&#160;&#160;\nB';
+  assert.equal(await render(input,settings),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+});
+
+test('HTML tab expansion accounts for output bytes and releases retained memory on failure', async () => {
+  const input = String.raw`{\rtf1 A\tab B}`;
+  const expected = 'A&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB';
+  for (const sync of [false,true]) for (const outputBytes of [expected.length-1,expected.length]) {
+    const settings = {...options,inline:true,limits:{outputBytes,retainedBytes:100000}};
+    const budget = new Budget(settings);
+    const run = () => sync ? renderRtfSync(new TextEncoder().encode(input),settings,budget) : render(input,settings,1,budget);
+    if (outputBytes === expected.length) assert.equal(await run(),expected);
+    else await assert.rejects(async () => run(),(error:unknown) => error instanceof UnrtfError && error.resource === 'outputBytes');
+    budget.charge('retainedBytes',100000,0);
+  }
+});
+
+test('strict text keeps literal tabs and paragraph boundaries', async () => {
+  const input = String.raw`{\rtf1 A\tab\tab B\par C\tab D}`;
+  const settings = {...options,format:'text',profile:'standards-strict' as const};
+  const expected = 'A\t\tB\nC\tD';
+  assert.equal(await render(input,settings),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+});

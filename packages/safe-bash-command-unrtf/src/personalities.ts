@@ -163,6 +163,7 @@ export const personalities: Readonly<Record<string, Readonly<Record<string,strin
     "body_end": "</body>\n",
     "paragraph_begin": "<p>",
     "paragraph_end": "</p>\n",
+    "forced_space": "&nbsp;",
     "line_break": "<br>\n",
     "bold_begin": "<b>",
     "bold_end": "</b>",

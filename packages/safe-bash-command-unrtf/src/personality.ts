@@ -25,6 +25,7 @@ export class PersonalityRenderer {
   private row = false;
   private cell = false;
   private output = '';
+  private column = 0;
   private retainedOutput = 0;
   private retainedDeclarations = 0;
 
@@ -200,8 +201,17 @@ export class PersonalityRenderer {
           if (char === '\n') {
             if (event.boundary === 'par') { this.endStyles(offset); this.endAlignment(offset); }
             this.template('line_break',offset);
+            this.column = 0;
+          } else if (char === '\t' && this.options.format === 'html') {
+            // GNU tab stops count text, not the markup emitted for it.
+            const spaces = 8 - this.column % 8;
+            for (let i = 0; i < spaces; i++) this.template('forced_space',offset);
+            this.append('\n',offset);
+            this.column += spaces;
+          } else {
+            this.append(this.options.noremap ? char : this.alias(char),offset);
+            this.column++;
           }
-          else this.append(this.options.noremap ? char : this.alias(char),offset);
         }
       } else if (event.kind === 'control') {
         const {name,parameter} = event;

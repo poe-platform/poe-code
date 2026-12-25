@@ -44,6 +44,15 @@ test('CLI and SDK use the same strict text and HTML byte pipeline', async () => 
     await Promise.all(cli.cleanups.map(callback => callback()));
   }
 });
+test('GNU HTML CLI and SDK preserve tab spacing', async () => {
+  const files = {'/vfs/input.rtf':String.raw`{\rtf1 A\tab B}`};
+  const cli = await fixture(['--html','--inline','--quiet','input.rtf'],files);
+  const sdk = await fixture([],files);
+  assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
+  assert.equal((await unrtf(sdk.context,{format:'html',inline:true,quiet:true,file:'input.rtf'})).exitCode,0);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(cli.stdout)),'A&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB');
+  assert.deepEqual(cli.stdout,sdk.stdout);
+});
 test('explicit GNU personality matches issue 292 and preserves CLI/SDK parity', async () => {
   const outputs = {
     text:'###  Translation from RTF performed by UnRTF, version 0.21.10 \n\n-----------------\nHello',

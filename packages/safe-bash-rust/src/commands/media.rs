@@ -18151,6 +18151,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 | "pad"
                 | "highpass"
                 | "norm"
+                | "lowpass"
                 | "gain"
                 | "vol"
                 | "rate"
@@ -18495,6 +18496,42 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                             y2 = y1;
                             y1 = output;
                             *sample = output.clamp(-1.0, 1.0);
+                        }
+                    }
+                }
+            }
+            "lowpass" => {
+                ei += 1;
+                let frequency = match sox_numeric(eff_args.get(ei).map(String::as_str), "lowpass frequency") {
+                    Ok(value) if value > 0.0 && value < f64::from(pcm.sample_rate) / 2.0 => value,
+                    _ => return err_out("sox: lowpass frequency must be positive and below Nyquist\n", 1),
+                };
+                if is_opt(ei + 1) {
+                    return err_out("sox: lowpass supports only the default two-pole frequency profile\n", 1);
+                }
+                // SoX's default two-pole lowpass uses Q = 1 / sqrt(2).
+                let omega = 2.0 * std::f64::consts::PI * frequency / f64::from(pcm.sample_rate);
+                let alpha = omega.sin() / std::f64::consts::SQRT_2;
+                let cosine = omega.cos();
+                let a0 = 1.0 + alpha;
+                let b0 = (1.0 - cosine) / (2.0 * a0);
+                let b1 = 2.0 * b0;
+                let a1 = -2.0 * cosine / a0;
+                let a2 = (1.0 - alpha) / a0;
+                for channel in &mut pcm.channels {
+                    let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+                    for chunk in channel.chunks_mut(1024) {
+                        if let Err(error) = budget.tick_iteration() {
+                            return err_out(&format!("sox: {error}\n"), 1);
+                        }
+                        for sample in chunk {
+                            let input = *sample;
+                            let output = b0 * input + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+                            x2 = x1;
+                            x1 = input;
+                            y2 = y1;
+                            y1 = output;
+                            *sample = output;
                         }
                     }
                 }

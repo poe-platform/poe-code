@@ -1370,7 +1370,8 @@ export class Interpreter {
     }
     if (name === "flatten") {
       for await (const depth of args.length ? this.run(args[0]!, input) : [Infinity]) {
-        if (!isNumber(depth) || numberValue(depth) < 0 || Number.isNaN(numberValue(depth))) throw new JqError("flatten depth must be nonnegative");
+        if (!isNumber(depth) || Number.isNaN(numberValue(depth))) throw new JqError("flatten depth must be nonnegative");
+        if (numberValue(depth) < 0) throw new JqError("flatten depth must not be negative");
         const result: Json[] = [];
         const stack = [{ iterator: entries(input, budget), depth: numberValue(depth) }];
         while (stack.length) {
@@ -1602,6 +1603,7 @@ export class Interpreter {
     if (name === "not") { yield !truth(input); return; }
     if (name === "bsearch") {
       for await (const target of this.run(args[0]!, input)) {
+        if (!Array.isArray(input)) throw new JqError(`${describe(input, budget)} cannot be searched from`);
         for await (const length of this.run({ kind: "call", name: "length", args: [] }, input)) {
           let low = 0;
           let high = numberValue(length as Numeric);

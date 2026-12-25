@@ -5,6 +5,7 @@ mod rsvg_blur;
 mod rsvg_clips;
 mod rsvg_component_transfer;
 mod rsvg_decorations;
+mod rsvg_erosion;
 mod rsvg_fitting;
 mod rsvg_gradients;
 mod rsvg_group_opacity;

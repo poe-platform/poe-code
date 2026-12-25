@@ -8,6 +8,8 @@ mod matrix;
 mod filter;
 #[path = "pdf_svg_composite.rs"]
 mod composite;
+#[path = "pdf_svg_morphology.rs"]
+mod morphology;
 #[path = "pdf_svg_transfer.rs"]
 mod transfer;
 #[path = "pdf_svg_opacity.rs"]
@@ -566,14 +568,16 @@ pub(in crate::commands::archive) fn render_svg(
                 let transfers=if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feComponentTransfer")) {
                     Some(transfer::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
+                let morphology=!children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feMorphology"));
                 let composites=if !children.is_empty() && children.iter().all(|n| matches!(n.name.rsplit(':').next(),Some("feFlood"|"feComposite"|"feBlend"))) {
                     Some(composite::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
-                let effect=if transfers.is_none() && composites.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};
-                // Align the offscreen image to half CSS pixels, retaining the
-                // exact filter region as a clip before and after filtering.
-                let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,
-                    (region[2]*2.).ceil()/2.,(region[3]*2.).ceil()/2.];
+                let effect=if transfers.is_none() && !morphology && composites.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};
+                // Morphology rounds radii on the CSS pixel grid. Other filters
+                // retain their half-pixel surface for convolution and color work.
+                let scale=if morphology {1.} else {2.};
+                let b=[(region[0]*scale).floor()/scale,(region[1]*scale).floor()/scale,
+                    (region[2]*scale).ceil()/scale,(region[3]*scale).ceil()/scale];
                 let size=[b[2]-b[0],b[3]-b[1]];
                 filter::surface(size,work)?;
                 let mut content=vec!["q".into(),op(&[0.75,0.,0.,-0.75,-b[0]*0.75,b[3]*0.75],"cm"),
@@ -584,12 +588,13 @@ pub(in crate::commands::archive) fn render_svg(
                 content.push("Q".into());
                 let pdf=document(content,local_fonts,local_images,local_masks,local_groups,local_gradients,local_states,
                     size.map(|n|n*0.75),work,limit)?;
-                let png=rasterize(&pdf,192.,limit)?;
+                let png=rasterize(&pdf,96.*scale,limit)?;
                 let mut raster=super::super::png_pixels::Raster::from(
                     terminal_png_rust::png::decode(&png,limit).map_err(str::to_owned)?);
                 if let Some(transfers)=transfers {transfer::apply(&transfers,&mut raster,b,region,work)?;}
                 if let Some(composites)=composites {composite::apply(&composites,&mut raster,b,region,work)?;}
                 if let Some(effect)=effect {effect.apply(&mut raster,[b[0],b[1]],work)?;}
+                if morphology {morphology::apply(&attrs,&children,bbox,viewport,region,b,&mut raster,work)?;}
                 let index=images.len();
                 images.push(super::pdf_image::Image::from_raster(raster));
                 ops.push("q".into());

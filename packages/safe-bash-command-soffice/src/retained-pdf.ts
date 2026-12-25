@@ -4254,7 +4254,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // CalcNewBlock uses the stored twip width inside Writer's
                       // inclusive line boundary; painting drops fractional twips.
                       const twips = justifiedSpaces && spacing
-                        ? odtBodyPaint && (paintFamily === "Arial" || paintFamily === "Times New Roman") && alignment === "both"
+                        ? odtBodyPaint && (paintFamily === "Arial" || paintFamily === "Times New Roman" || paintFamily === "Courier") && alignment === "both"
                           ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(justificationWidth * 20)) / gaps)
                           : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps))
                         : Math.floor(spacing * 20);

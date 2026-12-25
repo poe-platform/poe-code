@@ -70,5 +70,5 @@ for (const percent of [150, 75]) it(`sync ODT wraps ${percent}% using the resolv
 
 it("sync ODT retains cycle detection with relative sizes", () => {
   const entries = document('<text:p text:style-name="Cycle">Abc Def</text:p>', style("Cycle", "paragraph", "150%", "Cycle"));
-  assert.throws(() => odtPdfBlocks(entries["content.xml"], new Map(Object.entries(entries))), /Invalid ODT font style inheritance cycle/);
+  assert.throws(() => odtPdfBlocks(entries["content.xml"], new Map(Object.entries(entries))), /Invalid ODT paragraph style inheritance cycle/);
 });

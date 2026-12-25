@@ -66,20 +66,32 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     }
     tokenUnits = Math.max(tokenUnits, era?.name.length ?? 0);
   }
+  // Derive values only when a parsed directive uses them, once per call.
   // Gregorian weekdays repeat every 400 years. Keep helper dates inside the
   // Date range even when the actual year starts or ends outside that range.
-  const calendarYear = 2000 + (fields.year % 400 + 400) % 400;
-  const midnight = utcMilliseconds({ ...fields, year: calendarYear, hour: 0, minute: 0, second: 0 });
-  const weekday = new Date(midnight).getUTCDay();
-  const ordinal = Math.floor((midnight - utcMilliseconds({ ...fields, year: calendarYear, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 86400000) + 1;
-  const thursday = new Date(midnight + (3 - (weekday + 6) % 7) * 86400000);
-  const isoYear = fields.year + thursday.getUTCFullYear() - calendarYear;
-  const isoWeek = 1 + Math.floor((thursday.getTime() - utcMilliseconds({ year: thursday.getUTCFullYear(), month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 604800000);
-  const nano = (instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond).toString().padStart(9, "0");
+  let calendarYear: number | undefined;
+  const getCalendarYear = (): number => calendarYear ??= 2000 + (fields.year % 400 + 400) % 400;
+  let midnight: number | undefined;
+  const getMidnight = (): number => midnight ??= utcMilliseconds({ ...fields, year: getCalendarYear(), hour: 0, minute: 0, second: 0 });
+  let weekday: number | undefined;
+  const getWeekday = (): number => weekday ??= new Date(getMidnight()).getUTCDay();
+  let ordinal: number | undefined;
+  const getOrdinal = (): number => ordinal ??= Math.floor((getMidnight() - utcMilliseconds({ ...fields, year: getCalendarYear(), month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 86400000) + 1;
+  let thursday: Date | undefined;
+  const getThursday = (): Date => thursday ??= new Date(getMidnight() + (3 - (getWeekday() + 6) % 7) * 86400000);
+  let isoYear: number | undefined;
+  const getIsoYear = (): number => isoYear ??= fields.year + getThursday().getUTCFullYear() - getCalendarYear();
+  let isoWeek: number | undefined;
+  const getIsoWeek = (): number => isoWeek ??= 1 + Math.floor((getThursday().getTime() - utcMilliseconds({ year: getThursday().getUTCFullYear(), month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 604800000);
+  let nano: string | undefined;
+  const getNano = (): string => nano ??= (instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond).toString().padStart(9, "0");
   const number = (value: number, width = 2, padding = "0"): string => value < 0 && padding === "0" ? `-${Math.abs(value).toString().padStart(Math.max(0, width - 1), padding)}` : value.toString().padStart(width, padding);
-  const time = `${number(fields.hour)}:${number(fields.minute)}:${number(fields.second)}`;
-  const hour12 = fields.hour % 12 || 12;
-  const meridian = locale?.am_pm[fields.hour < 12 ? 0 : 1] ?? (fields.hour < 12 ? "AM" : "PM");
+  let time: string | undefined;
+  const getTime = (): string => time ??= `${number(fields.hour)}:${number(fields.minute)}:${number(fields.second)}`;
+  let hour12: number | undefined;
+  const getHour12 = (): number => hour12 ??= fields.hour % 12 || 12;
+  let meridian: string | undefined;
+  const getMeridian = (): string => meridian ??= locale?.am_pm[fields.hour < 12 ? 0 : 1] ?? (fields.hour < 12 ? "AM" : "PM");
   const pieces: string[] = [];
   let size = 0, units = 0;
   const append = (value: string): void => {
@@ -136,11 +148,11 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     let value: string, defaultWidth = 0, defaultPadding = "0";
     switch (code) {
       case "%": value = offset === next + 2 ? "%" : format.slice(next, offset); break;
-      case "a": value = (locale?.abday[weekday] ?? weekdayNames[weekday]!.slice(0, 3)); break;
-      case "A": value = locale?.day[weekday] ?? weekdayNames[weekday]!; break;
+      case "a": value = (locale?.abday[getWeekday()] ?? weekdayNames[getWeekday()]!.slice(0, 3)); break;
+      case "A": value = locale?.day[getWeekday()] ?? weekdayNames[getWeekday()]!; break;
       case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
       case "B": value = locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
-      case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[weekday]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${time} ${number(fields.year, 4)}`; break;
+      case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt, token) : `${weekdayNames[getWeekday()]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${getTime()} ${number(fields.year, 4)}`; break;
       case "C": value = `${fields.year < 0 ? "-" : ""}${Math.floor(Math.abs(fields.year) / 100)}`; defaultWidth = 2; break;
       case "d": case "e": value = String(fields.day); defaultWidth = 2; if (code === "e") defaultPadding = " "; break;
       case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100), 2, padding ?? "0")}`; break;
@@ -157,14 +169,14 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       }
       case "g": {
         // GNU takes tm_year's signed remainder before adjusting the ISO year.
-        const year = ((fields.year - 1900) % 100 + isoYear - fields.year) % 100;
-        value = String(year < 0 ? isoYear < 0 ? -year : year + 100 : year);
+        const year = ((fields.year - 1900) % 100 + getIsoYear() - fields.year) % 100;
+        value = String(year < 0 ? getIsoYear() < 0 ? -year : year + 100 : year);
         defaultWidth = 2; break;
       }
-      case "G": value = String(isoYear); defaultWidth = 4; break;
+      case "G": value = String(getIsoYear()); defaultWidth = 4; break;
       case "H": case "k": value = String(fields.hour); defaultWidth = 2; if (code === "k") defaultPadding = " "; break;
-      case "I": case "l": value = String(hour12); defaultWidth = 2; if (code === "l") defaultPadding = " "; break;
-      case "j": value = String(ordinal); defaultWidth = 3; break;
+      case "I": case "l": value = String(getHour12()); defaultWidth = 2; if (code === "l") defaultPadding = " "; break;
+      case "j": value = String(getOrdinal()); defaultWidth = 3; break;
       case "m": value = String(fields.month); defaultWidth = 2; break;
       case "M": value = String(fields.minute); defaultWidth = 2; break;
       case "n": value = "\n"; break;
@@ -173,30 +185,30 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
         if (format.slice(next, offset) === "%-N") {
           // A whole-second resolution rewrites to %0N, whose default is nine digits.
           const precision = 9 - Math.floor(Math.log10(clockResolutionNanoseconds));
-          append(nano.slice(0, precision || 9)); continue;
+          append(getNano().slice(0, precision || 9)); continue;
         }
         const precision = width ?? 9;
-        const digits = nano.slice(0, precision).replace(/0+$/, "") || "0";
+        const digits = getNano().slice(0, precision).replace(/0+$/, "") || "0";
         const length = padding === "" ? digits.length : precision;
         checkSize(size + length + 1, limits.maxOutputBytes, "output");
         token?.reserve(length * 2);
         append(padding === "" ? digits : digits.padEnd(precision, padding ?? "0")); continue;
       }
-      case "p": value = meridian; break;
-      case "P": value = meridian.toLowerCase(); break;
+      case "p": value = getMeridian(); break;
+      case "P": value = getMeridian().toLowerCase(); break;
       case "q": value = String(Math.ceil(fields.month / 3)); defaultWidth = 1; break;
-      case "r": value = locale ? expand(locale.t_fmt_ampm || "%I:%M:%S %p", token) : `${number(hour12)}:${number(fields.minute)}:${number(fields.second)} ${meridian}`; break;
+      case "r": value = locale ? expand(locale.t_fmt_ampm || "%I:%M:%S %p", token) : `${number(getHour12())}:${number(fields.minute)}:${number(fields.second)} ${getMeridian()}`; break;
       case "R": value = `${number(fields.hour)}:${number(fields.minute)}`; break;
       case "s": value = floorDivide(instant, nanosecondsPerSecond).toString(); defaultWidth = 1; break;
       case "S": value = String(fields.second); defaultWidth = 2; break;
       case "t": value = "\t"; break;
-      case "T": value = time; break;
-      case "X": value = locale ? expand(modifier === "E" && locale.era_t_fmt || locale.t_fmt, token) : time; break;
-      case "u": value = String(weekday || 7); defaultWidth = 1; break;
-      case "U": value = String(Math.floor((ordinal - 1 + 7 - weekday) / 7)); defaultWidth = 2; break;
-      case "V": value = String(isoWeek); defaultWidth = 2; break;
-      case "w": value = String(weekday); defaultWidth = 1; break;
-      case "W": value = String(Math.floor((ordinal - 1 + 7 - (weekday + 6) % 7) / 7)); defaultWidth = 2; break;
+      case "T": value = getTime(); break;
+      case "X": value = locale ? expand(modifier === "E" && locale.era_t_fmt || locale.t_fmt, token) : getTime(); break;
+      case "u": value = String(getWeekday() || 7); defaultWidth = 1; break;
+      case "U": value = String(Math.floor((getOrdinal() - 1 + 7 - getWeekday()) / 7)); defaultWidth = 2; break;
+      case "V": value = String(getIsoWeek()); defaultWidth = 2; break;
+      case "w": value = String(getWeekday()); defaultWidth = 1; break;
+      case "W": value = String(Math.floor((getOrdinal() - 1 + 7 - (getWeekday() + 6) % 7) / 7)); defaultWidth = 2; break;
       case "y": value = String(Math.abs(fields.year % 100)); defaultWidth = 2; break;
       case "Y": value = String(fields.year); defaultWidth = 4; break;
       case "z": { const offset = offsetText(fields.offset, colons, unknownZone); value = offset.value; defaultWidth = offset.width; break; }

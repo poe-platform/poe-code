@@ -8444,8 +8444,7 @@ fn cmd_gh_inner(
                 .map(|s| s.trim_start_matches('/').to_string())
                 .unwrap_or_else(|| "user".into());
             let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
-            let st = guard.clone();
-            drop(guard);
+            let st = &*guard;
             let payload = if endpoint == "user" {
                 jval!({
                     "login": st.gh_user,
@@ -8511,6 +8510,7 @@ fn cmd_gh_inner(
             } else {
                 jval!({ "data": {} })
             };
+            drop(guard);
             format_gh_json_output(&payload, &[], jq_expr.as_deref(), cwd, env, fs, budget)
         }
         "label" => {

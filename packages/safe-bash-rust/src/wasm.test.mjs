@@ -12692,7 +12692,7 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
     for(const [cmd,values,text,fontName,literal] of [
       ["pdftk in fill_form plain output out",["Zoë (A)","x","/Marked","value"],"Zoë (A)","Helvetica","Zo\\353 \\(A\\)"],
       ["printf 'choice=unknown' | pdftk in fill_form - output out",[undefined,"unknown",undefined]],
-      ["pdftk in fill_form - output out compress need_appearances < xml",["A&B",undefined,undefined],"A&B","Helvetica","A&B"],
+      ["pdftk in fill_form - output out compress need_appearances < xml",["A&B",undefined,undefined]],
       ["pdftk in fill_form fdf output out",[undefined,undefined,undefined,"/Yes"]],
       ["pdftk secret input_pw pass fill_form report output out replacement_font /Courier uncompress",["André",undefined,undefined],"André","Courier","Andr\\351"],
       ["pdftk in fill_form absent output out",null],

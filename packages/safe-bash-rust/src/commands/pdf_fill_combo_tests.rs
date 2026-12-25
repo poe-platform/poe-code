@@ -35,6 +35,7 @@ fn combo_options_follow_parents_and_keep_child_overrides() {
                 default_da: String::new(),
                 default_dr: None,
                 rich_text: false,
+                defer_appearances: false,
             };
             let (_, parent_before) = fill.resolve(&Value::Ref((1, 0))).unwrap();
             let (_, child_before) = fill.resolve(&Value::Ref((2, 0))).unwrap();

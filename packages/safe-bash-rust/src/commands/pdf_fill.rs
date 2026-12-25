@@ -55,6 +55,7 @@ struct Fill<'r, 'a> {
     default_da: String,
     default_dr: Option<Value<'a>>,
     rich_text: bool,
+    defer_appearances: bool,
 }
 impl<'a> Fill<'_, 'a> {
     fn resolve(&mut self, v: &Value<'a>) -> Option<(Option<ObjectId>, Value<'a>)> {
@@ -206,6 +207,12 @@ impl<'a> Fill<'_, 'a> {
         a: &Attributes,
         choices: Option<(&[(String, bool)], Option<usize>)>,
     ) -> Result<(), String> {
+        if self.defer_appearances {
+            // Detach stale paint from this owner, without modifying appearance
+            // dictionaries or streams that other widgets may still share.
+            d.retain(|(key, _)| !matches!(key.as_ref(), b"AP" | b"AS"));
+            return Ok(());
+        }
         let rect = self.attr(d, b"Rect").and_then(|v| {
             let Value::Array(items) = v else { return None };
             let mut r = [0.; 4];
@@ -492,7 +499,7 @@ impl<'a> Fill<'_, 'a> {
     ) -> Result<(), String> {
         let mut choices = None;
         let mut top = None;
-        if a.kind == "Ch" && a.flags & (1 << 17) == 0 {
+        if !self.defer_appearances && a.kind == "Ch" && a.flags & (1 << 17) == 0 {
             let mut temporary = self.remaining;
             let indices = self.attr(d, b"I");
             let indices = if let Some(Value::Array(indices)) = indices {
@@ -987,44 +994,10 @@ pub(super) fn apply<'a>(
         default_da: String::new(),
         default_dr: None,
         rich_text: false,
+        defer_appearances: edits.need_appearances
+            && !edits.flatten_forms
+            && !edits.generate_appearances,
     };
-    if edits.generate_appearances
-        && let Some(slot) = cat.iter_mut().find(|(k, _)| k.as_ref() == b"AcroForm")
-        && let Some((r, Value::Dict(mut form))) = fill.resolve(&slot.1)
-    {
-        fill.default_da = fill
-            .attr(&form, b"DA")
-            .as_ref()
-            .and_then(text)
-            .unwrap_or_default();
-        fill.default_dr = fill.attr(&form, b"DR");
-        let defaults = Attributes {
-            align: fill
-                .attr(&form, b"Q")
-                .and_then(|v| v.number())
-                .unwrap_or(0.),
-            ..Attributes::default()
-        };
-        let force = fill
-            .attr(&form, b"NeedAppearances")
-            .is_some_and(|v| v.word() == Some(b"true"));
-        if let Some((_, fields)) = form.iter_mut().find(|(k, _)| k.as_ref() == b"Fields")
-            && let Some((owner, Value::Array(mut items))) = fill.resolve(fields)
-        {
-            for item in &mut items {
-                fill.field(
-                    item,
-                    &defaults,
-                    &mut FieldEdit::Generate { force },
-                    &mut BTreeSet::new(),
-                    0,
-                )?;
-            }
-            fill.put(owner, Value::Array(items), fields);
-        }
-        set(&mut form, b"NeedAppearances", word(b"false"));
-        fill.put(r, Value::Dict(form), &mut slot.1);
-    }
     if let Some(bytes) = edits.form_data {
         fill.objects
             .tokens
@@ -1066,6 +1039,49 @@ pub(super) fn apply<'a>(
             }
         }
         fill.fill(cat, updates)?;
+    }
+    // Flattening cannot delegate paint to a viewer. Refresh deferred values
+    // after applying updates, so callers can replace an unencodable old value.
+    if (edits.generate_appearances || edits.flatten_forms)
+        && let Some(slot) = cat.iter_mut().find(|(k, _)| k.as_ref() == b"AcroForm")
+        && let Some((r, Value::Dict(mut form))) = fill.resolve(&slot.1)
+        && (edits.generate_appearances
+            || fill
+                .attr(&form, b"NeedAppearances")
+                .is_some_and(|v| v.word() == Some(b"true")))
+    {
+        fill.default_da = fill
+            .attr(&form, b"DA")
+            .as_ref()
+            .and_then(text)
+            .unwrap_or_default();
+        fill.default_dr = fill.attr(&form, b"DR");
+        let defaults = Attributes {
+            align: fill
+                .attr(&form, b"Q")
+                .and_then(|v| v.number())
+                .unwrap_or(0.),
+            ..Attributes::default()
+        };
+        let force = fill
+            .attr(&form, b"NeedAppearances")
+            .is_some_and(|v| v.word() == Some(b"true"));
+        if let Some((_, fields)) = form.iter_mut().find(|(k, _)| k.as_ref() == b"Fields")
+            && let Some((owner, Value::Array(mut items))) = fill.resolve(fields)
+        {
+            for item in &mut items {
+                fill.field(
+                    item,
+                    &defaults,
+                    &mut FieldEdit::Generate { force },
+                    &mut BTreeSet::new(),
+                    0,
+                )?;
+            }
+            fill.put(owner, Value::Array(items), fields);
+        }
+        set(&mut form, b"NeedAppearances", word(b"false"));
+        fill.put(r, Value::Dict(form), &mut slot.1);
     }
     if edits.flatten_forms {
         fill.flatten(cat, pages, tree)?;
@@ -1138,7 +1154,6 @@ impl<'a> Fill<'_, 'a> {
             ..Attributes::default()
         };
         if !updates.is_empty() {
-            set(&mut form, b"NeedAppearances", word(b"true"));
             let (fid, mut fields) = match get(&form, b"Fields").and_then(|v| self.resolve(v)) {
                 Some((r, Value::Array(a))) => (r, a),
                 _ if get(&form, b"Fields").is_some() => return Err(BAD.into()),
@@ -1245,6 +1260,7 @@ mod tests {
             default_da: String::new(),
             default_dr: None,
             rich_text: false,
+            defer_appearances: false,
         };
         assert_eq!(
             fill.inherited_attr(&field, b"DA").err().as_deref(),
@@ -1303,6 +1319,7 @@ mod tests {
                     default_da: String::new(),
                     default_dr: None,
                     rich_text: false,
+                    defer_appearances: false,
                 };
                 let mut field = Value::Dict(vec![
                     (b"FT".as_slice().into(), name("Ch")),
@@ -1401,6 +1418,7 @@ mod tests {
                     default_da: String::new(),
                     default_dr: None,
                     rich_text: false,
+                    defer_appearances: false,
                 };
                 let mut field = Value::Dict(vec![
                     (b"FT".as_slice().into(), name(kind)),
@@ -1444,6 +1462,7 @@ mod tests {
             default_da: String::new(),
             default_dr: None,
             rich_text: false,
+            defer_appearances: false,
         };
         let mut field = vec![(
             b"Opt".as_slice().into(),

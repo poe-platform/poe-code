@@ -6899,6 +6899,7 @@ fn visit_tree_entry(
     permissions: bool,
     show_size: bool,
     human_size_base: Option<u64>,
+    timefmt: Option<&str>,
     quote_names: bool,
     question_names: bool,
     literal_names: bool,
@@ -7041,6 +7042,9 @@ fn visit_tree_entry(
             } else if show_size {
                 out.push_str(&format!(",\"size\":{}", entry.size));
             }
+            if let Some(timefmt) = timefmt {
+                out.push_str(&format!(",\"time\":{}", tree_json_escape(timefmt)));
+            }
             if let Some(error) = error {
                 out.push_str(&format!(
                     ",\"contents\":[{{\"error\":{}}}]",
@@ -7068,6 +7072,9 @@ fn visit_tree_entry(
             }
             if show_size {
                 out.push_str(&format!(" size=\"{}\"", entry.size));
+            }
+            if let Some(timefmt) = timefmt {
+                out.push_str(&format!(" time=\"{}\"", tree_xml_escape(timefmt)));
             }
             out.push('>');
             if let Some(error) = error.or_else(|| {
@@ -7105,6 +7112,7 @@ fn visit_tree_entry(
                     permissions,
                     show_size,
                     human_size_base,
+                    timefmt,
                     quote_names,
                     question_names,
                     literal_names,
@@ -7164,7 +7172,7 @@ fn visit_tree_entry(
             None => String::new(),
         };
         out.push_str(&branch);
-        if permissions || show_size {
+        if permissions || show_size || timefmt.is_some() {
             out.push('[');
             if permissions {
                 out.push_str(&prot);
@@ -7176,6 +7184,12 @@ fn visit_tree_entry(
                 out.push_str(&format!("{:>4}", tree_human_size(entry.size, base)));
             } else if show_size {
                 out.push_str(&format!("{:>11}", entry.size));
+            }
+            if let Some(timefmt) = timefmt {
+                if permissions || show_size {
+                    out.push(' ');
+                }
+                out.push_str(timefmt);
             }
             out.push_str("]  ");
         }
@@ -7225,6 +7239,7 @@ fn visit_tree_entry(
                 permissions,
                 show_size,
                 human_size_base,
+                timefmt,
                 quote_names,
                 question_names,
                 literal_names,
@@ -7281,6 +7296,7 @@ fn cmd_tree(
     let mut permissions = false;
     let mut show_size = false;
     let mut human_size_base = None;
+    let mut timefmt = None;
     let mut quote_names = false;
     let mut question_names = false;
     let mut literal_names = false;
@@ -7310,6 +7326,23 @@ fn cmd_tree(
         }
         if a == "--" {
             ended = true;
+            i += 1;
+            continue;
+        }
+        if a == "--timefmt" || a.starts_with("--timefmt=") {
+            let value = if let Some(value) = a.strip_prefix("--timefmt=") {
+                (!value.is_empty()).then_some(value)
+            } else {
+                i += 1;
+                args.get(i).map(String::as_str)
+            };
+            let Some(value) = value else {
+                return err_out(&format!("tree: Missing argument to {a}\n"), 1);
+            };
+            if value.contains('%') {
+                return err_out("tree: --timefmt supports only literal formats without '%'\n", 2);
+            }
+            timefmt = Some(value);
             i += 1;
             continue;
         }
@@ -7343,7 +7376,7 @@ fn cmd_tree(
                 "            [--sort=name|version|size|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file] [--fromfile|--fromtabfile]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
-                "            [--info] [--infofile=file]\n",
+                "            [--info] [--infofile=file] [--timefmt=literal]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
                 "-o filename writes the listing to a virtual file instead of stdout.\n",
                 "--fromfile reads path lists from virtual files; . (the default) reads stdin.\n",
@@ -7363,6 +7396,7 @@ fn cmd_tree(
                 "matching directories with --prune, and includes their immediate files.\n",
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
                 "-p shows permissions; JSON and XML include octal mode and symbolic prot fields.\n",
+                "--timefmt adds a literal time field; formats containing % are unsupported.\n",
                 "-s shows exact byte sizes; -h uses binary units and --si uses decimal units.\n",
                 "Human-readable JSON sizes are strings; XML sizes remain exact bytes.\n",
                 "-i removes text branches or structured-output indentation.\n",
@@ -7613,6 +7647,7 @@ fn cmd_tree(
             permissions,
             show_size,
             human_size_base,
+            timefmt,
             quote_names,
             question_names,
             literal_names,

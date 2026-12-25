@@ -332,7 +332,7 @@ pub fn gnu_information_sync(
         ),
         "ls" => (
             "List virtual directory entries.",
-            "-a, --all|-A, --almost-all|-l|-1|-d, --directory|-F, --classify|-r, --reverse|-R, --recursive|-L, --dereference|-h, --human-readable",
+            "-a, --all|-A, --almost-all|-l|-1|-C|-w, --width=COLS|-T, --tabsize=COLS|-d, --directory|-F, --classify|-r, --reverse|-R, --recursive|-L, --dereference|-h, --human-readable",
             "",
             0,
         ),

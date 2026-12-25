@@ -547,6 +547,8 @@ pub(super) fn write_display_name(text: &mut String, name: &str, quote_name: bool
     }
 }
 
+mod ls_columns;
+
 fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut show_all = false;
     let mut show_dots = false;
@@ -558,6 +560,10 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     let mut sort_mode = "default";
     let mut reverse = false;
     let mut long = false;
+    let mut columns = false;
+    let mut width = env.get("COLUMNS").and_then(|value| value.parse::<usize>().ok())
+        .filter(|&value| value > 0).unwrap_or(80);
+    let mut tabsize = 8;
     let mut show_owner = true;
     let mut show_group = true;
     let mut show_author = false;
@@ -626,13 +632,31 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify") {
+            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify" | "--width" | "--tabsize") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
         } else {
             (a.as_str(), None)
         };
+        if matches!(option, "--width" | "--tabsize") {
+            let value = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out(&format!("ls: option '{option}' requires an argument\n"), 2);
+                };
+                value
+            };
+            match value.parse::<usize>() {
+                Ok(value) if option == "--width" => width = value,
+                Ok(value) => tabsize = value,
+                Err(_) => return err_out(&format!("ls: invalid {}: '{value}'\n", if option == "--width" { "line width" } else { "tab size" }), 2),
+            }
+            i += 1;
+            continue;
+        }
         if option == "--time-style" {
             time_style = if let Some(value) = inline {
                 value
@@ -764,6 +788,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             ignore_patterns.push(pattern);
         } else if option == "--full-time" {
             long = true;
+            columns = false;
             time_style = "full-iso";
         } else if option == "--all" {
             show_all = true;
@@ -860,6 +885,23 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         break;
                     }
                     'd' => dir_only = true,
+                    'w' | 'T' => {
+                        let value = if flags.as_str().is_empty() {
+                            i += 1;
+                            let Some(value) = args.get(i) else {
+                                return err_out(&format!("ls: option requires an argument -- '{ch}'\n"), 2);
+                            };
+                            value.as_str()
+                        } else {
+                            flags.as_str()
+                        };
+                        match value.parse::<usize>() {
+                            Ok(value) if ch == 'w' => width = value,
+                            Ok(value) => tabsize = value,
+                            Err(_) => return err_out(&format!("ls: invalid {}: '{value}'\n", if ch == 'w' { "line width" } else { "tab size" }), 2),
+                        }
+                        break;
+                    }
                     'R' => recursive = true,
                     't' => sort_mode = "time",
                     'S' => sort_mode = "size",
@@ -870,12 +912,12 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     'F' => indicator = "classify",
                     'p' => indicator = "slash",
                     'Q' => quote_name = true,
-                    'l' => long = true,
-                    'g' => { long = true; show_owner = false; }
-                    'o' => { long = true; show_group = false; }
-                    'n' => long = true,
+                    'l' | 'n' => { long = true; columns = false; }
+                    'g' => { long = true; columns = false; show_owner = false; }
+                    'o' => { long = true; columns = false; show_group = false; }
                     'i' => inode = true,
-                    '1' => {}
+                    '1' => columns = false,
+                    'C' => { columns = true; long = false; }
                     'h' => size_format = DuFormat::Human(1024),
                     'L' => dereference = "all",
                     'H' => dereference = "operands",
@@ -895,6 +937,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         targets.push(".".to_string());
     }
 
+    columns &= !zero;
     let mut time_formats = ("%b %e %_5Y", "%b %e %H:%M");
     if long {
         let locale = ["LC_ALL", "LC_TIME", "LANG"].into_iter()
@@ -1121,6 +1164,19 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         out.push(if zero { '\0' } else { '\n' });
         Ok(())
     };
+    let render_columns = |entries: &[Entry], out: &mut String| -> Result<(), String> {
+        let memory = budget.alloc_guard.scope();
+        let mut names = Vec::new();
+        for entry in entries {
+            budget.check_cancelled()?;
+            memory.reserve(entry.name.len().saturating_mul(4).saturating_add(128))?;
+            let mut name = String::new();
+            render(entry, &mut name)?;
+            name.pop(); // The column renderer supplies row separators.
+            names.push(name);
+        }
+        ls_columns::render(&names, width, tabsize, unicode, out, budget)
+    };
     let mut files = Vec::new();
     let mut dirs = Vec::new();
     let mut stderr = String::new();
@@ -1140,9 +1196,15 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     }
     order(&mut files, false);
     order(&mut dirs, false);
-    for e in files {
-        if let Err(e) = render(&e, &mut out) {
+    if columns {
+        if let Err(e) = render_columns(&files, &mut out) {
             error(e, 1);
+        }
+    } else {
+        for e in files {
+            if let Err(e) = render(&e, &mut out) {
+                error(e, 1);
+            }
         }
     }
     let needs_stat = long || inode || matches!(sort_mode, "size" | "time");
@@ -1238,10 +1300,14 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     children.push(Entry { name, path, mode, stat: None, time: 0.0 });
                 }
                 order(&mut children, true);
-                for child in &children {
-                    if let Err(e) = render(child, &mut out) {
-                        budget.check_cancelled()?;
-                        error(e, 1);
+                if columns {
+                    render_columns(&children, &mut out)?;
+                } else {
+                    for child in &children {
+                        if let Err(e) = render(child, &mut out) {
+                            budget.check_cancelled()?;
+                            error(e, 1);
+                        }
                     }
                 }
                 if recursive {
@@ -7451,7 +7517,7 @@ mod tests {
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sCxmkqNb".chars() {
+        for ch in "sxmkqNb".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",

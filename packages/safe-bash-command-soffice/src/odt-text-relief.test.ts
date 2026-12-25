@@ -63,7 +63,7 @@ it(`retains ODT ${effect} ${family} ${variant} text relief`, async () => {
   assert.equal(pdf.getPage(0).extractText().trim(), "Test");
   for (const glyph of foreground) {
     assert.equal(glyph.fontSize, 18);
-    assert.equal(glyph.fontName, family === "arial" ? "Helvetica" : family === "times" ? "Times-Roman" : "LiberationMono");
+    assert.equal(glyph.fontName, family === "arial" ? "LiberationSans" : family === "times" ? "LiberationSerif" : "LiberationMono");
   }
 });
 for (const route of ["file", "async"] as const) it(`retains relief through the public ${route} API`, async () => {

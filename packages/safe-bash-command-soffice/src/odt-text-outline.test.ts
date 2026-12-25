@@ -55,7 +55,7 @@ it(`retains ODT ${family} ${variant} text outline`, async () => {
   for (const glyph of glyphs) {
     paint(glyph, outlined);
     assert.equal(glyph.fontSize, 18);
-    assert.equal(glyph.fontName, family === "arial" ? "Helvetica" : family === "times" ? "Times-Roman" : "LiberationMono");
+    assert.equal(glyph.fontName, family === "arial" ? "LiberationSans" : family === "times" ? "LiberationSerif" : "LiberationMono");
   }
 });
 for (const route of ["file", "async"] as const) it(`retains outline through the public ${route} API`, async () => {

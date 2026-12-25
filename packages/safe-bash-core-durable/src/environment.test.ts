@@ -151,7 +151,7 @@ test("export validates names, applies valid operands, and supports prototype-lik
       { args: ["0"], env: {} }, { args: ["2"], env: {} }, { args: ["2"], env: {} },
     ];
     assert.deepEqual(observed, expected);
-    assert.match(new TextDecoder().decode(execution.result.stderr), /export: invalid-name: not a valid identifier/);
+    assert.match(new TextDecoder().decode(execution.result.stderr), /export: `invalid-name': not a valid identifier/);
   } finally { await fs.destroy(); }
 });
 

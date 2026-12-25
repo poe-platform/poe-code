@@ -871,8 +871,6 @@ original operand → extract quotes → build AST → expand selected branch
                                                   │
                                            snapshot / restore
 ```
-Nameref declarations remain pending.
-
 `parameter-reference` follows `parameter-enter` and exposes the original `name`
 and selected `target` (or `null` for an unset reference). Snapshots retain that
 decision. A signal can change the target's value before the following selection,
@@ -2062,6 +2060,13 @@ separate read and write selections, including Bash's repeated subscript evaluati
 References also work with `read`, `mapfile`, `getopts`, integer and readonly
 attributes, and implicit scalar lookups such as `IFS` and `HOME`. Pipeline and
 background tasks inherit independent reference state.
+
+An unassigned reference accepts a valid target name. Invalid writes retain each
+builtin's Bash error behavior across recovery. Assigning an array, `read -a`, or
+`mapfile` can convert an unassigned reference into an ordinary array. Circular
+references preserve their bindings on failed scalar writes; circular local
+references can still write to the outer variable even when the local reference
+itself is readonly.
 
 ```
 reference → select destination → saved AST frame → restore → apply pending write

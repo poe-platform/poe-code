@@ -5840,3 +5840,21 @@ have not happened for this implementation. Published 0.0.186
 (format 134) remains the last verified artifact. No consumer pins changed.
 Root CI 51812841021 and receipt CI 51814149205 both finished with failures;
 repository-wide success is not claimed. The 96-hour goal remains active.
+
+Nameref initialization follow-up: the independently installed implementation
+passed build/lint and all 3,783 tests before delivery. A new 24-case native corpus
+then exposed thirteen initialization/cyclic-write failures, so delivery was held.
+The corpus now has 41 recorded Bash cases, each restored at every boundary.
+Corrections distinguish missing targets from cycles, retain builtin-specific
+failure behavior, remove nameref attributes during array conversion, validate
+for-loop target names, and check the hidden outer variable's readonly attribute
+when writing through a circular local. Parameter-default failures use the existing
+parameter unwind; snapshot format remains 135. An older export diagnostic test
+was corrected against native Bash's quoted invalid identifier message.
+
+Local build and all 3,824 tests pass. The preceding lint/typecheck passed; the
+isolated delivery checkout will rerun all maintained package checks on the final
+commit. Four additional actual process restarts pass for invalid initialization,
+cyclic assignment with EXIT cleanup, array conversion, and readonly circular
+locals. The package remains separate from consumers. Publication is still
+0.0.186 until delivery and downloaded-artifact verification finish.

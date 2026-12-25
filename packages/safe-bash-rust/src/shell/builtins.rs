@@ -420,6 +420,7 @@ fn builtin_cd(
         target
     };
     let remaining = std::cell::Cell::new(budget.limits.max_cd_work);
+    let remaining_probes = std::cell::Cell::new(budget.limits.max_cd_probes);
     let charge = |amount: usize| -> Result<(), &'static str> {
         let left = remaining.get().checked_sub(amount)
             .ok_or("helper work limit exceeded")?;
@@ -462,6 +463,9 @@ fn builtin_cd(
             && !probe_target.starts_with("../");
 
         let lookup = |path: &str, component: &str| -> Result<String, &'static str> {
+            let left = remaining_probes.get().checked_sub(1)
+                .ok_or("probe limit exceeded")?;
+            remaining_probes.set(left);
             let path = if path.is_empty() { "." } else { path };
             let prefix_len = if path.starts_with('/') || component.starts_with('/') {
                 0
@@ -533,14 +537,14 @@ fn builtin_cd(
                         return Ok((candidate, printed));
                     }
                     // A quota failure must not become a CDPATH miss or trigger fallback.
-                    Err("helper work limit exceeded") => return Err("helper work limit exceeded"),
+                    Err(reason @ ("helper work limit exceeded" | "probe limit exceeded")) => return Err(reason),
                     Err(_) => {}
                 }
             }
         }
 
         let mut result = lookup(probe_target, "").map(|path| (path, None));
-        if result.is_err() && result != Err("helper work limit exceeded")
+        if result.is_err() && !matches!(result, Err("helper work limit exceeded" | "probe limit exceeded"))
             && env.get("\0shopt_cdable_vars").is_some_and(|v| v == "1")
             && target
                 .as_bytes()
@@ -556,7 +560,7 @@ fn builtin_cd(
     let (resolved, printed_from_cdpath) = match result {
         Ok(selected) => selected,
         Err(reason) => {
-            let fragments: &[&str] = if reason == "helper work limit exceeded" {
+            let fragments: &[&str] = if matches!(reason, "helper work limit exceeded" | "probe limit exceeded") {
                 &[invoked, ": ", reason]
             } else {
                 &[invoked, ": ", target, ": ", reason]

@@ -518,19 +518,19 @@
           "portable": true
         },
         "safe-bash-command-file": {
-          "version": "0.0.98",
+          "version": "0.0.99",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.82"
+            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.86"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.82"
+            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.86"
           },
           "portable": true
         },
@@ -4868,7 +4868,7 @@
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.44",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.195",
     "memfs": "4.56.10",
-    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.98",
+    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.99",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.37",
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.50",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.46",

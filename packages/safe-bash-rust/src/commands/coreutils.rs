@@ -4500,7 +4500,14 @@ fn cmd_rev(
                         && !tail.contains(['\r', '\n', '\u{2028}', '\u{2029}']))
             })
     });
-    if !utf8 && locale != "C" && locale != "POSIX" {
+    let qualified = lower_loc.split('@').next().unwrap();
+    let codeset = qualified
+        .split_once('.')
+        .map_or(qualified, |(_, codeset)| codeset);
+    let ascii = matches!(codeset, "ascii" | "us-ascii" | "ansi_x3.4-1968");
+    let legacy = encoding_rs::Encoding::for_label_no_replacement(codeset.as_bytes())
+        .filter(|encoding| encoding.is_ascii_compatible() && *encoding != encoding_rs::UTF_8);
+    if !utf8 && locale != "C" && locale != "POSIX" && legacy.is_none() {
         return err_out(
             &format!("rev: unsupported character encoding locale: '{locale}'\n"),
             1,
@@ -4519,6 +4526,10 @@ fn cmd_rev(
         let mut valid = true;
         let mut consume = |chunk: &[u8], eof: bool| {
             let mut reverse = |record: &[u8], terminated: bool| {
+                if ascii && !record.is_ascii() {
+                    valid = false;
+                    return false;
+                }
                 if utf8 {
                     let text = match std::str::from_utf8(record) {
                         Ok(text) => text,
@@ -4529,6 +4540,34 @@ fn cmd_rev(
                     };
                     for ch in text.chars().rev() {
                         output.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+                    }
+                    if terminated {
+                        output.push(delimiter);
+                    }
+                } else if let Some(encoding) = legacy {
+                    let start = output.len();
+                    output.resize(start + record.len(), 0);
+                    let mut decoder = encoding.new_decoder_without_bom_handling();
+                    let mut offset = 0;
+                    // Decode only to locate character boundaries; retain the original bytes.
+                    // ASCII-compatible decoders exclude UTF-16 and stateful ISO-2022-JP.
+                    for end in 1..=record.len() {
+                        let (result, _, written) = decoder.decode_to_utf16_without_replacement(
+                            &record[end - 1..end],
+                            &mut [0; 2],
+                            end == record.len(),
+                        );
+                        if result != encoding_rs::DecoderResult::InputEmpty {
+                            output.truncate(start);
+                            valid = false;
+                            return false;
+                        }
+                        if written != 0 {
+                            let destination = start + record.len() - end;
+                            output[destination..destination + end - offset]
+                                .copy_from_slice(&record[offset..end]);
+                            offset = end;
+                        }
                     }
                     if terminated {
                         output.push(delimiter);

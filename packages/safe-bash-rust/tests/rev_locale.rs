@@ -29,12 +29,12 @@ fn rev_locale_keeps_encoding_errors() {
         );
         assert!(!result.used_typescript_bridge);
     }
-    let result = shell.exec("LC_ALL=en_US.ISO-8859-1 rev").unwrap();
+    let result = shell.exec("LC_ALL=ja_JP.ISO-2022-JP rev").unwrap();
     assert_eq!(result.exit_code, 1);
     assert_eq!(result.stdout, "");
     assert_eq!(
         result.stderr,
-        "rev: unsupported character encoding locale: 'en_US.ISO-8859-1'\n"
+        "rev: unsupported character encoding locale: 'ja_JP.ISO-2022-JP'\n"
     );
     assert!(!result.used_typescript_bridge);
     drop(shell);

@@ -8856,7 +8856,10 @@ enum FindPred {
         pat: String,
         ignore_case: bool,
     },
-    Type(Vec<char>),
+    Type {
+        types: Vec<char>,
+        opposite_follow: bool,
+    },
     Empty,
     Size {
         op: i8,
@@ -9376,7 +9379,7 @@ impl<'a> FindParseContext<'a> {
                     ignore_case: tok == "-iregex",
                 }
             }
-            "-type" => {
+            "-type" | "-xtype" => {
                 let raw = take_arg(self, tok)?;
                 let mut types = Vec::new();
                 for part in raw.split(',') {
@@ -9392,7 +9395,10 @@ impl<'a> FindParseContext<'a> {
                 if types.is_empty() {
                     return Err((2, format!("find: unsupported file type '{raw}'\n")));
                 }
-                FindPred::Type(types)
+                FindPred::Type {
+                    types,
+                    opposite_follow: tok == "-xtype",
+                }
             }
             "-empty" => FindPred::Empty,
             "-size" => {
@@ -9639,6 +9645,7 @@ struct FindEntry<'a> {
     path: &'a str,
     stat: &'a crate::vfs::FileStat,
     symlink: bool,
+    follow: bool,
     depth: usize,
 }
 
@@ -9676,16 +9683,36 @@ where
             let rx = ZeroRegex::new(vec![pat.clone()], *ignore_case, false, false, true);
             rx.is_match(disp_path)
         }
-        FindPred::Type(types) => types.iter().any(|t| match t {
-            'f' => st.kind == VfsEntryKind::File && (st.mode & 0o170000) != 0o020000,
-            'c' => {
-                st.kind == VfsEntryKind::Character
-                    || (st.kind == VfsEntryKind::File && (st.mode & 0o170000) == 0o020000)
-            }
-            'd' => st.kind == VfsEntryKind::Directory,
-            'l' => st.kind == VfsEntryKind::Symlink,
-            _ => false,
-        }),
+        FindPred::Type {
+            types,
+            opposite_follow,
+        } => {
+            let (kind, mode) = if *opposite_follow && entry.symlink {
+                if entry.follow {
+                    (VfsEntryKind::Symlink, 0)
+                } else {
+                    match inspect_search_entry(state.fs, state.budget, full_path, true) {
+                        Ok((_, target)) => (target.kind, target.mode),
+                        Err(e) if e.starts_with("ENOENT:") || e.starts_with("ENOTDIR:") => {
+                            (VfsEntryKind::Symlink, 0)
+                        }
+                        Err(e) => return Err(search_fs_error(&e, "stat", full_path)),
+                    }
+                }
+            } else {
+                (st.kind, st.mode)
+            };
+            types.iter().any(|t| match t {
+                'f' => kind == VfsEntryKind::File && (mode & 0o170000) != 0o020000,
+                'c' => {
+                    kind == VfsEntryKind::Character
+                        || (kind == VfsEntryKind::File && (mode & 0o170000) == 0o020000)
+                }
+                'd' => kind == VfsEntryKind::Directory,
+                'l' => kind == VfsEntryKind::Symlink,
+                _ => false,
+            })
+        }
         FindPred::Empty => match st.kind {
             VfsEntryKind::File => st.size == 0,
             VfsEntryKind::Directory => {
@@ -10101,10 +10128,9 @@ fn walk_find<F>(
         }
     };
     let symlink = st.kind == VfsEntryKind::Symlink;
-    if symlink
-        && (follow_mode == FindFollowMode::Always
-            || follow_mode == FindFollowMode::RootsOnly && depth == 0)
-    {
+    let follow = follow_mode == FindFollowMode::Always
+        || follow_mode == FindFollowMode::RootsOnly && depth == 0;
+    if symlink && follow {
         match inspect(true) {
             Ok(entry) => (physical, st) = entry,
             Err(e) if e.starts_with("ENOENT:") => {}
@@ -10123,6 +10149,7 @@ fn walk_find<F>(
         path: full,
         stat: &st,
         symlink,
+        follow,
         depth,
     };
     let evaluate = |pruned: &mut bool, state: &mut FindEvalState<'_, F>| {

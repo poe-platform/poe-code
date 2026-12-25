@@ -905,8 +905,6 @@ export class RetainedPdf {
     let filter: Record<string, unknown> | undefined;
     try {
       filter = JSON.parse(filterOptions) as Record<string, unknown>;
-      // Empty FilterData reads Matbee's profile, whose InitialView default is 1.
-      if (Object.keys(filter).length === 0) filter.InitialView = 1;
     } catch { /* Preserve LibreOffice's invalid JSON FilterData fallback. */ }
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
@@ -926,7 +924,8 @@ export class RetainedPdf {
       convertDocumentTargets = convertTargets === true || convertTargets === "true";
       const relativeLinks = unwrap("ExportLinksRelativeFsys");
       exportRelativeFileLinks = Object.keys(filter).length === 0 || relativeLinks === true || relativeLinks === "true";
-      const initialView = unwrap("InitialView");
+      // Keep empty FilterData intact for the other profile defaults, including relative links.
+      const initialView = Object.keys(filter).length === 0 ? 1 : unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
       pageLayout = pdfPageLayout(unwrap("PageLayout"));

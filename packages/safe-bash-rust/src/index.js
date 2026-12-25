@@ -269,7 +269,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
           let sourceFs = inherited?.fs ?? fs, handles = inherited?.handles;
           if (!inherited && viewScope !== 0n) sourceFs = privateFs = nativeFuseView(shell, false, domains, undefined, viewScope);
           if (admittedFd !== 0xffffffff) {
-            privateReader = await createZipDescriptor(sourceFs, admittedFd, job.descriptorPosition, signal);
+            privateReader = await createZipDescriptor(sourceFs, admittedFd, job.descriptorPosition, signal, shell.maxDescriptorReadBytes);
             handles = privateReader.handles;
             sourceFs = descriptorFs = wrapDescriptors(sourceFs, handles);
           }
@@ -745,8 +745,8 @@ class WasmShell {
     }
     for (const [k, v] of entries) {
       if (v !== undefined && k !== "maxCpuMs") {
-        if (k === "maxWallClockMs") {
-          this.maxWallClockMs = v;
+        if (k === "maxWallClockMs" || k === "maxDescriptorReadBytes") {
+          this[k] = v;
           continue;
         }
         const kb = this._allocBytes(encoder.encode(k));
@@ -1063,7 +1063,9 @@ export class RustWasmBash extends WasmShell {
   #forkShell() {
     const id = this.exports.safe_bash_fork_session(this.sessionId);
     if (!id) throw new Error("Shell is disposed");
-    return new WasmShell(this.exports, id, this.state.cwd, this.state.env, this.ShellLimitError);
+    const shell = new WasmShell(this.exports, id, this.state.cwd, this.state.env, this.ShellLimitError);
+    shell.maxDescriptorReadBytes = this.maxDescriptorReadBytes;
+    return shell;
   }
 
   async exec(script, options = {}) {

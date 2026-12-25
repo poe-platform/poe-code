@@ -2110,7 +2110,10 @@ test("pagers share one input allowance across files and stdin", {skip: !WebAssem
       }};
       await assert.rejects(bash.exec(cmd + flag + " /f - >/o", {stdin, limits:{maxInputBytes:3}}), {limit:"maxInputBytes"});
       assert.equal(pulls, 2);
-      assert.deepEqual([...await readFuseFile(bash.fs, "/o")], flag ? [] : [120, 0xc3]);
+      const expected = cmd === "less" ? flag ? [] : [120, 0xc3]
+        : flag ? [...Buffer.from("::::::::::::::\n/f\n::::::::::::::\n     1  x")]
+          : [...Buffer.from("::::::::::::::\n/f\n::::::::::::::\nx::::::::::::::\n-\n::::::::::::::\n"), 0xc3];
+      assert.deepEqual([...await readFuseFile(bash.fs, "/o")], expected);
     }
   } finally { await bash.dispose(); }
 });
@@ -2123,9 +2126,14 @@ test("pagers report missing operands in order and decode formatted input per ope
       const raw = await bash.exec(cmd + " /lead /missing /tail 2>&1");
       const diagnostic = cmd + ": /missing: ENOENT: no such file or directory, readFile '/missing'\n";
       assert.equal(raw.exitCode, 1);
-      assert.deepEqual([...raw.stdoutBytes], [0xc3, ...new TextEncoder().encode(diagnostic), 0xa9]);
+      assert.deepEqual([...raw.stdoutBytes], [
+        ...Buffer.from(cmd === "more" ? "::::::::::::::\n/lead\n::::::::::::::\n" : ""),
+        0xc3, ...new TextEncoder().encode(diagnostic),
+        ...Buffer.from(cmd === "more" ? "::::::::::::::\n/tail\n::::::::::::::\n" : ""), 0xa9,
+      ]);
       const text = await bash.exec(cmd + " -N /lead -", {stdin:Uint8Array.of(0xa9,10)});
-      assert.equal(text.stdout, "     1  ��\n");
+      assert.equal(text.stdout, cmd === "less" ? "     1  ��\n"
+        : "::::::::::::::\n/lead\n::::::::::::::\n     1  �::::::::::::::\n-\n::::::::::::::\n     1  �\n");
     }
   } finally { await bash.dispose(); }
 });
@@ -2140,7 +2148,7 @@ test("pager searches validate extended expressions and preserve quoted operators
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "", "less: " + reason + "\n"]);
     }
     const r = await bash.exec("more '+/a\\(b\\)' /lines");
-    assert.deepEqual([r.exitCode, r.stdout], [0, "a(b)\nabab\n"]);
+    assert.deepEqual([r.exitCode, r.stdout], [0, "::::::::::::::\n/lines\n::::::::::::::\na(b)\nabab\n"]);
     assert.equal((await bash.exec("less -p '[' </dev/null")).exitCode, 0);
   } finally { await bash.dispose(); }
 });

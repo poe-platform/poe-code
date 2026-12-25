@@ -56,37 +56,15 @@ pub unsafe extern "C" fn gpg_value(request: *const Request, field: usize) -> f64
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpg_signature_info(request: *mut Request) -> bool {
     let r = unsafe { &mut *request };
-    let parsed = (|| {
-        let mut rest = r.buffers[0].as_slice();
-        let body = crate::take_packet(&mut rest, 2)?;
-        if !rest.is_empty() || body.first() != Some(&4) || *body.get(1)? > 1 {
-            return None;
-        }
-        let length = usize::from(u16::from_be_bytes(body.get(4..6)?.try_into().ok()?));
-        let (head, tail) = body.split_at_checked(6 + length)?;
-        let (length, tail) = tail.split_at_checked(2)?;
-        let (unhashed, tail) = tail.split_at_checked(usize::from(u16::from_be_bytes(length.try_into().ok()?)))?;
-        tail.get(..2)?;
-        let mut time = 0;
-        let mut key_id = [0; 8];
-        let mut fingerprint = Vec::new();
-        // Hashed issuer metadata takes precedence, but never establishes validity.
-        for (hashed, subs) in [(false, unhashed), (true, &head[6..])] {
-            for (tag, data) in crate::subpackets(subs)? {
-                match tag & 127 {
-                    2 if hashed => time = u32::from_be_bytes(data.try_into().ok()?),
-                    16 => key_id.copy_from_slice(<&[u8; 8]>::try_from(data).ok()?),
-                    33 if data.len() == 21 && data[0] == 4 => fingerprint = data[1..].to_vec(),
-                    _ => {}
-                }
-            }
-        }
-        if !fingerprint.is_empty() {
-            key_id.copy_from_slice(&fingerprint[12..]);
-        }
-        Some((key_id, fingerprint, time, head[1], head[2], head[3]))
-    })();
-    let Some((key_id, fingerprint, time, class, algorithm, hash)) = parsed else {
+    let Some(crate::SignatureInfo {
+        key_id,
+        fingerprint,
+        time,
+        class,
+        algorithm,
+        hash,
+    }) = crate::signature_info(&r.buffers[0])
+    else {
         return false;
     };
     r.buffers[1] = key_id.to_vec();

@@ -255,6 +255,55 @@ fn verify(
     Some(verified)
 }
 
+pub struct SignatureInfo {
+    pub key_id: [u8; 8],
+    pub fingerprint: Vec<u8>,
+    pub time: u32,
+    pub class: u8,
+    pub algorithm: u8,
+    pub hash: u8,
+}
+
+// Issuer metadata identifies a candidate key; it never establishes validity.
+pub fn signature_info(signature: &[u8]) -> Option<SignatureInfo> {
+    let mut rest = signature;
+    let body = crate::take_packet(&mut rest, 2)?;
+    if !rest.is_empty() || body.first() != Some(&4) || *body.get(1)? > 1 {
+        return None;
+    }
+    let length = usize::from(u16::from_be_bytes(body.get(4..6)?.try_into().ok()?));
+    let (head, tail) = body.split_at_checked(6 + length)?;
+    let (length, tail) = tail.split_at_checked(2)?;
+    let (unhashed, tail) =
+        tail.split_at_checked(usize::from(u16::from_be_bytes(length.try_into().ok()?)))?;
+    tail.get(..2)?;
+    let mut time = 0;
+    let mut key_id = [0; 8];
+    let mut fingerprint = Vec::new();
+    // Hashed issuer metadata takes precedence, but never establishes validity.
+    for (hashed, subs) in [(false, unhashed), (true, &head[6..])] {
+        for (tag, data) in crate::subpackets(subs)? {
+            match tag & 127 {
+                2 if hashed => time = u32::from_be_bytes(data.try_into().ok()?),
+                16 => key_id.copy_from_slice(<&[u8; 8]>::try_from(data).ok()?),
+                33 if data.len() == 21 && data[0] == 4 => fingerprint = data[1..].to_vec(),
+                _ => {}
+            }
+        }
+    }
+    if !fingerprint.is_empty() {
+        key_id.copy_from_slice(&fingerprint[12..]);
+    }
+    Some(SignatureInfo {
+        key_id,
+        fingerprint,
+        time,
+        class: head[1],
+        algorithm: head[2],
+        hash: head[3],
+    })
+}
+
 pub fn verify_message(
     mut signature: &[u8],
     fingerprint: &[u8; 20],

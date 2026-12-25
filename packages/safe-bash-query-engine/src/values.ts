@@ -8,18 +8,26 @@ export function type(value: Json): string {
   return value === null ? "null" : isNumber(value) ? "number" : Array.isArray(value) ? "array" : typeof value;
 }
 export function describe(value: Json, budget: Budget): string {
-  const bytes = new Uint8Array(15);
+  // jq's diagnostic buffer holds 29 UTF-8 bytes and a terminating NUL.
+  const bytes = new Uint8Array(30);
   let length = 0;
   for (const fragment of jsonFragments(value, budget)) {
     const text = renderJsonFragment(fragment, budget);
     budget.step(text.length);
     const fragmentBytes = utf8Encoder.encode(text);
-    const retained = Math.min(15 - length, fragmentBytes.length);
+    const retained = Math.min(bytes.length - length, fragmentBytes.length);
     bytes.set(fragmentBytes.subarray(0, retained), length);
     length += retained;
-    if (length === 15) break;
+    if (length === bytes.length) break;
   }
-  const text = length < 15 ? utf8Decoder.decode(bytes.subarray(0, length)) : `${utf8Decoder.decode(bytes.subarray(0, 11))}...`;
+  let text;
+  if (length < bytes.length) text = utf8Decoder.decode(bytes.subarray(0, length));
+  else {
+    const delimiter = bytes[0] === 34 ? '"' : bytes[0] === 91 ? "]" : bytes[0] === 123 ? "}" : "";
+    let end = bytes.length - (delimiter ? 5 : 4);
+    while ((bytes[end]! & 0xc0) === 0x80) end--;
+    text = `${utf8Decoder.decode(bytes.subarray(0, end))}...${delimiter}`;
+  }
   return `${type(value)} (${text})`;
 }
 export function stringCompareMaybeSync(left: string, right: string, budget: Budget): number | Promise<number> {

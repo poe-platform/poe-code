@@ -3,6 +3,7 @@ mod jq_any_all;
 mod jq_argument_generators;
 mod jq_assignment_indexes;
 mod jq_computed_paths;
+mod jq_delete_nan;
 mod jq_delpaths;
 mod jq_destructuring_alternatives;
 mod jq_fold_sources;

@@ -4125,6 +4125,8 @@ fn normalize_jq_path_for_delete(val: &JVal, path: &[JVal]) -> Vec<JVal> {
 fn delete_jq_paths_sorted(val: &mut JVal, paths: Vec<Vec<JVal>>) {
     let mut norm_paths: Vec<Vec<JVal>> = paths
         .into_iter()
+        // NaN denotes no array element; do not cast it to index zero or sort it.
+        .filter(|path| !path.iter().any(|key| matches!(key, JVal::Number(n, _) if n.is_nan())))
         .map(|p| normalize_jq_path_for_delete(val, &p))
         .collect();
     norm_paths.sort_by(|a, b| {

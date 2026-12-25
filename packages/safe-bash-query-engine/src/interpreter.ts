@@ -923,7 +923,7 @@ export class Interpreter {
     if (ast.kind === "index") {
       for await (const key of this.run(ast.index, input)) for await (const path of this.paths(ast.base, input)) {
         const base = await this.read(input, path);
-        if (typeof key !== "string" && (!isNumber(key) || !Number.isFinite(numberValue(key)))) throw new JqError("assignment index must be a string or finite number");
+        if (typeof key !== "string" && !isNumber(key)) throw new JqError("assignment index must be a string or finite number");
         indexValue(base, key);
         const integer = isNumber(key) ? Math.trunc(numberValue(key)) : key;
         yield [...path, typeof integer === "number" && integer < 0 && Array.isArray(base) ? base.length + integer : integer];
@@ -940,6 +940,7 @@ export class Interpreter {
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
     if (depth === path.length) return value === deleted ? null : value;
     const key = path[depth]!;
+    if (typeof key === "number" && !Number.isFinite(key)) throw new JqError("assignment index must be a string or finite number");
     if (value === deleted && (input === null
       || (typeof key === "string" && isObject(input) && !Object.hasOwn(input, key))
       || (typeof key === "number" && Array.isArray(input) && (key < 0 || key >= input.length)))) return input;
@@ -1009,6 +1010,8 @@ export class Interpreter {
     // Keep paths through a slice intact: jq applies those to the sliced value.
     const expanded: Path[] = [];
     for (const path of deletions) {
+      // NaN selects no element and must not compare equal to a finite deletion.
+      if (path.some(key => typeof key === "number" && Number.isNaN(key))) continue;
       const last = path[path.length - 1];
       if (typeof last === "object" && path.slice(0, -1).every(key => typeof key !== "object")) {
         const base = await this.read(input, path.slice(0, -1));

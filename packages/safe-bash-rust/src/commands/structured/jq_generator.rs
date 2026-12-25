@@ -1016,6 +1016,9 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     let JVal::Number(n, _) = n else {
                         return Err("limit requires a nonnegative integer".into());
                     };
+                    if n < 0.0 {
+                        return Err("limit doesn't support negative count".into());
+                    }
                     if !(0.0..=9_007_199_254_740_991.0).contains(&n) || n.fract() != 0.0 {
                         return Err("limit requires a nonnegative integer".into());
                     }

@@ -9320,6 +9320,16 @@ pub(super) fn parse_tz_spec(tz_env: Option<&str>, force_utc: bool, epoch_sec: i6
     if let Some(off) = parse_signed_offset(name) {
         return (off, "UTC".to_string());
     }
+    // Parse POSIX rules without consulting host timezone files or the host clock.
+    let settings = tz::TimeZoneSettings::new(&[], |_| Err("host timezone files are disabled".into()));
+    if let Ok(zone) = settings.parse_posix_tz(name)
+        && let Ok(local) = zone.find_local_time_type(epoch_sec)
+    {
+        return (
+            i64::from(local.ut_offset()),
+            local.time_zone_designation().to_owned(),
+        );
+    }
     crate::intl::zone_fields(name, epoch_sec).unwrap_or_else(|| (0, "UTC".to_string()))
 }
 

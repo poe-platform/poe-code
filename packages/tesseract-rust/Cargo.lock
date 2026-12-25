@@ -3482,6 +3482,7 @@ dependencies = [
  "terminal-png-rust",
  "ttf-parser",
  "typst-syntax",
+ "tz-rs",
  "tzdb",
  "unicode-normalization",
  "vp8-decoder",

@@ -49,6 +49,13 @@ def fontconfig():
     sdk = sources()
     prefix = LOCAL / 'prefix'
     prefix.mkdir(exist_ok=True)
+    # Patch only FreeType's ANSI stream, leaving the shared VFS untouched.
+    ftsystem = LOCAL / 'ftsystem.c'
+    patched = run(['patch', '--silent', '--output=-',
+                   LOCAL / 'freetype-2.14.1/src/base/ftsystem.c', ROOT / 'src/ftsystem.patch'])
+    if not ftsystem.exists() or ftsystem.read_text() != patched:
+        ftsystem.write_text(patched)
+        (prefix / 'lib/libfreetype.a').unlink(missing_ok=True)
     temp = LOCAL / 'tmp'
     temp.mkdir(exist_ok=True)
     config = LOCAL / 'em-config'
@@ -80,8 +87,9 @@ def fontconfig():
             run(['make', '-j4', 'SUBDIRS=src'], directory, env)
             run(['make', 'install'], directory / 'src', env)
         else:
-            run(['make', '-j4'], directory, env)
-            run(['make', 'install'], directory, env)
+            stream = ['FTSYS_SRC=' + str(ftsystem)] if name.startswith('freetype') else []
+            run(['make', '-j4', *stream], directory, env)
+            run(['make', 'install', *stream], directory, env)
     fc = LOCAL / 'fontconfig-2.16.0'
     runtime = DIST / 'runtime'
     runtime.mkdir(exist_ok=True)

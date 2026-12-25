@@ -1,0 +1,125 @@
+--- ftsystem.c
++++ ftsystem.c
+@@ -158,7 +158,21 @@
+ 
+   /* We use the macro STREAM_FILE for convenience to extract the       */
+   /* system-specific stream handle from a given FreeType stream object */
+-#define STREAM_FILE( stream )  ( (FT_FILE*)stream->descriptor.pointer )
++  /* Keep metric seeks inside one bounded window.  In particular, TrueType
++   * monospace fonts can revisit the final advance width for every glyph.
++   * Whole-file mapping would exceed the Wasm ceiling for large valid fonts.
++   */
++#define FT_STREAM_BUFFER_SIZE  65536
++
++  typedef struct  FT_BufferedFileRec_
++  {
++    FT_FILE*       file;
++    unsigned long  offset;
++    unsigned long  length;
++    unsigned char  bytes[FT_STREAM_BUFFER_SIZE];
++  } FT_BufferedFileRec, *FT_BufferedFile;
++
++#define STREAM_FILE( stream )  ( (FT_BufferedFile)stream->descriptor.pointer )
+ 
+ 
+   /**************************************************************************
+@@ -176,7 +190,8 @@
+   FT_CALLBACK_DEF( void )
+   ft_ansi_stream_close( FT_Stream  stream )
+   {
+-    ft_fclose( STREAM_FILE( stream ) );
++    ft_fclose( STREAM_FILE( stream )->file );
++    ft_sfree( STREAM_FILE( stream ) );
+ 
+     stream->descriptor.pointer = NULL;
+     stream->size               = 0;
+@@ -216,23 +231,45 @@
+                      unsigned char*  buffer,
+                      unsigned long   count )
+   {
+-    FT_FILE*  file;
+-
+-
+-    if ( offset > stream->size && !count )
+-      return 1;
+-
+-    file = STREAM_FILE( stream );
+-
+-    if ( stream->pos != offset )
+-      ft_fseek( file, (long)offset, SEEK_SET );
+-
+-    /* Avoid calling `fread` with `buffer=NULL` and `count=0`, */
+-    /* which is undefined behaviour.                           */
++    FT_BufferedFile  file = STREAM_FILE( stream );
++    unsigned long    total = 0;
++
++
++    /* A zero-length read is a logical seek; the next cache miss seeks the
++     * underlying file.  stream->pos is not the stdio read-ahead position.
++     */
+     if ( !count )
++      return offset > stream->size;
++    if ( offset >= stream->size )
+       return 0;
+-
+-    return (unsigned long)ft_fread( buffer, 1, count, file );
++    count = FT_MIN( count, stream->size - offset );
++
++    while ( total < count )
++    {
++      unsigned long  index, available;
++
++
++      if ( offset < file->offset || offset - file->offset >= file->length )
++      {
++        file->offset = offset - offset % FT_STREAM_BUFFER_SIZE;
++        file->length = 0;
++        if ( ft_fseek( file->file, (long)file->offset, SEEK_SET ) != 0 )
++          break;
++        file->length = (unsigned long)ft_fread(
++          file->bytes, 1,
++          FT_MIN( FT_STREAM_BUFFER_SIZE, stream->size - file->offset ),
++          file->file );
++      }
++      index = offset - file->offset;
++      if ( index >= file->length )
++        break;
++      available = FT_MIN( count - total, file->length - index );
++      ft_memcpy( buffer + total, file->bytes + index, available );
++      total += available;
++      offset += available;
++    }
++
++    return total;
+   }
+ 
+ 
+@@ -242,7 +279,8 @@
+   FT_Stream_Open( FT_Stream    stream,
+                   const char*  filepathname )
+   {
+-    FT_FILE*  file;
++    FT_FILE*         file;
++    FT_BufferedFile  buffered;
+ 
+ 
+     if ( !stream )
+@@ -275,7 +313,17 @@
+     }
+     ft_fseek( file, 0, SEEK_SET );
+ 
+-    stream->descriptor.pointer = file;
++    buffered = (FT_BufferedFile)ft_smalloc( sizeof ( *buffered ) );
++    if ( !buffered )
++    {
++      ft_fclose( file );
++      return FT_THROW( Out_Of_Memory );
++    }
++    buffered->file   = file;
++    buffered->offset = 0;
++    buffered->length = 0;
++
++    stream->descriptor.pointer = buffered;
+     stream->read  = ft_ansi_stream_io;
+     stream->close = ft_ansi_stream_close;
+ 

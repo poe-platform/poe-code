@@ -54,6 +54,11 @@ export function expectLegacyDumpGraph(actual: RecordValue, legacy: RecordValue, 
         }
         return;
       }
+      if (node?.kind === "host-function" && old.kind === "fn") {
+        expect(node.capability).toBe(`host:${JSON.stringify(["<bindings>", ...path])}`);
+        expect(node.name).toBe(old.name);
+        return;
+      }
       expect(node?.kind).toBe("intrinsic");
       if (old.kind === "fn" && path.length === 1 && (path[0] === "parseInt" || path[0] === "parseFloat")) {
         // The legacy inline format did not represent these required aliases.

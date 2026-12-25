@@ -83,6 +83,10 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+          if (arg.startsWith("--portability=")) {
+            await writeText(context.stderr, "pathchk: option '--portability' doesn't allow an argument\nTry 'pathchk --help' for more information.\n");
+            return { exitCode: 1 };
+          }
           if ("--help".startsWith(arg)) {
             await writeText(context.stdout, HELP_TEXT);
             return { exitCode: 0 };
@@ -155,7 +159,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         if (badChar !== undefined) {
           const byte = shellValueBytes(badChar)[0]!;
           const quoted = byte >= 128 ? `\\${byte.toString(8).padStart(3, "0")}`
-            : badChar === "'" ? "\\'" : escapeText(badChar, "display");
+            : badChar === "\u0007" ? "\\a" : badChar === "'" ? "\\'" : escapeText(badChar, "display");
           await writeText(context.stderr, `pathchk: non-portable character '${quoted}' in file name ${quoteShellOperand(name)}\n`);
           exitCode = 1;
           continue;

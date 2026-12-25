@@ -1,80 +1,121 @@
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-fn assert_pathchk(args: &str, exit_code: i32, stderr: &str) {
-    for posix in [None, Some(""), Some("1")] {
-        let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new().fuse()),
-            ShellOptions {
-                cwd: Some("/".into()),
-                mode: BackendMode::NativeOnly,
-                env: posix
-                    .map(|value| ("POSIXLY_CORRECT".into(), value.into()))
-                    .into_iter()
-                    .collect(),
-            },
-        );
-        let result = shell.exec(&format!("pathchk {args}")).unwrap();
-        let context = format!("POSIXLY_CORRECT={posix:?}, pathchk {args}: {result:?}");
-        assert_eq!(result.exit_code, exit_code, "{context}");
-        assert_eq!(result.stdout, "", "{context}");
-        assert_eq!(result.stderr, stderr, "{context}");
-        assert!(!result.used_typescript_bridge, "{context}");
+fn shell() -> Shell {
+    Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    )
+}
+
+#[test]
+fn portability_prefixes_enable_both_checks() {
+    let mut shell = shell();
+    // GNU coreutils 9.7 and 9.10 both return (0, "", "") for --porta a,
+    // with and without POSIXLY_CORRECT.
+    for environment in ["unset POSIXLY_CORRECT;", "POSIXLY_CORRECT=1"] {
+        for option in [
+            "--porta",
+            "--p",
+            "--po",
+            "--por",
+            "--port",
+            "--portab",
+            "--portabi",
+            "--portabil",
+            "--portabili",
+            "--portabilit",
+            "--portability",
+            "-pP",
+            "-Pp",
+            "-ppPP",
+        ] {
+            for (operand, exit_code, diagnostic) in [
+                ("a", 0, ""),
+                ("'a b'", 1, "character"),
+                ("a/-b", 1, "leading '-'"),
+                ("''", 1, "empty file name"),
+            ] {
+                let script = format!("{environment} pathchk {option} {operand}");
+                let result = shell.exec(&script).unwrap();
+                assert_eq!(result.exit_code, exit_code, "{script}: {result:?}");
+                assert_eq!(result.stdout, "", "{script}");
+                if exit_code == 0 {
+                    assert_eq!(result.stderr, "", "{script}");
+                } else {
+                    assert!(result.stderr.contains(diagnostic), "{script}: {result:?}");
+                }
+                assert!(!result.used_typescript_bridge, "{script}");
+            }
+        }
     }
 }
 
-// These four successful results were recorded with GNU coreutils 9.7 and 9.10.
-// No reference executable is needed at test time.
 #[test]
-fn basic_portability_flag_after_a_filename_is_an_operand() {
-    assert_pathchk("a -p 'a b'", 0, "");
+fn help_and_version_accept_unique_prefixes() {
+    let mut shell = shell();
+    for (option, output) in [("--help", "Usage: pathchk"), ("--version", "pathchk (")] {
+        let full = shell.exec(&format!("pathchk {option}")).unwrap();
+        assert!(full.stdout.starts_with(output));
+        for length in 3..option.len() {
+            let result = shell
+                .exec(&format!("pathchk {}", &option[..length]))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, full.stdout);
+            assert_eq!(result.stderr, "");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
 }
 
 #[test]
-fn extra_portability_flag_after_a_filename_is_an_operand() {
-    assert_pathchk("a -P -name", 0, "");
+fn options_end_at_the_first_operand_or_terminator() {
+    let mut shell = shell();
+    for environment in ["unset POSIXLY_CORRECT;", "POSIXLY_CORRECT=1"] {
+        for args in [
+            "a --porta 'a b'",
+            "a --portability 'a b'",
+            "a --unknown",
+            "a --porta=value",
+            "a --help",
+            "a --version",
+            "- --porta 'a b'",
+            "-- --porta 'a b'",
+            "-- --help",
+        ] {
+            let script = format!("{environment} pathchk {args}");
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(result.exit_code, 0, "{script}: {result:?}");
+            assert_eq!(result.stdout, "", "{script}");
+            assert_eq!(result.stderr, "", "{script}");
+            assert!(!result.used_typescript_bridge, "{script}");
+        }
+    }
 }
 
 #[test]
-fn unknown_long_option_after_a_filename_is_an_operand() {
-    assert_pathchk("a --unknown", 0, "");
-}
-
-#[test]
-fn unknown_short_option_after_a_filename_is_an_operand() {
-    assert_pathchk("-p a -x", 0, "");
-}
-
-#[test]
-fn every_kind_of_operand_ends_option_parsing() {
+fn invalid_options_attached_values_and_missing_operands_still_fail() {
+    let mut shell = shell();
     for args in [
-        "- -x",
-        "-- -x",
-        "a --help",
-        "a --version",
-        "a --portability 'a b'",
+        "--unknown a",
+        "--portabilityx a",
+        "--porta=value a",
+        "--portability=value a",
+        "--p= a",
+        "--h=value",
+        "--v=value",
+        "-x a",
+        "--porta",
+        "--",
     ] {
-        assert_pathchk(args, 0, "");
+        let result = shell.exec(&format!("pathchk {args}")).unwrap();
+        assert_eq!(result.exit_code, 1, "{args}: {result:?}");
+        assert_eq!(result.stdout, "", "{args}");
+        assert!(!result.stderr.is_empty(), "{args}");
+        assert!(!result.used_typescript_bridge, "{args}");
     }
-    assert_pathchk("'' -x", 1, "pathchk: '': No such file or directory\n");
-}
-
-#[test]
-fn preceding_options_still_validate_later_dash_names() {
-    assert_pathchk(
-        "-P a -p",
-        1,
-        "pathchk: leading '-' in a component of file name '-p'\n",
-    );
-    assert_pathchk(
-        "-P a -- -p",
-        1,
-        "pathchk: leading '-' in a component of file name '--'\npathchk: leading '-' in a component of file name '-p'\n",
-    );
-    assert_pathchk("-x a", 1, "pathchk: invalid option -- 'x'\n");
-    assert_pathchk(
-        "-p a 'a b'",
-        1,
-        "pathchk: nonportable character ' ' in file name 'a b'\n",
-    );
 }

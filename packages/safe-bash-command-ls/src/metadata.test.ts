@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, createMountFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath, resolveFusePath, removeFusePath, statFusePath } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath, resolveFusePath, removeFusePath, statFusePath, readFuseFile, readlinkFusePath } from "@poe-code/safe-fs";
 import { rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError, toByteSource, type FuseFileSystem, type FuseInode } from "safe-bash-contracts";
 import { createLsCommand, type LsCommandsOptions } from "./index.js";
@@ -360,7 +360,6 @@ for (const [flags, expected] of [
   ["-SL", "z\na\ndangling\n"],
   ["-tL", "z\na\ndangling\n"],
   ["-FL", "a\ndangling@\nz\n"],
-  ["-mL", "a, dangling, z\n"],
 ] as const) test(`failed child metadata preserves ${flags} output`, async () => {
   const backing = createMemoryFuseFileSystem();
   await mkdirFusePath(backing, "/dir");
@@ -511,5 +510,60 @@ test("recursive ancestor loops are serious and stop traversal without losing ind
   assert.ok(result.stderr.includes("ELOOP"), result.stderr);
   assert.ok(result.stderr.includes("/d/loop"), result.stderr);
   assert.equal(opened, 2, "the ancestor is not opened again");
+  host.checkCleanup();
+});
+
+// Recorded GNU coreutils 9.10: name-only -L does not inspect child referents.
+for (const [flags, stdout] of [
+  ["-L", "broken\ngood\n"],
+  ["-1L", "broken\ngood\n"],
+  ["-mL", "broken, good\n"],
+] as const) test(`name-only ${flags} ignores dangling child referents`, async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/tree");
+  await writeFuseFile(backing, "/tree/good", new Uint8Array([120]));
+  await setattrFusePath(backing, "/tree/good", { mode: 0o644, mtimeNs: 1704164646000000000n });
+  await symlinkFusePath(backing, "absent", "/tree/broken");
+  const before = await statFusePath(backing, "/tree/good");
+  const host = tracked(backing);
+  assert.deepEqual(await run(host.fs, [flags, "/tree"]), { exitCode: 0, stdout, stderr: "" });
+  assert.ok(!host.names.includes("broken"), "name output needs no child lookup");
+  host.checkCleanup();
+  assert.deepEqual(await statFusePath(backing, "/tree/good"), before);
+  assert.deepEqual(await readFuseFile(backing, "/tree/good"), new Uint8Array([120]));
+  assert.equal(await readlinkFusePath(backing, "/tree/broken"), "absent");
+});
+
+test("-L still inspects explicit operands and children needing metadata or types", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/tree/sub", { recursive: true });
+  await symlinkFusePath(backing, "absent", "/tree/broken");
+  const host = tracked(backing);
+  for (const flags of ["-lL", "-nL", "-SL", "-tL", "-iL", "-sL", "-FL", "-pL", "-RL"]) {
+    const result = await run(host.fs, [flags, "/tree"]);
+    assert.equal(result.exitCode, 1, flags);
+    assert.ok(result.stderr.includes("/tree/broken"), flags);
+  }
+  const operand = await run(host.fs, ["-L", "/tree/broken"]);
+  assert.equal(operand.exitCode, 2);
+  assert.equal(operand.stdout, "");
+  assert.ok(operand.stderr.includes("/tree/broken"));
+  host.checkCleanup();
+});
+
+test("-L retains referent classification, recursive traversal and listing limits", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/tree/sub", { recursive: true });
+  await writeFuseFile(backing, "/tree/sub/leaf", new Uint8Array());
+  await symlinkFusePath(backing, "sub", "/tree/link");
+  const host = tracked(backing);
+  assert.deepEqual(await run(host.fs, ["-pL", "/tree"]), { exitCode: 0, stdout: "link/\nsub/\n", stderr: "" });
+  assert.deepEqual(await run(host.fs, ["-RL", "/tree"]), { exitCode: 0, stdout: "/tree:\nlink\nsub\n\n/tree/link:\nleaf\n\n/tree/sub:\nleaf\n", stderr: "" });
+  for (const limits of [{ maxDirectoryEntries: 1 }, { maxOutputBytes: 1 }]) {
+    const result = await run(host.fs, ["-L", "/tree"], { limits });
+    assert.notEqual(result.exitCode, 0);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("EFBIG"));
+  }
   host.checkCleanup();
 });

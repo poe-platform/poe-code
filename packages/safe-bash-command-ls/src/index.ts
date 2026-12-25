@@ -669,7 +669,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
               if (known && !(dereference === "all" && known.type === "symlink")) {
                 if (typeof childPath === "string") validatePath(childPath, context.fs.pathLimits);
                 children.push({ path: childPath, display: name, stat: known });
-              } else if (needsStat || (dereference === "all" && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
+              } else if (needsStat || (dereference === "all" && entryType === "symlink" && (parsed.flags.has("R") || indicator !== "none")) || (indicator === "classify" && entryType === "file")) {
                 // Symlinked directory paths still need full follow confirmation
                 // and expanded path budgets on each inspection.
                 if (typeof path === "string" && typeof name === "string" && path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });

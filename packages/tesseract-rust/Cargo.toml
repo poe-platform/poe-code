@@ -35,6 +35,9 @@ roxmltree = "0.21.2"
 [workspace]
 resolver = "3"
 
+[profile.test.package.safe-bash-rust]
+opt-level = 2
+
 [profile.release]
 lto = true
 codegen-units = 1

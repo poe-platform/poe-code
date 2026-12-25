@@ -7674,14 +7674,18 @@ fn cmd_file(
         separator: ":".to_string(),
         print0: 0,
     };
-    let mut listed: Vec<(String, FileFormatOpts)> = Vec::new();
+    let mut out = ok_out("");
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
     let mut has_list = false;
     let mut options = true;
-    let mut information = None;
     let mut i = 0usize;
-    'options: while i < args.len() {
+    while i < args.len() {
+        if let Err(error) = budget.check_cancelled() {
+            out.exit_code = 1;
+            write(2, &format!("file: {error}\n"), &mut out);
+            return out;
+        }
         let a = &args[i];
         if options && a == "--" {
             options = false;
@@ -7726,10 +7730,9 @@ fn cmd_file(
                         args[i].clone()
                     }
                     None => {
-                        return err_out(
-                            &format!("file: option '{flag}' requires an argument\n"),
-                            2,
-                        );
+                        out.exit_code = 2;
+                        write(2, &format!("file: option '{flag}' requires an argument\n"), &mut out);
+                        return out;
                     }
                 };
                 if flag == "-F" || flag == "--separator" {
@@ -7741,23 +7744,82 @@ fn cmd_file(
                     {
                         fmt.exclude.insert(name);
                     } else if flag != "--exclude-quiet" {
-                        return err_out(&format!("file: unknown test '{val}'\n"), 1);
+                        out.exit_code = 1;
+                        write(2, &format!("file: unknown test '{val}'\n"), &mut out);
+                        return out;
                     }
                 } else if flag == "-P" || flag == "--parameter" {
                     let Some(bytes) = val.strip_prefix("bytes=")
                         .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
                         .and_then(|value| value.parse().ok()) else {
-                            return err_out(&format!("file: invalid parameter '{val}' (expected bytes=N)\n"), 2);
+                            out.exit_code = 2;
+                            write(2, &format!("file: invalid parameter '{val}' (expected bytes=N)\n"), &mut out);
+                            return out;
                         };
                     fmt.bytes = Some(bytes);
                 } else {
                     has_list = true;
-                    listed.push((val, fmt.clone()));
+                    let list = val;
+                    let mut fopts = fmt.clone();
+                    // A stdin filename list owns stdin; a '-' record in it sees EOF.
+                    let mut empty = String::new();
+                    let mut reader = if list == "-" {
+                        input.take().unwrap_or(CommandInput { text: &mut empty, file: None })
+                    } else {
+                        CommandInput { text: &mut empty, file: None }
+                    };
+                    let mut stopped = false;
+                    let mut invalid_utf8 = false;
+                    let mut pending = Vec::new();
+                    let memory = budget.alloc_guard.scope();
+                    let mut emit = |name: &str, options: &FileFormatOpts| -> Result<(), String> {
+                        let (record, failed) = file_record(name, options, &mut input, cwd, fs, budget)?;
+                        out.exit_code |= i32::from(failed);
+                        if !write(1, &record, &mut out) {
+                            stopped = true;
+                            return Err(String::new());
+                        }
+                        Ok(())
+                    };
+                    let read = (|| {
+                        if let Some(source) = reader.file {
+                            source.admit_bounded_read()?;
+                        }
+                        reader.read_records(&list, cwd, fs, budget, false, b'\n', |record| {
+                            let name = std::str::from_utf8(record).map_err(|_| {
+                                invalid_utf8 = true;
+                                "filename list must contain UTF-8 names".to_string()
+                            })?;
+                            let name = crate::vfs::shell_text(name);
+                            if fopts.no_buffer || fopts.no_pad || fopts.brief || fopts.print0 >= 2 {
+                                emit(&name, &fopts)
+                            } else {
+                                memory.reserve(name.len().saturating_add(std::mem::size_of::<String>()))
+                                    .map_err(|error| budget.record_exceeded(error))?;
+                                let display = if name == "-" { "/dev/stdin" } else { name.as_ref() };
+                                fopts.padding = fopts.padding.max(render_file_name(display, fopts.raw, budget)?.1);
+                                pending.push(name.into_owned());
+                                Ok(())
+                            }
+                        })
+                    })();
+                    let emitted = pending.into_iter().try_for_each(|name| emit(&name, &fopts));
+                    let read = emitted.and(read);
+                    if stopped {
+                        return out;
+                    }
+                    if let Err(error) = read {
+                        out.exit_code = if invalid_utf8 { 2 } else { 1 };
+                        write(2, &format!("file: {list}: {error}\n"), &mut out);
+                        return out;
+                    }
                 }
                 break;
             }
             if long && eq.is_some() {
-                return err_out(&format!("file: unsupported option '{a}'\n"), 2);
+                out.exit_code = 2;
+                write(2, &format!("file: unsupported option '{a}'\n"), &mut out);
+                return out;
             }
             match flag.as_str() {
                 // Native output already awaits the writer for each record.
@@ -7779,84 +7841,30 @@ fn cmd_file(
                 "--extension" => fmt.extension = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
-                    information = Some(
+                    write(1,
                         "Usage: file [-bEiknrhLN0v] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        &mut out,
                     );
-                    break 'options;
+                    return out;
                 }
                 "-v" | "--version" => {
-                    information = Some("file (virtual-bash-file-v1)\n");
-                    break 'options;
+                    write(1, "file (virtual-bash-file-v1)\n", &mut out);
+                    return out;
                 }
-                _ => return err_out(&format!("file: unsupported option '{flag}'\n"), 2),
+                _ => {
+                    out.exit_code = 2;
+                    write(2, &format!("file: unsupported option '{flag}'\n"), &mut out);
+                    return out;
+                }
             }
         }
         i += 1;
     }
 
-    if names.is_empty() && !has_list && information.is_none() {
+    if names.is_empty() && !has_list {
         return err_out("file: missing file operand (use '-' for stdin)\n", 2);
     }
 
-    let mut out = ok_out("");
-    for (list, mut fopts) in listed {
-        // A stdin filename list owns stdin; a '-' record in it sees EOF.
-        let mut empty = String::new();
-        let mut reader = if list == "-" {
-            input.take().unwrap_or(CommandInput { text: &mut empty, file: None })
-        } else {
-            CommandInput { text: &mut empty, file: None }
-        };
-        let mut stopped = false;
-        let mut invalid_utf8 = false;
-        let mut pending = Vec::new();
-        let memory = budget.alloc_guard.scope();
-        let mut emit = |name: &str, options: &FileFormatOpts| -> Result<(), String> {
-            let (record, failed) = file_record(name, options, &mut input, cwd, fs, budget)?;
-            out.exit_code |= i32::from(failed);
-            if !write(1, &record, &mut out) {
-                stopped = true;
-                return Err(String::new());
-            }
-            Ok(())
-        };
-        let read = (|| {
-            if let Some(source) = reader.file {
-                source.admit_bounded_read()?;
-            }
-            reader.read_records(&list, cwd, fs, budget, false, b'\n', |record| {
-                let name = std::str::from_utf8(record).map_err(|_| {
-                    invalid_utf8 = true;
-                    "filename list must contain UTF-8 names".to_string()
-                })?;
-                let name = crate::vfs::shell_text(name);
-                if fopts.no_buffer || fopts.no_pad || fopts.brief || fopts.print0 >= 2 {
-                    emit(&name, &fopts)
-                } else {
-                    memory.reserve(name.len().saturating_add(std::mem::size_of::<String>()))
-                        .map_err(|error| budget.record_exceeded(error))?;
-                    let display = if name == "-" { "/dev/stdin" } else { name.as_ref() };
-                    fopts.padding = fopts.padding.max(render_file_name(display, fopts.raw, budget)?.1);
-                    pending.push(name.into_owned());
-                    Ok(())
-                }
-            })
-        })();
-        let emitted = pending.into_iter().try_for_each(|name| emit(&name, &fopts));
-        let read = emitted.and(read);
-        if stopped {
-            return out;
-        }
-        if let Err(error) = read {
-            out.exit_code = if invalid_utf8 { 2 } else { 1 };
-            write(2, &format!("file: {list}: {error}\n"), &mut out);
-            return out;
-        }
-    }
-    if let Some(text) = information {
-        write(1, text, &mut out);
-        return out;
-    }
     if !fmt.no_pad && !fmt.brief && fmt.print0 < 2 {
         for name in &names {
             let display = if name == "-" { "/dev/stdin" } else { name };
@@ -8051,6 +8059,37 @@ mod tests {
         FuseRemovePathOptions, link_fuse_path, remove_fuse_path, rename_fuse_path,
         setattr_fuse_path, symlink_fuse_path,
     };
+
+    #[test]
+    fn file_list_stops_before_later_options_when_writer_rejects_or_cancels() {
+        for cancel in [false, true] {
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/a", b"hello\n").unwrap();
+            fixture_file(&fs, "/names", b"a\n").unwrap();
+            let budget = ExecutionBudget::default();
+            let mut records = Vec::new();
+            let result = cmd_file(
+                &["-b".into(), "-f".into(), "names".into(), "--nonesuch".into()],
+                CommandInput { text: &mut String::new(), file: None },
+                "/", &fs, &budget,
+                &mut |fd, text, out| {
+                    if fd == 1 {
+                        records.push(text.to_owned());
+                        if cancel {
+                            budget.cancel_token.cancel();
+                        } else {
+                            out.exit_code = 1;
+                            return false;
+                        }
+                    }
+                    super::super::capture_write(fd, text, out)
+                },
+            );
+            assert_eq!(records, ["ASCII text\n"]);
+            assert_eq!(result.exit_code, 1);
+            assert!(!result.stderr.contains("--nonesuch"));
+        }
+    }
 
     #[test]
     fn file_no_buffer_waits_for_each_write_before_classifying_the_next_record() {

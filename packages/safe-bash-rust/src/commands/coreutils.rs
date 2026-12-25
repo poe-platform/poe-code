@@ -7279,6 +7279,7 @@ struct BcEnv {
     funcs: BTreeMap<String, (Vec<String>, String)>,
     scale: usize,
     ibase: u32,
+    literal_base: Option<u32>,
     obase: u32,
     last_str_out: Option<String>,
     last: BcVal,
@@ -7483,6 +7484,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
         funcs: BTreeMap::new(),
         scale: if mathlib { 20 } else { 0 },
         ibase: 10,
+        literal_base: None,
         obase: 10,
         last_str_out: None,
         last: BcVal::default(),
@@ -8250,6 +8252,8 @@ fn eval_bc_func(
         }
     });
     bc.vars.extend(bindings);
+    // Constants use the global input base at call entry, after argument evaluation.
+    let saved_literal_base = bc.literal_base.replace(bc.ibase);
     let mut ret_val = BcVal::default();
     for st in stmts {
         if let BcFlow::Return(v) = exec_bc_stmt(&st, bc, depth + 1) {
@@ -8262,6 +8266,7 @@ fn eval_bc_func(
     }
     bc.vars.retain(|key, _| !is_local(key));
     bc.vars.extend(saved);
+    bc.literal_base = saved_literal_base;
     Some(ret_val)
 }
 
@@ -8594,7 +8599,8 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         return v.clone();
     }
     let sc = s.split_once('.').map(|(_, f)| f.len()).unwrap_or(0);
-    if (bc.ibase != 10 || s.bytes().any(|b| b.is_ascii_uppercase()))
+    let literal_base = bc.literal_base.unwrap_or(bc.ibase);
+    if (literal_base != 10 || s.bytes().any(|b| b.is_ascii_uppercase()))
         && s.chars()
             .all(|c| c == '.' || c.is_ascii_digit() || c.is_ascii_uppercase())
         && s.bytes().filter(|&b| b == b'.').count() <= 1
@@ -8603,13 +8609,13 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         // GNU bc preserves a single significant integer digit, even above ibase.
         // Decimal fractions instead clamp every digit of the literal.
         let single_integer_digit =
-            integer.trim_start_matches('0').len() == 1 && (bc.ibase != 10 || sc == 0);
-        let base = [(bc.ibase / 10) as u8, (bc.ibase % 10) as u8];
+            integer.trim_start_matches('0').len() == 1 && (literal_base != 10 || sc == 0);
+        let base = [(literal_base / 10) as u8, (literal_base % 10) as u8];
         let mut digits = vec![0];
         for (index, c) in s.char_indices().filter(|&(_, c)| c != '.') {
             let mut digit = c.to_digit(36).unwrap();
             if !single_integer_digit || index >= integer.len() {
-                digit = digit.min(bc.ibase - 1);
+                digit = digit.min(literal_base - 1);
             }
             let digit = digit as u8;
             digits = big_add(&big_mul(&digits, &base), &[digit / 10, digit % 10]);

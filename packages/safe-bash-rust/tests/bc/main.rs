@@ -10,6 +10,7 @@ mod bc_division;
 mod bc_exponentiation;
 mod bc_file_stdin;
 mod bc_fractional_output;
+mod bc_function_input_base;
 mod bc_function_output;
 mod bc_halt;
 mod bc_increment_expressions;

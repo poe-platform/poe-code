@@ -56,7 +56,7 @@ test("bounded UTF-8 batch matching allocates only the active record", async () =
 });
 
 test("UTF-8 decoding preserves malformed bytes and checks every caller's budget", async () => {
-  const pattern = new BytePattern("a(.)b");
+  const pattern = new BytePattern("a(\xff)b");
   const limits = budget();
   assert.equal((await pattern.find("a\xffb", limits))?.groups[1], "\xff");
   await pattern.find(bytes("a😀b"), limits);

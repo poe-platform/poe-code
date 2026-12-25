@@ -720,7 +720,12 @@ export class Pattern {
         }
         return characterNode(escaped());
       }
-      if (token === ".") { const all = dotAll; return { type: "character", accepts: character => all || character !== "\n" && character !== this.recordSeparator }; }
+      if (token === ".") {
+        const all = dotAll;
+        return { type: "character", accepts: character =>
+          !(unicode && dialect === "sed" && character >= "\udc80" && character <= "\udcff") &&
+          (all || character !== "\n" && character !== this.recordSeparator) };
+      }
       if (token === "^") return extended || atStart ? { type: "begin", multiline } : characterNode(token);
       if (token === "$") return extended || offset === source.length || source[offset] === ")" || source[offset] === "|" ? { type: "end", multiline } : characterNode(token);
       if (token === "*" && !extended && (atStart || afterBegin)) return characterNode(token);

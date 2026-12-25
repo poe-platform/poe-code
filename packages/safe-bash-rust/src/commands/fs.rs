@@ -7495,26 +7495,15 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     if text.is_empty() && bytes.len() > bom {
         return ("data".to_string(), "application/octet-stream", "binary");
     }
-    let (mut crlf, mut cr, mut lf) = (false, false, false);
-    let mut previous = '\0';
     for ch in text.chars() {
         let code = ch as u32;
-        if (code < 32 && !matches!(code, 8 | 9 | 10 | 12 | 13 | 27)) || (127..=159).contains(&code)
+        if (code < 32 && !matches!(code, 8 | 9 | 10 | 12 | 13 | 27))
+            || ((127..=159).contains(&code) && code != 0x85)
         {
             return ("data".to_string(), "application/octet-stream", "binary");
         }
-        if ch == '\n' {
-            if previous == '\r' {
-                crlf = true;
-            } else {
-                lf = true;
-            }
-        } else if previous == '\r' {
-            cr = true;
-        }
-        previous = ch;
     }
-    if bom == 0 && encoding == "utf-8" && bytes.iter().all(|&b| b < 128) {
+    if bom == 0 && bytes.iter().all(|&b| b < 128 || b == 0x85) {
         encoding = "us-ascii";
     }
     let base_desc = match encoding {
@@ -7527,21 +7516,36 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         "utf-32be" => "Unicode text, UTF-32, big-endian",
         _ => "ASCII text",
     };
+    let (mut crlf, mut cr, mut lf, mut nel) = (false, false, false, false);
+    let mut previous = '\0';
+    for character in text.chars() {
+        if character == '\u{85}' {
+            nel = true;
+        }
+        if character == '\n' {
+            if previous == '\r' {
+                crlf = true;
+            } else {
+                lf = true;
+            }
+        } else if previous == '\r' {
+            cr = true;
+        }
+        previous = character;
+    }
+    let endings: Vec<&str> = [(crlf, "CRLF"), (cr, "CR"), (lf, "LF"), (nel, "NEL")]
+        .into_iter()
+        .filter_map(|(present, name)| present.then_some(name))
+        .collect();
     // file's UTF-32 BOM description does not include a line-terminator suffix.
     let terminators = if encoding.starts_with("utf-32") {
-        ""
+        String::new()
+    } else if endings.is_empty() {
+        ", with no line terminators".to_string()
+    } else if crlf || cr || nel {
+        format!(", with {} line terminators", endings.join(", "))
     } else {
-        // As in libmagic, a trailing CR is only counted once its successor is known.
-        match (crlf, cr, lf) {
-            (false, false, false) => ", with no line terminators",
-            (false, false, true) => "",
-            (false, true, false) => ", with CR line terminators",
-            (false, true, true) => ", with CR, LF line terminators",
-            (true, false, false) => ", with CRLF line terminators",
-            (true, false, true) => ", with CRLF, LF line terminators",
-            (true, true, false) => ", with CRLF, CR line terminators",
-            (true, true, true) => ", with CRLF, CR, LF line terminators",
-        }
+        String::new()
     };
     let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
     let output_encoding = if exclude.contains("encoding") { "binary" } else { encoding };

@@ -13393,6 +13393,7 @@ fn cmd_ssh_keygen(
     let mut derive_pub = false;
     let mut quiet = false;
     let mut show_fp = false;
+    let mut dns_hostname = None;
     let mut bubblebabble = false;
     let mut visual = false;
     let mut fingerprint_hash = "sha256".to_string();
@@ -13442,6 +13443,10 @@ fn cmd_ssh_keygen(
                 i += 1;
                 removing = true;
                 host = Some(&args[i]);
+            }
+            "-r" if i + 1 < args.len() => {
+                i += 1;
+                dns_hostname = Some(&args[i]);
             }
             "-Y" if i + 1 < args.len() => {
                 i += 1;
@@ -13848,7 +13853,7 @@ fn cmd_ssh_keygen(
         return ok_out(&format!("ssh-ed25519 {pub_b64} {cmt}\n"));
     }
 
-    if show_fp || bubblebabble {
+    if show_fp || bubblebabble || dns_hostname.is_some() {
         let key_path = resolve_ssh_path(
             cwd,
             file_arg
@@ -13869,7 +13874,15 @@ fn cmd_ssh_keygen(
                 1,
             );
         };
-        let digest = openssl_hash(&fingerprint_hash, &ssh_ed25519_pubkey_blob(&pub_key));
+        let blob = ssh_ed25519_pubkey_blob(&pub_key);
+        if let Some(hostname) = dns_hostname {
+            return ok_out(&format!(
+                "{hostname} IN SSHFP 4 1 {}\n{hostname} IN SSHFP 4 2 {}\n",
+                hex_encode(&sha1_bytes(&blob)),
+                hex_encode(&sha256_bytes(&blob)),
+            ));
+        }
+        let digest = openssl_hash(&fingerprint_hash, &blob);
         let algorithm = fingerprint_hash.to_ascii_uppercase();
         let fp = if bubblebabble {
             ssh_fingerprint_bubblebabble(&pub_key)

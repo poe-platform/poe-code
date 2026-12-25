@@ -47,6 +47,8 @@ Native `ssh-keygen -lv -f key.pub` prints OpenSSH randomart for Ed25519 public o
 
 Use `ssh-keygen -B -f key.pub` for a SHA-1 bubblebabble fingerprint with the existing key label. It also accepts an unencrypted Ed25519 private key and leaves the key file unchanged; `-E` does not change the bubblebabble digest.
 
+Use `ssh-keygen -r example.test -f key.pub` to print SHA-1 and SHA-256 DNS SSHFP records for an Ed25519 public or unencrypted private key. It reads through the supplied filesystem, leaves the key unchanged, and makes no DNS requests.
+
 On glibc Linux x64, native `tesseract scan.png stdout --psm 7` recognizes an English PNG from the supplied filesystem. English data is bundled; `--tessdata-dir DIR` or `TESSDATA_PREFIX` selects virtual `eng.traineddata` bytes. `--dpi` overrides image resolution. Register `commands::tesseract::create_tesseract_command(TesseractOptions { limits, model })` to supply an English model directly or change input, model, pixel, output and time limits. Shell input, output, memory and deadline budgets also apply. Other languages, input formats and renderers are outside this native profile. Rust 1.91 or newer is required. The default `native-ocr` feature is excluded on other platforms; disabling default features also keeps PDF OCR's shell dependency free of the OCR engine.
 
 Applications linking the native OCR feature must pass `-Wl,--wrap=_ZN9tesseract11get_debugfpEv` to the final linker, as this crate's build script does for its own targets. This routes the existing Tesseract engine's diagnostics into captured command stderr.

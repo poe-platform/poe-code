@@ -1,0 +1,6 @@
+{
+  "reference": "OpenSSH_9.6p1; portable key formats and fingerprints",
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAJhj9MnVY/TJ\n1QAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQ\nAAAEDE8qUZbd+l3PSotPkE2F+Q8poqkVf7xkyxlHW9sJjj8cBCdDXmL45/UySXCdcGS2UT\n5JUbDTVpyFSWZciptp01AAAAEmFsaWNlQGV4YW1wbGUudGVzdAECAw==\n-----END OPENSSH PRIVATE KEY-----\n",
+  "stdout": "example.test IN SSHFP 4 1 48f04b3345b7cfb53227f0657fed51fd64ab9d63\nexample.test IN SSHFP 4 2 5e6a172dca3fcb5c811f1ba87f102d01a64c9116d0701c91e4e916506da1b9e0\n"
+}

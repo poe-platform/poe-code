@@ -3917,3 +3917,40 @@ lint/source and test typechecks, and build pass. Five fresh-process checks pass
 before option installation, before hidden global assignment, before invocation,
 at pending stdout reconciliation and after completed output without replay.
 Full compatibility and the 96-hour objective remain in progress.
+
+Allexport delivery verified: local 9a227e1314 became remote main
+c817bf7fa4c5eef51bb96ab89f5e05a835e83f95. The isolated Node 26 Turbo checks
+passed all 1,743 tests, lint/types/build, and five fresh-process recovery checks.
+Owning CI 51731593062 succeeded and published 0.0.126. Downloaded registry
+artifact gitHead matched; 45 runtime/declaration/readme/license files, SHA-512
+ZnZM9eIaC057mZd2ndf7dCJbSqAsom/h6utGh54cXBZrgSriL0OGVdIDLRo7r5NYtQmlHaF7LMe3VCtuVzX61A==.
+All 87 installed public-import tests and five fresh-process checks passed.
+Consumed allexport worktree, archive, consumer and evidence were removed.
+
+Function-local set-option saves are locally verified, awaiting delivery.
+Snapshot format 99 retains localOptions on call/subshell/substitution/pipeline
+frames, with exact option-key/value and owning-scope validation. local - captures
+current set options at its declaration boundary; a repeated local - replaces
+that save. Normal function return restores it; abnormal shell exit retains active
+options for EXIT, including errexit cleanup after call frames unwind. Eval/source
+share the function's save; child scopes inherit and isolate it. Named declaration
+inspection prints declare -- -, while list-all inspection prints local -;
+ordinary variable/attribute listings retain native filtering. The native unset -v
+invalid-identifier diagnostic was reproduced and corrected during dash-binding
+checks. Fifty-four recorded fixtures pass both uninterrupted and restored runs;
+eight recovery tests cover signals, return no-replay, source/eval, concurrent
+pipeline saves, EXIT timing, root/child validation, live pause and cumulative
+quotas. All 1,805 maintained tests, lint/source/test typechecks, and build pass.
+Four fresh-process checks pass before capture, before invocation, at a pending
+command write with explicit recovery, and before function return.
+
+Next concrete correction: option predicates. Ad hoc native and durable checks
+confirm [[ -o allexport ]] after set -a and [[ -o physical ]] after set -P return
+native 0 but durable 1. machine.ts #conditional still has an older hard-coded
+six-option map. Replace it with lookup through maintained setOptionNames and
+current task state, with failing maintained tests first (including option names
+that resemble inherited object keys, signals before predicate evaluation, and
+restored local option saves). Evidence retained in
+out/durable-option-predicates-native.json and out/durable-option-predicates-repro.log.
+No predicate implementation or maintained tests have been changed yet.
+Full-shell work and the 96-hour objective remain active.

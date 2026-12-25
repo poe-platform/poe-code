@@ -185,6 +185,13 @@ argument, including empty strings; it expands to no arguments for an empty call.
 no positional arguments. `local -a` and `local -A` create indexed and associative
 arrays; `local -x` and `local +x` set and clear the local export flag. `local -p`
 and no-operand `local` list the current function's declarations.
+`local -` saves the current `set` options until the function returns. Calling it
+again replaces that save with the current settings. Nested functions have their
+own saves; eval and source share the enclosing function's save, and child scopes
+isolate changes. `shopt` settings remain independent. Saving pauses at
+`before-declaration`, and restoration follows `function-leave`; snapshots retain
+both the active settings and the saved settings. EXIT traps observe the active
+options when a function exits the shell, including an errexit failure.
 `set -- args…` replaces the current positional arguments; `set --` clears them.
 Each replacement pauses at `before-positional-assignment` with the expanded
 arguments. Option changes pause individually at `before-shell-option`; a resumed

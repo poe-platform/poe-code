@@ -27,7 +27,7 @@ export type PythonFsRequest = (
   | { readonly op: "rename" | "symlink" | "link"; readonly args: readonly [string, string] }
   | { readonly op: "mkdir"; readonly args: readonly [string, MkdirOptions?] }
   | { readonly op: "chmod" | "truncate" | "access"; readonly args: readonly [string, number] }
-  | { readonly op: "utimes"; readonly args: readonly [string, number, number] }
+  | { readonly op: "utimes"; readonly args: readonly [string, number | null, number | null] }
 ) & { readonly directory?: number; readonly targetDirectory?: number };
 
 export interface PythonFileSystemOptions {
@@ -365,9 +365,12 @@ export class PythonFileSystem {
         return;
       }
       case "utimes": {
-        const atimeNs = BigInt(Math.trunc(request.args[1] * 1e6));
-        const mtimeNs = BigInt(Math.trunc(request.args[2] * 1e6));
-        await setattrFusePath(fs, operand(request.args[0]), { atimeNs, mtimeNs }, options);
+        const [path, atime, mtime] = request.args;
+        if (atime === null && mtime === null) return;
+        await setattrFusePath(fs, operand(path), {
+          ...(atime === null ? {} : { atimeNs: BigInt(Math.trunc(atime * 1e6)) }),
+          ...(mtime === null ? {} : { mtimeNs: BigInt(Math.trunc(mtime * 1e6)) }),
+        }, options);
         return;
       }
 

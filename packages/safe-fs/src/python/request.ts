@@ -2,13 +2,13 @@ import { FsError } from "../contracts/errors.js";
 import type { PythonFsRequest } from "./filesystem.js";
 
 const argumentKinds = {
-  open: ["string", "number", "optionalNumber"], read: ["number", "number", "position"], write: ["number", "bytes", "position"],
+  open: ["string", "number", "optionalNumber"], read: ["number", "number", "nullableNumber"], write: ["number", "bytes", "nullableNumber"],
   fileInfo: ["number"], fstat: ["number"], close: ["number"], position: ["number"], ftruncate: ["number", "number"], sync: ["number", "boolean"], setAppend: ["number", "boolean"],
-  getlk: ["number", "number", "number", "position"], setlk: ["number", "number", "number", "position"], releaseLocks: ["number"],
+  getlk: ["number", "number", "number", "nullableNumber"], setlk: ["number", "number", "number", "nullableNumber"], releaseLocks: ["number"],
   directoryOpen: ["string"], directoryNext: ["number"], directoryRewind: ["number"], directoryLookup: ["number", "string"],
   stat: ["string"], lstat: ["string"], readdir: ["string"], realpath: ["string"], readlink: ["string"], rm: ["string"], rmdir: ["string"], rmtree: ["string"], rmtreeSupported: ["string"],
   rename: ["string", "string"], symlink: ["string", "string"], link: ["string", "string"], mkdir: ["string", "optionalObject"],
-  chmod: ["string", "number"], truncate: ["string", "number"], access: ["string", "number"], utimes: ["string", "number", "number"],
+  chmod: ["string", "number"], truncate: ["string", "number"], access: ["string", "number"], utimes: ["string", "nullableNumber", "nullableNumber"],
 } as const;
 
 export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): PythonFsRequest {
@@ -38,7 +38,7 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
       continue;
     }
     if (kind === "optionalNumber" ? argument !== undefined && typeof argument !== "number"
-      : kind === "position" ? argument !== null && typeof argument !== "number"
+      : kind === "nullableNumber" ? argument !== null && typeof argument !== "number"
       : kind === "optionalObject" ? argument !== undefined && (typeof argument !== "object" || argument === null || Array.isArray(argument))
       : kind === "object" ? typeof argument !== "object" || argument === null || Array.isArray(argument)
       : typeof argument !== kind) throw new FsError("EINVAL", { syscall: op });

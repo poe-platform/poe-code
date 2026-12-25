@@ -2,6 +2,30 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Emscripten forwards partial timestamps without reading or replacing omitted fields', () => {
+ const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},
+  ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
+ for (const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:{type:'file',mode:0o644});
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{EROFS:69},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ const node=FS.mkdir('file');
+ node.name='file';node.parent={};node.parent.parent=node.parent;
+ for (const times of [[null,1704164646000],[-1001,null],[null,null],[-2000,-1001]]) {
+  request.mockClear();
+  FS.utime('file',...times);
+  assert.deepEqual(request.mock.calls,[['utimes','/work/file',...times]]);
+  request.mockClear();
+  node.node_ops.setattr(node,{atime:times[0],mtime:times[1]});
+  assert.deepEqual(request.mock.calls,[['utimes','/file',...times]]);
+ }
+ request.mockClear();
+ node.node_ops.setattr(node,{mtime:0});
+ assert.deepEqual(request.mock.calls,[['utimes','/file',null,0]]);
+ request.mockClear();
+ assert.throws(()=>FS.utime('/.runtime/file',null,1234),{errno:69});
+ assert.equal(request.mock.calls.length,0);
+});
+
 test('Emscripten directory streams enumerate retained entries and release duplicate handles', () => {
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream,
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};

@@ -8,6 +8,71 @@ import type { FuseEntry } from "../src/contracts/fuse.js";
 import { PythonFileSystem, PythonStatTranslator, translatePythonOpenFlags } from "../src/python/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+it.each([
+  [null, 1704164646000], [1234, null], [null, null], [1234, 5678],
+  [null, -1001.25], [-2000.5, null], [-2000.5, -1001.25], [0, 0],
+])("updates Python timestamps %s / %s without replacing omitted fields", async (atime, mtime) => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/file', bytes('content'));
+  const entry = await fs.lookup(fs.root, bytes('file'));
+  const initial = { atimeNs: -123456789n, mtimeNs: 987654321n };
+  await fs.setattr!(entry.ino, initial);
+  await fs.forget(entry.ino, 1);
+  const before = await statFusePath(fs, '/file');
+  const setattr = vi.spyOn(fs, 'setattr');
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    expect(await service.dispatch({ op: 'utimes', args: ['/file', atime, mtime] })).toBeUndefined();
+    const after = await statFusePath(fs, '/file');
+    expect(after).toMatchObject({
+      atimeNs: atime === null ? initial.atimeNs : BigInt(atime * 1e6),
+      mtimeNs: mtime === null ? initial.mtimeNs : BigInt(mtime * 1e6),
+    });
+    if (atime === null && mtime === null) {
+      expect(setattr).not.toHaveBeenCalled();
+      expect(after).toEqual(before);
+      await expect(service.dispatch({ op: 'utimes', args: ['/missing', null, null] })).resolves.toBeUndefined();
+    } else {
+      expect(setattr).toHaveBeenCalledOnce();
+      expect(setattr.mock.calls[0]![1]).toEqual({
+        ...(atime === null ? {} : { atimeNs: BigInt(atime * 1e6) }),
+        ...(mtime === null ? {} : { mtimeNs: BigInt(mtime * 1e6) }),
+      });
+    }
+  } finally { await service.close(); await fs.destroy(); }
+});
+
+it("keeps partial Python timestamp updates on the retained inode across path replacement", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/file', bytes('original'));
+  const before = await statFusePath(fs, '/file');
+  const setattr = fs.setattr!.bind(fs);
+  vi.spyOn(fs, 'setattr').mockImplementationOnce(async (...args) => {
+    await renameFusePath(fs, '/file', '/original');
+    await writeFuseFile(fs, '/file', bytes('replacement'));
+    return setattr(...args);
+  });
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    await service.dispatch({ op: 'utimes', args: ['/file', null, -1001] });
+    expect(await statFusePath(fs, '/original')).toMatchObject({ atimeNs: before.atimeNs, mtimeNs: -1001000000n });
+    expect((await statFusePath(fs, '/file')).mtimeNs).not.toBe(-1001000000n);
+  } finally { await service.close(); await fs.destroy(); }
+});
+
+it("retains read-only authorization for partial Python timestamp updates", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/file', bytes('content'));
+  const before = await statFusePath(fs, '/file');
+  const service = new PythonFileSystem(createReadOnlyFuseFileSystem(fs), { cwd: '/' });
+  try {
+    for (const times of [[null, 1234], [5678, null]]) {
+      await expect(service.dispatch({ op: 'utimes', args: ['/file', ...times] })).rejects.toMatchObject({ code: 'EROFS' });
+    }
+    expect(await statFusePath(fs, '/file')).toEqual(before);
+  } finally { await service.close(); await fs.destroy(); }
+});
+
 it("returns empty Python replies after changing file metadata", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/file', bytes('content'));

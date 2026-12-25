@@ -511,8 +511,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         };
         const atime = timestamp(0), mtime = timestamp(16);
         if (atime === null && mtime === null) return 0;
-        const previous = atime === null || mtime === null ? await request('stat', path) : undefined;
-        await request('utimes', path, atime ?? previous.atimeMs, mtime ?? previous.mtimeMs);
+        await request('utimes', path, atime, mtime);
         return 0;
       }
       case '__syscall_renameat': {

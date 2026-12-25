@@ -739,7 +739,7 @@ test('native utimensat updates caller timestamps and preserves omitted fields', 
   view.setBigInt64(512,2n,true);view.setInt32(520,500000000,true);
   view.setBigInt64(528,0n,true);view.setInt32(536,1073741822,true);
   assert.equal(await native.invoke('__syscall_utimensat',[-100,native.text('module.py'),512,0]),0);
-  assert.deepEqual(calls,[{op:'stat',args:['/work/module.py']},{op:'utimes',args:['/work/module.py',2500,456]}]);
+  assert.deepEqual(calls,[{op:'utimes',args:['/work/module.py',2500,null]}]);
   calls.length=0;
   view.setInt32(520,1073741822,true);
   assert.equal(await native.invoke('__syscall_utimensat',[-100,128,512,0]),0);

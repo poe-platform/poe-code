@@ -65,8 +65,7 @@ const nodeOps = {
     if (attributes.size !== undefined) rpc('truncate', path(n), attributes.size);
     if (attributes.mode !== undefined) rpc('chmod', path(n), attributes.mode & 4095);
     if (attributes.atime !== undefined || attributes.mtime !== undefined) {
-      const previous = attributes.atime === undefined || attributes.mtime === undefined ? rpc('stat', path(n)) : undefined;
-      rpc('utimes', path(n), attributes.atime ?? previous.atimeMs, attributes.mtime ?? previous.mtimeMs);
+      rpc('utimes', path(n), attributes.atime ?? null, attributes.mtime ?? null);
     }
   },
   lookup(parent: any, name: string) {

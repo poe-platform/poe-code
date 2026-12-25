@@ -39,6 +39,11 @@ explicitly implement the full capability or lock requests reject ENOTSUP.
 `setAppend` changes append mode on the retained file descriptor, queued with its
 I/O. It preserves the cursor and access rights and never reopens the pathname.
 
+`utimes` accepts `[path, atimeMs, mtimeMs]`, with `null` preserving either timestamp.
+Only supplied fields reach the retained inode's metadata update, without reading
+and rewriting omitted fields. Two nulls are a no-op; partial updates retain the
+backend's normal authorization and path resolution.
+
 Transfers, simultaneous descriptors and directory listing entries are unlimited
 unless configured. `maxTransferBytes`, `maxOpenFiles`, and `maxDirectoryEntries`
 accept `Infinity` to disable their admission bounds. Concrete read lengths and

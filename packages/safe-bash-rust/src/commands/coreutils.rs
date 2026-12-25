@@ -13237,7 +13237,8 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
         }
         if p.len() >= path_max {
             err_buf.push_str(&format!(
-                "pathchk: limit {path_max} exceeded by length {} of file name '{p}'\n",
+                "pathchk: limit {} exceeded by length {} of file name '{p}'\n",
+                path_max - 1,
                 p.len()
             ));
             code = 1;

@@ -184,7 +184,7 @@ fn coreutil(
         "locale" => cmd_locale(args, env),
         "pathchk" => cmd_pathchk(args, cwd, fs, budget),
         "expr" => cmd_expr(args, env, budget),
-        "bc" => cmd_bc(args, input.buffered()?, cwd, fs, budget),
+        "bc" => cmd_bc(args, input.buffered()?, cwd, env, fs, budget),
         "numfmt" => cmd_numfmt(args, input, env, budget),
         "uname" => cmd_uname(args, env, fs, budget),
         "whoami" => cmd_whoami(args, env, fs, budget),
@@ -7330,6 +7330,7 @@ enum BcError {
 struct BcEnv {
     output: String,
     stderr: String,
+    line_length: usize,
     vars: BTreeMap<String, BcVal>,
     funcs: BTreeMap<String, (Vec<String>, String, bool)>,
     scale: usize,
@@ -7460,7 +7461,7 @@ fn extract_bc_defines(input: &str, bc: &mut BcEnv) -> String {
     remaining
 }
 
-fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut mathlib = false;
     let mut exprs: Vec<String> = Vec::new();
     let mut files = Vec::new();
@@ -7540,6 +7541,11 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
     let mut bc = BcEnv {
         output: String::new(),
         stderr: String::new(),
+        line_length: env
+            .get("BC_LINE_LENGTH")
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|&width| width == 0 || width > 2)
+            .unwrap_or(70),
         vars: BTreeMap::new(),
         funcs: BTreeMap::new(),
         scale: if mathlib { 20 } else { 0 },
@@ -7841,6 +7847,27 @@ fn format_bc_val_line(v: &BcVal, expr_s: &str, bc: &BcEnv) -> String {
     formatted
 }
 
+fn append_bc_number(bc: &mut BcEnv, mut number: &str) {
+    if bc.line_length == 0 {
+        bc.output.push_str(number);
+        return;
+    }
+    // Reserve columns for the continuation backslash and newline. Strings do
+    // not wrap, but their bytes contribute to the next number's output column.
+    let width = bc.line_length - 2;
+    let mut column = crate::vfs::stream_byte_len(bc.output.rsplit('\n').next().unwrap_or(""));
+    while !number.is_empty() {
+        if column >= width {
+            bc.output.push_str("\\\n");
+            column = 0;
+        }
+        let end = number.len().min(width - column);
+        bc.output.push_str(&number[..end]);
+        number = &number[end..];
+        column += end;
+    }
+}
+
 fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
     if bc.halted || bc.runtime_err.is_some() {
         return BcFlow::Halt;
@@ -7922,7 +7949,7 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
                     return BcFlow::Halt;
                 }
                 bc.last = v.clone();
-                bc.output.push_str(&format_bc_val_line(&v, t, bc));
+                append_bc_number(bc, &format_bc_val_line(&v, t, bc));
             }
         }
         return BcFlow::None;
@@ -8013,7 +8040,7 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
     }
     bc.last = val.clone();
     let line = format_bc_val_line(&val, s, bc);
-    bc.output.push_str(&line);
+    append_bc_number(bc, &line);
     bc.output.push('\n');
     BcFlow::None
 }
@@ -27068,7 +27095,7 @@ mod tests {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         let vfs = MemoryVfs::new();
         let session = vfs.fuse();
-        let bc = cmd_bc(&args(&["-l"]), "2^10 + 24\n", "/", &session, &budget);
+        let bc = cmd_bc(&args(&["-l"]), "2^10 + 24\n", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!(bc.exit_code, 0);
         assert_eq!(bc.stdout.trim(), "1048");
 

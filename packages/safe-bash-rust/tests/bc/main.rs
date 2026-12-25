@@ -20,6 +20,7 @@ mod bc_increment_expressions;
 mod bc_input_base;
 mod bc_large_output_base;
 mod bc_length;
+mod bc_line_wrapping;
 mod bc_logical_or;
 mod bc_missing_operand;
 mod bc_output_base;

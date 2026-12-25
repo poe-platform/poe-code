@@ -29,7 +29,7 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
     if (!Object.hasOwn(defaults, name) || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid Typst limit: ${name}`);
   }
   if (limits.memoryBytes % 65536 || limits.memoryBytes > 2 ** 32) throw new RangeError('Typst memoryBytes must be a multiple of 65536, at most 4 GiB');
-  let assets: { wasm: Uint8Array; fonts: Uint8Array[] } | undefined;
+  let assets: { wasm: Uint8Array | WebAssembly.Module; fonts: Uint8Array[] } | undefined;
   return { name: 'typst', runtimeIdentity: commandRuntimeIdentity, description: 'Compile PDFs, SVGs and PNGs and query documents with Typst WebAssembly', async execute(context) {
     context.signal.throwIfAborted();
     context.checkBudget?.();
@@ -181,6 +181,8 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
         const exitCode = await new Promise<number>((resolve, reject) => {
           rejectRun = reject;
           terminate = createTypstWorker(workerSource, { ...assets, renderer, raster, memoryBytes: limits.memoryBytes, shared, args, input, outputBytes: limits.outputBytes }, message => {
+            // Only immutable compiled code survives; instances and memories stay in the worker.
+            if (message.module instanceof WebAssembly.Module) { assets!.wasm = message.module; return; }
             if (!message.op) { if (message.error) reject(new Error(message.error)); else resolve(message.exitCode); return; }
             const task = (async () => {
               let value: unknown, failure: { message: string; code?: string } | undefined;

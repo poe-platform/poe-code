@@ -42,7 +42,9 @@ from the supplied SafeFS filesystem. Remote packages and network font downloads
 are unavailable. The bundled fonts are Libertinus Serif, New Computer Modern
 and DejaVu Sans Mono, including their regular, bold and italic variants.
 
-Each invocation has a disposable worker on Node.js, Bun or browsers. Native
+Each invocation has a disposable worker on Node.js, Bun or browsers. Repeated calls
+reuse the compiler’s compiled WebAssembly module with its configured memory cap;
+every call creates fresh memory, compiler state and filesystem access. Native
 Wasm checkpoints interrupt compiler and renderer loops on cancellation or deadline.
 `limits` accepts `memoryBytes` (256 MiB of linear memory per stage in 64 KiB pages),
 `inputBytes` (64 MiB of cumulative input and a separate aggregate argument cap),

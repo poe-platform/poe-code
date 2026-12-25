@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test, mock } from 'node:test';
 import promises from 'node:fs/promises';
+import threads from 'node:worker_threads';
 import { syncBuiltinESMExports } from 'node:module';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createTypstCommand } from '../dist/index.js';
 
@@ -116,6 +117,96 @@ test('compiles WASM inside the disposable worker', async () => {
   } finally { compile.mock.restore(); await fs.destroy(); }
 });
 
+test('reuses only compiled code while retiring each invocation worker and memory',
+  { skip: process.versions.bun ? 'Bun cannot synchronize mocked builtin ESM exports' : false }, async () => {
+  const fs = createMemoryFuseFileSystem(), command = createTypstCommand();
+  const starts: { wasm: Uint8Array | WebAssembly.Module; shared: SharedArrayBuffer }[] = [];
+  const workers: threads.Worker[] = [];
+  const worker = mock.method(threads, 'Worker', class extends threads.Worker {
+    constructor(source: string | URL, options?: threads.WorkerOptions) {
+      starts.push(options!.workerData);
+      // A warm invocation must work without compiling or patching bytes again.
+      if (starts.length > 1) source = 'WebAssembly.compile = () => { throw new Error("repeated compilation"); };' + source;
+      super(source, options);
+      workers.push(this);
+    }
+  });
+  syncBuiltinESMExports();
+  try {
+    for (const heading of ['First', 'Changed']) {
+      let stdout = '', stderr = '', reserved = 0;
+      const result = await command.execute(context(fs, {
+        args: ['query', '-', 'heading', '--field', 'body'], stdin: toByteSource('= ' + heading),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      }));
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stdout, JSON.stringify([{ func: 'text', text: heading }]) + '\n');
+      assert.equal(reserved, 0);
+      assert.equal(workers.at(-1)!.threadId, -1, 'the worker must be retired before returning');
+    }
+    assert.equal(starts.length, 2);
+    assert.ok(starts[0]!.wasm instanceof Uint8Array);
+    assert.ok(starts[1]!.wasm instanceof WebAssembly.Module);
+    assert.notEqual(starts[0]!.shared, starts[1]!.shared);
+  } finally { worker.mock.restore(); syncBuiltinESMExports(); await fs.destroy(); }
+});
+
+for (const stop of ['cancel', 'deadline', 'budget'] as const) test(`a cached module preserves ${stop} and recovers with fresh state`, async () => {
+  const fs = createMemoryFuseFileSystem(), command = createTypstCommand({ limits: { timeoutMs: 400 } });
+  const controller = new AbortController(), reason = new Error('stop warm Typst');
+  let reading = false, reserved = 0;
+  const observed = new Proxy(fs, { get(target, key) {
+    const value = Reflect.get(target, key, target);
+    if ((key === 'readChild' || key === 'read') && typeof value === 'function') return async (...args: any[]) => {
+      const bytes = await value.apply(target, args);
+      if (!reading) { reading = true; if (stop === 'cancel') setTimeout(() => controller.abort(reason), 20); }
+      return bytes;
+    };
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  try {
+    const warm = await command.execute(context(fs, { args: ['query', '-', 'heading'], stdin: toByteSource('= Warm') }));
+    assert.equal(warm.exitCode, 0);
+    await writeFuseFile(fs, '/loop.typ', new TextEncoder().encode('#for i in range(1000) { for j in range(1000) { for k in range(1000) { let x = i + j + k } } }'));
+    let stderr = '';
+    const execution = command.execute(context(observed, {
+      args: ['query', '/loop.typ', 'heading'], signal: controller.signal,
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      checkBudget() { if (stop === 'budget' && reading) throw reason; },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    }));
+    if (stop === 'deadline') { assert.equal((await execution).exitCode, 1); assert.match(stderr, /deadline/); }
+    else await assert.rejects(async () => execution, error => error === reason);
+    assert.equal(reading, true);
+    assert.equal(reserved, 0);
+    let stdout = '';
+    const recovered = await command.execute(context(fs, { args: ['query', '-', 'heading', '--field', 'body'],
+      stdin: toByteSource('= Recovered'), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } } }));
+    assert.equal(recovered.exitCode, 0);
+    assert.equal(stdout, '[{"func":"text","text":"Recovered"}]\n');
+  } finally { await fs.destroy(); }
+});
+
+
+test('a cached module retains its linear-memory cap after allocation failure', async () => {
+  const fs = createMemoryFuseFileSystem(), command = createTypstCommand({ limits: { memoryBytes: 32 * 1024 * 1024 } });
+  try {
+    for (const [source, expectedCode] of [['= Warm', 0], ['#let x = "x" * 100000000', 1], ['= Recovered', 0]] as const) {
+      let stdout = '', stderr = '', reserved = 0;
+      const result = await command.execute(context(fs, { args: ['query', '-', 'heading', '--field', 'body'],
+        stdin: toByteSource(source), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      }));
+      assert.equal(result.exitCode, expectedCode, stderr);
+      assert.equal(reserved, 0);
+      if (expectedCode) { assert.equal(stdout, ''); assert.match(stderr, /unreachable|memory/i); }
+      else assert.equal(stdout, JSON.stringify([{ func: 'text', text: source.slice(2) }]) + '\n');
+    }
+  } finally { await fs.destroy(); }
+});
 
 test('reports the deadline when it cancels an asset read',
   { skip: process.versions.bun ? 'Bun cannot synchronize mocked builtin ESM exports' : false }, async () => {

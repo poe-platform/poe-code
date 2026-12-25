@@ -6,7 +6,7 @@ import { limitTypstMemory } from './wasm.js';
 import type { TypstArguments } from './args.js';
 
 export async function run(start: {
-  wasm: Uint8Array; memoryBytes: number; shared: SharedArrayBuffer; args: TypstArguments;
+  wasm: Uint8Array | WebAssembly.Module; memoryBytes: number; shared: SharedArrayBuffer; args: TypstArguments;
   fonts: Uint8Array[]; input?: Uint8Array; outputBytes: number; renderer?: Uint8Array; raster?: Uint8Array;
 }, port: { postMessage(value: unknown): void; close(): void }): Promise<void> {
   const control = new Int32Array(start.shared, 0, 4), payload = new Uint8Array(start.shared, 16);
@@ -26,7 +26,7 @@ export async function run(start: {
     for (const method of ['debug', 'info', 'log', 'warn', 'error'] as const) {
       console[method] = (...values: unknown[]) => emit('stderr', new TextEncoder().encode(values.map(String).join(' ') + '\n'));
     }
-    const instantiate = async (bytes: Uint8Array, imports: WebAssembly.Imports,
+    const instantiate = async (bytes: Uint8Array | WebAssembly.Module, imports: WebAssembly.Imports,
       initialize: (instance: WebAssembly.Instance, module: WebAssembly.Module) => unknown,
       checkName = '__wbg___wbindgen_is_undefined_f6b95eab589e0269') => {
       const original = imports.wbg![checkName] as (value: number) => number;
@@ -34,11 +34,14 @@ export async function run(start: {
         if (Atomics.load(control, 1)) throw new Error('Typst execution cancelled');
         return value === -1 ? 0 : original(value);
       };
-      const module = await WebAssembly.compile(limitTypstMemory(bytes, start.memoryBytes));
+      const module = bytes instanceof WebAssembly.Module ? bytes
+        : await WebAssembly.compile(limitTypstMemory(bytes, start.memoryBytes));
       if (Atomics.load(control, 1)) throw new Error('Typst execution cancelled');
       initialize(new WebAssembly.Instance(module, imports), module);
+      return module;
     };
-    await instantiate(start.wasm, createImports(), initialize);
+    const module = await instantiate(start.wasm, createImports(), initialize);
+    if (start.wasm instanceof Uint8Array) port.postMessage({ module });
     const builder = new TypstCompilerBuilder();
     await builder.set_access_model({},
       (path: string) => Number(request('stat', path).mtimeNs) / 1000000,

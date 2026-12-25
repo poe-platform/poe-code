@@ -79,3 +79,79 @@ fn bre_literals_repetition_and_backreference_controls() {
         assert!(!result.used_typescript_bridge, "{source}");
     }
 }
+
+#[test]
+fn expr_literal_leading_stars_match_recorded_gnu_results() {
+    let mut shell = shell();
+    // Recorded GNU coreutils results in LC_ALL=C; no reference process runs in CI.
+    let mut failures = Vec::new();
+    for (expression, exit_code, stdout, stderr) in [
+        (r"'X*' : 'X\(*\)' : '^*'", 0, "1\n", ""),
+        (r"ab : 'a\(***\)b'", 1, "\n", ""),
+        (r"a : '***a'", 0, "1\n", ""),
+        (r"'*' : '*'", 0, "1\n", ""),
+        (r"a : '*a'", 1, "0\n", ""),
+        (r"'*' : '^*'", 0, "1\n", ""),
+        (r"a : '^*'", 1, "0\n", ""),
+        (r"'**a' : '^***a'", 0, "3\n", ""),
+        (r"a : '^***a'", 0, "1\n", ""),
+        (r"a : 'x\|***a'", 0, "1\n", ""),
+        (r"a : '****a'", 0, "1\n", ""),
+        (r"'a***b' : 'a\(***\)b'", 0, "***\n", ""),
+        (r"'a*b' : 'a\(*\)b'", 0, "*\n", ""),
+        (r"ab : 'a\(*\)b'", 1, "\n", ""),
+        (r"ab : 'a**b'", 0, "2\n", ""),
+        (r"aaab : 'a*b'", 0, "4\n", ""),
+        (r"ac : 'a*b'", 1, "0\n", ""),
+        (r"abab : '\(ab\)\1'", 0, "ab\n", ""),
+        (r"ab : '\1'", 2, "", "expr: Invalid back reference\n"),
+        (r"ab : '\(a\1\)'", 2, "", "expr: Invalid back reference\n"),
+    ] {
+        let result = shell.exec(&format!("LC_ALL=C expr {expression}")).unwrap();
+        assert!(!result.used_typescript_bridge);
+        if (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str(),
+        ) != (exit_code, stdout, stderr)
+        {
+            failures.push(format!(
+                "{expression}: {result:?}; expected {:?}",
+                (exit_code, stdout, stderr)
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn expr_literal_stars_preserve_output_limits_and_cancellation() {
+    use safe_bash_rust::{CancellationToken, ShellLimits};
+
+    let mut shell = shell();
+    let script = "LC_ALL=C expr a : '***a'";
+    shell.set_limits(ShellLimits {
+        max_output_bytes: 1,
+        ..Default::default()
+    });
+    assert!(shell.exec(script).unwrap_err().contains("maxOutputBytes"));
+    shell.set_limits(ShellLimits::default());
+    let token = CancellationToken::new();
+    token.cancel();
+    assert!(
+        shell
+            .exec_cancellable(script, Default::default(), token)
+            .unwrap_err()
+            .contains("cancelled")
+    );
+    let result = shell.exec(script).unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (0, "1\n", "")
+    );
+    assert!(!result.used_typescript_bridge);
+}

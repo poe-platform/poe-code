@@ -165,13 +165,18 @@ pub(in crate::commands) fn expr_match(
             }
             b => RxAtom::Char(char::from(b)),
         };
-        // Without a preceding repeatable atom, GNU BRE treats \{ as literal text.
-        let (min, max) = if repeated(pattern)
-            && !(matches!(atom, RxAtom::Begin) && pattern.starts_with(br"\{"))
-        {
+        // A star or escaped brace after a beginning anchor starts a literal atom, just as at
+        // the start of a branch or group; it does not repeat the anchor.
+        let literal_after_begin = matches!(atom, RxAtom::Begin)
+            && (pattern.starts_with(b"*") || pattern.starts_with(br"\{"));
+        let (min, max) = if repeated(pattern) && !literal_after_begin {
             let bounds = match pattern {
                 [b'*', rest @ ..] => {
                     pattern = rest;
+                    // GNU BRE treats consecutive stars as one repetition.
+                    while let Some(rest) = pattern.strip_prefix(b"*") {
+                        pattern = rest;
+                    }
                     (0, None)
                 }
                 [b'\\', b'+', rest @ ..] => {

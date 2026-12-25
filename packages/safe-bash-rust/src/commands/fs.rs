@@ -1,6 +1,6 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions, FuseMkdirOptions, milliseconds_to_nanoseconds};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseStat, FuseMutationOptions, FuseRemoveOptions, FuseMkdirOptions, milliseconds_to_nanoseconds};
 use crate::vfs::fuse_runtime::{
     FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, open_fuse_output_checked, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
@@ -180,11 +180,11 @@ fn display_metadata(
     budget: &ExecutionBudget,
     path: &str,
     follow: bool,
-) -> Result<(String, FileStat), String> {
+) -> Result<(String, FuseStat), String> {
     let mut entry = resolve_operand(fs, budget, path, follow)?;
     let canonical = bytes_to_stream_string(&entry.canonical_path);
     entry.forget()?;
-    Ok((canonical, entry.entry.stat.metadata))
+    Ok((canonical, entry.entry.stat))
 }
 
 fn optional_operand_stat(
@@ -3677,8 +3677,12 @@ pub(super) fn calendar_instant(ms: f64, nearest: bool) -> Option<(i64, u32)> {
     ))
 }
 
-fn format_iso_stat_timestamp(ms: f64) -> Option<String> {
-    let (secs, nanos) = calendar_instant(ms, true)?;
+fn format_iso_stat_timestamp(ns: i128) -> Option<String> {
+    if !(-8_640_000_000_000_000_000_000..=8_640_000_000_000_000_000_000).contains(&ns) {
+        return None;
+    }
+    let secs = ns.div_euclid(1_000_000_000) as i64;
+    let nanos = ns.rem_euclid(1_000_000_000);
     let (y, m, d) = epoch_days_to_civil(secs.div_euclid(86400));
     let rem = secs.rem_euclid(86400);
     let year = if (0..=9999).contains(&y) {
@@ -3714,14 +3718,16 @@ fn format_ls_timestamp(
     Ok(date)
 }
 
-fn format_epoch_stat(ms: f64, precision: usize) -> String {
-    let (mut seconds, frac) = stat_seconds(ms);
-    let count = frac.len().min(precision).min(9);
-    let fraction = &frac[..count];
-    if ms < 0.0 && fraction.bytes().all(|b| b == b'0') {
-        seconds = (ms / 1000.0).floor().abs().to_string();
+fn format_epoch_stat(ns: i128, precision: usize) -> String {
+    let magnitude = ns.unsigned_abs();
+    let mut seconds = magnitude / 1_000_000_000;
+    let frac = format!("{:09}", magnitude % 1_000_000_000);
+    let fraction = &frac[..precision.min(9)];
+    // GNU stat keeps the floor second when no negative fractional digits remain.
+    if ns < 0 && fraction.bytes().all(|b| b == b'0') {
+        seconds = ns.div_euclid(1_000_000_000).unsigned_abs();
     }
-    let sign = if ms < 0.0 { "-" } else { "" };
+    let sign = if ns < 0 { "-" } else { "" };
     if precision == 0 {
         format!("{sign}{seconds}")
     } else {
@@ -4001,7 +4007,8 @@ fn cmd_stat(
         let follow = deref || filesystem;
         let syscall = if follow { "stat" } else { "lstat" };
         match display_metadata(fs, budget, &path, follow) {
-            Ok((p, st)) => {
+            Ok((p, stat)) => {
+                let st = &stat.metadata;
                 let perm = st.mode & 0o7777;
                 let is_char_dev = (st.mode & 0o170000) == 0o020000;
                 let ftype = match st.kind {
@@ -4244,18 +4251,18 @@ fn cmd_stat(
                     }
                     let val_text = match dir_code {
                         "X" | "Y" | "Z" | "W" | "x" | "y" | "z" | "w" => {
-                            let ms = match dir_code {
-                                "X" | "x" => Some(st.atime_ms),
-                                "Y" | "y" => Some(st.mtime_ms),
-                                "Z" | "z" => st.ctime_ms,
-                                _ => st.birthtime_ms,
+                            let ns = match dir_code {
+                                "X" | "x" => stat.atime_ns,
+                                "Y" | "y" => stat.mtime_ns,
+                                "Z" | "z" => stat.ctime_ns,
+                                _ => stat.birthtime_ns,
                             };
-                            match ms {
-                                Some(ms) if epoch_code => {
+                            match ns {
+                                Some(ns) if epoch_code => {
                                     numeric = true;
-                                    format_epoch_stat(ms, precision.unwrap_or(0))
+                                    format_epoch_stat(ns, precision.unwrap_or(0))
                                 }
-                                Some(ms) => match format_iso_stat_timestamp(ms) {
+                                Some(ns) => match format_iso_stat_timestamp(ns) {
                                     Some(value) => value,
                                     None => break Some("EIO: invalid filesystem timestamp".into()),
                                 },

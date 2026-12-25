@@ -13714,7 +13714,7 @@ fn cmd_magick(
         Type(&'a str),
         Histogram(magick_histogram::Adjustment<'a>),
         Sepia(f64),
-        Solarize(f64),
+        Solarize(f64, Option<[bool; 4]>),
         Posterize(f64),
         UniqueColors,
         Raise(Geometry, bool),
@@ -14372,7 +14372,7 @@ fn cmd_magick(
                             strength.clamp(0., 1.)
                         })
                     }
-                    "-solarize" => PixelOp::Solarize(magick_fuzz(value)),
+                    "-solarize" => PixelOp::Solarize(magick_fuzz(value), channels),
                     _ => PixelOp::Posterize(js_number(value, 0.).round().clamp(2., 256.)),
                 });
                 i += 1;
@@ -14651,10 +14651,12 @@ fn cmd_magick(
                     PixelOp::Level(spec, inverse) => image.level(spec, *inverse),
                     PixelOp::Histogram(op) => op.apply(image),
                     PixelOp::Sepia(strength) => image.sepia(*strength),
-                    PixelOp::Solarize(threshold) => {
+                    PixelOp::Solarize(threshold, ch) => {
+                        let mut ch = ch.unwrap_or([true; 4]);
+                        ch[3] &= image.alpha;
                         for p in &mut image.pixels {
-                            for c in &mut p[..3] {
-                                if f64::from(*c) > *threshold {
+                            for (c, selected) in p.iter_mut().zip(ch) {
+                                if selected && f64::from(*c) > *threshold {
                                     *c = 255 - *c;
                                 }
                             }

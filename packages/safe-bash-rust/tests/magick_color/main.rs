@@ -9,4 +9,5 @@ mod magick_luminance;
 mod magick_modulate;
 mod magick_remap;
 mod magick_separate;
+mod magick_solarize;
 mod magick_unique_colors;

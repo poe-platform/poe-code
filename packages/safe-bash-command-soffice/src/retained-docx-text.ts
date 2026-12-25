@@ -3015,6 +3015,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             try {
               noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage, pdf);
               noteRuns = await retainDocxRunProperties(noteXml, styleXml, storage, context, true, pdf);
+              if (documentBlocks.preserveTextCase && noteRuns) await storyCharacterStyles.add(noteRuns.characterStyleDefinitions);
               noteProperties = await retainDocxParagraphProperties(noteXml, styleXml, storage, context, pdf);
             }
             finally { await themeXml?.xml.close(); }
@@ -3733,7 +3734,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       documentBlocks.paragraphStyleDefinitions = paragraphProperties?.styleDefinitions;
       if (documentBlocks.preserveTextCase) {
         if (runProperties) await storyCharacterStyles.add(runProperties.characterStyleDefinitions);
-        documentBlocks.characterStyleDefinitions = await storyCharacterStyles.finish();
       }
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
@@ -4786,6 +4786,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
     await emitEndnotes(true);
     await emitEndnotes(false);
+    if (documentBlocks?.preserveTextCase) documentBlocks.characterStyleDefinitions = await storyCharacterStyles.finish();
     await closeLists();
     if (html) await output.add(await htmlNoteBodies.finish());
     if (markup) await output.add(await literal(html ? "</body></html>\n" : docxDocumentSuffix));

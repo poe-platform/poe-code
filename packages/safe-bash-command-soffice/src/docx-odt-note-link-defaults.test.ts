@@ -32,7 +32,7 @@ it(`preserves ${kind} hyperlink appearance and ownership: ${mode}`, async () => 
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
   const output = mode === "black-none" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt");
   const parts = readZipArchiveEntries(output);
-  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const nodes = ["content.xml", "styles.xml"].flatMap(name => [...elements(parseXml(decode(parts.get(name)), {retainContent: true}))]);
   const links = nodes.filter(node => node.localName === "a");
   assert.deepEqual(links.map(link => [text(link), attr(link, "href")]), [["Open reference", "https://example.com/reference"]]);
   const note = nodes.find(node => node.localName === "note");
@@ -75,14 +75,25 @@ for (const kind of ["footnote", "endnote"]) it(`keeps ${kind} link defaults belo
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const parts = readZipArchiveEntries(files.get("/source.odt")!);
-  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const nodes = ["content.xml", "styles.xml"].flatMap(name => [...elements(parseXml(decode(parts.get(name)), {retainContent: true}))]);
   const body = nodes.find(node => node.localName === "note-body")!;
   assert.equal(text(body), "BeforedefaultcolorunderlinestyledirectAfter");
   for (const [label, , color, underline] of [...runs, ["Before", "", "#000000", "none"], ["After", "", "#000000", "none"]]) {
-    const span = [...elements(body)].find(node => node.localName === "span" && text(node) === label)!;
-    const properties = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!.children[0]!;
-    assert.equal(attr(properties, "color") ?? "#000000", color, label);
-    assert.equal(attr(properties, "text-underline-style") ?? "none", underline, label);
-    if (label === "direct") assert.equal(attr(properties, "text-underline-type"), "double");
+    const spans = [...elements(body)].filter(node => node.localName === "span" && text(node) === label).reverse();
+    assert.ok(spans.length, `missing text span for ${label}`);
+    const properties = new Map<string, string>();
+    for (const span of spans) {
+      let name = attr(span, "style-name");
+      while (name) {
+        const style = nodes.find(node => node.localName === "style" && attr(node, "name") === name);
+        assert.ok(style, `missing style ${name} for ${label}`);
+        for (const property of style.children.find(node => node.localName === "text-properties")?.attributes ?? [])
+          if (!properties.has(property.localName)) properties.set(property.localName, property.value);
+        name = attr(style, "parent-style-name");
+      }
+    }
+    assert.equal(properties.get("color") ?? "#000000", color, label);
+    assert.equal(properties.get("text-underline-style") ?? "none", underline, label);
+    if (label === "direct") assert.equal(properties.get("text-underline-type"), "double");
   }
 });

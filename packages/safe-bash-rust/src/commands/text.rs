@@ -5259,6 +5259,7 @@ enum DiffFormat {
     Unified,
     Context,
     Ed,
+    ForwardEd,
     Rcs,
     SideBySide,
     Ifdef,
@@ -5439,6 +5440,7 @@ fn diff_two_texts(
             DiffFormat::Normal
         });
     let brief = opts.brief;
+    let ed_script = matches!(format, DiffFormat::Ed | DiffFormat::ForwardEd);
     let report_identical = opts.report_identical;
     let ignore_case = opts.ignore_case;
     let ignore_blank_lines = opts.ignore_blank_lines;
@@ -5494,7 +5496,7 @@ fn diff_two_texts(
         if ignore_case {
             s = s.to_ascii_lowercase();
         }
-        if !ws_ignores_eof_nl && (has_nl || (format == DiffFormat::Ed && !brief)) {
+        if !ws_ignores_eof_nl && (has_nl || (ed_script && !brief)) {
             s.push('\n');
         }
         s
@@ -5506,11 +5508,11 @@ fn diff_two_texts(
     let lines_b: Vec<&str> = raw_b.iter().map(|(l, _)| *l).collect();
     let nl_a: Vec<bool> = raw_a
         .iter()
-        .map(|(_, nl)| *nl || (format == DiffFormat::Ed && !brief))
+        .map(|(_, nl)| *nl || (ed_script && !brief))
         .collect();
     let nl_b: Vec<bool> = raw_b
         .iter()
-        .map(|(_, nl)| *nl || (format == DiffFormat::Ed && !brief))
+        .map(|(_, nl)| *nl || (ed_script && !brief))
         .collect();
 
     let norm_a: Vec<String> = raw_a.iter().map(|(l, nl)| norm_line(l, *nl)).collect();
@@ -6068,7 +6070,7 @@ fn diff_two_texts(
                 format!("{},{}", start_pos + 1, start_pos + count)
             }
         };
-        if format == DiffFormat::Ed || format == DiffFormat::Rcs {
+        if ed_script || format == DiffFormat::Rcs {
             let mut groups: Vec<(usize, Vec<usize>, Vec<usize>)> = Vec::new();
             let mut scan = 0usize;
             let mut pos = 0usize;
@@ -6095,13 +6097,20 @@ fn diff_two_texts(
                     groups.push((grp_pos, dels, inss));
                 }
             }
-            if format == DiffFormat::Ed {
-                groups.reverse();
+            if ed_script {
+                if format == DiffFormat::Ed {
+                    groups.reverse();
+                }
                 for (grp_pos, dels, inss) in groups {
                     let start_1 = grp_pos + 1;
                     let end_1 = grp_pos + dels.len();
                     let range = if dels.len() > 1 {
-                        format!("{start_1},{end_1}")
+                        let separator = if format == DiffFormat::ForwardEd {
+                            " "
+                        } else {
+                            ","
+                        };
+                        format!("{start_1}{separator}{end_1}")
                     } else {
                         format!("{start_1}")
                     };
@@ -6117,11 +6126,15 @@ fn diff_two_texts(
                     } else {
                         'c'
                     };
-                    out.push_str(&format!("{addr}{cmd_ch}\n"));
+                    if format == DiffFormat::ForwardEd {
+                        out.push_str(&format!("{cmd_ch}{addr}\n"));
+                    } else {
+                        out.push_str(&format!("{addr}{cmd_ch}\n"));
+                    }
                     if !inss.is_empty() {
                         for (idx_ins, &ib) in inss.iter().enumerate() {
                             let l = lines_b[ib];
-                            if l == "." {
+                            if l == "." && format == DiffFormat::Ed {
                                 out.push_str("..\n.\ns/.//\n");
                                 if idx_ins + 1 < inss.len() {
                                     out.push_str("a\n");
@@ -6130,7 +6143,7 @@ fn diff_two_texts(
                                 out.push_str(&format!("{l}\n"));
                             }
                         }
-                        if lines_b[*inss.last().unwrap()] != "." {
+                        if format == DiffFormat::ForwardEd || lines_b[*inss.last().unwrap()] != "." {
                             out.push_str(".\n");
                         }
                     }
@@ -6237,7 +6250,10 @@ fn diff_two_byte_inputs(
     let has_nul = bytes_a.contains(&0) || bytes_b.contains(&0);
     let mut trouble = false;
     let mut incomplete_ed = false;
-    if format == DiffFormat::Ed && !opts.brief && (opts.text || !has_nul) {
+    if matches!(format, DiffFormat::Ed | DiffFormat::ForwardEd)
+        && !opts.brief
+        && (opts.text || !has_nul)
+    {
         for (p, b) in [(path_a, bytes_a), (path_b, bytes_b)] {
             if !b.is_empty() && !b.ends_with(b"\n") {
                 stderr.push_str(&format!("diff: {p}: No newline at end of file\n\n"));
@@ -6630,6 +6646,11 @@ fn cmd_diff(command: &str, args: &[String], stdin: &str, cwd: &str, fs: &dyn Fus
                     return err_out(&e, 2);
                 }
             }
+            "-f" | "--forward-ed" => {
+                if let Err(e) = select_format(DiffFormat::ForwardEd, &mut selected_format, &mut opts) {
+                    return err_out(&e, 2);
+                }
+            }
             "-n" | "--rcs" => {
                 if let Err(e) = select_format(DiffFormat::Rcs, &mut selected_format, &mut opts) {
                     return err_out(&e, 2);
@@ -6902,6 +6923,13 @@ fn cmd_diff(command: &str, args: &[String], stdin: &str, cwd: &str, fs: &dyn Fus
                         'e' => {
                             if let Err(e) =
                                 select_format(DiffFormat::Ed, &mut selected_format, &mut opts)
+                            {
+                                return err_out(&e, 2);
+                            }
+                        }
+                        'f' => {
+                            if let Err(e) =
+                                select_format(DiffFormat::ForwardEd, &mut selected_format, &mut opts)
                             {
                                 return err_out(&e, 2);
                             }

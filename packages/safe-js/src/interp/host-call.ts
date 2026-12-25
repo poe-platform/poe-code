@@ -1394,20 +1394,20 @@ function validateProof(record: HostCallRecord, proof: HostCallResumeProof): void
 }
 
 function stableStringify(value: unknown, sharedArguments?:SharedArrayBuffer[]): string {
-  const seen = new WeakSet<object>();
+  const seen = new Map<object, number>();
   const blocks=new Map<object,number>();
   return JSON.stringify(normalize(value, seen, blocks, sharedArguments));
 }
 
-function normalize(value: unknown, seen: WeakSet<object>, sharedBlocks: Map<object, number>, sharedArguments?:SharedArrayBuffer[]): unknown {
+function normalize(value: unknown, seen: Map<object, number>, sharedBlocks: Map<object, number>, sharedArguments?:SharedArrayBuffer[]): unknown {
   if (typeof value === "function") return undefined;
-  if (typeof value === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
+  if (typeof value === "bigint") return Object.assign(Object.create(null), { $type: "bigint", value: String(value) });
   if (value === undefined) return Object.assign(Object.create(null), { $type: "undefined" });
   if (typeof value === "number" && !Number.isFinite(value))
     return Object.assign(Object.create(null), { $type: "number", value: String(value) });
   if (value === null || typeof value !== "object") return value;
-  if (seen.has(value)) throw new TypeError("Host call arguments cannot contain cycles.");
-  seen.add(value);
+  if (seen.has(value)) return Object.assign(Object.create(null), { $type: "ref", value: seen.get(value) });
+  seen.set(value, seen.size);
   try {
     const date = copyNativeDate(value);
     if (date !== undefined) return Object.assign(Object.create(null), { $type: "date", time: serializedDateTime(date) });

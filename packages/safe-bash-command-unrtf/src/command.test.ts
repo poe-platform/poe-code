@@ -377,6 +377,18 @@ test('GNU additional personalities and inline controls match recorded 0.21.10 ou
   }
 });
 
+test('RTF Unicode output has CLI and SDK parity', async () => {
+  const files = {'/vfs/input':String.raw`{\rtf1 caf\u233? \u-10179?\u-8704?Z}`};
+  const cli = await fixture(['--rtf','--quiet','input'],files);
+  const sdk = await fixture([],files);
+  assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
+  assert.equal((await unrtf(sdk.context,{format:'rtf',quiet:true,file:'input'})).exitCode,0);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(cli.stdout)),"{\\rtf\\ansi\n{caf\\u233\\'3f \\u-10179\\'3f\\u-8704\\'3fZ}\n}");
+  assert.deepEqual(cli.stdout,sdk.stdout);
+  assert.deepEqual(cli.stderr,[]);
+  assert.deepEqual(sdk.stderr,[]);
+});
+
 test('GNU informational controls and missing personalities do not acquire input', async () => {
   for (const [args,status,diagnostic] of [
     [['--help'],253,'Usage: unrtf '],

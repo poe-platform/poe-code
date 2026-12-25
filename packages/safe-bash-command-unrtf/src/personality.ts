@@ -49,7 +49,22 @@ export class PersonalityRenderer {
 
   private alias(char:string):string {
     const code = char.codePointAt(0)!;
-    return this.personality['<U'+code.toString(16).toUpperCase()+'>'] ?? this.personality[String(code)] ?? char;
+    const alias = this.personality['<U'+code.toString(16).toUpperCase()+'>'] ?? this.personality[String(code)];
+    if (alias !== undefined) return alias;
+    if (this.options.format === 'rtf') {
+      if (char === '\\' || char === '{' || char === '}') return '\\'+char;
+      if (code > 0x7f) {
+        const template = this.personality.unisymbol_print ?? personalities.rtf!.unisymbol_print!;
+        let escaped = '';
+        // RTF encodes each UTF-16 unit as a signed 16-bit value with one fallback.
+        for (let i = 0; i < char.length; i++) {
+          const unit = char.charCodeAt(i);
+          escaped += template.replace('%',String(unit > 0x7fff ? unit - 0x10000 : unit));
+        }
+        return escaped;
+      }
+    }
+    return char;
   }
 
   private template(name:string, offset:number, value = ''):void {

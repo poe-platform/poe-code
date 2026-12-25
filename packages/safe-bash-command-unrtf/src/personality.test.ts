@@ -117,3 +117,51 @@ test('additional GNU personalities and controls share streaming and synchronous 
     assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
   }
 });
+
+// Recorded with GNU UnRTF 0.21.10 --rtf --quiet and its official rtf.conf.
+// BMP and CP1252 outputs match GNU. Its signed/supplementary outputs use unsigned
+// units and lose Z: A\u65535\'3f and A\u55357\'3f\u56832\'3f. Keep signed
+// UTF-16 and the neighboring text instead. GNU also leaves literal RTF syntax
+// unescaped and drops B/C in the scoped-fallback case; neither loss is intended.
+for (const [name,input,body,text] of [
+  ['BMP',String.raw`{\rtf1\ansi\uc1 caf\u233? \u945?}`,String.raw`caf\u233\'3f \u945\'3f`,'café α'],
+  ['CP1252',String.raw`{\rtf1\ansi\ansicpg1252 A\'80\'e9Z}`,String.raw`A\u8364\'3f\u233\'3fZ`,'A€éZ'],
+  ['signed unit',String.raw`{\rtf1\ansi A\u-1?Z}`,String.raw`A\u-1\'3fZ`,'A\uffffZ'],
+  ['supplementary',String.raw`{\rtf1\ansi A\u-10179?\u-8704?Z}`,String.raw`A\u-10179\'3f\u-8704\'3fZ`,'A😀Z'],
+  ['syntax',String.raw`{\rtf1\ansi A\{\u233?\}\\Z}`,String.raw`A\{\u233\'3f\}\\Z`,'A{é}\\Z'],
+  ['scoped fallbacks',String.raw`{\rtf1\ansi\uc0 A\u233 B{\uc2\u945??C}D}`,String.raw`A\u233\'3fB\u945\'3fCD`,'AéBαCD'],
+] as const) test('RTF Unicode preserves '+name+' through rendering and rereading', async () => {
+  const settings = {...options,format:'rtf'};
+  const expected = '{\\rtf\\ansi\n{'+body+'}\n}';
+  assert.equal(await render(input,settings),expected);
+  assert.equal(await render(input,settings,1024),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+  const strict = {...options,format:'text',profile:'standards-strict' as const};
+  // GNU's personality omits the version required by the strict input parser.
+  const versioned = expected.replace('{\\rtf\\ansi','{\\rtf1\\ansi');
+  assert.equal(await render(versioned,strict),text);
+  assert.equal(renderRtfSync(new TextEncoder().encode(versioned),strict),text);
+  assert.equal(await render(input,strict),text);
+});
+
+test('RTF Unicode escapes metadata and accounts for expanded output bytes', async () => {
+  const settings = {...options,format:'rtf'};
+  const input = String.raw`{\rtf1{\info{\title \{\u233?\}\\}}\u945?}`;
+  const expected = "{\\rtf\\ansi\n{\\info{\\title \\{\\u233\\'3f\\}\\\\}}{\\u945\\'3f}\n}";
+  assert.equal(await render(input,settings),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+  for (const sync of [false,true]) for (const outputBytes of [expected.length-1,expected.length]) {
+    const bounded = {...settings,limits:{outputBytes,retainedBytes:100000}};
+    const budget = new Budget(bounded);
+    const run = () => sync ? renderRtfSync(new TextEncoder().encode(input),bounded,budget) : render(input,bounded,1,budget);
+    if (outputBytes === expected.length) assert.equal(await run(),expected);
+    else await assert.rejects(async () => run(),(error:unknown) => error instanceof UnrtfError && error.resource === 'outputBytes');
+    budget.charge('retainedBytes',100000,0);
+  }
+});
+
+test('GNU HTML retains Unicode aliases', async () => {
+  const input = String.raw`{\rtf1\ansi caf\u233? \u945?}`;
+  assert.equal(await render(input,options),header+'caf&eacute; &alpha;'+footer);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),options),header+'caf&eacute; &alpha;'+footer);
+});

@@ -6683,3 +6683,189 @@ limiting, which did not establish CI failure. The delivery worktree was removed.
 Snapshot format remains 145. Consumers remain unconnected and the 96-hour goal
 is still active. Completed consumers, tarballs and logs can be purged; preserve
 the reusable inode probe and evidence for unresolved follow-ups.
+
+## Borrowed host descriptors — 2026-12-25
+
+The remaining host-descriptor gap was reproduced by three durable tests before
+implementation: a command wrapper could not prove equality with host descriptor
+7, and two selections before/after host rebinding incorrectly compared equal.
+The existing wrapper created and cached a new synthetic source instead of
+retaining each selected host lookup. The prepared durable implementation removes
+that fallback and requests explicit delegation when no shell binding exists.
+Shell-owned files still supply their retained inode proof, and shell streams
+still use the scheduler. No snapshot format changes are planned.
+
+SafeFS descriptor tables now distinguish a supplied source, `undefined` (hidden),
+and `null` (borrow the host endpoint). Delegated lookup owns its complete lower
+lookup chain; reference retirement and view destruction release that chain even
+when cleanup fails. Standard aliases use the same delegation, directory listings
+merge canonical host descriptors once, and hidden or noncanonical numeric names
+remain hidden. Each selection survives later host rebinding and relative symlink
+resolution retains the selected parent through a directory replacement.
+
+Eight new filesystem tests cover these cases, falsy cancellation, no accidental
+opens, independent handles, automatic cleanup and cleanup failure. Four initial
+tests failed before implementation; a later listing test caught exposure of raw
+`007` entries. Final focused checks passed **230 tests across 19 suites**, lint,
+source types and test types. SafeFS local `ac88524c15` reached remote main as
+`85b59b29b1303676b83db5d6bbf81257d8a700d1`; CI **51861534052 passed**.
+Publication **51861534039 reached public SafeFS 1.0.919**, after coordinated release 51859542544
+successfully published SafeFS/Bash 1.0.918 from `afc9b9b470f9e623f974894283cf15ea4c653d3e`.
+That earlier version does not include this fix. Observe the exact new release,
+verify its artifact, then update Contracts → regex → I/O → Printf → durable pins.
+Do not use casts or installed manifest edits to hide nominal dependency conflicts.
+
+The durable source and three regression tests are dirty and must wait for those
+published dependencies. Evidence: `out/durable-host-core-red.log`. The prepared
+`out/durable-host-fresh.mjs` currently fails against 0.0.200 because host entries
+0 and 7 disappear from the command directory listing. Its initial resource
+counter was corrected to count only inspection lookups, excluding file creation;
+the recorded red result now comes from the directory-list assertion on Node 26.
+It must pass against source and the eventual downloaded durable artifact before
+claiming fresh-process recovery. The SafeFS delivery worktree was removed.
+
+Prior inode implementation Pages 51859444919 passed; receipt Pages 51859934222
+was cancelled. Receipt root CI 51859934399's watch exited 1; recheck the actual
+conclusion before categorizing it. The 96-hour goal remains active.
+
+The downloaded **SafeFS 1.0.919** matches source
+`85b59b29b1303676b83db5d6bbf81257d8a700d1`, has 303 allowed package members,
+no external runtime dependencies, and the nullable descriptor table declaration.
+SHA-512: `EGBiInGYdsM9pAnwgdKwtu7EW7GWhN+xNNIotejQjWGu+/11NCChFSzWhQSWZOJ2DCw3VMV65K6U80xlToModQ==`.
+Separate empty npm and Bun consumers, fresh caches and no credentials passed
+identity, rebinding, aliases, listing, cancellation and retained-handle checks.
+The registry briefly exposed metadata before its tarball; the exact tarball was
+retried and verified before changing any consumer pin. The paired release's
+final conclusion remains to be observed. GitHub API rate limiting can stop a
+watch without establishing a terminal workflow state.
+
+Contracts local `6380a406ba` reached remote main as
+`9946c3f1d51a4175f965be92ef5227b59c7a0214`, after forced isolated build, lint,
+types and tests passed against SafeFS 1.0.919. Its publication is being observed
+through the package registry. Continue with regex, I/O, Printf and durable pins.
+Prior receipt root CI 51859934399 is confirmed failed: checks job 160336988902
+and package jobs 160336989403, 160336989415, 160336989424, 160336989518. Fetch
+current job logs when rate limiting clears; do not label repository CI green.
+
+
+### 2026-12-25 23:26 UTC: descriptor enumeration cancellation
+
+Contracts 0.0.72 and regex 0.0.91 were verified against their published tarballs
+(source commits `9946c3f1d51a4175f965be92ef5227b59c7a0214` and
+`828ddf89653ad0b6220719ff111940811adff0dd`). Further public-artifact probing
+found callback-triggered cancellation returning successful descriptor listings
+in SafeFS 1.0.919, so consumer upgrades stopped before I/O, Printf and durable.
+
+Twelve new cancellation regressions cover delegated/hidden backing entries,
+unavailable aliases, iterator exhaustion and creation, stale cursors including
+zero-length reads, and revalidation after successful/failed attributes. The
+original ten-case matrix failed against the delivered implementation; iterator
+creation found another callback after cancellation. All 286 tests across 12
+focused suites now pass, with lint and source/test type checks. Local commit
+`453e292684` reached remote main as
+`d25ee1904079af5a01e3edfa91bfe51da938787a`; ancestry was verified and the delivery
+worktree removed. CI 51863920414 is running; coordinated publisher 51863920246
+is pending behind 51861534039. Public artifact verification is running with the
+new callback-cancellation probe. Do not advance pins until it succeeds; then
+update Contracts and regex again before I/O → Printf → durable.
+
+Root CI failure logs remain unavailable due GitHub API rate limiting (HTTP 403);
+its failed conclusion remains recorded, not waived or counted as passing.
+
+
+### 2026-12-25 23:36 UTC: verified cancellation artifact and signal spellings
+
+SafeFS **1.0.920** downloaded tarball matches `d25ee1904079af5a01e3edfa91bfe51da938787a`;
+303 members, no external runtime dependencies, fresh credential-free npm/Bun
+consumers pass identity, rebinding, aliases, listing, callback cancellation and
+stale-cursor precedence. SHA-512:
+`bO0aA3hX0DsKmrOZdz/PV9BST7vPEN0tTD1++TzsOBI+x3rM78JS4hfeL33s5BFftKyWeslnGr2B1LIxmdGa1w==`.
+The expanded consumer probe fails on the previous downloaded 1.0.919 tarball.
+CI 51863920414 succeeded; paired release 51863920246 is still being watched.
+
+Contracts local `cd8a708f32` reached remote main as
+`dde25ebf69a882b44b200077c12d2eb2970b8699`, after 731 tests and build/lint/types.
+Published **0.0.73** tarball source and SHA-512 were verified. Regex's matching
+dev pin passed its full selected checks; local `0af10c253b` reached remote main
+as `cf5cbea17bbe1b0b65cf07c51411f82f56eb1fb3`. Publication is pending observation.
+Continue I/O → Printf → durable with these final dependency versions.
+
+An independent Bash reference check found ASCII signal case variants rejected
+and prefixed numeric/EXIT operands incorrectly accepted. Ten of sixteen new
+checkpoint tests failed first. Signal-name normalization now accepts `term`,
+`sigterm`, `SigUsr1`, `exit`, and numeric aliases, while rejecting `SIGEXIT`,
+`SIG0`, `SIG15` and Unicode lookalikes. All **4,519** durable tests, build, lint,
+and both type checks pass in an isolated checkout containing only this change.
+Local `59e079b127` reached remote main as
+`0e96810c3c9f6e7bcfd4acb63a9490357c256bdc`; observe its publication and test the
+downloaded artifact. This does not implement the separate pending `trap -l` gap.
+
+Root CI logs were finally retrieved for 51859934399. They confirm markdown-reader
+Setext/Unicode navigation, Toolcraft Rust quote/Setext/URL handling, frontmatter
+Rust cyclic aliases and auth-store Rust leading-BOM preservation failures, plus
+root validation. No repository-wide green claim is justified.
+
+
+### 2026-12-25 23:50 UTC: borrowed descriptor delivery
+
+Dependency chain is delivered and its publishers are green:
+- Contracts **0.0.73**, CI 51864855439, remote `dde25ebf69a882b44b200077c12d2eb2970b8699`.
+- Regex **0.0.92**, CI 51865130039, remote `cf5cbea17bbe1b0b65cf07c51411f82f56eb1fb3`.
+- I/O **0.0.118**, CI 51865365760, remote `9b9d232996e203959948a2dc944535a325cc7054`
+  (local `37a41898d3`, 549 tests plus build/lint/types).
+- Printf **0.0.46**, CI 51865719896, remote `ce4f1d54b13772b9c330e033aac0ddf5f4fd0400`
+  (local `73b183813b`, 25 Rust tests, 77 JS tests, three script tests and build/lint/types).
+All four downloaded tarball source revisions and SHA-512 values were verified.
+Printf's cherry-pick preserved concurrent numfmt, protocol and iconv upgrades.
+
+Signal spelling release **0.0.201**, publisher 51865105379, passed 37 installed
+trap tests and all seven background recovery cuts. Tarball has 63 allowed files;
+SHA-512 `C8oH+gDZ4ebA/K/upQPcQOBDy+yTZblch3GSPbrJ8ujw19CtMAYu6x/clhllBT1FqEoy/PqkFFSRSby0sM6ISw==`.
+Registry metadata download initially failed with an incomplete response; the
+successful check reused the verified exact-version metadata and downloaded,
+hashed, and installed the tarball. npm 12 also required the explicit remote
+package setting already used in isolated builds.
+
+The durable install initially retained SafeFS 1.0.916 because isolated preparation
+preceded manifest edits. Re-running the maintained preparation after the pin
+updates fixed its lock and installation; the installed version/revision were
+explicitly checked as **1.0.920 / d25ee1904079af5a01e3edfa91bfe51da938787a**.
+Prepare after editing pins. Earlier local Contracts next-version checks had also
+prepared before editing; its successful owning CI validates the final published
+pins, so do not treat the earlier local installation as separate version proof.
+
+Full verification exposed temporary descriptor backup 10 leaking into ordinary
+command contexts. Recorded Bash checks confirm external commands exclude it,
+while hosted builtins may use it. Added two regressions; the external case
+failed first. Invocation capture now removes those backups for external commands
+and retains builtin behavior. Together with borrowed endpoint delegation,
+retained identity, canonical listings and rebind tests, **4,524 tests** now pass,
+plus build, lint, source/test type checks. Snapshot version remains **145**.
+Final source fresh-process probes passed: **27 host, 42 inode, 75 routing, 94
+conditional-descriptor restarts (238 total)**, exactly-once effects and original
+command ceilings. Host comparison opens remained zero and temporary lookups were
+released.
+
+Local `2dc4f64987` was rebased after a concurrent-main push rejection and delivered
+as `4cafca36cd03888719b40ac23c6845bf1f31296e`. Remote ancestry and identical tested
+package contents were verified; delivery worktree removed. Publisher and artifact
+qualification are now pending. The monitored SafeFS/Bash coordinated release
+51863920246 is still waiting for the Bash public receipt. Do not mark the 96-hour
+goal complete. `trap -l` remains a confirmed gap.
+
+
+**Published artifact qualification, 23:53 UTC:** owning CI **51866505092 passed**
+and published durable **0.0.202**, source
+`4cafca36cd03888719b40ac23c6845bf1f31296e`. Downloaded tarball contains 63 allowed
+files, with SHA-512
+`Hqh0+SsRd7HcPp3BQG4akxikyJa01Xei5q/ZRn+X01RyubUkDmMwNKDYCAzT0TbZ3IBVKMTYAg9xvaylRTZl6w==`.
+All **100 installed descriptor tests**, **seven background recovery cuts**, and
+all **238 fresh-process restarts** passed against that artifact. The host scenario
+retains exactly one effect, two inspections, comparison rows
+`[true, true, false, true, true, false]`, zero descriptor opens and the original
+command ceiling. Installed source/output/status behavior matches the source checks.
+Root CI **51866505170** is still running; Pages **51866505145** was cancelled.
+SafeFS/Bash coordinated publication **51863920246** still awaits the public Bash
+receipt. Those are separate from the successful durable publisher and artifact
+verification. Existing goal was read and remains active; it was neither recreated
+nor marked complete.

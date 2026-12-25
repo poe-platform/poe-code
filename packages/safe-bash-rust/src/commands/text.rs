@@ -9484,6 +9484,15 @@ fn cmd_apply_patch(
 
     let mut idx = 1usize;
     let body_end = lines.len() - 1;
+    if idx < body_end
+        && let Some(id) = lines[idx].trim().strip_prefix("*** Environment ID:")
+    {
+        if id.trim().is_empty() {
+            return err_out("apply_patch: environment_id cannot be empty\n", 2);
+        }
+        // Metadata never changes the caller's filesystem or working directory.
+        idx += 1;
+    }
     let mut parsed_files: Vec<ApplyPatchFileSpec> = Vec::new();
 
     while idx < body_end {

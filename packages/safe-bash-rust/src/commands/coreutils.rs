@@ -351,7 +351,7 @@ pub fn gnu_information_sync(
             "Create a temporary virtual file or directory.",
             "-d, --directory|-q, --quiet|-u, --dry-run|-p=DIR|-t|--tmpdir[=DIR]|--suffix=SUFFIX",
             "[OPTION]... [TEMPLATE]",
-            0,
+            2,
         ),
         "mv" => (
             "Move virtual files, subject to filesystem capabilities.",

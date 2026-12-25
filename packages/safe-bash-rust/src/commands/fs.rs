@@ -6117,6 +6117,7 @@ fn cmd_mktemp(
         let a = &args[i];
         if ended || a == "-" || !a.starts_with('-') {
             operands.push(a.clone());
+            ended |= env.contains_key("POSIXLY_CORRECT");
             i += 1;
         } else if a == "--" {
             ended = true;

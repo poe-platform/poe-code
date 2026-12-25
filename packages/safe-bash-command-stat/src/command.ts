@@ -226,7 +226,9 @@ function directive(format: string, start: number, bsd: boolean) {
   }
   if (code === undefined) throw new UsageError("invalid stat format directive");
   const codePoint = code.charCodeAt(0);
-  if (!(bsd && "nt%@".includes(code)) && code !== "%" && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)) {
+  if (bsd
+    ? !"%@".includes(code) && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)
+    : codePoint < 33 || codePoint > 126 || ".*-+#0123456789".includes(code)) {
     throw new UsageError("invalid stat format directive");
   }
   return { code, flags, length: index + 1 - start, precision, width, output, sub };
@@ -351,7 +353,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
           f: filesystem.bfree, i: filesystem.fsid, l: filesystem.namelen, s: filesystem.bsize,
           S: filesystem.frsize, t: filesystem.type,
         };
-        if (!Object.hasOwn(fields, code)) throw new FsError("ENOTSUP", { message: `unsupported filesystem stat format: %${code}` });
+        if (!Object.hasOwn(fields, code)) { append("?"); continue; }
         const value = fields[code];
         if (value !== undefined && typeof value !== "bigint" && !Number.isSafeInteger(value)) throw new FsError("EIO", { syscall: "stat", message: `invalid filesystem stat field: %${code}` });
         text = value === undefined ? "?" : value.toString(hexadecimal ? 16 : 10);
@@ -404,7 +406,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       const fields: Record<string, number | bigint | undefined> = { s: stat.size, a: stat.mode === undefined ? undefined : stat.mode & 0o7777, f: stat.mode, i: stat.ino, h: stat.nlink, u: stat.uid, g: stat.gid, d: stat.dev, D: stat.dev,
         B: 512, b: stat.allocatedBytes === undefined ? undefined : (stat.allocatedBytes + 511n) / 512n,
         o: stat.ioBlockSize, t: stat.rdevMajor, T: stat.rdevMinor };
-      if (!Object.hasOwn(fields, code)) throw new FsError("ENOTSUP", { message: `unsupported stat format: %${code}` });
+      if (!Object.hasOwn(fields, code)) { append("?"); continue; }
       const value = fields[code];
       text = defaultFormat && value === undefined ? "?" : available(value, code).toString(code === "a" ? 8 : ["f", "D", "t", "T"].includes(code) ? 16 : 10);
       numeric = text !== "?";

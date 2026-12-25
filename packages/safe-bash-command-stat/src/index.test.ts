@@ -23,6 +23,16 @@ async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSyst
   return { ...result, stdout, stderr };
 }
 
+// GNU stat emits an unpadded placeholder for unknown conversions.
+for (const format of ["%Q", "%_", "%5Q", "%.0Q", "%#8.2_", "%!"]) test(`GNU stat unknown conversion ${format}`, async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("abc"));
+  assert.deepEqual(await run([`--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: "?", stderr: "" });
+  assert.deepEqual(await run(["-c", `${format}|%s|%%`, "/file"], fs), { exitCode: 0, stdout: "?|3|%\n", stderr: "" });
+  assert.deepEqual(await run(["--file-system", `--printf=${format}`, "/file"], fs), { exitCode: 0, stdout: "?", stderr: "" });
+});
+
 
 test("stat only requires mode for permission fields", async () => {
   const memory = createMemoryFuseFileSystem();

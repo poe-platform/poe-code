@@ -106,3 +106,26 @@ test("cancellation during formatting publishes no buffered row", async t => {
   assert.equal(writes, 0);
   assert.equal((await run(["--printf", "%s", "/file"])).stdout.toString(), "5");
 });
+
+test("unknown conversions retain format and output limits", async t => {
+  const run = await fixture(t, 8);
+  for (const [format, error] of [
+    ["%", "invalid stat format directive"],
+    ["%5", "invalid stat format directive"],
+    ["%.2", "invalid stat format directive"],
+    ["%1.2.3s", "invalid stat format directive"],
+    ["%5%", "invalid stat format directive"],
+    ["%9Q", "width limit"],
+    ["%.9_", "precision limit"],
+    ["%999999999999999999999Q", "width limit"],
+    ["%Q".repeat(9), "output limit"],
+  ]) {
+    const result = await run(["--printf", format!, "/file"]);
+    assert.equal(result.exitCode, 1, format);
+    assert.equal(result.stdout.length, 0, format);
+    assert.ok(result.stderr.toString().includes(error!), result.stderr.toString());
+  }
+  assert.deepEqual(await run(["--printf", "%Q".repeat(8), "/file"]), {
+    exitCode: 0, stdout: Buffer.from("????????"), stderr: Buffer.alloc(0),
+  });
+});

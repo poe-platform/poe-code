@@ -31,6 +31,34 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
 }
 
 // Compact recorded tree 2.2.1 results; no native programs run in this suite.
+test("tree CLI globstar-slash patterns require a slash when matching basenames", async t => {
+  const { fs, run } = await fixture(t);
+  for (const directory of ["r/empty", "r/sub"]) await mkdirFusePath(fs, `/work/${directory}`, { recursive: true });
+  for (const [name, content] of [["a.txt", "a"], ["b.js", "bbbb"], ["z.txt", "zz"], ["sub/c.txt", "cc"]] as const) {
+    await writeFuseFile(fs, `/work/r/${name}`, new TextEncoder().encode(content));
+  }
+  const directories = "r\n|-- empty\n`-- sub\n\n3 directories, 0 files\n";
+  const all = "r\n|-- a.txt\n|-- b.js\n|-- empty\n|-- sub\n|   `-- c.txt\n`-- z.txt\n\n3 directories, 4 files\n";
+  const text = "r\n|-- a.txt\n|-- empty\n|-- sub\n|   `-- c.txt\n`-- z.txt\n\n3 directories, 3 files\n";
+  const javascript = "r\n|-- b.js\n|-- empty\n`-- sub\n\n3 directories, 1 file\n";
+  for (const [flag, pattern, stdout] of [
+    ["-P", "**/*.txt", directories], ["-I", "**/*.txt", all],
+    ["-P", "**/a.txt", directories], ["-I", "**/a.txt", all],
+    ["-P", "*.txt", text], ["-I", "*.txt", javascript],
+    ["-P", "**/*.txt|*.js", javascript], ["-I", "**/*.js|*.txt", javascript],
+  ] as const) await t.test(`${flag} ${pattern}`, async () => {
+    assert.deepEqual(await run([flag, pattern, "r"], {}, { LC_ALL: "C", TZ: "UTC0" }), {
+      exitCode: 0, stderr: "", stdout,
+    });
+  });
+  await t.test("gitignore still matches zero or more directories", async () => {
+    await writeFuseFile(fs, "/work/r/.gitignore", new TextEncoder().encode("**/*.txt\n"));
+    assert.deepEqual(await run(["--gitignore", "r"], {}, { LC_ALL: "C", TZ: "UTC0" }), {
+      exitCode: 0, stderr: "", stdout: javascript,
+    });
+  });
+});
+
 test("tree retains basename selection and accepts path/globstar syntax", async t => {
   const { run } = await fixture(t);
   for (const pattern of ["*.ts", "**.ts"]) {
@@ -70,6 +98,9 @@ test("tree matchdirs selects directory contents and retains matching empty direc
   });
   assert.deepEqual(await run(["-i", "--noreport", "--matchdirs", "--prune", "-P", "src/**/"]), {
     exitCode: 0, stderr: "", stdout: ".\nsrc\ndeep\nb.ts\n",
+  });
+  assert.deepEqual(await run(["-i", "--noreport", "--matchdirs", "--prune", "-P", "**/src/|src/**/deep/"]), {
+    exitCode: 0, stderr: "", stdout: ".\nsrc\na.ts\ndeep\nb.ts\nno.txt\n",
   });
 });
 

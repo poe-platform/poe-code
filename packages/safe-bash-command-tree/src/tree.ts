@@ -148,9 +148,9 @@ class Walker {
         this.budget.step();
         if (!this.args.all && child.name.startsWith(".")) continue;
         const bytes = bytesFrom(child.name);
-        if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
+        if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase, "basename"))) continue;
         if (this.args.directories && !child.directory) continue;
-        if (!child.directory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
+        if (!child.directory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase, "basename"))) continue;
         const path = joinName(entry.path.bytes(), bytes), display = joinName(entry.display, bytes);
         this.budget.text(path);
         this.budget.text(display);
@@ -237,11 +237,11 @@ class Walker {
       child.ignores = entry.ignores;
       child.comments = entry.comments;
       if (!child.error) {
-        if (this.args.exclude.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase))) continue;
+        if (this.args.exclude.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase, "basename"))) continue;
         if (ignored(entry.ignores, child.path, child.name, directory(child), this.budget)) continue;
         if (this.args.directories && !directory(child)) continue;
         const includeDirectory = child.stat?.type === "directory" || (this.args.follow && directory(child));
-        if (!includeDirectory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase))) continue;
+        if (!includeDirectory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase, "basename"))) continue;
         for (const comment of entry.comments) {
           const relative = child.path.bytes().subarray(comment.base.length + (comment.base.length === 1 && comment.base[0] === 47 ? 0 : 1));
           if (comment.patterns.some(pattern => matches(pattern, relative, this.budget, directory(child)))) {

@@ -47,9 +47,9 @@ export function compile(pattern: string, budget: WalkBudget): Pattern {
   return alternatives;
 }
 
-export function matches(pattern: Pattern, name: Uint8Array, budget: WalkBudget, directory = false, ignoreCase = false): boolean {
+export function matches(pattern: Pattern, name: Uint8Array, budget: WalkBudget, directory = false, ignoreCase = false, scope: "path" | "basename" = "path"): boolean {
   const fold = (byte: number): number => ignoreCase && byte >= 65 && byte <= 90 ? byte + 32 : byte;
-  for (const alternative of pattern) {
+  alternatives: for (const alternative of pattern) {
     const directoryOnly = alternative.at(-1) === 47;
     if (directoryOnly && !directory) continue;
     const tokens = directoryOnly ? alternative.slice(0, -1) : alternative;
@@ -63,6 +63,8 @@ export function matches(pattern: Pattern, name: Uint8Array, budget: WalkBudget, 
     previous[0] = 1;
     for (const token of tokens) {
       budget.step(2 * (name.length + 1));
+      // CLI basename filters require the slash; only path rules may omit **/.
+      if (scope === "basename" && token === "**/") continue alternatives;
       const next = new Uint8Array(name.length + 1);
       if (token === "*" || token === "**" || token === "**/") next[0] = previous[0]!;
       let reachable = previous[0]!;

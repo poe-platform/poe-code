@@ -58,6 +58,20 @@ test("tree writes output through the virtual filesystem", async () => {
   assert.match(failed.stderr, /tree:/);
 });
 
+test("tree path-list filters also match basenames with literal globstar slashes", async () => {
+  for (const [flag, stdout] of [
+    ["-P", ".\nsub\n"],
+    ["-I", ".\na.txt\nb.js\nsub\nc.txt\n"],
+  ] as const) {
+    const result = await run(["--fromfile", "-i", "--noreport", flag, "**/*.txt"], {
+      stdin: toByteSource("a.txt\nb.js\nsub/c.txt\n"),
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, stdout);
+  }
+});
+
 test("tree HTML supports escaped titles, links, custom intro/outro and no links", async () => {
   const fs = await fixture();
   await writeFuseFile(fs, '/work/a&".txt', new Uint8Array());

@@ -12,6 +12,7 @@ import spaceReference from "./fixtures/docx-story-space-underline/metrics.json" 
 import commonReference from "./fixtures/docx-story-common-underline/metrics.json" with {type: "json"};
 import widthReference from "./fixtures/docx-story-underline-width/metrics.json" with {type: "json"};
 import originReference from "./fixtures/docx-story-underline-origin/metrics.json" with {type: "json"};
+import styledReference from "./fixtures/docx-story-underline-origin/styled.json" with {type: "json"};
 import wordReference from "./fixtures/docx-story-word-underline/metrics.json" with {type: "json"};
 import reference from "./fixtures/docx-story-double-underline/metrics.json" with {type: "json"};
 
@@ -277,8 +278,8 @@ it(`selects common story underlines only for equivalent spacing (${spacing})`, (
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {
   const run = (text: string, decoration: string | undefined, properties = "") => `<w:r><w:rPr>${properties}${decoration === undefined ? "" : `<w:u w:val="${decoration}"/>`}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const paragraphs = [["Arial", 8, ""], ["Times New Roman", 12, "<w:b/>"], ["Courier New", 24, "<w:i/>"]].map(([family, size, face]) => {
-    // Keep the target paint portion separate in the undecorated control too:
-    // integer glyph widths differ from the layout origin of a new portion.
+    // Keep identical fonts and zero baseline position in both controls;
+    // adding an underline can still start a new native layout portion.
     const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="${Number(size) * 2}"/><w:color w:val="006699"/>${face}`;
     return `<w:p>${run("Before ", undefined, properties)}${run(wrapped ? "HHHH HHHH HHHH HHHH HHHH HHHH" : "HHHH", underline, properties + '<w:position w:val="0"/>')}${run("N", "none", properties)}${run("Z", "0", properties)}${run("F", "false", properties)}${run("O", "off", properties)}${run(" After", undefined, properties)}</w:p>`;
   }).join("");
@@ -296,9 +297,27 @@ it(`preserves styled story underlines in ${kind}, wrapped=${wrapped} (${route})`
   for (const decoration of ["double", "words"] as const)
   await t.test(`preserves ${decoration} faces, sizes, glyphs, resets and adjacent plain runs in ${kind}, wrapped=${wrapped} (${route})`, async () => {
     const actual = (await convert(styled(kind, decoration, wrapped), route)).getPage(0).evaluateDisplayList();
-    // Underlined wrapping retains the painted break space; visible glyphs stay fixed.
-    assert.deepEqual(actual.glyphs.filter(g => g.unicode.trim()).map(geometry), plain.glyphs.filter(g => g.unicode.trim()).map(geometry));
+    // Native Writer starts a new layout portion at the underline boundary.
+    // Fonts and advances stay unchanged; all three underline kinds share origins.
+    const fontGeometry = (g: PdfPlacedGlyph) => [g.unicode, g.fontName, g.fontSize, g.color,
+      g.matrix.slice(0, 4), +g.baselineY.toFixed(6), +g.advanceWidth.toFixed(6)];
+    assert.deepEqual(actual.glyphs.filter(g => g.unicode.trim()).map(fontGeometry), plain.glyphs.filter(g => g.unicode.trim()).map(fontGeometry));
     assert.deepEqual(actual.glyphs.map(geometry), single.glyphs.map(geometry));
+    // LibreOffice WASM 24.8.8 / converter 2.7.2: every visible glyph, including
+    // reset and adjacent plain runs. Sync retains its existing kerning controls.
+    if (route === "file") {
+      const expected = styledReference.find(sample => sample.kind === kind && sample.wrapped === wrapped)!;
+      const glyphs = actual.glyphs.filter(g => g.unicode.trim()).sort((a, b) =>
+        +b.baselineY.toFixed(6) - +a.baselineY.toFixed(6) || a.matrix[4] - b.matrix[4]);
+      assert.equal(glyphs.length, expected.glyphs.length);
+      for (const [index, glyph] of glyphs.entries()) {
+        const target = expected.glyphs[index]!;
+        assert.equal(glyph.unicode, target.text);
+        assert.equal(glyph.fontSize, target.size);
+        close(glyph.matrix[4], target.x, 0.05); // one layout twip
+        close(glyph.baselineY, target.y, 1e-9);
+      }
+    }
     assert.equal(plain.paths.length, 0);
     if (decoration === "double") assert.equal(actual.paths.length, single.paths.length * 2);
     assert.ok(actual.paths.length >= (wrapped ? 10 : 3));

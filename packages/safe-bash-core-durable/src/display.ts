@@ -116,9 +116,9 @@ export function formatShell(target: { name: string | null; body: number } | { sc
         if (documents.length) newline('', false);
         put(' do');
         newline(nested); script(value.body, nested, true); newline(indent); put('done'); break;
-      case 'for': case 'arithmetic-for':
-        if (value.kind === 'for') {
-          put('for ' + value.name);
+      case 'for': case 'select': case 'arithmetic-for':
+        if (value.kind !== 'arithmetic-for') {
+          put(value.kind + ' ' + value.name);
           if (value.words) { put(value.words.length ? ' in' : ' in '); value.words.forEach(entry => { put(' '); word(entry); }); }
           else put(' in "$@"');
           put(';');

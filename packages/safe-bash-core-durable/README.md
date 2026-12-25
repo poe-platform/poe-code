@@ -16,7 +16,7 @@ here-document delimiter remains literal and never runs a command.
 | `step()` | Stop before commands, invocation launch, queued I/O, completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, single/double/ANSI-C quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Shell syntax | Simple commands, nested groups, `for`/`select`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments and `+=`, single/double/ANSI-C quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
@@ -136,6 +136,28 @@ While and until loops emit `loop-condition` before each test and `loop-body`
 before each admitted body. These events include the zero-based iteration
 `index`. The final condition determines whether to stop; the loop's exit status
 remains the last body's status, or zero when no body ran.
+
+`select item in choices…; do …; done` expands its choices once, writes a numbered
+menu and `PS3` prompt to stderr, and reads replies into `REPLY`. Omitting `in`
+captures the positional arguments. Valid decimal replies assign the chosen
+value; invalid replies assign an empty value. Blank replies display the menu
+again, and EOF ends the loop with status one. Integer, readonly and nameref
+attributes apply to both `REPLY` and the loop variable. `COLUMNS` controls the
+column layout; `TMOUT` supplies the input deadline.
+
+```text
+expanded choices → select-menu → select-prompt → before-read
+                 → select-input → select-choice → assignment → body
+```
+
+Menu rows, the current prompt, partial input, the chosen value and pending
+integer assignments survive checkpoints. `select-menu` and `select-prompt`
+precede their writes; `select-input` records the completed read's status;
+`select-choice` precedes assigning the selected value. Restoring after a choice
+does not read another reply or repeat an arithmetic side effect. Pipeline input
+streams through the existing bounded pipes, and breaking the loop closes its
+read end. Every input attempt, including a blank reply, consumes the cumulative
+`maxLoopIterations` budget.
 
 `[[ … ]]` supports `!`, parentheses, `&&` and `||`, with lazy operand expansion:
 skipped branches never run their substitutions. String operands are not split
@@ -2207,7 +2229,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 137. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 138. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

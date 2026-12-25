@@ -35,7 +35,7 @@ type CommandBody = (
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
   | { kind: "function"; name: string; body: number }
-  | { kind: "for"; name: string; words: Word[] | null; body: number }
+  | { kind: "for" | "select"; name: string; words: Word[] | null; body: number }
   | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
@@ -68,7 +68,7 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === 'arithmetic-for' ? command.expressions[index]
-    : command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
+    : command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
   if (element !== undefined) word = word?.array?.words[element];
   if (variant !== undefined) {
     if (!word?.braces || !Number.isSafeInteger(variant) || variant < 0 || BigInt(variant) >= BigInt(word.braces.count)) return;
@@ -935,10 +935,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       whitespace();
       return finish({ kind: "group", body, offset, negate });
     }
-    if (keyword("for")) {
-      position += keyword('for');
+    if (keyword("for") || keyword("select")) {
+      const kind = keyword("for") ? "for" : "select";
+      position += keyword(kind);
       whitespace();
-      if (token('((')) {
+      if (kind === 'for' && token('((')) {
         position += token('((');
         const expressions: Word[] = [];
         for (let index = 0; index < 3; index++) {
@@ -963,7 +964,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         return finish({ kind: 'arithmetic-for', expressions, body, offset, negate });
       }
       const name = word(depth).plain;
-      if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
+      if (name === null || !identifier(name)) syntax(`Invalid ${kind}-loop variable`);
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
       let words: Word[] | null = null;
@@ -976,7 +977,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         }
       }
       if (words !== null || !keyword("do")) {
-        if (source[position] !== ";" && source[position] !== "\n") syntax("Expected for-loop separator");
+        if (source[position] !== ";" && source[position] !== "\n") syntax(`Expected ${kind}-loop separator`);
         if (source[position] === "\n") newline(); else position++;
       }
       whitespace();
@@ -987,7 +988,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (!keyword("done")) syntax("Expected done");
       position += keyword('done');
       whitespace();
-      return finish({ kind: "for", name: name!, words, body, offset, negate });
+      return finish({ kind, name: name!, words, body, offset, negate });
     }
     if (keyword("case")) {
       position += keyword('case');

@@ -1,3 +1,4 @@
+import { selectValue } from './select.js';
 import { scanGetopts, type GetoptsState } from './getopts.js';
 import { parseResolution } from './command-resolution.js';
 import { waitPid, stoppedWaitResult } from './wait.js';
@@ -235,7 +236,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 137 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 138 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -343,7 +344,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const words: Word[] = [];
   for (const script of program) for (const list of script.lists) for (const command of list.commands) {
     words.push(...command.redirects.map(redirect => redirect.word));
-    if (command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional') words.push(...command.words ?? []);
+    if (command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional') words.push(...command.words ?? []);
     else if (command.kind === 'arithmetic-command') { words.push(command.expression); parameters++; }
     else if (command.kind === 'arithmetic-for') { words.push(...command.expressions); parameters++; }
   }
@@ -383,13 +384,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !(value.frames[index + 1]?.kind === 'unwind' && (value.frames[index + 1]?.interrupt === 'parameter' || value.frames[index + 1]?.interrupt === 'readonly') && value.frames[index + 1]?.reference !== undefined)) return invalid();
     }
     if (frame.integer !== undefined) {
-      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'declaration', 'export', 'getopts'].includes(String(frame.kind)) ||
+      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts'].includes(String(frame.kind)) ||
         !record(frame.integer) || !shellValue(frame.integer.source) || frame.integer.value !== null && !number(frame.integer.value)) return invalid();
       const child = value.frames[index + 1];
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
     if (frame.binding !== undefined) {
-      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'simple'].includes(String(frame.kind))) return invalid();
+      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple'].includes(String(frame.kind))) return invalid();
+      if (frame.kind === 'select' && !['assign', 'reply', 'next', 'prompt-value', 'columns'].includes(String(frame.phase))) return invalid();
       const binding = frame.binding;
       if (!record(binding) || typeof binding.name !== 'string' || !identifier(binding.name) || !shellValue(binding.target) ||
         typeof binding.ready !== 'boolean' || typeof binding.unreadable !== 'boolean' ||
@@ -864,7 +866,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           const element = elements?.[parent.phase === 'value' || parent.phase === 'expand-key' ? parent.values.length : Number(parent.index)];
           if (!array || !element || (parent.phase === 'value' ? frame.element !== element.value || frame.mode !== (parent.arrayKind === 'associative' && array.compound && (parent.scope !== undefined || value.frames[index - 2]?.kind === 'declaration' || value.frames[index - 2]?.args?.length === 0) ? 'scalar' : array.compound && element.subscript === null ? 'fields' : 'assignment')
             : parent.phase !== 'subscript' && parent.phase !== 'expand-key' || frame.element !== element.subscript || frame.mode !== 'scalar')) return invalid();
-        } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? frame.prefix ? "assignments" : "arguments" : "words") || frame.word !== parent.word) return invalid();
+        } else if (parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "select" || parent.phase !== (parent.kind === "simple" ? frame.prefix ? "assignments" : "arguments" : "words") || frame.word !== parent.word) return invalid();
         else if (frame.mode !== (frame.variant !== undefined ? "fields" : parent.kind === "simple" && (frame.prefix || ["local", "export", "declare", "typeset", "readonly"].includes((parent.args as string[])[0]!) && word?.assignment !== null) ? "assignment" : "fields")) return invalid();
         if (frame.quotedEmpty !== undefined && (frame.quotedEmpty !== true || frame.mode !== 'pattern')) return invalid();
         if (!integer(frame.part) || frame.part > word.parts.length || !values(frame.fields) || !values(frame.patterns) || frame.patterns.length !== frame.fields.length || !shellValue(frame.pattern) || !shellValue(frame.value) ||
@@ -938,7 +940,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       }
       if (frame.interrupt === "parameter" || frame.interrupt === "nounset" || frame.interrupt === 'arithmetic' || frame.interrupt === 'readonly') {
         const words = command.redirects.map(redirect => redirect.word);
-        if (command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional') words.push(...command.words ?? []);
+        if (command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional') words.push(...command.words ?? []);
         else if (command.kind === 'arithmetic-command') words.push(command.expression);
         else if (command.kind === 'arithmetic-for') words.push(...command.expressions);
         let failure = frame.integerFailure === true || frame.reference !== undefined || (command.kind === 'arithmetic-command' || command.kind === 'arithmetic-for' || command.kind === 'conditional') && frame.interrupt === 'arithmetic';
@@ -993,7 +995,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (target.kind !== "call" && target.kind !== "source" || target.phase !== "body") return invalid();
         } else if (target.kind === 'arithmetic-for') {
           if (!['expand', 'evaluate', 'admit', 'body'].includes(String(target.phase))) return invalid();
-        } else if (target.kind !== "for" && target.kind !== "while" && target.kind !== "until" ||
+        } else if (target.kind !== "for" && target.kind !== "select" && target.kind !== "while" && target.kind !== "until" ||
           target.phase !== "body" && target.phase !== "condition") return invalid();
         if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call" || frame.action === "return" && entry.kind === "source" && entry.phase === "body")) return invalid();
       }
@@ -1013,7 +1015,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "arithmetic-for", "if", "case", "while", "until", "call", "eval", "source", "trap", "substitution", "subshell", "subshell-body", "pipeline"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "for", "select", "arithmetic-for", "if", "case", "while", "until", "call", "eval", "source", "trap", "substitution", "subshell", "subshell-body", "pipeline"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
         if (parent.kind === "call" || parent.kind === "eval" || parent.kind === "source" || parent.kind === "trap" || parent.kind === "substitution") {
           if (parent.phase !== "body" || parent.body !== frame.script) return invalid();
@@ -1029,7 +1031,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         } else if ((parent.kind === "while" || parent.kind === "until") && (command.kind === "while" || command.kind === "until")) {
           const expected = parent.phase === "condition" ? command.condition : parent.phase === "body" ? command.body : undefined;
           if (expected !== frame.script) return invalid();
-        } else if (parent.kind !== "group" && parent.kind !== "for" && parent.kind !== "arithmetic-for" && parent.kind !== "subshell" && parent.kind !== "subshell-body" || parent.phase !== "body" ||
+        } else if (parent.kind !== "group" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "arithmetic-for" && parent.kind !== "subshell" && parent.kind !== "subshell-body" || parent.phase !== "body" ||
           command.kind === "simple" || command.kind === 'conditional' || command.kind === 'arithmetic-command' || command.kind === "if" || command.kind === "case" || command.kind === "pipeline" || command.body !== frame.script) return invalid();
       }
     } else {
@@ -1040,7 +1042,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           parent.kind === 'background' && parent.list === frame.list && parent.phase === 'body')) return invalid();
       } else {
         if (frame.command >= list.commands.length || parent.list !== frame.list ||
-          !(parent.kind === "subshell" && parent.phase === "body" && parent.command === frame.command && frame.kind === "redirect" ||
+          !(parent.kind === "select" && parent.phase === "input" && frame.kind === "read" && parent.command === frame.command ||
+            parent.kind === "subshell" && parent.phase === "body" && parent.command === frame.command && frame.kind === "redirect" ||
             parent.kind === "and-or" && parent.command === frame.command + 1 || parent.kind === "background" && parent.foreground === true && parent.command === frame.command && parent.phase === "body" || parent.kind === "redirect" && frame.kind !== "redirect" && parent.command === frame.command && ["targets", "apply", "variable", "body"].includes(String(parent.phase)) ||
             parent.kind === 'mapfile' && parent.phase === 'callback-body' && parent.command === frame.command && frame.kind === 'eval' && frame.callback === true)) return invalid();
         const command = list.commands[frame.command]!;
@@ -1357,7 +1360,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (frame.phase === 'next' && frame.written === 0) return invalid();
           if (frame.phase === 'input' && frame.eof) return invalid();
         } else if (frame.kind === "read") {
-          if (command.kind !== "simple" || !["input", "assign", "target", "array-clear", "array-write"].includes(String(frame.phase)) ||
+          if (command.kind === 'select' && (parent.kind !== 'select' || parent.phase !== 'input' || frame.fd !== 0 || frame.raw !== false || frame.delimiter !== 10 || frame.count !== null || frame.exact !== false || frame.reply !== true || frame.array !== undefined || !record(frame.assignments) || Object.keys(frame.assignments).length !== 0)) return invalid();
+          if (command.kind !== "simple" && command.kind !== "select" || !["input", "assign", "target", "array-clear", "array-write"].includes(String(frame.phase)) ||
             !integer(frame.fd) || frame.fd > 2147483647 || typeof frame.raw !== "boolean" || !integer(frame.delimiter) || frame.delimiter > 255 ||
             frame.count !== null && (!integer(frame.count) || frame.count > 2147483647) || typeof frame.exact !== "boolean" || frame.exact && frame.count === null ||
             !values(frame.names) || !frame.names.length || typeof frame.reply !== "boolean" || frame.reply && (frame.names.length !== 1 || frame.names[0] !== "REPLY") ||
@@ -1558,6 +1562,17 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         } else if (frame.kind === "if") {
           if (command.kind !== "if" || !["test", "condition", "body"].includes(String(frame.phase)) || !integer(frame.branch) ||
             frame.branch > command.branches.length || frame.branch === command.branches.length && (frame.phase !== "body" || command.otherwise === null)) return invalid();
+        } else if (frame.kind === "select") {
+          if (command.kind !== "select" || !["expand", "words", "prompt-value", "columns", "next", "menu", "menu-write", "prompt", "input-start", "input", "reply", "choose", "assign", "body", "eof", "finish"].includes(String(frame.phase)) ||
+            !integer(frame.word) || frame.word > (command.words?.length ?? 0) || !values(frame.values) || !integer(frame.index) || frame.index > value.iterations ||
+            !values(frame.rows) || frame.rows.length > frame.values.length || typeof frame.showMenu !== 'boolean' || frame.rows.reduce((sum, row) => sum + row.length, 0) > value.patternSteps || !integer(frame.menu) || frame.menu > frame.rows.length || !shellStatus(frame.status) || !shellValue(frame.reply) || !shellValue(frame.prompt) || frame.selected !== null && !shellValue(frame.selected)) return invalid();
+          if (frame.phase === 'expand' && (frame.word !== 0 || frame.values.length !== 0 || frame.status !== 0) ||
+            ['expand', 'words'].includes(String(frame.phase)) && (frame.index !== 0 || frame.menu !== 0 || frame.rows.length !== 0 || !frame.showMenu || frame.reply !== '' || frame.prompt !== '' || frame.selected !== null) ||
+            !['expand', 'words'].includes(String(frame.phase)) && frame.word !== (command.words?.length ?? 0) ||
+            frame.phase === 'menu-write' && frame.menu === frame.rows.length ||
+            ['input', 'reply', 'choose', 'assign', 'body', 'eof', 'next'].includes(String(frame.phase)) && frame.index === 0 ||
+            ['assign', 'body'].includes(String(frame.phase)) && (frame.selected === null || !equalValues(frame.selected, selectValue(frame.reply, frame.values)))) return invalid();
+          if (frame.phase === 'input' && value.frames[index + 1]?.kind !== 'read' && value.frames[index + 1]?.kind !== 'unwind' && value.frames[index + 1]?.kind !== 'signal') return invalid();
         } else if (frame.kind === "for") {
           if (command.kind !== "for" || !["expand", "words", "iterate", "assign", "body"].includes(String(frame.phase)) ||
             !integer(frame.word) || frame.word > (command.words?.length ?? 0) || frame.phase === "words" && command.words === null ||

@@ -1,3 +1,4 @@
+import { selectValue, selectMenu } from './select.js';
 import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
 import { scopeFuseFileSystem } from '@poe-code/safe-fs/core';
 import { creationUmask } from 'safe-bash-contracts/runtime-control';
@@ -151,6 +152,7 @@ export type Frame = (
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true | 'KILL' }
   | { kind: "pipeline"; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
+  | { kind: "select"; script: number; list: number; command: number; phase: "expand" | "words" | "prompt-value" | "columns" | "next" | "menu" | "menu-write" | "prompt" | "input-start" | "input" | "reply" | "choose" | "assign" | "body" | "eof" | "finish"; values: Value[]; word: number; index: number; menu: number; rows: Value[]; showMenu: boolean; status: number; reply: Value; prompt: Value; selected: Value | null }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: Value[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
@@ -163,7 +165,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 137;
+  version: 138;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -241,6 +243,8 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
+  | { kind: 'select-input'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-command-resolution'; sequence: number; offset: number; args: readonly Value[] }
   | { kind: 'before-command-lookup'; sequence: number; offset: number; name: Value }
   | { kind: 'before-integer-value' | 'before-integer-write'; sequence: number; offset: number; expression: Value }
@@ -384,7 +388,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 137, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 138, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -857,9 +861,10 @@ export class DurableExecution {
           if (frame.action === "break" || frame.action === "continue") {
             // A transfer inside a condition does not replace the loop's last body status.
             if ((pending.kind === "while" || pending.kind === "until") && pending.phase === "condition") frame.status = pending.status;
-            if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "arithmetic-for" || pending.kind === "while" || pending.kind === "until")) {
+            if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "select" || pending.kind === "arithmetic-for" || pending.kind === "while" || pending.kind === "until")) {
               pending.status = frame.status;
               if (pending.kind === 'arithmetic-for') { pending.phase = 'header'; pending.word = 2; }
+              else if (pending.kind === "select") pending.phase = "body";
               else pending.phase = pending.kind === "for" ? "iterate" : "test";
               state.status = frame.status;
               state.frames.pop();
@@ -940,6 +945,8 @@ export class DurableExecution {
                 ? { kind: "subshell", script: frame.script, list: frame.list, command: index, phase: "enter", saved: null, locals: {} }
                 : command.kind === "pipeline"
                   ? { kind: "pipeline-join", script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: state.status, pipefail: null, stages: [], pipes: [] }
+              : command.kind === "select"
+                ? { kind: "select", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], word: 0, index: 0, menu: 0, rows: [], showMenu: true, status: 0, reply: "", prompt: "", selected: null }
               : command.kind === "for"
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0, word: 0 }
                 : command.kind === "if"
@@ -953,7 +960,7 @@ export class DurableExecution {
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
         const list = this.#program[frame.script]!.lists[frame.list]!;
-        const negate = command.negate && !(list.background && list.commands.length === 1);
+        const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1);
         if (frame.kind === 'arithmetic-reference' || frame.kind === 'indirect-reference' || frame.kind === 'binding-reference') {
           if (frame.phase === 'expand') {
             const parsed = this.#program[frame.reference]!.lists[0]!.commands[0]!;
@@ -2756,7 +2763,7 @@ export class DurableExecution {
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             }
-          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'indirect-reference' && parent.kind !== 'binding-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target' && parent.kind !== 'wait-target') throw new Error("Invalid expansion owner");
+          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'indirect-reference' && parent.kind !== 'binding-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target' && parent.kind !== 'wait-target') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
             if (frame.phase === 'expand') {
@@ -2821,7 +2828,7 @@ export class DurableExecution {
             else if (parent.kind === "case") {
               if (frame.word === 0) { parent.subject = joinValues(frame.fields); parent.phase = "patterns"; }
               else { parent.value = joinValues(frame.fields); parent.phase = "match"; }
-            } else if (parent.kind === "for") parent.values.push(...frame.fields);
+            } else if ((parent.kind === "for" || parent.kind === "select")) parent.values.push(...frame.fields);
             else if (parent.kind === "simple" && frame.prefix) {
               const append = word.assignment!.endsWith('+');
               let name = append ? word.assignment!.slice(0, -1) : word.assignment!;
@@ -2850,7 +2857,7 @@ export class DurableExecution {
               if (parent.args.length === 0) this.#autoexport(name);
             }
             else if (parent.kind === "simple") parent.args.push(...frame.fields);
-            if (parent.kind === "simple" || parent.kind === "for") parent.word++;
+            if (parent.kind === "simple" || parent.kind === "for" || parent.kind === "select") parent.word++;
             state.frames.pop();
             continue;
           }
@@ -3377,6 +3384,120 @@ export class DurableExecution {
           const status = state.status;
           state.status = negate ? Number(status === 0) : status;
           return this.#completed(frame, false, [status]);
+        }
+        if (frame.kind === "select" && command.kind === "select") {
+          if (frame.phase === "expand") {
+            this.#admitCommand();
+            if (command.words === null) frame.values = [...state.positional];
+            frame.phase = "words";
+          }
+          if (frame.phase === "words") {
+            if (command.words !== null && frame.word < command.words.length) {
+              state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
+                word: frame.word, part: 0, prefix: false, mode: "fields", redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
+              continue;
+            }
+            frame.phase = frame.values.length ? "prompt-value" : "finish";
+            if (frame.values.length) frame.status = state.status;
+          }
+          if (frame.phase === "body") {
+            frame.status = state.status;
+            frame.phase = "next";
+          }
+          if (frame.phase === "prompt-value" || frame.phase === "columns" || frame.phase === "reply" || frame.phase === "next") {
+            const name = frame.phase === 'prompt-value' ? 'PS3' : frame.phase === 'columns' ? 'COLUMNS' : 'REPLY';
+            let value: Value | undefined;
+            if (state.namerefs.includes(name) || frame.binding) {
+              const binding = await this.#binding(frame, name, state.variables);
+              if (binding !== null && 'sequence' in binding) return binding;
+              if (binding !== null) {
+                const variable = state.variables[binding.name];
+                value = binding.key === null ? readVariable(state.variables, binding.name, amount => this.#patternWork(amount))
+                  : isArrayVariable(variable) ? readElement(variable, binding.key, amount => this.#patternWork(amount)) : binding.key === '0' ? variable as Value : undefined;
+              }
+              delete frame.binding;
+            } else value = readVariable(state.variables, name, amount => this.#patternWork(amount));
+            if (frame.phase === "prompt-value") { frame.prompt = value ?? '#? '; frame.phase = "columns"; continue; }
+            if (frame.phase === "columns") {
+              const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
+              frame.rows = selectMenu(frame.values, value, locale === 'C' || locale === 'POSIX', amount => this.#patternWork(amount));
+              frame.menu = 0; frame.phase = frame.showMenu ? "menu" : "prompt"; continue;
+            }
+            if (frame.phase === "next") { frame.showMenu = value !== undefined && value.length === 0; frame.phase = "prompt-value"; continue; }
+            if (value === undefined) { frame.status = 1; frame.phase = "finish"; continue; }
+            frame.reply = value; frame.phase = "choose";
+          }
+          if (frame.phase === "menu-write") {
+            await this.#diagnostic(frame.rows[frame.menu]!);
+            frame.menu++; frame.phase = "menu";
+          }
+          if (frame.phase === "menu") {
+            if (frame.menu < frame.rows.length) {
+              frame.phase = "menu-write";
+              return { kind: 'select-menu', sequence: ++this.#state.sequence, offset: command.offset, index: frame.menu, value: frame.rows[frame.menu]! };
+            }
+            frame.phase = "prompt";
+          }
+          if (frame.phase === "prompt") {
+            frame.phase = "input-start";
+            return { kind: 'select-prompt', sequence: ++this.#state.sequence, offset: command.offset, index: frame.index, value: frame.prompt };
+          }
+          if (frame.phase === "input-start") {
+            if (this.#state.limits.maxLoopIterations !== undefined && this.#state.iterations >= this.#state.limits.maxLoopIterations) throw new Error("Loop iteration limit exceeded");
+            this.#state.iterations++; frame.index++;
+            await this.#diagnostic(frame.prompt);
+            frame.phase = "input";
+            const id = state.fds['0'], description = id === undefined ? undefined : this.#state.descriptions[id];
+            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
+              await this.#diagnostic('read error: 0: Bad file descriptor\n'); frame.phase = "eof";
+              return { kind: 'select-input', sequence: ++this.#state.sequence, offset: command.offset, exitCode: 1 };
+            }
+            const timeout = description.kind === 'file' && this.#file(id!).file.attr.type === 'file' ? undefined : readTimeout(readVariable(state.variables, 'TMOUT', amount => this.#patternWork(amount), state.namerefs) ?? '');
+            const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
+            state.frames.push({ kind: "read", script: frame.script, list: frame.list, command: frame.command, phase: "input",
+              fd: 0, raw: false, delimiter: 10, count: null, exact: false, names: ['REPLY'], reply: true, ifs: ' \t\n', assignments: {},
+              ...(timeout ? { timeout, deadline: Math.min(Number.MAX_SAFE_INTEGER, Date.now() + timeout) } : {}),
+              unicode: locale !== 'C' && locale !== 'POSIX', bytes: [], protected: [], escaped: false, continuation: 0, characters: 0, status: 0 });
+            return { kind: 'before-read', sequence: ++this.#state.sequence, offset: command.offset, fd: 0 };
+          }
+          if (frame.phase === "choose") {
+            if (!frame.reply.length) { frame.menu = 0; frame.phase = "menu"; continue; }
+            this.#patternWork(frame.reply.length);
+            frame.selected = selectValue(frame.reply, frame.values);
+            frame.phase = "assign";
+            return { kind: 'select-choice', sequence: ++this.#state.sequence, offset: command.offset, index: frame.index - 1, value: frame.selected };
+          }
+          if (frame.phase === "assign") {
+            let name = command.name;
+            if (state.namerefs.includes(name) || frame.binding) {
+              const binding = await this.#binding(frame, name, state.variables);
+              if (binding === null) { frame.status = 1; frame.phase = "finish"; continue; }
+              if ('sequence' in binding) return binding;
+              name = binding.name;
+            }
+            if (this.#readonlyAttribute(name, false, frame.binding?.local)) {
+              await this.#diagnostic(`${name}: readonly variable\n`); delete frame.binding; frame.status = 1; frame.phase = "finish"; continue;
+            }
+            const value = this.#integerValue(frame, name, frame.selected!);
+            if (value === null) continue;
+            if (state.namerefs.includes(name) && frame.binding?.local === undefined && !identifier(value) && !this.#compileReference(value)) {
+              await this.#diagnostic(joinValues(['`', value, "': not a valid identifier\n"])); delete frame.binding; frame.status = 1; frame.phase = "finish"; continue;
+            }
+            if (frame.binding?.key !== undefined && frame.binding.key !== null) this.#writeElement(state.variables, name, frame.binding.key, value, frame.binding.arrayKind!, amount => this.#patternWork(amount));
+            else this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+            this.#autoexport(name); delete frame.binding;
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: command.body, list: 0 });
+            continue;
+          }
+          if (frame.phase === "eof") {
+            const id = state.fds['1'], description = id === undefined ? undefined : this.#state.descriptions[id];
+            if (description && !['empty', 'document', 'input'].includes(description.kind) && !((description.kind === 'file' || description.kind === 'pipe') && description.mode === 'r')) await this.#write('stdout', new Uint8Array([10]));
+            frame.status = 1; frame.phase = "finish";
+          }
+          if (frame.phase !== "finish") throw new Error('Invalid select continuation');
+          state.status = command.negate ? Number(frame.status === 0) : frame.status;
+          state.frames.pop(); return this.#completed(frame);
         }
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
@@ -4682,10 +4803,16 @@ export class DurableExecution {
 
   }
 
-  #completed(frame: { script: number; list: number; command: number; status?: number }, redirectFailure = false, statuses?: number[]): FrameBoundary {
+  #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number }, redirectFailure = false, statuses?: number[]): FrameBoundary {
     const state = this.#task;
     const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
     const control = state.frames.at(-1);
+    if (frame.kind === "read" && command.kind === "select" && control?.kind === "select" && control.phase === "input") {
+      const exitCode = state.status;
+      control.phase = exitCode === 0 ? "reply" : "eof";
+      state.status = control.status;
+      return { kind: 'select-input', sequence: ++this.#state.sequence, offset: command.offset, exitCode };
+    }
     if (redirectFailure && command.kind !== 'simple') state.status = 1;
     if (!(control?.kind === 'unwind' && control.interrupt === null && (control.action === 'exit' || control.action === 'return')) &&
       (redirectFailure ? command.kind === 'simple' || command.kind === 'subshell' : ['simple', 'subshell', 'pipeline', 'conditional', 'arithmetic-command'].includes(command.kind))) {
@@ -4748,7 +4875,7 @@ export class DurableExecution {
       if (entry.kind === "call") { if (caller === -1) caller = index; break; }
       if (entry.kind === "source" && entry.phase === "body" && caller === -1) caller = index;
       if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || (entry.kind === "pipeline" || entry.kind === "background") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
-      if (inheritedLoops && ["for", "arithmetic-for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
+      if (inheritedLoops && ["for", "select", "arithmetic-for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: Value): Promise<void> => {
       await this.#diagnostic(joinValues([frame.args[0]!, ': ', message, '\n']));

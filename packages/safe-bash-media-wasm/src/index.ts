@@ -138,7 +138,8 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
             fragment = new Uint8Array(next.value); offset = 0;
           }
           const end = Math.min(offset + length, fragment.length);
-          const bytes = fragment.slice(offset, end); offset = end;
+          const bytes = fragment.subarray(offset, end); offset = end;
+          if (offset === fragment.length) { fragment = new Uint8Array(); offset = 0; }
           return bytes;
         }
         if (op === 'stdout' || op === 'stderr') {

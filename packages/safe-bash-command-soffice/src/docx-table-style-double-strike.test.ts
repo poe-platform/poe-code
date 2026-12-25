@@ -100,10 +100,12 @@ for (const route of ['command', 'sync'] as const) {
     const paths = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().paths).flat();
     let offset = 0;
     for (const [value, b] of expected) {
-      for (const char of value as string) {
-        if (char === ' ' && glyphs[offset]?.unicode !== ' ') continue;
+      for (let index = 0; index < value.length;) {
+        if (value[index] === ' ' && glyphs[offset]?.unicode !== ' ') { index++; continue; }
         const glyph = glyphs[offset++]!;
-        assert.equal(glyph.fontName, 'Helvetica', label);
+        assert.equal(value.slice(index, index + glyph.unicode.length), glyph.unicode);
+        index += glyph.unicode.length;
+        assert.equal(glyph.fontName, 'defaults' in options && options.defaults ? 'LiberationSerif' : 'Carlito-Regular', label);
         assert.equal(hasStrike(glyph, paths), b, label);
       }
     }
@@ -124,7 +126,9 @@ it(`keeps double-strike region precedence scoped to its own table (${route})`, a
   const pdf = await convert(authored({base, columns: 2, rows: 4, otherTable: true, look: 'w:val="06a0"'}), route);
   const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
   assert.equal(glyphs.map(g => g.unicode).join(""), `Before${"Target".repeat(8)}OtherAfter`);
-  assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-10)].every(g => !hasStrike(g, paths)));
+  const following = glyphs.slice(6 + 8 * 6);
+  assert.equal(following.map(g => g.unicode).join(""), "OtherAfter");
+  assert.ok([...glyphs.slice(0, 6), ...following].every(g => !hasStrike(g, paths)));
   for (let cell = 0; cell < 8; cell++)
     assert.ok(glyphs.slice(6 + cell * 6, 12 + cell * 6).every(g => hasStrike(g, paths) === (cell === 0 || cell % 2 === 1)));
 });
@@ -162,8 +166,10 @@ it(`resolves double-strike regions with ${mode} (${route})`, async () => {
     const paths = display.flatMap(page => page.paths);
     const compact = text.split(" ").join("");
     assert.equal(glyphs.map(g => g.unicode).join(""), `Before${compact.repeat(8)}After`);
-    assert.ok(glyphs.every(g => g.fontName === "Helvetica"));
-    assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => !hasStrike(g, paths)));
+    assert.ok(glyphs.every(g => g.fontName === (reset ? "Carlito-Regular" : "LiberationSerif")));
+    const following = glyphs.filter(g => g.baselineY === glyphs.at(-1)!.baselineY);
+    assert.equal(following.map(g => g.unicode).join(""), "After");
+    assert.ok([...glyphs.slice(0, 6), ...following].every(g => !hasStrike(g, paths)));
     for (let cell = 0; cell < 8; cell++) {
       const enabled = (selected as readonly number[]).includes(cell);
       const strike = reset ? !enabled : mode === "inherited" || mode === "wrapped" ? enabled : mode === "disabled" && region === "wholeTable";
@@ -237,6 +243,8 @@ it(`keeps double and single strikes distinct, using the run color (${route})`, a
       assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
     }
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetAfter");
-    assert.ok([...glyphs.slice(0, 6), ...glyphs.slice(-5)].every(g => !hasStrike(g, paths)));
+    const following = glyphs.filter(g => g.baselineY === glyphs.at(-1)!.baselineY);
+    assert.equal(following.map(g => g.unicode).join(""), "After");
+    assert.ok([...glyphs.slice(0, 6), ...following].every(g => !hasStrike(g, paths)));
   }
 });

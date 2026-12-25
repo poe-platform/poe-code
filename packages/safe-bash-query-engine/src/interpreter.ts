@@ -1348,6 +1348,7 @@ export class Interpreter {
     if (name === "getpath") {
       for await (const path of this.run(args[0]!, input)) {
         if (!Array.isArray(path)) throw new JqError("Path must be specified as an array");
+        if (path.length > 10000) throw new JqError("Path too deep");
         let value = input;
         for (const key of path) {
           { const _p = budget.tickSync(); if (_p) await _p; }

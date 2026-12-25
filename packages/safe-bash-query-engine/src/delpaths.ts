@@ -63,6 +63,7 @@ export async function delpaths(input: Json, candidate: Json, budget: Budget): Pr
   for (const path of candidate) {
     { const _p = budget.tickSync(); if (_p) await _p; }
     if (!Array.isArray(path)) throw new JqError(`Path must be specified as array, not ${type(path)}`);
+    if (path.length > 10000) throw new JqError("Path too deep");
     budget.collection(paths.length + 1);
     paths.push(path);
   }

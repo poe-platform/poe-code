@@ -2618,6 +2618,33 @@ fn parse_od_numeric(text: &str, allow_suffixes: bool) -> Result<u64, String> {
         .ok_or_else(|| format!("number out of range '{text}'"))
 }
 
+fn parse_od_traditional_offset(text: &str) -> Result<Option<u64>, String> {
+    let number = text.strip_prefix('+').unwrap_or(text);
+    let (digits, radix, multiplier) = if let Some(digits) = number
+        .strip_prefix("0x")
+        .or_else(|| number.strip_prefix("0X"))
+    {
+        (digits, 16, 1)
+    } else {
+        let (number, multiplier) = number
+            .strip_suffix('b')
+            .map_or((number, 1), |digits| (digits, 512));
+        match number.strip_suffix('.') {
+            Some(digits) => (digits, 10, multiplier),
+            None => (number, 8, multiplier),
+        }
+    };
+    // Non-numbers remain filenames; syntactically valid overflowing numbers fail.
+    if digits.is_empty() || !digits.chars().all(|ch| ch.is_digit(radix)) {
+        return Ok(None);
+    }
+    u64::from_str_radix(digits, radix)
+        .ok()
+        .and_then(|value| value.checked_mul(multiplier))
+        .map(Some)
+        .ok_or_else(|| format!("number out of range '{text}'"))
+}
+
 fn parse_od_formats(text: &str) -> Result<Vec<OdFormat>, String> {
     let mut result = Vec::new();
     let chars: Vec<char> = text.chars().collect();
@@ -2946,6 +2973,8 @@ pub(super) fn cmd_od(
     let mut strings_min: Option<u64> = None;
     let mut type_specs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
+    let mut traditional = true;
+    let mut force_traditional = false;
 
     let short_aliases = |ch: char| -> Option<&'static str> {
         match ch {
@@ -2981,102 +3010,100 @@ pub(super) fn cmd_od(
             i += 1;
             continue;
         }
-        if a.starts_with("--") {
-            match a {
-                "--version" => return ok_out("od (safe-bash virtual implementation)\n"),
-                "--help" => {
-                    return ok_out(
-                        "Usage: od [OPTION]... [FILE]...\nPrint input bytes in selected numeric formats.\n\nCommon supported options (additional behavior is documented in the package):\n  -A, --address-radix=RADIX\n  -j, --skip-bytes=NUM\n  -N, --read-bytes=NUM\n  -t, --format=TYPE, --type=TYPE\n  -w, --width=NUM\n  --endian=ORDER\n  -v, --output-duplicates\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n",
-                    );
+        if let Some(option) = a.strip_prefix("--") {
+            traditional = false;
+            let (name, inline_value) = option
+                .split_once('=')
+                .map_or((option, None), |(name, value)| (name, Some(value)));
+            let long_options = [
+                "address-radix",
+                "skip-bytes",
+                "read-bytes",
+                "format",
+                "type",
+                "width",
+                "endian",
+                "output-duplicates",
+                "strings",
+                "help",
+                "version",
+                "traditional",
+            ];
+            let name = if long_options.contains(&name) {
+                name
+            } else {
+                let mut matches = long_options
+                    .iter()
+                    .copied()
+                    .filter(|option| !name.is_empty() && option.starts_with(name));
+                let Some(name) = matches.next() else {
+                    return err_out(&format!("od: unrecognized option '{a}'\n"), 2);
+                };
+                if matches.next().is_some() {
+                    return err_out(&format!("od: option '{a}' is ambiguous\n"), 2);
                 }
-                "--output-duplicates" => verbose = true,
-                _ if a.starts_with("--output-duplicates=") => {
+                name
+            };
+            let value = if matches!(
+                name,
+                "address-radix" | "skip-bytes" | "read-bytes" | "format" | "type" | "endian"
+            ) {
+                match inline_value {
+                    Some(value) => Some(value),
+                    None => {
+                        i += 1;
+                        let Some(value) = args.get(i) else {
+                            return err_out(&format!("od: option '{a}' requires an argument\n"), 2);
+                        };
+                        Some(value.as_str())
+                    }
+                }
+            } else {
+                inline_value
+            };
+            match (name, value) {
+                ("output-duplicates" | "help" | "version" | "traditional", Some(_)) => {
                     return err_out(
-                        "od: option '--output-duplicates' does not take an argument\n",
+                        &format!("od: option '--{name}' does not take an argument\n"),
                         2,
                     );
                 }
-                "--strings" => strings_min = Some(3),
-                _ if a.starts_with("--strings=") => {
-                    match parse_od_numeric(&a["--strings=".len()..], false) {
-                        Ok(v) if v >= 1 => strings_min = Some(v),
-                        Ok(_) => return err_out("od: minimum string length must be positive\n", 2),
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
+                ("version", None) => return ok_out("od (safe-bash virtual implementation)\n"),
+                ("help", None) => {
+                    return ok_out(
+                        "Usage: od [OPTION]... [FILE]...\nPrint input bytes in selected numeric formats.\n\nCommon supported options (additional behavior is documented in the package):\n  -A, --address-radix=RADIX\n  -j, --skip-bytes=NUM\n  -N, --read-bytes=NUM\n  -t, --format=TYPE, --type=TYPE\n  -w, --width=NUM\n  --endian=ORDER\n  -v, --output-duplicates\n  --traditional  accept [FILE] [[+]OFFSET[.][b] [[+]LABEL[.][b]]]\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n",
+                    );
                 }
-                "--width" => requested_width = 32,
-                _ if a.starts_with("--width=") => {
-                    match parse_od_numeric(&a["--width=".len()..], false) {
-                        Ok(v) if v >= 1 => requested_width = v,
-                        Ok(_) => return err_out("od: width must be positive\n", 2),
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                "--endian=big" => big_endian = true,
-                "--endian=little" => big_endian = false,
-                _ if a.starts_with("--endian=") => {
-                    return err_out("od: endian must be little or big\n", 2);
-                }
-                "--endian" if i + 1 < args.len() => {
-                    i += 1;
-                    match args[i].as_str() {
-                        "big" => big_endian = true,
-                        "little" => big_endian = false,
-                        _ => return err_out("od: endian must be little or big\n", 2),
-                    }
-                }
-                _ if a.starts_with("--address-radix=") => {
-                    let val = &a["--address-radix=".len()..];
-                    match val {
-                        "d" | "o" | "x" | "n" => addr_radix = val.chars().next().unwrap(),
-                        _ => return err_out("od: address radix must be d, o, x, or n\n", 2),
-                    }
-                }
-                "--address-radix" if i + 1 < args.len() => {
-                    i += 1;
-                    match args[i].as_str() {
-                        "d" | "o" | "x" | "n" => addr_radix = args[i].chars().next().unwrap(),
-                        _ => return err_out("od: address radix must be d, o, x, or n\n", 2),
-                    }
-                }
-                _ if a.starts_with("--skip-bytes=") => {
-                    match parse_od_numeric(&a["--skip-bytes=".len()..], true) {
-                        Ok(v) => skip_bytes = v,
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                "--skip-bytes" if i + 1 < args.len() => {
-                    i += 1;
-                    match parse_od_numeric(&args[i], true) {
-                        Ok(v) => skip_bytes = v,
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                _ if a.starts_with("--read-bytes=") => {
-                    match parse_od_numeric(&a["--read-bytes=".len()..], true) {
-                        Ok(v) => max_len = Some(v),
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                "--read-bytes" if i + 1 < args.len() => {
-                    i += 1;
-                    match parse_od_numeric(&args[i], true) {
-                        Ok(v) => max_len = Some(v),
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                _ if a.starts_with("--format=") || a.starts_with("--type=") => {
-                    let eq = a.find('=').unwrap();
-                    type_specs.push(a[eq + 1..].to_string());
-                }
-                "--format" | "--type" if i + 1 < args.len() => {
-                    i += 1;
-                    type_specs.push(args[i].clone());
-                }
-                "--address-radix" | "--skip-bytes" | "--read-bytes" | "--format" | "--type"
-                | "--endian" => {
-                    return err_out(&format!("od: option '{a}' requires an argument\n"), 2);
-                }
+                ("output-duplicates", None) => verbose = true,
+                ("traditional", None) => force_traditional = true,
+                ("strings", None) => strings_min = Some(3),
+                ("strings", Some(value)) => match parse_od_numeric(value, false) {
+                    Ok(v) if v >= 1 => strings_min = Some(v),
+                    Ok(_) => return err_out("od: minimum string length must be positive\n", 2),
+                    Err(e) => return err_out(&format!("od: {e}\n"), 2),
+                },
+                ("width", None) => requested_width = 32,
+                ("width", Some(value)) => match parse_od_numeric(value, false) {
+                    Ok(v) if v >= 1 => requested_width = v,
+                    Ok(_) => return err_out("od: width must be positive\n", 2),
+                    Err(e) => return err_out(&format!("od: {e}\n"), 2),
+                },
+                ("endian", Some("big")) => big_endian = true,
+                ("endian", Some("little")) => big_endian = false,
+                ("endian", _) => return err_out("od: endian must be little or big\n", 2),
+                ("address-radix", Some(val)) => match val {
+                    "d" | "o" | "x" | "n" => addr_radix = val.chars().next().unwrap(),
+                    _ => return err_out("od: address radix must be d, o, x, or n\n", 2),
+                },
+                ("skip-bytes", Some(val)) => match parse_od_numeric(val, true) {
+                    Ok(v) => skip_bytes = v,
+                    Err(e) => return err_out(&format!("od: {e}\n"), 2),
+                },
+                ("read-bytes", Some(val)) => match parse_od_numeric(val, true) {
+                    Ok(v) => max_len = Some(v),
+                    Err(e) => return err_out(&format!("od: {e}\n"), 2),
+                },
+                ("format" | "type", Some(val)) => type_specs.push(val.to_string()),
                 _ => return err_out(&format!("od: unrecognized option '{a}'\n"), 2),
             }
             i += 1;
@@ -3086,6 +3113,9 @@ pub(super) fn cmd_od(
         let mut c_idx = 0usize;
         while c_idx < chars.len() {
             let flag = chars[c_idx];
+            if matches!(flag, 'A' | 'j' | 'N' | 't' | 'v' | 'w' | 'S') {
+                traditional = false;
+            }
             if flag == 'e' {
                 let rest: String = chars[c_idx + 1..].iter().collect();
                 let next_arg = args.get(i + 1).map(|s| s.as_str());
@@ -3156,6 +3186,39 @@ pub(super) fn cmd_od(
         i += 1;
     }
 
+    let mut label = None;
+    if (traditional || force_traditional)
+        && files.len() <= if force_traditional { 3 } else { 2 }
+        && let Some(last) = files.last()
+        && (last.starts_with('+') || files.len() == 2 || force_traditional)
+    {
+        let trailing = match parse_od_traditional_offset(last) {
+            Ok(value) => value,
+            Err(error) => return err_out(&format!("od: {error}\n"), 2),
+        };
+        if let Some(trailing) = trailing {
+            let preceding = if force_traditional && files.len() >= 2 {
+                match parse_od_traditional_offset(&files[files.len() - 2]) {
+                    Ok(value) => value,
+                    Err(error) => return err_out(&format!("od: {error}\n"), 2),
+                }
+            } else {
+                None
+            };
+            if let Some(offset) = preceding {
+                skip_bytes = offset;
+                label = Some(trailing);
+                files.truncate(files.len() - 2);
+            } else if files.len() <= 2 {
+                skip_bytes = trailing;
+                files.pop();
+            }
+        }
+    }
+    if force_traditional && files.len() > 1 {
+        return err_out("od: compatibility mode supports at most one file\n", 2);
+    }
+
     if type_specs.is_empty() {
         type_specs.push("o2".to_string());
     }
@@ -3168,11 +3231,25 @@ pub(super) fn cmd_od(
     }
 
     let fmt_addr = |addr: u64| -> String {
-        match addr_radix {
-            'n' => String::new(),
+        if addr_radix == 'n' {
+            return if label.is_some() {
+                format!("({addr:07o})")
+            } else {
+                String::new()
+            };
+        }
+        let format = |addr: u128| match addr_radix {
             'x' => format!("{addr:06x}"),
             'd' => format!("{addr:07}"),
             _ => format!("{addr:07o}"),
+        };
+        let actual = format(addr as u128);
+        match label {
+            Some(label) => format!(
+                "{actual} ({})",
+                format(label as u128 + (addr - skip_bytes) as u128)
+            ),
+            None => actual,
         }
     };
 
@@ -3378,7 +3455,7 @@ pub(super) fn cmd_od(
         write(2, "od: cannot skip past end of input\n", &mut out);
     } else if strings_min.is_none()
         && emit_rows(&partial, &mut offset, &mut out, write)
-        && addr_radix != 'n'
+        && (addr_radix != 'n' || label.is_some())
         && opened
     {
         write(1, &format!("{}\n", fmt_addr(offset)), &mut out);

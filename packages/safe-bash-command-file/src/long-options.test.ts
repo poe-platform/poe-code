@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { toByteSource } from "safe-bash-contracts";
 import { evalSyncFile } from "./index.js";
 import { run } from "./helpers.js";
 
@@ -31,11 +32,12 @@ for (const [args, expected] of [
 
 test("ambiguous, unknown and unsupported long options remain rejected", async () => {
   for (const option of ["--mi", "--mime-", "--no", "--p", "--pr", "--d", "--e", "--ex", "--unknown", "--uncomp", "--magic-f", "--mime-t=yes", "--sep"]) {
-    const result = await run([option]);
+    const args = option === "--sep" ? [option] : [option, "-"];
+    const result = await run(args, {}, { stdin: toByteSource("hello\n") });
     assert.equal(result.exitCode, 2, option);
     assert.equal(result.stdout, "", option);
     assert.notEqual(result.stderr, "", option);
-    assert.equal(evalSyncFile(Buffer.from("hello\n"), [option]), undefined, option);
+    assert.equal(evalSyncFile(Buffer.from("hello\n"), args), undefined, option);
   }
 });
 

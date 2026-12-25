@@ -1598,10 +1598,7 @@ fn pipeline(stages: &[String], input: &JVal, vars: &JqScope<'_>, emit: &mut Emit
     }
     if let Some((expr, pattern)) = split_jq_binary_right(stage, " as ") {
         let pattern = pattern.trim();
-        if !pattern.contains('(')
-            && ((pattern.starts_with('$') && !pattern.contains(' '))
-                || pattern.starts_with(['[', '{']))
-        {
+        if !pattern.contains('(') && pattern.starts_with(['$', '[', '{']) {
             return visit_jq(&expr, input, vars, &mut |value| {
                 let mut bound = vars.clone();
                 bind_jq_alternatives(pattern, &value, &mut bound.bindings);

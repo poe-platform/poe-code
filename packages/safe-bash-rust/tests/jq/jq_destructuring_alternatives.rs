@@ -3,7 +3,30 @@ use std::sync::Arc;
 
 #[test]
 fn jq_keeps_first_successful_destructuring_alternative() {
+    // Recorded native jq expectations; execute only the Rust runtime here.
     for (input, filter, expected) in [
+        ("[1]", ". as $x ?// {y:$y} | $x", "[1]\n"),
+        (
+            "[1]",
+            ". as $x ?// {y: $y} ?// [$z] | [$x,$y,$z]",
+            "[[1],null,null]\n",
+        ),
+        (
+            r#"{"y":2}"#,
+            ". as $x?//{y:$y} | [$x,$y]",
+            "[{\"y\":2},null]\n",
+        ),
+        (
+            "[null,false,7]",
+            "[.[] as $x ?// {y:$y} | [$x,$y]]",
+            "[[null,null],[false,null],[7,null]]\n",
+        ),
+        (
+            "[1]",
+            "99 as $y | . as $x ?// {y:$y} | [$x,$y]",
+            "[[1],null]\n",
+        ),
+        ("[1]", ".[0] as $x | [.,$x]", "[[1],1]\n"),
         (
             "[{\"a\":7},{\"b\":3}]\n",
             "[.[] as {$a} ?// {$b} | [$a,$b]]",

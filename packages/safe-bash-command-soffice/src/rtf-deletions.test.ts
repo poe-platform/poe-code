@@ -165,9 +165,11 @@ for (const format of ["docx", "odt"] as const) it(`preserves adjacent deletion a
   } else {
     const deleted = nodes.filter(n => n.name === "text:deletion");
     assert.equal(deleted.length, 2);
-    const bold = [...elements(deleted[0]!)].find(n => n.name === "text:span" && content(n) === "bold")!;
-    const style = nodes.find(n => n.name === "style:style" && attr(n, "style:name") === attr(bold, "text:style-name"))!;
-    assert.ok([...elements(style)].some(n => attr(n, "fo:font-weight") === "bold"));
+    const bold = [...elements(deleted[0]!)].filter(n => n.name === "text:span").filter(span => {
+      const style = nodes.find(n => n.name === "style:style" && attr(n, "style:name") === attr(span, "text:style-name"));
+      return style && [...elements(style)].some(n => attr(n, "fo:font-weight") === "bold");
+    });
+    assert.deepEqual(bold.map(content), ["bold"]);
     assert.equal(nodes.filter(n => n.name === "text:change").length, 2);
   }
 });

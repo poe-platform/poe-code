@@ -247,9 +247,9 @@ fn real_tar_retains_regular_and_followed_sources_until_open() {
         ("-hcf", "alias", "alias", "first bytes"),
         ("-cf", "nested", "nested/child", "nested bytes"),
     ] {
-        let created = cmd_tar(&args(&[flag, "-", operand]), "", "/", &fs, &budget);
+        let created = cmd_tar(&args(&[flag, "-", operand]), "", "/", &BTreeMap::new(), &fs, &budget);
         assert_eq!(created.exit_code, 0, "{flag} {operand}: {}", created.stderr);
-        let extracted = cmd_tar(&args(&["-xOf", "-", member]), &created.stdout, "/", &fs, &budget);
+        let extracted = cmd_tar(&args(&["-xOf", "-", member]), &created.stdout, "/", &BTreeMap::new(), &fs, &budget);
         assert_eq!(extracted.exit_code, 0, "{}", extracted.stderr);
         assert_eq!(extracted.stdout, expected);
     }

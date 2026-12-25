@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {it} from "node:test";
-import {PDFDocument, PDFDict, PDFName, PDFString, PDFHexString} from "pdf-lib";
+import {PDFDocument, PDFDict, PDFName, PDFString, PDFHexString, PDFArray} from "pdf-lib";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
@@ -136,10 +136,19 @@ it(`resolves synchronous DOCX PDF external links from ${directory}`, async t => 
   const output = files.get("/output/links.pdf")!, pdf = await PDFDocument.load(output);
   const annotations = pdf.getPage(0).node.Annots()!;
   const uris = Array.from({length: annotations.size()}, (_, index) => {
-    const action = annotations.lookup(index, PDFDict).lookup(PDFName.of("A"), PDFDict);
-    if (action.get(PDFName.of("S")) !== PDFName.of("URI")) return undefined;
+    const annotation = annotations.lookup(index, PDFDict);
+    const action = annotation.lookupMaybe(PDFName.of("A"), PDFDict);
+    if (!action) {
+      const destination = annotation.lookup(PDFName.of("Dest"), PDFArray);
+      assert.equal(destination.size(), 5);
+      assert.equal(destination.get(0), pdf.getPage(0).ref);
+      assert.equal(destination.get(1), PDFName.of("XYZ"));
+      return undefined;
+    }
+    assert.equal(action.get(PDFName.of("S")), PDFName.of("URI"));
     return action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText();
   });
+  assert.equal(uris.filter(uri => uri === undefined).length, 1, "internal bookmark stays internal");
   assert.deepEqual(uris.filter(uri => uri !== undefined).sort(), [
     `file://${directory}manual.odt`, `file://${directory}guides/Guide%20One.odt#intro`,
     directory === "/" ? "file:///shared/appendix.docx#section-1" : "file:///documents/shared/appendix.docx#section-1",

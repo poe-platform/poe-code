@@ -205,7 +205,7 @@ export function indexValue(value: Json, index: Json): Json {
     const integer = Math.trunc(numberValue(index));
     if (Array.isArray(value)) return value[integer < 0 ? value.length + integer : integer] ?? null;
   }
-  const detail = isNumber(index) ? ` (${numberText(index)})`
+  const detail = isNumber(index) && !Number.isNaN(numberValue(index)) ? ` (${numberText(index)})`
     : typeof index === "string" && utf8ByteLength(index) < 30 ? ` (${JSON.stringify(index)})` : "";
   throw new JqError(`Cannot index ${type(value)} with ${type(index)}${detail}`);
 }

@@ -1516,7 +1516,7 @@ export class Interpreter {
       return;
     }
     if (name === "trim" || name === "ltrim" || name === "rtrim") {
-      if (typeof input !== "string") throw new JqError(`${name} requires a string`);
+      if (typeof input !== "string") throw new JqError("trim input must be a string");
       let start = 0, end = input.length;
       if (name !== "rtrim") {
         while (start < end && jqWhitespace.includes(input[start]!)) {

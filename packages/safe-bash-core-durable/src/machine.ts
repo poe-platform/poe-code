@@ -275,7 +275,7 @@ type FrameBoundary = (
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return" | "discard"; frame: Exclude<Frame["kind"], "unwind"> }
-  | { kind: "finished"; sequence: number; exitCode: number }) & { task?: string };
+  | { kind: "foreground-finished" | "finished"; sequence: number; exitCode: number }) & { task?: string };
 export type Boundary = FrameBoundary & { source: Value };
 
 export interface RunOptions {
@@ -506,6 +506,7 @@ export class DurableExecution {
           if (!task || id === '0' && task.frames.length === 0 && Object.keys(this.#state.tasks).length) continue;
           this.#taskId = id; this.#task = task;
           let event = await this.#advanceTask();
+          if (event?.kind === 'finished' && Object.keys(this.#state.tasks).length) event = { ...event, kind: 'foreground-finished', sequence: ++this.#state.sequence };
           if (event && task.writes.length && !task.boundary) {
             task.boundary = { ...event, source: this.#eventSource };
             task.writes[0]!.announced = true;

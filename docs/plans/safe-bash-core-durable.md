@@ -4690,3 +4690,40 @@ Additional native evidence in out/durable-stopped-jobs-native.json includes an
 edge for the next wait implementation: a stopped pipeline whose first process
 already exited 7 returned 135 (128+7), not 147, from ordinary wait. Do not assume
 aggregate stopped waits always use the last stopped stage's signal number.
+
+STOP/CONT delivery verified: local 7364b64cb7 became remote main
+f00e7669a09eba388e5fc24ab39c90caaff66738. Isolated Node 26 Turbo build/lint/tests
+passed all 2,200 tests and nine fresh-process recoveries. Owning CI 51760295510
+succeeded and published 0.0.150. Downloaded archive: 49 files, exact gitHead,
+sha512-+pH+fLpAKjtFbzdQqcxk2K342KOgdItwRH0tk833RAFi6p488dFdQJGZIMoO+hlAvLpprubPYee2GthAuqabQA==.
+All 26 installed public-import tests, seven background fresh-process checks and
+nine STOP/CONT process restarts passed. Delivery worktree removed.
+
+Monitor-mode waiting investigation continues. Additional native evidence is in
+out/durable-stopped-wait-native.json, out/durable-monitor-native.json and
+out/durable-stopped-wait-edges-native.json. monitor remains visible/enabled in
+subshells, substitutions, pipeline stages and background shells. wait -n ignores
+stopped jobs even with monitor disabled. Ordinary stopped numeric waits publish
+-p; repeated stopped job-selector waits warn. Bare monitor-mode wait warns and
+returns zero without retiring stopped jobs. Use bg to mark a native job running
+before asserting a post-CONT wait status: sending kill -CONT followed immediately
+by wait can observe stale native job state. First-stage exited pipeline statuses
+produce internal stopped wait values 128+exit status, including 256 for exit 128;
+exit 255 is a special native case yielding 127. These are unimplemented.
+
+While tracing this lifecycle, a new direct run() regression reproduced premature
+settlement after foreground exit with a blocked background invocation. Existing
+background recovery tests step manually until the foreground is gone, then call
+run(), so they did not cover a single uninterrupted run(). The scheduler now emits
+foreground-finished while children remain and reserves finished for total drainage.
+A second test pauses at foreground-finished with a stopped child and resumes it
+via CONT without repeating foreground exit. Full checks are in progress; this
+small correctness fix precedes the monitor-mode wait implementation.
+
+Foreground drainage fix is locally verified: all 2,208 tests, lint/source/test
+typechecks and build pass. Seven generic background fresh-process checks and
+two direct foreground-finished process restarts pass. The latter cover a running
+opaque invocation and a stopped, not-yet-launched child; neither repeats the
+foreground completion boundary, each launches once, and final status remains 3.
+Snapshot format remains 112 because foreground-finished requires no new saved
+state. Awaiting isolated delivery.

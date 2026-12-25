@@ -1252,6 +1252,9 @@ control remains unfinished.
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains
 those descendants before `run()` settles, retaining the foreground exit status.
+`foreground-finished` marks the foreground shell's completion while children
+remain; `finished` is emitted only after the last child and owned resource finish.
+Pausing or restoring at `foreground-finished` continues the remaining children.
 Command substitution waits for its inherited capture writers; children writing
 elsewhere can continue after that capture reaches EOF. This also preserves early
 reader closure for background `yes | head -1` pipelines.

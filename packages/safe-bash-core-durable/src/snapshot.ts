@@ -248,7 +248,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (task.stopped !== undefined && (task.stopped !== 'STOP' || !task.frames.length || task.signals.includes('CONT'))) return invalid();
     if (Object.keys(task.globalWrites as object).some(name => !(task.frames as unknown[]).some(frame => record(frame) && record(frame.locals) && Object.hasOwn(frame.locals, name)))) return invalid();
     if (!Array.isArray(task.writes) || task.writes.length && task.boundary === null || task.boundary !== null && (!record(task.boundary) || typeof task.boundary.kind !== 'string' ||
-      task.boundary.kind === 'finished' || task.boundary.kind === 'waiting' ||
+      task.boundary.kind === 'finished' || task.boundary.kind === 'foreground-finished' || task.boundary.kind === 'waiting' ||
       !shellValue(task.boundary.source) || !equalValues(task.boundary.source, source) && !sources.has(JSON.stringify(task.boundary.source)) ||
       !integer(task.boundary.sequence) || task.boundary.sequence > Number(root.sequence))) return invalid();
     for (const write of task.writes) {

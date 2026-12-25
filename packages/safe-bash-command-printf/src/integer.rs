@@ -31,7 +31,7 @@ pub fn format_integer(
     if conversion == 'o' && flags.contains('#') && zeroes == 0 && !digits.starts_with('0') {
         zeroes = 1;
     }
-    if flags.contains('\'') && matches!(conversion, 'd' | 'i' | 'u') {
+    if flags.contains('\'') {
         digits = locale.group(digits);
     }
     let prefix = if signed {

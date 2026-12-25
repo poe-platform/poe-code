@@ -55,7 +55,7 @@ test("timestamp widths retain the bounded formatter limit", async () => {
 });
 
 // Recorded Bash/glibc UTF-8 locale behavior; no native commands run in tests.
-test("numeric locales parse decimal operands and group only decimal output", async () => {
+test("numeric locales parse decimal operands and group integer output", async () => {
   for (const [locale, format, value, stdout, error] of [
     ["de_DE.UTF-8", "%.1f", "1,5", "1,5", false],
     ["de_DE.UTF-8", "%'d", "1234567", "1.234.567", false],
@@ -70,7 +70,7 @@ test("numeric locales parse decimal operands and group only decimal output", asy
     ["de_DE.UTF-8", "%#.0f", "2", "2,", false],
     ["de_DE.UTF-8", "%a", "0x1,8p1", "0xcp-2", false],
     ["de_DE.UTF-8", "%.1a", "1,1", "0x8,dp-3", false],
-    ["de_DE.UTF-8", "%'x", "1234567", "12d687", false],
+    ["de_DE.UTF-8", "%'x", "1234567", "12d.687", false],
     ["de_DE.UTF-8", "%'.1f", "-0", "-0,0", false],
     ["de_DE.UTF-8", "%'08F", "inf", "     INF", false],
     ["de_DE.UTF-8", "%.1f", "1.5", "1,0", true],
@@ -91,6 +91,15 @@ test("numeric locales parse decimal operands and group only decimal output", asy
       stderr: error ? `printf: '${value}': invalid number\n` : "",
     }, `${locale} ${format} ${value}`);
   }
+});
+
+test("public command applies Bash integer grouping through the Rust Wasm helper", async () => {
+  assert.deepEqual(await run(createPrintfCommand(), ["%'+16.9x|%'#o", "1234567", "1234567"],
+    {LC_ALL: "en_US.utf8"}),
+  {exitCode: 0, stdout: "      00012d,687|04,553,207", stderr: ""});
+  assert.deepEqual(await run(createPrintfCommand(), ["%'X|%'o", "1234567", "1234567"],
+    {LC_ALL: "C"}),
+  {exitCode: 0, stdout: "12D687|4553207", stderr: ""});
 });
 
 test("numeric locale precedence is independent of the character locale", async () => {

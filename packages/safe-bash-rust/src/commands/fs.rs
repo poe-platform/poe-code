@@ -1750,10 +1750,10 @@ fn cmd_touch(
                 combine_cleanup(result, target.forget())
             }
             Err(error) if error.starts_with("ENOENT:") && no_create => Ok(()),
-            Err(error) if error.starts_with("ENOENT:") => {
+            Err(error) if error.starts_with("ENOENT:") && follow => {
                 let mut file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &OpenFuseOutputOptions {
                     resolution: options.clone(),
-                    flag: if follow { FuseCreateFlag::Append } else { FuseCreateFlag::WriteExclusive },
+                    flag: FuseCreateFlag::Append,
                     mode: Some(0o666 & !umask_val),
                     ..Default::default()
                 })).map_err(|error| copy_error(&error, "writeFile", &path))?;
@@ -7879,6 +7879,47 @@ mod tests {
     }
 
     #[test]
+    fn touch_no_dereference_refuses_missing_operands_and_continues() {
+        for (flags, status, creates) in [
+            (vec!["-h"], 1, false),
+            (vec!["--no-dereference"], 1, false),
+            (vec!["-hc"], 0, false),
+            (vec!["--no-dereference", "--no-create"], 0, false),
+            (vec![], 0, true),
+        ] {
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/w/existing", b"keep").unwrap();
+            let mut argv = flags;
+            argv.extend(["-d", "@42.123456789", "new", "existing", "after"]);
+            let result = try_run_fs_command("touch", &args(&argv), "", "/w", &BTreeMap::new(), &fs).unwrap();
+            assert_eq!(result.exit_code, status, "{argv:?}: {}", result.stderr);
+            assert_eq!(result.stdout, "");
+            if status == 1 {
+                assert!(result.stderr.contains("ENOENT"), "{}", result.stderr);
+                assert!(result.stderr.contains("/w/new"), "{}", result.stderr);
+                assert!(result.stderr.contains("/w/after"), "{}", result.stderr);
+            } else {
+                assert_eq!(result.stderr, "");
+            }
+            for path in ["/w/new", "/w/after"] {
+                if creates {
+                    assert_eq!(contents(&fs, path).unwrap(), b"");
+                } else {
+                    assert!(metadata(&fs, path, false).unwrap_err().starts_with("ENOENT:"));
+                }
+            }
+            let existing = crate::vfs::fuse_runtime::stat_fuse_path(&fs, b"/w/existing", &Default::default()).unwrap();
+            assert_eq!(existing.atime_ns, Some(42_123_456_789));
+            assert_eq!(existing.mtime_ns, Some(42_123_456_789));
+            assert_eq!(contents(&fs, "/w/existing").unwrap(), b"keep");
+        }
+        let fs = MemoryVfs::new().fuse();
+        let result = try_run_fs_command("touch", &args(&["-h", "/new"]), "", "/", &BTreeMap::new(), &fs).unwrap();
+        assert_eq!(result.exit_code, 1, "{}", result.stderr);
+        assert!(metadata(&fs, "/new", false).unwrap_err().starts_with("ENOENT:"));
+    }
+
+    #[test]
     fn touch_no_dereference_checks_all_operands_before_changing_timestamps() {
         let fs = MemoryVfs::new().fuse();
         fixture_file(&fs, "/w/file", b"keep").unwrap();
@@ -7904,6 +7945,7 @@ mod tests {
                 assert!(!metadata(&fs, name, false).is_ok());
             }
         }
+        fixture_file(&fs, "/w/copy", b"keep").unwrap();
         assert_eq!(touch(&["-h", "-r", "link", "copy"]).exit_code, 0);
         assert_eq!(
             metadata(&fs, "/w/copy", true).unwrap().mtime_ms,

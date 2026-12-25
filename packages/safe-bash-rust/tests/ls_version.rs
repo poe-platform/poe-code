@@ -1,4 +1,4 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 fn assert_version_order(names: &[&str]) {
@@ -31,6 +31,82 @@ fn assert_version_order(names: &[&str]) {
         assert_eq!(result.stdout, expected.join("\n") + "\n", "{flags}");
         assert!(!result.used_typescript_bridge);
     }
+}
+
+#[test]
+fn version_sort_places_tilde_prerelease_before_unsuffixed_name() {
+    // Recorded GNU coreutils 9.10 output for ls -v and its reverse.
+    assert_version_order(&["file1~rc", "file1"]);
+}
+
+#[test]
+fn version_sort_orders_tilde_before_end_digits_and_other_suffixes() {
+    assert_version_order(&[
+        "file1~~",
+        "file1~",
+        "file1~rc1",
+        "file1~rc2",
+        "file1~rc10",
+        "file1",
+        "file1a~",
+        "file1a",
+        "file2~rc",
+        "file2",
+        "file10",
+    ]);
+    assert_version_order(&["file~", "file~1", "file", "file1"]);
+}
+
+#[test]
+fn version_sort_preserves_files_links_and_output_limits() {
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..ShellOptions::default()
+        },
+    );
+    let setup = shell
+        .exec(
+            "mkdir /tree; printf x > /tree/file1; printf x > /tree/file1~rc; \
+         chmod 644 /tree/file1 /tree/file1~rc; \
+         ln /tree/file1 /hardlink; ln -s tree/file1 /symlink",
+        )
+        .unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let before = fs.export_entries().unwrap();
+    for (command, expected) in [
+        ("ls -v tree", "file1~rc\nfile1\n"),
+        ("ls -vr tree", "file1\nfile1~rc\n"),
+        ("ls tree", "file1\nfile1~rc\n"),
+        (
+            "ls -v tree/file1 tree/file1~rc",
+            "tree/file1~rc\ntree/file1\n",
+        ),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!(
+            (result.exit_code, result.stderr.as_str()),
+            (0, ""),
+            "{command}"
+        );
+        assert_eq!(result.stdout, expected, "{command}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(fs.export_entries().unwrap(), before);
+    }
+    shell.set_limits(ShellLimits {
+        max_output_bytes: 4,
+        ..Default::default()
+    });
+    assert!(
+        shell
+            .exec("ls -v tree")
+            .unwrap_err()
+            .contains("maxOutputBytes")
+    );
+    assert_eq!(fs.export_entries().unwrap(), before);
 }
 
 #[test]

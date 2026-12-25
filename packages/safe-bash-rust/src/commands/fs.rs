@@ -362,7 +362,19 @@ fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let bb = b.as_bytes();
     let mut ia = 0usize;
     let mut ib = 0usize;
-    while ia < ab.len() && ib < bb.len() {
+    while ia < ab.len() || ib < bb.len() {
+        // A tilde sorts before every byte, including the end of a name.
+        match (ab.get(ia), bb.get(ib)) {
+            (Some(b'~'), Some(b'~')) => {
+                ia += 1;
+                ib += 1;
+                continue;
+            }
+            (Some(b'~'), _) => return std::cmp::Ordering::Less,
+            (_, Some(b'~')) => return std::cmp::Ordering::Greater,
+            (None, _) | (_, None) => break,
+            _ => {}
+        }
         if ab[ia].is_ascii_digit() && bb[ib].is_ascii_digit() {
             let sa = ia;
             while ia < ab.len() && ab[ia].is_ascii_digit() {

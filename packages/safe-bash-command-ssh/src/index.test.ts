@@ -248,7 +248,7 @@ test("SSHSIG authorization checks identity, namespace, key and comment lines", a
     await writeFuseFile(fs, "/allowed", new TextEncoder().encode(line));
     const result = await runCmd(cmd, fs, verify, "message");
     assert.notEqual(result.exitCode, 0, line);
-    assert.equal(result.stdout, "");
+    assert.equal(result.stdout, "Could not verify signature.\n");
   }
   for (const line of [`alice@example.com ${pub}`, `bob,?lice@*.com namespaces="file,git" ${pub}`]) {
     await writeFuseFile(fs, "/allowed", new TextEncoder().encode(line));
@@ -311,7 +311,24 @@ test("ssh-keygen bounds signing payloads and allowed signer files", async () => 
   await assert.rejects(readFuseFile(fs, "/large.sig"));
 });
 
-const signatures: {payload: string; publicKey: string; successOutput: Record<string, string>; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+const signatures: {payload: string; publicKey: string; successOutput: Record<string, string>; verifyFailure: {exitCode: number; stdout: string}; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+test("SSHSIG failed verification prints the recorded OpenSSH result and preserves diagnostics and files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const files = {"/signature": signatures.vectors[0]!.armor, "/allowed": `alice ${signatures.publicKey}\n`};
+  for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(content));
+  for (const [namespace, identity, input, diagnostic] of [
+    ["file", "alice", "tampered", "cryptographic error"],
+    ["other", "alice", signatures.payload, "signature namespace does not match requested namespace"],
+    ["file", "eve", signatures.payload, "signer is not authorized by allowed signers"],
+  ] as const) {
+    const result = await runCmd(createSshKeygenCommand(), fs, ["-Y", "verify", "-n", namespace, "-I", identity, "-f", "/allowed", "-s", "/signature"], input);
+    // OpenSSH returns 255 (recorded in the fixture); retain the command's failure status.
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, signatures.verifyFailure.stdout);
+    assert.equal(result.stderr, `ssh-keygen: ${diagnostic}\n`);
+  }
+  for (const [path, content] of Object.entries(files)) assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), content);
+});
 for (const vector of signatures.vectors) {
   test(`SSHSIG ${vector.valid ? "verifies" : "rejects"} the declared ${vector.algorithm} hash through Rust`, async t => {
     for (const method of ["verify", "importKey"] as const) {
@@ -326,7 +343,7 @@ for (const vector of signatures.vectors) {
       const result = await runCmd(createSshKeygenCommand(), fs, args, signatures.payload);
       assert.equal(result.exitCode, vector.valid ? 0 : 1, result.stderr);
       if (vector.valid) assert.deepEqual(result, { exitCode: 0, stdout: signatures.successOutput[mode], stderr: "" });
-      else assert.equal(result.stdout, "");
+      else assert.equal(result.stdout, mode === "verify" ? signatures.verifyFailure.stdout : "");
       assert.equal((await runCmd(createSshKeygenCommand(), fs, args, "tampered")).exitCode, 1);
       if (vector.valid && mode === "check-novalidate") {
         assert.deepEqual(await runCmd(createSshKeygenCommand(), fs, [...args, "-I", "unvalidated"], signatures.payload), result);

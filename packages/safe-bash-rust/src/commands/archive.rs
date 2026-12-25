@@ -13888,6 +13888,15 @@ fn cmd_ssh_keygen(
         }
 
         if action == "verify" || action == "check-novalidate" || action == "find-principals" {
+            let failure = |stderr: &str| BuiltinOutcome {
+                stdout: if action == "verify" {
+                    "Could not verify signature.\n".into()
+                } else {
+                    String::new()
+                },
+                stderr: stderr.into(),
+                exit_code: 1,
+            };
             let sig_rel = signature_file
                 .as_deref()
                 .or_else(|| positional.first().map(|s| s.as_str()))
@@ -13895,7 +13904,7 @@ fn cmd_ssh_keygen(
             let sig_path = resolve_ssh_path(cwd, sig_rel);
             let sig_bytes = match read_ssh_file(&sig_path) {
                 Ok(b) => b,
-                Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
+                Err(e) => return failure(&format!("ssh-keygen: {e}\n")),
             };
             let b64: String = String::from_utf8_lossy(&sig_bytes)
                 .lines()
@@ -13905,7 +13914,7 @@ fn cmd_ssh_keygen(
             let raw = base64_decode(&b64).unwrap_or_default();
             let parsed = match ssh::parse_signature(&raw) {
                 Ok(parsed) => parsed,
-                Err(error) => return err_out(&format!("ssh-keygen: {error}\n"), 1),
+                Err(error) => return failure(&format!("ssh-keygen: {error}\n")),
             };
             let pub_key = parsed.public_key;
             let sig_ns = parsed.namespace;
@@ -13915,28 +13924,25 @@ fn cmd_ssh_keygen(
             if action != "find-principals"
                 && (!namespace_provided || String::from_utf8_lossy(sig_ns) != namespace)
             {
-                return err_out(
+                return failure(
                     "ssh-keygen: signature namespace does not match requested namespace\n",
-                    1,
                 );
             }
             if action == "verify" || action == "find-principals" {
                 let Some(ref as_file) = file_arg else {
-                    return err_out(
+                    return failure(
                         "ssh-keygen: allowed signers file and signer identity are required for verification\n",
-                        1,
                     );
                 };
                 if action == "verify" && signer_identity.is_none() {
-                    return err_out(
+                    return failure(
                         "ssh-keygen: allowed signers file and signer identity are required for verification\n",
-                        1,
                     );
                 }
                 let as_path = resolve_ssh_path(cwd, as_file);
                 let as_bytes = match read_ssh_file(&as_path) {
                     Ok(b) => b,
-                    Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
+                    Err(e) => return failure(&format!("ssh-keygen: {e}\n")),
                 };
                 let as_text = String::from_utf8_lossy(&as_bytes);
                 let entries: Vec<(String, Option<String>, [u8; 32])> = as_text
@@ -13967,9 +13973,8 @@ fn cmd_ssh_keygen(
                     .iter()
                     .any(|(p, _, _)| ssh_matches_patterns(id_str.as_bytes(), p.as_bytes()))
                 {
-                    return err_out(
+                    return failure(
                         "ssh-keygen: signer is not authorized by allowed signers\n",
-                        1,
                     );
                 }
             }
@@ -13977,13 +13982,13 @@ fn cmd_ssh_keygen(
             let hash_name = match hash_alg {
                 b"sha256" => "sha256",
                 b"sha512" => "sha512",
-                _ => return err_out("ssh-keygen: unsupported SSHSIG hash algorithm\n", 1),
+                _ => return failure("ssh-keygen: unsupported SSHSIG hash algorithm\n"),
             };
             let payload = crate::vfs::stream_string_to_bytes(stdin);
             let msg_hash = openssl_hash(hash_name, &payload);
             let to_verify = ssh::signature_payload(sig_ns, hash_alg, &msg_hash);
             if !ed25519_verify(raw_sig, &to_verify, pub_key) {
-                return err_out("Signature verification failed\n", 1);
+                return failure("Signature verification failed\n");
             }
             let fp = ssh_fingerprint_sha256(pub_key);
             let principal = if action == "verify" {

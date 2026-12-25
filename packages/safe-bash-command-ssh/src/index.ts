@@ -680,6 +680,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         context.signal.throwIfAborted();
         const msg = err instanceof Error ? err.message : String(err);
         await writeText(context.stderr, `ssh-keygen: ${msg}\n`);
+        if (yAction === "verify") await writeText(context.stdout, "Could not verify signature.\n");
         return { exitCode: 1 };
       }
     },

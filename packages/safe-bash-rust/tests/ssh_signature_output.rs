@@ -60,10 +60,45 @@ fn sshsig_success_output_matches_recorded_openssh() {
                 );
                 assert_eq!(result.stderr, "");
             } else {
-                assert_eq!(result.stdout, "");
+                assert_eq!(
+                    result.stdout,
+                    if mode == "verify" {
+                        fixture["verifyFailure"]["stdout"].as_str().unwrap()
+                    } else {
+                        ""
+                    }
+                );
                 assert!(!result.stderr.is_empty());
             }
         }
+    }
+    for (namespace, identity, diagnostic) in [
+        (
+            "other",
+            "alice",
+            "signature namespace does not match requested namespace",
+        ),
+        ("file", "eve", "signer is not authorized by allowed signers"),
+    ] {
+        let result = shell
+            .exec_with_options(
+                &format!(
+                    "ssh-keygen -Y verify -n {namespace} -I {identity} -f /allowed -s /signature"
+                ),
+                ExecOptions {
+                    stdin: Some(fixture["payload"].as_str().unwrap().into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!result.used_typescript_bridge);
+        // OpenSSH returns 255 (recorded in the fixture); retain the command's failure status.
+        assert_eq!(result.exit_code, 1);
+        assert_eq!(
+            result.stdout,
+            fixture["verifyFailure"]["stdout"].as_str().unwrap()
+        );
+        assert_eq!(result.stderr, format!("ssh-keygen: {diagnostic}\n"));
     }
     for (path, content) in [("/signature", signature), ("/allowed", allowed.as_str())] {
         assert_eq!(

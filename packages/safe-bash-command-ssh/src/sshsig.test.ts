@@ -180,7 +180,7 @@ test("SSHSIG rejects forged certificates even when the payload signature is unch
   await writeFuseFile(fs, "/allowed", encoder.encode(`alice cert-authority ${certificate["ca.pub"]}`));
   const result = await run(fs, certVerify, fixture.files.a);
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "");
+  assert.equal(result.stdout, "Could not verify signature.\n");
 });
 
 test("SSHSIG rejects invalid signing options and preserves existing signatures", async () => {

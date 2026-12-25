@@ -26,5 +26,10 @@
   "successOutput": {
     "check-novalidate": "Good \"file\" signature with ED25519 key SHA256:1Lt0B6m58n9i5yp9hABit7qhCJ/7aR7kRxt8QRziO8k\n",
     "verify": "Good \"file\" signature for alice with ED25519 key SHA256:1Lt0B6m58n9i5yp9hABit7qhCJ/7aR7kRxt8QRziO8k\n"
+  },
+  "verifyFailure": {
+    "reference": "OpenSSH 9.6p1 (also retained OpenSSH 9.8 source): tampered payload, wrong namespace, unauthorized principal",
+    "exitCode": 255,
+    "stdout": "Could not verify signature.\n"
   }
 }

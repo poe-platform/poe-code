@@ -349,8 +349,9 @@ it(`preserves shaped ${family} marker pairs, word gaps, colors and equivalent st
   }
 });
 
-it("keeps synchronous generated marker output atomic at the shaping working limit", () => {
-  const input = document("double", "tab", `<w:r><w:t>${"A".repeat(65537)}</w:t></w:r>`, 720, "Courier New", 14, 2);
+it("keeps synchronous generated marker output atomic at the bidi shaping working limit", () => {
+  // Ordinary Latin text streams past this bound; Hebrew needs the buffered bidi shaper.
+  const input = document("double", "tab", `<w:r><w:t>${"א".repeat(65537)}</w:t></w:r>`, 720, "Courier New", 14, 2);
   const saved = encode("saved PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", saved]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/doc.docx"], files);
   assert.equal(result.exitCode, 1);

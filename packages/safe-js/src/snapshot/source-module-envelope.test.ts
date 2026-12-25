@@ -10,6 +10,7 @@ import {serializeSafeJSSnapshot} from "./dump-format.js";
 import {restore as restoreDump} from "../restore.js";
 import {serialize} from "./serialize.js";
 import {restore} from "./restore.js";
+import {validateDumpEnvelope} from "./validation.js";
 
 it.each(["serialize", "dump"])("restores a %s checkpoint with a full ES module as its root source", async format => {
   const source = "export let count=1;export function step(){return ++count}";
@@ -26,6 +27,7 @@ it.each(["serialize", "dump"])("restores a %s checkpoint with a full ES module a
       wire.heap = portable.heap;
       wire.scopeChain[0]!.bindings = portable.bindings;
       expect(portable.sourceType).toBe("module");
+      expect(() => validateDumpEnvelope(portable, {source})).not.toThrow();
       expect(() => restoreDump(portable, {source: source + ";export {count as alias}"})).toThrow("source changed");
     }
     expect(() => restore(wire, {source: source + ";export {count as alias}"})).toThrow("source changed");

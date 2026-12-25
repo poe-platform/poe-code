@@ -7,7 +7,7 @@ import { wellKnownSymbols } from "../interp/symbols.js";
 import { types } from "#safe-js-platform";
 import type { Budget, CompileOwner } from "../interp/budget.js";
 import { createSourceModule, createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
-import { parseExecutableModule, type ParseResult } from "../parse/parser.js";
+import { parseExecutableModule, parseSourceModule, type ParseResult } from "../parse/parser.js";
 import { validateGuestHeapSource } from "./guest-heap-source.js";
 import { ParseError } from "../parse/format-error.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots } from "./dump-format.js";
@@ -149,7 +149,10 @@ export function validateDumpEnvelope(
   validateRunSnapshotState(root, state);
   validateDumpHeap(root, state);
   if (options.source !== undefined && root.heap !== undefined) {
-    try { validateGuestHeapSource(root.heap as Record<string, unknown>, parseExecutableModule(options.source)); }
+    try {
+      validateGuestHeapSource(root.heap as Record<string, unknown>, root.sourceType === "module"
+        ? parseSourceModule(options.source).module : parseExecutableModule(options.source));
+    }
     catch (error) { fail("invalidValue", "$.heap", String(error)); }
   }
 }

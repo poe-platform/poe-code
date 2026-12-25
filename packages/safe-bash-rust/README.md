@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `wdiff -1 old.txt new.txt` suppresses deleted words; `-2` suppresses inserted words and `-3` suppresses common words. The long forms are `--no-deleted`, `--no-inserted`, and `--no-common`, and short options can be combined. Suppression preserves GNU wdiff separators and whitespace selection. `-123` emits nothing but still returns 1 when the words differ, or 0 when they match.
+
 Native `LC_ALL=C locale -k LC_MONETARY` reports all 46 GNU glibc 2.39 monetary keywords. Category and direct keyword queries support `-k` and `-c`. The C/POSIX profile has empty currency fields and unspecified formatting values; C.UTF-8 uses the UTF-8 codeset, and en_US.UTF-8 supplies recorded US dollar formatting. Locale aliases follow the available locale list, and `LC_ALL` overrides `LC_MONETARY`, which overrides `LANG`. Unknown monetary profiles return an error. These are virtual profiles, independent of the host's locale database and architecture.
 
 Native `ffprobe -f nut -show_streams -show_packets -of json input.nut` recognizes FFV1 (`FFV1`) and MPEG-4 Part 2 (`FMP4`) video alongside packed RGB/BGR and PCM audio. It reports compressed video dimensions, clocks and packet positions, sizes and timestamps without decoding. Compressed video frame inspection, frame counting and conversion return an explicit unsupported-decoding error; pixel formats and other decoded-frame metadata are omitted.

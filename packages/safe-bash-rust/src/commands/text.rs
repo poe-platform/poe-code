@@ -11170,18 +11170,48 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         exit_code: if merge && conflict { 1 } else { 0 },
     }
 }
-fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
-    if args.len() == 1 && args[0] == "--help" {
-        return ok_out(
-            "Usage: wdiff OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n",
-        );
+fn cmd_wdiff(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
+    let mut no_deleted = false;
+    let mut no_inserted = false;
+    let mut no_common = false;
+    let mut options_ended = false;
+    let mut operands = Vec::new();
+    for arg in args {
+        if options_ended || arg == "-" || !arg.starts_with('-') {
+            operands.push(arg.as_str());
+            continue;
+        }
+        let flags = match arg.as_str() {
+            "--" => {
+                options_ended = true;
+                continue;
+            }
+            "--help" => {
+                return ok_out(
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n",
+                );
+            }
+            "--no-deleted" => "1",
+            "--no-inserted" => "2",
+            "--no-common" => "3",
+            _ => &arg[1..],
+        };
+        for flag in flags.bytes() {
+            match flag {
+                b'1' => no_deleted = true,
+                b'2' => no_inserted = true,
+                b'3' => no_common = true,
+                _ => return err_out(&format!("wdiff: invalid option: {arg}\n"), 2),
+            }
+        }
     }
-    let operands = if args.first().map(|s| s.as_str()) == Some("--") {
-        &args[1..]
-    } else {
-        args
-    };
-    if operands.len() != 2 || operands.iter().filter(|s| s.as_str() == "-").count() > 1 {
+    if operands.len() != 2 || operands.iter().filter(|&&s| s == "-").count() > 1 {
         return err_out("wdiff: expected two files (at most one stdin operand)\n", 2);
     }
     #[derive(Clone)]
@@ -11224,8 +11254,8 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         };
         inputs.push(tokenize(&bytes));
     }
-    let (a, _) = &inputs[0];
-    let (b, trailing) = &inputs[1];
+    let (a, old_trailing) = &inputs[0];
+    let (b, new_trailing) = &inputs[1];
     let width = b.len() + 1;
     let mut matrix = vec![0u32; (a.len() + 1) * width];
     for i in (0..a.len()).rev() {
@@ -11238,13 +11268,27 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         }
     }
     let mut out = String::new();
+    let separator = "\n======================================================================\n";
+    let separate_changes = if no_common {
+        !no_deleted || !no_inserted
+    } else {
+        no_deleted && no_inserted
+    };
+    let emphasis = !(no_common && (no_deleted || no_inserted));
     let mut i = 0usize;
     let mut j = 0usize;
     let mut changed = false;
     while i < a.len() || j < b.len() {
         if i < a.len() && j < b.len() && a[i].text == b[j].text {
-            out.push_str(&b[j].space);
-            out.push_str(&b[j].text);
+            if !no_common {
+                let word = if no_inserted && !no_deleted {
+                    &a[i]
+                } else {
+                    &b[j]
+                };
+                out.push_str(&word.space);
+                out.push_str(&word.text);
+            }
             i += 1;
             j += 1;
             continue;
@@ -11265,30 +11309,42 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                 j += 1;
             }
         }
-        if !removed.is_empty() {
-            out.push_str(&removed[0].space);
-            out.push_str("[-");
-            for (idx, w) in removed.iter().enumerate() {
-                if idx > 0 {
-                    out.push_str(&w.space);
-                }
-                out.push_str(&w.text);
-            }
-            out.push_str("-]");
+        if separate_changes {
+            out.push_str(separator);
         }
-        if !added.is_empty() {
-            out.push_str(&added[0].space);
-            out.push_str("{+");
-            for (idx, w) in added.iter().enumerate() {
+        for (words, hidden, start, end) in [
+            (&removed, no_deleted, "[-", "-]"),
+            (&added, no_inserted, "{+", "+}"),
+        ] {
+            if hidden || words.is_empty() {
+                continue;
+            }
+            out.push_str(&words[0].space);
+            if emphasis {
+                out.push_str(start);
+            }
+            for (idx, w) in words.iter().enumerate() {
                 if idx > 0 {
                     out.push_str(&w.space);
                 }
                 out.push_str(&w.text);
             }
-            out.push_str("+}");
+            if emphasis {
+                out.push_str(end);
+            }
         }
     }
-    out.push_str(trailing);
+    if no_common {
+        if separate_changes {
+            out.push_str(separator);
+        }
+    } else {
+        out.push_str(if no_inserted && !no_deleted {
+            old_trailing
+        } else {
+            new_trailing
+        });
+    }
     BuiltinOutcome {
         stdout: out,
         stderr: String::new(),

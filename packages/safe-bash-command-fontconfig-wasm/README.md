@@ -80,6 +80,11 @@ overrides. The [shared runtime](../safe-bash-media-wasm/README.md) also bounds
 output, file writes, open files, filesystem operations and elapsed time; worker
 JavaScript heaps and compiled code need a separate host memory limit.
 
+FreeType keeps a **64 KiB read window per open font stream** inside the guest.
+Repeated metric reads reuse that window through the existing virtual filesystem;
+fonts larger than the guest memory ceiling continue to stream. The buffer is
+freed when the stream closes, and allocation failure closes the opened file.
+
 [Pinned upstream sources and checksums](sources.lock.json) cover Fontconfig,
 FreeType, Expat and the build tool gperf. The [build helper](scripts/build.py)
 pins Emscripten and copies Fontconfig, FreeType, Expat and Emscripten license

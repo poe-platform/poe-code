@@ -9,7 +9,7 @@ import { polygonVertices } from "./polygons.js";
 import { wedges } from "./wedges.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
-import { labelTextLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
+import { labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 function style(a: Attributes, filled = false): string {
   const parts = [
     `fill="${escape(filled || a.style?.includes("filled") ? (a.fillcolor ?? "lightgrey") : "none")}"`,
@@ -37,6 +37,19 @@ function text(label: string, x: number, y: number, a: Attributes, id = "", key =
     .join("");
 }
 function shape(node: LayoutNode): string {
+  const count = nodePeripheries(node.attributes);
+  return Array.from({ length: Math.max(1, count) }, (_, i) => {
+    const inset = Math.max(0, count - i - 1) * 8;
+    const attributes = { ...node.attributes };
+    if (!count) attributes.color = "none";
+    if (i) {
+      attributes.fillcolor = "none";
+      if (attributes.style) attributes.style = attributes.style.split(",").filter(value => !["striped", "wedged", "diagonals"].includes(value.trim())).join(",");
+    }
+    return outline({ ...node, attributes, width: node.width - inset, height: node.height - inset });
+  }).join("");
+}
+function outline(node: LayoutNode): string {
   const { x, y, width: w, height: h, attributes: a } = node;
   const s = a.shape ?? "ellipse";
   const left = x - w / 2;
@@ -87,21 +100,9 @@ function shape(node: LayoutNode): string {
       { x: x + rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 }
     ]));
   if (s === "plaintext" || s === "none") return "";
-  if (s === "ellipse" || s === "oval" || s === "circle") return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2);
-  if (s === "doublecircle")
-    return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2) + ellipse(Math.max(1, w / 2 - 4), Math.max(1, h / 2 - 4));
+  if (["ellipse", "oval", "circle", "doublecircle"].includes(s)) return (wedged ? wedges(node) : "") + ellipse(w / 2, h / 2);
   const vertices = polygonVertices(a, w, h);
-  if (vertices) {
-    const outlines = s === "doubleoctagon" ? 2 : s === "tripleoctagon" ? 3 : 1;
-    return Array.from({ length: outlines }, (_, i) =>
-      polygon(
-        polygonVertices(a, Math.max(1, w - i * 8), Math.max(1, h - i * 8))!.map((p) => ({
-          x: x + p.x,
-          y: y + p.y
-        }))
-      )
-    ).join("");
-  }
+  if (vertices) return polygon(vertices.map(p => ({ x: x + p.x, y: y + p.y })));
   if (s === "cylinder") {
     const arc = Math.min(10, h / 5);
     return (

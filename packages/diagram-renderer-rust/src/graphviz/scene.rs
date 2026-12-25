@@ -61,6 +61,13 @@ pub(super) fn text(
         .collect())
 }
 pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
+    let mut nodes = Vec::new();
+    for periphery in gv_periphery_nodes(node) {
+        nodes.extend(outline(&periphery)?);
+    }
+    Ok(nodes)
+}
+fn outline(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     let (x, y, w, h) = (node.x, node.y, node.width, node.height);
     let (l, t, r, b) = (x - w / 2., y - h / 2., x + w / 2., y + h / 2.);
     let a = &node.attributes;
@@ -97,11 +104,7 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     let ellipse = |rx, ry| g::ellipse(x, y, rx, ry, fill, stroke.clone());
     let mut nodes = match name {
         "none" | "plaintext" => vec![],
-        "ellipse" | "oval" | "circle" => vec![ellipse(w / 2., h / 2.)],
-        "doublecircle" => vec![
-            ellipse(w / 2., h / 2.),
-            ellipse((w / 2. - 4.).max(1.), (h / 2. - 4.).max(1.)),
-        ],
+        "ellipse" | "oval" | "circle" | "doublecircle" => vec![ellipse(w / 2., h / 2.)],
         "diamond" => vec![polygon(&[[x, t], [r, y], [x, b], [l, y]])],
         "cylinder" => {
             let arc = (h / 5.).min(10.);

@@ -39,6 +39,8 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 
 ## Usage notes
 
+Set node `peripheries=0` to hide the outline while keeping its fill and label, or `peripheries=2` / `3` for additional outlines. Explicit values override multi-outline shape defaults such as `doublecircle`; up to 256 outlines are supported.
+
 Use `style=striped` on box, rect, rectangle or square nodes with `fillcolor="red:blue"` for vertical color bands. Optional fractions such as `fillcolor="red;.25:blue"` control their widths; unspecified fractions share the remaining space. The node outline keeps its color, width and dash style.
 
 Set `layout=patchwork` on the graph (or `options.graph.layout`) for a squarified treemap. Node `area` defaults to 1 and determines rectangle area; clusters group rectangles, and graph/cluster `inset` adds space around their children. Nodes become boxes regardless of their input shape or size. Edges remain in the graph data but are not routed or drawn.

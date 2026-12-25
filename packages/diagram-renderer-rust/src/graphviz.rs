@@ -1200,6 +1200,38 @@ fn gv_record_fields(label: &str) -> Vec<GvRecordField> {
     parse(&chars, &mut i)
 }
 
+fn gv_peripheries(a: &GvAttrs) -> usize {
+    let fallback = match a.get("shape") {
+        Some("record" | "Mrecord") => return 1,
+        Some("none" | "plaintext") => return 0,
+        Some("doublecircle" | "doubleoctagon") => 2.,
+        Some("tripleoctagon") => 3.,
+        _ => 1.,
+    };
+    gv_numeric(a.get("peripheries"), fallback, 0.).floor() as usize
+}
+
+fn gv_periphery_nodes(node: &GvLayoutNode) -> impl Iterator<Item = GvLayoutNode> + '_ {
+    let count = gv_peripheries(&node.attributes);
+    (0..count.max(1)).map(move |i| {
+        let mut outline = node.clone();
+        let inset = count.saturating_sub(i + 1) as f64 * 8.;
+        outline.width -= inset;
+        outline.height -= inset;
+        if count == 0 {
+            outline.attributes.insert("color", "none");
+        }
+        if i > 0 {
+            outline.attributes.insert("fillcolor", "none");
+            let style = outline.attributes.get("style").unwrap_or("").split(',')
+                .filter(|s| !matches!(s.trim(), "striped" | "wedged" | "diagonals"))
+                .collect::<Vec<_>>().join(",");
+            outline.attributes.insert("style", style);
+        }
+        outline
+    })
+}
+
 fn gv_node_size(id: &str, attributes: &GvAttrs) -> (f64, f64) {
     let size = gv_numeric(attributes.get("fontsize"), 14.0, 1.0);
     let shape = attributes.get("shape").unwrap_or("ellipse");
@@ -1243,7 +1275,8 @@ fn gv_node_size(id: &str, attributes: &GvAttrs) -> (f64, f64) {
         width = m;
         height = m;
     }
-    (width.max(1.0), height.max(1.0))
+    let extra = gv_peripheries(attributes).saturating_sub(1) as f64 * 8.;
+    (width.max(1.0) + extra, height.max(1.0) + extra)
 }
 
 #[derive(Clone, Debug)]
@@ -2785,15 +2818,8 @@ fn gv_svg_shape(node: &GvLayoutNode) -> String {
     if s == "plaintext" || s == "none" {
         return String::new();
     }
-    if s == "ellipse" || s == "oval" || s == "circle" {
+    if matches!(s, "ellipse" | "oval" | "circle" | "doublecircle") {
         return wedges + &ellipse(w / 2.0, h / 2.0);
-    }
-    if s == "doublecircle" {
-        return format!(
-            "{wedges}{}{}",
-            ellipse(w / 2.0, h / 2.0),
-            ellipse((w / 2.0 - 4.0).max(1.0), (h / 2.0 - 4.0).max(1.0))
-        );
     }
     if s == "diamond" {
         return polygon(&[
@@ -3089,7 +3115,7 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
         {
             continue;
         }
-        let mut shape_str = gv_svg_shape(n);
+        let mut shape_str = gv_periphery_nodes(n).map(|outline| gv_svg_shape(&outline)).collect::<String>();
         let mut mark_style = n.attributes.clone();
         mark_style.insert("fillcolor", "none");
         for [[x1, y1], [x2, y2]] in gv_diagonals(n) {
@@ -3625,6 +3651,9 @@ fn parse_graph(source: &str, options: &Options) -> Result<GvDotGraph, String> {
 
 fn layout_graph(ast: &GvDotGraph, layout: &str, options: &Options) -> Result<GvGraphLayout, String> {
     let mut graph = gv_layout_graph(ast, options);
+    if graph.nodes.iter().any(|node| gv_peripheries(&node.attributes) > 256) {
+        return Err("DOT node exceeds 256 peripheries".into());
+    }
     if layout == "neato" {
         let n_u = graph.nodes.len() as u128;
         if 120 * n_u * n_u > 100_000_000 {

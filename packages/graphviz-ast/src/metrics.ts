@@ -168,6 +168,15 @@ export function labelSize(a: Attributes): { width: number; height: number } {
     height: a.label ? finite(lines.length * size * 1.2) : 0
   };
 }
+/** Shape defaults apply only when the node has no explicit peripheries. */
+export function nodePeripheries(a: Attributes): number {
+  if (a.shape === "record" || a.shape === "Mrecord") return 1;
+  if (a.shape === "none" || a.shape === "plaintext") return 0;
+  const fallback = a.shape === "doublecircle" || a.shape === "doubleoctagon" ? 2 : a.shape === "tripleoctagon" ? 3 : 1;
+  const count = Math.floor(numeric(a.peripheries, fallback));
+  if (count > 256) throw new RangeError("DOT node exceeds 256 peripheries");
+  return count;
+}
 export function nodeSize(id: string, attributes: Attributes): [number, number] {
   const size = numeric(attributes.fontsize, 14, 1);
   const shape = attributes.shape ?? "ellipse";
@@ -204,5 +213,6 @@ export function nodeSize(id: string, attributes: Attributes): [number, number] {
     height = numeric(attributes.height, 0.5) * 72;
   }
   if (shape === "circle" || shape === "doublecircle") width = height = Math.max(width, height);
-  return [finite(Math.max(1, width)), finite(Math.max(1, height))];
+  const extra = Math.max(0, nodePeripheries(attributes) - 1) * 8;
+  return [finite(Math.max(1, width) + extra), finite(Math.max(1, height) + extra)];
 }

@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync, statSync } from "node:fs";
+import path from "node:path";
 import { expect, it } from "vitest";
 
 it("loads the Bun HEIF runtime only for HEIF pixels and reuses its module", () => {
@@ -171,4 +173,12 @@ it("includes both PDF loaders when Bun bundles the package", () => {
     console.log("ok");
   `], { cwd: "packages/image-ast", encoding: "utf8" });
   expect(result.trim()).toBe("ok");
+});
+
+it("keeps the portable and Bun image runtimes within the shared JavaScript payload budget", () => {
+  const root = "packages/image-ast/dist";
+  const bytes = readdirSync(root, { recursive: true }).filter(name => name.endsWith(".js"))
+    .reduce((total, name) => total + statSync(path.join(root, name)).size, 0);
+  // The HEIF runtime must fit once alongside both entrypoints, not twice.
+  expect(bytes).toBeLessThan(30 * 1024 * 1024);
 });

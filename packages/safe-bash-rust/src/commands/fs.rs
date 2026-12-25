@@ -6860,6 +6860,25 @@ fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, li
     }
 }
 
+fn tree_human_size(size: u64, base: u64) -> String {
+    let mut divisor = 1;
+    let mut unit = 0;
+    while size / divisor >= base {
+        divisor *= base;
+        unit += 1;
+    }
+    if unit == 0 {
+        return size.to_string();
+    }
+    let suffix = if base == 1000 { b" kMGTPE" } else { b" KMGTPE" }[unit] as char;
+    let value = size as f64 / divisor as f64;
+    if value < 10.0 {
+        format!("{value:.1}{suffix}")
+    } else {
+        format!("{value:.0}{suffix}")
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn visit_tree_entry(
     mut entry: TreeEntry,
@@ -6879,6 +6898,7 @@ fn visit_tree_entry(
     classify: bool,
     permissions: bool,
     show_size: bool,
+    human_size_base: Option<u64>,
     quote_names: bool,
     question_names: bool,
     literal_names: bool,
@@ -7016,7 +7036,9 @@ fn visit_tree_entry(
             if permissions {
                 out.push_str(&format!(",\"mode\":\"{:04o}\",\"prot\":\"{prot}\"", entry.mode & 0o7777));
             }
-            if show_size {
+            if let Some(base) = human_size_base {
+                out.push_str(&format!(",\"size\":\"{}\"", tree_human_size(entry.size, base)));
+            } else if show_size {
                 out.push_str(&format!(",\"size\":{}", entry.size));
             }
             if let Some(error) = error {
@@ -7082,6 +7104,7 @@ fn visit_tree_entry(
                     classify,
                     permissions,
                     show_size,
+                    human_size_base,
                     quote_names,
                     question_names,
                     literal_names,
@@ -7149,7 +7172,9 @@ fn visit_tree_entry(
                     out.push(' ');
                 }
             }
-            if show_size {
+            if let Some(base) = human_size_base {
+                out.push_str(&format!("{:>4}", tree_human_size(entry.size, base)));
+            } else if show_size {
                 out.push_str(&format!("{:>11}", entry.size));
             }
             out.push_str("]  ");
@@ -7199,6 +7224,7 @@ fn visit_tree_entry(
                 classify,
                 permissions,
                 show_size,
+                human_size_base,
                 quote_names,
                 question_names,
                 literal_names,
@@ -7253,6 +7279,7 @@ fn cmd_tree(
     let mut classify = false;
     let mut permissions = false;
     let mut show_size = false;
+    let mut human_size_base = None;
     let mut quote_names = false;
     let mut question_names = false;
     let mut literal_names = false;
@@ -7311,7 +7338,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adxlfirnpsJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adxlfirnpshJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|size|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file] [--fromfile|--fromtabfile]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
@@ -7334,7 +7361,8 @@ fn cmd_tree(
                 "matching directories with --prune, and includes their immediate files.\n",
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
                 "-p shows permissions; JSON and XML include octal mode and symbolic prot fields.\n",
-                "-s shows exact byte sizes; JSON and XML include a size field.\n",
+                "-s shows exact byte sizes; -h uses binary units and --si uses decimal units.\n",
+                "Human-readable JSON sizes are strings; XML sizes remain exact bytes.\n",
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
@@ -7379,6 +7407,10 @@ fn cmd_tree(
         } else if a == "--matchdirs" {
             matchdirs = true;
             i += 1;
+        } else if a == "--si" {
+            show_size = true;
+            human_size_base = Some(1000);
+            i += 1;
         } else if a == "--noreport" {
             report = false;
             i += 1;
@@ -7419,6 +7451,10 @@ fn cmd_tree(
                     'F' => classify = true,
                     'p' => permissions = true,
                     's' => show_size = true,
+                    'h' => {
+                        show_size = true;
+                        human_size_base.get_or_insert(1024);
+                    }
                     'Q' => quote_names = true,
                     'q' => question_names = true,
                     'N' => literal_names = true,
@@ -7573,6 +7609,7 @@ fn cmd_tree(
             classify,
             permissions,
             show_size,
+            human_size_base,
             quote_names,
             question_names,
             literal_names,

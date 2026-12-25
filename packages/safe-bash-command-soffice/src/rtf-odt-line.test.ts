@@ -43,12 +43,9 @@ it(`preserves recorded ODT manual-line scope: ${sample.name} (${route})`, async 
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "async" ? files.get(output)! : await readFuseFile(fs, output), parts = readZipArchiveEntries(bytes), actual = inspectXml(new TextDecoder().decode(parts.get("content.xml"))), before = inspectXml(sample.baselineXml);
-    if (["table-line-exclusion", "story-line-exclusion", "empty-real-paragraph-control"].includes(sample.name)) assert.equal(hash(bytes), (sample.name === "empty-real-paragraph-control" ? "4f16409b15419314bdea6ef4d7dde5851ef6aeeb2f969b34e5700abf7e28a7ac" : sample.baselineSHA256), "tables, stories and empty real paragraphs retain exact baseline bytes");
+    if (["table-line-exclusion", "story-line-exclusion", "empty-real-paragraph-control"].includes(sample.name)) assert.equal(hash(bytes), sample.baselineSHA256, "tables, stories and empty real paragraphs retain exact baseline bytes");
     else {
-      if (sample.name === "whitespace-line-component") {
-        assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n", "SECOND."]);
-        assert.deepEqual(actual.paragraphs, ["BEFORE  \n SAMPLE\n", "SECOND."], "ordinary spaces survive; legacy U+2006 substitution remains separate");
-      } else assert.deepEqual(actual.paragraphs, sample.paragraphs);
+      assert.deepEqual(actual.paragraphs, sample.paragraphs);
       assert.equal(actual.breaks, sample.breakElements);
       const style = (p: Record<string, string>) => [p["fo:font-family"], p["fo:font-size"], p["fo:color"] ?? "auto", p["style:letter-kerning"], p["fo:font-weight"] ?? "normal", p["fo:font-style"] ?? "normal", p["style:text-underline-style"] ?? "none", p["style:text-line-through-style"] ?? "none"];
       const reference = sample.referenceTokens.flat().filter(t => t.kind === "line-break").map(t => {
@@ -65,7 +62,7 @@ it(`preserves recorded ODT manual-line scope: ${sample.name} (${route})`, async 
     if (sample.name === "empty-real-paragraph-control") assert.deepEqual(actual.paragraphs, sample.paragraphs);
     assert.equal(actual.tabs, sample.tabElements);
     assert.deepEqual(actual.characters.filter(c => c.text.trim()), before.characters.filter(c => c.text.trim()), "non-whitespace text retains every existing character property");
-    if (!sample.breakElements && !sample.tabElements) assert.equal(hash(bytes), (sample.name === "empty-real-paragraph-control" ? "4f16409b15419314bdea6ef4d7dde5851ef6aeeb2f969b34e5700abf7e28a7ac" : sample.baselineSHA256));
+    if (!sample.breakElements && !sample.tabElements) assert.equal(hash(bytes), sample.baselineSHA256);
     assert.deepEqual([...parts.keys()].sort(), ["content.xml", ...Object.keys(sample.baselineParts)].sort());
     for (const [name, digest] of Object.entries(sample.baselineParts)) assert.equal(hash(parts.get(name)!), digest, name);
     assert.deepEqual(route === "async" ? files.get(path) : await readFuseFile(fs, path), input);

@@ -41,11 +41,7 @@
   "devDependencies": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-<<<<<<< HEAD
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.87",
-=======
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.86",
->>>>>>> e7c01bdaf8 (fix(jq): use matching string slice update diagnostics)
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
   }

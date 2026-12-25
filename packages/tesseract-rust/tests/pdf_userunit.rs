@@ -13,15 +13,7 @@ fn scaled_rotated_scan_retains_geometry_pixels_and_fitted_text() {
     let input = include_bytes!("fixtures/crop-userunit.pdf");
     let result = recognize_pdf(
         input,
-        &Options {
-            // The 400-DPI MediaBox with UserUnit 1.5 is 33 million pixels.
-            // Its PNG working buffers exceed the default 640 MB allowance.
-            limits: poe_tesseract::Limits {
-                max_pixels: 60_000_000,
-                ..Default::default()
-            },
-            ..Default::default()
-        },
+        &Options::default(),
         &PdfOptions {
             redo_ocr: true,
             rotate_pages: true,

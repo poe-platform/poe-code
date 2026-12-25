@@ -14,6 +14,27 @@ mod pdf_cairo_path;
 #[path = "pdf_glyph.rs"]
 mod pdf_glyph;
 use super::{Objects, PageSource, Value};
+struct Separation {
+    components: usize,
+    function: pdf_shading::Function,
+}
+
+impl Separation {
+    fn color(&self, tint: f64, work: &mut usize) -> Option<([f64; 3], Option<[f64; 4]>)> {
+        if !tint.is_finite() { return None; }
+        *work = work.checked_sub(self.function.work())?;
+        let mut values = [0.; 4];
+        self.function.evaluate(tint.clamp(0., 1.), 0, &mut values[..self.components])?;
+        let values = values.map(|v| v.clamp(0., 1.));
+        Some(match self.components {
+            1 => ([values[0]; 3], None),
+            3 => ([values[0], values[1], values[2]], None),
+            4 => (device_cmyk(values), Some(values)),
+            _ => return None,
+        })
+    }
+}
+
 #[path = "pdf_shading.rs"]
 mod pdf_shading;
 #[path = "pdf_stroke.rs"]
@@ -1235,6 +1256,8 @@ impl PageSource<'_> {
         let mut stroke = [0.; 3];
         let mut fill_space = 1;
         let mut stroke_space = 1;
+        let mut fill_tint: Option<std::rc::Rc<Separation>> = None;
+        let mut stroke_tint: Option<std::rc::Rc<Separation>> = None;
         let mut style = pdf_stroke::Stroke::default();
         let (mut fill_alpha, mut stroke_alpha) = (1., 1.);
         let mut paths: Vec<Vec<Point>> = vec![];
@@ -1351,6 +1374,8 @@ impl PageSource<'_> {
                         stroke,
                         fill_space,
                         stroke_space,
+                        fill_tint.clone(),
+                        stroke_tint.clone(),
                         style.clone(),
                         fill_alpha,
                         stroke_alpha,
@@ -1384,7 +1409,7 @@ impl PageSource<'_> {
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
                     let (group, prior_clips, mask, clipped, marked_start);
-                    (pattern_base, process_paint, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
+                    (pattern_base, process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
                     marked.truncate(marked_start);
                     if let Some(group) = group {
                         if let Some(mask) = mask {
@@ -1513,14 +1538,42 @@ impl PageSource<'_> {
                         return None;
                     }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
-                    stack.push((process_paint, pattern.clone(), fill, stroke, fill_space, stroke_space, style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
+                    stack.push((process_paint, pattern.clone(), fill, stroke, fill_space, stroke_space, fill_tint.clone(), stroke_tint.clone(), style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
                 }
                 b"Q" => {
                     if let Some(state) = stack.pop() {
-                        (process_paint, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
+                        (process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
                     }
                 }
                 b"cs" | b"CS" => {
+                    if let Value::Array(values) = args.first()?
+                        && values.first()?.word()? == b"/Separation"
+                    {
+                        if values.len() != 4 { return None; }
+                        let name = objects.resolve(&values[1].clone().into_owned())?;
+                        let name = name.word()?.strip_prefix(b"/")?;
+                        objects.tokens.reserve(name.len())?;
+                        // Special colorants need their own painting/overprint semantics.
+                        if matches!(super::super::pdf_string::name_bytes(name).as_slice(), b"None" | b"All") { return None; }
+                        let components = match objects.resolve(&values[2].clone().into_owned())?.word()? {
+                            b"/DeviceGray" => 1,
+                            b"/DeviceRGB" => 3,
+                            b"/DeviceCMYK" => 4,
+                            _ => return None,
+                        };
+                        let mut nodes = 1024;
+                        let function = pdf_shading::Function::read(objects, &values[3].clone().into_owned(), components, 0, &mut nodes)?;
+                        bitmap.work = bitmap.work.checked_sub(1024 - nodes)?;
+                        let tint = std::rc::Rc::new(Separation { components, function });
+                        let (color, ink) = tint.color(1., &mut bitmap.work)?;
+                        if op == b"cs" {
+                            pattern = None;
+                            (fill_space, fill, fill_tint, process_paint.fill) = (1, color, Some(tint), ink);
+                        } else {
+                            (stroke_space, stroke, stroke_tint, process_paint.stroke) = (1, color, Some(tint), ink);
+                        }
+                        return Some(());
+                    }
                     let space = if let Value::Array(values) = args.first()? {
                         if values.len() != 2 || values[0].word()? != b"/Pattern" { return None; }
                         match values[1].word()? {
@@ -1539,15 +1592,26 @@ impl PageSource<'_> {
                     let color = if space == 4 { device_cmyk([0., 0., 0., 1.]) } else { [0.; 3] };
                     if op == b"cs" {
                         pattern = None;
+                        fill_tint = None;
                         (fill_space, fill) = (space, color);
                         process_paint.fill = (space == 4).then_some([0., 0., 0., 1.]);
                     } else {
+                        stroke_tint = None;
                         (stroke_space, stroke) = (space, color);
                         process_paint.stroke = (space == 4).then_some([0., 0., 0., 1.]);
                     }
                 }
                 b"rg" | b"RG" | b"g" | b"G" | b"k" | b"K" | b"sc" | b"SC" | b"scn" | b"SCN" => {
                     let lower = op[0].is_ascii_lowercase();
+                    if matches!(op, b"sc" | b"SC" | b"scn" | b"SCN")
+                        && let Some(tint) = if lower { &fill_tint } else { &stroke_tint }
+                    {
+                        if args.len() != 1 { return None; }
+                        let (color, ink) = tint.color(n(0)?, &mut bitmap.work)?;
+                        if lower { (fill, process_paint.fill) = (color, ink); }
+                        else { (stroke, process_paint.stroke) = (color, ink); }
+                        return Some(());
+                    }
                     let space = match op {
                         b"g" | b"G" => 1,
                         b"rg" | b"RG" => 3,
@@ -1579,9 +1643,11 @@ impl PageSource<'_> {
                     };
                     if lower {
                         pattern = None;
+                        fill_tint = None;
                         (fill_space, fill) = (space, c);
                         process_paint.fill = ink;
                     } else {
+                        stroke_tint = None;
                         (stroke_space, stroke) = (space, c);
                         process_paint.stroke = ink;
                     }

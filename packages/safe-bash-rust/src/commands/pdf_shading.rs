@@ -13,7 +13,7 @@ pub(super) enum Geometry {
     Axial([f64; 4]),
     Radial([f64; 6]),
 }
-struct Function {
+pub(super) struct Function {
     domain: [f64; 2],
     range: Option<Vec<f64>>,
     kind: FunctionKind,
@@ -239,7 +239,7 @@ impl Shading {
 }
 
 impl Function {
-    fn read<'a>(
+    pub(super) fn read<'a>(
         objects: &mut Objects<'a>,
         value: &Value<'a>,
         outputs: usize,
@@ -250,6 +250,8 @@ impl Function {
             return None;
         }
         *nodes = nodes.checked_sub(1)?;
+        // Retain the function tree in the same admission scope as its PDF objects.
+        objects.tokens.reserve(std::mem::size_of::<Self>() + outputs * 32 + 32)?;
         let f = objects.resolve(value)?;
         let domain: [f64; 2] = numbers(objects, f.get(b"Domain")?, 2)?.try_into().ok()?;
         if domain[0] >= domain[1] || !(domain[1] - domain[0]).is_finite() {
@@ -290,6 +292,7 @@ impl Function {
                 if values.is_empty() || values.len() > *nodes {
                     return None;
                 }
+                objects.tokens.reserve(values.len().checked_mul(24)?)?;
                 let bounds = numbers(objects, f.get(b"Bounds")?, values.len() - 1)?;
                 let mut previous = domain[0];
                 for &bound in &bounds {
@@ -326,7 +329,7 @@ impl Function {
         })
     }
 
-    fn evaluate(&self, input: f64, side: i8, out: &mut [f64]) -> Option<()> {
+    pub(super) fn evaluate(&self, input: f64, side: i8, out: &mut [f64]) -> Option<()> {
         // Move at each mapping so rounding in reversed/nested Encode intervals cannot
         // erase the requested side of a sharp stop.
         let input = match side.cmp(&0) {
@@ -380,7 +383,7 @@ impl Function {
         Some(())
     }
 
-    fn work(&self) -> usize {
+    pub(super) fn work(&self) -> usize {
         match &self.kind {
             FunctionKind::Exponential { .. } => 4,
             FunctionKind::Stitch { functions, .. } => {

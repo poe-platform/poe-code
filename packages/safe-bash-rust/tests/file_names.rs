@@ -247,3 +247,38 @@ fn file_unicode_alignment_uses_rendered_names_in_each_list() {
         assert_eq!(result.stdout, expected, "{options}");
     }
 }
+
+#[test]
+fn file_lists_preserve_reserved_unicode_and_escape_streamed_names() {
+    let (mut shell, fs) = fixture();
+    let setup = shell
+        .exec("cp a 'p\u{e080}'; printf 'p\u{e080}\\na\\n' >unicode-names")
+        .unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let before = fs.export_entries().unwrap();
+    for (args, expected) in [
+        (
+            "-f unicode-names",
+            "p\u{e080}: ASCII text\na:  ASCII text\n",
+        ),
+        (
+            "-n -f unicode-names",
+            "p\u{e080}: ASCII text\na: ASCII text\n",
+        ),
+        (
+            "-n -f names",
+            "bidi\\342\\200\\256: ASCII text\na: ASCII text\n",
+        ),
+        ("-rn -f names", "bidi\u{202e}: ASCII text\na: ASCII text\n"),
+    ] {
+        let result = shell.exec(&format!("file {args}")).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(
+            safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout),
+            expected.as_bytes(),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(fs.export_entries().unwrap(), before);
+    }
+}

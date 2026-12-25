@@ -43,7 +43,7 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
-Native `file` escapes control characters, Unicode line separators, bidi controls, and invalid UTF-8 name bytes as three-digit bytewise octal sequences. Its portable profile preserves other valid Unicode in every locale and aligns descriptions using rendered name widths. `-r` or `--raw` preserves name bytes; the same choice applies to symlink targets and missing-file messages. Each `-f` list retains the options in effect when it is read and its own alignment. `-0` retains escaping, while `-00` also suppresses padding. File contents and lookup names stay unchanged, with work, cancellation, memory, and output limits still enforced.
+Native `file` escapes control characters, Unicode line separators, bidi controls, and invalid UTF-8 name bytes as three-digit bytewise octal sequences. Its portable profile preserves other valid Unicode in every locale and aligns descriptions using rendered name widths. `-r` or `--raw` preserves name bytes; the same choice applies to symlink targets and missing-file messages. Each `-f` list retains its option snapshot and its own alignment; `-n` streams list records without alignment. `-0` retains escaping, while `-00` also suppresses padding. File contents and lookup names stay unchanged, with work, cancellation, memory, and output limits still enforced.
 
 Native `hexdump --color=always -e '1/1 "%02x_L[green:0x41,red]\n"'` colors byte `41` green and other bytes red. Custom color rules support numeric or string matches, inversion, and byte offsets or ranges. `-Lalways` also forces color; `--color=never` and captured `auto` output omit ANSI sequences. ANSI bytes count toward output limits.
 

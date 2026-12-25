@@ -11295,7 +11295,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
         }
         if a == "--help" {
             return ok_out(
-                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (default)\n -M, --monday          Monday as first day of week\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n -m, --month <month>   show specified month\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
+                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (default)\n -m, --monday          Monday as first day of week (cal); -M also accepted\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n     --month <month>   show specified month (-m in ncal)\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
             );
         }
         if a == "--version" {
@@ -11312,7 +11312,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
         } else if a == "-s" || a == "--sunday" {
             monday_first = false;
             i += 1;
-        } else if a == "-M" || a == "--monday" {
+        } else if a == "-M" || a == "--monday" || (a == "-m" && !is_ncal_default) {
             monday_first = true;
             i += 1;
         } else if a == "-b" || a == "-C" {
@@ -11433,6 +11433,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                     }
                     's' => monday_first = false,
                     'M' => monday_first = true,
+                    'm' if !is_ncal_default => monday_first = true,
                     'b' | 'C' => {
                         if ch == 'C' {
                             ncal_mode = false;

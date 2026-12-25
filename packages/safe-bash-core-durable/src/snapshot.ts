@@ -215,7 +215,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 116 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 117 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -286,9 +286,32 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     const owner = task.parent === '0' ? root : (root.tasks as Record<string, unknown>)[String(task.parent)];
     const join = record(owner) && Array.isArray(owner.frames) ? owner.frames[scope] : undefined;
     const cancellation = record(owner) && Array.isArray(owner.frames) ? owner.frames.slice(scope + 1).findLast(entry => record(entry) && entry.kind === 'unwind') : undefined;
-    const cancelledUnwind = (frame: Record<string, unknown>): boolean => task.kind === 'pipeline' && frame.kind === 'unwind' && frame.target === scope &&
-      record(join) && join.kind === 'pipeline-join' && (join.cancelling === 'KILL' && frame.interrupt === 'KILL' || join.cancelling === true && frame.interrupt === 'TERM') &&
-      record(cancellation) && frame.action === 'exit' && sources.get(JSON.stringify(`exit ${cancellation.status}`)) === frame.script && frame.list === 0 && frame.command === 0;
+    const cancelledUnwind = (frame: Record<string, unknown>): boolean => {
+      if (frame.kind !== 'unwind' || frame.target !== scope || frame.action !== 'exit' || frame.list !== 0 || frame.command !== 0) return false;
+      if (task.kind === 'pipeline' && record(join) && join.kind === 'pipeline-join' &&
+        (join.cancelling === 'KILL' && frame.interrupt === 'KILL' || join.cancelling === true && frame.interrupt === 'TERM') &&
+        record(cancellation) && sources.get(JSON.stringify(`exit ${cancellation.status}`)) === frame.script) return true;
+      if (task.kind !== 'background') return false;
+      for (const candidate of [root, ...Object.values(root.tasks as Record<string, unknown>)]) {
+        if (!record(candidate) || !Array.isArray(candidate.frames)) continue;
+        const frames = candidate.frames.slice(candidate === root ? 0 : Number(candidate.scope) + 1);
+        const transfer = frames.findLast(entry => record(entry) && entry.kind === 'unwind');
+        if (!record(transfer) || sources.get(JSON.stringify(`exit ${transfer.status}`)) !== frame.script) continue;
+        for (const foreground of frames) {
+          if (!record(foreground) || foreground.kind !== 'fg' || foreground.phase !== 'wait' ||
+            !(foreground.cancelling === 'KILL' && frame.interrupt === 'KILL' || foreground.cancelling === true && frame.interrupt === 'TERM')) continue;
+          let current: Record<string, unknown> | undefined = task, currentId = id;
+          while (current && currentId !== foreground.selected) {
+            const scope = Array.isArray(current.frames) ? current.frames[Number(current.scope)] : undefined;
+            if (current.kind === 'background' && record(scope) && record(scope.saved) && scope.saved.jobControl) break;
+            currentId = String(current.parent);
+            const parent = (root.tasks as Record<string, unknown>)[currentId]; current = record(parent) ? parent : undefined;
+          }
+          if (currentId === foreground.selected) return true;
+        }
+      }
+      return false;
+    };
     if (!Array.isArray(value.frames) || !record(value.limits) || !integer(value.commands) || !integer(value.patternSteps) ||
       !integer(value.iterations) || !integer(value.arithmeticSteps) || !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.globBytes) || !integer(value.globEntries)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
@@ -1206,6 +1229,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             frame.word === 0 && (frame.index !== 0 || frame.status !== 0) ||
             (frame.phase === 'admit' || frame.phase === 'body') && frame.word !== 1 || frame.phase === 'body' && frame.index === 0 ||
             frame.phase === 'evaluate' && !(value.frames[index + 1]?.kind === 'arithmetic' || value.frames[index + 1]?.kind === 'unwind')) return invalid();
+        } else if (frame.kind === 'fg') {
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args.length > 1 || !['select', 'resume', 'wait', 'leave', 'finish'].includes(String(frame.phase)) ||
+            typeof frame.background !== 'boolean' || typeof frame.resume !== 'boolean' || !shellStatus(frame.status) || frame.status === -1 ||
+            (['wait', 'leave', 'finish'].includes(String(frame.phase)) ? frame.index !== 1 : frame.index !== 0) ||
+            (['select', 'finish'].includes(String(frame.phase)) ? frame.selected !== null : !jobId(frame.selected)) ||
+            ['wait', 'leave'].includes(String(frame.phase)) && frame.background || frame.phase === 'select' && frame.resume ||
+            frame.cancelling !== undefined && (frame.cancelling !== true && frame.cancelling !== 'KILL' || frame.phase !== 'wait' ||
+              !value.frames.slice(index + 1).some(entry => entry.kind === 'unwind'))) return invalid();
+          if (frame.phase === 'wait') {
+            const isolated = value.frames.slice(index + 1).find(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') &&
+              (entry.phase === 'body' || entry.phase === 'finish') && record(entry.saved));
+            const environment = isolated?.saved ?? value;
+            if (!record(environment) || !Array.isArray(environment.jobs) || !environment.jobs.some(job => record(job) && job.id === frame.selected && job.controlled === true)) return invalid();
+          }
         } else if (frame.kind === 'bg') {
           if (command.kind !== 'simple' || !values(frame.args) || !['select', 'resume', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || frame.index > Math.max(1, frame.args.length) || frame.status !== 0 && frame.status !== 1 ||

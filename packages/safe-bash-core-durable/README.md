@@ -1175,6 +1175,18 @@ nested jobs started with their own job control remain separate. `$!` becomes the
 selected job's first process, matching Bash. Running jobs succeed with a diagnostic;
 terminated jobs and jobs launched without job control fail.
 
+`fg [jobspec]` brings a selected job into the foreground, continues it if stopped,
+and waits for completion or another stop. `before-fg` precedes selection;
+`before-foreground` follows the announcement; `foreground-enter` retains the
+selected job while waiting; `foreground-leave` captures its result. Completed
+jobs lose their wait receipts, while newly stopped jobs remain available to `bg`.
+`fg` preserves `$!`. A final quoted `&` requests background continuation instead.
+
+Caught signals delivered to the waiting shell run after its foreground job
+settles. Terminating that shell cancels its selected process group, including
+pipeline stages, and waits for cleanup. TERM cleanup and KILL escalation survive
+restore; nested jobs launched with independent job control remain separate.
+
 The visible monitor option is distinct from active job control: subshells,
 pipeline stages and background shells inherit the option but begin with job
 control disabled. An explicit `set -m` or `shopt -so monitor` enables it there.
@@ -1813,7 +1825,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 116. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 117. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

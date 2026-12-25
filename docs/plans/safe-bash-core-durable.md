@@ -4838,3 +4838,34 @@ keeps stopped jobs selectable, preserves $!, ignores extra ordinary operands,
 and treats a final quoted '&' operand as background continuation. Closed stdout
 does not prevent foreground waiting. Foreground ownership/cancellation must be
 handled with its waiting frame, rather than just aliasing fg to wait.
+
+
+Control-signal delivery verified: local c930449c2c became remote main
+718a76f7109e5f6aef1e12648eaf1571034b0783. Owning CI 51767319256 succeeded,
+publishing 0.0.155. Downloaded gitHead and SHA-512 matched; 36 installed tests
+and 27 feature process restarts passed.
+Integrity: sha512-TmxfGndq+iRMNqAr25e3eVcPT5/ORr0++tgCOjmvy9cQ/ftAgzSS7jl3ektI1VvcS8rCK5LWUQxYsC1pcTxzuw==.
+
+Signal-wait delivery verified: local c7faa969f3 became remote main
+7eb4d170bb26fc78784ebd9609eb141c92c89802. Owning CI 51768674973 succeeded,
+publishing 0.0.156. The installed-check helper initially missed double-quoted
+public imports; correcting it resolved the module-not-found failure. Both
+installed test files, seven background process restarts and four signal-wait
+process restarts passed. Downloaded gitHead and SHA-512 matched.
+Integrity: sha512-B1kWS0cXYm0f16F5zhZ8L0Wq9ju6KJOrRWwEDNXLP9TtpFwDzXuAuPcNqE24MyD7k+PfeI6MrJOEk3Sair4FTQ==.
+
+Foreground continuation now has explicit fg AST frames covering selection,
+continuation, wait, result capture and completion. Format 117 retains foreground
+ownership and cancellation progress. TERM/KILL cleanup propagates through the
+selected process group without cancelling independent nested jobs. Caught parent
+signals defer until the selected job settles; root EXIT substitutions preserve
+ownership. Closed stdout, backpressure, quoted ampersand, stop/continue and
+completed-receipt retirement match recorded native behavior. Forged frame phases,
+selected stage identifiers and cancellation state reject on restore.
+
+All 2,322 package tests and lint/source/test typechecks pass. Twelve fresh-process
+restarts cover single jobs and pipelines before selection/promotion, during wait,
+after result capture, during TERM cancellation and during KILL escalation. Explicit
+invocation recovery avoids repeating launches and preserves command budgets.
+Isolated checks and delivery follow. Direct foreground stop-to-job promotion and
+terminal ownership/automatic TTIN/TTOU remain unfinished; the goal stays active.

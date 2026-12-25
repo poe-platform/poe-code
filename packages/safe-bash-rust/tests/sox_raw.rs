@@ -39,7 +39,7 @@ fn fade_matches_recorded_float32_curves_without_bridge() {
         },
     );
     for (shape, start) in [
-        ("l", [0.0, 0.125, 0.25, 0.375]),
+        ("t", [0.0, 0.125, 0.25, 0.375]),
         ("p", [0.0, 0.21875, 0.375, 0.46875]),
     ] {
         let result = shell

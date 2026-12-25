@@ -476,9 +476,13 @@ subshells, command substitutions, pipelines and restoration separately from the
 handlers that can run. Ignored signals retain their ordinary inherited behavior.
 
 `deliverSignal(name)` queues a host event for the current shell scope. Supported
-names are `HUP`, `INT`, `QUIT`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
+names are `HUP`, `INT`, `QUIT`, `KILL`, `USR1`, `USR2`, `PIPE`, `ALRM`, and `TERM`.
+`KILL` takes priority over queued signals, bypasses stored handlers and ignored
+dispositions, and skips EXIT traps. It cancels in-flight invocations and owned
+foreground pipeline stages, including a pipeline already running termination
+cleanup. Checkpoints preserve that escalation while releasing owned resources.
 `trap action signal…` can install or remove several handlers at once, accepting
-these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
+these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 9, 10, 12, 13,
 14, and 15 respectively. This API operates on the interpreter; it does not
 register listeners on the host process.
 `before-trap-change` pauses before each installation or removal. A lone signal
@@ -1175,7 +1179,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 109
+job without losing the selected result during restore. Checkpoint format 110
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including each pipeline stage's logical

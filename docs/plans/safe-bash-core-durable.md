@@ -4585,3 +4585,32 @@ succeeded and published 0.0.146. Downloaded archive: 49 files, exact gitHead,
 sha512-U6o/qldTdPcf1c/dDtAaCNtXwHJB7Hx9xYnyMs27OOT9wgVrDQuGeCPV4tCENnzC8HfjjLcDZ7SvTuunjuJsAA==.
 All 34 installed public-import jobs tests, seven background fresh-process checks
 and six negation process restarts passed. Delivery worktree removed.
+
+Pipeline identity delivery verified: local 81a2fc3013 became remote main
+9637269b842a736bfb612b1f62bdde0c332439d7. Owning CI 51756373200 succeeded and
+published 0.0.147. Downloaded archive: 49 files, exact gitHead,
+sha512-eRtZrELsv+7BbwWyDPu1ffmt+8ajttQKRlVP7c+qquXtzdNuNzYFxHJzWDCFkS+zIg7+TXPdubDa2aryrYAQ0g==.
+All 13 installed public-import tests, seven background fresh-process checks and
+five pipeline identity process restarts passed. Delivery worktree removed.
+
+KILL is locally verified with format 110. Stored/ignored KILL traps remain
+listable but never execute; delivery takes priority over queued signals,
+interrupts ordinary/EXIT handlers, cancels opaque invocations, skips EXIT traps,
+and escalates foreground pipeline cleanup already blocked in an EXIT handler.
+Nested unwind cleanup retains owned file bindings until they are released.
+
+Failing tests exposed two additional cancellation defects: snapshots rejected
+forced pipeline termination across a nested subshell/substitution, and a stage
+blocked on shell output could not receive KILL while its reader remained alive.
+Validation now permits cross-scope KILL only with a cancelling pipeline owner;
+unwinding restores saved environments before releasing outer resources. KILL
+discards unwritten shell buffers with their pending byte/operation accounting.
+Four nested cases include redirects and leave no retained file bindings.
+
+All 2,188 tests, lint/source/test typechecks and build pass. Twelve fresh-process
+recoveries cover queued delivery, signal dispatch and unwind in ordinary commands,
+EXIT handlers, nested subshells and command substitutions. Pending host commands
+in sibling stages can reconnect before the owner reaches its cancellation step;
+they resume their explicit continuation and never rerun command launch effects.
+Awaiting isolated delivery. Stop/continue, stopped job state, wait -f and terminal
+job control remain unfinished; the 96-hour goal stays active.

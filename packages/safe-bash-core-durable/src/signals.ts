@@ -1,4 +1,4 @@
-export const signalNumbers = { HUP: 1, INT: 2, QUIT: 3, USR1: 10, USR2: 12, PIPE: 13, ALRM: 14, TERM: 15 } as const;
+export const signalNumbers = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, USR1: 10, USR2: 12, PIPE: 13, ALRM: 14, TERM: 15 } as const;
 export type Signal = keyof typeof signalNumbers;
 
 export function signalName(value: string): Signal | "EXIT" {

@@ -20,6 +20,7 @@ pub trait Host {
 
 struct State<'a> {
     host: &'a mut dyn Host,
+    time_origin: f64,
     instance: Option<Instance>,
     memory: Option<Memory>,
     limits: StoreLimits,
@@ -190,6 +191,16 @@ fn import(
                 return Err("Node process exited".into());
             }
             caller.data().host.check()?;
+            if operation == "performanceNow" {
+                let now = caller
+                    .data_mut()
+                    .host
+                    .call("time", &[])?
+                    .as_f64()
+                    .ok_or("Invalid clock")?;
+                let elapsed = now - caller.data().time_origin;
+                return new_string(&mut caller, ctx, &json!({"value":elapsed}).to_string());
+            }
             if operation == "localeData" {
                 let data = locale_data(values.first().and_then(Value::as_str).unwrap_or(""))
                     .map(|data| {
@@ -466,6 +477,7 @@ pub fn execute(
     memory_bytes: usize,
     fuel: u64,
 ) -> Result<i32> {
+    let time_origin = host.call("time", &[])?.as_f64().ok_or("Invalid clock")?;
     static ENGINE: OnceLock<std::result::Result<(Engine, Module), String>> = OnceLock::new();
     let (engine, module) = ENGINE
         .get_or_init(|| {
@@ -484,6 +496,7 @@ pub fn execute(
         engine,
         State {
             host,
+            time_origin,
             instance: None,
             memory: None,
             limits: StoreLimitsBuilder::new().memory_size(memory_bytes).build(),
@@ -785,7 +798,7 @@ fn run(
 mod tests {
     use super::*;
     #[derive(Default)]
-    struct Output(String);
+    struct Output(String, f64);
     impl Host for Output {
         fn check(&self) -> Result<()> {
             Ok(())
@@ -801,7 +814,8 @@ mod tests {
                 "sourceBytes" => Ok(Value::Null),
                 "childPoll" => Ok(json!([])),
                 "childPending" => Ok(json!(false)),
-                "wallTime" | "time" => Ok(json!(0)),
+                "wallTime" => Ok(json!(0)),
+                "time" => Ok(json!(self.1)),
                 "encode" => Ok(json!(args[0].as_str().unwrap().as_bytes())),
                 "output" => {
                     let bytes: Vec<u8> = args[0]
@@ -811,6 +825,9 @@ mod tests {
                         .map(|v| v.as_u64().unwrap() as u8)
                         .collect();
                     self.0.push_str(std::str::from_utf8(&bytes).unwrap());
+                    if bytes == b"advance\n" {
+                        self.1 += 0.25;
+                    }
                     Ok(Value::Null)
                 }
                 "dirname" => Ok(json!("/")),
@@ -851,6 +868,22 @@ mod tests {
         );
         assert_eq!(result, Ok(0));
         assert_eq!(host.0, "undefined\n");
+    }
+    #[test]
+    fn performance_now_uses_the_native_invocation_clock() {
+        let mut host = Output(String::new(), 12345.5);
+        for _ in 0..2 {
+            host.0.clear();
+            let result = execute(
+                &mut host,
+                "const {performance:p}=require('node:perf_hooks'); const a=p.now(); console.log('advance'); const b=p.now(); console.log(a,b-a,Number.isFinite(b)&&b>=a); console.log(require('node:path').sep)",
+                json!({"cwd":"/","env":{},"argv":["node"],"filename":"[eval]","moduleMode":false}),
+                64 * 1024 * 1024,
+                10_000_000_000,
+            );
+            assert_eq!(result, Ok(0));
+            assert_eq!(host.0, "advance\n0 0.25 true\n/\n");
+        }
     }
     #[test]
     fn v8_serialization_roundtrips_in_the_native_guest() {

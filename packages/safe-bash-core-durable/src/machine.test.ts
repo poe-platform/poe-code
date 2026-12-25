@@ -27,6 +27,7 @@ test("stops before each command and restores every boundary without repeating ef
   assert.deepEqual(events, [
     "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command",
     "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command",
+    "before-source-unit",
     "before-command", "before-dispatch", "before-invocation", "command-started", "before-command-write", "after-command-write", "after-command", "finished",
   ]);
   assert.deepEqual(calls, [["first"], ["second item"], ["third"]]);

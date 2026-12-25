@@ -51,7 +51,7 @@ export interface AndOr {
   newline?: true;
   background?: true;
 }
-export interface Script { lists: AndOr[]; functionBody?: Command }
+export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { units: Value[]; offsets: number[]; depth: number } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -115,8 +115,8 @@ export function expandTildes(parts: readonly WordPart[], assignment: string | nu
   return expanded;
 }
 
-/** Parse the supported subset completely before allowing any command to run. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false): Script[] {
+/** Parse a complete source or one top-level input unit with its retained locale. */
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -127,6 +127,14 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
   offsets.push(offset);
+  if (inputUnit?.backtick) {
+    source = [...inputUnit.backtick.units]; offsets = [...inputUnit.backtick.offsets];
+    if (maxSyntaxDepth !== undefined) maxSyntaxDepth -= inputUnit.backtick.depth;
+  }
+  if (inputUnit) {
+    position = offsets.indexOf(inputUnit.offset);
+    if (position < 0) throw new SyntaxError('Invalid source input offset');
+  }
   let printed = new Map<number, { end: number; value: Value | { script: number } }>();
   let extracting = false;
   function spelling(start: number, end: number): (Value | { script: number })[] {
@@ -258,8 +266,19 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const point = Number.parseInt(digits, 16);
             if (escape === 'x') bytes.push(point);
             else {
-              if (point > 0x10ffff || point >= 0xd800 && point <= 0xdfff) unsupported('non-Unicode ANSI-C escape');
-              bytes.push(...valueBytes(String.fromCodePoint(point)));
+              if (point > 0x7fffffff) bytes.push(0);
+              else if (inputUnit?.byteLocale && point >= 128) {
+                const marker = point <= 0xffff ? 'u' : 'U';
+                bytes.push(...valueBytes('\\' + marker + point.toString(16).toUpperCase().padStart(marker === 'u' ? 4 : 8, '0')));
+              } else if (point < 128) bytes.push(point);
+              else {
+                const width = point < 0x800 ? 2 : point < 0x10000 ? 3 : point < 0x200000 ? 4 : point < 0x4000000 ? 5 : 6;
+                const encoded = new Array<number>(width);
+                let remaining = point;
+                for (let cursor = width - 1; cursor > 0; cursor--) { encoded[cursor] = 128 + remaining % 64; remaining = Math.floor(remaining / 64); }
+                encoded[0] = (256 - 2 ** (8 - width)) + remaining;
+                bytes.push(...encoded);
+              }
             }
           }
         } else if (escape === 'c' && index < body.length) {
@@ -479,13 +498,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (source[position] !== '`') syntax('Unclosed backtick substitution');
         bodyOffsets.push(offsets?.[position] ?? position);
         position++;
-        const saved = { source, position, offsets, documents };
-        source = body; position = 0; offsets = bodyOffsets; documents = [];
-        let substitution: number;
-        try {
-          substitution = script(depth + 1);
-          if (documents.length) syntax('Unclosed here-document');
-        } finally { ({ source, position, offsets, documents } = saved); }
+        const substitution = scripts.length;
+        if (maxSyntaxDepth !== undefined && depth + 1 > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0) } });
         parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
@@ -1224,15 +1239,24 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (list.commands.at(-1)!.kind !== "simple" && terminators.some(keyword)) break;
       if (source[position] !== ";" && source[position] !== "\n" && source[position] !== "&") unsupported("list separator");
       if (source[position] === "&") list.background = true;
-      if (source[position] === "\n") newline(); else position++;
+      if (source[position] === "\n") {
+        newline();
+        if (depth === 0 && inputUnit && !reference) break;
+      } else position++;
       whitespace();
+      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); break; }
       while (source[position] === "\n") { newline(); whitespace(); }
     }
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
+    if (depth === 0 && inputUnit && !reference) scripts[id]!.next = offsets[position]!;
     return id;
   }
   try { script(0); if (documents.length) syntax("Unclosed here-document"); }
-  catch (reason) { scripts.length = start; throw reason; }
+  catch (reason) {
+    scripts.length = start;
+    if (reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
+    else throw reason;
+  }
   return scripts;
 }
 

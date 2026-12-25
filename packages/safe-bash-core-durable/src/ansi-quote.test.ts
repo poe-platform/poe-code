@@ -254,14 +254,11 @@ test('ANSI-C here-document delimiters are quoted while bodies retain dollar-sing
   } finally { await fs.destroy(); }
 });
 
-test('non-Unicode ANSI-C escapes and unclosed quotes reject before host effects', async () => {
+test('unclosed ANSI-C quotes reject before host effects', async () => {
   const fs = createMemoryFuseFileSystem();
   let effects = 0;
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { effects++; return { exitCode: 0 }; } }]);
   try {
-    for (const body of [String.raw`\uD800`, String.raw`\U00110000`, String.raw`\UFFFFFFFF`]) {
-      assert.throws(() => new DurableExecution("effect; : $'" + body + "'", { commands, fs }), /Unsupported.*ANSI-C/, body);
-    }
     for (const source of ["effect; : $'unclosed", "effect; : $'escaped\\'", "effect; : $'nul\\0unclosed", "effect; : <<$'unclosed"]) {
       assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
     }

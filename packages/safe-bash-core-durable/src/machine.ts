@@ -128,7 +128,7 @@ export type Frame = (
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
-  | { kind: "script"; script: number; list: number }
+  | { kind: "script"; script: number; list: number; origin?: number; reading?: true }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
@@ -165,7 +165,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 138;
+  version: 139;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -173,7 +173,8 @@ export interface Snapshot {
   namerefs: string[];
   argv0: string;
   source: Value;
-  sources: { source: Value; script: number; reference?: true }[];
+  rootLocale: boolean;
+  sources: ({ script: number; offset: number; byteLocale: boolean; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -243,6 +244,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-source-unit'; sequence: number; offset: number }
   | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
   | { kind: 'select-input'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-command-resolution'; sequence: number; offset: number; args: readonly Value[] }
@@ -386,10 +388,13 @@ export class DurableExecution {
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
-    this.#program = parse(source, limits.maxSyntaxDepth);
+    const variables = Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; }));
+    const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
+    const rootLocale = locale === 'C' || locale === 'POSIX';
+    this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 138, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
-      variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
+      version: 139, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
@@ -411,8 +416,8 @@ export class DurableExecution {
 
   static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {
     const restoredOptions = { ...options }; delete restoredOptions.stdin;
-    const execution = new DurableExecution(source, restoredOptions);
-    execution.#state = readSnapshot(execution.#state.source, snapshot, execution.#program, options.limits);
+    const execution = new DurableExecution('', restoredOptions);
+    execution.#state = readSnapshot(typeof source === 'string' ? source : valueFromBytes(source), snapshot, execution.#program, options.limits);
     execution.#task = execution.#state;
     const bindings = Object.entries(execution.#state.descriptions).filter(([, value]) => value.kind === "file").map(([id]) => {
       const binding = execution.files.get(id);
@@ -629,7 +634,7 @@ export class DurableExecution {
       const stop = state.signals.find(signal => signal === 'STOP' || isStopSignal(signal) && !state.traps[signal]);
       if (!killed && isStopSignal(stop)) {
         state.signals = state.signals.filter(signal => signal !== stop); state.stopped = stop; this.#updateJobStopped(this.#taskId);
-        this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
+        this.#eventSource = this.#source(active?.script ?? 0);
         return { kind: 'signal', sequence: ++this.#state.sequence, signal: stop, action: 'stop' };
       }
       for (const [id, description] of Object.entries(this.#state.descriptions)) if (description.kind === "file") this.#file(id);
@@ -688,7 +693,7 @@ export class DurableExecution {
           const signal = state.signals.splice(signalIndex, 1)[0]!;
           const handler = signal === 'KILL' ? null : state.traps[signal] ?? null;
           if (signal === 'CONT' && !handler) {
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
+            this.#eventSource = this.#source(active?.script ?? 0);
             return { kind: 'signal', sequence: ++this.#state.sequence, signal, action: 'continue' };
           }
           if (active?.kind === 'wait' && active.phase === 'wait' && handler?.source) {
@@ -697,11 +702,11 @@ export class DurableExecution {
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
           state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,
             signal, phase: "dispatch", handler, status: state.status });
-          this.#eventSource = this.#state.sources.findLast(entry => entry.script <= origin.script)?.source ?? this.#state.source;
+          this.#eventSource = this.#source(origin.script);
           return { kind: "signal", sequence: ++this.#state.sequence, signal, action: handler ? handler.source ? "trap" : "ignore" : "exit" };
         }
         const frame = state.frames.at(-1)!;
-        this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
+        this.#eventSource = this.#source(frame.script);
         if (frame.kind === "signal") {
           if (frame.phase === "finish" || frame.handler?.source === "") { state.frames.pop(); continue; }
           if (!frame.handler) {
@@ -819,7 +824,7 @@ export class DurableExecution {
             state.frames.pop();
             if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration" && frame.interrupt !== "let" && !(frame.interrupt === "failglob" && !state.errexit)) pending.status = frame.status;
             pending.phase = "finish";
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             return { kind: "trap-leave", sequence: ++this.#state.sequence, offset: compound!.offset, signal: pending.signal };
           }
           if (target && (pending.kind === "substitution" || pending.kind === "subshell")) {
@@ -827,7 +832,7 @@ export class DurableExecution {
             state.status = frame.status;
             if (pending.kind === 'subshell') delete pending.redirectFailure;
             pending.phase = "finish";
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             return { kind: pending.kind === "subshell" ? "subshell-leave" : "substitution-leave", sequence: ++this.#state.sequence, offset: compound!.offset };
           }
           if (target && (pending.kind === "pipeline" || pending.kind === "background")) {
@@ -840,7 +845,7 @@ export class DurableExecution {
               if (process) process.signal = signal;
             }
             pending.phase = "leave";
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             return pending.kind === "background" ? { kind: "background-leave", sequence: ++this.#state.sequence, offset: compound!.offset }
               : { kind: "pipeline-stage-leave", sequence: ++this.#state.sequence, offset: compound!.offset, index: pending.index };
           }
@@ -848,14 +853,14 @@ export class DurableExecution {
             state.frames.pop();
             state.status = frame.status;
             pending.phase = "finish";
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             return { kind: "function-leave", sequence: ++this.#state.sequence, offset: compound!.offset, name: pending.name };
           }
           if (target && frame.action === "return" && pending.kind === "source") {
             state.frames.pop();
             state.status = frame.status;
             pending.phase = "finish";
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             return { kind: "source-leave", sequence: ++this.#state.sequence, offset: compound!.offset, path: pending.path };
           }
           if (frame.action === "break" || frame.action === "continue") {
@@ -890,7 +895,7 @@ export class DurableExecution {
           state.status = frame.status;
           if (target) {
             state.frames.pop();
-            this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
+            this.#eventSource = this.#source(pending.script);
             if (pending.kind === 'eval' && pending.callback) return { kind: 'mapfile-callback-leave', sequence: ++this.#state.sequence, offset: compound!.offset, name: (state.frames.at(-1) as Extract<Frame, { kind: 'mapfile' }>).name };
             return { kind: "after-command", sequence: ++this.#state.sequence, offset: compound!.offset, exitCode: state.status };
           }
@@ -898,7 +903,26 @@ export class DurableExecution {
           continue;
         }
         if (frame.kind === "script") {
-          if (frame.list === this.#program[frame.script]!.lists.length) {
+          const script = this.#program[frame.script]!;
+          if (script.error && frame.list === 0) {
+            frame.list = 1; state.status = 2;
+            await this.#diagnostic(`${script.error}\n`);
+            continue;
+          }
+          if (frame.list === script.lists.length + Number(script.error !== undefined)) {
+            const next = this.#program[frame.script]!.next;
+            const backtick = this.#state.sources.find(entry => entry.script === frame.script)?.backtick;
+            const end = backtick === undefined ? this.#eventSource.length : this.#program[backtick]!.backtick!.offsets.at(-1)!;
+            if (next !== undefined && next < end) {
+              if (!frame.reading) {
+                frame.reading = true;
+                return { kind: 'before-source-unit', sequence: ++this.#state.sequence, offset: next };
+              }
+              const origin = frame.origin ?? frame.script;
+              frame.script = this.#compile(this.#eventSource, false, next, backtick);
+              frame.origin = origin; frame.list = 0; delete frame.reading;
+              continue;
+            }
             if (state.frames.length === 1) {
               const event = this.#startExitTrap();
               if (event) return event;
@@ -2940,6 +2964,8 @@ export class DurableExecution {
             for (const job of state.inheritedJobs) if (job.status !== null && (job.processes?.at(-1)?.id ?? job.id) !== state.lastBackground) { job.notified = true; this.#hideJob(job); }
             if (!state.inherit_errexit) state.errexit = false;
             frame.phase = "body";
+            const backtick = this.#program[part.script]!.backtick;
+            if (backtick) frame.body = this.#compile(this.#source(part.script), false, backtick.offsets[0]!, part.script);
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
             state.frames.push({ kind: "script", script: frame.body, list: 0 });
             continue;
@@ -5670,12 +5696,21 @@ export class DurableExecution {
     throw last!;
   }
 
-  #compile(source: Value, reference = false): number {
-    const existing = this.#state.sources.find(entry => (entry.reference === true) === reference && equalValues(entry.source, source));
+  #source(script: number): Value {
+    const entry = this.#state.sources.findLast(entry => entry.script <= script);
+    if (entry?.origin === undefined) return entry?.source ?? this.#state.source;
+    return entry.origin === 0 ? this.#state.source : this.#state.sources.find(source => source.script === entry.origin)!.source!;
+  }
+
+  #compile(source: Value, reference = false, offset = 0, backtick?: number): number {
+    const locale = readVariable(this.#task.variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
+    const byteLocale = locale === 'C' || locale === 'POSIX';
+    const existing = this.#state.sources.find(entry => (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
-    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference);
-    this.#state.sources.push({ source, script, ...(reference ? { reference: true } : {}) });
+    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { offset, byteLocale, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
+    const origin = offset > 0 || backtick !== undefined ? equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => entry.source !== undefined && equalValues(entry.source, source))?.script : undefined;
+    this.#state.sources.push({ ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
     return script;
   }
 
@@ -5686,7 +5721,7 @@ export class DurableExecution {
     const trap = state.traps.EXIT;
     if (!trap.source) return;
     state.frames.push({ ...trap, kind: "trap", signal: "EXIT", phase: "enter", body: null, status: state.status, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) });
-    this.#eventSource = this.#state.sources.findLast(entry => entry.script <= trap.script)?.source ?? this.#state.source;
+    this.#eventSource = this.#source(trap.script);
     const command = this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!;
     return { kind: "trap-enter", sequence: ++this.#state.sequence, offset: command.offset, signal: "EXIT" };
   }
@@ -6155,7 +6190,7 @@ export class DurableExecution {
   }
 
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
-    this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
+    this.#eventSource = this.#source(frame.script);
     if (!frame.invocation!.started) {
       const task = this.#state.tasks[this.#taskId];
       if (frame.close !== undefined) {
@@ -6371,7 +6406,7 @@ export class DurableExecution {
 
   async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>): Promise<FrameBoundary | undefined> {
     const state = this.#task;
-    this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
+    this.#eventSource = this.#source(frame.script);
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
     const task = this.#state.tasks[this.#taskId];
     if (task && (task.kind === 'pipeline' || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && state.frames.indexOf(frame) === task.scope + (task.kind === 'background' ? 2 : 3) && state.frames.at(-1) === frame && frame.phase === 'body') {

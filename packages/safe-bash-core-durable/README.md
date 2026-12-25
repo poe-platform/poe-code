@@ -114,6 +114,11 @@ await completed;
 at that boundary. Events carry a monotonically increasing `sequence` and their
 owning `source`; command events also carry an `offset` within that source.
 This identifies commands inside evaluated code and functions it defines.
+`before-source-unit` pauses before parsing the next top-level input unit.
+ANSI-C quotes retain the locale of that unit, including function definitions and
+`$(…)` bodies. Backticks parse when executed and can read further input units
+under a changed locale. Snapshots retain those choices, source offsets, and
+completed effects; a later syntax error stops its input scope with status 2.
 `before-dispatch` includes expanded
 arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
@@ -981,8 +986,9 @@ and `$'\xc3\xa9'`. Ordinary ANSI-C literals preserve spaces and wildcard
 characters, concatenate with adjacent word parts, and do not expand variables
 or commands. Control, octal, hex and Unicode escapes follow Bash's decoding;
 unknown escapes keep their backslash. Raw escapes such as `$'\xff'` retain their
-bytes. Surrogate escapes and out-of-range Unicode escapes reject explicitly.
-NUL truncates an ordinary literal.
+bytes. Unicode escapes use the parsing locale: `C`/`POSIX` retains non-ASCII
+escapes as literal text; UTF-8 retains Bash’s extended and surrogate byte
+sequences. Values above `0x7fffffff` become NUL. NUL truncates an ordinary literal.
 
 Inside a double-quoted parameter default, Bash parses decoded text as part of
 that default: `"${missing:-$'$name'}"` expands `name`. The core retains the
@@ -2021,7 +2027,7 @@ captured contents even if the file has since changed. Source-file operands and
 diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
-before execution; unsupported expansion values reject when encountered. Commands
+before that input unit executes; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `readonly`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 `command` and `builtin` retain their function-bypass mode across checkpoints,
 including nested modifiers and signal handlers. `before-command-resolution`
@@ -2233,7 +2239,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 138. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 139. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

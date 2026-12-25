@@ -10502,92 +10502,94 @@ where
         exec_sub(words, &mut child_input, cwd, env)
     };
 
-    let mut state = FindEvalState {
-        cwd,
-        env,
-        fs,
-        budget,
-        exec_sub: &mut exec_child,
-        exec_batches,
-        file_outputs,
-        write,
-        result: ok_out(""),
-        quit: false,
-        stopped: false,
-    };
-
-    if debug_tree {
-        let rendered_tree = if explicit_action {
-            tree
-        } else {
-            format!("AND({tree}, implicit -print)")
+    let result = {
+        let mut state = FindEvalState {
+            cwd,
+            env,
+            fs,
+            budget,
+            exec_sub: &mut exec_child,
+            exec_batches,
+            file_outputs,
+            write,
+            result: ok_out(""),
+            quit: false,
+            stopped: false,
         };
-        state.emit(
-            2,
-            &format!(
-                "find: virtual expression tree (evaluation order; no optimizer)\n{rendered_tree}\n"
-            ),
-        );
-    }
 
-    let mut visit_root = |r: &str| {
-        budget.tick_iteration()?;
-        if files0_from.is_some() && r.is_empty() {
-            state.result.exit_code = 1;
-            state.emit(2, "find: -files0-from: invalid zero-length file name\n");
-            return Ok(!state.stopped);
+        if debug_tree {
+            let rendered_tree = if explicit_action {
+                tree
+            } else {
+                format!("AND({tree}, implicit -print)")
+            };
+            state.emit(
+                2,
+                &format!(
+                    "find: virtual expression tree (evaluation order; no optimizer)\n{rendered_tree}\n"
+                ),
+            );
         }
-        let full = if r.is_empty() || r.starts_with('/') {
-            r.to_owned()
-        } else {
-            format!("{}/{r}", state.cwd.trim_end_matches('/'))
+
+        let mut visit_root = |r: &str| {
+            budget.tick_iteration()?;
+            if files0_from.is_some() && r.is_empty() {
+                state.result.exit_code = 1;
+                state.emit(2, "find: -files0-from: invalid zero-length file name\n");
+                return Ok(!state.stopped);
+            }
+            let full = if r.is_empty() || r.starts_with('/') {
+                r.to_owned()
+            } else {
+                format!("{}/{r}", state.cwd.trim_end_matches('/'))
+            };
+            let mut ancestors = std::collections::BTreeSet::new();
+            walk_find(
+                r,
+                r,
+                "",
+                &full,
+                0,
+                min_depth,
+                max_depth,
+                depth_first,
+                follow_mode,
+                explicit_action,
+                &pred,
+                &mut ancestors,
+                &mut state,
+            );
+            Ok(!state.quit && !state.stopped)
         };
-        let mut ancestors = std::collections::BTreeSet::new();
-        walk_find(
-            r,
-            r,
-            "",
-            &full,
-            0,
-            min_depth,
-            max_depth,
-            depth_first,
-            follow_mode,
-            explicit_action,
-            &pred,
-            &mut ancestors,
-            &mut state,
-        );
-        Ok(!state.quit && !state.stopped)
-    };
-    let traversal = if let Some(source) = files0_from {
-        read_find_roots(&mut input, source, &source_cwd, fs, budget, &mut visit_root)
-    } else {
-        let mut result = Ok(());
-        for root in &roots {
-            match visit_root(root) {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(error) => {
-                    result = Err(error);
-                    break;
+        let traversal = if let Some(source) = files0_from {
+            read_find_roots(&mut input, source, &source_cwd, fs, budget, &mut visit_root)
+        } else {
+            let mut result = Ok(());
+            for root in &roots {
+                match visit_root(root) {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(error) => {
+                        result = Err(error);
+                        break;
+                    }
                 }
             }
+            result
+        };
+        if let Err(error) = traversal {
+            state.result.exit_code = 1;
+            state.emit(2, &format!("find: {error}\n"));
         }
-        result
-    };
-    if let Err(error) = traversal {
-        state.result.exit_code = 1;
-        state.emit(2, &format!("find: {error}\n"));
-    }
 
-    for i in 0..state.exec_batches.len() {
-        if state.stopped {
-            break;
+        for i in 0..state.exec_batches.len() {
+            if state.stopped {
+                break;
+            }
+            state.flush_batch(i);
         }
-        state.flush_batch(i);
-    }
-    let result = finish_find_outputs(state.file_outputs, state.result, state.write);
+        finish_find_outputs(state.file_outputs, state.result, state.write)
+    };
     if files0_from != Some("-") {
         *input.text = child_input;
     }

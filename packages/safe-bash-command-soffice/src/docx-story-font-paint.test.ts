@@ -72,7 +72,7 @@ function styledStory(kind: string) {
     "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="story" Type="${r}/${kind}" Target="story.xml"/></Relationships>`,
     "word/story.xml": `<w:${kind === "header" ? "hdr" : "ftr"} xmlns:w="${w}">${story}</w:${kind === "header" ? "hdr" : "ftr"}>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Parent"><w:rPr>${face("Times New Roman")}<w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style><w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Parent"><w:name w:val="Parent"/><w:rPr>${face("Times New Roman")}<w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Parent"/></w:style><w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 for (const route of ["command", "sync"] as const) for (const kind of ["header", "footer"])
@@ -87,11 +87,9 @@ it(`keeps inherited, overridden and script ${kind} fonts continuous (${route})`,
     close(glyph.baselineY - story[0]!.baselineY, index === 2 ? 4.7 : 0, "script/reset baseline", 0.051);
     assert.ok(glyph.outline?.segments.length);
     if (index) {
-      // Plain portions use rounded hmtx widths: HH = 17.35pt, H =
-      // 8.65pt (regular/italic) or 9.35pt (bold). The script retains its
-      // existing 5.0179pt advance and the second H its integer PDF width.
-      const origins = [0, 8.664, 17.35, 22.3679, 31.0179, 38.2179, 46.8679, 56.2179, 64.8679, 74.2179];
-      close(glyph.matrix[4] - story[0]!.matrix[4], origins[index]!, "adjacent runs retain the layout origin", 0.00001);
+      // Native LibreOffice completes portions on its 0.05pt device grid.
+      const origins = [0, 8.664, 17.35, 22.35, 31, 38.2, 46.85, 56.2, 64.85, 74.2];
+      close(glyph.matrix[4] - story[0]!.matrix[4], origins[index]!, "adjacent runs retain the native layout origin", 0.025);
     }
   }
 });

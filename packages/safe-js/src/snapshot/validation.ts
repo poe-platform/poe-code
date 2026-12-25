@@ -304,7 +304,7 @@ function validateDumpReferences(
       : role === "expressions" ? "expression" : "data";
     const scopeField = role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
-      (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
+      (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
       (record.kind === "scope-frame" && key === "parent") ||
       (record.kind === "construction-environment" && key === "thisScope") ||
@@ -554,7 +554,7 @@ export function validateInterpreterSnapshot(
       const id = requireNodeId(record.astNodeId, `$.heap${formatKey(key)}.astNodeId`, nodes);
       const node = nodes.get(id);
       try {
-        validateGuestFunctionAst(record, node);
+        validateGuestFunctionAst(record, node, heap);
         if (record.kind === "guest-function") constructibility.set(key, isConstructibleGuestFunction(node as unknown as Record<string, unknown>, record));
       }
       catch (error) { fail("invalidValue", `$.heap${formatKey(key)}`, String(error)); }

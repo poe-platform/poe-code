@@ -21,7 +21,7 @@ function asyncResourceDeclaration(value: unknown): boolean {
 }
 
 // Schema validation precedes this source-ownership check in both restore paths.
-export function validateGuestFunctionAst(record: Record<string, unknown>, origin: unknown): void {
+export function validateGuestFunctionAst(record: Record<string, unknown>, origin: unknown, heap: Record<string, unknown>): void {
   if (record.kind === "guest-class") {
     if (origin === null || typeof origin !== "object" || !["ClassDeclaration", "ClassExpression"].includes(String((origin as Record<string, unknown>).type)))
       throw new TypeError("Unknown class AST identity");
@@ -54,6 +54,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
   type ExpressionPosition = { kind: "dynamic-import" } | { kind: "binary" } | { kind: "pattern-source" } | { kind: "identifier-assignment" } | { kind: "member"; superReceiver: boolean }
+    | { kind: "class"; phase: "heritage" | "keys"; index: number; keys: number; node: import("../parse.js").ClassNode; parentClassId?: number }
     | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number }
     | { kind: "for"; phase: string }
     | { kind: "for-in"; phase: string }
@@ -111,6 +112,21 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (iteratorBoundary && typeof node.nodeId === "number")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:true}]]);
+    }
+    if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && typeof node.nodeId === "number") {
+      const id = node.nodeId;
+      let parentClassId: number | undefined;
+      for (const [ancestorId, position] of frame.expressions)
+        if (position.kind === "class") parentClassId = ancestorId;
+      pending.push({value: node.superClass, blocks, finalizers: frame.finalizers,
+        expressions: new Map([...frame.expressions, [id, {kind: "class", phase: "heritage", index: 0, keys: 0, node: node as unknown as import("../parse.js").ClassNode, parentClassId}]])});
+      let keys = 0;
+      ((node.body as Record<string, unknown>).body as Array<Record<string, unknown>>).forEach((element, index) => {
+        if (element.computed !== true) return;
+        pending.push({value: element.key, blocks, finalizers: frame.finalizers,
+          expressions: new Map([...frame.expressions, [id, {kind: "class", phase: "keys", index, keys: keys++, node: node as unknown as import("../parse.js").ClassNode, parentClassId}]])});
+      });
+      continue;
     }
     for (const [key, value] of Object.entries(node)) {
       if (node.type === "SwitchStatement" && key === "cases" && typeof node.nodeId === "number" && Array.isArray(value)) {
@@ -226,12 +242,51 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     throw new TypeError("Invalid generator AST identity: missing expression continuation");
   for (const [id, expression] of expressions) {
     const expected = yieldExpressions?.get(Number(id));
+    if (expected?.kind === "class") {
+      const parentAbsent = (expression.parent as {kind?: string} | null)?.kind === "undefined";
+      const prototypeAbsent = (expression.prototypeParent as {kind?: string} | null)?.kind === "undefined";
+      if (expected.phase === "keys" && (expected.node.superClass !== undefined ? parentAbsent || prototypeAbsent : !parentAbsent || !prototypeAbsent))
+        throw new TypeError("Invalid class continuation heritage.");
+      const scopeId = String((expression.scope as {id: number}).id);
+      const scope = heap[scopeId] as Record<string, unknown>;
+      const bindings = scope.bindings as Array<[string, number]>;
+      const cells = scope.cells as Array<{kind: string; initialized: boolean}>;
+      const name = expected.node.id?.name;
+      if (scope.functionBoundary !== false || ["globalEnvironment", "moduleEnvironment", "objectEnvironment", "withObject", "simpleCatchParameter", "resourceState"].some(key => Object.hasOwn(scope, key)) || bindings.length !== (name === undefined ? 0 : 1) ||
+          (name !== undefined && (bindings[0]![0] !== name || cells[bindings[0]![1]]!.kind !== "const" || cells[bindings[0]![1]]!.initialized)))
+        throw new TypeError("Invalid class lexical binding.");
+      const privateNames = new Set(expected.phase === "heritage" ? [] : expected.node.body.body.flatMap(element =>
+        element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier" ? [element.key.name] : []));
+      const actualNames = (scope.privateNames ?? []) as Array<[string, unknown]>;
+      if (actualNames.length !== privateNames.size || actualNames.some(([name]) => !privateNames.has(name)))
+        throw new TypeError("Invalid class private names.");
+      const ancestors = new Set<string>();
+      let current = record.suspendedScope as {id?: number};
+      while (current.id !== undefined && !ancestors.has(String(current.id))) {
+        ancestors.add(String(current.id));
+        current = (heap[String(current.id)] as {parent: {id?: number}}).parent;
+      }
+      if (!ancestors.has(scopeId) || !ancestors.has(String((record.scope as {id: number}).id)))
+        throw new TypeError("Invalid class scope ancestry.");
+      const enclosing = expected.parentClassId === undefined ? record.scope
+        : (record.expressionStates as Record<string, {scope: unknown}>)[String(expected.parentClassId)]?.scope;
+      const ordered = [...ancestors];
+      if (enclosing === undefined || ordered.indexOf(String((enclosing as {id: number}).id)) <= ordered.indexOf(scopeId))
+        throw new TypeError("Invalid class scope order.");
+      let keyIndex = 0;
+      for (const element of expected.node.body.body.slice(0, expected.index)) {
+        if (element.type === "StaticBlock" || !element.computed) continue;
+        if ((expression.keys as unknown[])[keyIndex++] === "prototype" && element.static)
+          throw new TypeError("Invalid completed static class key.");
+      }
+    }
     const compatibleKind = expected?.kind === expression.kind ||
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
         (expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
         (expected.kind === "yield-delegate" && expected.async !== expression.async) ||
+        (expected.kind === "class" && (expected.phase !== expression.phase || expected.keys !== (expression.keys as unknown[]).length)) ||
         (expected.kind === "switch" && (expected.phase !== expression.phase || expected.statementIndex !== expression.statementIndex)) ||
         ((expected.kind === "for" || expected.kind === "for-of") && expected.phase !== expression.phase) ||
         (expected.kind === "for-in" && expected.phase !== (expression.phase ?? "body")) ||

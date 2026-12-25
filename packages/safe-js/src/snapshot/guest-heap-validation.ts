@@ -1172,6 +1172,17 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         }
         if (expression.kind === "binary") {
           fields(expression, ["kind", "left"]);
+        } else if (expression.kind === "class") {
+          fields(expression, ["kind", "phase", "scope", "parent", "prototypeParent", "keys", "index"]);
+          if (expression.phase !== "heritage" && expression.phase !== "keys") throw new TypeError("Invalid class phase.");
+          reference(expression.scope, ["scope-frame"]);
+          integer(expression.index);
+          for (const key of array(expression.keys)) if (typeof key !== "string") reference(key, ["symbol"]);
+          if (expression.phase === "heritage" && (expression.index !== 0 || array(expression.keys).length !== 0 ||
+              !absent(expression.parent) || !absent(expression.prototypeParent))) throw new TypeError("Invalid class heritage state.");
+          if (!absent(expression.parent) && expression.parent !== null) callable(expression.parent);
+          if (expression.parent === null && expression.prototypeParent !== null) throw new TypeError("Invalid null class heritage.");
+          if (!absent(expression.prototypeParent) && expression.prototypeParent !== null) reference(expression.prototypeParent, objectKinds);
         } else if (expression.kind === "dynamic-import") {
           fields(expression,["kind","source"]);
         } else if (expression.kind === "declaration") {
@@ -1502,10 +1513,19 @@ export function validateGuestHeapGraphs(
     }
   }
   // Resolve both target kinds together, caching each suffix exactly once.
+  const classParents = new Set<string>();
+  for (const raw of Object.values(heap)) {
+    const node = record(raw);
+    if (node.kind !== "guest-generator") continue;
+    for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
+      if (expression.kind === "class" && expression.parent !== null && !absent(expression.parent))
+        classParents.add(String(record(expression.parent).id));
+    }
+  }
   const finished = new Map<string, { callable: boolean; constructible?: boolean }>();
   for (const [id, raw] of Object.entries(heap)) {
     const root = record(raw);
-    if ((root.kind !== "guest-proxy" && root.kind !== "bound-function") || finished.has(id)) continue;
+    if ((root.kind !== "guest-proxy" && root.kind !== "bound-function" && !classParents.has(id)) || finished.has(id)) continue;
     const path = new Map<string, Record<string, unknown>>();
     let current = id;
     let flags = finished.get(current);
@@ -1532,5 +1552,8 @@ export function validateGuestHeapGraphs(
       }
       finished.set(visited, flags);
     }
+    finished.set(id, flags);
   }
+  for (const id of classParents)
+    if (finished.get(id)?.constructible === false) throw new TypeError("Invalid non-constructible class heritage.");
 }

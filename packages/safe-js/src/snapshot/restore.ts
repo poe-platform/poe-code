@@ -1866,6 +1866,15 @@ function restoreGuestGenerator(
     origin.finallyCompletions = completions;
     const expressions = new Map<number, import("../interp/generator-expression-state.js").GeneratorExpressionState>();
     for (const [id, expression] of Object.entries(serialized.expressionStates ?? {})) {
+      if (expression.kind === "class") {
+        const parent = deserializeValue(expression.parent, state) as SandboxValue;
+        if (parent !== undefined && parent !== null && (!isSandboxClosure(parent) || parent.construct === undefined))
+          throw new TypeError("Invalid non-constructible class heritage.");
+        expressions.set(Number(id), { ...expression, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
+          parent, prototypeParent: deserializeValue(expression.prototypeParent, state) as SandboxValue,
+          keys: expression.keys.map(key => deserializeValue(key, state) as SandboxValue) });
+        continue;
+      }
       expressions.set(Number(id), expression.kind === "binary"
         ? { kind: "binary", left: deserializeValue(expression.left, state) as SandboxValue }
         : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:deserializeValue(expression.source,state) as SandboxValue}

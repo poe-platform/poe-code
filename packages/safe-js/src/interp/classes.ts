@@ -16,6 +16,7 @@ import { addPrivateElement, type PrivateName, type PrivateElement } from "./priv
 import { hoistVarDeclarations } from "./var-hoist.js";
 import { propertyFunctionName } from "./property-key.js";
 import { constructionStates, type ConstructionState } from "./construction-state.js";
+import type { GeneratorExpressionState } from "./generator-expression-state.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue, isSandboxClosure } from "./values.js";
 
 export type Field = { element: Extract<ClassElement, { type: "PropertyDefinition" }>; key: string | symbol; privateName?: PrivateName };
@@ -27,17 +28,26 @@ export async function evaluateClass(
   evaluateNode: EvaluateAsyncNode,
   callContext: SandboxCallContext
 ): Promise<AsyncEvaluationResult> {
-  const scope = context.scope.child();
-  if (node.id !== undefined) scope.predeclare(node.id.name, "const");
+  const restored = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (restored !== undefined && restored.kind !== "class") throw new TypeError("Invalid class continuation.");
+  const scope = restored?.scope ?? context.scope.child();
+  if (restored === undefined && node.id !== undefined) scope.predeclare(node.id.name, "const");
+  const progress: Extract<GeneratorExpressionState, {kind: "class"}> = restored === undefined
+    ? {kind: "class", phase: "heritage", scope, parent: undefined, prototypeParent: undefined, keys: [], index: 0}
+    : {...restored, keys: [...restored.keys]};
+  if (context.generatorYield !== undefined && node.nodeId !== undefined) context = {
+    ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, progress]])
+  };
   const classContext = { ...context, scope, inferredName: undefined, strict: true };
-  let parent: SandboxValue;
-  let prototypeParent: SandboxValue;
+  let parent = progress.parent;
+  let prototypeParent = progress.prototypeParent;
   const fields: Field[] = [];
   const statics: StaticElement[] = [];
   let constructor: SandboxClosure | undefined;
-  const release = retainValues(context.budget, () => [parent, prototypeParent, constructor, ...fields.map(field => field.key), ...statics.flatMap(field => "key" in field ? [field.key] : [])]);
+  const release = retainValues(context.budget, () => [parent, prototypeParent, constructor, ...progress.keys, ...fields.map(field => field.key), ...statics.flatMap(field => "key" in field ? [field.key] : [])]);
   try {
-    if (node.superClass !== undefined) {
+    if (progress.phase === "heritage" && node.superClass !== undefined) {
       const result = await evaluateNode(node.superClass, classContext);
       if (result.kind !== "normal") return result;
       parent = result.value;
@@ -48,8 +58,26 @@ export async function evaluateClass(
         throw new TypeError("Class extends value has an invalid prototype.");
     }
     const derived = node.superClass !== undefined;
-    for (const element of node.body.body)
-      if (element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier") scope.declarePrivateName(element.key.name);
+    if (progress.phase === "heritage") {
+      for (const element of node.body.body)
+        if (element.type !== "StaticBlock" && element.key.type === "PrivateIdentifier") scope.declarePrivateName(element.key.name);
+      progress.parent = parent;
+      progress.prototypeParent = prototypeParent;
+      progress.phase = "keys";
+    }
+    // Computed keys are the suspension points of class definition. Keep their
+    // values and lexical environment before assembling the inaccessible class.
+    const pattern = createPatternContext(classContext, scope, evaluateNode);
+    for (; progress.index < node.body.body.length; progress.index++) {
+      const element = node.body.body[progress.index]!;
+      context.budget.visitNode();
+      if (element.type === "StaticBlock" || !element.computed) continue;
+      const result = await evaluateNode(element.key, classContext);
+      if (result.kind !== "normal") return result;
+      const key = await pattern.toPropertyKey(result.value);
+      if (element.static && key === "prototype") throw new TypeError("Invalid static class property prototype.");
+      progress.keys.push(key);
+    }
     constructor = createClassConstructor(node, { ...classContext, inferredName: context.inferredName }, evaluateNode, fields);
     const instancePrivate = classOrigins.get(constructor)!.privateMethods;
     const staticPrivate = new Map<PrivateName, PrivateElement>();
@@ -59,9 +87,8 @@ export async function evaluateClass(
     if (derived) setSandboxPrototype(prototype, prototypeParent as object | null, context.budget);
     if (isSandboxClosure(parent)) setSandboxPrototype(constructor, parent, context.budget);
 
-    const pattern = createPatternContext(classContext, scope, evaluateNode);
+    let keyIndex = 0;
     for (const element of node.body.body) {
-      context.budget.visitNode();
       if (element.type === "StaticBlock") {
         statics.push({ element });
         continue;
@@ -70,9 +97,7 @@ export async function evaluateClass(
       let key: string | symbol;
       const privateName = element.key.type === "PrivateIdentifier" ? scope.resolvePrivateName(element.key.name) : undefined;
       if (element.computed) {
-        const result = await evaluateNode(element.key, classContext);
-        if (result.kind !== "normal") return result;
-        key = await pattern.toPropertyKey(result.value);
+        key = progress.keys[keyIndex++] as string | symbol;
       } else {
         key = privateName !== undefined ? `#${privateName.description}` : element.key.type === "Identifier" ? element.key.name : String((element.key as { value: string | number }).value);
       }

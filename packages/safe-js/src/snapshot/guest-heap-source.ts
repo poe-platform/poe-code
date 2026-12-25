@@ -49,7 +49,7 @@ export function validateGuestHeapSource(heap: Record<string, unknown>, ast: unkn
         : dynamicSources.get((record.dynamicSource as {id: number}).id)!.nodes;
       const origin = nodes.get(record.astNodeId as number);
       try {
-        validateGuestFunctionAst(record, origin);
+        validateGuestFunctionAst(record, origin, heap);
         if (record.kind === "guest-function") constructibility.set(id, isConstructibleGuestFunction(origin as unknown as Record<string, unknown>, record));
       }
       catch (error) {

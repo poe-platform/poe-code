@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand, type TarCommandsOptions } from "./index.js";
 import { headerBytes, parseHeader, applyPax } from "./format.js";
@@ -82,6 +82,32 @@ for (const [expression, input, expected] of [
   try {
     await archive(fs, [input]);
     assert.deepEqual(await run(fs, ["tf", "archive", `--transform=${expression}`, "--show-transformed-names"]), { exitCode: 0, stdout: `${expected}\n`, stderr: "" });
+  } finally { await fs.destroy(); }
+});
+
+// Recorded GNU tar 1.35 directory names exclude the stored slash during substitution.
+for (const [expression, directory, file] of [
+  ["s,$,-v2,", "empty-v2", "file-v2"],
+  ["s,^empty$,renamed,", "renamed", "file"],
+  ["s,^empty/,renamed/,", "empty", "file"],
+  ["s,^,prefix-,", "prefix-empty", "prefix-file"],
+  ["s,file,renamed,", "empty", "renamed"],
+] as const) test(`tar transforms directory names with ${expression}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/archive", Buffer.concat([
+      headerBytes({ name: "empty/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 }),
+      headerBytes({ name: "file", type: "0", linkname: "", size: 5, mode: 0o644, uid: 0, gid: 0, mtime: 0 }),
+      Buffer.from("hello"), new Uint8Array(507 + 1024),
+    ]));
+    const flags = [`--transform=${expression}`, "--show-transformed-names"];
+    const expected = { exitCode: 0, stdout: `${directory}/\n${file}\n`, stderr: "" };
+    assert.deepEqual(await run(fs, ["tf", "archive", ...flags]), expected);
+    await mkdirFusePath(fs, "/dest");
+    assert.deepEqual(await run(fs, ["xvf", "archive", "-C", "dest", ...flags]), expected);
+    assert.deepEqual((await readFuseDirectory(fs, "/dest")).map(entry => new TextDecoder().decode(entry.name)).sort(), [directory, file].sort());
+    assert.equal((await statFusePath(fs, `/dest/${directory}`)).type, "directory");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/dest/${file}`)), "hello");
   } finally { await fs.destroy(); }
 });
 

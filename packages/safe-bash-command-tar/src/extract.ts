@@ -394,7 +394,9 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (payloadSize > budget.limits.maxTotalBytes - budget.totalBytes) fail("total payload byte limit exceeded");
       budget.totalBytes += payloadSize;
       let relative: string | undefined;
-      const effectiveEntryName = options.mode === "x" && options.transforms.length ? await transformedNames.apply(entry.name) : entry.name;
+      const directorySuffix = (entry.type === "5" || entry.type === "D") && entry.name.endsWith("/") ? "/" : "";
+      const transformName = directorySuffix ? entry.name.slice(0, -1) : entry.name;
+      const effectiveEntryName = options.mode === "x" && options.transforms.length ? await transformedNames.apply(transformName) + directorySuffix : entry.name;
       if (options.mode === "x" && options.transforms.length && entry.linkname) entry.linkname = await transformedNames.apply(entry.linkname, entry.type === "1" ? "h" : "s");
       if (options.mode === "x") relative = relativeName(effectiveEntryName, options.strip);
       const name = entry.name.replace(/^\/+/u, "");
@@ -430,7 +432,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (options.mode === "t") {
         const shown = options.showTransformedNames ? {
           ...entry,
-          name: await transformedNames.apply(entry.name),
+          name: await transformedNames.apply(transformName) + directorySuffix,
           linkname: entry.linkname ? await transformedNames.apply(entry.linkname, entry.type === "1" ? "h" : "s") : entry.linkname,
         } : entry;
         if (options.showTransformedNames && options.strip > 0) {

@@ -1264,6 +1264,52 @@ fn parse_sed_cmd(
         }
     }
     let op = match first {
+        'v' if !posix => {
+            let argument = rest[1..].trim_start();
+            let end = argument
+                .find(|c: char| c.is_ascii_whitespace() || c == '#')
+                .unwrap_or(argument.len());
+            let version = if end == 0 {
+                b"4.0"
+            } else {
+                &argument.as_bytes()[..end]
+            };
+            let supported = b"4.9";
+            let mut index = 0;
+            while index < version.len() || index < supported.len() {
+                let required = version.get(index);
+                let current = supported.get(index);
+                let comparison = if required.is_some_and(u8::is_ascii_digit)
+                    && current.is_some_and(u8::is_ascii_digit)
+                {
+                    // GNU orders zero-prefixed digit runs below the nonzero runs in 4.9.
+                    // Compare lengths and bytes without bounded integer conversion.
+                    if required == Some(&b'0') {
+                        break;
+                    }
+                    let required_end = index
+                        + version[index..].iter().take_while(|b| b.is_ascii_digit()).count();
+                    let current_end = index
+                        + supported[index..].iter().take_while(|b| b.is_ascii_digit()).count();
+                    let comparison = required_end.cmp(&current_end).then_with(|| {
+                        version[index..required_end].cmp(&supported[index..current_end])
+                    });
+                    index = required_end;
+                    comparison
+                } else {
+                    index += 1;
+                    required.cmp(&current)
+                };
+                if comparison.is_gt() {
+                    return Err("sed: expected newer version of sed\n".into());
+                }
+                if comparison.is_lt() {
+                    break;
+                }
+            }
+            // A version requirement is checked during compilation, regardless of addresses.
+            return parse_sed_cmd(&argument[end..], extended, posix, cwd, bytewise);
+        }
         'd' => {
             if !rest[1..].trim().is_empty() && !rest[1..].trim().starts_with('#') {
                 return Err("sed: unexpected text after 'd' command\n".to_string());

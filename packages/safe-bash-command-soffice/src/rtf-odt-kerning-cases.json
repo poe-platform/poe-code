@@ -14,7 +14,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "false",
@@ -31,7 +31,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "mixed-false-true",
@@ -56,7 +56,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "96dec703744cdc241184649d2c81fe457ae5c172eb4901876d1f8cde520e1e41"
+    "baselineContentSHA256": "556de5f78b209fccd558471e50ce67980bc46fb60e9bfde6f953f9e669b73435"
   },
   {
     "name": "mixed-true-false",
@@ -81,7 +81,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "96dec703744cdc241184649d2c81fe457ae5c172eb4901876d1f8cde520e1e41"
+    "baselineContentSHA256": "556de5f78b209fccd558471e50ce67980bc46fb60e9bfde6f953f9e669b73435"
   },
   {
     "name": "true",
@@ -98,7 +98,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "times-9-kern0",
@@ -115,7 +115,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "e6946c3b8466703ad0e7483a0d506df78065049c617ac5fc476abb9fe614643b"
+    "baselineContentSHA256": "f89b184f02c80290adc41e097bf3e00561c3afe5f237b9cc63fac06b9a324715"
   },
   {
     "name": "times-9-kern1",
@@ -132,7 +132,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "e6946c3b8466703ad0e7483a0d506df78065049c617ac5fc476abb9fe614643b"
+    "baselineContentSHA256": "f89b184f02c80290adc41e097bf3e00561c3afe5f237b9cc63fac06b9a324715"
   },
   {
     "name": "times-9-kern1998",
@@ -149,7 +149,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "e6946c3b8466703ad0e7483a0d506df78065049c617ac5fc476abb9fe614643b"
+    "baselineContentSHA256": "f89b184f02c80290adc41e097bf3e00561c3afe5f237b9cc63fac06b9a324715"
   },
   {
     "name": "times-24-kern0",
@@ -166,7 +166,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "6c821050510e2fafe17f3cf7cd5221ff38b5323672634cbb212f0f5a368b6bb4"
+    "baselineContentSHA256": "14102305493b72513994b85bce617add1cec08d7c55e1692e39fd6549c373356"
   },
   {
     "name": "times-24-kern1",
@@ -183,7 +183,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "6c821050510e2fafe17f3cf7cd5221ff38b5323672634cbb212f0f5a368b6bb4"
+    "baselineContentSHA256": "14102305493b72513994b85bce617add1cec08d7c55e1692e39fd6549c373356"
   },
   {
     "name": "times-24-kern1998",
@@ -200,7 +200,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "6c821050510e2fafe17f3cf7cd5221ff38b5323672634cbb212f0f5a368b6bb4"
+    "baselineContentSHA256": "14102305493b72513994b85bce617add1cec08d7c55e1692e39fd6549c373356"
   },
   {
     "name": "times-12-kern23",
@@ -217,7 +217,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "times-12-kern24",
@@ -234,7 +234,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "times-12-kern25",
@@ -251,7 +251,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "times-12-kern1998",
@@ -268,7 +268,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "4169700e66dc9b31e3647b3ee17661d578d3d4591b244f2d14ffd004cd444c62"
+    "baselineContentSHA256": "d66bdc178a8cb10305adc9324e1586f7e3bc55fd42810ecd32f16db7d64071c2"
   },
   {
     "name": "arial-12-kern0",
@@ -285,7 +285,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "7b3784ec1075dc2126890f8af3bfd2e0a0159eeb76ceab5992e35f63ec8c0b9a"
+    "baselineContentSHA256": "539ba0de4e704cd26090cba971c8fcd9b713a9497c34cd45fe231ddf8a27e084"
   },
   {
     "name": "arial-12-kern1",
@@ -302,7 +302,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "7b3784ec1075dc2126890f8af3bfd2e0a0159eeb76ceab5992e35f63ec8c0b9a"
+    "baselineContentSHA256": "539ba0de4e704cd26090cba971c8fcd9b713a9497c34cd45fe231ddf8a27e084"
   },
   {
     "name": "calibri-12-kern0",
@@ -319,7 +319,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "bfc112231aaebda0172b7753d7c345d5d75a511be19f659ac7b807efdc101ce7"
+    "baselineContentSHA256": "f0eac53813932b5f5e1a76f75ed8667764dba8ce189b1c8cd3c07a6f93204b71"
   },
   {
     "name": "calibri-12-kern1",
@@ -336,7 +336,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "bfc112231aaebda0172b7753d7c345d5d75a511be19f659ac7b807efdc101ce7"
+    "baselineContentSHA256": "f0eac53813932b5f5e1a76f75ed8667764dba8ce189b1c8cd3c07a6f93204b71"
   },
   {
     "name": "times-bolditalic-kern0",
@@ -353,7 +353,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "2176c02d857218192bf6f8902261d059b5d14328bf826cc49425053e3197ca99"
+    "baselineContentSHA256": "4c1fd737e69ffb78cc9a96bd9a502078ed3d375ff8a2cbe6fe009412c1ded238"
   },
   {
     "name": "times-bolditalic-kern1",
@@ -370,7 +370,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "2176c02d857218192bf6f8902261d059b5d14328bf826cc49425053e3197ca99"
+    "baselineContentSHA256": "4c1fd737e69ffb78cc9a96bd9a502078ed3d375ff8a2cbe6fe009412c1ded238"
   },
   {
     "name": "times-plain-reset-kern0",
@@ -391,7 +391,7 @@
         }
       ]
     ],
-    "baselineContentSHA256": "f3b7e4d447ab489fcf856dc2e2c78d1142de63e74efb98eb6954eef857a4a7d8"
+    "baselineContentSHA256": "2e0e5e0a9a9d3ef9b377f907d48ba583ecab6c3be26e6e2ad043ac00dbfe4be3"
   },
   {
     "name": "times-plain-reset-kern1",
@@ -416,6 +416,6 @@
         }
       ]
     ],
-    "baselineContentSHA256": "f3b7e4d447ab489fcf856dc2e2c78d1142de63e74efb98eb6954eef857a4a7d8"
+    "baselineContentSHA256": "2e0e5e0a9a9d3ef9b377f907d48ba583ecab6c3be26e6e2ad043ac00dbfe4be3"
   }
 ]

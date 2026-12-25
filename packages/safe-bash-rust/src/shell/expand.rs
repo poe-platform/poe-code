@@ -4441,8 +4441,15 @@ pub fn expand_globs_in_word_with_projection(
 
     let is_abs = pattern.starts_with('/');
     let trimmed = pattern.trim_start_matches('/').trim_end_matches('/');
-    let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
-    let globstar = globstar && segments.contains(&"**");
+    let globstar = globstar && trimmed.split('/').any(|segment| segment == "**");
+    let mut segments = Vec::new();
+    for segment in trimmed.split('/').filter(|s| !s.is_empty()) {
+        if globstar && budget.tick_globstar_state().is_err() { return Vec::new(); }
+        segments.push(segment);
+    }
+    // Charge before retaining the root or any candidate below. The budget is
+    // shared by every glob expansion in this execution, including subshells.
+    if globstar && budget.tick_globstar_state().is_err() { return Vec::new(); }
     let root_dir = if is_abs { "/" } else { cwd };
     let root_prefix = if is_abs { "/" } else { "" };
 
@@ -4591,6 +4598,7 @@ fn expand_glob_segments(
                 if entry == "." || entry == ".." || (entry.starts_with('.') && !dotglob) {
                     continue;
                 }
+                if budget.tick_globstar_state().is_err() { return; }
                 let child_dir = absolute_operand(&directory, &entry);
                 let child_prefix = if prefix.is_empty() {
                     entry
@@ -4639,6 +4647,7 @@ fn expand_glob_segments(
     }
 
     if seg == "." || seg == ".." || (!nocaseglob && !has_glob_meta_ext(seg, extglob)) {
+        if globstar && budget.tick_globstar_state().is_err() { return; }
         let literal_seg = unescape_glob_segment(seg);
         let next_dir = absolute_operand(cur_dir, &literal_seg);
         let next_prefix = if cur_prefix.is_empty() {
@@ -4694,6 +4703,7 @@ fn expand_glob_segments(
             glob_match_slice(&seg.chars().collect::<Vec<_>>(), &entry.chars().collect::<Vec<_>>(), nocaseglob, extglob, true, &PatternLocale::default())
         } else { glob_match_full(seg, &entry, nocaseglob, extglob) };
         if matches {
+            if globstar && budget.tick_globstar_state().is_err() { return; }
             let child_dir = absolute_operand(cur_dir, &entry);
             let child_prefix = if cur_prefix.is_empty() {
                 entry.clone()

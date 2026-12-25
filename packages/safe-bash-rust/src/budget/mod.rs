@@ -19,6 +19,8 @@ pub struct ShellLimits {
     pub max_function_depth: usize,
     pub max_expansion_fields: usize,
     pub max_expansion_bytes: usize,
+    /// Maximum recursive glob segments and path candidates per execution.
+    pub max_globstar_states: usize,
     pub max_globstar_entries: usize,
     pub max_memory_bytes: usize,
     pub max_redirects: usize,
@@ -81,6 +83,7 @@ impl Default for ShellLimits {
             max_function_depth: 64,
             max_expansion_fields: 50_000,
             max_expansion_bytes: 8 * 1024 * 1024,
+            max_globstar_states: usize::MAX,
             max_globstar_entries: usize::MAX,
             max_memory_bytes: 64 * 1024 * 1024,
             max_redirects: 64,
@@ -191,6 +194,7 @@ pub struct ExecutionBudget {
     background_jobs: Arc<AtomicUsize>,
     output_bytes: Arc<AtomicUsize>,
     pipeline_bytes: Arc<AtomicUsize>,
+    globstar_states: Arc<AtomicUsize>,
     globstar_entries: Arc<AtomicUsize>,
     source_bytes: Arc<AtomicUsize>,
     fs_ops: Arc<AtomicUsize>,
@@ -229,6 +233,7 @@ impl ExecutionBudget {
             background_jobs: Arc::new(AtomicUsize::new(0)),
             output_bytes: Arc::new(AtomicUsize::new(0)),
             pipeline_bytes: Arc::new(AtomicUsize::new(0)),
+            globstar_states: Arc::new(AtomicUsize::new(0)),
             globstar_entries: Arc::new(AtomicUsize::new(0)),
             source_bytes: Arc::new(AtomicUsize::new(0)),
             fs_ops: Arc::new(AtomicUsize::new(0)),
@@ -421,6 +426,19 @@ impl ExecutionBudget {
             })
             .map(|_| ())
             .map_err(|_| self.record_exceeded("EFBIG: directory limit exceeded".into()))
+    }
+
+    pub(crate) fn tick_globstar_state(&self) -> Result<(), String> {
+        self.check_cancelled()?;
+        self.globstar_states
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                (count < self.limits.max_globstar_states).then(|| count + 1)
+            })
+            .map(|_| ())
+            .map_err(|_| self.record_exceeded(ShellLimits::limit_error(
+                "maxGlobstarStates",
+                self.limits.max_globstar_states,
+            )))
     }
 
     pub fn add_source_bytes(&self, bytes: usize) -> Result<(), String> {

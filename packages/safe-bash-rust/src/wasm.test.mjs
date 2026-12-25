@@ -2,6 +2,7 @@ import "./pipestatus.wasm.test.mjs";
 import "./pipeline-bytes.wasm.test.mjs";
 import "./globstar-entries.wasm.test.mjs";
 import "./syntax-depth.wasm.test.mjs";
+import "./globstar-states.wasm.test.mjs";
 import "./force-native-fs.wasm.test.mjs";
 import "./cd-diagnostic.wasm.test.mjs";
 import "./cd-work.wasm.test.mjs";

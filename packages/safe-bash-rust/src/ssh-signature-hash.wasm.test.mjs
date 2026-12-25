@@ -15,7 +15,7 @@ for (const vector of fixture.vectors) {
         const result = await shell.exec(`ssh-keygen ${args} < /payload`);
         assert.equal(result.exitCode, vector.valid ? 0 : 1, result.stderr);
         if (vector.valid) assert.match(result.stdout, /Good "file" signature/);
-        else assert.equal(result.stdout, "");
+        else assert.equal(result.stdout, mode === "verify" ? fixture.verifyFailure.stdout : "");
         assert.equal((await shell.exec(`printf tampered | ssh-keygen ${args}`)).exitCode, 1);
       }
     } finally { await shell.dispose(); }

@@ -1123,7 +1123,7 @@ impl ZeroRegex {
         };
         let (ere, _) = super::text::sed_pattern(&source, false, true, false)?;
         let branches =
-            parse_rx_branches(&ere, false, RxDialect::Csplit).map_err(|err| err.message)?;
+            parse_rx_branches(&ere, false, RxDialect::Csplit { bytewise }).map_err(|err| err.message)?;
         let mut rx = Self::from_branches([branches], false, false, false);
         if bytewise {
             rx.search = RxSearch::BytewiseLongest;
@@ -2247,7 +2247,7 @@ struct RxFlags {
 enum RxDialect<'a> {
     Auto,
     Sed { ignore_case: bool, multiline: Option<char>, bytewise: bool },
-    Csplit,
+    Csplit { bytewise: bool },
     SedExtended { ignore_case: bool },
     Awk,
     Csvgrep,
@@ -2518,9 +2518,9 @@ fn parse_rx_branches(
 ) -> Result<ParsedRegex, RxParseError> {
     let jq = matches!(dialect, RxDialect::Jq(_));
     let csvgrep = matches!(dialect, RxDialect::Csvgrep);
-    let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
+    let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit { .. });
     let sed_command = matches!(dialect, RxDialect::Sed { .. });
-    let sed_unicode = matches!(dialect, RxDialect::Sed { bytewise: false, .. });
+    let unicode_classes = matches!(dialect, RxDialect::Sed { bytewise: false, .. } | RxDialect::Csplit { bytewise: false });
     let sed_icase = matches!(dialect, RxDialect::Sed { ignore_case: true, .. });
     let sed_multiline = match dialect {
         RxDialect::Sed { multiline, .. } => multiline,
@@ -2719,7 +2719,9 @@ fn parse_rx_branches(
                     newline: mode.dotall && sed_multiline.is_none(),
                     nul: sed_multiline != Some('\0') && !matches!(
                         dialect,
-                        RxDialect::Rg { dot_nul: false, .. } | RxDialect::Grep { dot_nul: false, .. } | RxDialect::Csplit
+                        RxDialect::Rg { dot_nul: false, .. }
+                            | RxDialect::Grep { dot_nul: false, .. }
+                            | RxDialect::Csplit { .. }
                     ),
                 }
             }
@@ -3053,13 +3055,13 @@ fn parse_rx_branches(
                                 ));
                                 parsed.cross_line = true;
                             } else if let Some(class) = posix_class_ranges(&name) {
-                                // C/POSIX remain byte classes; UTF-8 sed uses Unicode letters.
+                                // C/POSIX remain byte classes; UTF-8 BRE uses Unicode letters.
                                 let property = match name.as_str() {
                                     "alpha" | "alnum" => Some("Alphabetic"),
                                     "lower" => Some("Lowercase"),
                                     "upper" => Some("Uppercase"),
                                     _ => None,
-                                }.filter(|_| sed_unicode);
+                                }.filter(|_| unicode_classes);
                                 if let Some(property) = property {
                                     properties.extend(yq_class_ranges(
                                         mdq_class::lookup(property, sed_icase).unwrap(),
@@ -3220,7 +3222,7 @@ fn parse_rx_branches(
                         ranges.push((delimiter, delimiter));
                     }
                 }
-                if yq || (unicode_rg || sed_unicode) && (mode.icase || !properties.is_empty()) {
+                if yq || (unicode_rg || unicode_classes) && (mode.icase || !properties.is_empty()) {
                     mdq_class::yq_bracket(ranges, properties, negate, mode.icase || sed_icase)
                 } else {
                     RxAtom::Class {

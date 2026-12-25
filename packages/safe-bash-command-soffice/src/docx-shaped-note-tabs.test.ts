@@ -75,9 +75,12 @@ for (const route of ["sync", "file"] as const) {
   for (const alignment of ["left", "center", "right"])
   test(`shaped tab width participates in paragraph ${alignment} alignment (${route})`, async () => {
     const glyphs = await convert(document("footnote", "ltr", "א", 144, alignment), route);
-    const note = glyphs.slice(5), left = Math.min(...note.map(g => g.matrix[4])), right = Math.max(...note.map(g => g.matrix[4] + g.advanceWidth));
-    const anchor = alignment === "left" ? left : alignment === "right" ? right : (left + right) / 2;
-    assert.ok(Math.abs(anchor - (alignment === "left" ? 90.1 : alignment === "right" ? 522.1 : 306.1)) < 0.01, `${anchor}`);
+    // Native LibreOffice aligns the laid-out portions. A fallback glyph's
+    // painted advance is not the logical right edge used for alignment.
+    const note = glyphs.slice(5);
+    assert.deepEqual(note.map(g => g.unicode), ["1", "א"]);
+    const origins = {left: 90.1, center: 230.1, right: 370.1};
+    assert.ok(Math.abs(note[0]!.matrix[4] - origins[alignment as keyof typeof origins]) < 0.025);
   });
   test(`shaped tabs wrap within the footnote column (${route})`, async () => {
     const glyphs = await convert(document("footnote", "ltr", "א\t" + "word ".repeat(30) + "End\nא\tC", 72, "left", '<w:ind w:left="360" w:firstLine="360"/>'), route);

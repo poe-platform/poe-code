@@ -573,8 +573,10 @@ impl<'a> Document<'a> {
                     ),
                     ("flags", Str("K__".into())),
                 ];
+                // LOAS timing is learned after the 1024-byte read completing its first packet.
                 // A lone AC-3 frame is flushed before the parser establishes timing.
-                if self.format == "ac3" && self.packets.len() == 1 {
+                if (self.format == "latm" && bytes.len() <= self.packets[0].len().div_ceil(1024) * 1024)
+                    || (self.format == "ac3" && self.packets.len() == 1) {
                     row.retain_mut(|(key, value)| {
                         if matches!(*key, "pts" | "pts_time" | "dts" | "dts_time" | "duration" | "duration_time") {
                             *value = Str("N/A".into());

@@ -23059,11 +23059,8 @@ fn cmd_install(
                 if target.canonical_path == source.canonical_path {
                     return Err(format!("{src_label} and {dst_label} are the same file"));
                 }
-                if compare_mode && stat.kind == VfsEntryKind::File && src_entry.stat.metadata.kind == VfsEntryKind::File
-                    && (stat.mode | src_entry.stat.metadata.mode | target_mode) & 0o7000 == 0
-                    && stat.size == src_entry.stat.metadata.size && stat.mode & 0o7777 == target_mode {
-                    return Err("cannot compare ownership: Operation not supported (caller or file identity unavailable)".into());
-                }
+                // Without a native caller identity, -C cannot prove ownership matches.
+                // Fall through to ordinary installation instead of skipping the copy.
                 if backup_mode != BackupMode::None {
                     let backup_error = |e: String| format!("cannot backup {dst_label}: {}", file_error_reason(&e));
                     let (path, numbered) = super::fs::backup_path(&dst, backup_mode, &suffix, fs, budget).map_err(backup_error)?;

@@ -108,6 +108,14 @@ fn flow(root: usize, nodes: &[Entry]) -> Vec<u16> {
             Task::Node(id) => id,
         };
         let entry = &nodes[id];
+        // yaml stringifies the key collection itself without its anchor property.
+        if id != root
+            && let Some(anchor) = &entry.anchor_name
+        {
+            out.push(38);
+            out.extend_from_slice(anchor);
+            out.push(32);
+        }
         if let Some(tag) = &entry.tag {
             if let Some(kind) = String::from_utf16_lossy(tag).strip_prefix("tag:yaml.org,2002:") {
                 out.extend(units("!!"));

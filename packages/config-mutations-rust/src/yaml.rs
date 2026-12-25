@@ -59,6 +59,7 @@ struct Entry {
     merge: bool,
     text: Option<Vec<u16>>,
     alias_name: Option<Vec<u16>>,
+    anchor_name: Option<Vec<u16>>,
 }
 fn check_aliases(nodes: &[Entry], maximum: usize) -> Result<(), Error> {
     enum Task {
@@ -229,6 +230,7 @@ pub fn parse_with_options(
             merge,
             text,
             alias_name,
+            anchor_name: parser.anchor_names.get(&anchor).cloned(),
         });
         if anchor != 0 {
             anchors.insert(anchor, id);

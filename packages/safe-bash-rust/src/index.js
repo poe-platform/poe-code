@@ -504,6 +504,15 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
           if (admittedHandles) admissionOwners.set(admittedHandles, handles);
           const context = {onInternalError, registerCleanup, command, argv0, args:argumentValues.args, argumentValues,
             cwd, env, stdin, stdinIsDefault, invoke:(name,args,settings)=>invoke(name,args,settings), fs:commandFs, stdout:sinks[0], stderr:sinks[1], signal, capabilities:options.capabilities,
+            inputBudget: {maxBytes: maxInput, check(totalBytes) {
+              check();
+              if (!Number.isSafeInteger(totalBytes) || totalBytes < 0) throw new RangeError("Input byte total must be a nonnegative safe integer");
+              if (totalBytes > maxInput) {
+                code = -9;
+                stopped = new ShellLimitError("maxInputBytes");
+                throw stopped;
+              }
+            }},
             ...(admittedHandles ? {admittedHandles} : {})};
           const pending = definition ? definition.execute(context)
             : composeMiddleware(middleware,async forwarded=>{

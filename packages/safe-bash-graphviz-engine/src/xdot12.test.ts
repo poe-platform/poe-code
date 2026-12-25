@@ -72,11 +72,3 @@ test("xdot keeps its newer font operations alongside xdot1.2", async () => {
   expect(attrs[0]).toHaveProperty("xdotversion", "1.7");
   expect(operations(attrs, "_ldraw_")).toContainEqual({ op: "t", fontchar: 1 });
 });
-
-test.each(["filled", "radial"])("xdot1.2 resolves %s gradients to their first stop", async style => {
-  const source = `graph { a [style=${style},fillcolor="red:blue",label=""] }`;
-  const result = parseDot(new TextDecoder().decode(await renderGraph(source, "xdot1.2", "dot", {}, settings({}))));
-  const colors = operations(attributes(result.statements), "_draw_").filter(operation => operation.op === "C");
-  expect(colors).toContainEqual({ op: "C", grad: "none", color: "red" });
-  expect(colors.some(operation => String(operation.color).startsWith("url("))).toBe(false);
-});

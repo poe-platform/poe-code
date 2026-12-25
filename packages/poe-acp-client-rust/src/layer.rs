@@ -125,6 +125,9 @@ impl Layer {
         let parsed = crate::protocol::parse(source);
         let id = parsed.get("id").cloned().unwrap_or(Value::Null);
         if parsed.get("type") == Some(&s("invalid")) {
+            if parsed.get("notification") == Some(&Value::Bool(true)) {
+                return o(vec![("type", s("none"))]);
+            }
             return o(vec![
                 ("type", s("write")),
                 (

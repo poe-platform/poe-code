@@ -9,7 +9,7 @@ test("packet parser matches original dialect and diagnostic classes", () => {
     "[]",
     "1",
     ...["null", "1", "-1", "1.5", "9007199254740992", '""', '"a"', "true", "{}"].flatMap((id) => [
-      `{"jsonrpc":"2.0","id":${id},"method":"echo","params":3}`,
+      `{"jsonrpc":"2.0","id":${id},"method":"echo","params":[3]}`,
       `{"jsonrpc":"2.0","id":${id},"result":null}`,
       `{"jsonrpc":"2.0","id":${id},"error":{"code":-32602,"message":"bad","data":{"a":1}}}`
     ])

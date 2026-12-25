@@ -67,6 +67,7 @@ export type ParsedJsonRpcMessage =
       type: "invalid";
       id: RequestId;
       error: AcpError;
+      notification?: true;
     };
 
 export interface JsonRpcRequestOptions {
@@ -283,6 +284,12 @@ export function parseJsonRpcMessage(line: string): ParsedJsonRpcMessage {
         id,
         error: invalidRequest(),
       };
+    }
+
+    if (hasOwn(parsed, "params") && (parsed.params === null || typeof parsed.params !== "object")) {
+      return hasId
+        ? { type: "invalid", id, error: invalidRequest() }
+        : { type: "invalid", id, error: invalidRequest(), notification: true };
     }
 
     if (hasId) {
@@ -505,7 +512,9 @@ export class JsonRpcMessageLayer {
     const parsed = parseJsonRpcMessage(line);
 
     if (parsed.type === "invalid") {
-      this.sendMessage(createJsonRpcErrorResponse(parsed.id, parsed.error));
+      if (!parsed.notification) {
+        this.sendMessage(createJsonRpcErrorResponse(parsed.id, parsed.error));
+      }
       return;
     }
 

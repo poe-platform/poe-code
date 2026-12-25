@@ -2638,6 +2638,23 @@ describe("JSON-RPC AcpError handling", () => {
 // ---------------------------------------------------------------------------
 
 describe("parseJsonRpcMessage", () => {
+  it.each([null, true, false, "scalar", 7])("rejects scalar params %j", (params) => {
+    for (const id of [2, "request", null]) {
+      const parsed = parseJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", id, method: "effect", params }));
+      expect(parsed).toMatchObject({
+        type: "invalid",
+        id,
+        error: { code: ACP_ERROR_CODE_INVALID_REQUEST },
+      });
+    }
+    expect(parseJsonRpcMessage(JSON.stringify({ jsonrpc: "2.0", method: "effect", params })))
+      .toMatchObject({
+        type: "invalid",
+        notification: true,
+        error: { code: ACP_ERROR_CODE_INVALID_REQUEST },
+      });
+  });
+
   it("distinguishes request, notification, and response messages", () => {
     const request = parseJsonRpcMessage(
       '{"jsonrpc":"2.0","id":1,"method":"tools/run","params":{"name":"fmt"}}'
@@ -2736,6 +2753,51 @@ describe("serializeJsonRpcMessage", () => {
 });
 
 describe("JsonRpcMessageLayer", () => {
+  it.each([
+    { params: null, valid: false },
+    { params: true, valid: false },
+    { params: false, valid: false },
+    { params: "scalar", valid: false },
+    { params: 7, valid: false },
+    { params: { value: 7 }, valid: true },
+    { params: [7], valid: true },
+    { params: undefined, valid: true },
+  ])("validates fragmented request and notification params $params before dispatch", async ({ params, valid }) => {
+    const { input, written, layer } = createHarness();
+    const requestHandler = vi.fn((value: unknown) => value);
+    const notificationHandler = vi.fn();
+    layer.onRequest("effect", requestHandler);
+    layer.onNotification("effect", notificationHandler);
+    const pending = layer.sendRequest("barrier");
+    const frames = [
+      { jsonrpc: "2.0", id: 2, method: "effect", params },
+      { jsonrpc: "2.0", method: "effect", params },
+    ];
+
+    for (const frame of frames) {
+      const line = JSON.stringify(frame);
+      input.write(line.slice(0, -1));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      input.write(line.slice(-1) + "\n");
+    }
+    input.write('{"jsonrpc":"2.0","id":1,"result":true,"params":null}\n');
+    await expect(pending).resolves.toBe(true);
+
+    expect(requestHandler).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(notificationHandler).toHaveBeenCalledTimes(valid ? 1 : 0);
+    if (valid) {
+      expect(requestHandler).toHaveBeenCalledWith(params, { id: 2, method: "effect" });
+      expect(notificationHandler).toHaveBeenCalledWith(params, { method: "effect" });
+    }
+    expect(parseWrittenMessages(written)).toEqual([
+      { jsonrpc: "2.0", id: 1, method: "barrier" },
+      valid
+        ? { jsonrpc: "2.0", id: 2, result: params ?? null }
+        : { jsonrpc: "2.0", id: 2, error: { code: ACP_ERROR_CODE_INVALID_REQUEST, message: "Invalid Request" } },
+    ]);
+    expect(layer.pendingRequestCount()).toBe(0);
+  });
+
   it("rejects fractional generated request ids", () => {
     const input = new PassThrough();
     const output = new PassThrough();

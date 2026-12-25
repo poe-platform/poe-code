@@ -46,6 +46,7 @@ export type ParsedJsonRpcMessage =
       type: "invalid";
       id: RequestId;
       error: AcpError;
+      notification?: true;
     };
 export interface JsonRpcRequestOptions {
   id?: RequestId;

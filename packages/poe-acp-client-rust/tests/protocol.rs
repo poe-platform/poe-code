@@ -11,7 +11,7 @@ fn v(source: &str) -> Value {
 fn rpc_ids_and_faults_preserve_acp_dialect() {
     for id in ["null", "0", "\"x\""] {
         let parsed = protocol::parse(
-            &format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"echo","params":3}}"#)
+            &format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"echo","params":[3]}}"#)
                 .encode_utf16()
                 .collect::<Vec<_>>(),
         );

@@ -44,6 +44,20 @@ pub fn parse(source: &[u16]) -> Value {
         if !matches!(method, Value::String(_)) || (has_id && !id(value.get("id").unwrap())) {
             return invalid(id_value, -32600, "Invalid Request");
         }
+        if let Some(params) = value.get("params")
+            && !matches!(params, Value::Object(_) | Value::Array(_))
+        {
+            return if has_id {
+                invalid(id_value, -32600, "Invalid Request")
+            } else {
+                o(vec![
+                    ("type", s("invalid")),
+                    ("id", id_value),
+                    ("error", error(-32600, "Invalid Request", None)),
+                    ("notification", Value::Bool(true)),
+                ])
+            };
+        }
         let mut fields = vec![("jsonrpc", s("2.0"))];
         if has_id {
             fields.push(("id", id_value));

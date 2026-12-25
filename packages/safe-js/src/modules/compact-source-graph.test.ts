@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { Budget } from "../interp/budget.js";
 import { createBuiltinBindings } from "../interp/globals.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
+import {measureSandboxData} from "../interp/values.js";
 import { Scope } from "../interp/scope.js";
 import { compactAstStatistics } from "../parse/compact-module-ast.js";
 import type { Module } from "../parse/parser.js";
@@ -35,4 +36,18 @@ it("links and evaluates a module without expanding its cold exported function", 
     compilation.dispose();
     lease.release();
   }
+});
+
+it("counts each retained module source text once", async () => {
+  const sizes: number[] = [];
+  for (const length of [256, 4096]) {
+    const budget = new Budget();
+    const graph = new SourceModuleGraph({scope: new Scope(), budget, resolver: () => undefined,
+      modules: createModuleEnvironment(undefined, {budget})});
+    try {
+      await graph.evaluateSource({id: "entry", source: `export function cold(){/*${"x".repeat(length)}*/return 7}`});
+      sizes.push(measureSandboxData([...budget.retainedValues()]));
+    } finally {graph.close();}
+  }
+  expect(sizes[1]! - sizes[0]!).toBe(4096 - 256);
 });

@@ -1,19 +1,26 @@
+import {taggedTemplateSites} from "../parse/compact-module-ast.js";
 import type { ParseResult, TemplateLiteral } from "../parse.js";
 import type { DynamicSource } from "../parse/dynamic-source.js";
 
 // Envelope/schema validation runs first. This checks semantic source ownership
 // and the canonical immutable template arrays without executing guest code.
 export function validateTemplateObjects(heap: Record<string, unknown>, nodes: Iterable<ParseResult>, dynamicSources: ReadonlyMap<number, DynamicSource> = new Map()): void {
+  const retainedSources = new Set<number | undefined>();
+  for (const raw of Object.values(heap)) {
+    const entry = raw as {kind: string; templateNodeId?: number; dynamicSource?: {id: number}};
+    if (entry.kind === "guest-array" && entry.templateNodeId !== undefined) retainedSources.add(entry.dynamicSource?.id);
+  }
   const sites = new Map<number, TemplateLiteral>();
-  for (const node of nodes) {
+  if (retainedSources.has(undefined)) for (const node of nodes) {
     if (node.type === "TaggedTemplateExpression" && node.quasi.nodeId !== undefined)
       sites.set(node.quasi.nodeId, node.quasi);
   }
   const dynamicSites = new Map<number, Map<number, TemplateLiteral>>();
   for (const [id, source] of dynamicSources) {
+    if (!retainedSources.has(id)) continue;
     const entries = new Map<number, TemplateLiteral>();
-    for (const node of source.nodes.values())
-      if (node.type === "TaggedTemplateExpression" && node.quasi.nodeId !== undefined) entries.set(node.quasi.nodeId, node.quasi);
+    for (const node of taggedTemplateSites(source.nodes))
+      if (node.nodeId !== undefined) entries.set(node.nodeId, node);
     dynamicSites.set(id, entries);
   }
   const seen = new Map<TemplateLiteral, Set<number>>();

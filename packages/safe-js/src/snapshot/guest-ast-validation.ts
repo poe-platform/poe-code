@@ -41,14 +41,14 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     return;
   }
   if (origin === null || typeof origin !== "object" ||
-      !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type)))
+      (record.executionRoot === undefined && !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type))))
     throw new TypeError("Unknown guest function AST identity");
   if (record.kind !== "guest-generator") return;
   const functionNode = origin as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
-  if (record.asyncFunction === true
+  if (record.executionRoot === undefined && (record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
-      : functionNode.generator !== true || (functionNode.async === true) !== record.async)
+      : functionNode.generator !== true || (functionNode.async === true) !== record.async))
     throw new TypeError("Invalid generator AST identity");
 
   let yieldBlocks: ReadonlySet<number> | undefined;
@@ -68,7 +68,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
-    { value: functionNode.body, blocks: new Set(), finalizers: new Set(), expressions: new Map() }
+    { value: record.executionRoot ? functionNode : functionNode.body, blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
     const frame = pending.pop()!;
@@ -79,6 +79,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (node.type === "BlockStatement" && typeof node.nodeId === "number") blocks = new Set([...blocks, node.nodeId]);
     const cases = node.type === "SwitchStatement" ? node.cases as Array<{consequent:unknown[]}> : undefined;
     const resourceBoundary = representedAsync && (
+      (record.executionRoot !== undefined && node === functionNode && asyncResourceDeclaration(node)) ||
       (node.type === "BlockStatement" && Array.isArray(node.body) && node.body.some(asyncResourceDeclaration)) ||
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||

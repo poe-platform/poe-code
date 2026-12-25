@@ -378,7 +378,7 @@ function serializeValue(
         const origin = getClosureOrigin(value) ?? classOrigins.get(value) ?? getGeneratorOrigin(value);
         const template = Array.isArray(value) ? templateOrigins.get(value as SandboxArray) : undefined;
         const body = template === undefined
-          ? origin === undefined ? undefined : functionSources.get(origin.node)?.text
+          ? origin === undefined || !(origin.node.type === "ClassDeclaration" || origin.node.type === "ClassExpression" || origin.node.type === "FunctionDeclaration" || origin.node.type === "FunctionExpression" || origin.node.type === "ArrowFunctionExpression") ? undefined : functionSources.get(origin.node)?.text
           : templateSources.get(template);
         if (body !== undefined && body !== state.source) {
           let sourceId = state.moduleSources.get(body);

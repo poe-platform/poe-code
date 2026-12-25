@@ -1,3 +1,4 @@
+import { createExecutionRoot } from "./parse/execution-root.js";
 import type {SourceResolver} from "./modules/source-graph.js";
 import { createHostCallbackContext } from "#safe-js-platform";
 import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "./interp/jobs.js";
@@ -759,11 +760,7 @@ function createExecutableNode(module: Module): ParseResult {
   );
 
   if (executableStatements.length === 0) {
-    return {
-      type: "BlockStatement",
-      body: [],
-      span: module.span
-    };
+    return createExecutionRoot(module);
   }
 
   if (executableStatements.length === 1) {
@@ -771,11 +768,7 @@ function createExecutableNode(module: Module): ParseResult {
     return statement.type === "ExpressionStatement" ? statement.expression : statement;
   }
 
-  return {
-    type: "BlockStatement",
-    body: executableStatements,
-    span: module.span
-  };
+  return createExecutionRoot(module);
 }
 
 function createRunSnapshot(input: {

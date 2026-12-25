@@ -1,3 +1,4 @@
+import { createExecutionRoot } from "../parse/execution-root.js";
 import type { CompileOwner } from "../interp/budget.js";
 import type { ParseResult } from "../parse.js";
 import { ParseError } from "../parse/format-error.js";
@@ -32,12 +33,14 @@ export function validateGuestHeapSource(heap: Record<string, unknown>, ast: unkn
   if (closures.length > 0) {
     const constructibility = new Map<string, boolean>();
     const functions = new Map<number, Record<string, unknown>>();
+    if (ast !== null && typeof ast === "object" && "type" in ast && ast.type === "Module")
+      functions.set(0, createExecutionRoot(ast as import("../parse/parser.js").Module));
     const pending: unknown[] = [ast];
     while (pending.length > 0) {
       const value = pending.pop();
       if (value === null || typeof value !== "object") continue;
       const node = value as Record<string, unknown>;
-      if (typeof node.nodeId === "number") {
+      if (typeof node.nodeId === "number" && node.type !== "Module") {
         functions.set(node.nodeId, node);
       }
       for (const entry of Object.values(node)) pending.push(entry);

@@ -1160,23 +1160,39 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "expressionStates", "objectState", "asyncFunction", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm"]);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
     if (node.resultPrototype !== undefined && node.resultPrototype !== null) reference(node.resultPrototype);
     if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
+    if (node.statementCompletions !== undefined) {
+      if (node.state !== "suspended") throw new TypeError("Invalid statement completion owner.");
+      for (const [id, entry] of Object.entries(record(node.statementCompletions))) {
+        if (!Number.isSafeInteger(Number(id)) || Number(id) < 0 || String(Number(id)) !== id) throw new TypeError("Invalid statement completion identity.");
+        const completion = record(entry);
+        fields(completion, ["hasValue", "value"]);
+        if (typeof completion.hasValue !== "boolean") throw new TypeError("Invalid statement completion value.");
+      }
+    }
+    if (node.executionRoot !== undefined) {
+      const root = record(node.executionRoot);
+      fields(root, [], ["strict", "script", "moduleInstantiated"]);
+      if (node.asyncFunction !== true || (root.strict !== undefined && typeof root.strict !== "boolean") ||
+          (root.script !== undefined && root.script !== true) || (root.moduleInstantiated !== undefined && typeof root.moduleInstantiated !== "boolean"))
+        throw new TypeError("Invalid execution root frame.");
+    }
     if (node.asyncFunction !== undefined && (node.asyncFunction !== true || node.async !== false)) throw new TypeError("Invalid async function suspension frame.");
     if (node.driver !== undefined && (node.async !== true || reference(reference(node.driver, ["async-generator-driver"]).generator) !== node)) throw new TypeError("Invalid async generator frame owner.");
     if (node.awaitPhase !== undefined && (node.driver === undefined || node.state !== "suspended" || !["await", "yield", "return", "resume-return"].includes(String(node.awaitPhase)))) throw new TypeError("Invalid async generator await phase.");
     if (Object.hasOwn(node, "objectState")) state(node.objectState);
-    if (!["start", "running", "suspended", "done"].includes(String(node.state)) || typeof node.async !== "boolean" || integer(node.astNodeId) < (node.dynamicSource === undefined ? 1 : 0))
+    if (!["start", "running", "suspended", "done"].includes(String(node.state)) || typeof node.async !== "boolean" || integer(node.astNodeId) < (node.dynamicSource === undefined && node.executionRoot === undefined ? 1 : 0))
       throw new TypeError("Invalid generator state.");
     reference(node.scope, ["scope-frame"]);
     reference(node.closureScope, ["scope-frame"]);
     if (Object.hasOwn(node, "suspendedScope")) reference(node.suspendedScope, ["scope-frame"]);
     if (Object.hasOwn(node, "blockScopes")) {
       for (const [id, scope] of Object.entries(record(node.blockScopes))) {
-        if (integer(Number(id)) < 1 || String(Number(id)) !== id) throw new TypeError("Invalid generator block identity.");
+        if (integer(Number(id)) < (node.executionRoot === undefined ? 1 : 0) || String(Number(id)) !== id) throw new TypeError("Invalid generator block identity.");
         reference(scope, ["scope-frame"]);
       }
     }

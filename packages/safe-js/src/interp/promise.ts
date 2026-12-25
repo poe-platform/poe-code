@@ -4,7 +4,7 @@ import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
 import { constructGuestProxy } from "./guest-proxy-construct.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
-import { asyncFunctionHandlers } from "./async-function-driver.js";
+import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
 import { accessorAdapter, accessorClosure, readPropertyDescriptor } from "./accessors.js";
 import { createIntrinsicObject, getSandboxDataProperty, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, installPromisePrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "./object-model.js";
@@ -148,7 +148,9 @@ export function attachPendingPromiseReaction(
     // Infrastructure failures can reject the reaction before either guest
     // handler runs. The enclosing async result must not remain pending.
     observeSandboxPromise(capability.promise, true);
-    void capability.promise.promise.catch(error => {
+    void capability.promise.promise.then(() => {
+      if (asyncHandler.driver.phase === "waiting") asyncFunctionSuspensionNotifications.get(asyncHandler.driver)?.();
+    }).catch(error => {
       asyncHandler.driver.phase = "done";
       const reject = pendingPromiseRejectors.get(asyncHandler.driver.capability.promise);
       if (reject === undefined) throw new TypeError("Missing async function rejection capability.");

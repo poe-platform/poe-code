@@ -57,7 +57,7 @@ it("keeps a replay-dependent producer graph exclusive to trusted snapshots", () 
   expect(() => serializeSafeJSSnapshot({...snapshot})).toThrow("unrepresented promise continuation");
 });
 
-it("keeps running reaction components on the trusted replay path", () => {
+it("rejects running reaction components even in trusted snapshots", () => {
   const budget = new Budget();
   const source = createPendingPromiseCapability(budget);
   const result = createPendingPromiseCapability(budget);
@@ -70,8 +70,6 @@ it("keeps running reaction components on the trusted replay path", () => {
   const snapshot = {sourceHash: "source", promise: result.promise, resolve: result.resolve};
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("active promise reaction");
   inMemoryRunSnapshots.add(snapshot);
-  const dumped = JSON.parse(serializeSafeJSSnapshot(snapshot)) as {heap?: Record<string, {kind: string}>};
-  expect(Object.values(dumped.heap ?? {}).some(node =>
-    ["pending-promise", "promise-reaction", "promise-resolver"].includes(node.kind))).toBe(false);
+  expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("active promise reaction");
   expect(() => serializeSafeJSSnapshot({...snapshot})).toThrow("active promise reaction");
 });

@@ -1,3 +1,6 @@
+import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
+import { createGeneratorChannel } from "./generator.js";
+import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
@@ -21,7 +24,7 @@ import { SandboxJobQueue, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { awaitSandboxValue, withCancellationSignal } from "./cancel.js";
 import { evaluateResourceScope, registerScopeResource, resourceSuspension } from "./resource-management.js";
 import { asyncGeneratorDrivers } from "./async-generator-driver.js";
-import { getGeneratorOrigin } from "./closure-origin.js";
+import { getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
 import { retainValues, runResources } from "./resources.js";
 import { templateObject, templateRawArrays } from "./template-objects.js";
 import { evaluateClass } from "./classes.js";
@@ -182,6 +185,7 @@ import {
 import { isNumericTypedArray } from "./typed-array.js";
 import { dateString, dateTime, isSandboxDate } from "./date.js";
 import {
+  createSandboxGenerator,
   createSandboxRegex,
   createSandboxPromise,
   allocateProducedSandboxValue,
@@ -217,6 +221,7 @@ export type InterpreterStats = {
 };
 
 export type InterpreterSnapshot = {
+  execution?: import("./values.js").SandboxPromise;
   bindings: Record<string, InterpreterValue>;
   loopIterations?: Record<string, LoopIterationSnapshot>;
   resumeNodeId?: number;
@@ -501,7 +506,11 @@ export async function interpret(
     if (options.modulePhase !== "evaluate") hoistVarDeclarations(node, scope);
     if (options.script?.strict === false && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, { deletable: false });
-    const context = {
+    let execution: import("./values.js").SandboxPromise | undefined;
+    let pendingYield: InterpreterYieldPoint | undefined;
+    const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
+      snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
+    const context: EvaluationContext = {
       sourceReference: options.sourceReference,
       strict: options.script?.strict,
       evalCompletion: options.script !== undefined,
@@ -510,7 +519,17 @@ export async function interpret(
       compilation,
       budget,
       callStack: [],
-      onYield: options.onYield,
+      onYield: point => {
+        if (point.kind === "await" && options.generatorYield === undefined) pendingYield = point;
+        else reportYield(point);
+      },
+      onAwaitReady: () => {
+        if (execution !== undefined && asyncFunctionResultOwners.get(execution)?.phase === "waiting" && pendingYield !== undefined) {
+          const point = pendingYield;
+          pendingYield = undefined;
+          reportYield(point);
+        }
+      },
       onSuspend: options.onSuspend,
       captureReplayState: options.captureReplayState,
       rootNode: node,
@@ -540,9 +559,37 @@ export async function interpret(
       predeclareBlockBindings(node, context, true);
       return {ok: true, snapshot: {bindings: {}}, stats};
     }
-    const execute = () => node.type === "VariableDeclaration" && node.disposal !== undefined
-      ? evaluateResourceScope(scope, budget, {...createCoercionContext(context), onSuspend: context.onSuspend, signal: context.signal}, () => evaluateNode(node, context))
+    const evaluate = (context: EvaluationContext) => node.type === "VariableDeclaration" && node.disposal !== undefined
+      ? evaluateResourceScope(scope, budget, {...createCoercionContext(context), ...resourceSuspension(context, node), onSuspend: context.onSuspend, signal: context.signal}, () => evaluateNode(node, context))
       : evaluateNode(node, context);
+    const execute = async () => {
+      if (options.generatorYield !== undefined) return evaluate(context);
+      execution = startAsyncFunction(async () => {
+        const channel = createGeneratorChannel(generatorYield => evaluate({...context,
+          asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+          captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+            origin.suspendedScope = current; origin.blockScopes = blocks;
+            origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
+          }
+        }));
+        const generator = createSandboxGenerator(channel);
+        const origin = registerGeneratorOrigin(generator, node, scope, context);
+        origin.asyncFunction = true;
+        origin.executionRoot = {
+          ...(context.strict === undefined ? {} : {strict: context.strict}),
+          ...(context.evalCompletion ? {script: true} : {}),
+          ...(context.moduleInstantiated === undefined ? {} : {moduleInstantiated: context.moduleInstantiated})
+        };
+        return generator;
+      }, budget, undefined, options.signal, () => {
+        options.onSuspend?.();
+        context.onAwaitReady?.();
+      }, false);
+      observeSandboxPromise(execution, true);
+      await execution.synchronousPrefix;
+      return await (asyncFunctionResultOwners.get(execution)?.phase === "waiting"
+        ? suspendJob(execution.promise) : execution.promise) as unknown as EvaluationResult;
+    };
     let evaluation = await withCancellationSignal(options.signal, () =>
       // A reported async prefix must suspend its own job, not release its caller.
       // Joined host operations without a prefix still share the caller's token.
@@ -1832,7 +1879,7 @@ async function evaluateBlockStatement(
   const blockContext = createBlockContext(node, context);
   const resumeIndex = findResumeStatementIndex(node, blockContext);
   const generatorResumeIndex = findGeneratorResumeStatementIndex(node, blockContext);
-  const completion = context.evalCompletion && node !== context.functionBody ? new StatementCompletion(context.budget) : undefined;
+  const completion = context.evalCompletion && node !== context.functionBody ? new StatementCompletion(blockContext, node) : undefined;
   const evaluation = evaluateResourceScope(blockContext.scope, context.budget, {...createCoercionContext(blockContext), ...resourceSuspension(blockContext, node), onSuspend: blockContext.onSuspend, signal: blockContext.signal}, async () => {
   for (let index = 0; index < node.body.length; index += 1) {
     const statement = node.body[index]!;
@@ -2031,7 +2078,7 @@ async function evaluateSwitchStatement(
     switchContext
   );
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(switchContext, node, true) : undefined;
   const release = retainValues(context.budget, () => [progress.value]);
   try {
     return await evaluateResourceScope(progress.scope, context.budget, {...createCoercionContext(switchContext), ...resourceSuspension(switchContext, node), onSuspend: switchContext.onSuspend, signal: switchContext.signal}, async () => {
@@ -2255,7 +2302,7 @@ async function evaluateForOfIterator(
     }
   };
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   const releaseIterator = retainValues(context.budget, () => [value, iterator.retainedValue]);
   const closeLoopIterator = async (completion: EvaluationResult): Promise<void> => {
     const preserveThrow = completion.kind === "throw";
@@ -2386,7 +2433,7 @@ async function evaluateForInStatement(
     return { kind: "normal", hasValue: context.evalCompletion === true, value: undefined };
   }
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   let keys: string[] = [];
   const release = retainValues(context.budget, () => [right.value, object as SandboxValue, keys]);
   try {
@@ -2551,7 +2598,7 @@ async function evaluateForStatement(
         [node.nodeId, { kind: "for", phase, loopScope, activeScope: scope }]])
     })
   });
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(loopContext, node, true) : undefined;
   const evaluation = evaluateResourceScope(loopScope, context.budget, {...createCoercionContext(loopContext), ...resourceSuspension(phaseContext("dispose", loopScope), node), onSuspend: loopContext.onSuspend, signal: loopContext.signal}, async () => {
   if (node.init !== undefined && (resumePhase === undefined || resumePhase === "init")) {
     const init = await evaluateNode(node.init, phaseContext("init", loopScope));
@@ -2626,7 +2673,7 @@ async function evaluateWhileStatement(
   node: WhileStatement,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   try {
   let resumeBody = context.generatorResume !== undefined && context.generatorResume.completed !== true &&
     containsResumeTarget(node.body, new Set([context.generatorResume.yieldNodeId]));
@@ -2668,7 +2715,7 @@ async function evaluateDoWhileStatement(
   node: DoWhileStatement,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   try {
   let resumeTest = context.generatorResume !== undefined && context.generatorResume.completed !== true &&
     containsResumeTarget(node.test, new Set([context.generatorResume.yieldNodeId]));
@@ -2932,7 +2979,7 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
     if (driver === undefined) throw new TypeError("Missing async generator yield owner.");
     driver.suspension = "yield";
   }
-  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates);
+  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates, context.statementCompletions);
   const produced = allocateProducedSandboxValue(value, context.budget);
   const yieldedResult = context.asyncGenerator ? undefined
     : node.delegate ? produced : createIteratorResult(produced, false, context.budget);

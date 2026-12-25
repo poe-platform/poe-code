@@ -23,7 +23,7 @@ import { createPendingPromiseCapability, prepareAwaitedPromise, requiresPromiseR
 import { promiseReplayContext } from "./promise-replay.js";
 import { runAsyncPrefix, suspendJob } from "./jobs.js";
 import { CompileScope } from "./regex/compile-guard.js";
-import { awaitSandboxValue, awaitWithSignal } from "./cancel.js";
+import { hasPromiseCancellation, awaitSandboxValue, awaitWithSignal } from "./cancel.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { captureScopeDataRoots, visitScopeDataRoots, type Scope } from "./scope.js";
 import { appendScopeDataRoot } from "./scope-data-roots.js";
@@ -102,6 +102,7 @@ export type AsyncEvaluationContext = {
   callStack: string[];
   onYield?: (yieldPoint: InterpreterYieldPoint) => void;
   onSuspend?: () => void;
+  onAwaitReady?: () => void;
   captureReplayState?: () => unknown;
   rootNode?: ParseResult;
   // Present only for source modules; functions hoisted during linking retain false.
@@ -121,7 +122,9 @@ export type AsyncEvaluationContext = {
   asyncGenerator?: boolean;
   asyncGeneratorFrame?: SandboxGenerator;
   asyncFunction?: boolean;
-  captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>) => void;
+  captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>, statements?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>) => void;
+  statementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
+  restoredStatementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
   generatorExpressionStates?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>;
   restoredGeneratorExpressionStates?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>;
   finallyCompletions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>;
@@ -323,9 +326,9 @@ export function createInterpretedClosure(
             ...executionContext, scope, asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
             functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
             generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
-            captureGeneratorScope: (current, blocks, completions, expressions) => {
+            captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
               origin.suspendedScope = current; origin.blockScopes = blocks;
-              origin.finallyCompletions = completions; origin.expressionStates = expressions;
+              origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
             },
             generatorYield: (value, nodeId, yieldedResult) => {
               generator.state = "suspended";
@@ -345,7 +348,7 @@ export function createInterpretedClosure(
         const origin = registerGeneratorOrigin(generator, node, scope, invocationContext);
         origin.asyncFunction = true;
         return generator;
-      }, context.budget, callContext, context.signal);
+      }, context.budget, callContext, context.signal, context.onAwaitReady);
     }
   });
   // Only a private context copy's own data fields have stable references.
@@ -460,11 +463,11 @@ function createGeneratorClosure(
               onSuspend: undefined,
               generatorBlockScopes: new Map(),
               generatorExpressionStates: new Map(),
-              captureGeneratorScope: (suspendedScope, blocks, completions, expressions) => {
+              captureGeneratorScope: (suspendedScope, blocks, completions, expressions, statements) => {
                 origin.suspendedScope = suspendedScope;
                 origin.blockScopes = blocks;
                 origin.finallyCompletions = completions;
-                origin.expressionStates = expressions;
+                origin.expressionStates = expressions; origin.statementCompletions = statements;
               },
               generatorYield: (value, yieldNodeId, yieldedResult) => {
                 generator.state = "suspended";
@@ -515,7 +518,7 @@ export async function evaluateAwaitExpression(
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode
 ): Promise<AsyncEvaluationResult> {
-  if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && context.generatorResume?.completed !== true && context.generatorResume?.yieldNodeId === node.nodeId) {
+  if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId) {
     return {kind: "normal", hasValue: true, value: await suspendAsyncFunctionValue(undefined, node, context)};
   }
   const replayState = context.captureReplayState?.();
@@ -554,11 +557,11 @@ export async function evaluateAwaitExpression(
 }
 
 export type AsyncSuspensionContext = Pick<AsyncEvaluationContext, "scope" | "captureGeneratorScope" | "generatorBlockScopes" |
-  "finallyCompletions" | "generatorExpressionStates" | "generatorYield" | "generatorResume" | "asyncFunction" | "asyncGeneratorFrame" |
+  "statementCompletions" | "restoredStatementCompletions" | "finallyCompletions" | "generatorExpressionStates" | "generatorYield" | "generatorResume" | "asyncFunction" | "asyncGeneratorFrame" |
   "budget" | "onYield" | "snapshot" | "onSuspend" | "captureReplayState" | "signal">;
 
 export async function suspendAsyncFunctionValue(value: SandboxValue, node: ParseResult, context: AsyncSuspensionContext, replayState = context.captureReplayState?.(), callContext?: SandboxCallContext, phase: "await" | "yield" | "return" | "resume-return" = "await"): Promise<SandboxValue> {
-  if (context.generatorYield === undefined || node.nodeId === undefined) throw new TypeError("Missing async function suspension identity.");
+  if (context.generatorYield === undefined) throw new TypeError("Missing async function suspension identity.");
   let awaited: SandboxPromise;
   if (isSandboxPromise(value)) {
     const prepared = prepareAwaitedPromise(value, context.budget, callContext);
@@ -569,11 +572,12 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
     if (prefix instanceof Promise) await prefix;
     awaited = wrapper.promise;
   }
-  if (context.signal?.aborted) {
+  const restoring = context.generatorResume !== undefined && context.generatorResume.completed !== true && context.generatorResume.yieldNodeId === node.nodeId;
+  if (!restoring && context.signal?.aborted && !hasPromiseCancellation(awaited, context.signal)) {
     observeSandboxPromise(awaited, true);
     await awaitWithSignal(awaited.promise, context.signal);
   }
-  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates);
+  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates, context.statementCompletions);
   context.onSuspend?.();
   const otelSpan = getBoundOtelSpan(value);
   emitResumeBreakpoint(context, {kind: "await", nodeId: node.nodeId, span: node.span, replayState,

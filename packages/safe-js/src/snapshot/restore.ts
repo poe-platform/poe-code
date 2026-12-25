@@ -1,3 +1,5 @@
+import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
+import { createExecutionRoot } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
 import { HostCallResumabilityError, type HostCallJournal } from "../interp/host-call.js";
@@ -27,7 +29,7 @@ import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment 
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
-import { asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
+import { asyncFunctionResultOwners, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
 import { asyncGeneratorDrivers, asyncGeneratorRequestOwners, bindAsyncGeneratorSignal, createAsyncGeneratorHandler, type AsyncGeneratorDriver } from "../interp/async-generator-driver.js";
 import { registerTemplateObject } from "../interp/template-objects.js";
 import type { SandboxArray } from "../interp/values.js";
@@ -69,7 +71,7 @@ import { createSandboxDateTimeFormat, dateTimeFormatState } from "../interp/intl
 import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
-import { evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
+import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, isGuestClosure, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding } from "../interp/host-bridge.js";
@@ -368,13 +370,15 @@ export function restore(
     new SandboxJobQueue().bind(() => {
       for (const value of state.heapValueById.values()) {
         const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
-        if (driver !== undefined) bindAsyncFunctionSignal(driver, state.signal, budget);
+        if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
         if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
       }
       for (const [source, reactions] of state.promiseReactionOrders) {
         for (const reaction of reactions) {
           const record = state.promiseReactionRecords.get(reaction);
           if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
+          const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
+          if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, source);
           attachPendingPromiseReaction(source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability);
           if (record.aggregate !== undefined) linkPromiseAggregateProducer(reaction, record.aggregate);
           state.promiseReactionRecords.delete(reaction);
@@ -1246,6 +1250,9 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const reject = deserializeValue(serialized.capability.reject, state);
       if (!isSandboxGenerator(generator) || !isSandboxPromise(promise) || !isSandboxClosure(resolve) || !isSandboxClosure(reject)) throw new TypeError("Invalid async function capability.");
       Object.assign(driver, {generator, capability: {promise, resolve, reject}, phase: serialized.phase, generation: serialized.generation});
+      asyncFunctionResultOwners.set(promise, driver);
+      const release = () => asyncFunctionResultOwners.delete(promise);
+      void promise.promise.then(release, release);
     });
     return driver;
   }
@@ -1830,9 +1837,12 @@ function restoreGuestGenerator(
   const nodes = serialized.dynamicSource === undefined ? state.nodeById
     : state.dynamicSources.get((serialized.dynamicSource as SerializedReferenceValue).id)!.nodes;
   const node = nodes.get(serialized.astNodeId);
-  if ((node?.type !== "FunctionDeclaration" && node?.type !== "FunctionExpression" && !(serialized.asyncFunction && node?.type === "ArrowFunctionExpression")) ||
-      (serialized.asyncFunction ? !node.async || ("generator" in node && node.generator) || serialized.async : !("generator" in node) || !node.generator || node.async !== serialized.async))
+  const functionNode = node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression" ? node : undefined;
+  if (node === undefined || (!serialized.executionRoot && (functionNode === undefined ||
+      (serialized.asyncFunction ? !functionNode.async || ("generator" in functionNode && functionNode.generator) || serialized.async
+        : !("generator" in functionNode) || !functionNode.generator || functionNode.async !== serialized.async))))
     throw new TypeError("Invalid generator AST identity.");
+  const body = serialized.executionRoot ? node : functionNode!.body;
   if (serialized.state === "running") throw new TypeError("Cannot restore an actively running generator.");
   const scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id);
   const closureScope = state.guestScopes.get((serialized.closureScope as SerializedReferenceValue).id);
@@ -1841,8 +1851,11 @@ function restoreGuestGenerator(
   if (scope === undefined || closureScope === undefined) throw new TypeError("Missing generator scope.");
   const context: AsyncEvaluationContext = {
     scope: closureScope, budget: serialized.realm === undefined ? state.budget : initializeIntrinsicRealm(state, serialized.realm), compilation: state.compilation,
-    strict: functionStrictness.get(node) ?? true,
-    signal: state.signal, rootNode: state.rootNode,
+    strict: serialized.executionRoot?.strict ?? (functionNode === undefined ? true : functionStrictness.get(functionNode) ?? true),
+    evalCompletion: serialized.executionRoot?.script,
+    scriptScope: serialized.executionRoot?.script ? scope : undefined,
+    moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
+    signal: state.signal, rootNode: serialized.executionRoot ? node : state.rootNode,
     callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
@@ -1859,22 +1872,26 @@ function restoreGuestGenerator(
   const sent: GeneratorCompletion[] = [];
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
-      const result = await evaluateNode(node.body, {
-        ...context, scope: suspendedScope ?? scope, functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
-        asyncGenerator: node.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
+      const evaluationContext: AsyncEvaluationContext = {
+        ...context, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),
         ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId! } } : {}),
-        captureGeneratorScope: (current, blocks, completions, expressions) => {
+        captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
           origin.suspendedScope = current; origin.blockScopes = blocks; origin.finallyCompletions = completions;
-          origin.expressionStates = expressions;
+          origin.expressionStates = expressions; origin.statementCompletions = statements;
         },
         generatorYield: (value, yieldNodeId, yieldedResult) => {
           generator.state = "suspended";
           return generatorYield(value, yieldNodeId, yieldedResult);
         }
-      });
+      };
+      const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
+        ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
+        : await evaluateNode(body, evaluationContext);
+      if (serialized.executionRoot) return result;
       if (result.kind === "error") throw result.error;
       if (result.kind === "throw") throw result.value;
       const value = result.hasValue ? result.value : undefined;
@@ -1889,6 +1906,7 @@ function restoreGuestGenerator(
   if (serialized.resultPrototype !== undefined)
     origin.resultPrototype = deserializeValue(serialized.resultPrototype, state) as object | null;
   origin.asyncFunction = serialized.asyncFunction;
+  origin.executionRoot = serialized.executionRoot;
   origin.awaitPhase = serialized.awaitPhase;
   origin.suspendedScope = suspendedScope;
   origin.blockScopes = blockScopes;
@@ -1905,6 +1923,11 @@ function restoreGuestGenerator(
       completions.set(Number(id), { ...metadata, value: deserializeValue(value, state) as SandboxValue,
         ...(node?.type === "BreakStatement" || node?.type === "ContinueStatement" ? { node } : {}) });
     }
+    const statements = new Map<number, import("../interp/statement-completion.js").StatementCompletionState>();
+    for (const [id, completion] of Object.entries(serialized.statementCompletions ?? {}))
+      statements.set(Number(id), {...completion, value: deserializeValue(completion.value, state) as SandboxValue});
+    context.restoredStatementCompletions = statements;
+    origin.statementCompletions = statements;
     context.restoredFinallyCompletions = completions;
     origin.finallyCompletions = completions;
     const expressions = new Map<number, import("../interp/generator-expression-state.js").GeneratorExpressionState>();
@@ -2277,7 +2300,7 @@ function normalizeModuleExports(moduleExports: ModuleExports): Map<string, Calle
 }
 
 function indexAstNodes(root: Module): Map<number, ParseResult> {
-  const nodeById = new Map<number, ParseResult>();
+  const nodeById = new Map<number, ParseResult>([[0, createExecutionRoot(root)]]);
   visit(root);
   return nodeById;
 

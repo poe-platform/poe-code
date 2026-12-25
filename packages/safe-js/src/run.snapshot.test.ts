@@ -1196,10 +1196,8 @@ function createDeferred<T>() {
   };
 }
 
-async function flushMicrotasks(iterations = 20) {
-  for (let index = 0; index < iterations; index += 1) {
-    await Promise.resolve();
-  }
+async function flushMicrotasks() {
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 function withoutCheckpointPosition<

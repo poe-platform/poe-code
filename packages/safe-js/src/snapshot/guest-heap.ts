@@ -164,11 +164,13 @@ export type GuestHeapNode<T> =
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
+      executionRoot?: {strict?: boolean; script?: true; moduleInstantiated?: boolean};
       resultPrototype?: T;
       driver?: T;
       awaitPhase?: "await" | "yield" | "return" | "resume-return";
       async: boolean; scope: T; closureScope: T; suspendedScope?: T; yieldNodeId?: number;
       blockScopes?: Record<string, T>;
+      statementCompletions?: Record<string, import("../interp/statement-completion.js").StatementCompletionState<T>>;
       finallyCompletions?: Record<string, GeneratorFinallyCompletion<T>>;
       expressionStates?: Record<string, GeneratorExpressionState<T, T, IteratorSnapshot<T>>>;
       sent: Array<{ type: "normal" | "return" | "throw"; value: T }>;
@@ -315,6 +317,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (bridge.settled || bridge.owner === undefined) return undefined;
     if (promiseStates.get(bridge.source)?.status !== "pending")
       throw new SnapshotNotReadyError("Cannot snapshot a promise adoption awaiting settlement delivery.");
+    const attached = [...(promiseReactionResults.get(bridge.source) ?? [])].some(result => {
+      const reaction = promiseContinuations.get(result);
+      return reaction?.kind === "reaction" && reaction.onFulfilled === bridge.resolve && reaction.onRejected === bridge.reject;
+    });
+    if (!attached) throw new SnapshotNotReadyError("Cannot snapshot a promise adoption before its reaction is attached.");
     return {kind: "promise-adoption", owner: encode(bridge.owner), source: encode(bridge.source)};
   }
   const adoptionResolver = isSandboxClosure(value) ? promiseAdoptionResolvers.get(value) : undefined;
@@ -567,6 +574,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(origin.resultPrototype === undefined ? {} : {resultPrototype: encode(origin.resultPrototype)}),
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
+      ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
       ...(origin.awaitPhase === undefined ? {} : {awaitPhase: origin.awaitPhase}),
       objectState: captureObjectState(value, encode),
@@ -574,6 +582,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(value.state !== "suspended" || origin.suspendedScope === undefined ? {} : { suspendedScope: encode(origin.suspendedScope) }),
       ...(value.state !== "suspended" || origin.blockScopes === undefined ? {} : {
         blockScopes: Object.fromEntries([...origin.blockScopes].map(([id, scope]) => [String(id), encode(scope)]))
+      }),
+      ...(value.state !== "suspended" || origin.statementCompletions === undefined ? {} : {
+        statementCompletions: Object.fromEntries([...origin.statementCompletions].map(([id, completion]) =>
+          [String(id), {...completion, value: encode(completion.value)}]))
       }),
       ...(value.state !== "suspended" || origin.finallyCompletions === undefined ? {} : {
         finallyCompletions: Object.fromEntries([...origin.finallyCompletions].map(([id, completion]) => {

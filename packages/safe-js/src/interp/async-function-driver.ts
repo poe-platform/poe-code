@@ -1,3 +1,6 @@
+import { promiseStates } from "./promise-state.js";
+import { getGeneratorOrigin } from "./closure-origin.js";
+import { hasPromiseCancellation } from "./cancel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { createThrowCompletion } from "./exceptions.js";
 import { runAsyncPrefix, runPromiseJob } from "./jobs.js";
@@ -17,10 +20,11 @@ export type AsyncFunctionDriver = {
 export const asyncFunctionResultOwners = new WeakMap<SandboxPromise, AsyncFunctionDriver>();
 export const asyncFunctionDrivers = new WeakMap<object, AsyncFunctionDriver>();
 export const asyncFunctionHandlers = new WeakMap<SandboxClosure, {driver: AsyncFunctionDriver; action: "fulfilled" | "rejected"; generation: number}>();
+export const asyncFunctionSuspensionNotifications = new WeakMap<AsyncFunctionDriver, () => void>();
 const asyncFunctionSignals = new WeakMap<AsyncFunctionDriver, AbortSignal>();
 const abortReleases = new WeakMap<AsyncFunctionDriver, () => void>();
 
-export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: AbortSignal | undefined, budget: Budget, context?: SandboxCallContext): void {
+export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: AbortSignal | undefined, budget: Budget, context?: SandboxCallContext, awaited?: SandboxPromise): void {
   abortReleases.get(driver)?.();
   if (signal === undefined) asyncFunctionSignals.delete(driver);
   else asyncFunctionSignals.set(driver, signal);
@@ -29,7 +33,10 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   let notify!: (reason: unknown) => void;
   const aborted = new Promise<unknown>(resolve => {notify = resolve;});
   let active = true;
-  const abort = () => notify(signal?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+  const abort = () => {
+    const reason = signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+    queueMicrotask(() => notify(reason));
+  };
   const release = () => {
     active = false;
     signal?.removeEventListener("abort", abort);
@@ -43,6 +50,9 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   // settles this notification and never executes guest code itself.
   void aborted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
+    if (!isFatalSandboxError(reason) && awaited !== undefined && signal !== undefined && hasPromiseCancellation(awaited, signal)) return;
+    const status = awaited === undefined ? undefined : promiseStates.get(awaited)?.status;
+    if (!isFatalSandboxError(reason) && (status === "fulfilled" || status === "rejected")) return;
     if (isFatalSandboxError(reason)) {
       release();
       driver.phase = "running";
@@ -64,15 +74,17 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   if (signal?.aborted) abort();
 }
 
-export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal): SandboxPromise {
+export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: () => void, trackReplay = true): SandboxPromise {
   let completePrefix!: () => void;
   let failPrefix!: (reason: unknown) => void;
   const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
   void prefix.catch(() => undefined);
-  const capability = createPendingPromiseCapability(budget, context, prefix);
+  const createCapability = () => createPendingPromiseCapability(budget, context, prefix);
+  const capability = trackReplay ? createCapability() : promiseReplayContext.exit(createCapability);
   const driver: AsyncFunctionDriver = {capability: {promise: capability.promise, resolve: capability.resolve, reject: capability.reject}, phase: "running", generation: 0};
   asyncFunctionDrivers.set(driver, driver);
   asyncFunctionResultOwners.set(capability.promise, driver);
+  if (onWaiting !== undefined) asyncFunctionSuspensionNotifications.set(driver, onWaiting);
   // The native continuation owns this frame through every suspended tail.
   // Keep that ownership visible to graph accounting until it settles/disposes.
   const releaseDriver = retainValues(budget, () => [driver]);
@@ -126,6 +138,11 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     const result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value);
     if (result.done) {
       generator.state = "done";
+      if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {
+        driver.phase = "done";
+        pendingPromiseFulfillers.get(driver.capability.promise)!(result.value as SandboxValue);
+        return;
+      }
       if (!requiresPromiseResolution(result.value as SandboxValue, budget)) {
         driver.phase = "done";
         await driver.capability.resolve.call([result.value as SandboxValue], context);
@@ -144,12 +161,14 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     }
     driver.phase = "waiting";
     driver.generation++;
-    bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context);
+    bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context, awaited);
     const reaction = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
     attachPendingPromiseReaction(awaited, reaction,
       createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget, context),
       createAsyncFunctionHandler(driver, "rejected", driver.generation, budget, context), budget, context);
     linkPromiseAggregateProducer(reaction.promise, driver.capability.promise);
+    if (driver.generation === 1) asyncFunctionSuspensionNotifications.get(driver)?.();
+
   } catch (error) {
     abortReleases.get(driver)?.();
     driver.phase = "done";

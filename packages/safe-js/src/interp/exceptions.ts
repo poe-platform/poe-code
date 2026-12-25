@@ -645,7 +645,7 @@ async function evaluateBlockCompletion<TContext extends BlockExceptionContext, T
     })
   };
   if (restoredScope === undefined) context.instantiateBlock(node, blockContext.scope);
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(blockContext, node) : undefined;
   const evaluation = evaluateResourceScope(scope, context.budget, {...resourceSuspension(blockContext, node), stack: context.callStack, thisValue: undefined, getProperty: context.getProperty, onSuspend: context.onSuspend, signal: context.signal}, async () => {
   let result: EvaluationResult<TError> = {
     kind: "normal",

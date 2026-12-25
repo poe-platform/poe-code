@@ -120,9 +120,11 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
     if (seen.has(current)) continue;
     seen.add(current);
     const continuation = promiseContinuations.get(current);
-    if (promiseStates.get(current)?.status === "pending" &&
-        (unrepresentedPromiseContinuations.has(current) || continuation === undefined ||
-          (continuation.kind === "reaction" && continuation.phase === "running"))) return true;
+    if (promiseStates.get(current)?.status === "pending") {
+      if (continuation?.kind === "reaction" && continuation.phase === "running")
+        throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
+      if (unrepresentedPromiseContinuations.has(current) || continuation === undefined) return true;
+    }
     pending.push(...(promiseProducers.get(current) ?? []), ...(promiseReactionResults.get(current) ?? []));
     if (continuation?.kind === "reaction") {
       pending.push(continuation.source);

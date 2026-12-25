@@ -1701,6 +1701,7 @@ function measureSandboxDataWithSeen(
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
             if (value.state === "suspended") {
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if ("left" in expression) visit(expression.left, depth + 1);
                 if ("parent" in expression) visit(expression.parent, depth + 1);

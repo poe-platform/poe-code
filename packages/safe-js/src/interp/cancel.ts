@@ -1,3 +1,4 @@
+import {asyncFunctionResultOwners} from "./async-function-driver.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 import { collectionIteratorState, isSandboxCollectionIterator } from "./collection-iterator.js";
 import { regexpIteratorState, isSandboxRegExpIterator } from "./regexp-iterator.js";
@@ -95,6 +96,11 @@ export function readPromiseCancellation(
     : (cancelableOutcomes.get(promise)?.get(signal) ?? original);
 }
 
+export function hasPromiseCancellation(promise: SandboxPromise, signal?: AbortSignal): boolean {
+  return promise.synchronousPrefix !== undefined || asyncFunctionResultOwners.has(promise) ||
+    (signal !== undefined && cancelableOutcomes.get(promise)?.has(signal) === true);
+}
+
 function managePromiseCancellation(promise: SandboxPromise, signal: AbortSignal): void {
   let outcomes = cancelableOutcomes.get(promise);
   if (outcomes?.has(signal)) return;
@@ -172,8 +178,7 @@ export function awaitSandboxValue(
         (reason: unknown) => complete("rejected", reason)
       );
     });
-    return (value.synchronousPrefix !== undefined ||
-      (signal !== undefined && cancelableOutcomes.get(value)?.has(signal)))
+    return hasPromiseCancellation(value, signal)
       ? resolved
       : awaitWithSignal(resolved, signal);
   };

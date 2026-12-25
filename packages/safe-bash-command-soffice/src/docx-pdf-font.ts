@@ -11,6 +11,7 @@ import type { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.
 
 // Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
+const faces = new WeakMap<object, ParsedTrueTypeFont>();
 const literalFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
@@ -48,8 +49,13 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
   const key = (style === "UnicodeBold" || style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {
-    const bytes = readZipArchiveEntries(decodeFontBytes((style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? fontTables.docxItalicUnicodeFontData[style] : style === "UnicodeBold" ? fontTables.docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? fontTables.docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : fontTables.calcFontData[style]).zip)).get("font.ttf")!;
-    font = parseTrueTypeFont(bytes);
+    const face = style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? fontTables.docxItalicUnicodeFontData[style] : style === "UnicodeBold" ? fontTables.docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? fontTables.docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : fontTables.calcFontData[style];
+    font = faces.get(face);
+    if (!font) {
+      const bytes = readZipArchiveEntries(decodeFontBytes(face.zip)).get("font.ttf")!;
+      font = parseTrueTypeFont(bytes);
+      faces.set(face, font);
+    }
     if (integerWidths || (family === "Arial" || family === "Times New Roman") && (style === "Regular" || style === "Bold" || style === "Italic" || style === "BoldItalic")) {
       // Simple-script painting can use Writer's integer division of embedded
       // hmtx advances. Layout and shaping retain their existing metrics.

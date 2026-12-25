@@ -18925,6 +18925,7 @@ struct ColDef {
     name: String,
     named: bool,
     flags: Vec<String>,
+    width: f64,
 }
 
 #[derive(Clone)]
@@ -19293,8 +19294,19 @@ fn col_fit_widths(
             if stage <= 2 && stat.deviation < 1.0 {
                 continue;
             }
-            if stage == 3 || stage == 4 {
+            if stage == 3 && stat.deviation < stat.average / 2.0 {
                 continue;
+            }
+            if stage == 3 || stage == 4 {
+                let hint = opts.definitions.get(idx).map_or(0.0, |d| d.width);
+                if !trunc
+                    || hint <= 0.0
+                    || hint >= 1.0
+                    || width < (hint * opts.width as f64).floor() as usize
+                    || stat.deviation < 1.0
+                {
+                    continue;
+                }
             }
             if stage == 5 && (!(trunc || extreme) || stat.deviation < stat.average / 2.2) {
                 continue;
@@ -19303,12 +19315,12 @@ fn col_fit_widths(
                 continue;
             }
             let stat_target = (stat.average + stat.deviation).floor() as usize;
-            let reduction = if stage <= 2 {
+            let reduction = if stage <= 4 {
                 (total - opts.width).min(width.saturating_sub(min.max(stat_target)))
             } else {
                 (width - min).min(if position == 0 { 3 } else { 1 })
             };
-            let amount = if stage <= 2 && stat_target > width {
+            let amount = if stage <= 4 && stat_target > width {
                 width.min(total - opts.width)
             } else {
                 reduction
@@ -19562,10 +19574,17 @@ fn col_configured_table(
     for (idx, name) in opts.names.iter().enumerate() {
         let heading = col_cell(name);
         if idx < count {
+            let hint = opts.definitions.get(idx).map_or(0.0, |d| d.width);
+            let relative = if opts.maxout && hint > 0.0 && hint < 1.0 {
+                ((hint * opts.width as f64).floor() as usize)
+                    .saturating_sub(usize::from(idx + 1 < count))
+            } else {
+                0
+            };
             if !flags[idx].contains("strictwidth") {
-                widths[idx] = widths[idx].max(heading.width);
+                widths[idx] = widths[idx].max(heading.width).max(relative);
             }
-            minimum[idx] = 1.max(heading.width);
+            minimum[idx] = 1.max(heading.width).max(relative);
         }
         headings.push(heading);
     }
@@ -19828,10 +19847,24 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 let mut name = String::new();
                 let mut named = false;
                 let mut flags = Vec::new();
+                let mut width = 0.0;
                 for prop in value.split(',') {
                     if let Some(rest) = prop.strip_prefix("name=") {
                         name = rest.to_string();
                         named = true;
+                    } else if let Some(rest) = prop.strip_prefix("width=") {
+                        if rest.is_empty()
+                            || rest.split('.').count() > 2
+                            || !rest.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                        {
+                            return Err("column: EINVAL: invalid column width\n".to_string());
+                        }
+                        width = rest.parse::<f64>().map_err(|_| {
+                            "column: EINVAL: invalid column width\n".to_string()
+                        })?;
+                        if !width.is_finite() || width > budget.limits.max_output_bytes as f64 {
+                            return Err("column: EINVAL: column width exceeds output limit\n".to_string());
+                        }
                     } else if prop == "hidden" {
                         flags.push("hide".to_string());
                     } else if prop == "hide" {
@@ -19846,7 +19879,7 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                         ));
                     }
                 }
-                opts.definitions.push(ColDef { name, named, flags });
+                opts.definitions.push(ColDef { name, named, flags, width });
             }
             _ => {
                 if value == "unlimited" {
@@ -20020,6 +20053,12 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     }
     if !opts.definitions.is_empty() {
         opts.names = opts.definitions.iter().map(|d| d.name.clone()).collect();
+    }
+    if opts.maxout
+        && opts.width > budget.limits.max_output_bytes
+        && opts.definitions.iter().any(|d| d.width > 0.0 && d.width < 1.0)
+    {
+        return err_out("column: EINVAL: column width exceeds output limit\n", 1);
     }
     if !opts.table
         && (!opts.names.is_empty()

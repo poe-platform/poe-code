@@ -4,6 +4,7 @@ Usage: column [-t] [-s characters] [-o string] [-c width] [-x] [file ...]
   -N, --table-columns      comma-separated column names for table mode
   -n, --table-name         JSON table name (default table)
   -C, --table-column       repeatable name=NAME column definitions and attributes
+                          width=N accepts nonnegative hints; fractions guide wrapping/maxout
   -O, --table-order        comma-separated names or numbers in output order
   -H, --table-hide         columns to hide; - selects unnamed columns
   -R, --table-right        columns to align right

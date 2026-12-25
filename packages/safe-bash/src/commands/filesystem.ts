@@ -318,7 +318,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const operands = force ? parsed.operands.filter(operand => operand !== "") : parsed.operands;
         await preflightOperands(context, operands, async operand => {
           const path = pathOf(context, operand);
-          const stat = await maybeStat(context, path, false);
+          const stat = await maybeStat(context, path, false, force);
           if (!stat) return;
           const mode = stat.type === "directory" ? parsed.flags.has("r") || parsed.flags.has("R") ? "recursive" : "directory" : "file";
           if (mode === "directory") await admitEmptyDirectory(context, path, readDirectory);
@@ -328,7 +328,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           const path = pathOf(context, operand);
           if (path === "/" || [".", ".."].includes(operand.replace(/\/+$/u, "").split("/").at(-1)!)) throw new FsError("EBUSY", { path, message: "refusing to remove root, '.' or '..'" });
 
-          const stat = await maybeStat(context, path, false);
+          const stat = await maybeStat(context, path, false, force);
           if (!stat) {
             if (parsed.flags.has("f")) return true;
             throw new FsError("ENOENT", { path });

@@ -184,6 +184,10 @@ pub(super) fn cmd_rm(
             rm.remove(&operand, &path)
         };
         if let Err(e) = result {
+            let e = budget.check_cancelled().err().unwrap_or(e);
+            if force && e.starts_with("ENOTDIR:") {
+                continue;
+            }
             rm.stderr.push_str(&format!("rm: {e}\n"));
             code = 1;
             if e.contains("Execution aborted:") {

@@ -95,7 +95,8 @@ pub(super) fn read(
         if subregion.iter().any(|v| !v.is_finite()) || size.iter().any(|v| *v < 0.) {
             return Err("Invalid SVG component transfer subregion".into());
         }
-        let mut functions: [Vec<f64>; 4] = Default::default();
+        let mut functions: [[u8; 256]; 4] =
+            std::array::from_fn(|_| std::array::from_fn(|i| i as u8));
         for child in &primitive.children {
             let SvgChild::El(child) = child else {
                 continue;
@@ -113,7 +114,25 @@ pub(super) fn read(
                 .ok_or("SVG component transfer functions exceed limit")?;
             let attrs = attributes(child);
             functions[channel] = match attrs.get("type").map(String::as_str) {
-                None | Some("identity") => Vec::new(),
+                None | Some("identity") => std::array::from_fn(|i| i as u8),
+                Some("linear") => {
+                    let mut coefficients = [1., 0.];
+                    for (i, key) in ["slope", "intercept"].iter().enumerate() {
+                        if let Some(value) = attrs.get(*key) {
+                            coefficients[i] = value
+                                .trim()
+                                .parse::<f64>()
+                                .map_err(|_| "Invalid SVG transfer coefficient")?;
+                            if !coefficients[i].is_finite() {
+                                return Err("Invalid SVG transfer coefficient".into());
+                            }
+                        }
+                    }
+                    let [slope, intercept] = coefficients;
+                    std::array::from_fn(|i| {
+                        ((slope * (i as f64 / 255.) + intercept).clamp(0., 1.) * 255.).round() as u8
+                    })
+                }
                 Some("discrete") => {
                     let values = attrs.get("tableValues").map_or("", String::as_str);
                     *work = work
@@ -123,7 +142,14 @@ pub(super) fn read(
                     if values.iter().any(|v| !v.is_finite()) {
                         return Err("Invalid SVG component transfer table".into());
                     }
-                    values
+                    std::array::from_fn(|i| {
+                        if values.is_empty() {
+                            i as u8
+                        } else {
+                            let bin = (i * values.len() / 255).min(values.len() - 1);
+                            (values[bin].clamp(0., 1.) * 255.).round() as u8
+                        }
+                    })
                 }
                 _ => return Err("Unsupported SVG component transfer function".into()),
             };
@@ -135,13 +161,7 @@ pub(super) fn read(
                 } else {
                     i as u8
                 };
-                let table = &functions[c];
-                if table.is_empty() {
-                    value
-                } else {
-                    let bin = (usize::from(value) * table.len() / 255).min(table.len() - 1);
-                    (table[bin].clamp(0., 1.) * 255.).round() as u8
-                }
+                functions[c][usize::from(value)]
             })
         });
         transfers.push(Transfer {

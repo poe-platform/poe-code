@@ -358,6 +358,27 @@ fn retained_directory_entries(
 }
 
 fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    version_parts_cmp(version_stem(a), version_stem(b))
+        .then_with(|| version_parts_cmp(a, b))
+}
+
+fn version_stem(mut name: &str) -> &str {
+    // GNU ignores trailing dot-separated suffixes beginning with an ASCII
+    // letter or '~', followed by ASCII alphanumerics or '~'. Keep a nonempty stem.
+    while let Some(dot) = name.rfind('.') {
+        let suffix = &name.as_bytes()[dot + 1..];
+        if dot == 0
+            || !suffix.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'~')
+            || !suffix.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'~')
+        {
+            break;
+        }
+        name = &name[..dot];
+    }
+    name
+}
+
+fn version_parts_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let ab = a.as_bytes();
     let bb = b.as_bytes();
     let mut ia = 0usize;

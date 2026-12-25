@@ -3101,7 +3101,12 @@ fn try_eval_jq_builtin(
                     .iter()
                     .filter_map(|v| match v {
                         JVal::Number(n, _) => {
-                            Some(char::from_u32(*n as u32).unwrap_or(char::REPLACEMENT_CHARACTER))
+                            let point = n.trunc();
+                            Some(if (0.0..=0x10ffff as f64).contains(&point) {
+                                char::from_u32(point as u32).unwrap_or(char::REPLACEMENT_CHARACTER)
+                            } else {
+                                char::REPLACEMENT_CHARACTER
+                            })
                         }
                         _ => None,
                     })

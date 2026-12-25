@@ -507,10 +507,10 @@ pub(super) fn write(
             for &row in typed.rows.keys() {
                 rows.extend([row, row + 1]);
             }
+            for &[row, _, _, height] in &typed.merges {
+                rows.extend([row, row + 1, row + height]);
+            }
             if gnumeric.is_some() {
-                for &[row, _, _, height] in &typed.merges {
-                    rows.extend([row, row + 1, row + height]);
-                }
                 for comment in &typed.comments {
                     rows.extend([comment.row, comment.row + 1]);
                 }
@@ -539,12 +539,12 @@ pub(super) fn write(
                 for (&(_, col), _) in typed.cells.range((i, 0)..=(i, usize::MAX)) {
                     columns.extend([col, col + 1]);
                 }
-                if gnumeric.is_some() {
-                    for &[row, col, width, height] in &typed.merges {
-                        if i >= row && i < row + height {
-                            columns.extend([col, col + 1, col + width]);
-                        }
+                for &[row, col, width, height] in &typed.merges {
+                    if i >= row && i < row + height {
+                        columns.extend([col, col + 1, col + width]);
                     }
+                }
+                if gnumeric.is_some() {
                     for comment in typed.comments.iter().filter(|c| c.row == i) {
                         columns.extend([comment.column, comment.column + 1]);
                     }
@@ -626,15 +626,11 @@ pub(super) fn write(
                     }
                     hyperlink.push('>');
                 }
-                let merge = sheet
-                    .typed
-                    .as_ref()
-                    .filter(|_| gnumeric.is_some())
-                    .and_then(|s| {
-                        s.merges
-                            .iter()
-                            .find(|&&[r, c, w, h]| i >= r && i < r + h && j >= c && j < c + w)
-                    });
+                let merge = sheet.typed.as_ref().and_then(|s| {
+                    s.merges
+                        .iter()
+                        .find(|&&[r, c, w, h]| i >= r && i < r + h && j >= c && j < c + w)
+                });
                 if merge.is_some_and(|r| i != r[0] || j != r[1]) {
                     tables.push_str("<table:covered-table-cell");
                     if repeat > 1 {

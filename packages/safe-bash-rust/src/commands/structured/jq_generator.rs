@@ -449,9 +449,10 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         let mut remaining = crate::ShellLimits::default().max_loop_iterations;
         return visit_jq(&stages[0], input, vars, &mut |initial| {
             let mut acc = initial;
+            // Updates and extraction borrow this scope; only the item binding changes.
+            let mut bound = vars.clone();
             let flow = visit_jq(source, source_input, vars, &mut |item| {
                 remaining = remaining.checked_sub(1).ok_or(JqFault::Limit("maxSteps"))?;
-                let mut bound = vars.clone();
                 bound.bindings.insert(variable.to_owned(), item);
                 let previous = std::mem::replace(&mut acc, JVal::Null);
                 visit_jq(&stages[1], &previous, &bound, &mut |value| {

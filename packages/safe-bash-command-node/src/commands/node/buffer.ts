@@ -1,4 +1,5 @@
 import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from "safe-bash-io-engine/byte-encoding";
+import { bufferNumbersSource } from "../../buffer-numbers.js";
 import { commandLimits } from "../safejs/options.js";
 import type { SafeJsModule } from "../safejs/types.js";
 import type { NodeSafeJsCommandOptions } from "./types.js";
@@ -146,6 +147,7 @@ Buffer.alloc = function alloc(size, fill = 0, encoding) {
 };
 Buffer.allocUnsafe = Buffer.alloc;
 Buffer.allocUnsafeSlow = Buffer.alloc;
+${bufferNumbersSource}
 `;
 
 export function bufferBindings<Budget>(options: NodeSafeJsCommandOptions<Budget>): SafeJsModule {

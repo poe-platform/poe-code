@@ -40,6 +40,8 @@ The CLI supports scripts, stdin, eval/print, syntax checks, preloads, and enviro
 
 `performance.now()`, also available from `node:perf_hooks`, returns monotonic elapsed milliseconds for the current invocation. Other `perf_hooks` APIs are unavailable.
 
+`Buffer` reads and writes signed and unsigned 64-bit BigInt integers in either byte order, including the `BigUint` aliases and shared subarray views. Values above the Number precision limit retain all 64 bits.
+
 Console messages and `util.format` support Node-style placeholders and object inspection. `util.inspect` handles collections, circular references, and depth options. Deep assertions compare Maps and Sets; `assert.throws` and `assert.rejects` validate synchronous errors and rejected promises.
 
 `v8.serialize(value)` and `v8.deserialize(buffer)` save and restore binary snapshots, including BigInt, Maps, Sets, circular references, sparse arrays, dates, regular expressions, errors, and byte views. They use Node's V8 wire format 15 with little-endian bytes, compatible with Node 22's default serializer. Serialized buffers can be stored in the virtual filesystem. Functions, symbols, weak collections, shared/resizable buffers, and other unsupported host values cannot be cloned. V8 engine controls and the low-level Serializer/Deserializer classes are unavailable. Serialization runs inside the guest's memory and execution budgets.

@@ -56,6 +56,27 @@ for (const bits of [8,16,32]) for (const signed of [false,true]) for (const litt
     Buffer.prototype['writeUint' + bits + endian] = Buffer.prototype['write' + name];
   }
 }
+for (const signed of [false,true]) for (const little of [true,false]) {
+  const endian = little ? 'LE' : 'BE', name = (signed ? 'BigInt64' : 'BigUInt64') + endian;
+  const viewType = signed ? 'BigInt64' : 'BigUint64';
+  const min = signed ? -(2n ** 63n) : 0n, max = 2n ** (signed ? 63n : 64n) - 1n;
+  Buffer.prototype['read' + name] = function(offset = 0) {
+    bufferOffset(this, offset, 8);
+    return new DataView(this.buffer, this.byteOffset, this.byteLength)['get' + viewType](offset, little);
+  };
+  Buffer.prototype['write' + name] = function(value, offset = 0) {
+    if (value < min || value > max) throw Object.assign(new RangeError('Value is outside the integer range'), {code:'ERR_OUT_OF_RANGE'});
+    bufferOffset(this, offset, 8);
+    // Node checks range and offset before rejecting non-BigInt operands. Unlike
+    // DataView's coercion, a BigInt bitwise operation rejects numbers and strings.
+    new DataView(this.buffer, this.byteOffset, this.byteLength)['set' + viewType](offset, value & -1n, little);
+    return offset + 8;
+  };
+  if (!signed) {
+    Buffer.prototype['readBigUint64' + endian] = Buffer.prototype['read' + name];
+    Buffer.prototype['writeBigUint64' + endian] = Buffer.prototype['write' + name];
+  }
+}
 for (const [name,bits] of [['Float',32],['Double',64]]) for (const little of [true,false]) {
   const width=bits/8, suffix=name+(little ? 'LE' : 'BE');
   Buffer.prototype['read'+suffix] = function(offset = 0) {

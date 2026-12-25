@@ -1,6 +1,5 @@
 import { fileOperationsSource } from './file-operations.js';
 import { bufferSource } from './commands/node/buffer.js';
-import { bufferNumbersSource } from './buffer-numbers.js';
 import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
 import { webStreamAdaptersSource } from './web-stream-adapters.js';
@@ -95,7 +94,6 @@ const __safeBashBuffer = {
   byteLength: (value, encoding) => call('byteLength', value, encoding),
 };
 ${bufferSource}
-${bufferNumbersSource}
 ${bufferWriteSource}
 globalThis.Buffer = Buffer;
 const bufferModule = { Buffer };

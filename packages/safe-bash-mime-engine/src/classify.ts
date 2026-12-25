@@ -649,6 +649,9 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     return;
   }
   if (!options.exclude?.has("soft")) {
+    if (text.slice(0, options.parameters?.regex).startsWith("%!PS-Adobe-3.0")) {
+      yield result("PostScript document text conforming DSC level 3.0", "application/postscript", outputEncoding);
+    }
     const xpm = xpmDescription(text.slice(0, options.parameters?.regex));
     if (xpm) yield result(xpm, "image/x-xpixmap", outputEncoding);
   }

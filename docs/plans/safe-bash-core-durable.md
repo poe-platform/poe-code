@@ -4950,3 +4950,15 @@ follow. Sixteen fresh-process restarts cover launch, stop, continuation and resu
 for single commands, subshells, negation and opaque pending invocations, preserving
 single launches and budgets. Terminal ownership/automatic TTIN/TTOU and the other
 documented compatibility gaps remain unfinished. The goal stays active.
+
+
+Nonterminal read-option parity is now implemented from recorded native probes:
+-e/-s are accepted, -p/-i consume attached or separate operands without displaying
+or inserting them, and missing operands return status 2 without assigning input.
+Argument expansions still execute once. No terminal capability or new saved flag
+was added: current descriptors are nonterminal in both this core and the aggregate
+runtime. Eight every-boundary tests and the maintained read suite pass, plus lint,
+source/test typechecks and build. Three fresh-process restarts cover before input,
+before assignment and after assignment, retaining expansion counts and input
+budgets. Snapshot format stays 120. Isolated delivery follows; actual terminal
+ownership/input and timed reads remain unfinished.

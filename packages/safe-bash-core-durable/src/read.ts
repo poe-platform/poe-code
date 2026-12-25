@@ -30,10 +30,13 @@ export function readOptions(args: Value[]): ReadOptions | { error: Value; status
       const option = sliceValue(arg, offset, offset + 1);
       if (typeof option !== 'string') return { error: joinValues(['read: -', option, ': invalid option\n']), status: 2 };
       if (option === "r") { result.raw = true; continue; }
-      if ("epsti".includes(option)) throw new SyntaxError(`Unsupported read option: -${option}`);
-      if (!"aundN".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
+      if (option === "e" || option === "s") continue;
+      if (option === "t") throw new SyntaxError(`Unsupported read option: -${option}`);
+      if (!"aundNpi".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
       const value = offset + 1 < arg.length ? sliceValue(arg, offset + 1) : args[++index];
       if (value === undefined) return { error: `read: -${option}: option requires an argument\n`, status: 2 };
+      // No descriptor is a terminal: consume prompt/initial text without using it.
+      if (option === "p" || option === "i") break;
       if (option === 'a') result.array = value;
       else if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
       else {

@@ -170,7 +170,7 @@ test("read rejects invalid operands without consuming input and assigns earlier 
     assert.match(new TextDecoder().decode(execution.result.stderr), /invalid number/);
     assert.match(new TextDecoder().decode(execution.result.stderr), /invalid file descriptor/);
     assert.match(new TextDecoder().decode(execution.result.stderr), /not a valid identifier/);
-    for (const source of ['read -t 1 x', 'read -p prompt x', 'read -s x']) await assert.rejects(new DurableExecution(source, { commands, fs }).run(), /unsupported/i);
+    await assert.rejects(new DurableExecution('read -t 1 x', { commands, fs }).run(), /unsupported/i);
   } finally { await fs.destroy(); }
 });
 

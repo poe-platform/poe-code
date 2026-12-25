@@ -1504,8 +1504,11 @@ characters or the delimiter; `-N` ignores the delimiter and field splitting.
 `-d` uses the first byte of its operand, with an empty operand selecting NUL.
 Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their bytes.
 `C`/`POSIX` locales count bytes; other locales count multibyte input, including
-partial characters at EOF. The selected locale survives signal changes. Timeouts
-and interactive terminal options are not implemented yet.
+partial characters at EOF. The selected locale survives signal changes.
+`-e`, `-s`, `-p prompt`, and `-i text` follow Bash behavior on nonterminal
+descriptors: prompts and initial text are consumed without being displayed or
+inserted. Their argument expansions still execute once. Timeouts and terminal
+input are not implemented yet.
 
 `before-read` precedes each input step of at most 65,536 bytes;
 `before-read-assignment` retains the completed input and precedes each named

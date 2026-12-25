@@ -72,7 +72,16 @@ it("inherits default word overlines and restores nested span modes around counte
   const body = '<text:p>A<text:s text:c="2"/>A<text:span text:style-name="Reset">B B<text:span text:style-name="Child">C<text:s text:c="2"/>C<text:span>D D</text:span>C C</text:span>B B</text:span>A A</text:p>';
   const actual = await convert(body, styles);
   const plain = await convert(body, styles.replaceAll("skip-white-space", "continuous"));
-  assert.deepEqual(actual.glyphs, plain.glyphs);
+  // Different decoration batches change only floating-point accumulation.
+  const numbers: number[][] = [[], []];
+  const structures = [actual.glyphs, plain.glyphs].map((glyphs, index) => JSON.stringify(glyphs, (_key, value: unknown) => {
+    if (typeof value !== "number") return value;
+    numbers[index]!.push(value);
+    return 0;
+  }));
+  assert.equal(structures[0], structures[1]);
+  assert.equal(numbers[0]!.length, numbers[1]!.length);
+  numbers[0]!.forEach((value, index) => assert.ok(Math.abs(value - numbers[1]![index]!) < 1e-9));
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "A  AB BC  CD DC CB BA A");
   let letter = "";
   for (const glyph of actual.glyphs) {

@@ -6,7 +6,17 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
 // Coalescing PDF paths changes floating-point accumulation below 1e-9pt.
-const glyphPrecision = (_key: string, value: unknown) => typeof value === "number" ? Math.round(value * 1e9) / 1e9 : value;
+function assertGlyphs(actual: unknown, expected: unknown) {
+  const numbers: number[][] = [[], []];
+  const structures = [actual, expected].map((glyphs, index) => JSON.stringify(glyphs, (_key, value: unknown) => {
+    if (typeof value !== "number") return value;
+    numbers[index]!.push(value);
+    return 0;
+  }));
+  assert.equal(structures[0], structures[1], "decoration must preserve every glyph property");
+  assert.equal(numbers[0]!.length, numbers[1]!.length);
+  numbers[0]!.forEach((value, index) => assert.ok(Math.abs(value - numbers[1]![index]!) < 1e-9, `glyph coordinate ${index}: ${value} != ${numbers[1]![index]}`));
+}
 const encode = (text: string) => new TextEncoder().encode(text);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const style = (name: string, family: string, properties = "", parent = "") => `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}><style:text-properties ${properties}/></style:style>`;
@@ -42,7 +52,7 @@ it(`retains ${pattern} overlines through direct and inherited styles (${family})
   const automatic = style("Direct", "paragraph", decoration(pattern)) + style("Child", "paragraph", "", "Base") + style("Span", "text", decoration(pattern)) + style("Reset", "text", decoration("solid")) + style("Off", "paragraph", 'style:text-overline-style="none" style:text-overline-type="none" style:text-overline-width="auto"', "Base");
   const actual = await convert(document(body, styles, automatic));
   const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="solid"'), automatic.replaceAll(`style="${pattern}"`, 'style="solid"')));
-  assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(plain.glyphs, glyphPrecision), "decoration must not move, recolor or change glyphs");
+  assertGlyphs(actual.glyphs, plain.glyphs);
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), "Abc Def".repeat(6));
   if (pattern !== "dotted") assert.equal(actual.paths.filter(path => path.dashArray?.length).length, 3, "dash phase continues across words and spaces");
   for (const [index, glyph] of actual.glyphs.entries()) {
@@ -88,13 +98,14 @@ it(`confines ${pattern} overlines to the selected span and preserves neighboring
   const plain = await convert(document(body, styles.replaceAll(`style="${pattern}"`, 'style="none"').replaceAll('type="single"', 'type="none"')));
   assert.deepEqual(reset.paths, []);
   assert.deepEqual(plain.paths, []);
-  assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(reset.glyphs, glyphPrecision));
-  assert.equal(JSON.stringify(actual.glyphs, glyphPrecision), JSON.stringify(plain.glyphs, glyphPrecision));
+  assertGlyphs(actual.glyphs, reset.glyphs);
+  assertGlyphs(actual.glyphs, plain.glyphs);
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAbc DefAfter");
   // Body glyph origins include a 0.1pt text-only offset from decoration origins.
   const left = actual.glyphs[6]!.matrix[4] - 0.1;
-  const last = actual.glyphs[12]!;
-  const right = last.matrix[4] + last.advanceWidth - 0.1;
+  // Native Writer ends the decoration at the layout edge before After,
+  // beyond the last glyph's quantized PDF advance.
+  const right = actual.glyphs[13]!.matrix[4] - 0.1;
   assert.ok(actual.paths.length > 0);
   for (const path of actual.paths) {
     assert.deepEqual(path.dashArray, pattern === "dotted" ? [1] : pattern === "dot-dot-dash" ? [4, 2, 1, 2, 1, 2] : pattern === "dot-dash" ? [4, 2, 1, 2] : [pattern === "long-dash" ? 8 : 4, 2]);

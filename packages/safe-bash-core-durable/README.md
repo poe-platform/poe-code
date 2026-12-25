@@ -1522,7 +1522,10 @@ and returns 142; reaching EOF first returns 1. A positive `TMOUT` supplies the
 default when `-t` is absent. Invalid or zero `TMOUT` values disable that default.
 Regular-file reads ignore positive timeouts. `-t 0` checks readiness without
 consuming input or assigning variables, returning 0 for available input or EOF
-and 1 for a pipe that would block.
+and 1 for a pipe that would block. Polling checks whether the descriptor is open,
+without requiring read access: a write-only regular file reports ready, and a
+pipe writer reports ready when its readers have closed. Captured output sinks
+report not ready. None of these checks consume input.
 
 The read frame saves an absolute wall-clock deadline. Pausing, stopping a task,
 running a signal handler, or restoring in a fresh process does not extend it.

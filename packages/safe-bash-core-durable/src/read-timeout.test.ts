@@ -251,3 +251,50 @@ test('readiness rechecks a descriptor closed by a signal handler before the poll
     assert.match(new TextDecoder().decode(execution.result.stderr), /invalid file descriptor/);
   } finally { await fs.destroy(); }
 });
+
+for (const redirect of ['>', '>>', '<>']) test('zero-timeout polling accepts open file descriptors regardless of access mode: ' + redirect, async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [], files = new Map<string, FileBinding>();
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = `x=old; { read -t0 -u3 x; record "$?" "$x"; } 3${redirect}/file`;
+  let execution = new DurableExecution(source, { fs, commands, files });
+  try {
+    for (let count = 0; count < 150 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', 'old']]); assert.equal(execution.result.stderr.length, 0);
+    assert.equal(JSON.parse(execution.snapshot()).inputBytes, 0);
+  } finally { await fs.destroy(); }
+});
+
+for (const closed of [false, true]) test('zero-timeout polling of a pipe writer observes reader closure: ' + closed, async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  const commands = new CommandRegistry([
+    { name: 'gate', execute: async () => { await gate; return { exitCode: 0 }; } },
+    { name: 'sink', execute: async context => { for await (const bytes of context.stdin) assert.equal(bytes.length, 0); return { exitCode: 0 }; } },
+    { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },
+  ]);
+  const source = `{ ${closed ? 'gate;' : ''} x=old; read -t0 -u1 x; record "$?" "$x"; } | ${closed ? ':' : 'sink'}`;
+  let execution = new DurableExecution(source, { fs, commands });
+  try {
+    for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (event.kind === 'before-pipe-close' && event.descriptor.endsWith(':r')) release();
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[closed ? '0' : '1', 'old']]); assert.equal(execution.result.stderr.length, 0);
+  } finally { release(); await fs.destroy(); }
+});
+
+test('zero-timeout polling of captured output returns not ready without a read error', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = 'x=old; read -t0 -u1 x; record "$?" "$x"; read -t0 -u2 x; record "$?" "$x"; value=$(read -t0 -u1 x; record "$?" "$x")';
+  let execution = new DurableExecution(source, { fs, commands });
+  try {
+    for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1', 'old'], ['1', 'old'], ['1', 'old']]); assert.equal(execution.result.stderr.length, 0);
+  } finally { await fs.destroy(); }
+});

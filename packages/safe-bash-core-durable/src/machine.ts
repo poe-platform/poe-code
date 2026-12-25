@@ -3423,10 +3423,14 @@ export class DurableExecution {
             if (frame.timeout === 0) {
               const id = state.fds[String(frame.fd)], description = id === undefined ? undefined : this.#state.descriptions[id];
               const pipe = description?.kind === 'pipe' ? this.#state.pipes[description.pipe]! : undefined;
-              if (!description || description.kind === 'stdout' || description.kind === 'stderr' ||
-                description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r') {
+              if (!description) {
                 await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
-              } else frame.status = pipe && pipe.position === pipe.bytes.length && pipe.writers !== 0 ? 1 : 0;
+              } else {
+                const ready = description.kind === 'pipe' ? description.mode === 'r'
+                  ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
+                  : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
+                frame.status = ready ? 0 : 1;
+              }
               state.status = negate ? Number(frame.status === 0) : frame.status;
               state.frames.pop(); return this.#completed(frame);
             }
@@ -3675,8 +3679,8 @@ export class DurableExecution {
           else {
             const id = state.fds[String(options.fd)];
             const description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (!description || description.kind !== "empty" && description.kind !== "document" && description.kind !== "input" && !(description.kind === "file" || description.kind === "pipe") ||
-              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") {
+            if (!description || options.timeout !== 0 && (description.kind !== "empty" && description.kind !== "document" && description.kind !== "input" && !(description.kind === "file" || description.kind === "pipe") ||
+              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r")) {
               await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
               exitCode = 1;
             } else {

@@ -5023,3 +5023,20 @@ input, timed-out assignment and recorded completion, with explicit reconciliatio
 of the pending producer and retained input ceilings. Final isolated checks and
 publication follow. Live input streams and terminal ownership/input remain open;
 the goal stays active.
+
+
+Timed-read delivery verified: local 8d59d47d5d became remote main
+2a76bf5566d735e5387a828491c5bef364c573d5. Isolated build/lint/all 2,388 tests and
+four feature process restarts passed. CI 51777390299 succeeded, publishing
+0.0.163. Downloaded gitHead and SHA-512 matched; installed read suites, seven
+background restarts and four timed-read restarts passed. Worktree removed.
+Integrity: sha512-m1ah4yivnuY8Fn28a0FYi9fC2ugZCGaFk1wr0v6AIhgjlzJzU141haYPKcI10pcuwNpExTdZUOneq3ioVbv88Q==.
+
+Further native probes exposed zero-timeout polls incorrectly requiring read
+access. Bash permits any open descriptor: write-only regular files report ready;
+pipe writers report ready only after reader closure. Captured output sinks report
+not ready without diagnostics. Six regressions reproduce the distinctions and
+restore at every boundary, alongside the existing timeout tests. Descriptor
+closure by a signal still reports an invalid fd. The closed-reader test initially
+waited for an unobservable intermediate state; synchronizing on before-pipe-close
+makes it deterministic without sleeps. Format remains 122. Publication follows.

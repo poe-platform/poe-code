@@ -53,7 +53,7 @@ type AstNode =
   | { readonly type: "condition"; readonly condition: number | string | AstNode; readonly yes: AstNode; readonly no: AstNode }
   | { readonly type: "empty" }
   | { readonly type: "reset" }
-  | { readonly type: "backref"; readonly index: number; readonly insensitive: boolean }
+  | { readonly type: "backref"; readonly reference: number | string; readonly insensitive: boolean }
   | { readonly type: "look"; readonly child: AstNode; readonly negative: boolean; readonly behind: { readonly min: number; readonly max: number } | undefined }
   | { readonly type: "literal"; readonly unicode?: boolean; readonly cp: number; readonly insensitive: boolean }
   | { readonly type: "dot"; readonly unicode?: boolean; readonly crlf?: boolean; readonly dotall: boolean; readonly nullData: boolean }
@@ -538,6 +538,16 @@ function parsePattern(
     return looks.length === 1 ? looks[0]! : negative ? { type: "seq", children: looks } : { type: "alt", branches: looks };
   }
 
+  function readNamedBackreference(terminator: string): AstNode {
+    const end = pattern.indexOf(terminator, pos);
+    if (end < 0 || end === pos) throw new SearchError("invalid PCRE named backreference");
+    const reference = pattern.slice(pos, end);
+    references.push(reference);
+    pos = end + 1;
+    needsVm = true;
+    return { type: "backref", reference, insensitive };
+  }
+
   function parseGroup(): { node: AstNode; ere: string } | undefined {
     pos++;
     const enclosing = { insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace, noAutoCapture };
@@ -577,6 +587,9 @@ function parsePattern(
         if (pattern[pos++] !== ")") throw new SearchError("invalid PCRE conditional branches");
         ({ insensitive, anchorMultiline, dotall, unicode, crlf, ungreedy, ignoreWhitespace, noAutoCapture } = enclosing);
         return { node: { type: "condition", condition, yes: yes.node, no }, ere: "" };
+      } else if (perl && pattern.startsWith("P=", pos)) {
+        pos += 2;
+        return { node: readNamedBackreference(")"), ere: "" };
       } else if (perl && (pattern[pos] === "R" || pattern[pos] === "&" || pattern.startsWith("P>", pos)
         || "0123456789".includes(pattern[pos] ?? " ")
         || ((pattern[pos] === "+" || pattern[pos] === "-") && "0123456789".includes(pattern[pos + 1] ?? " ")))) {
@@ -727,7 +740,14 @@ function parsePattern(
           const index = Number(esc) + captureOffset;
           if (index > captureCount || (grepEre || bre) && !closedCaptures.has(index)) throw new SearchError("invalid backreference");
           needsVm = true;
-          atomNode = { type: "backref", index, insensitive };
+          atomNode = { type: "backref", reference: index, insensitive };
+          atomEre = "";
+        } else if (perl && (esc === "k" || esc === "g")) {
+          const opener = pattern[pos++]!;
+          if (opener !== "{" && !(esc === "k" && (opener === "<" || opener === "'"))) {
+            throw new SearchError("unsupported PCRE backreference syntax");
+          }
+          atomNode = readNamedBackreference(opener === "{" ? "}" : opener === "<" ? ">" : "'");
           atomEre = "";
         } else if (bre && esc === "(") {
           const index = ++captureCount;
@@ -1024,8 +1044,10 @@ function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, na
           ? names.get(node.condition)! : node.condition;
         return emit({ op: "condition", condition, out1: build(node.yes, next), out2: build(node.no, next) });
       }
-      case "backref":
-        return emit({ op: "backref", index: node.index, insensitive: node.insensitive, out: next });
+      case "backref": {
+        const index = typeof node.reference === "number" ? node.reference : names.get(node.reference)!;
+        return emit({ op: "backref", index, insensitive: node.insensitive, out: next });
+      }
       case "empty":
         return next;
       case "look":

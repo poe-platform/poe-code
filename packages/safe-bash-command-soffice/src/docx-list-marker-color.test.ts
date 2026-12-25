@@ -53,11 +53,11 @@ for (const route of routes) for (const [name, markerBlue, bodyBlue] of [
 
 function document() {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (color: string) => `<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/><w:rPr>${color}</w:rPr></w:lvl>`;
+  const level = (color: string) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="space"/><w:rPr>${color}</w:rPr></w:lvl>`;
   const paragraph = (id: number, style = "") => `<w:p><w:pPr><w:numPr><w:numId w:val="${id}"/></w:numPr>${style}</w:pPr><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>Body</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, '<w:pStyle w:val="Child"/>')}${paragraph(2)}${paragraph(3)}${paragraph(1)}</w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:color w:val="00FF00"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/><w:color w:val="00FF00"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level("")}</w:abstractNum><w:abstractNum w:abstractNumId="2">${level('<w:color w:val="FF0000"/>')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>${level('<w:color w:val="0000FF"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level('<w:color w:val="auto"/>')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }

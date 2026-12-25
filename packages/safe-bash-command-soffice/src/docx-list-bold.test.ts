@@ -53,7 +53,7 @@ for (const mode of modes) for (const [control, labelBold, bodyBold] of [
 const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const face = (family: string) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>`;
 const paragraph = (text: string, id = 1, properties = "") => `<w:p><w:pPr><w:numPr><w:numId w:val="${id}"/></w:numPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
-const level = (properties = "", template = "%1.") => `<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:suff w:val="space"/><w:lvlText w:val="${template}"/><w:rPr>${properties}</w:rPr></w:lvl>`;
+const level = (properties = "", template = "%1.") => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:suff w:val="space"/><w:lvlText w:val="${template}"/><w:rPr>${properties}</w:rPr></w:lvl>`;
 function document(body: string, levels: string, styles = "", overrides = "", section = "") {
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${body}${section}</w:body></w:document>`),
@@ -66,7 +66,7 @@ function document(body: string, levels: string, styles = "", overrides = "", sec
 for (const mode of modes) for (const [defaults, inherited, override] of [[true, "", ""], [false, "<w:b/>", ""], [false, "", "<w:b/>"], [true, "", '<w:b w:val="0"/>']] as const) {
   it(`resolves default/style bold and effective lvlOverride ${defaults}/${inherited}/${override} (${mode})`, async () => {
     const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${face("Arial")}<w:sz w:val="22"/>${defaults ? "<w:b/>" : ""}</w:rPr></w:rPrDefault></w:docDefaults>` +
-      `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+      `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>`;
     const input = document(paragraph("Body", 2, '<w:pStyle w:val="Child"/>'), level('<w:b w:val="0"/>'), styles,
       `<w:lvlOverride w:ilvl="0">${level(override)}</w:lvlOverride>`);
     const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;

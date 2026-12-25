@@ -87,7 +87,7 @@ for (const mode of modes) it(`inherits label fonts and resets level and paragrap
 });
 
 for (const mode of modes) it(`measures and wraps a Courier label using its actual advances (${mode})`, async () => {
-  const input = document(paragraph("Body"), level(face("Courier New"), "iiiiiiiiii"), "", "",
+  const input = document(paragraph("Body"), level(face("Courier New"), "iiiiiiiiii"), `<w:docDefaults><w:rPrDefault><w:rPr>${face("Arial")}<w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>`, "",
     '<w:sectPr><w:pgSz w:w="3000" w:h="6000"/><w:pgMar w:left="1000" w:right="1000" w:top="1000" w:bottom="1000"/></w:sectPr>');
   const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
@@ -96,7 +96,7 @@ for (const mode of modes) it(`measures and wraps a Courier label using its actua
   assert.equal(label.length, 10);
   assert.ok(label.every(g => g.fontName === "LiberationMono"));
   assert.ok(Math.abs(label[1]!.matrix[4] - label[0]!.matrix[4] - 6.6) < 0.002);
-  assert.ok(glyphs.filter(g => "Body".includes(g.unicode)).every(g => g.fontName === "Helvetica"));
+  assert.ok(glyphs.filter(g => "Body".includes(g.unicode)).every(g => g.fontName === "LiberationSans"));
 });
 
 for (const failure of ["input limit", "output limit", "cancel"] as const) it(`preserves numbered source and existing PDF on ${failure}`, async t => {

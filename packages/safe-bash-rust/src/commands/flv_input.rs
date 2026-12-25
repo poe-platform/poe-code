@@ -3,40 +3,57 @@ use super::{audio_config, h264};
 
 #[derive(Clone, Copy)]
 struct Tag<'a> {
-    video: bool,
+    codec: &'static [u8; 4],
     config: bool,
     key: bool,
     dts: i64,
+    pos: u64,
     cts: i32,
     payload: &'a [u8],
 }
 
 fn tags(mut bytes: &[u8]) -> impl Iterator<Item = Tag<'_>> {
+    let total = bytes.len();
     std::iter::from_fn(move || {
         loop {
+            let pos = (total - bytes.len()) as u64;
             let h = bytes.get(..11)?;
             let n = u32::from_be_bytes([0, h[1], h[2], h[3]]) as usize;
-            let end = (11 + n).min(bytes.len());
-            let body = &bytes[11..end];
+            let end = 11 + n;
+            let body = bytes.get(11..end)?;
             bytes = bytes.get(end.saturating_add(4)..).unwrap_or_default();
-            let (video, cts, key, payload) = match (h[0], body) {
-                (9, [v, _, a, b, c, payload @ ..]) if v & 15 == 7 => (
-                    true,
-                    i32::from_be_bytes([*a, *b, *c, 0]) >> 8,
-                    v >> 4 == 1,
-                    payload,
-                ),
-                (8, [a, _, payload @ ..]) if a >> 4 == 10 => (false, 0, true, payload),
+            let (codec, config, cts, key, payload) = match (h[0], body) {
+                (9, [v, payload @ ..])
+                    if v & 15 == 2 && matches!(v >> 4, 1..=4) && !payload.is_empty() =>
+                {
+                    (b"flv1", false, 0, v >> 4 == 1, payload)
+                }
+                (9, [v, packet_type, a, b, c, payload @ ..])
+                    if v & 15 == 7
+                        && ((*packet_type == 0 && payload.len() >= 7)
+                            || (*packet_type == 1 && !payload.is_empty())) =>
+                {
+                    (
+                        b"avc1",
+                        *packet_type == 0,
+                        i32::from_be_bytes([*a, *b, *c, 0]) >> 8,
+                        v >> 4 == 1,
+                        payload,
+                    )
+                }
+                (8, [a, packet_type, payload @ ..])
+                    if a >> 4 == 10
+                        && ((*packet_type == 0 && payload.len() >= 2)
+                            || (*packet_type == 1 && !payload.is_empty())) =>
+                {
+                    (b"mp4a", *packet_type == 0, 0, true, payload)
+                }
                 _ => continue,
             };
-            match body[1] {
-                0 if payload.len() >= if video { 7 } else { 2 } => (),
-                1 if !payload.is_empty() => (),
-                _ => continue,
-            }
             return Some(Tag {
-                video,
-                config: body[1] == 0,
+                codec,
+                config,
+                pos,
                 key,
                 cts,
                 payload,
@@ -48,9 +65,8 @@ fn tags(mut bytes: &[u8]) -> impl Iterator<Item = Tag<'_>> {
 
 pub(super) fn packets(bytes: &[u8], video: bool) -> impl Iterator<Item = (Packet, &[u8])> + '_ {
     let mut samples = tags(bytes)
-        .filter(move |t| t.video == video && !t.config)
+        .filter(move |t| (t.codec != b"mp4a") == video && !t.config)
         .peekable();
-    let mut pos = 0;
     std::iter::from_fn(move || {
         let tag = samples.next()?;
         let ticks = if video {
@@ -66,10 +82,9 @@ pub(super) fn packets(bytes: &[u8], video: bool) -> impl Iterator<Item = (Packet
             dts: tag.dts,
             ticks: ticks as f64,
             size,
-            pos,
+            pos: tag.pos,
             key: tag.key,
         };
-        pos += size;
         Some((packet, tag.payload))
     })
 }
@@ -90,28 +105,70 @@ pub(in super::super) fn tag_bytes(input: &[u8]) -> Result<&[u8], &'static str> {
 
 pub(super) fn timestamps(bytes: &[u8], video: bool) -> impl Iterator<Item = u32> + '_ {
     tags(bytes)
-        .filter(move |t| !t.config && t.video == video)
+        .filter(move |t| !t.config && (t.codec != b"mp4a") == video)
         .map(|t| t.dts as u32)
+}
+
+fn sorenson_size(payload: &[u8]) -> Option<(u32, u32)> {
+    let mut at = 0;
+    let mut read = |n| {
+        let mut value = 0;
+        for _ in 0..n {
+            value = value << 1 | u32::from((payload.get(at / 8)? >> (7 - at % 8)) & 1);
+            at += 1;
+        }
+        Some(value)
+    };
+    if read(17)? != 1 || read(5)? > 1 {
+        return None;
+    }
+    read(8)?; // Temporal reference precedes the picture-size code.
+    let size = match read(3)? {
+        0 => (read(8)?, read(8)?),
+        1 => (read(16)?, read(16)?),
+        2 => (352, 288),
+        3 => (176, 144),
+        4 => (128, 96),
+        5 => (320, 240),
+        6 => (160, 120),
+        _ => return None,
+    };
+    (size.0 != 0 && size.1 != 0).then_some(size)
 }
 
 pub(super) fn parse(input: &[u8]) -> Result<Movie<'_>, &'static str> {
     let bytes = tag_bytes(input)?;
-    let (mut width, mut height) = (320, 240);
+    let video_codec = tags(bytes)
+        .find(|t| t.codec != b"mp4a")
+        .map_or(b"avc1", |t| t.codec);
+    let (mut width, mut height) = if video_codec == b"flv1" {
+        (None, None)
+    } else {
+        (Some(320), Some(240))
+    };
     let (mut rate, mut channels) = (44100, 2);
     let mut avc_config = None;
-    for tag in tags(bytes).filter(|t| t.config) {
-        if tag.video {
+    for tag in tags(bytes) {
+        if tag.codec == b"flv1" && width.is_none() {
+            if let Some((w, h)) = sorenson_size(tag.payload) {
+                (width, height) = (Some(w), Some(h));
+            }
+        }
+        if !tag.config {
+            continue;
+        }
+        if tag.codec == b"avc1" {
             avc_config = Some(tag.payload);
             if let Some(sps) = h264::Sequence::from_config(tag.payload) {
                 if sps.width != 0 {
-                    width = sps.width;
+                    width = Some(sps.width);
                 }
                 if sps.height != 0 {
-                    height = sps.height;
+                    height = Some(sps.height);
                 }
             } else if tag.payload[5] & 31 != 0 {
                 // The production bit reader fills missing SPS fields with zero bits.
-                (width, height) = (16, 32);
+                (width, height) = (Some(16), Some(32));
             }
         } else {
             (_, rate, channels) = audio_config(tag.payload);
@@ -122,9 +179,9 @@ pub(super) fn parse(input: &[u8]) -> Result<Movie<'_>, &'static str> {
         (
             true,
             Codec::Video {
-                tag: b"avc1",
-                width: Some(width.into()),
-                height: Some(height),
+                tag: video_codec,
+                width: width.map(i64::from),
+                height,
             },
         ),
         (
@@ -185,8 +242,10 @@ pub(in super::super) fn report(
         "packet" | "frame" => {
             let bytes = movie.bytes;
             Box::new(tracks.iter().enumerate().flat_map(move |(i, (video, t))| {
-                packets(bytes, *video)
-                    .map(move |(p, _)| t.codec.record(i, 1000, p, section == "frame"))
+                packets(bytes, *video).map(move |(mut p, _)| {
+                    p.pos += (input.len() - bytes.len()) as u64;
+                    t.codec.record(i, 1000, p, section == "frame")
+                })
             }))
         }
         "stream" => Box::new(

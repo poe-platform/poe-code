@@ -512,7 +512,8 @@ export class DocxStoryLines<Image = never> {
   }
   addParagraphText(text: string, style: DocxStoryStyle = {}): void {
     if (!text) return;
-    if (style.caps || style.smallCaps) {
+    // Combined text needs the authored font size for its generated brackets.
+    if (style.caps || style.smallCaps && !style.combine) {
       for (const segment of storyDisplayText(text, style)) this.addParagraphText(segment.text, segment.style);
       return;
     }

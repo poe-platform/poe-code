@@ -13,3 +13,4 @@ mod awk_startup;
 mod awk_string_field;
 mod awk_strtonum;
 mod awk_typeof;
+mod awk_undefined_functions;

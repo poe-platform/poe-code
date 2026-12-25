@@ -2,7 +2,7 @@ use super::{
     AwkCond, AwkFuncMap, AwkRule, awk_decimal_len, split_awk_statements, split_awk_top_args,
 };
 
-fn builtin(name: &str, ordchr: bool) -> Option<(usize, usize)> {
+pub(super) fn builtin(name: &str, ordchr: bool) -> Option<(usize, usize)> {
     Some(match name {
         "length" | "srand" | "fflush" => (0, 1),
         "rand" | "systime" => (0, 0),
@@ -494,9 +494,11 @@ pub(super) fn parse_rules(
         ));
     }
     for (name, count, array_error) in calls {
-        let (min, max) = builtin(name, ordchr)
+        let Some((min, max)) = builtin(name, ordchr)
             .or_else(|| funcs.get(name).map(|(params, _)| (0, params.len())))
-            .ok_or_else(|| format!("unsupported function '{name}'"))?;
+        else {
+            continue;
+        };
         if !(min..=max).contains(&count) {
             return Err(format!("invalid argument count for '{name}'"));
         }

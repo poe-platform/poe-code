@@ -2257,6 +2257,7 @@ struct AwkState<'a> {
     vars: BTreeMap<String, Scalar>,
     arrays: BTreeMap<String, BTreeMap<String, Scalar>>,
     funcs: AwkFuncMap,
+    ordchr: bool,
     fields: Vec<Scalar>,
     field_widths: Option<Vec<awk_float::fields::FieldWidth>>,
     line: String,
@@ -2309,6 +2310,7 @@ impl<'a> AwkState<'a> {
             timezone: String::new(),
             arrays: BTreeMap::new(),
             funcs,
+            ordchr: false,
             fields: Vec::new(),
             field_widths: None,
             line: String::new(),
@@ -3013,6 +3015,7 @@ fn run_awk<'a>(
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
     let mut state = AwkState::new(funcs, cwd, fs, budget, stdin, output, mode);
+    state.ordchr = ordchr;
     for (name, value) in assignments {
         state.set_var(&name, Scalar::input(value));
         if state.runtime_err.is_some() {
@@ -4178,6 +4181,10 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
         .all(|c| c.is_ascii_alphanumeric() || c == '_')
     {
         return None;
+    }
+    if !state.funcs.contains_key(fn_name) && awk_source::builtin(fn_name, state.ordchr).is_none() {
+        state.runtime_err = Some(format!("awk: unsupported function '{fn_name}'\n"));
+        return Some(Scalar::Unset);
     }
     let args_str = &s[open + 1..s.len() - 1];
     let args = split_awk_top_args(args_str);

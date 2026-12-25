@@ -2080,20 +2080,31 @@ fn cmd_hexdump(
                 Some((option, value)) => (option, Some(value)),
                 None => (long, None),
             };
-            let flag = match option {
-                "one-byte-octal" => "b",
-                "one-byte-char" => "c",
-                "one-byte-hex" => "X",
-                "canonical" => "C",
-                "two-bytes-decimal" => "d",
-                "two-bytes-octal" => "o",
-                "two-bytes-hex" => "x",
-                "no-squeezing" => "v",
-                "length" => "n",
-                "skip" => "s",
-                "format" => "e",
-                "format-file" => "f",
-                _ => return err_out(&format!("{name}: unrecognized option '{a}'\n"), 1),
+            let long_options = [
+                ("one-byte-octal", "b"),
+                ("one-byte-char", "c"),
+                ("one-byte-hex", "X"),
+                ("canonical", "C"),
+                ("two-bytes-decimal", "d"),
+                ("two-bytes-octal", "o"),
+                ("two-bytes-hex", "x"),
+                ("no-squeezing", "v"),
+                ("length", "n"),
+                ("skip", "s"),
+                ("format", "e"),
+                ("format-file", "f"),
+            ];
+            let flag = if let Some((_, flag)) = long_options.iter().find(|(name, _)| *name == option) {
+                *flag
+            } else {
+                let mut matches = long_options.iter().filter(|(name, _)| name.starts_with(option));
+                let Some((_, flag)) = matches.next() else {
+                    return err_out(&format!("{name}: unrecognized option '{a}'\n"), 1);
+                };
+                if matches.next().is_some() {
+                    return err_out(&format!("{name}: option '--{option}' is ambiguous\n"), 1);
+                }
+                *flag
             };
             if value.is_some() && !matches!(flag, "n" | "s" | "e" | "f") {
                 return err_out(

@@ -9724,14 +9724,27 @@ fn parse_date_spec_full(
     if let Some((sec, ns)) = parse_epoch_ns(s) {
         return Ok((sec, ns));
     }
-    if s == "now" || s == "today" {
-        return Ok((now_sec, now_ns));
-    }
-    if s == "yesterday" {
-        return Ok((now_sec - 86400, now_ns));
-    }
-    if s == "tomorrow" {
-        return Ok((now_sec + 86400, now_ns));
+    let (base, keyword) = s.rsplit_once(char::is_whitespace).unwrap_or(("", s));
+    let days = if keyword.eq_ignore_ascii_case("now") || keyword.eq_ignore_ascii_case("today") {
+        Some(0)
+    } else if keyword.eq_ignore_ascii_case("yesterday") {
+        Some(-1)
+    } else if keyword.eq_ignore_ascii_case("tomorrow") {
+        Some(1)
+    } else {
+        None
+    };
+    if let Some(days) = days {
+        let (sec, ns) = if base.is_empty() {
+            (now_sec, now_ns)
+        } else {
+            let (sec, ns, _) = parse_absolute_date_spec(base, tz_env)?;
+            (sec, ns)
+        };
+        let sec = sec
+            .checked_add(days * 86400)
+            .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+        return Ok((sec, ns));
     }
 
     if let Some((time, offset)) = date_military_zone(s)

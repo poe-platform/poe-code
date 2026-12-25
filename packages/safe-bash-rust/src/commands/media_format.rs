@@ -38,6 +38,7 @@ pub(super) const FORMATS: &[(&str, &str, &str, &[&str], bool)] = &[
         &["avi"],
         true,
     ),
+    ("mxf", "mxf", "MXF (Material eXchange Format)", &["mxf"], false),
     ("nut", "nut", "NUT", &["nut"], true),
     (
         "asf",
@@ -368,6 +369,7 @@ pub(super) fn detect(
         }
         "aiff" => super::aiff::signature(bytes),
         "caf" => bytes.starts_with(b"caff"),
+        "mxf" => super::mxf::header_offset(bytes).is_some(),
         "nut" => bytes.starts_with(super::nut::SIGNATURE),
         "asf" => bytes.starts_with(super::asf::SIGNATURE),
         "au" => bytes.starts_with(b".snd"),

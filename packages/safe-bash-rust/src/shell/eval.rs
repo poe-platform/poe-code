@@ -2703,6 +2703,12 @@ impl<'a> EvalState<'a> {
             sub.run_exit_trap_if_needed(&mut stage_out);
             sub.close_child_outputs(&mut stage_out, if idx == 0 { stdin } else { &mut cur_stdin });
             if !is_last {
+                // Admit buffered bytes before the next stage can consume them.
+                // Lazy pipeline readers charge each chunk when it is produced.
+                if let Err(error) = self.budget.add_pipeline_bytes(stream_byte_len(&stage_out.stdout)) {
+                    self.in_condition = prev_cond;
+                    return Err(EvalError::Budget(error));
+                }
                 // The next stage consumes stdout. Only stderr flows out of the pipeline.
                 let (stdout, stderr) = self.forwarded_output.get();
                 self.forwarded_output
@@ -6923,6 +6929,7 @@ impl<'a> EvalState<'a> {
                                 Ok((false, bytes.len()))
                             })
                             .and_then(|()| budget.add_output_bytes(output.len()))
+                            .and_then(|()| budget.add_pipeline_bytes(output.len()))
                             .map(|()| output),
                     )
                 }));
@@ -6943,6 +6950,7 @@ impl<'a> EvalState<'a> {
                         budget
                             .check_cancelled()
                             .and_then(|()| budget.add_output_bytes(size))
+                            .and_then(|()| budget.add_pipeline_bytes(size))
                             .map(|()| {
                                 let bytes = batch[offset..offset + size].to_vec();
                                 offset = (offset + size) % batch.len();

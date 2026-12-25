@@ -14,6 +14,7 @@ pub struct ShellLimits {
     pub max_output_bytes: usize,
     pub max_filesystem_operations: usize,
     pub max_pipeline_stages: usize,
+    pub max_pipeline_bytes: usize,
     pub max_substitution_depth: usize,
     pub max_function_depth: usize,
     pub max_expansion_fields: usize,
@@ -64,6 +65,7 @@ impl Default for ShellLimits {
             max_output_bytes: 16 * 1024 * 1024,
             max_filesystem_operations: 100_000,
             max_pipeline_stages: 64,
+            max_pipeline_bytes: usize::MAX,
             max_substitution_depth: 32,
             max_function_depth: 64,
             max_expansion_fields: 50_000,
@@ -171,6 +173,7 @@ pub struct ExecutionBudget {
     commands: Arc<AtomicUsize>,
     background_jobs: Arc<AtomicUsize>,
     output_bytes: Arc<AtomicUsize>,
+    pipeline_bytes: Arc<AtomicUsize>,
     source_bytes: Arc<AtomicUsize>,
     fs_ops: Arc<AtomicUsize>,
     recursion_depth: Arc<AtomicUsize>,
@@ -207,6 +210,7 @@ impl ExecutionBudget {
             commands: Arc::new(AtomicUsize::new(0)),
             background_jobs: Arc::new(AtomicUsize::new(0)),
             output_bytes: Arc::new(AtomicUsize::new(0)),
+            pipeline_bytes: Arc::new(AtomicUsize::new(0)),
             source_bytes: Arc::new(AtomicUsize::new(0)),
             fs_ops: Arc::new(AtomicUsize::new(0)),
             recursion_depth: Arc::new(AtomicUsize::new(0)),
@@ -368,6 +372,22 @@ impl ExecutionBudget {
             )));
         }
         Ok(())
+    }
+
+    pub(crate) fn add_pipeline_bytes(&self, bytes: usize) -> Result<(), String> {
+        self.check_cancelled()?;
+        if bytes == 0 || self.limits.max_pipeline_bytes == usize::MAX {
+            return Ok(());
+        }
+        self.pipeline_bytes
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |previous| {
+                previous.checked_add(bytes).filter(|&total| total <= self.limits.max_pipeline_bytes)
+            })
+            .map(|_| ())
+            .map_err(|_| self.record_exceeded(ShellLimits::limit_error(
+                "maxPipelineBytes",
+                self.limits.max_pipeline_bytes,
+            )))
     }
 
     pub fn add_source_bytes(&self, bytes: usize) -> Result<(), String> {

@@ -750,6 +750,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
             sess.shell.set_binding("\0has_finite_fs_quota", "1");
         }
         "maxPipelineStages" => lim.max_pipeline_stages = val,
+        "maxPipelineBytes" => lim.max_pipeline_bytes = val,
         "maxSubstitutionDepth" => lim.max_substitution_depth = val,
         "maxFunctionDepth" => lim.max_function_depth = val,
         "maxExpansionFields" => lim.max_expansion_fields = val,

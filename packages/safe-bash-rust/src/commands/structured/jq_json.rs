@@ -87,6 +87,15 @@ impl Parser {
         if self.token.is_empty() {
             return Ok(());
         }
+        if !self.yq
+            && self.token[0] == b'\''
+            && self
+                .frames
+                .last()
+                .is_some_and(|frame| matches!(frame.value, JVal::Object(_)) && frame.key.is_none())
+        {
+            return Err("Invalid string literal; expected \", but got '");
+        }
         let invalid = if eof {
             "Invalid numeric literal at EOF"
         } else {

@@ -101,9 +101,9 @@ export class Bytes {
             next.set(this.storage.subarray(0, this.length), 0);
           }
           const c = this.budget.checkpoint();
+          this.budget.work();
           this.budget.release(this.storage.length);
           this.storage = next;
-          this.budget.work();
           this.storage[this.length++] = value;
           return c;
         } catch (error) { this.budget.release(capacity); throw error; }

@@ -33,3 +33,15 @@ test("empty byte storage is reused without exposing it through views", async () 
     assert.equal(budget.retained, 0);
   }
 });
+
+test("work exhaustion during growth retains ownership until cleanup", async () => {
+  for (const maxWork of [1, 2]) {
+    const budget = new Budget({ ...defaultLimits, maxWork }, new AbortController().signal);
+    const bytes = new Bytes(budget);
+    await bytes.push(1);
+    assert.throws(() => bytes.push(2), /maxWork limit exceeded/);
+    assert.equal(budget.retained, bytes.capacity);
+    bytes.free();
+    assert.equal(budget.retained, 0);
+  }
+});

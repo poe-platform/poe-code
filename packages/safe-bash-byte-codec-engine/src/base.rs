@@ -258,6 +258,26 @@ impl Encoder {
                     status: Status::End,
                 };
             }
+            // Pending symbols have drained. Whole unwrapped Base64 groups
+            // leave carry, padding and column state unchanged.
+            if self.width == 6 && self.wrap == 0 && self.bits == 0 {
+                let groups = ((input.len() - read) / 3).min((output.len() - written) / 4);
+                for (bytes, symbols) in input[read..read + groups * 3]
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .zip(output[written..written + groups * 4].as_chunks_mut::<4>().0)
+                {
+                    *symbols = [
+                        self.alphabet[usize::from(bytes[0] >> 2)],
+                        self.alphabet[usize::from((bytes[0] & 3) << 4 | bytes[1] >> 4)],
+                        self.alphabet[usize::from((bytes[1] & 15) << 2 | bytes[2] >> 6)],
+                        self.alphabet[usize::from(bytes[2] & 63)],
+                    ];
+                }
+                read += groups * 3;
+                written += groups * 4;
+            }
             if let Some(&byte) = input.get(read) {
                 read += 1;
                 self.carry = (self.carry << 8)

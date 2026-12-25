@@ -94,3 +94,76 @@ fn unwrapped_base64_matches_rfc4648_vectors() {
         );
     }
 }
+
+#[test]
+fn base64_groups_preserve_tails_wrapping_and_bounded_output() {
+    for (name, group, tails) in [
+        ("base64", "+///", ["", "+w==", "+/8="]),
+        ("base64url", "-___", ["", "-w==", "-_8="]),
+    ] {
+        for (tail, suffix) in tails.iter().enumerate() {
+            let input: Vec<u8> = [251, 255, 255]
+                .into_iter()
+                .cycle()
+                .take(96 + tail)
+                .collect();
+            let expected = group.repeat(32) + suffix;
+            if name == "base64" {
+                assert_eq!(
+                    safe_bash_byte_codec_engine::base::base64_encode(&input),
+                    expected
+                );
+            }
+            for wrap in [0, 1, 3, 4, 5, 76] {
+                let expected = if wrap == 0 {
+                    expected.clone()
+                } else {
+                    expected
+                        .as_bytes()
+                        .chunks(wrap as usize)
+                        .map(|line| format!("{}\n", std::str::from_utf8(line).unwrap()))
+                        .collect()
+                };
+                for window in [1, 2, 3, 4, 7, input.len()] {
+                    for capacity in [1, 2, 3, 4, 5, 7, 8, 128] {
+                        let mut encoder = Encoder::new(name, wrap).unwrap();
+                        // Start with pending output and a partial input quantum.
+                        let first = encoder.push(&input[..1], &mut [], false);
+                        assert_eq!(
+                            (first.read, first.written, first.status),
+                            (1, 0, Status::Output)
+                        );
+                        let mut at = first.read;
+                        let mut result = Vec::new();
+                        loop {
+                            let end = input.len().min(at + window);
+                            let mut buffer = vec![0xa5; capacity + 2];
+                            let step = encoder.push(
+                                &input[at..end],
+                                &mut buffer[1..=capacity],
+                                end == input.len(),
+                            );
+                            assert!(step.read <= end - at && step.written <= capacity);
+                            assert_eq!(buffer[0], 0xa5);
+                            assert!(buffer[step.written + 1..].iter().all(|&byte| byte == 0xa5));
+                            at += step.read;
+                            result.extend_from_slice(&buffer[1..=step.written]);
+                            if step.status == Status::End {
+                                break;
+                            }
+                            assert!(step.read != 0 || step.written != 0);
+                        }
+                        assert_eq!(at, input.len());
+                        assert_eq!(
+                            result,
+                            expected.as_bytes(),
+                            "{name}: tail={tail} wrap={wrap} window={window} capacity={capacity}"
+                        );
+                        let step = encoder.push(b"ignored", &mut [0; 16], true);
+                        assert_eq!((step.read, step.written, step.status), (0, 0, Status::End));
+                    }
+                }
+            }
+        }
+    }
+}

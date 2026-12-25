@@ -8,9 +8,9 @@ import { quoteAwk } from "./awk-quote.js";
 import { AwkRetention } from "./awk-retention.js";
 import { AwkRuntime } from "./awk-runtime.js";
 import { AwkInclude,AwkParser,builtinArities,ordchrArities,decodeString } from "./awk-syntax.js";
-import { readBytes, writeBytes, type CommandDefinition } from "safe-bash-contracts";
+import { getCommandArguments, readBytes, writeBytes, type CommandDefinition } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { Budget,ProgramError,byteString,bytes,command,readProgram,virtualPath,write,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
+import { Budget,ProgramError,bytes,command,readProgram,virtualPath,write,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
 
 const EMPTY_ARGS: readonly string[] = Object.freeze([]);
 
@@ -30,19 +30,20 @@ function tryExecuteAwkFastSync(
     return undefined;
   }
   const arg0 = context.args[0]!;
+  const args = getCommandArguments(context);
   let separator: string;
   if (arg0 === "-F:") {
     separator = ":";
   } else {
-    const rawSep = byteString(arg0.slice(2));
+    const rawSep = latin1Text(args.bytes(0)!.subarray(2));
     separator = rawSep.indexOf("\\") >= 0 ? decodeString(rawSep) : rawSep;
   }
-  const source = byteString(context.args[1]!);
+  const source = latin1Text(args.bytes(1)!);
   if (source.includes("@")) return undefined;
   const budget = new Budget(context, options);
   const program = new AwkParser(source, builtinArities, undefined, budget).parse();
   const retention = new AwkRetention(Infinity, context.signal);
-  return new AwkRuntime(program, context, budget, retention, [context.args[2]!], EMPTY_ARGS, separator, true, false, undefined).runSyncOrAsync();
+  return new AwkRuntime(program, context, budget, retention, [args.values[2]!], EMPTY_ARGS, separator, true, false, undefined).runSyncOrAsync();
 }
 
 export function awkCommand(options: TextProgramOptions = {}): CommandDefinition {
@@ -67,6 +68,7 @@ async function executeAwkSlow(
   programReleases: (() => void)[],
 ): Promise<number> {
   const budget = new Budget(context, options);
+  const args = getCommandArguments(context);
   const programs: string[] = [];
   const assignments: string[] = [];
   let hasMain = false;
@@ -155,18 +157,23 @@ async function executeAwkSlow(
     }
     const flag = option === "--field-separator" ? "F" : option === "--assign" ? "v" : option === "--file" ? "f" : option === "--source" ? "e" : option === "--exec" ? "E" : option === "--include" ? "i" : option === "--load" ? "l" : option.startsWith("--") ? undefined : argument[1];
     if (flag !== "F" && flag !== "v" && flag !== "f" && flag !== "e" && flag !== "E" && flag !== "i" && flag !== "l") throw new ProgramError(`unsupported awk option '${argument}'`);
-    const attached = argument.startsWith("--") ? equals < 0 ? undefined : argument.slice(equals + 1) : argument.length > 2 ? argument.slice(2) : undefined;
-    const value = attached ?? context.args[++index];
-    if (value === undefined) throw new ProgramError(`${option} requires an argument`);
+    const offset = argument.startsWith("--") ? equals < 0 ? undefined : equals + 1 : argument.length > 2 ? 2 : undefined;
+    if (offset === undefined) index++;
+    if (index >= context.args.length) throw new ProgramError(`${option} requires an argument`);
+    // Option prefixes are ASCII; only program text and assignment values use
+    // the interpreter's byte strings. File and extension names stay textual.
+    const value = flag === "F" || flag === "v" || flag === "e"
+      ? latin1Text(args.bytes(index)!.subarray(offset ?? 0))
+      : context.args[index]!.slice(offset ?? 0);
     if (flag === "l") {
       const name = value.slice(value.lastIndexOf("/") + 1);
       if (name !== "ordchr" && name !== "ordchr.so") throw new ProgramError(`unsupported awk extension '${value}'`);
       ordchr = true;
     }
-    if (flag === "F") assignments.push(`FS=${byteString(value)}`);
+    if (flag === "F") assignments.push(`FS=${value}`);
     if (flag === "v") {
       if (!/^[A-Za-z_][A-Za-z0-9_]*=/u.test(value)) throw new ProgramError("-v requires a NAME=value assignment");
-      assignments.push(byteString(value));
+      assignments.push(value);
     }
     if (flag === "f" || flag === "E" || flag === "i") {
       try { append(await load(value)); }
@@ -176,14 +183,14 @@ async function executeAwkSlow(
       }
     }
     if (flag === "f" || flag === "E") hasProgramFile = true;
-    if (flag === "e") append(byteString(value));
+    if (flag === "e") append(value);
     if (flag === "f" || flag === "e" || flag === "E") hasMain = true;
     if (flag === "E") { operandAssignments = false; index++; break; }
   }
   if (!hasMain) {
-    const program = context.args[index++];
+    const program = args.bytes(index++);
     if (program === undefined) throw new ProgramError("missing awk program");
-    append(byteString(program));
+    append(latin1Text(program));
   }
   if (programs.length > 1) {
     const release = context.memoryBudget?.reserve(2 * sourceBytes);
@@ -239,7 +246,7 @@ async function executeAwkSlow(
   if (lint !== undefined) inspection.lint = lint;
   const hasInspection = lint !== undefined || inspection.trace !== undefined || inspection.dump !== undefined || inspection.profile !== undefined || debuggerSession !== undefined;
   const observer = hasInspection ? new AwkInspection(context, budget, inspection, program, debuggerSession) : undefined;
-  const remainingArgs = index >= context.args.length ? EMPTY_ARGS : context.args.slice(index);
+  const remainingArgs = index >= context.args.length ? EMPTY_ARGS : args.values.slice(index);
   try {
     return await new AwkRuntime(program, context, budget, new AwkRetention(options.maxRetainedBytes ?? Infinity, context.signal), remainingArgs, assignments, undefined, operandAssignments, ordchr, observer).runSyncOrAsync();
   } catch (error) {

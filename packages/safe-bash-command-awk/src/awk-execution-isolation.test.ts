@@ -14,9 +14,9 @@ async function fixture(input = "a:10:1\nb:20:2\nc:30:3\n".repeat(16)) {
   const command = awkCommand();
   async function run(program: string, file = "/data", env = {}, maxBytes?: number) {
     let stdout = "", stderr = "", budgetReads = 0;
-    const args = ["-F:", program, file];
+    const argumentValues = createCommandArguments(["-F:", program, file]);
     const context: CommandContext = {
-      command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env, fs: fs,
+      command: "awk", args: argumentValues.args, argumentValues, cwd: "/", env, fs: fs,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {
         async write(bytes) { stdout += decoder.decode(bytes); },

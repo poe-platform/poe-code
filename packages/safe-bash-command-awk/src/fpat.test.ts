@@ -12,8 +12,9 @@ async function run(args: string[], input: string, limits: AwkLimits = {}, memory
     args = [...args, "/input"];
   }
   let stdout = "", stderr = "";
+  const argumentValues = createCommandArguments(args);
   const result = await createAwkCommand(limits).execute({
-    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {}, fs: fs,
+    command: "awk", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(memory ? "" : input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

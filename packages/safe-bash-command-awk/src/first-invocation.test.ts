@@ -23,10 +23,10 @@ for (const [name, input, program, expected, redirected] of [
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/data", encoder.encode(input));
     await writeFuseFile(fs, "/out", encoder.encode("seed\n"));
-    const args = ["-F:", program, "/data"];
+    const argumentValues = createCommandArguments(["-F:", program, "/data"]);
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: "awk", args, argumentValues: createCommandArguments(args),
+      command: "awk", args: argumentValues.args, argumentValues,
       cwd: "/", env: {}, fs: fs, stdin: toByteSource(""),
       signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },

@@ -9,7 +9,7 @@ import { FsError,writeBytes,type ByteSource,type CommandContext } from "safe-bas
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { budgetedFileOutput, filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
-import { shellValueByteLength } from "safe-bash-contracts/value";
+import { shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
 import { decodeBytes,encodeBytes,latin1Bytes,latin1Text } from "safe-bash-io-engine/byte-encoding";
 import { Budget,ProgramError,byteString,bytes,input,virtualPath,write } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/regex";
@@ -196,7 +196,7 @@ export class AwkRuntime {
   private status = 0;
   private randomSeed = 1;
   private randomState = 1;
-  constructor(private program: AwkProgram, public context: CommandContext, public budget: Budget, public retention: AwkRetention, args: readonly string[], assignments: readonly string[], separator?: string, private operandAssignments = true, private ordchr = false, private inspection?: AwkInspection | undefined) {
+  constructor(private program: AwkProgram, public context: CommandContext, public budget: Budget, public retention: AwkRetention, args: readonly ShellValue[], assignments: readonly string[], separator?: string, private operandAssignments = true, private ordchr = false, private inspection?: AwkInspection | undefined) {
     this.fieldStarts = new Array<number>(64).fill(0);
     this.fieldEnds = new Array<number>(64).fill(0);
     this.lazyFieldGen = new Array<number>(64).fill(0);
@@ -214,7 +214,8 @@ export class AwkRuntime {
       const argv = this.array("ARGV"); this.arraySet(argv, "0", AWK_ARGV0);
       for (let index = 0; index < args.length; index++) {
         const k = index + 1 < SMALL_ARG_KEYS.length ? SMALL_ARG_KEYS[index + 1]! : String(index + 1);
-        this.arraySet(argv, k, inputValue(byteString(args[index]!)));
+        const value = args[index]!;
+        this.arraySet(argv, k, inputValue(typeof value === "string" ? byteString(value) : latin1Text(shellValueBytes(value))));
       }
       if (separator !== undefined) this.set("FS", string(separator));
       for (const assignment of assignments) this.assignment(assignment);

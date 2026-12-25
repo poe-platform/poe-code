@@ -7,8 +7,9 @@ import { createAwkCommand, type AwkLimits } from "./index.js";
 
 async function run(args: string[], input = "", limits: AwkLimits = {}) {
   let stdout = "", stderr = "";
+  const argumentValues = createCommandArguments(args);
   const result = await createAwkCommand(limits).execute({
-    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {},
+    command: "awk", args: argumentValues.args, argumentValues, cwd: "/", env: {},
     fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -114,7 +114,7 @@ enum SedOp {
     Branch(Option<String>),
     BranchIfSubst(Option<String>),
     BranchIfNotSubst(Option<String>),
-    WriteFile(String),
+    WriteFile { name: String, first: bool },
     Group(Vec<SedCmd>),
 }
 
@@ -189,16 +189,16 @@ impl SedFile<'_> {
         Ok(())
     }
 
-    fn write(&mut self, record: &SedBuffer, delimiter: char) -> Result<(), String> {
+    fn write(&mut self, text: &str, unterminated: bool, delimiter: char) -> Result<(), String> {
         let separator = [delimiter as u8];
         if self.unterminated {
             self.put(&separator)?;
         }
-        self.put(&crate::vfs::stream_string_to_bytes(&record.text))?;
-        if !record.unterminated {
+        self.put(&crate::vfs::stream_string_to_bytes(text))?;
+        if !unterminated {
             self.put(&separator)?;
         }
-        self.unterminated = record.unterminated;
+        self.unterminated = unterminated;
         if self.unbuffered {
             self.flush()?;
             self.stream.flush()?;
@@ -222,7 +222,7 @@ fn open_sed_files<'a>(
                 open_sed_files(inner, fs, budget, cwd, mode, unbuffered, files)?;
                 continue;
             }
-            SedOp::WriteFile(name)
+            SedOp::WriteFile { name, .. }
             | SedOp::Substitute {
                 write_file: Some(name),
                 ..
@@ -556,7 +556,7 @@ fn sed_debug_command(source: &str, rest: &str, op: &SedOp, addressed: bool, posi
             display.push_str(&format!(" {code}"));
         }
         SedOp::List(Some(width)) => display.push_str(&format!(" {width}")),
-        SedOp::WriteFile(file) => display.push_str(file),
+        SedOp::WriteFile { name, .. } => display.push_str(name),
         SedOp::Append(SedAppend::File(_)) | SedOp::ReadRecord(_) => {
             display.push(' ');
             display.push_str(rest[1..].trim());
@@ -1569,7 +1569,7 @@ fn parse_sed_cmd(
     }
     let first = rest.chars().next().unwrap();
     if posix {
-        if matches!(first, 'Q' | 'T' | 'z' | 'F' | 'R') {
+        if matches!(first, 'Q' | 'T' | 'z' | 'F' | 'W' | 'R') {
             return Err(format!("sed: unsupported sed command '{first}' in POSIX mode\n"));
         }
         if [&addr1, &addr2].into_iter().any(|addr| matches!(addr,
@@ -1722,12 +1722,12 @@ fn parse_sed_cmd(
                 Some(target.to_string())
             })
         }
-        'w' => {
+        'w' | 'W' => {
             let wf = rest[1..].trim().to_string();
             if wf.is_empty() {
-                return Err("sed: w command requires a filename\n".to_string());
+                return Err(format!("sed: {first} command requires a filename\n"));
             }
-            SedOp::WriteFile(wf)
+            SedOp::WriteFile { name: wf, first: first == 'W' }
         }
         'r' | 'R' => {
             let rf = rest[1..].trim();
@@ -2565,11 +2565,14 @@ fn exec_sed_cmds<'a>(
                     branch_target = Some(lbl.clone());
                 }
             }
-            SedOp::WriteFile(wf) => {
+            SedOp::WriteFile { name, first } => {
+                let first_record = first.then(|| pattern_space.text.split_once(rec_term)).flatten();
+                let text = first_record.map_or(pattern_space.text.as_str(), |(record, _)| record);
+                let unterminated = first_record.is_none() && pattern_space.unterminated;
                 write_files
-                    .get_mut(wf)
+                    .get_mut(name)
                     .unwrap()
-                    .write(pattern_space, rec_term)?;
+                    .write(text, unterminated, rec_term)?;
             }
             SedOp::Group(inner) => {
                 match exec_sed_cmds(
@@ -2691,7 +2694,7 @@ fn exec_sed_cmds<'a>(
                         write_files
                             .get_mut(wf)
                             .unwrap()
-                            .write(pattern_space, rec_term)?;
+                            .write(&pattern_space.text, pattern_space.unterminated, rec_term)?;
                     }
                 }
             }

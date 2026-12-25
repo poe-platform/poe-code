@@ -27,6 +27,7 @@ export async function inspectKeys(context: CommandContext, args: readonly string
   }
   if (flags.has("Y") || flags.has("F") || flags.has("R")) return undefined;
   if (!["l", "B", "e", "i", "r", "L", "s", "k", "Q"].some(f => flags.has(f))) return undefined;
+  let exitCode = 1;
   try {
     if (unknown) throw new PublicDiagnostic(unknown);
     for (const flag of flags.keys()) if (!"lBveiLhkgQuqfEmrIsnVOzPC".includes(flag)) throw new PublicDiagnostic("unsupported option: -" + flag);
@@ -47,13 +48,19 @@ export async function inspectKeys(context: CommandContext, args: readonly string
         const chunks: Uint8Array[] = []; let total = 0;
         for await (const bytes of readBytes(context.stdin, context.signal)) {
           total += bytes.length;
-          if (total > maxBytes) throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
+          if (total > maxBytes) {
+            exitCode = 1;
+            throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
+          }
           chunks.push(bytes); await yieldTurn(context.signal);
         }
         const result = new Uint8Array(total); let offset = 0;
         for (const bytes of chunks) {result.set(bytes, offset); offset += bytes.length;} return result;
       } catch (error) {
-        if (error instanceof FsError && error.code === "EFBIG") throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
+        if (error instanceof FsError && error.code === "EFBIG") {
+          exitCode = 1;
+          throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
+        }
         throw error;
       }
     };
@@ -109,6 +116,8 @@ export async function inspectKeys(context: CommandContext, args: readonly string
       return {exitCode: 0};
     }
     if (files.length) throw new PublicDiagnostic("unexpected operand: " + files[0]);
+    // Once options are valid, key reads, parsing and conversion fail fatally.
+    exitCode = 255;
     const file = value("f") ?? `${context.env.HOME || "/home/user"}/.ssh/id_ed25519.pub`;
     if (has("i")) {
       const key = importKey(text(await read(file)), format);
@@ -135,6 +144,6 @@ export async function inspectKeys(context: CommandContext, args: readonly string
   } catch (error) {
     context.signal.throwIfAborted();
     await writeText(context.stderr, `ssh-keygen: ${error instanceof Error ? error.message : String(error)}\n`);
-    return {exitCode: 1};
+    return {exitCode};
   }
 }

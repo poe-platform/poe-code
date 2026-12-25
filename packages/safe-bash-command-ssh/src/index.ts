@@ -682,7 +682,9 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         const msg = err instanceof Error ? err.message : String(err);
         await writeText(context.stderr, `ssh-keygen: ${msg}\n`);
         if (yAction === "verify") await writeText(context.stdout, "Could not verify signature.\n");
-        return { exitCode: 1 };
+        // OpenSSH treats loading/decoding a private key for -y as fatal.
+        // PublicDiagnostic covers our usage and buffering policy failures.
+        return { exitCode: derivePub && !(err instanceof PublicDiagnostic) ? 255 : 1 };
       }
     },
   };

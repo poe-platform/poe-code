@@ -528,7 +528,7 @@ test("ssh-keygen supports encrypted software keys and their lifecycle", async ()
     assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], "payload")).exitCode, 0);
     const pub = new TextDecoder().decode(await readFuseFile(fs, file + ".pub"));
     assert.equal((await statFusePath(fs, file)).mode! & 0o777, 0o600);
-    assert.equal((await runCmd(cmd, fs, ["-y", "-P", "wrong", "-f", file])).exitCode, 1);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-P", "wrong", "-f", file])).exitCode, 255);
     assert.equal((await runCmd(cmd, fs, ["-y", "-P", "first", "-f", file])).stdout, pub);
     const rejected = await runCmd(cmd, fs, ["-a", "1", "-p", "-P", "wrong", "-N", "second", "-f", file]);
     assert.equal(rejected.exitCode, 1);
@@ -636,7 +636,7 @@ for (const offset of [121, 157]) test(`ssh-keygen rejects oversized Ed25519 fiel
   const before = await readFuseDirectory(fs, "/");
   for (const args of [["-y"], ["-Y", "sign", "-n", "file", "/message"]]) {
     const result = await runCmd(command, fs, [...args, "-f", "/key"]);
-    assert.equal(result.exitCode, 1, result.stderr);
+    assert.equal(result.exitCode, args[0] === "-y" ? 255 : 1, result.stderr);
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("invalid OpenSSH private key"), result.stderr);
     assert.deepEqual(await readFuseFile(fs, "/key"), pem);

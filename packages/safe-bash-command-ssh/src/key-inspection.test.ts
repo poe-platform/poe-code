@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import {createPublicKey, verify} from "node:crypto";
 import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
-import {readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/runtime-core";
+import {readFuseFile, writeFuseFile, readFuseDirectory, setattrFusePath} from "@poe-code/safe-fs/runtime-core";
 import type {CommandContext} from "safe-bash-contracts";
 import {createSshKeygenCommand} from "./index.js";
 
@@ -21,6 +21,53 @@ async function setup(maxBufferedBytes?: number) {
     return {...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString()};
   }};
 }
+
+// Recorded OpenSSH 9.6/9.8 status contract; diagnostics may name VFS errors.
+for (const args of [
+  ["-y", "-f", "missing"], ["-l", "-f", "missing"],
+  ["-y", "-f", "bad"], ["-l", "-f", "bad"],
+  ["-e", "-m", "PKCS8", "-f", "ed.pub"], ["-e", "-m", "PEM", "-f", "ed.pub"],
+]) test(`fatal key errors exit 255: ${args.join(" ")}`, async () => {
+  const {fs, run} = await setup();
+  await writeFuseFile(fs, "/bad", new TextEncoder().encode("not a key\n"));
+  const before = await readFuseDirectory(fs, "/");
+  const result = await run(args);
+  assert.equal(result.exitCode, 255, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.notEqual(result.stderr, "");
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+  for (const [name, content] of Object.entries(fixture.files)) {
+    assert.equal(Buffer.from(await readFuseFile(fs, "/" + name)).toString(), content);
+  }
+});
+
+test("key errors preserve usage statuses, read limits and cancellation", async () => {
+  const {fs, run} = await setup();
+  assert.deepEqual(await run(["-y", "-f", "ca"]), {exitCode: 0, stdout: fixture.files["ed.pub"], stderr: ""});
+  for (const args of [["-y", "-?"], ["-l", "-E", "invalid"], ["-e", "-m", "invalid"]]) {
+    assert.equal((await run(args)).exitCode, 1);
+  }
+  const bounded = await setup(16);
+  for (const args of [["-y", "-f", "ca"], ["-l", "-f", "ed.pub"], ["-e", "-m", "PKCS8", "-f", "ed.pub"]]) {
+    const result = await bounded.run(args);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("maximum buffered size"));
+    const reason = new Error("cancel key read");
+    await assert.rejects(run(args, AbortSignal.abort(reason)), error => error === reason);
+  }
+  for (const file of ["ca", "ed.pub"]) await setattrFusePath(fs, "/" + file, {mode: 0});
+  for (const args of [["-y", "-f", "ca"], ["-l", "-f", "ed.pub"], ["-e", "-m", "PKCS8", "-f", "ed.pub"]]) {
+    const result = await run(args);
+    assert.equal(result.exitCode, 255);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("EACCES"), result.stderr);
+  }
+  for (const file of ["ca", "ed.pub"]) {
+    await setattrFusePath(fs, "/" + file, {mode: 0o600});
+    assert.equal(Buffer.from(await readFuseFile(fs, "/" + file)).toString(), fixture.files[file]);
+  }
+});
 
 for (const vector of fixture.cases) test(`key inspection: ${vector.args.join(" ")}`, async () => {
   const {fs, run} = await setup();

@@ -3957,7 +3957,7 @@ fn validate_nl_style(s: &str) -> Result<(), String> {
 }
 
 fn parse_nl_signed(s: &str) -> Result<i64, String> {
-    let t = s.trim();
+    let t = s.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
     let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(format!("nl: invalid line number: '{s}'\n"));
@@ -4082,7 +4082,8 @@ fn cmd_nl(
         Err(e) => return err_out(&e, 1),
     };
     let text = *values.get(&'l').unwrap_or(&"1");
-    let digits = text.strip_prefix('+').unwrap_or(text);
+    let number = text.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+    let digits = number.strip_prefix('+').unwrap_or(number);
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return err_out(&format!("nl: invalid number '{text}'\n"), 1);
     }
@@ -4095,6 +4096,7 @@ fn cmd_nl(
     const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
     let text = *values.get(&'w').unwrap_or(&"6");
     let width = match text
+        .trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
         .parse::<u64>()
         .ok()
         .filter(|n| (1..=MAX_SAFE_INTEGER).contains(n))

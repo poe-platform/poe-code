@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { resolveFusePath, writeFuseFile } from 'safe-bash-contracts';
+import { createMemoryFuseFileSystem, scopeFuseFileSystem, compareFuseInodes } from '@poe-code/safe-fs/core';
+import { resolveFusePath, writeFuseFile, renameFusePath, symlinkFusePath, linkFusePath } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
@@ -81,4 +81,57 @@ test('distinct command pipe descriptors retain distinct identities', async () =>
     const execution = new DurableExecution('inspect 3< <(:) 4< <(:)', { fs, commands });
     await execution.run(); assert.equal(calls, 1); assert.equal(execution.result.exitCode, 0);
   } finally { await fs.destroy(); }
+});
+
+for (const restore of [false, true]) test(`command descriptors retain backing identity after rename (restore=${restore})`, async () => {
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/file', Uint8Array.of(65));
+  await linkFusePath(fs, '/file', '/hard'); await symlinkFusePath(fs, '/dev/fd', '/alias');
+  const open = fs.open.bind(fs); let inspecting = false, opens = 0, calls = 0;
+  fs.open = async (...args) => { if (inspecting) opens++; return open(...args); };
+  const commands = new CommandRegistry([
+    { name: 'replace', execute: async () => { await renameFusePath(fs, '/file', '/retained'); await writeFuseFile(fs, '/file', Uint8Array.of(66)); return { exitCode: 0 }; } },
+    { name: 'inspect', execute: async context => {
+      calls++; inspecting = true;
+      const first = await resolveFusePath(context.fs, '/dev/fd/3'), alias = await resolveFusePath(context.fs, '/alias/4');
+      const retained = await resolveFusePath(context.fs, '/retained'), hard = await resolveFusePath(context.fs, '/hard'), replaced = await resolveFusePath(context.fs, '/file');
+      const scope = scopeFuseFileSystem(context.fs, () => {}, new AbortController().signal);
+      const scoped = await resolveFusePath(scope, '/retained');
+      try {
+        assert.deepEqual(await Promise.all([
+          context.fs.sameInode!(first.ino, retained.ino), context.fs.sameInode!(retained.ino, alias.ino),
+          context.fs.sameInode!(first.ino, hard.ino), context.fs.sameInode!(first.ino, replaced.ino),
+          compareFuseInodes(context.fs, first.ino, scope, scoped.ino, {}),
+        ]), [true, true, true, false, true]);
+      } finally {
+        await scoped.forget(); await scope.destroy(); await first.forget(); await alias.forget();
+        await retained.forget(); await hard.forget(); await replaced.forget(); inspecting = false;
+      }
+      return { exitCode: 0 };
+    } },
+  ]);
+  const source = 'exec 3</file; exec 4<&3; replace; inspect; exec 3<&-; exec 4<&-';
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let step = 0; step < 160 && execution.executionState !== 'finished'; step++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1); assert.equal(opens, 0); assert.equal(execution.files.size, 0);
+  } finally { fs.open = open; await fs.destroy(); }
+});
+
+test('command descriptor identity keeps an unavailable backing comparison explicit', async () => {
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/file', Uint8Array.of(65));
+  const compare = fs.sameInode; let comparisons = 0;
+  fs.sameInode = async () => { comparisons++; return undefined; };
+  const commands = new CommandRegistry([{ name: 'inspect', execute: async context => {
+    const descriptor = await resolveFusePath(context.fs, '/dev/fd/3'), file = await resolveFusePath(context.fs, '/file');
+    try { assert.equal(await context.fs.sameInode!(descriptor.ino, file.ino), undefined); }
+    finally { await descriptor.forget(); await file.forget(); }
+    return { exitCode: 0 };
+  } }]);
+  try {
+    const execution = new DurableExecution('inspect 3</file', { fs, commands });
+    await execution.run(); assert.equal(execution.result.exitCode, 0); assert.equal(comparisons, 1); assert.equal(execution.files.size, 0);
+  } finally { if (compare) fs.sameInode = compare; else delete fs.sameInode; await fs.destroy(); }
 });

@@ -6465,7 +6465,8 @@ export class DurableExecution {
           const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
           const path = '/dev/fd/' + fd;
           source = {
-            identity: {}, getattr: options => file ? fs.getattr(file.ino, file.fh, options) : statFusePath(fs, path, options),
+            identity: {}, ...(file ? { backing: { fs, ino: file.ino } } : {}),
+            getattr: options => file ? fs.getattr(file.ino, file.fh, options) : statFusePath(fs, path, options),
             access: (mask, options) => file ? fs.access(file.ino, mask, options) : accessFusePath(fs, path, mask, options),
             open: async options => {
               const acquired = file ? { ino: file.ino, fh: await fs.open(file.ino, options) } : await openFuseFile(fs, path, { ...options, flag: 'r' });

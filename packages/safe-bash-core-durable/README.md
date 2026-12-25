@@ -97,8 +97,10 @@ command opens /dev/fd/N → queued I/O → pause / snapshot → resume → bound
 ```
 
 Opening a regular-file descriptor acquires an independent handle to the retained
-inode, even after its original pathname is renamed or replaced. Shell redirections
-resolve these same descriptor paths: `read value </dev/fd/3` and
+inode, even after its original pathname is renamed or replaced. Commands can
+compare these descriptors with ordinary paths and hard links using `sameInode`;
+comparisons retain the opened file identity across restore without reopening it.
+Shell redirections resolve these same descriptor paths: `read value </dev/fd/3` and
 `command >/dev/stdout` retain their selected stream across checkpoints. Normalized,
 relative and symlinked descriptor paths use the same routing, including raw byte
 aliases. Temporary namespace lookups close before the completed boundary. Regular

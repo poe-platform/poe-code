@@ -40,7 +40,7 @@ function inspectOdt(output: Uint8Array, story: string) {
   const nodes = ["styles.xml", "content.xml"].flatMap(name => [...elements(parseXml(new TextDecoder().decode(entries.get(name)), {retainContent: true}))]);
   const root = nodes.find(node => node.localName === story)!;
   assert.ok(root, story);
-  return [...elements(root)].filter(node => node.localName === "span").map(span => {
+  return [...elements(root)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), position: attr(properties, "text-position"), font: attr(properties, "font-family"), size: attr(properties, "font-size")};

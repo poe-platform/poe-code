@@ -34,6 +34,21 @@ function text(node: XmlElement): string {
     : node.content.map(part => part.kind === "text" ? part.text : part.kind === "element" ? text(part) : "").join("");
 }
 
+
+function property(nodes: XmlElement[], span: XmlElement, name: string): string | undefined {
+  const ancestors = nodes.filter(node => ["p", "span"].includes(node.localName) && [...elements(node)].includes(span)).reverse();
+  for (const ancestor of ancestors) {
+    let style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(ancestor, "style-name"));
+    while (style) {
+      const properties = style.children.find(node => node.localName === "text-properties");
+      const value = properties && attr(properties, name);
+      if (value !== undefined) return value;
+      const parent = attr(style, "parent-style-name");
+      style = parent ? nodes.find(node => node.localName === "style" && attr(node, "name") === parent) : undefined;
+    }
+  }
+}
+
 // Original DOCX files and recorded LibreOffice WASM 24.8.8.0 measurements
 // (@matbee/libreoffice-converter 2.7.2, core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1).
 // Equal 18pt paragraph/run sizes isolate inherited position from font-size resolution.
@@ -62,16 +77,13 @@ it(`retains paragraph positioning in ${sample.story} ${format}`, async () => {
     const parts = readZipArchiveEntries(output);
     const nodes = ["content.xml", "styles.xml"].flatMap(name => [...elements(parseXml(new TextDecoder().decode(parts.get(name)), {retainContent: true}))]);
     for (const [label, position] of [["Mixed Case", -17], [" Normal", 17]] as const) {
-      const span = nodes.find(node => node.localName === "span" && text(node) === label);
+      const span = nodes.find(node => node.localName === "span" && !node.children.some(child => child.localName === "span") && text(node) === label);
       assert.ok(span, label);
-      const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
-      const properties = style?.children.find(node => node.localName === "text-properties");
-      assert.ok(properties, label);
-      const [offset, scale] = (attr(properties, "text-position") ?? "").split(" ");
+      const [offset, scale] = (property(nodes, span, "text-position") ?? "").split(" ");
       assert.equal(Math.round(Number.parseFloat(offset!)), position);
       assert.equal(scale, "100%");
-      assert.equal(attr(properties, "font-size"), "18pt");
-      assert.equal(attr(properties, "font-family"), "Arial");
+      assert.equal(property(nodes, span, "font-size"), "18pt");
+      assert.equal(property(nodes, span, "font-family"), "Arial");
     }
   }
 });
@@ -97,10 +109,7 @@ for (const [child, direct, position] of [
   for (const [text, expected] of [["X", position], ["Y", 17]] as const) {
     const span = nodes.find(node => node.localName === "span" && node.content.some(part => part.kind === "text" && part.text.includes(text)));
     assert.ok(span, text);
-    const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"));
-    const properties = style?.children.find(node => node.localName === "text-properties");
-    assert.ok(properties, text);
-    const [offset, scale] = (attr(properties, "text-position") ?? "").split(" ");
+    const [offset, scale] = (property(nodes, span, "text-position") ?? "").split(" ");
     assert.equal(Math.round(Number.parseFloat(offset!)), expected);
     assert.equal(scale, "100%");
   }

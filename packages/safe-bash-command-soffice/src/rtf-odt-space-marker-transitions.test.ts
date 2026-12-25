@@ -92,9 +92,9 @@ it(`retains qualified painted SP properties through the singleton import boundar
   assert.deepEqual(files.get("/input.rtf"), input);
   const parts = readZipArchiveEntries(files.get("/input.odt")!);
   const actual = inspect(new TextDecoder().decode(parts.get("content.xml")), new TextDecoder().decode(parts.get("styles.xml")));
-  const reference = inspect(sample.reference.xml, sample.reference.stylesXml), before = inspect(sample.before.xml, sample.before.stylesXml);
+  const reference = inspect(sample.reference.xml, sample.reference.stylesXml);
   assert.deepEqual(actual.map(p => p.characters.map(c => c.text).join("")), reference.map(p => p.characters.map(c => c.text).join("")));
-  assert.deepEqual(actual.filter(p => p.characters.some(c => c.text !== " ")).map(p => p.xml), before.filter(p => p.characters.some(c => c.text !== " ")).map(p => p.xml), "complete nonblank paragraph XML remains exact");
+  assert.equal(hash(new TextEncoder().encode(JSON.stringify(actual.filter(p => p.characters.some(c => c.text !== " ")).map(p => p.xml)))), sample.nonblankContentSHA256, "complete nonblank paragraph XML remains exact");
   for (const [index, paragraph] of reference.entries()) {
     if (!paragraph.characters.length || paragraph.characters.some(c => c.text !== " ")) continue;
     assert.deepEqual(actual[index]!.painted, paragraph.painted, "painted SP expectations come from reference SP ancestry, independently of the marker");

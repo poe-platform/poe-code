@@ -398,7 +398,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "default-tab-leading-par-late",
@@ -1019,7 +1020,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "leading-empty-paragraph-marker-arial",
@@ -1417,7 +1419,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "two-real-leading-pars",
@@ -2285,7 +2288,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "real-par-inside-first-cell",
@@ -5490,7 +5494,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "leading-space-only-paragraph-marker-italic",
@@ -5689,7 +5694,8 @@
           },
           "sha256": "ed220039e906e32c27a646de68be9036c5020df646a82f3565a40bba6a6fdef2"
         }
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     }
   ],
   "pageIntersections": [
@@ -6123,7 +6129,8 @@
       ],
       "expectedBreakIndices": [
         1
-      ]
+      ],
+      "nonblankContentSHA256": "75cd0cf646871abb6d3f49083d12d24b296408152169da3cdd45df563c8c3700"
     },
     {
       "id": "24pt-empty-par-before-page",

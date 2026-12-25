@@ -658,3 +658,26 @@ fn type3_notdef_budget_errors_preserve_output_and_allow_retry() {
         }
     }
 }
+
+#[test]
+fn partial_simple_font_unicode_maps_preserve_base_encoding_and_explicit_labels() {
+    for encoding in ["", "/Encoding /StandardEncoding", "/Encoding /WinAnsiEncoding"] {
+        let bytes = classic_pdf(&[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 200 200] >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+            stream(b"BT /F1 12 Tf 20 80 Td (hyphen-) Tj 0 -15 Td (ation) Tj ET"),
+            format!("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica {encoding} /ToUnicode 6 0 R >>").into_bytes(),
+            stream(b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <2D> <00AD> endbfchar endcmap"),
+        ]);
+        let (mut sh, fs) = shell();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", &bytes, &Default::default())).unwrap();
+        // The published Poppler reference preserves the explicit soft-hyphen
+        // label while falling back to the simple font encoding for other bytes.
+        for (mode, expected) in [("none", "hyphen\u{ad}\nation\n\n\x0c"),
+            ("soft", "hyphenation\n\n\x0c"), ("all", "hyphenation\n\n\x0c")] {
+            let result = sh.exec(&format!("pdftotext -remove-hyphens {mode} /in.pdf -")).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, expected, ""), "{encoding}: {mode}");
+        }
+    }
+}

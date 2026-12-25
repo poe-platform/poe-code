@@ -434,6 +434,18 @@ impl Font {
                 }
             }
         }
+        // Partial ToUnicode maps override the simple font encoding; they do not
+        // discard labels for otherwise supported standard-font character codes.
+        if let Some(map) = &mut unicode
+            && map.len() < 256 && matches!(program, Program::Standard)
+            && !matches!(family, b"Symbol" | b"ZapfDingbats")
+            && encoding.as_ref().is_none_or(|value| matches!(value.word(), Some(b"/StandardEncoding" | b"/WinAnsiEncoding")))
+        {
+            let standard = Value::Word(b"/StandardEncoding".as_slice().into());
+            for (code, label) in pdf_type1c::read(&[], Some(encoding.as_ref().unwrap_or(&standard)), objects)? {
+                map.entry(code).or_insert(label);
+            }
+        }
         let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
             && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
             && !matches!(family, b"Symbol" | b"ZapfDingbats");

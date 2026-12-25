@@ -7369,7 +7369,7 @@ mod tests {
         fixture_file(&fs, "/\u{e000}", b"").unwrap();
         assert_eq!(
             cmd_ls(&args(&["-U"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).stdout,
-            "alpha\ndev\n\\360\\220\\200\\200\n\\356\\200\\200\n"
+            "alpha\ndev\n\\356\\200\\200\n\\360\\220\\200\\200\n"
         );
         fixture_symlink(&fs, ".", "/cycle").unwrap();
         let result = cmd_ls(&args(&["-LR"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());

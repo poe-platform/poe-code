@@ -34,7 +34,12 @@ fn touch_accepts_unique_long_option_prefixes_and_exact_names() {
                     _ => unreachable!(),
                 };
                 assert_eq!(shell.exec("touch -d @11 target").unwrap().exit_code, 0);
-                let command = format!("touch target {args} absent");
+                let operands = if option == "--no-dereference" {
+                    ""
+                } else {
+                    "absent"
+                };
+                let command = format!("touch target {args} {operands}");
                 let result = shell.exec(&command).unwrap();
                 assert_eq!(result.exit_code, 0, "{command}: {result:?}");
                 assert_eq!(result.stdout, "");
@@ -44,7 +49,7 @@ fn touch_accepts_unique_long_option_prefixes_and_exact_names() {
                 assert_eq!(stat.atime_ns, Some(expected_a * 1_000_000_000), "{command}");
                 assert_eq!(stat.mtime_ns, Some(expected_m * 1_000_000_000), "{command}");
                 let absent = stat_fuse_path(fs.as_ref(), b"/absent", &Default::default());
-                if option == "--no-create" {
+                if matches!(option, "--no-create" | "--no-dereference") {
                     assert!(absent.is_err(), "{command}");
                 } else {
                     assert!(absent.is_ok(), "{command}");

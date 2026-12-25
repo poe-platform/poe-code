@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `hexdump --color=always -e '1/1 "%02x_L[green:0x41,red]\n"'` colors byte `41` green and other bytes red. Custom color rules support numeric or string matches, inversion, and byte offsets or ranges. `-Lalways` also forces color; `--color=never` and captured `auto` output omit ANSI sequences. ANSI bytes count toward output limits.
+
 Native `du -b --files0-from=names` reads NUL-separated paths from a file; `--files0-from=-` reads stdin. Empty input reports nothing, and the final name may omit its NUL terminator. Invalid names report errors while later valid names still run. Names remain literal, and input, traversal, memory, and output limits apply.
 
 Native `du --time` reports the newest modification time among included entries. Use `--time=access` or `--time=status` for access or change times, and `--time-style=full-iso`, `long-iso`, `iso`, or `+FORMAT` to select the format. `TIME_STYLE` supplies the default style and `TZ` selects the timezone. Exclusions, link counting, and `--separate-dirs` apply to timestamps as well as sizes; formatting and traversal obey shell limits.

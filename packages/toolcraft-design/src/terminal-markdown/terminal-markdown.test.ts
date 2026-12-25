@@ -1787,6 +1787,60 @@ describe("parseBlocks", () => {
     ]);
   });
 
+  it.each([
+    ["> foo\nbar\n===\n", "foo\nbar\n==="],
+    ["> foo\n===\n", "foo\n==="],
+    ["> foo\nbar\n> baz\nqux\n", "foo\nbar\nbaz\nqux"]
+  ])("keeps lazy continuation in the quote paragraph: %j", (source, value) => {
+    // CommonMark 0.31.2 example 93: an unmarked underline is paragraph text.
+    expect(parseBlocks(source)).toEqual([
+      { type: "blockquote", children: [{ type: "paragraph", children: [{ type: "text", value }] }] }
+    ]);
+  });
+
+  it.each([
+    "> foo\n\n",
+    "> foo\n>\n",
+    "> # heading\n",
+    "> foo\n> ===\n",
+    "> ```\n> code\n",
+    "> ```\n> code\n> ```\n"
+  ])("does not start lazy continuation after a closed paragraph or code: %j", (prefix) => {
+    expect(parseBlocks(`${prefix}bar\n===\n`)).toMatchObject([
+      { type: "blockquote" },
+      { type: "heading", depth: 1, children: [{ type: "text", value: "bar" }] }
+    ]);
+  });
+
+  it("allows real block starts to interrupt lazy continuation", () => {
+    expect(parseBlocks("> foo\nbar\n# Root\n")).toMatchObject([
+      { type: "blockquote", children: [{ type: "paragraph" }] },
+      { type: "heading", depth: 1, children: [{ type: "text", value: "Root" }] }
+    ]);
+    expect(parseBlocks("> foo\nbar\n---\n")).toMatchObject([
+      { type: "blockquote", children: [{ type: "paragraph" }] },
+      { type: "thematicBreak" }
+    ]);
+  });
+
+  it("retains lazy continuation through nested blockquotes", () => {
+    expect(parseBlocks("> > foo\nbar\n===\n")).toEqual([
+      { type: "blockquote", children: [
+        { type: "blockquote", children: [
+          { type: "paragraph", children: [{ type: "text", value: "foo\nbar\n===" }] }
+        ] }
+      ] }
+    ]);
+  });
+
+  it("allows an explicitly quoted Setext underline after lazy text", () => {
+    expect(parseBlocks("> foo\nbar\n> ===\n")).toEqual([
+      { type: "blockquote", children: [
+        { type: "heading", depth: 1, children: [{ type: "text", value: "foo\nbar" }] }
+      ] }
+    ]);
+  });
+
   it("parses blockquotes indented by up to three spaces", () => {
     expect(parseBlocks("   > alpha")).toEqual([
       {

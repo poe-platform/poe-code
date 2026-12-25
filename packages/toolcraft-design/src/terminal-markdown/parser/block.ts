@@ -45,6 +45,7 @@ type ParsedListMarker = {
 type ParseOptions = {
   preferListToThematicBreak: boolean;
   offsets: OffsetMap;
+  lazyLineStarts?: readonly number[];
 };
 
 type ParsedTaskMarker = {
@@ -186,8 +187,21 @@ function parseBlocksWithOptions(input: string, options: ParseOptions): MdNode[] 
   };
   const blocks: MdNode[] = [];
   const rules = createBlockRules(state.preferListToThematicBreak);
+  const lazyLineStarts = options.lazyLineStarts ?? [];
+  const lazyLines = new Set(lazyLineStarts);
+  let lazyLineIndex = 0;
 
   while (state.position < state.input.length) {
+    while ((lazyLineStarts[lazyLineIndex] ?? input.length) < state.position) {
+      lazyLineIndex += 1;
+    }
+    const nextLazyLine = lazyLineStarts[lazyLineIndex] ?? input.length;
+
+    // Only an open paragraph can consume an unmarked blockquote line.
+    if (state.position === nextLazyLine) {
+      break;
+    }
+
     const line = readLine(state.input, state.position);
 
     if (isBlankLine(line.text)) {
@@ -196,8 +210,12 @@ function parseBlocksWithOptions(input: string, options: ParseOptions): MdNode[] 
     }
 
     let matchedNode: MdNode | null = null;
+    const markedInput = input.slice(0, nextLazyLine);
 
     for (const rule of rules) {
+      // Nested quotes decide for themselves whether their paragraph continues.
+      // Other blocks (including Setext headings and fences) require markers.
+      state.input = rule === parseBlockquote ? input : markedInput;
       matchedNode = rule(state);
 
       if (matchedNode !== null) {
@@ -205,12 +223,13 @@ function parseBlocksWithOptions(input: string, options: ParseOptions): MdNode[] 
         break;
       }
     }
+    state.input = input;
 
     if (matchedNode !== null) {
       continue;
     }
 
-    blocks.push(parseParagraph(state));
+    blocks.push(parseParagraph(state, lazyLines));
   }
 
   return blocks;
@@ -406,13 +425,17 @@ function parseBlockquote(state: ParserState): MdNode | null {
   }
 
   const contentParts: MappedText[] = [];
+  const lazyLines: { contentStart: number; sourceStart: number }[] = [];
+  let contentLength = 0;
   let previousContentLine: Line | undefined;
 
   while (state.position < state.input.length) {
     const line = readLine(state.input, state.position);
     const content = parseBlockquoteLine(line.text);
 
-    if (content === null) {
+    if (content === null && (
+      isBlankLine(line.text) || startsSimpleBlock(line.text, state.preferListToThematicBreak)
+    )) {
       break;
     }
 
@@ -421,23 +444,36 @@ function parseBlockquote(state: ParserState): MdNode | null {
 
       if (lineBreak !== null) {
         contentParts.push(lineBreak);
+        contentLength += lineBreak.text.length;
       }
     }
 
-    contentParts.push(createMappedTextFromLineSlice(state, line, content.contentStart, line.text.length));
+    if (content === null) {
+      lazyLines.push({ contentStart: contentLength, sourceStart: line.start });
+    }
+    const part = createMappedTextFromLineSlice(state, line, content?.contentStart ?? 0, line.text.length);
+    contentParts.push(part);
+    contentLength += part.text.length;
     state.position = line.nextPosition;
     previousContentLine = line;
   }
 
   const content = joinMappedTexts(contentParts);
+  const children = parseBlocksWithOptions(content.text, {
+    preferListToThematicBreak: state.preferListToThematicBreak,
+    offsets: content.offsets,
+    lazyLineStarts: lazyLines.map((line) => line.contentStart)
+  });
+  const contentEnd = children[children.length - 1]?.range?.end ?? 0;
+  const unconsumedLine = lazyLines.find((line) => (state.offsets[line.sourceStart] ?? 0) >= contentEnd);
+  if (unconsumedLine !== undefined) {
+    state.position = unconsumedLine.sourceStart;
+  }
 
   return withRange(
     {
       type: "blockquote",
-      children: parseBlocksWithOptions(content.text, {
-        preferListToThematicBreak: state.preferListToThematicBreak,
-        offsets: content.offsets
-      })
+      children
     },
     createNodeRange(state, rangeStart)
   );
@@ -659,7 +695,7 @@ function parseFootnoteDefinition(state: ParserState): MdNode | null {
   );
 }
 
-function parseParagraph(state: ParserState): MdNode {
+function parseParagraph(state: ParserState, lazyLines: ReadonlySet<number>): MdNode {
   const rangeStart = state.position;
   const lines: Line[] = [];
   let depth: 1 | 2 | null = null;
@@ -672,7 +708,9 @@ function parseParagraph(state: ParserState): MdNode {
     }
 
     if (lines.length > 0) {
-      depth = skipLeadingBlockIndent(lines[0]!.text) === -1 ? null : parseSetextUnderline(line.text);
+      depth = lazyLines.has(line.start) || skipLeadingBlockIndent(lines[0]!.text) === -1
+        ? null
+        : parseSetextUnderline(line.text);
       if (depth !== null) {
         state.position = line.nextPosition;
         break;

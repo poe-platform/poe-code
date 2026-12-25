@@ -221,6 +221,7 @@ class ByteInputBudget {
 }
 
 interface InputRange {
+  opened: boolean;
   skip: bigint;
   count: bigint | undefined;
 }
@@ -259,6 +260,7 @@ async function* fileSource(context: CommandContext, path: string, range: InputRa
       access: "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...controls,
     });
     signal.throwIfAborted();
+    range.opened = true;
     const attr = await fs.getattr(resolved.ino, fh, controls);
     signal.throwIfAborted();
     try {
@@ -312,6 +314,7 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
       if (operand === "-") {
         if (usedStdin) continue;
         usedStdin = true;
+        range.opened = true;
         source = context.stdin;
       } else {
         source = fileSource(context, pathOf(context, operand), range);
@@ -797,6 +800,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       },
       3n,
     );
+    const range: InputRange = { skip, count, opened: count === 0n && skip === 0n };
     let offset = skip;
     let previous: Uint8Array | undefined;
     let suppressed = false;
@@ -811,7 +815,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       let text = "";
       let length = 0;
       let start = "";
-      for await (const chunk of sources(context, parsed.operands, maxInputBytes, onFileError, { skip, count })) {
+      for await (const chunk of sources(context, parsed.operands, maxInputBytes, onFileError, range)) {
         for (const byte of chunk) {
           if (byte >= 32 && byte <= 126) {
             if (!length) start = address();
@@ -844,7 +848,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       if (!flushedFirst || outBuf.length >= 16384) await flushOut();
     };
     try {
-      for await (const batch of rows(sources(context, parsed.operands, maxInputBytes, onFileError, { skip, count }), width)) {
+      for await (const batch of rows(sources(context, parsed.operands, maxInputBytes, onFileError, range), width)) {
         for (let rowStart = 0; rowStart < batch.length; rowStart += width) {
           const row = batch.subarray(rowStart, Math.min(batch.length, rowStart + width));
           let same = false;
@@ -880,7 +884,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     } finally {
       await flushOut();
     }
-    if (radix !== "n" || label !== undefined) await writeOut(`${address()}\n`);
+    if (range.opened && (radix !== "n" || label !== undefined)) await writeOut(`${address()}\n`);
     if (outBuf) await output(context, outBuf);
     return { exitCode };
   });

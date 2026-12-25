@@ -433,3 +433,25 @@ test("od treats information flags after -- as file operands", async () => {
     });
   }
 });
+
+// Recorded GNU od behavior: failed opens are not successfully opened empty inputs.
+for (const args of [["/missing"], ["/missing", "/also-missing"], ["-w", "8"], ["--width", "8"], ["-tx1", "+3"]]) {
+  test(`od omits the final address when every input fails: ${args.join(" ")}`, async () => {
+    const result = await run(args, createMemoryFuseFileSystem(), 1024, "unused stdin");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /ENOENT/);
+  });
+}
+
+for (const operands of [["/empty"], ["/missing", "/empty"], ["/empty", "/missing"], [], ["-"], ["/missing", "-"], ["-", "/missing"]]) {
+  test(`od retains the final address for empty input: ${operands.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    const result = await run(operands, fs);
+    assert.equal(result.exitCode, operands.includes("/missing") ? 1 : 0);
+    assert.equal(result.stdout, "0000000\n");
+    if (operands.includes("/missing")) assert.match(result.stderr, /ENOENT/);
+    else assert.equal(result.stderr, "");
+  });
+}

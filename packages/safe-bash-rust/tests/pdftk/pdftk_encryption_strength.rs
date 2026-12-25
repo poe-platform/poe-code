@@ -57,6 +57,8 @@ fn explicit_pdftk_strengths_match_native_revisions_permissions_and_passwords() {
     for (flags, revision, bits) in [
         ("encrypt_40bit", 2, 40),
         ("encrypt_128bit", 3, 128),
+        // Recorded PDFtk-java 3.3.3 / QPDF 12.4.3: AESv2, revision 4.
+        ("encrypt_aes128", 4, 128),
         ("encrypt_40bit encrypt_40bit", 2, 40),
         ("encrypt_128bit encrypt_128bit", 3, 128),
         ("encrypt_40bit encrypt_128bit", 3, 128),
@@ -96,6 +98,12 @@ fn explicit_pdftk_strengths_match_native_revisions_permissions_and_passwords() {
                 params.get("bits"),
                 Some(&mcp_protocol_rust::json::Value::Number(bits as f64))
             );
+            if revision == 4 {
+                assert_eq!(params.get("V"), Some(&mcp_protocol_rust::json::Value::Number(4.0)));
+                for method in ["streammethod", "stringmethod", "filemethod"] {
+                    assert_eq!(params.get(method), Some(&mcp_protocol_rust::json::Value::String("AESv2".encode_utf16().collect())));
+                }
+            }
             let decoded = shell
                 .exec(&format!(
                     "pdftk out.pdf input_pw {password} output plain.pdf"
@@ -160,7 +168,7 @@ fn explicit_pdftk_strengths_without_passwords_and_permission_grants() {
             ..Default::default()
         },
     );
-    for (mode, revision) in [("encrypt_40bit", 2), ("encrypt_128bit", 3)] {
+    for (mode, revision) in [("encrypt_40bit", 2), ("encrypt_128bit", 3), ("encrypt_aes128", 4)] {
         for (grant, r2, r3) in [
             ("", -64, -3904),
             ("DegradedPrinting", -60, -3900),
@@ -196,7 +204,7 @@ fn explicit_pdftk_strengths_without_passwords_and_permission_grants() {
 
 #[test]
 fn pdftk_strengths_apply_to_burst_and_preserve_existing_output_on_limit_failure() {
-    for (mode, revision) in [("encrypt_40bit", 2), ("encrypt_128bit", 3)] {
+    for (mode, revision) in [("encrypt_40bit", 2), ("encrypt_128bit", 3), ("encrypt_aes128", 4)] {
         let fs = Arc::new(MemoryVfs::new());
         let input = document();
         run_fuse_future(write_fuse_file(

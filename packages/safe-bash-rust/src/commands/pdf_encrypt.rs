@@ -50,11 +50,11 @@ pub(in super::super) fn encrypt_document(
     if let Some(memory) = &memory { memory.reserve(1048576 + user.len().saturating_add(owner.len()).saturating_mul(8))?; }
     let mut id = vec![0; 16];
     crate::vfs::memory::fill_random(&mut id)?;
-    if matches!(revision, 2 | 3) {
-        let (security, dictionary) = Security::rc4_encryption(user, owner, permissions, revision, &id);
+    if matches!(revision, 2..=4) {
+        let (security, dictionary) = Security::legacy_encryption(user, owner, permissions, revision, &id);
         let id = Value::String { bytes: id, hex: true };
         let version = super::header_version(bytes).ok_or("invalid PDF object graph")?;
-        let minimum = if revision == 2 { "1.1" } else { "1.4" };
+        let minimum = if revision == 2 { "1.1" } else if revision == 4 { "1.6" } else { "1.4" };
         return write_encrypted(bytes, &dictionary, &Value::Array(vec![id.clone(), id]), version.as_str().max(minimum), limit, &memory, |id, value, stream, remaining| {
             security.encrypt_object(id, value, stream, remaining)
         });

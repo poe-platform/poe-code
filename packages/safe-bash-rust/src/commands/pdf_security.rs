@@ -64,7 +64,7 @@ impl Cipher {
     }
 }
 impl Security {
-    pub(super) fn rc4_encryption(user: &str, owner: &str, permissions: i32, revision: usize, id: &[u8]) -> (Self, Value<'static>) {
+    pub(super) fn legacy_encryption(user: &str, owner: &str, permissions: i32, revision: usize, id: &[u8]) -> (Self, Value<'static>) {
         let pad = |password: &str| {
             let mut bytes: Vec<u8> = password.encode_utf16().take(32).map(|unit| unit as u8).collect();
             bytes.extend_from_slice(&PAD[..32 - bytes.len()]);
@@ -74,28 +74,30 @@ impl Security {
         let rounds = if revision == 2 { 1 } else { 20 };
         let permissions = permissions | if revision == 2 { 0xf00 } else { 0 };
         let mut owner_key = md5_bytes(&pad(owner));
-        if revision == 3 { for _ in 0..50 { owner_key = md5_bytes(&owner_key); } }
+        if revision >= 3 { for _ in 0..50 { owner_key = md5_bytes(&owner_key); } }
         let mut o = pad(user);
         for round in 0..rounds { rc4(&owner_key[..length], &mut o, round); }
         let mut hash = md5_bytes(&[pad(user).as_slice(), &o, &permissions.to_le_bytes(), id].concat());
-        if revision == 3 { for _ in 0..50 { hash = md5_bytes(&hash); } }
+        if revision >= 3 { for _ in 0..50 { hash = md5_bytes(&hash); } }
         let key = hash[..length].to_vec();
         let mut u = if revision == 2 { PAD.to_vec() } else { md5_bytes(&[PAD.as_slice(), id].concat()).to_vec() };
         for round in 0..rounds { rc4(&key, &mut u, round); }
-        if revision == 3 { u.extend_from_slice(&PAD[..16]); }
+        if revision >= 3 { u.extend_from_slice(&PAD[..16]); }
         let number = |n: i32| Value::Word(n.to_string().into_bytes().into());
-        let dictionary = Value::Dict(vec![
+        let mut dictionary = Value::Dict(vec![
             (b"Filter".as_slice().into(), Value::Word(b"/Standard".as_slice().into())),
-            (b"V".as_slice().into(), number(revision as i32 - 1)),
+            (b"V".as_slice().into(), number(if revision == 4 { 4 } else { revision as i32 - 1 })),
             (b"R".as_slice().into(), number(revision as i32)),
             (b"Length".as_slice().into(), number(length as i32 * 8)),
             (b"P".as_slice().into(), number(permissions)),
             (b"O".as_slice().into(), Value::String { bytes: o, hex: true }),
             (b"U".as_slice().into(), Value::String { bytes: u, hex: true }),
         ]);
-        (Self { key, user_matched: true, owner_matched: false, user_password: user.as_bytes().to_vec(),
-            revision, version: revision - 1, permissions, plaintext: BTreeSet::new(), strings: Cipher::Rc4,
-            streams: Cipher::Rc4, embedded: Cipher::Rc4, metadata: true, filters: BTreeMap::new() }, dictionary)
+        let mut security = Self { key, user_matched: true, owner_matched: false, user_password: user.as_bytes().to_vec(),
+            revision, version: if revision == 4 { 4 } else { revision - 1 }, permissions, plaintext: BTreeSet::new(), strings: Cipher::Rc4,
+            streams: Cipher::Rc4, embedded: Cipher::Rc4, metadata: true, filters: BTreeMap::new() };
+        security.normalize_output(&mut dictionary);
+        (security, dictionary)
     }
     pub(super) fn normalize_output(&mut self, dictionary: &mut Value<'_>) -> Option<()> {
         if self.version < 4 { return Some(()); }

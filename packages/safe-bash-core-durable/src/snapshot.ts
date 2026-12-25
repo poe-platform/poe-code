@@ -1,3 +1,4 @@
+import { waitPid } from './wait.js';
 import { parseJobs } from './jobs.js';
 import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
@@ -68,10 +69,17 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   let nextTask = 1, maxJobs = 0, sequence = 0;
   const waitResults: (Snapshot['inheritedJobs'][number] & { inherited?: true })[] = [];
   const jobId = (value: unknown): value is string => typeof value === 'string' && decimal(value) && Number(value) > 0 && Number(value) < nextTask && String(Number(value)) === value;
-  const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] & { observation?: unknown; inherited?: unknown } => record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.observation === undefined || ['wait-job', 'wait-all'].includes(String(job.observation)) && job.status === 0) && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence);
+  const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] & { observation?: unknown; inherited?: unknown; pid?: unknown } => {
+    if (!(record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.observation === undefined || ['wait-job', 'wait-all'].includes(String(job.observation)) && job.status === 0) && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence))) return false;
+    const list = program[job.script]!.lists[job.list]!, command = list.commands[0]!;
+    if (list.commands.length !== 1 || command.kind !== 'pipeline') return job.processes === undefined;
+    return Array.isArray(job.processes) && job.processes.length === command.stages.length &&
+      job.processes.every((process, index) => record(process) && jobId(process.id) && process.id === String(Number(job.id) + index + 1) && (process.status === null || integer(process.status) && process.status <= 255)) &&
+      new Set(job.processes.map(process => process.id)).size === job.processes.length;
+  };
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
-    Array.isArray(value.jobs) && value.jobs.every(job => jobReceipt(job) && job.observation === undefined && job.inherited === undefined) &&
-    Array.isArray(value.inheritedJobs) && value.inheritedJobs.every(job => jobReceipt(job) && job.inherited === undefined) && value.jobs.length + value.inheritedJobs.length <= maxJobs &&
+    Array.isArray(value.jobs) && value.jobs.every(job => jobReceipt(job) && job.observation === undefined && job.inherited === undefined && job.pid === undefined) &&
+    Array.isArray(value.inheritedJobs) && value.inheritedJobs.every(job => jobReceipt(job) && job.inherited === undefined && job.pid === undefined) && value.jobs.length + value.inheritedJobs.length <= maxJobs &&
     new Set([...value.inheritedJobs, ...value.jobs].map(job => job.id)).size === value.jobs.length + value.inheritedJobs.length &&
     new Set([...value.inheritedJobs, ...value.jobs].filter(job => job.listed).map(job => job.number)).size === [...value.inheritedJobs, ...value.jobs].filter(job => job.listed).length &&
     (value.currentJob === null ? value.previousJob === null : jobId(value.currentJob) && jobId(value.previousJob) &&
@@ -203,7 +211,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 108 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
+  if (value.version !== 109 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1209,6 +1217,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             ['publish', 'publish-target'].includes(String(frame.phase)) && (frame.variable === null || frame.result === null) ||
             frame.phase === 'publish-target' && value.frames[index + 1]?.kind !== 'wait-target' && value.frames[index + 1]?.kind !== 'unwind') return invalid();
           if (frame.status === -1 && (frame.all || frame.next || frame.index === 0 || frame.result !== null && frame.result.inherited !== true)) return invalid();
+          if (frame.result !== null) {
+            const pid = !frame.next && Number(frame.index) > 0 ? waitPid(frame.args[Number(frame.index) - 1]!, false) : null;
+            const published = frame.result.pid;
+            if (frame.result.processes ? published !== (pid === null ? frame.result.processes.at(-1)!.id : String(pid)) || !frame.result.processes.some(process => process.id === published)
+              : frame.result.pid !== undefined) return invalid();
+          }
           if (frame.status === -1 || frame.result !== null && frame.result.inherited === true) {
             const owner = (value.frames as Record<string, unknown>[]).slice(scope, index).findLast(entry =>
               entry.kind === 'substitution' || entry.kind === 'subshell' || entry.kind === 'background' || entry.kind === 'pipeline');
@@ -1348,6 +1362,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const original = origin.find(candidate => candidate.id === job.id);
       if (!original || job.script !== original.script || job.list !== original.list || job.number !== original.number || !original.listed && job.listed ||
         job.observation === undefined && job.status !== null && (job.status !== original.status || job.completed !== original.completed)) return invalid();
+      if (job.processes?.some((process, index) => process.id !== original.processes?.[index]?.id || process.status !== null && process.status !== original.processes?.[index]?.status)) return invalid();
     }
   };
   for (const [owner, task] of [['0', root], ...taskEntries] as [string, Record<string, unknown>][]) {
@@ -1371,13 +1386,25 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (record(task)) {
         const frame = (task.frames as Record<string, unknown>[])[Number(task.scope)];
         if (frame?.script !== job.script || frame.list !== job.list) return invalid();
+        if (job.processes) {
+          const join = (task.frames as Snapshot['frames']).slice(Number(task.scope) + 1).find(frame => frame.kind === 'pipeline-join' && frame.script === job.script && frame.list === job.list && frame.command === 0);
+          if (join?.kind === 'pipeline-join' && job.processes.some((process, index) => process.status !== (join.stages[index]?.status ?? null) || join.stages[index] && process.id !== join.stages[index]!.id)) return invalid();
+          if (!join && (task.frames as Snapshot['frames']).slice(Number(task.scope) + 1).some(frame => frame.kind === 'and-or' && frame.command === 0) && job.processes.some(process => process.status !== null)) return invalid();
+        }
       }
+      else if (job.processes?.some(process => process.status === null)) return invalid();
     }
+  }
+  const processIds = new Set<string>();
+  for (const job of jobOwners.values()) for (const process of job.processes ?? []) {
+    if (jobOwners.has(process.id) || processIds.has(process.id)) return invalid();
+    processIds.add(process.id);
   }
   for (const result of waitResults) {
     const retained = jobOwners.get(result.id);
     if (result.inherited ? !retained || (['script', 'list', 'number'] as const).some(key => result[key] !== retained[key])
       : retained && (['script', 'list', 'number', 'status', 'completed'] as const).some(key => result[key] !== retained[key])) return invalid();
+    if (retained && result.processes?.some((process, index) => process.id !== retained.processes?.[index]?.id || !result.inherited && process.status !== retained.processes?.[index]?.status)) return invalid();
   }
   if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
   for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {

@@ -4553,3 +4553,35 @@ checks pass. Six actual process restarts on a negated background command retain
 one child effect, one printf effect and the native completed-job text. Awaiting
 isolated delivery. Full pipeline identities/reporting and terminal job control
 remain unfinished; the 96-hour goal stays active.
+
+Pipeline stage identities/reporting are locally verified. Format 109 reserves
+stage task IDs at background launch, before any stage begins. The job controller
+keeps its own identity for selectors and jobs -x; jobs -p exposes the leader,
+$! exposes the final stage, and either visible stage can wait for the aggregate
+pipeline outcome. Ordinary numeric -p retains the operand's stage ID; job
+selectors and -n publish the final stage. Retiring a job preserves only its final
+stage's numeric receipt. Long listings retain individual completion statuses,
+state suppression and |& producer redirections. Inherited synthetic observations
+render local completion without changing the parent's running stages.
+
+Two initial identity fixtures failed first, followed by failures for forged
+stage completion, cancellation before stage launch, and inherited long listings.
+Thirteen tests include every-boundary recovery, pipefail, scalar/array publication,
+retirement, partial/completed pipelines, two-byte output pipes and invalid
+snapshot rejection. Ownership validation ties stage status to the active join,
+checks reserved identities and rejects collisions with job controllers. Aborting
+before launch settles reserved stage receipts without executing a command.
+
+All 2,171 tests, lint/source/test typechecks and build pass. Five actual fresh
+process restarts cover initial reservation, partial stage creation, listing,
+pending -p publication and host output, retaining one invocation per stage and
+one printf effect with cumulative ceilings intact. Awaiting isolated delivery.
+Terminal job control remains unfinished; the full 96-hour goal stays active.
+
+Background negation display delivery verified: local 16aa53f390 became remote
+main 947676efdda36759f1ed998e8987131b027f8803. Isolated Node 26 Turbo build/lint/tests
+passed all 2,158 tests and six fresh-process recoveries. Owning CI 51755339913
+succeeded and published 0.0.146. Downloaded archive: 49 files, exact gitHead,
+sha512-U6o/qldTdPcf1c/dDtAaCNtXwHJB7Hx9xYnyMs27OOT9wgVrDQuGeCPV4tCENnzC8HfjjLcDZ7SvTuunjuJsAA==.
+All 34 installed public-import jobs tests, seven background fresh-process checks
+and six negation process restarts passed. Delivery worktree removed.

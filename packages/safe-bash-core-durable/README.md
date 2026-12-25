@@ -1175,18 +1175,24 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 108
+job without losing the selected result during restore. Checkpoint format 109
 records this receipt and job visibility; earlier experimental formats are rejected.
 
-`jobs` lists visible jobs, with `-l` including logical task identifiers, `-p`
-printing only those identifiers, and `-n` selecting states not yet reported.
+`jobs` lists visible jobs, with `-l` including each pipeline stage's logical
+identifier and status, `-p` printing the first stage's identifier, and `-n`
+selecting states not yet reported. `$!` identifies the final stage. These
+identifiers are reserved before background launch and survive snapshots taken
+before any stage has started. Waiting for any visible stage reports the whole
+pipeline's status, including `pipefail`. After job cleanup, only the final
+stage's numeric receipt remains available. Ordinary numeric `wait -p` publishes
+the requested stage; job selectors and `wait -n -p` publish the final stage.
 Listing a running job does not prevent waiting for it; completion becomes
 reportable again. `-r` selects running jobs, while `-s` has no matches until
 terminal stop support is available. Explicit selectors bypass these state filters.
 Explicit listings retire completed, notified selectors before the next operand;
 their numeric receipts remain available to `wait`. PID-only listings do not mark
 a job notified, but retire one whose completion was already reported.
-`jobs -x command args…` replaces matching `%` selectors with logical identifiers
+`jobs -x command args…` replaces matching `%` selectors with logical job identifiers
 and dispatches the resulting command, preserving prefix variables and redirections.
 These identifiers refer to durable tasks, rather than operating-system processes.
 `before-jobs` marks listing preparation, each subsequent entry and each argument
@@ -1217,9 +1223,9 @@ These outcomes survive signal handlers and restoration. Leaving the substitution
 converts an internal `-1` to exit status `255`; the parent still receives its real
 child's eventual status. Copied completions already known at entry retain their
 recorded status.
-Long listings currently describe one durable background task per row; further
-job-table cleanup cases, stage-level process reporting
-and terminal job control remain unfinished.
+Long listings preserve completed stage statuses while a pipeline continues,
+and omit repeated status labels when stages share the same state. Terminal job
+control remains unfinished.
 
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains

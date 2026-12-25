@@ -113,7 +113,7 @@ for (const [suffix, file, backup] of [
 });
 
 for (const alias of [false, true]) for (const existing of [false, true]) {
-  test(`sed moves the original inode to the backup, alias=${alias}, existing=${existing}`, async () => {
+  test(`TypeScript sed retains the original inode and writable handles in the backup, alias=${alias}, existing=${existing}`, async () => {
     const backing = createMemoryFuseFileSystem();
     await mkdirFusePath(backing, "/work");
     await writeFuseFile(backing, "/work/f1", Buffer.from("a\n"), { mode: 0o640 });

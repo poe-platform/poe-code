@@ -40,8 +40,17 @@ GNU extensions include two-address ranges for file reads (`1,2r file`), one-reco
 
 UTF-8 locales match characters; C/POSIX locales retain byte matching. Set finite quotas for large or untrusted programs and input.
 
-In-place edits replace the named file and keep other hard links on the original content. Backup suffixes can use `*` for the input filename, including an existing destination directory: `sed -i'backups/*' 's/draft/final/g' notes.txt`. Backups retain the original file and its hard links. Directory symlinks and `..` are resolved within the virtual filesystem; `--follow-symlinks` also follows the final input symlink.
+In-place edits replace the named file and keep other hard links on the original content. Backup suffixes can use `*` for the input filename, including an existing destination directory: `sed -i'backups/*' 's/draft/final/g' notes.txt`. Directory symlinks and `..` are resolved within the virtual filesystem; `--follow-symlinks` also follows the final input symlink.
 
-In-place editing requires a filesystem with atomic conditional publication, revision receipts, and permission metadata; unsupported backends refuse the edit without replacing the input.
+For regular-file backups, inode identity depends on the command implementation:
+
+| Route | Backup inode | Writes through an existing input handle or hard link after the edit |
+| --- | --- | --- |
+| This TypeScript plugin, including its Safe Bash adapter | Original input inode, moved to the backup name (GNU-style retention) | Update the backup and original hard-link aliases; leave the edited file unchanged. |
+| Native Rust `sed`, including `NativeOnly` and WASM `forceNative` | Independent snapshot with a new inode | Update only the original inode and its remaining aliases; leave both backup and edited file unchanged. |
+
+Both routes publish a new inode for the edited path. Retained input handles keep reading the original inode; a retained handle to an overwritten backup keeps accessing that displaced backup inode. Native snapshot isolation is an intentional compatibility difference, so callers must not assume GNU inode or retained-handle parity across routes. A TypeScript bridge follows the TypeScript behavior only when it actually executes this plugin.
+
+In-place editing requires a filesystem with atomic conditional publication, revision receipts, and permission metadata; unsupported backends refuse the edit without replacing the input. Both routes publish the backup and replacement together, retaining source and backup revision checks and directory ancestry guards. A rejected publication leaves both entries unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

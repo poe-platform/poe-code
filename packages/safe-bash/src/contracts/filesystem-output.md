@@ -180,9 +180,27 @@ streams or count filesystem-internal rewrite traffic. Cancellation is checked
 before admission and preserves the caller's exact reason. Admitted host writes
 remain observed and drained without accumulating per-write cleanup callbacks.
 
-Sed publishes a fresh backup snapshot and edited replacement in one guarded
-filesystem operation. Its output budget counts replacement bytes, not internal
-snapshot traffic. Unsupported backup publication leaves both entries unchanged.
+Sed publishes the backup and edited replacement in one guarded filesystem
+operation. For regular-file inputs, the accepted inode profile depends on the
+command implementation:
+
+| Route | Backup identity | Retained input handles and original hard-link aliases |
+| --- | --- | --- |
+| TypeScript sed plugin, including the Safe Bash adapter | The original inode moves to the backup name. | Continue accessing that inode; later writes also change the backup. |
+| Native Rust sed (`NativeOnly` and WASM `forceNative`) | A fresh, independent snapshot inode. | Continue accessing the original inode; later writes change neither the backup nor the edited file. |
+
+Both routes replace the edited path with a new inode. Retained handles to an
+overwritten backup continue accessing its displaced inode, independently of the
+new backup and edited file. Native snapshot isolation is intentional; matching
+initial backup bytes does not establish GNU inode or retained-handle parity.
+A bridge follows the TypeScript profile only when it executes the TypeScript
+plugin; selecting a bridge-capable backend alone does not change native behavior.
+
+Both profiles MUST retain source and backup revision checks, directory ancestry
+guards and atomic publication. Unsupported or rejected publication leaves both
+entries unchanged. The output budget counts replacement bytes, not internal
+snapshot or rename traffic. See the [sed contract](../../../safe-bash-command-sed/README.md)
+for the command's path and backend requirements.
 
 ## Validation
 

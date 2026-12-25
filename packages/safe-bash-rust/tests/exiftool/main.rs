@@ -7,4 +7,5 @@ mod exiftool_size;
 mod exiftool_png_orientation;
 mod exiftool_png_language;
 mod exiftool_png_text;
+mod exiftool_png_itxt;
 mod exiftool_png_xmp;

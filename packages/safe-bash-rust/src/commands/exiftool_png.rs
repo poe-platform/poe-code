@@ -65,7 +65,7 @@ fn scan<'a>(
     strip: bool,
     budget: &crate::ExecutionBudget,
     memory: &crate::budget::alloc::AllocationScope,
-    mut visit: impl FnMut(&'a [u8], Option<(String, String, Option<&'a [u8]>)>),
+    mut visit: impl FnMut(&'a [u8], Option<(String, String, Option<&[u8]>)>),
 ) -> Result<(), String> {
     let mut text_bytes = 0usize;
     let mut rest = bytes.strip_prefix(SIGNATURE).ok_or("Not a PNG file")?;
@@ -73,6 +73,7 @@ fn scan<'a>(
     let mut exif = false;
     while !rest.is_empty() {
         budget.tick_loop()?;
+        let mut decoded = Vec::new();
         if ended {
             return Err("PNG trailing data not yet supported".into());
         }
@@ -219,8 +220,8 @@ fn scan<'a>(
                     if raw.len() < 2 {
                         return Err("PNG truncated iTXt header".into());
                     }
-                    if raw[0] != 0 {
-                        return Err("PNG compressed iTXt not yet supported".into());
+                    if raw[0] > 1 {
+                        return Err("Invalid PNG iTXt compression flag".into());
                     }
                     if raw[1] != 0 {
                         return Err("Invalid PNG iTXt compression method".into());
@@ -230,6 +231,68 @@ fn scan<'a>(
                         .map_err(|_| "Invalid PNG iTXt language")?;
                     let _translated = fields.next();
                     let value = fields.next().ok_or("PNG truncated iTXt language fields")?;
+                    let value = if raw[0] == 1 {
+                        let remaining = budget.limits.max_input_bytes.saturating_sub(text_bytes);
+                        let _scratch = memory.reserve_temporary(
+                            65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>(),
+                        )?;
+                        let mut decoder = zlib_rs::Inflate::new(true, 15);
+                        let mut buffer = [0; 4096];
+                        let mut at = 0;
+                        loop {
+                            mcp_protocol_rust::cooperate::block_on(
+                                mcp_protocol_rust::cooperate::yield_now(),
+                            );
+                            budget.tick_loop()?;
+                            let before = decoder.total_out();
+                            let maximum = buffer
+                                .len()
+                                .min(remaining.saturating_sub(decoded.len()).saturating_add(1));
+                            let status = decoder.decompress(
+                                &value[at..value.len().min(at + buffer.len())],
+                                &mut buffer[..maximum],
+                                zlib_rs::InflateFlush::NoFlush,
+                            );
+                            let read = decoder.total_in() as usize - at;
+                            let written = (decoder.total_out() - before) as usize;
+                            at += read;
+                            let size = decoded.len() + written;
+                            if size > remaining {
+                                return Err(budget.record_exceeded(
+                                    crate::ShellLimits::limit_error(
+                                        "maxInputBytes",
+                                        budget.limits.max_input_bytes,
+                                    ),
+                                ));
+                            }
+                            if size > decoded.capacity() {
+                                let capacity = size
+                                    .max(decoded.capacity().saturating_mul(2))
+                                    .min(remaining);
+                                memory.reserve(capacity)?;
+                                decoded
+                                    .try_reserve_exact(capacity - decoded.len())
+                                    .map_err(|_| "PNG iTXt exceeds memory budget")?;
+                            }
+                            decoded.extend_from_slice(&buffer[..written]);
+                            match status {
+                                Ok(zlib_rs::Status::StreamEnd) if at == value.len() => break,
+                                Ok(zlib_rs::Status::StreamEnd) | Err(_) => {
+                                    return Err("Invalid PNG iTXt zlib stream".into());
+                                }
+                                _ if read == 0 && written == 0 => {
+                                    return Err("Truncated PNG iTXt zlib stream".into());
+                                }
+                                _ => {}
+                            }
+                        }
+                        // Retain admission for the UTF-8 value collected by the visitor,
+                        // including replacement characters for invalid input bytes.
+                        memory.reserve(decoded.len().saturating_mul(3))?;
+                        decoded.as_slice()
+                    } else {
+                        value
+                    };
                     if keyword == "XML:com.adobe.xmp" {
                         std::str::from_utf8(value).map_err(|_| "Invalid PNG XMP UTF-8")?;
                     }

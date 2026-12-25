@@ -1126,6 +1126,7 @@ export class Interpreter {
     if (name === "builtins") {
       const result: Json[] = [];
       for (const [name, arities] of Object.entries(functions)) {
+        if (name.startsWith("_")) continue;
         for (const arity of arities) {
           budget.step();
           budget.collection(result.length + 1);
@@ -1441,10 +1442,14 @@ export class Interpreter {
       }
       return;
     }
-    if (name === "indices" || name === "index" || name === "rindex") {
+    if (name === "indices" || name === "index" || name === "rindex" || name === "_strindices") {
       for await (const value of this.run(args[0]!, input)) {
+        if (name === "_strindices") {
+          if (typeof input !== "string") throw new JqError(`${describe(input, budget)} cannot be searched, as it is not a string`);
+          if (typeof value !== "string") throw new JqError(`${describe(value, budget)} is not a string`);
+        }
         const found = await indices(input, value, budget);
-        if (name === "indices") yield found;
+        if (name === "indices" || name === "_strindices") yield found;
         else yield indexValue(found, name === "index" ? 0 : -1);
       }
       return;

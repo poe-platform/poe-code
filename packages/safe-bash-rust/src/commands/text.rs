@@ -341,6 +341,7 @@ fn cmd_sed(
     let mut unbuffered = false;
     let mut quiet = false;
     let mut extended = false;
+    let mut posix = false;
     let mut separate = false;
     let mut null_data = false;
     let mut in_place = false;
@@ -364,6 +365,7 @@ fn cmd_sed(
             } else if a == "-u" || a == "--unbuffered" {
                 unbuffered = true;
             } else if a == "--posix" {
+                posix = true;
             } else if a == "-E" || a == "-r" || a == "--regexp-extended" {
                 extended = true;
             } else if a == "-s" || a == "--separate" {
@@ -571,7 +573,7 @@ fn cmd_sed(
     };
     let mut parsed_cmds = Vec::new();
     for part in stmts {
-        match parse_sed_cmd(&part, extended, cwd, bytewise) {
+        match parse_sed_cmd(&part, extended, posix, cwd, bytewise) {
             Ok(Some(c)) => parsed_cmds.push(c),
             Ok(None) => {}
             Err(msg) => return err_out(&msg, 1),
@@ -898,7 +900,7 @@ fn split_sed_statements(script: &str) -> Result<Vec<String>, String> {
         if matches!(c, 'a' | 'i' | 'c')
             && (idx + 1 >= chars.len() || chars[idx + 1] == '\\' || chars[idx + 1].is_whitespace())
         {
-            let (_, _, _, rem, _) = parse_sed_addresses(&cur, false);
+            let (_, _, _, rem, _) = parse_sed_addresses(&cur, false, false);
             if rem.trim().is_empty() {
                 in_text_cmd = true;
                 cur.push(c);
@@ -911,7 +913,7 @@ fn split_sed_statements(script: &str) -> Result<Vec<String>, String> {
             && !chars[idx + 1].is_ascii_alphanumeric()
             && !chars[idx + 1].is_whitespace()
             && {
-                let (_, _, _, rem, err) = parse_sed_addresses(&cur, false);
+                let (_, _, _, rem, err) = parse_sed_addresses(&cur, false, false);
                 err.is_none() && rem.trim().is_empty()
             }
         {
@@ -931,7 +933,7 @@ fn split_sed_statements(script: &str) -> Result<Vec<String>, String> {
             }
             brace_depth -= 1;
             if brace_depth == 0 {
-                let (_, _, _, after_addr, _) = parse_sed_addresses(&cur, false);
+                let (_, _, _, after_addr, _) = parse_sed_addresses(&cur, false, false);
                 if !after_addr.trim_start().starts_with('{') {
                     return Err("sed: unmatched '}'\n".to_string());
                 }
@@ -1062,7 +1064,7 @@ fn sed_bracket_char(chars: &mut std::str::Chars<'_>, shorthands: bool) -> Result
     Ok(decoded)
 }
 
-pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool) -> Result<(String, usize), String> {
+pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool, posix: bool) -> Result<(String, usize), String> {
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars();
     let (mut groups, mut depth) = (0, 0usize);
@@ -1148,6 +1150,14 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
                 .next()
                 .ok_or("trailing backslash in regular expression")?;
         }
+        if posix && escaped
+            && ((!extended && "+?|".contains(c)) || "bB<>wWsS`'".contains(c))
+        {
+            out.extend(['[', c, ']']);
+            repeatable = true;
+            interval = false;
+            continue;
+        }
         // GNU BRE rejects a star applied directly to a repetition, but permits
         // other compositions, grouped repetitions and stars on literal stars.
         let operator = escaped != extended;
@@ -1197,6 +1207,7 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
 fn parse_sed_cmd(
     stmt: &str,
     extended: bool,
+    posix: bool,
     cwd: &str,
     bytewise: bool,
 ) -> Result<Option<SedCmd>, String> {
@@ -1218,7 +1229,7 @@ fn parse_sed_cmd(
             range_start_line: 0,
         }));
     }
-    let (addr1, addr2, negated, rest, addr_err) = parse_sed_addresses(s, extended);
+    let (addr1, addr2, negated, rest, addr_err) = parse_sed_addresses(s, extended, posix);
     if let Some(ae) = addr_err {
         return Err(ae);
     }
@@ -1230,6 +1241,25 @@ fn parse_sed_cmd(
         return Ok(None);
     }
     let first = rest.chars().next().unwrap();
+    if posix {
+        if matches!(first, 'Q' | 'T' | 'z' | 'F') {
+            return Err(format!("sed: unsupported sed command '{first}' in POSIX mode\n"));
+        }
+        if [&addr1, &addr2].into_iter().any(|addr| matches!(addr,
+            Some(SedAddr::Line(0) | SedAddr::Step(_, _) | SedAddr::RelPlus(_) | SedAddr::RelStep(_))
+        )) {
+            return Err("sed: GNU addresses are not allowed in POSIX mode\n".into());
+        }
+        if addr2.is_some() && matches!(first, 'a' | 'i' | 'l' | '=' | 'r') {
+            return Err(format!("sed: '{first}' accepts at most one address in POSIX mode\n"));
+        }
+        if matches!(first, 'a' | 'i' | 'c') && !rest[1..].trim_start().starts_with('\\') {
+            return Err("sed: text command requires a backslash in POSIX mode\n".into());
+        }
+        if matches!(first, 'q' | 'l') && !rest[1..].split('#').next().unwrap().trim().is_empty() {
+            return Err(format!("sed: unexpected text after '{first}' command in POSIX mode\n"));
+        }
+    }
     let op = match first {
         'd' => {
             if !rest[1..].trim().is_empty() && !rest[1..].trim().starts_with('#') {
@@ -1339,7 +1369,7 @@ fn parse_sed_cmd(
             };
             let mut sub_cmds = Vec::new();
             for part in split_sed_statements(inner)? {
-                if let Some(c) = parse_sed_cmd(&part, extended, cwd, bytewise)? {
+                if let Some(c) = parse_sed_cmd(&part, extended, posix, cwd, bytewise)? {
                     sub_cmds.push(c);
                 }
             }
@@ -1411,10 +1441,10 @@ fn parse_sed_cmd(
             if parts.len() < 3 {
                 return Err("sed: unterminated substitution\n".to_string());
             }
-            let pattern = normalize_sed_escapes(&parts[0], false).map_err(|e| format!("sed: {e}\n"))?;
+            let pattern = normalize_sed_escapes(&parts[0], false, posix).map_err(|e| format!("sed: {e}\n"))?;
             let (pat, groups) =
-                sed_pattern(&pattern, extended, extended).map_err(|e| format!("sed: {e}\n"))?;
-            let repl = normalize_sed_escapes(&parts[1], true).map_err(|e| format!("sed: {e}\n"))?;
+                sed_pattern(&pattern, extended, extended && !posix, posix).map_err(|e| format!("sed: {e}\n"))?;
+            let repl = normalize_sed_escapes(&parts[1], true, posix).map_err(|e| format!("sed: {e}\n"))?;
             if !pat.is_empty() && max_sed_repl_backref(&repl) > groups {
                 return Err("sed: replacement references an undefined capture group\n".to_string());
             }
@@ -1433,8 +1463,8 @@ fn parse_sed_cmd(
                     ' ' | '\t' => break,
                     '#' => break,
                     'g' => global = true,
-                    'i' | 'I' => ignore_case = true,
-                    'm' | 'M' => multiline = true,
+                    'i' | 'I' if !posix => ignore_case = true,
+                    'm' | 'M' if !posix => multiline = true,
                     'p' => print_flag = true,
                     '1'..='9' => {
                         if nth.is_some() {
@@ -1551,7 +1581,7 @@ fn unescape_sed_text(s: &str) -> String {
     out
 }
 
-fn normalize_sed_escapes(s: &str, replacement: bool) -> Result<String, String> {
+fn normalize_sed_escapes(s: &str, replacement: bool, posix: bool) -> Result<String, String> {
     // Decode bytes together so adjacent numeric escapes can form UTF-8, while
     // invalid bytes retain the shell's reversible stream representation.
     let bytes = crate::vfs::stream_string_to_bytes(s);
@@ -1607,7 +1637,8 @@ fn normalize_sed_escapes(s: &str, replacement: bool) -> Result<String, String> {
             }
             _ => {
                 if !replacement
-                    || matches!(escaped, b'0'..=b'9' | b'U' | b'L' | b'E' | b'u' | b'l' | b'&' | b'\\')
+                    || matches!(escaped, b'0'..=b'9' | b'&' | b'\\')
+                    || !posix && matches!(escaped, b'U' | b'L' | b'E' | b'u' | b'l')
                 {
                     out.push(b'\\');
                 }
@@ -1662,15 +1693,16 @@ fn split_sed_delim(s: &str, delim: char) -> Option<Vec<String>> {
 fn parse_sed_addresses(
     s: &str,
     extended: bool,
+    posix: bool,
 ) -> (Option<SedAddr>, Option<SedAddr>, bool, &str, Option<String>) {
-    let (a1, rest1, err1) = parse_one_sed_addr(s.trim_start(), extended);
+    let (a1, rest1, err1) = parse_one_sed_addr(s.trim_start(), extended, posix);
     if let Some(e) = err1 {
         return (None, None, false, s, Some(e));
     }
     let mut rest = rest1.trim_start();
     let mut a2 = None;
     if a1.is_some() && rest.starts_with(',') {
-        let (parsed_a2, rest2, err2) = parse_one_sed_addr(rest[1..].trim_start(), extended);
+        let (parsed_a2, rest2, err2) = parse_one_sed_addr(rest[1..].trim_start(), extended, posix);
         if let Some(e) = err2 {
             return (None, None, false, s, Some(e));
         }
@@ -1713,7 +1745,7 @@ fn parse_sed_addresses(
     (a1, a2, negated, rest, None)
 }
 
-fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option<String>) {
+fn parse_one_sed_addr(s: &str, extended: bool, posix: bool) -> (Option<SedAddr>, &str, Option<String>) {
     if let Some(rest) = s.strip_prefix('$') {
         return (Some(SedAddr::Last), rest, None);
     }
@@ -1761,7 +1793,9 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
             if chars[idx] == delim {
                 let byte_offset: usize = chars[..=idx].iter().map(|c| c.len_utf8()).sum();
                 let after_delim = &rest[byte_offset..];
-                let (ic, final_rest) = if let Some(r) = after_delim.strip_prefix('I') {
+                let (ic, final_rest) = if let Some(r) = after_delim.strip_prefix('I')
+                    && !posix
+                {
                     (true, r)
                 } else {
                     (false, after_delim)
@@ -1773,8 +1807,8 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                         Some("sed: flags on an empty regex are not supported\n".to_string()),
                     );
                 }
-                let conv = match normalize_sed_escapes(&pat, false)
-                    .and_then(|pat| sed_pattern(&pat, extended, extended))
+                let conv = match normalize_sed_escapes(&pat, false, posix)
+                    .and_then(|pat| sed_pattern(&pat, extended, extended && !posix, posix))
                 {
                     Ok((p, _)) => p,
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),

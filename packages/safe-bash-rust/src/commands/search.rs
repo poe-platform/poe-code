@@ -1121,7 +1121,7 @@ impl ZeroRegex {
                 .map_err(|_| "Invalid regular expression")?
                 .into_owned()
         };
-        let (ere, _) = super::text::sed_pattern(&source, false, true)?;
+        let (ere, _) = super::text::sed_pattern(&source, false, true, false)?;
         let branches =
             parse_rx_branches(&ere, false, RxDialect::Csplit).map_err(|err| err.message)?;
         let mut rx = Self::from_branches([branches], false, false, false);

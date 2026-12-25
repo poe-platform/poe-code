@@ -50,7 +50,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/
       - uses: oven-sh/setup-bun@v2
-        if: startsWith(inputs.package, 'safe-bash-command-') || inputs.package == 'safe-bash' || inputs.package == 'safe-bash-compression-engine' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-table-text-engine' || inputs.package == 'image-ast' || inputs.package == 'media-codecs'
+        if: startsWith(inputs.package, 'safe-bash-command-') || inputs.package == 'safe-bash' || inputs.package == 'safe-bash-compression-engine' || inputs.package == 'safe-bash-io-engine' || inputs.package == 'safe-bash-network-engine' || inputs.package == 'safe-bash-table-text-engine' || inputs.package == 'image-ast' || inputs.package == 'media-codecs'
         with:
           bun-version: 1.4.2
       - name: Restore Bun download cache

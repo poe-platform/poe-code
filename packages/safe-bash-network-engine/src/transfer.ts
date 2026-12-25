@@ -11,7 +11,7 @@ import { scheduleNetworkDeadline } from "./deadline.js";
 import { decodeContent } from "./decode.js";
 import { expandUrls,globFilename,type ExpandedUrl } from "./glob.js";
 import { dumpHeaders,responseHeaders,traceOutput,writeOutFormat,writeOutput } from "./output.js";
-import { createDefaultHttpTransport,requiresFiniteUrlLimits } from "./platform-portable.js";
+import { createDefaultHttpTransport,requiresFiniteUrlLimits } from "#network-platform";
 import { collectNetworkBytes as collectBytes,delay,diagnostic,encode,header,limitsFor,networkError,withSignal } from "./shared.js";
 import { CurlError,type HttpHeaders,type HttpResponse,type NetworkCommandsOptions,type NetworkLimits } from "./types.js";
 import { readCookies, learnCookies, cookieJar, type Cookie } from "./cookies.js";
@@ -207,11 +207,15 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           if (expanded.length + items.length * uploads.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
           for (const upload of uploads) for (const item of items) {
             let url = inferUrlScheme(item.url);
-            const parsed = parseUrl(url);
-            if (upload !== undefined && upload !== "-" && parsed.url.pathname.endsWith("/")) {
-              const destination = new URL(url);
-              destination.pathname += encodeURIComponent(posix.basename(upload));
-              url = destination.href;
+            parseUrl(url);
+            if (upload !== undefined && upload !== "-" && curlRequestTarget(url, args.pathAsIs).split("?")[0]!.endsWith("/")) {
+              let end = url.length;
+              for (const delimiter of ["?", "#"]) {
+                const index = url.indexOf(delimiter);
+                if (index >= 0) end = Math.min(end, index);
+              }
+              const base = url.slice(0, end);
+              url = base + (base.endsWith("/") ? "" : "/") + encodeURIComponent(posix.basename(upload)) + url.slice(end);
             }
             expandedBytes += byteLength(url) + byteLength(upload ?? "") + item.captures.reduce((size, capture) => size + byteLength(capture), 0);
             if (expandedBytes > limits.maxBufferBytes) throw new CurlError(2, "Expanded transfers exceed host buffer limit");

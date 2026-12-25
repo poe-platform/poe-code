@@ -15,6 +15,7 @@ const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.nam
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
 function inspect(xml: string) {
   const root = parseXml(xml, {retainContent: true}), nodes = [...elements(root)];
+  const fonts = new Map(nodes.filter(n => n.name === "style:font-face").map(n => [attr(n, "style:name"), attr(n, "svg:font-family")]));
   const styles = new Map(nodes.filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
   const read = (node: XmlElement, inherited: Record<string, string> = {}): {text: string; properties: Record<string, string>}[] => {
     const properties = {...inherited}, style = styles.get(attr(node, "text:style-name"));
@@ -24,7 +25,15 @@ function inspect(xml: string) {
       if (["style:font-family-complex", "style:font-size-complex", "style:font-style-complex"].includes(a.name))
         assert.equal(a.value, a.name === "style:font-family-complex" ? "Noto Sans" : a.name === "style:font-size-complex" ? "12pt" : "normal");
       else properties[a.name] = a.value;
-    const token = (text: string) => ({text, properties});
+    const token = (text: string) => {
+      const authored = {...properties};
+      if (authored["style:font-name"] !== undefined) {
+        assert.ok(fonts.has(authored["style:font-name"]), "physical font reference is declared");
+        if (authored["fo:font-family"] !== undefined) assert.equal(fonts.get(authored["style:font-name"]), authored["fo:font-family"], "physical font reference preserves the authored family");
+        delete authored["style:font-name"];
+      }
+      return {text, properties: authored};
+    };
     if (node.name === "text:tab") return [token("\t")];
     if (node.name === "text:line-break") return [token("\n")];
     if (node.name === "text:s") return Array.from({length: Number(attr(node, "text:c") ?? 1)}, () => token(" "));
@@ -55,7 +64,17 @@ for (const sample of recorded.records) it(`preserves recorded authored ODT parag
     const body = [...elements(root)].find(n => n.name === "office:text")!;
     assert.equal(body.children.length, 1);
     assert.equal(body.children[0]!.name, "text:p");
-    assert.equal(body.children[0]!.children.length, 0);
+    assert.deepEqual(body.children[0]!.children.map(n => n.name), ["text:span"]);
+    const marker = body.children[0]!.children[0]!;
+    assert.deepEqual(marker.content, [], "font metadata must not add text to the empty paragraph");
+    const nodes = [...elements(root)];
+    const style = nodes.find(n => n.name === "style:style" && attr(n, "style:name") === attr(marker, "text:style-name"))!;
+    const properties = style.children[0]!;
+    assert.equal(properties.name, "style:text-properties");
+    assert.deepEqual(properties.attributes.map(a => a.name).sort(), ["fo:font-size", "style:font-name"]);
+    assert.equal(attr(properties, "fo:font-size"), "12pt");
+    const font = nodes.find(n => n.name === "style:font-face" && attr(n, "style:name") === attr(properties, "style:font-name"))!;
+    assert.equal(attr(font, "svg:font-family"), "Times New Roman");
   }
   assert.deepEqual(actual.map(({characters, attributes}) => ({characters, attributes})), before.map(({characters, attributes}) => ({characters, attributes})));
   // Only this exact image record admits a PNG; full ownership is checked in rtf-odt-png.test.ts.

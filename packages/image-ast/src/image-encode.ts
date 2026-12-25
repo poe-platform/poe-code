@@ -1,4 +1,5 @@
 import { encodeGroup4FromStorage } from "./codecs/group4-output.js";
+import { writeExif } from "./codecs/exif-write.js";
 import { encodeSunFromStorage } from "./codecs/sun-output.js";
 import { encodeFitsFromStorage } from "./codecs/fits-output.js";
 import { encodeSixelFromStorage } from "./codecs/sixel-output.js";
@@ -44,6 +45,7 @@ export function isStoredOutputFormat(format:ImageFormat):boolean {
 export async function* encodeStoredImage(image:StoredRgbaImage,backing:ImageByteStorage,signal:AbortSignal,encoding:OutputEncodeOptions):AsyncGenerator<Uint8Array,OutputInfo|undefined> {
  signal.throwIfAborted();
  if (encoding.xmp) image = { ...image, xmp: encoding.xmp };
+ if (encoding.exif) image = { ...image, exif: writeExif(image, encoding) };
  const requested=imageOutputFormat(image.format,encoding.format);
  if (image.storedNetpbmPages?.length && ["pnm","ppm","pgm","pbm","pam","pfm","phm","sun"].includes(requested)) {
   let info: OutputInfo | undefined, size = 0;

@@ -37,7 +37,7 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
-PNG output removes EXIF, XMP, ICC and text metadata by default. Call `.keepExif()`, `.keepXmp()` or `.keepIccProfile()` to retain those independently, `.keepMetadata()` to retain all metadata, or `.withMetadata({ orientation, density })` to retain metadata with updated values.
+PNG output removes EXIF, XMP, ICC and text metadata by default. Call `.keepExif()`, `.keepXmp()` or `.keepIccProfile()` to retain those independently, `.keepMetadata()` to retain all metadata, or `.withMetadata({ orientation, density })` to retain metadata with updated values. Use `.withExif({ IFD0: { ImageDescription: "New description" } })` to replace input EXIF fields, or `.withExifMerge({ IFD0: { Artist: "New artist" } })` to update fields while retaining the others.
 Use `.withXmp(packet)` to replace or add an XMP packet while keeping the other metadata retention settings.
 
 Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local image detail; 1 uses a single quantizer.

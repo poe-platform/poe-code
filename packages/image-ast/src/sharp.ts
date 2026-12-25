@@ -1981,13 +1981,34 @@ export class SharpInstance extends Duplex {
     if (!exif || typeof exif !== "object" || Array.isArray(exif)) {
       throw new Error(`Expected object for exif but received ${exif}`);
     }
-    const orientStr = exif?.IFD0?.Orientation;
+    const fields = { ...this.outputOptions.exif };
+    for (const [ifd, entries] of Object.entries(exif)) {
+      if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new Error(`Expected object for ${ifd}`);
+      for (const [tag, value] of Object.entries(entries)) {
+        if (typeof value !== "string" || value.length === 0) throw new Error(`Expected non-empty string for ${ifd}.${tag}`);
+      }
+      const key = ifd.toLowerCase();
+      fields[key] = { ...fields[key], ...entries };
+    }
+    let size = 0;
+    for (const entries of Object.values(fields)) for (const value of Object.values(entries)) {
+      size += value.length * 3 + 13;
+      if (size > 16 * 1024 * 1024) throw new Error("EXIF profile exceeds 16 MiB");
+    }
+    const orientStr = fields.ifd0?.Orientation;
     const orientNum = orientStr !== undefined ? Number(orientStr) : undefined;
-    return this.withMetadata(orientNum !== undefined && Number.isFinite(orientNum) ? { orientation: orientNum } : undefined);
+    if (orientNum !== undefined && Number.isFinite(orientNum) && (!Number.isInteger(orientNum) || orientNum < 1 || orientNum > 8)) {
+      throw new Error(`Expected integer between 1 and 8 for orientation but received ${orientNum}`);
+    }
+    this.outputOptions = { ...this.outputOptions, exif: fields, exifMerge: false,
+      ...(orientNum !== undefined && Number.isFinite(orientNum) ? { orientation: orientNum } : {}) };
+    return this.keepExif();
   }
 
   withExifMerge(exif: Record<string, Record<string, string>>): this {
-    return this.withExif(exif);
+    this.withExif(exif);
+    this.outputOptions = { ...this.outputOptions, exifMerge: true };
+    return this;
   }
 
   keepIccProfile(): this {

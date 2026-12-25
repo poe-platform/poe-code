@@ -1,4 +1,5 @@
 import { encodeGroup4Image } from "./group4-output.js";
+import { writeExif } from "./exif-write.js";
 import { isSfwBytes, readSfwHeader, decodeSfwImage } from "./sfw-input.js";
 import { isDjvuBytes, readDjvuHeader, decodeDjvuImage } from "./djvu-input.js";
 import { isRlaBytes, readRlaHeader, decodeRlaImage } from "./rla-input.js";
@@ -633,6 +634,7 @@ export function encodeImage(
   options: OutputEncodeOptions
 ): { readonly data: Uint8Array; readonly format: ImageFormat; readonly channels: number } {
   if (options.xmp) img = { ...img, xmp: options.xmp };
+  if (options.exif) img = { ...img, exif: writeExif(img, options) };
   const requested = imageOutputFormat(img.format,options.format);
   if (img.netpbmPages?.length && ["pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "sun"].includes(requested)) {
     const frames = img.netpbmPages.map(page => encodeImage({ ...page, netpbmPages: undefined }, options));

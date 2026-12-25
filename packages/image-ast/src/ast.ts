@@ -600,6 +600,8 @@ export type ImageAstNode =
 
 export interface OutputEncodeOptions {
   readonly xmp?: Uint8Array;
+  readonly exif?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly exifMerge?: boolean;
   /** Output path used to name the C array in XPM source. */
   readonly outputFilename?: string;
   readonly endian?: string | undefined;

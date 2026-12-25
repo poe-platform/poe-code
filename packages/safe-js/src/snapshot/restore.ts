@@ -75,7 +75,7 @@ import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
 import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
-import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, isGuestClosure, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
+import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding } from "../interp/host-bridge.js";
 import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.js";

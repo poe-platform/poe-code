@@ -4177,3 +4177,53 @@ All 1,986 tests, lint/source/test typechecks and build passed. A ninth focused
 test also passes for restoration during two-byte piped diagnostic output with
 pipefail, preserving bytes and one reader invocation; lint/test typechecks were
 rerun after adding it. Awaiting isolated delivery of these 1,987 tests.
+
+Wait-publication delivery fully verified: owning CI 51741986594 succeeded and
+published 0.0.134 from remote main 31650bcd242f6f8ba2288dfeb66d2f240e71fb7d.
+Downloaded archive: 47 files, exact gitHead,
+sha512-/ydD+fp2XctRdjbsocU2vQd90ozPJdnlEbh6SqF2KjBOido80MFVP8TozzqqHCxoKK/gxsdf48LaSmd4vE8K6w==.
+All 15 installed publication/recovery tests, seven background fresh-process checks
+and four publication fresh-process checks passed.
+
+Shopt diagnostic delivery fully verified: local 0bb03197a6 became remote main
+2f0703c5941e6ed497b7a0275657e85cb8558897. Isolated Node 26 Turbo checks passed
+all 1,987 tests, lint/source/test typechecks and build. Owning CI 51742441183
+succeeded and published 0.0.135. Downloaded archive: 47 files, exact gitHead,
+sha512-DFzYYPATntdVgJ0dY3+BPtG+G44elUT3kuLVdXEw3Z5ZMkjJamkogd77r1IHUOGJmNbWtTPPdgb0UEVqazIN1g==.
+All nine installed public-import tests and seven background fresh-process checks
+passed. Consumed publication/shopt checkouts, archives and evidence were removed.
+The generic artifact checker and background fresh-process helper remain useful
+for upcoming job-control qualification.
+
+Next concrete correction: job-selector visibility and notifications. The current
+single jobs[].listed flag conflates availability to wait -n and presence in the
+job table. Native stdin/script Bash retains a waited job for ordinary % selectors
+until cleanup, whereas -c mode removes it earlier. A fresh stdout/status audit of
+all wait.test.ts fixtures found one wrong-profile fixture: repeated wait %% with
+printf between calls should yield 7 twice, not 7 then 127. Evidence is retained
+in out/durable-wait-stdin-fixture-differences.json. No maintained fixture or source
+has yet been changed for this correction.
+
+Further concrete native results (out/durable-wait-previous-native.json,
+out/durable-wait-job-lifecycle-native.json, out/durable-wait-notification-native.json):
+- With one job, %- selects that job; the current .at(-2) lookup fails.
+- Repeated ordinary %1/%%/%- waits retain the prior job in script mode, even
+  across : or printf or a for loop. The -c outcomes differ.
+- After an ordinary numeric wait, explicit wait -n on the same retained job
+  returns 127 without a no-such-job diagnostic; the current code diagnoses it.
+- jobs itself, an external process launch, or another background launch cleans
+  notified dead jobs. Numeric receipts remain available afterwards.
+- New background creation reuses the cleaned job number. The selector must not
+  find an older retained numeric receipt with that reused number.
+These distinctions need separate durable visibility/notification state rather
+than just a %- fallback. Account for hosted command definitions versus intrinsic
+shell builtins when defining the external-launch cleanup boundary.
+
+Jobs builtin option evidence is in out/durable-jobs-options-native.json, including
+last flag wins for -l/-p/-n and -r/-s, explicit operands ignoring state filters,
+bare job numbers/prefixes, ambiguous diagnostics, long pipeline formatting and
+-x ordering/unknown-spec behavior. Pipelines have distinct native first/last
+process IDs; the durable runtime uses logical task IDs, so preserve and explain
+the intended relationship before adding jobs -l/-p/-x. Do not substitute sequential
+pipeline execution or discard stage state. Full-shell work and the 96-hour
+objective remain active; no consumer has been hooked up.

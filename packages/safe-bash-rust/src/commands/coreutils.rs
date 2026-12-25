@@ -16259,6 +16259,7 @@ struct PrColumn {
 
 struct PrFormatter {
     opts: PrOptions,
+    utf8: bool,
     body: usize,
     column_width: usize,
     number_width: usize,
@@ -16283,7 +16284,7 @@ struct PrFormatter {
 }
 
 impl PrFormatter {
-    fn new(mut opts: PrOptions, count: usize) -> Result<Self, String> {
+    fn new(mut opts: PrOptions, count: usize, utf8: bool) -> Result<Self, String> {
         if opts.length <= 10 {
             opts.extremities = false;
             opts.keep_ff = true;
@@ -16333,6 +16334,7 @@ impl PrFormatter {
         let store = opts.columns > 1 && !opts.merge && !opts.across;
         Ok(Self {
             opts,
+            utf8,
             body,
             column_width,
             number_width,
@@ -16606,7 +16608,16 @@ impl PrFormatter {
         self.output_position = 0;
         self.pad(self.opts.margin);
         self.white();
-        let print_w = |s: &str| s.bytes().filter(|&b| b >= b' ' && b != 127).count();
+        let print_w = |s: &str| {
+            if self.utf8 {
+                s.chars()
+                    .filter(|ch| !ch.is_control())
+                    .map(|ch| fold_char_width(ch as u32))
+                    .sum()
+            } else {
+                s.bytes().filter(|&b| b >= b' ' && b != 127).count()
+            }
+        };
         let page = format!("Page {}", self.page_number);
         let used = print_w(date) + print_w(name) + print_w(&page);
         let available = self.opts.width.saturating_sub(used);
@@ -17499,7 +17510,11 @@ fn cmd_pr(
     };
 
     for group in groups {
-        let mut formatter = match PrFormatter::new(opts.clone(), group.len()) {
+        let mut formatter = match PrFormatter::new(
+            opts.clone(),
+            group.len(),
+            matches!(ctype, "C.UTF-8" | "C.utf8"),
+        ) {
             Ok(f) => f,
             Err(msg) => return err_out(&msg, 1),
         };
@@ -17592,8 +17607,6 @@ fn cmd_pr(
             None | Some("" | "UTC" | "UTC0" | ":UTC" | "GMT" | "GMT0")
         ) {
             Err("only UTC timezones are supported for headers")
-        } else if matches!(ctype, "C.UTF-8" | "C.utf8") && !title.is_ascii() {
-            Err("non-ASCII headers require the C locale")
         } else {
             Ok(title.as_str())
         };

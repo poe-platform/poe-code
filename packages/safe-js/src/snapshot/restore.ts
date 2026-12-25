@@ -1650,7 +1650,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         for (const [key, symbol] of entries) registry.set(key, symbol);
       });
     } else if (serialized.kind === "guest-class") {
-      if (serialized.realm !== undefined) valueBudget = initializeIntrinsicRealm(state, serialized.realm);
+      valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
       const nodes = serialized.dynamicSource === undefined ? state.nodeById
         : state.dynamicSources.get((serialized.dynamicSource as SerializedReferenceValue).id)!.nodes;
       const node = nodes.get(serialized.astNodeId);
@@ -1678,7 +1678,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         classOrigins.get(constructor)!.initialized = true;
       });
     } else if (serialized.kind === "guest-function") {
-      if (serialized.realm !== undefined) valueBudget = initializeIntrinsicRealm(state, serialized.realm);
+      valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
       const nodes = serialized.dynamicSource === undefined ? state.nodeById
         : state.dynamicSources.get((serialized.dynamicSource as SerializedReferenceValue).id)!.nodes;
       const node = nodes.get(serialized.astNodeId);
@@ -1699,7 +1699,6 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const initializeGeneratorPrototype = node.type !== "ArrowFunctionExpression" && node.generator &&
         serialized.state.properties.properties.some(([key, descriptor]) =>
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
-      if (initializeGeneratorPrototype) valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
       value = createInterpretedClosure(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
         signal: state.signal, inferredName: serialized.name, functionEnvironment: environment,

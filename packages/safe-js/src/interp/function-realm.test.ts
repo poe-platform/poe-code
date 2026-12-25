@@ -5,6 +5,23 @@ import { getSandboxDataProperty, releaseObjectPrototype } from "./object-model.j
 import { createGuestProxy, revokeGuestProxy } from "./guest-proxy.js";
 import { createSandboxClosure } from "./values.js";
 import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
+import { run } from "../run.js";
+import { serialize, type RuntimeSnapshotValue } from "../snapshot/serialize.js";
+import { restore } from "../snapshot/restore.js";
+
+it.each(["function Target(){}", "class Target {}", "const Target=(class {}).bind(null);"])(
+  "restores the defining realm before constructing its function: %s", async declaration => {
+    const source = `${declaration}return [Target,ArrayBuffer.prototype]`;
+    const original = await run(source);
+    expect(original.ok).toBe(true);
+    const saved = serialize({source,currentAstNodeId:1,
+      scopeChain:[{id:"exports",bindings:{values:original.returnValue as RuntimeSnapshotValue}}],
+      callStack:[],pendingPromises:[],moduleBindings:{}});
+    const values = restore(JSON.parse(JSON.stringify(saved)),{source}).currentScope.lookup("values").value;
+    if (!Array.isArray(values)) throw new Error("Missing restored values");
+    expect(getFunctionRealmPrototype(values[0],"ArrayBuffer",{})).toBe(values[1]);
+  }
+);
 
 it("preserves an intrinsic function's realm after cleanup", () => {
   const budget = new Budget();

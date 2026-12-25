@@ -2466,6 +2466,8 @@ dependencies = [
  "lua-rust",
  "mcp-protocol-rust",
  "moxcms",
+ "num-bigint-dig",
+ "num-traits",
  "office-package-rust",
  "opus-pure",
  "paltoquet",

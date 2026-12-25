@@ -2451,6 +2451,8 @@ dependencies = [
  "lua-rust",
  "mcp-protocol-rust",
  "moxcms",
+ "num-bigint-dig",
+ "num-traits",
  "office-package-rust",
  "pdf-ast-rust",
  "poe-agent-rust",

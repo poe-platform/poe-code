@@ -15,6 +15,8 @@ use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
 use crate::vfs::{dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
 use date_output::DateOutput;
+use num_bigint_dig::BigUint;
+use num_traits::{ToPrimitive, Zero};
 use sort_record::Record as SortRecord;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -182,7 +184,7 @@ fn coreutil(
         "nproc" => cmd_nproc(args, env),
         "id" => cmd_id(args, env, fs, budget),
         "sleep" => cmd_sleep(args, env),
-        "factor" => cmd_factor(args, input, env.contains_key("POSIXLY_CORRECT")),
+        "factor" => cmd_factor(args, input, env.contains_key("POSIXLY_CORRECT"), budget)?,
         "truncate" => cmd_truncate(args, cwd, env, fs, budget),
         "fmt" => cmd_fmt(args, input, cwd, env, fs, budget),
         "csplit" => cmd_csplit(args, input.buffered()?, cwd, env, fs, budget),
@@ -13337,9 +13339,9 @@ fn factor_gcd(mut a: u64, mut b: u64) -> u64 {
     a
 }
 
-fn factor_pollard_rho(n: u64) -> u64 {
+fn factor_pollard_rho(n: u64, budget: &ExecutionBudget) -> Result<u64, String> {
     if n.is_multiple_of(2) {
-        return 2;
+        return Ok(2);
     }
     let n128 = n as u128;
     for c in 1u128.. {
@@ -13348,80 +13350,76 @@ fn factor_pollard_rho(n: u64) -> u64 {
         let mut y = 2u64;
         let mut d = 1u64;
         while d == 1 {
+            budget.tick_loop()?;
             x = f(x);
             y = f(f(y));
             let diff = x.abs_diff(y);
             d = factor_gcd(diff, n);
         }
         if d != n {
-            return d;
+            return Ok(d);
         }
     }
-    n
+    Ok(n)
 }
 
-fn collect_factors_u64(n: u64, out: &mut Vec<u128>) {
+fn collect_factors_u64(
+    n: u64,
+    out: &mut Vec<BigUint>,
+    budget: &ExecutionBudget,
+) -> Result<(), String> {
+    budget.tick_loop()?;
     if n <= 1 {
-        return;
+        return Ok(());
     }
     if factor_is_prime64(n) {
-        out.push(n as u128);
-        return;
+        out.push(n.into());
+        return Ok(());
     }
-    let d = factor_pollard_rho(n);
-    collect_factors_u64(d, out);
-    collect_factors_u64(n / d, out);
+    let d = factor_pollard_rho(n, budget)?;
+    collect_factors_u64(d, out, budget)?;
+    collect_factors_u64(n / d, out, budget)
 }
 
-fn factor_u128(mut n: u128) -> Vec<u128> {
+fn factor_integer(mut n: BigUint, budget: &ExecutionBudget) -> Result<Vec<BigUint>, String> {
     let mut factors = Vec::new();
-    if n <= 1 {
-        return factors;
-    }
-    while n.is_multiple_of(2) {
-        factors.push(2);
-        n /= 2;
-    }
-    let mut d = 3u128;
-    while d <= 65535 && d * d <= n {
-        while n.is_multiple_of(d) {
-            factors.push(d);
-            n /= d;
+    let mut d = BigUint::from(2u8);
+    loop {
+        budget.tick_loop()?;
+        if let Some(small) = n.to_u64() {
+            collect_factors_u64(small, &mut factors, budget)?;
+            break;
         }
-        d += 2;
-    }
-    if n > 1 {
-        if n <= u64::MAX as u128 {
-            let mut tail = Vec::new();
-            collect_factors_u64(n as u64, &mut tail);
-            tail.sort_unstable();
-            factors.extend(tail);
+        if &d * &d > n {
+            factors.push(n);
+            break;
+        }
+        if (&n % &d).is_zero() {
+            factors.push(d.clone());
+            n /= &d;
         } else {
-            while d * d <= n {
-                while n.is_multiple_of(d) {
-                    factors.push(d);
-                    n /= d;
-                }
-                d += 2;
-            }
-            if n > 1 {
-                factors.push(n);
-            }
+            d += if d == BigUint::from(2u8) { 1u8 } else { 2u8 };
         }
     }
-    factors
+    factors.sort_unstable();
+    Ok(factors)
 }
 
-fn cmd_factor(args: &[String], mut stdin: CommandInput, posix: bool) -> BuiltinOutcome {
+fn cmd_factor(
+    args: &[String],
+    mut stdin: CommandInput,
+    posix: bool,
+    budget: &ExecutionBudget,
+) -> Result<BuiltinOutcome, String> {
     let mut exponents = false;
     let mut debug = false;
     let mut options_ended = false;
     let mut operands = Vec::new();
     let usage = |message: String| {
-        err_out(
+        Ok(err_out(
             &format!("factor: {message}\nTry 'factor --help' for more information.\n"),
             1,
-        )
+        ))
     };
     for arg in args {
         if !options_ended && arg == "--" {
@@ -13452,11 +13450,11 @@ fn cmd_factor(args: &[String], mut stdin: CommandInput, posix: bool) -> BuiltinO
             }
             match option {
                 "help" => {
-                    return ok_out(
+                    return Ok(ok_out(
                         "Usage: factor [NUMBER]...\nPrint prime factors; with no numbers, read standard input.\nOptions: --exponents (print repeated factors as powers) --help --version\nMaximum supported value: Infinity\n",
-                    );
+                    ));
                 }
-                "version" => return ok_out("factor (virtual-bash)\n"),
+                "version" => return Ok(ok_out("factor (virtual-bash)\n")),
                 "-debug" => debug = true,
                 _ => exponents = true,
             }
@@ -13474,7 +13472,7 @@ fn cmd_factor(args: &[String], mut stdin: CommandInput, posix: bool) -> BuiltinO
     let nums: Vec<String> = if operands.is_empty() {
         let mut bytes = Vec::new();
         if let Err(error) = stdin.append_bytes(&mut bytes) {
-            return err_out(&format!("factor: standard input: {error}\n"), 1);
+            return Ok(err_out(&format!("factor: standard input: {error}\n"), 1));
         }
         bytes
             .split(|&b| matches!(b, b' ' | b'\t' | b'\n'))
@@ -13488,33 +13486,55 @@ fn cmd_factor(args: &[String], mut stdin: CommandInput, posix: bool) -> BuiltinO
     let mut out = String::new();
     let mut err = String::new();
     let mut exit_code = 0;
+    let output_limit = budget.remaining_output_bytes();
     for raw in nums {
+        budget.check_cancelled()?;
+        if raw.len() > budget.limits.max_input_bytes {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxInputBytes",
+                budget.limits.max_input_bytes,
+            )));
+        }
         let trimmed = raw.trim_start_matches(' ');
         let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
-        let n = digits
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| digits.parse::<u128>().ok())
-            .flatten();
-        let Some(n) = n else {
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             exit_code = 1;
             let quoted = quote_bytes(&stream_string_to_bytes(&raw));
             err.push_str(&format!(
                 "factor: {quoted} is not a valid positive integer\n"
             ));
             continue;
-        };
+        }
+        let digits = digits.trim_start_matches('0');
+        let digits = if digits.is_empty() { "0" } else { digits };
+        let memory = budget.alloc_guard.scope();
+        // Cover bigint arithmetic temporaries and the worst-case repeated factors.
+        memory
+            .reserve(digits.len().saturating_mul(256))
+            .map_err(|error| budget.record_exceeded(error))?;
+        let mut n = BigUint::zero();
+        // Small decimal chunks keep parsing cooperative as operands grow.
+        for chunk in digits.as_bytes().chunks(18) {
+            budget.tick_loop()?;
+            let value = chunk
+                .iter()
+                .fold(0u64, |value, digit| value * 10 + u64::from(digit - b'0'));
+            n *= 10u64.pow(chunk.len() as u32);
+            n += value;
+        }
         if debug {
             err.push_str("[using single-precision arithmetic] ");
         }
-        let factors = factor_u128(n);
-        out.push_str(&format!("{n}:"));
+        let factors = factor_integer(n, budget)?;
+        out.push_str(digits);
+        out.push(':');
         let mut i = 0usize;
         while i < factors.len() {
-            let f = factors[i];
+            budget.check_cancelled()?;
+            let f = &factors[i];
             let mut exp = 1usize;
             if exponents {
-                while i + 1 < factors.len() && factors[i + 1] == f {
+                while i + 1 < factors.len() && &factors[i + 1] == f {
                     exp += 1;
                     i += 1;
                 }
@@ -13524,15 +13544,27 @@ fn cmd_factor(args: &[String], mut stdin: CommandInput, posix: bool) -> BuiltinO
             } else {
                 out.push_str(&format!(" {f}"));
             }
+            if out.len().saturating_add(err.len()) >= output_limit {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
             i += 1;
         }
         out.push('\n');
+        if out.len().saturating_add(err.len()) > output_limit {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
     }
-    BuiltinOutcome {
+    Ok(BuiltinOutcome {
         stdout: out,
         stderr: err,
         exit_code,
-    }
+    })
 }
 
 pub(super) fn fold_char_width(cp: u32) -> usize {

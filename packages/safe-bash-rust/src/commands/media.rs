@@ -3485,6 +3485,19 @@ fn run_audio_info(
             };
             b
         };
+        if flag == Some("-r") && aiff::signature(&data) {
+            let info = match aiff::Document::read(
+                &data,
+                file == "-",
+                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+            ) {
+                Ok(info) => info,
+                Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
+            };
+            text.push_str(&info.rate.to_string());
+            text.push('\n');
+            continue;
+        }
         let info = match probe_wav_info(&data) {
             Ok(i) => i,
             Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),

@@ -90,7 +90,7 @@ for (const internal of [false, true]) it(`keeps adjacent picture and text links 
   const target = `${internal ? "#" : "https://example.com/"}${"é".repeat(10000)}?a=1&amp;b=2#figure`;
   const bookmark = internal ? `<text:bookmark text:name="${target.slice(1).replaceAll("&", "&amp;")}"/>` : "";
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p>${bookmark}<text:a xlink:href="https://example.com/before">Before</text:a><draw:a xlink:href="${target.replaceAll("&", "&amp;")}">${frame}</draw:a>${frame}<draw:a xlink:href=""/>${frame}<draw:a xlink:href="mailto:reader@example.com">${frame}</draw:a><text:a xlink:href="https://example.com/after">After</text:a></text:p></office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>${bookmark}<text:a xlink:href="https://example.com/before">Before</text:a><draw:a xlink:href="${target.replaceAll("&", "&amp;")}">${frame}</draw:a>${frame}<draw:a xlink:href=""/>${frame}<draw:a xlink:href="mailto:reader@example.com">${frame}</draw:a><text:a xlink:href="https://example.com/after">After</text:a></text:p></office:text></office:body></office:document-content>`),
     [path]: media
   });
   const fs = createMemoryFuseFileSystem();

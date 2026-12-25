@@ -76,6 +76,9 @@ poe-tesseract = { path = "../tesseract-rust", default-features = false, features
 [profile.test]
 debug = "line-tables-only"
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom-crypto = { package = "getrandom", version = "=0.2.17", features = ["custom"] }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8"] }
 corosensei = "=0.3.4"

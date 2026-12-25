@@ -174,6 +174,15 @@ impl MemoryFile {
 static NEXT_LINK_GROUP: AtomicU64 = AtomicU64::new(1);
 static NEXT_FS_ID: AtomicU64 = AtomicU64::new(1);
 
+// Transitive RustCrypto callers use the same host entropy as shell commands.
+#[cfg(target_arch = "wasm32")]
+getrandom_crypto::register_custom_getrandom!(fill_crypto_random);
+
+#[cfg(target_arch = "wasm32")]
+fn fill_crypto_random(bytes: &mut [u8]) -> Result<(), getrandom_crypto::Error> {
+    fill_random(bytes).map_err(|_| getrandom_crypto::Error::UNSUPPORTED)
+}
+
 pub(crate) fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
     #[cfg(target_arch = "wasm32")]
     {

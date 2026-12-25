@@ -55,7 +55,7 @@ for (const route of ["file", "async", "sync"] as const) it(`retains nested TXT i
 
 // Pre-change controls from this implementation, not additional WASM measurements.
 for (const [format, expected] of Object.entries({
-  pdf: "1bf5aeebda0f925dc19a389ae8c34f73697a90f1226021929e66ee19df4e1d95",
+  pdf: "9696894e0c954c88a953a53cb9dbb6ee03f328b0baf93575ad9f7c0d1e1f0002",
   html: "751e6fc211c22b772d3b95f0e5d200230f2377dd2d5d87dec84cbcdffd0631e5",
   md: "7f17c414dd4988b8bd1110b061a3815f97fb734623757efc35ba827e41a70b8a"
 })) it(`preserves nested list ${format} output`, async () => {

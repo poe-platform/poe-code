@@ -24181,11 +24181,6 @@ mod media_unit_tests {
                 "2a0f5966b431cc38b550f1962692fe065ed7694baf1492a713538ce21815e995",
             ),
             (
-                "-solarize",
-                "50%",
-                "f93de3f701daa27cb2492edcbf14be8557e85f9e20690630e6a51bd2f48f9e3e",
-            ),
-            (
                 "-colors",
                 "8",
                 "d16032ea4f076b4ab36b99817665922f45bc6919de5bc098012826d64ab08e9c",

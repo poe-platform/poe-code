@@ -580,8 +580,43 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             i += 1;
             continue;
         }
-        if a == "--time" || a.starts_with("--time=") {
-            let sel = if let Some(value) = a.strip_prefix("--time=") {
+        let (option, inline) = if a.starts_with("--") {
+            let (name, inline) = a.split_once('=').map_or((a.as_str(), None), |(name, value)| (name, Some(value)));
+            // Include GNU options not implemented here so their prefixes cannot
+            // accidentally select a different option (e.g. --tim or --s).
+            let options = [
+                "--all", "--almost-all", "--author", "--block-size", "--classify",
+                "--color", "--colour", "--context", "--dereference",
+                "--dereference-command-line", "--dereference-command-line-symlink-to-dir",
+                "--directory", "--dired", "--escape", "--file-type", "--format",
+                "--full-time", "--group-directories-first", "--help", "--hide",
+                "--hide-control-chars", "--human-readable", "--hyperlink", "--ignore",
+                "--ignore-backups", "--indicator-style", "--inode", "--literal",
+                "--no-group", "--numeric-uid-gid", "--quote-name", "--quoting-style",
+                "--recursive", "--reverse", "--show-control-chars", "--si", "--size",
+                "--sort", "--tabsize", "--time", "--time-style", "--version", "--width",
+                "--zero",
+            ];
+            let option = if options.contains(&name) {
+                name
+            } else {
+                let mut matches = options.into_iter().filter(|option| option.starts_with(name))
+                    .map(|option| if option == "--colour" { "--color" } else { option });
+                match matches.next() {
+                    Some(option) if matches.all(|other| other == option) => option,
+                    None => return err_out(&format!("ls: unrecognized option '{a}'\n"), 2),
+                    _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
+                }
+            };
+            if inline.is_some() && !matches!(option, "--time" | "--sort" | "--indicator-style" | "--color" | "--colour") {
+                return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
+            }
+            (option, inline)
+        } else {
+            (a.as_str(), None)
+        };
+        if option == "--time" {
+            let sel = if let Some(value) = inline {
                 value
             } else {
                 i += 1;
@@ -610,15 +645,15 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             i += 1;
             continue;
         }
-        if a == "--sort" || a.starts_with("--sort=") {
-            let sel = if a == "--sort" {
+        if option == "--sort" {
+            let sel = if let Some(value) = inline {
+                value
+            } else {
                 if i + 1 >= args.len() {
                     return err_out("ls: --sort requires 'time' or 'size'\n", 2);
                 }
                 i += 1;
                 args[i].as_str()
-            } else {
-                &a["--sort=".len()..]
             };
             sort_mode = match sel {
                 "time" => "time",
@@ -633,15 +668,15 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             i += 1;
             continue;
         }
-        if a == "--indicator-style" || a.starts_with("--indicator-style=") {
-            let sel = if a == "--indicator-style" {
+        if option == "--indicator-style" {
+            let sel = if let Some(value) = inline {
+                value
+            } else {
                 if i + 1 >= args.len() {
                     return err_out("ls: option '--indicator-style' requires an argument\n", 2);
                 }
                 i += 1;
                 args[i].as_str()
-            } else {
-                &a["--indicator-style=".len()..]
             };
             let styles = ["none", "slash", "file-type", "classify"];
             let matches: Vec<&str> = styles
@@ -666,40 +701,40 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             i += 1;
             continue;
         }
-        if a == "--all" {
+        if option == "--all" {
             show_all = true;
             show_dots = true;
-        } else if a == "--almost-all" {
+        } else if option == "--almost-all" {
             show_all = true;
             show_dots = false;
-        } else if a == "--ignore-backups" {
+        } else if option == "--ignore-backups" {
             ignore_backups = true;
-        } else if a == "--directory" {
+        } else if option == "--directory" {
             dir_only = true;
-        } else if a == "--recursive" {
+        } else if option == "--recursive" {
             recursive = true;
-        } else if a == "--reverse" {
+        } else if option == "--reverse" {
             reverse = true;
-        } else if a == "--zero" {
+        } else if option == "--zero" {
             zero = true;
             quote_name = false;
-        } else if a == "--quote-name" {
+        } else if option == "--quote-name" {
             quote_name = true;
-        } else if a == "--classify" {
+        } else if option == "--classify" {
             indicator = "classify";
-        } else if a == "--file-type" {
+        } else if option == "--file-type" {
             indicator = "file-type";
-        } else if a == "--inode" {
+        } else if option == "--inode" {
             inode = true;
-        } else if a == "--dereference" {
+        } else if option == "--dereference" {
             dereference = "all";
-        } else if a == "--dereference-command-line" {
+        } else if option == "--dereference-command-line" {
             dereference = "operands";
-        } else if a == "--dereference-command-line-symlink-to-dir" {
+        } else if option == "--dereference-command-line-symlink-to-dir" {
             dereference = "operand-directories";
-        } else if a == "--human-readable" {
+        } else if option == "--human-readable" {
             human = true;
-        } else if a == "--color=never" {
+        } else if matches!(option, "--color" | "--colour") && inline == Some("never") {
             // Native output is already uncolored.
         } else if a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
             for ch in a[1..].chars() {

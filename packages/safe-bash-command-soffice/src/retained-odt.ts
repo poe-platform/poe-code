@@ -82,6 +82,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   let failed = true;
   try {
     if (options.htmlTitle !== undefined) {
+      if (content?.size === 0) throw new Error("Invalid XML: incomplete document");
       const result = await retainOdtHtml(xml, storage, signal, options.htmlTitle);
       if (result) {failed = false; return result;}
     }

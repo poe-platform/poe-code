@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFuseFileSystem, scopeFuseFileSystem, compareFuseInodes } from '@poe-code/safe-fs/core';
-import { resolveFusePath, writeFuseFile, renameFusePath, symlinkFusePath, linkFusePath } from 'safe-bash-contracts';
+import { createMemoryFuseFileSystem, scopeFuseFileSystem, compareFuseInodes, createDeviceFuseFileSystem } from '@poe-code/safe-fs/core';
+import { resolveFusePath, writeFuseFile, renameFusePath, symlinkFusePath, linkFusePath, openFuseFile, readFuseDirectory } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
@@ -134,4 +134,85 @@ test('command descriptor identity keeps an unavailable backing comparison explic
     const execution = new DurableExecution('inspect 3</file', { fs, commands });
     await execution.run(); assert.equal(execution.result.exitCode, 0); assert.equal(comparisons, 1); assert.equal(execution.files.size, 0);
   } finally { if (compare) fs.sameInode = compare; else delete fs.sameInode; await fs.destroy(); }
+});
+
+for (const restore of [false, true]) test(`command views borrow host descriptor identity and enumeration (restore=${restore})`, async () => {
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, '/file', Uint8Array.of(65));
+  await symlinkFusePath(memory, '/dev/fd', '/alias');
+  const original = await openFuseFile(memory, '/file', { flag: 'r' }); let opens = 0, calls = 0;
+  const supplied = { identity: {}, backing: { fs: memory, ino: original.ino }, getattr: async () => original.attr, access: async () => {},
+    open: async () => { opens++; throw new Error('Comparison must not open the host descriptor'); } };
+  const fs = createDeviceFuseFileSystem(memory, { keys: () => [0, 7], get: fd => fd === 0 || fd === 7 ? supplied : undefined });
+  const host = await resolveFusePath(fs, '/dev/fd/7');
+  await renameFusePath(memory, '/file', '/retained'); await writeFuseFile(memory, '/file', Uint8Array.of(66));
+  const commands = new CommandRegistry([{ name: 'inspect', execute: async context => {
+    calls++;
+    const file = await resolveFusePath(context.fs, '/retained'), replacement = await resolveFusePath(context.fs, '/file');
+    try {
+      for (const path of ['/dev/fd/7', '/dev/fd/007', '/alias/7', '/dev/stdin']) {
+        const descriptor = await resolveFusePath(context.fs, path);
+        try {
+          assert.equal(await compareFuseInodes(context.fs, descriptor.ino, fs, host.ino, {}), true);
+          assert.equal(await context.fs.sameInode!(descriptor.ino, file.ino), true);
+          assert.equal(await context.fs.sameInode!(descriptor.ino, replacement.ino), false);
+        } finally { await descriptor.forget(); }
+      }
+      const entries = await readFuseDirectory(context.fs, '/dev/fd');
+      assert.deepEqual(entries.map(entry => new TextDecoder().decode(entry.name)).sort(), ['0', '1', '2', '7']);
+    } finally { await file.forget(); await replacement.forget(); }
+    return { exitCode: 0 };
+  } }]);
+  const source = 'inspect <&-';
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let step = 0; step < 150 && execution.executionState !== 'finished'; step++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+    assert.equal(calls, 1); assert.equal(opens, 0);
+  } finally { await host.forget(); await fs.destroy(); await original.release(); await memory.destroy(); }
+});
+
+test('command lookups preserve each host descriptor selection through rebinding', async () => {
+  const memory = createMemoryFuseFileSystem(), attr = { type: 'fifo' as const, size: 0n };
+  const opened: number[] = [], released: number[] = [];
+  const sources = [65, 66].map(byte => ({ identity: {}, getattr: async () => attr, access: async () => {},
+    open: async () => { opened.push(byte); return { getattr: async () => attr, read: async () => Uint8Array.of(byte), release: async () => { released.push(byte); } }; } }));
+  let selected = sources[0];
+  const fs = createDeviceFuseFileSystem(memory, { keys: () => [7], get: fd => fd === 7 ? selected : undefined });
+  const commands = new CommandRegistry([{ name: 'inspect', execute: async context => {
+    const first = await resolveFusePath(context.fs, '/dev/fd/7'); selected = sources[1];
+    const second = await resolveFusePath(context.fs, '/dev/fd/7');
+    try {
+      assert.equal(await context.fs.sameInode!(first.ino, second.ino), false);
+      for (const [entry, expected] of [[first, 65], [second, 66]] as const) {
+        const fh = await context.fs.open(entry.ino, { access: 'read' });
+        try { assert.deepEqual(await context.fs.read(entry.ino, fh, 0n, 1), Uint8Array.of(expected)); }
+        finally { await context.fs.release(entry.ino, fh); }
+      }
+    } finally { await first.forget(); await second.forget(); }
+    return { exitCode: 0 };
+  } }]);
+  try {
+    const execution = new DurableExecution('inspect', { fs, commands }); await execution.run();
+    assert.equal(execution.result.exitCode, 0); assert.deepEqual(opened, [65, 66]); assert.deepEqual(released, [65, 66]);
+  } finally { await fs.destroy(); await memory.destroy(); }
+});
+
+for (const name of ['inspect', 'echo']) test(`temporary descriptor backups follow command inheritance (${name})`, async () => {
+  const fs = createMemoryFuseFileSystem(); let calls = 0;
+  const commands = new CommandRegistry([{ name, execute: async context => {
+    calls++;
+    if (name === 'inspect') await assert.rejects(resolveFusePath(context.fs, '/dev/fd/10'), { code: 'ENOENT' });
+    else { const backup = await resolveFusePath(context.fs, '/dev/fd/10'); await backup.forget(); }
+    return { exitCode: 0 };
+  } }]);
+  const source = name + ' 0<&-'; let execution = new DurableExecution(source, { fs, commands });
+  try {
+    for (let step = 0; step < 150 && execution.executionState !== 'finished'; step++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
+  } finally { await fs.destroy(); }
 });

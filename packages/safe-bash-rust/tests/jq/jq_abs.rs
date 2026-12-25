@@ -2,8 +2,18 @@ use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
-fn jq_abs_preserves_nonnegative_decimal_literals_through_shell() {
+fn jq_abs_preserves_pass_through_values_and_negative_zero_through_shell() {
+    // jq 1.8.2 expectations; no reference process runs in tests.
     for (input, filter, expected) in [
+        (r#""abc""#, "abs", "\"abc\"\n"),
+        (
+            r#"[null,false,true,"abc",[],[1],{}, {"a":-2}]"#,
+            "map(abs)",
+            "[null,false,true,\"abc\",[],[1],{},{\"a\":-2}]\n",
+        ),
+        ("[-0,0,-10,-1.1]", "map(abs)", "[-0,0,10,1.1]\n"),
+        ("[-0,0,-10,-1.1]", "map(fabs)", "[0,0,10,1.1]\n"),
+        (r#""abc""#, "fabs?", ""),
         (
             "[1000000000000000002]",
             "map(abs)",

@@ -1,7 +1,7 @@
 import { utf8ByteLength } from "./bytes.js";
 import { unaryMath, binaryMath } from "./math.js";
 import { Budget, invalidateCachedValueMetrics, copyObject, hasCustomKeyOrder, isObject, JqHalt, JqError, JqLimitError, object, objectKeyIterator, objectKeys, put, remove as removeKey, truth, type Json } from "./limits.js";
-import { Decimal, isNumber, numberValue, type Numeric } from "./numbers.js";
+import { Decimal, SMALL_DECIMALS, compareNumbers, isNumber, numberValue, type Numeric } from "./numbers.js";
 import { JqParseError, measureValue, parseJson, stringify } from "./input.js";
 import { functions, type Ast, type BindingPattern } from "./parser.js";
 import { formatValue } from "./formats.js";
@@ -1450,7 +1450,12 @@ export class Interpreter {
       }
       return;
     }
-    if (name === "floor" || name === "ceil" || name === "round" || name === "abs" || name === "fabs" || name === "sqrt") {
+    if (name === "abs") {
+      budget.step();
+      yield isNumber(input) && compareNumbers(input, SMALL_DECIMALS[0]!, budget) < 0 ? -numberValue(input) : input;
+      return;
+    }
+    if (name === "floor" || name === "ceil" || name === "round" || name === "fabs" || name === "sqrt") {
       if (!isNumber(input)) throw new JqError(`${describe(input, budget)} cannot be ${name}ed`);
       budget.step();
       const n = numberValue(input);

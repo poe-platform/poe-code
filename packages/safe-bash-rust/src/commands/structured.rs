@@ -2855,17 +2855,24 @@ fn try_eval_jq_builtin(
                 return Ok(Some(vec![JVal::Object(obj)]));
             }
         }
-        "floor" | "ceil" | "round" | "abs" | "fabs" | "sqrt" => {
-            if let JVal::Number(n, literal) = input {
-                if s == "abs" && jq_number::compare(*n, literal.as_ref().map(|text| text.text()), 0.0, Some("0")).is_ge()
+        "abs" => {
+            let value = match input {
+                JVal::Number(n, literal)
+                    if jq_number::compare(*n, literal.as_ref().map(|text| text.text()), 0.0, Some("0")).is_lt() =>
                 {
-                    return Ok(Some(vec![input.clone()]));
+                    JVal::Number(-n, None)
                 }
+                _ => input.clone(),
+            };
+            return Ok(Some(vec![value]));
+        }
+        "floor" | "ceil" | "round" | "fabs" | "sqrt" => {
+            if let JVal::Number(n, _) = input {
                 let res = match s {
                     "floor" => n.floor(),
                     "ceil" => n.ceil(),
                     "round" => n.round(),
-                    "abs" | "fabs" => n.abs(),
+                    "fabs" => n.abs(),
                     "sqrt" => n.sqrt(),
                     _ => *n,
                 };

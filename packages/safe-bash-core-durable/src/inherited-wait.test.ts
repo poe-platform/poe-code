@@ -23,6 +23,12 @@ const fixtures = [
   { body: 'trap \'printf "$?"\' EXIT; wait %1', output: '-1\n', diagnostic: '' },
   { body: '{ exit 7; } & wait -n -p result; printf "$?" "$result"; wait -n -p result; printf "$?" "$result"', output: '7:2\n0:1\n', diagnostic: '' },
   { body: 'wait %1; printf "$?"; jobs >&-; wait %1; printf "$?"', output: '-1\n127\n', diagnostic: 'wait: %1: no such job\n' },
+  { body: 'wait %1; jobs -p %1; wait "$!"; printf "$?"', output: '1\n0\n', diagnostic: '' },
+  { body: 'wait %1; jobs >&-; wait "$!"; printf "$?"', output: '0\n', diagnostic: '' },
+  { body: 'wait %1; jobs %1 >&-; wait -p result "$!"; printf "$?" "$result"', output: '0:1\n', diagnostic: '' },
+  { body: 'wait %1; inner=$(wait "$!"; printf "$?"); printf "$inner"', output: '0\n', diagnostic: '' },
+  { body: 'wait %1; wait "$!"; printf "$?"', output: '-1\n', diagnostic: '' },
+  { body: 'wait "$!"; jobs -p %1; wait "$!"; printf "$?"', output: '1\n-1\n', diagnostic: '' },
 ];
 
 for (const fixture of fixtures) test('inherited waits preserve local outcomes without consuming the parent receipt: ' + fixture.body, async () => {

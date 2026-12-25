@@ -4463,3 +4463,17 @@ succeeded and published 0.0.142. Downloaded archive: 49 files, exact gitHead,
 sha512-53gEYPqnuLOVncucd/znjX7R1WWSHMGwh0H9GvQHgw2qXdvDOA6n7CYOqKvdHByGyGqCrV3/uUSgIFnPgV+a8g==.
 All 15 installed public-import retirement tests, seven background fresh-process
 checks and six jobs process restarts passed. Delivery worktree removed.
+
+Numeric waits after inherited synthetic completion retirement are locally
+verified. Four new native fixtures failed first: wait %1 marks an inherited
+running job locally complete, and after its selector is hidden a numeric wait
+must return the recorded zero status, not repeat the internal -1 outcome.
+The existing listed flag now distinguishes the two cases; no schema change is
+needed. Six recorded tests cover explicit/default listings, PID listing,
+nested substitutions and -p publication, with two controls retaining -1 while
+the relevant observation stays visible or the job remains running.
+
+All 53 focused inherited-wait/retirement tests, lint/source/test typechecks,
+build and diff checks pass. Four actual fresh-process recoveries cover pending
+publication, assigned status, child output and parent output, preserving one
+real child invocation and two printf effects. Awaiting isolated delivery.

@@ -3179,7 +3179,7 @@ export class DurableExecution {
             let foreignStatus: number | undefined;
             if (!frame.next && !frame.all && foreign.length) {
               const job = foreign[0]!;
-              foreignStatus = job.status === null || job.observation === 'wait-job' ? -1 : job.status;
+              foreignStatus = job.status === null || job.listed && job.observation === 'wait-job' ? -1 : job.status;
               if (indexValue(frame.args[frame.index - 1]!, '%') === 0) {
                 for (const entry of state.inheritedJobs) if (foreignStatus === -1 && entry.status === null) {
                   entry.status = 0; entry.completed = this.#state.sequence; entry.observation = 'wait-job';

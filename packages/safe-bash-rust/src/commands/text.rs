@@ -11505,7 +11505,7 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     BuiltinOutcome {
         stdout: out,
         stderr,
-        exit_code: if merge && conflict { 1 } else { 0 },
+        exit_code: if conflict { 1 } else { 0 },
     }
 }
 fn cmd_wdiff(

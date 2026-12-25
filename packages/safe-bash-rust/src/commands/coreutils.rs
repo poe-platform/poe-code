@@ -13862,6 +13862,27 @@ fn cmd_uname(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    const LONG_OPTIONS: &[&str] = &[
+        "--all",
+        "--kernel-name",
+        "--nodename",
+        "--kernel-release",
+        "--kernel-version",
+        "--machine",
+        "--processor",
+        "--hardware-platform",
+        "--operating-system",
+        "--sysname",
+        "--release",
+        "--help",
+        "--version",
+    ];
+    let usage = |message: String| {
+        err_out(
+            &format!("uname: {message}\nTry 'uname --help' for more information.\n"),
+            1,
+        )
+    };
     let mut show_s = false;
     let mut show_n = false;
     let mut show_r = false;
@@ -13873,9 +13894,35 @@ fn cmd_uname(
     let mut show_all = false;
     let mut ended = false;
     for a in args {
+        let mut a = a.as_str();
         if !ended && a == "--" {
             ended = true;
             continue;
+        }
+        if !ended && a.starts_with("--") {
+            let name = a.split('=').next().unwrap();
+            let mut matches = LONG_OPTIONS
+                .iter()
+                .copied()
+                .filter(|option| name.len() > 2 && option.starts_with(name));
+            let Some(option) = matches.next() else {
+                return usage(format!("unrecognized option '{a}'"));
+            };
+            if let Some(next) = matches.next() {
+                let choices = [option, next]
+                    .into_iter()
+                    .chain(matches)
+                    .map(|option| format!("'{option}'"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                return usage(format!(
+                    "option '{a}' is ambiguous; possibilities: {choices}"
+                ));
+            }
+            if name.len() != a.len() {
+                return usage(format!("option '{option}' doesn't allow an argument"));
+            }
+            a = option;
         }
         if !ended && a == "--help" {
             return ok_out(
@@ -13888,7 +13935,7 @@ fn cmd_uname(
             );
         }
         if !ended && a.starts_with("--") && a.len() > 2 {
-            match a.as_str() {
+            match a {
                 "--all" => show_all = true,
                 "--kernel-name" | "--sysname" => show_s = true,
                 "--nodename" => show_n = true,
@@ -13898,7 +13945,7 @@ fn cmd_uname(
                 "--processor" => show_p = true,
                 "--hardware-platform" => show_i = true,
                 "--operating-system" => show_o = true,
-                _ => return err_out(&format!("uname: unrecognized option '{a}'\n"), 1),
+                _ => unreachable!("long option already resolved"),
             }
             continue;
         }
@@ -13914,12 +13961,12 @@ fn cmd_uname(
                     'p' => show_p = true,
                     'i' => show_i = true,
                     'o' => show_o = true,
-                    _ => return err_out(&format!("uname: invalid option -- '{ch}'\n"), 1),
+                    _ => return usage(format!("invalid option -- '{ch}'")),
                 }
             }
             continue;
         }
-        return err_out(&format!("uname: extra operand '{a}'\n"), 1);
+        return usage(format!("extra operand '{a}'"));
     }
     let sysname = env.get("UNAME_S").map(|s| s.as_str()).unwrap_or("Linux");
     let nodename = env

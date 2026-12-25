@@ -2549,6 +2549,7 @@ fn parse_od_formats(text: &str) -> Result<Vec<OdFormat>, String> {
                     'C' => Some(1),
                     'S' => Some(2),
                     'I' | 'F' => Some(4),
+                    'L' if kind == 'f' => Some(16),
                     'L' | 'D' => Some(8),
                     '0'..='9' => next.to_digit(10).map(|d| d as usize),
                     _ => None,

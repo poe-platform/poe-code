@@ -341,21 +341,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             previous = character;
           }
         }
-        if (style.shadow) {
-          await pdf.append(serializeContentAst(docxUnderlineShadow(style, left + run.x, left + run.x + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)));
-          await pdf.append("\n");
-        }
         const previous = typeof line === "string" ? undefined : line.runs[runIndex - 1];
         const next = typeof line === "string" ? undefined : line.runs[runIndex + 1];
         const localUnderline = ordinaryUnderlineLine
           && previous && "text" in previous && !previous.underline && next && "text" in next && !next.underline
           && (style.underline === 1 || style.underline === 5 || style.underline === 6)
-          && !style.noteLabel && !style.rotation && !style.outline && !style.shadow
+          && !style.noteLabel && !style.rotation && !style.outline
           && !style.characterSpacing && !style.autoKerning && !style.layoutSize && !style.escapementSize
           && !style.baselineRise && !style.position && !style.border && !style.smallCaps && !style.emphasis
           && (style.horizontalScale ?? 100) === 100 && [...run.text].every(character => character > " " && character <= "~");
         const underlineX = localUnderline ? 0 : left + run.x, underlineBaseline = localUnderline ? 0 : baseline;
         if (localUnderline) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
+        if (style.shadow) {
+          await pdf.append(serializeContentAst(docxUnderlineShadow(style, underlineX, underlineX + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), underlineBaseline, size)));
+          await pdf.append("\n");
+        }
+
         const underlinePaint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
         if (typeof style.underline === "number" && style.underline >= 4 || (style.underline === true || style.underline === 1) && style.outline) {
           await pdf.append(`${underlinePaint} RG\n`);
@@ -1720,7 +1721,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             || selectionStyle.fontFamily === "Courier"))
         && !selectionStyle.verticalAlign && !selectionStyle.revision && (selectionStyle.horizontalScale ?? 100) === 100)
         && (selectionStyle.underline === 1 || selectionStyle.underline === 2) && (selectionStyle.underline === 1 && selectionPaintOnly || (selectionBaselineOnly || selectionSuperscriptOnly && (selectionStyle.underline === 1 || selectionStyle.underline === 2))
-        && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.shadow && !selectionStyle.emboss && !selectionStyle.imprint
+        && !selectionStyle.rotation && !selectionStyle.outline && !selectionStyle.emboss && !selectionStyle.imprint
         && !selectionStyle.characterSpacing && !selectionStyle.autoKerning && !selectionStyle.verticalAlign && !selectionStyle.position
         && !selectionStyle.smallCaps && !selectionStyle.emphasis && (selectionStyle.horizontalScale ?? 100) === 100)) {
         await commonUnderlines.set(BigInt(commonCount * 3), BigInt(selectionStyle.start));
@@ -3387,7 +3388,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Uninterrupted mixed portions retain a separate common underline origin.
       const uniformUnderlineLayout = bodyPaint && !!decorationOriginOffset && !hasTab && uniformUnderlineFont && underlineEnd === position
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
-        && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
+        && !underlineStyle?.outline && !underlineStyle?.emboss && !underlineStyle?.imprint;
       let controlUnderline = false;
       if (hasControlUnderline && bodyPaint && !!decorationOriginOffset && !hasTab
         && !hasInlineImages && !hasEscapement && !hasRunBorders && end > first) {
@@ -3426,10 +3427,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {active, left, right, width, rise, size, offset, thickness, paint, local, origin} = joinedUnderline;
         const bottom = (local ? 0 : y + rise) + offset;
         await pdf.append("ET\n");
-        if (active.shadow) {
-          await pdf.append(serializeContentAst(docxUnderlineShadow(active, left, right, y + rise, size, heading ? "1A2647" : "000000")));
-          await pdf.append("\n");
-        }
         await pdf.append("q\n");
         if (origin) await pdf.append(`1 0 0 1 ${origin} 0 cm\n`);
         if (active.emboss || active.imprint) {
@@ -3443,7 +3440,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Writer stretches a common portion to its rounded twip width before
           // truncating to the PDF device span; glyph paint keeps its own advances.
           const common = !local && commonUnderline && (controlUnderline || active.start >= commonStart && active.start + active.length <= commonEnd)
-            && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
+            && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
           // DrawStretchText uses two blanks; GenericSalLayout::Justify cannot
           // shrink their common font span below one blank.
@@ -3456,6 +3453,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             : docxFitWidth("  ", size, active.bold ?? heading, !!active.italic, active.fontFamily)) * 10) / 10
             : active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
             : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
+          if (active.shadow) {
+            await pdf.append(serializeContentAst(docxUnderlineShadow(active, 0, span, 0, size, heading ? "1A2647" : "000000")));
+            await pdf.append("\n");
+          }
           const double = active.underline === 2 ? docxDoubleUnderline(size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
           for (const lineOffset of double?.offsets ?? [offset])
             await pdf.append(`${paint} RG\n${thickness} w\n0 ${lineOffset} m\n${span} ${lineOffset} l\nS\n`);
@@ -3523,7 +3524,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             && !active.verticalAlign && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
-          && !active.outline && !active.shadow && !active.emboss && !active.imprint
+          && !active.outline && !active.emboss && !active.imprint
           && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint
             && (simpleUnderlineText || active.start === 0 && active.length === markerUnderlineEnd)
             && !hasHardBlank && (active.underline === 1 || active.underline === 2 || active.underline === 3)
@@ -3570,7 +3571,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           commonIndex++;
         }
         const common = commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
-          && !active.shadow && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
+          && !active.characterSpacing && !active.autoKerning && (!active.verticalAlign || commonFontSize) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
@@ -3587,7 +3588,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const joinUnderline = bodyPaint && !frame && (active.underline === 1 || active.underline === 2 && (common || deviceUnderline || isolated)) && !active.outline && !active.rotation;
         if (active.shadow && active.underline === 1 && !joinUnderline) {
           await pdf.append("ET\n");
-          await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
+          await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft + (endnotePaint && isolated ? decorationOriginOffset : 0), runRight + (endnotePaint && isolated ? decorationOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
           await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;

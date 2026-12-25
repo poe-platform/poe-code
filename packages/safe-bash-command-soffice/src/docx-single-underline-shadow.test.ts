@@ -71,11 +71,11 @@ it(`shadows single underlines in ${context} (${route})`, async () => {
   assert.deepEqual(enabled!.glyphs.filter(g => g.actualText !== "").map(geometry), disabled!.glyphs.filter(g => g.actualText !== "").map(geometry), "effect preserves glyphs and layout");
   const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
   assert.ok(foreground.length);
-  // Compare shared paint properties and origins; effect and ordinary device endpoints differ.
-  const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
-  const paint = (paths: typeof foreground, offset = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
-    segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + offset).toFixed(5), y: +point.y.toFixed(5)} : point)}));
-  assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
+  // Shadows preserve both endpoints of the ordinary underline; only the
+  // artifact stroke receives the font's shadow offset.
+  const paint = (paths: typeof foreground) => paths.map(path => ({...path, strokeMatrix: undefined,
+    segments: path.segments.map(point => "x" in point ? {...point, x: +point.x.toFixed(5), y: +point.y.toFixed(5)} : point)}));
+  assert.deepEqual(paint(foreground), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
   const shadows = enabled!.paths.filter(path => path.strokeColor?.r === 0 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
   assert.equal(shadows.length, foreground.length, "every underline portion has a shadow, including suffixes");
   const offset = context.startsWith("label") ? 0.8 : 0.5;
@@ -213,9 +213,9 @@ it(`inherits and resets numbering underline shadows without styling wrapped body
     const shadows = inherited.paths.filter(p => p.strokeColor && p.strokeColor.r !== orange.r);
     assert.ok(foreground.length);
     assert.equal(shadows.length, foreground.length);
-    const paint = (paths: typeof disabled.paths, shift: number) => paths.map(path => ({...path, strokeMatrix: undefined,
-      segments: path.segments.map(point => "x" in point ? {...point, x: +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
-    assert.deepEqual(paint(foreground, suffix === "tab" ? 0 : 0.1), paint(disabled.paths, 0));
+    const paint = (paths: typeof disabled.paths) => paths.map(path => ({...path, strokeMatrix: undefined,
+      segments: path.segments.map(point => "x" in point ? {...point, x: +point.x.toFixed(5), y: +point.y.toFixed(5)} : point)}));
+    assert.deepEqual(paint(foreground), paint(disabled.paths));
     for (const [index, line] of foreground.entries()) {
       const shadow = shadows[index]!;
       assert.deepEqual(Object.values(shadow.strokeColor!).map(v => Math.round(v * 255)), [192, 192, 192]);

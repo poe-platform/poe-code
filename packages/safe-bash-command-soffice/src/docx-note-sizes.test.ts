@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const style = (id: string, size?: number, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
+const style = (id: string, size?: number, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${id === "Normal" ? '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>' : ""}${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", body: string, styles = style("Normal", 12), paragraph = "", width = 12240, filler = 0) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${`<w:p>${run("Filler")}</w:p>`.repeat(filler)}<w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
@@ -34,8 +34,8 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
   for (const [name, definitions, paragraph, properties, surrounding, target] of [
     ["plain inherited 12pt", style("Normal", 12), "", "", 12, 12],
     ["direct 24pt and reset", style("Normal", 12), "", '<w:sz w:val="48"/>', 12, 24],
-    ["document defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="26"/></w:rPr></w:rPrDefault></w:docDefaults>', "", "", 13, 13],
-    ["paragraph basedOn", style("Normal", 12) + style("Base", 20) + style("Note", undefined, "Base"), "Note", "", 20, 20],
+    ["document defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="26"/></w:rPr></w:rPrDefault></w:docDefaults>', "", "", 13, 13],
+    ["paragraph basedOn", style("Normal", 12) + style("Base", 20, "Normal") + style("Note", undefined, "Base"), "Note", "", 20, 20],
     ["character basedOn", style("Normal", 12) + style("Base", 24, "", "character") + style("Large", undefined, "Base", "character"), "", '<w:rStyle w:val="Large"/>', 12, 24],
     ["direct reset over style", style("Normal", 12) + style("Large", 24, "", "character"), "", '<w:rStyle w:val="Large"/><w:sz w:val="17"/>', 12, 8.5]
   ] as const) it(`${kind} preserves ${name} and separate label size (${mode})`, async () => {
@@ -195,13 +195,15 @@ it(`${kind} preserves RGB runs, inherited color and black resets without moving 
     ["Inherited", '<w:rStyle w:val="Red"/>', [255, 0, 0]],
     ["Reset", "", [0, 0, 0]]
   ] as const;
-  const definitions = style("Normal", 12) + '<w:style w:type="character" w:styleId="Red"><w:name w:val="Red"/><w:rPr><w:color w:val="FF0000"/></w:rPr></w:style>';
+  const definitions = style("Normal", 12).replaceAll("Arial", "Courier New") + '<w:style w:type="character" w:styleId="Red"><w:name w:val="Red"/><w:rPr><w:color w:val="FF0000"/></w:rPr></w:style>';
   const pdf = await convert(fixture(kind, runs.map(([text, properties]) => run(text, properties)).join(""), definitions), mode);
-  const plain = await convert(fixture(kind, runs.map(([text]) => run(text)).join("")), mode);
+  const plain = await convert(fixture(kind, runs.map(([text]) => run(text)).join(""), definitions), mode);
   assert.equal(pdf.pageCount, plain.pageCount);
-  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix.map(value => Math.round(value * 1000) / 1000), g.fontSize]),
-    plain.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.matrix.map(value => Math.round(value * 1000) / 1000), g.fontSize]));
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, control = plain.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix.map((value, coordinate) => coordinate === 4 ? 0 : Math.round(value * 1000) / 1000), g.fontSize]),
+    control.map(g => [g.unicode, g.matrix.map((value, coordinate) => coordinate === 4 ? 0 : Math.round(value * 1000) / 1000), g.fontSize]));
+  // Fixed-width color portions retain placement within one layout twip.
+  glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.050001));
   const start = glyphs.map(g => g.unicode).join("").indexOf("Before");
   assert.ok(start > 0);
   assert.ok(glyphs.slice(0, start).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));

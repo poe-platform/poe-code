@@ -28,7 +28,7 @@ function document(kind: "footnote" | "endnote", size = 12, custom = false) {
   const reference = (id: number) => `<w:${kind}Reference w:id="${id}"${custom ? ' w:customMarkFollows="1"' : ""}/>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${Array.from({length: 12}, (_, i) => `<w:p><w:r><w:t xml:space="preserve">Café [1][i] </w:t>${reference(20 - i)}${custom ? "" : "<w:t>after.</w:t>"}</w:r></w:p>`).join("")}${kind === "endnote" ? `<w:p><w:r><w:t>Again</w:t>${reference(20)}${custom ? "" : "<w:t>after.</w:t>"}</w:r></w:p>` : ""}<w:sectPr/></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="${size * 2}"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="${size * 2}"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="${r}/${kind}s" Target="${kind}s.xml"/></Relationships>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}">${Array.from({length: 12}, (_, i) => `<w:${kind} w:id="${20 - i}"><w:p><w:r><w:${kind}Ref/><w:t>Note ${i + 1} [unchanged].</w:t></w:r></w:p></w:${kind}>`).join("")}</w:${kind}s>`)
   });

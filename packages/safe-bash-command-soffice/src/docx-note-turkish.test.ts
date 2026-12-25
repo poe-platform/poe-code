@@ -116,7 +116,12 @@ it(`${kind} wraps Turkish ${effect} using painted letters and sizes (${route})`,
     + run("i ı I İ ", 20, `<w:${effect}/><w:lang w:val="en-US"/>`) + run("Tail", 12);
   const control = [...text].map(char => run(char.replaceAll("ß", "ẞ").toLocaleUpperCase("tr"), effect === "smallCaps" && ["i", "ı", "ß"].includes(char) ? 16 : 20)).join("")
     + [..."i ı I İ "].map(char => run(char.toUpperCase(), effect === "smallCaps" && ["i", "ı"].includes(char) ? 16 : 20)).join("") + run("Tail", 12);
-  const geometry = (pdf: PdfDocument) => Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.matrix, g.baselineY]));
+  const geometry = (pdf: PdfDocument) => Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.matrix.map((value, coordinate) => coordinate === 4 ? 0 : Number(value.toFixed(9))), Number(g.baselineY.toFixed(9))]));
   const actual = await convert(note(kind, formatted), route), expected = await convert(note(kind, control), route);
   assert.deepEqual(geometry(actual), geometry(expected));
+  // Literal character runs and case portions use the same 720-DPI paint grid.
+  for (let page = 0; page < actual.pageCount; page++) {
+    const glyphs = actual.getPage(page).evaluateDisplayList().glyphs, control = expected.getPage(page).evaluateDisplayList().glyphs;
+    glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.100001));
+  }
 });

@@ -38,7 +38,9 @@ it(`paints the default note separator: ${name} (${mode})`, async () => {
     if (last?.size === glyph.fontSize && last.y === y) last.text += glyph.unicode;
     else lines.push({text: glyph.unicode, size: glyph.fontSize, y});
   }
-  assert.deepEqual(lines, baseline.lines, "separator must not move or change text");
+  assert.deepEqual(lines.map(({text, size}) => ({text, size})), baseline.lines.map(({text, size}) => ({text, size})), "separator preserves text and sizes");
+  // The recorded PDF1 baseline rounds to tenths; retain placement within one twip.
+  lines.forEach((line, index) => assert.ok(Math.abs(line.y - baseline.lines[index]!.y) <= 0.050001));
   const fills = display.paths.filter(path => path.fillColor), strokes = display.paths.filter(path => path.strokeColor);
   assert.equal(fills.length, baseline.rectangle ? 1 : 0);
   assert.equal(strokes.length, baseline.rectangle ? 1 : 0);

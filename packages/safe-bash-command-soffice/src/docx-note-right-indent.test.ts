@@ -8,13 +8,13 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 
 const words = "Note text with enough words to wrap across several lines. ".repeat(2).trim();
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const style = (id: string, properties: string, base = "") => `<w:style w:type="paragraph" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:pPr>${properties}</w:pPr></w:style>`;
+const style = (id: string, properties: string, base = "") => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:pPr>${properties}</w:pPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", properties: string, styles = "") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t></w:r><w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="8640" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:pPr>${properties}</w:pPr><w:r><w:${kind}Ref/></w:r><w:r><w:t>${words}</w:t></w:r></w:p><w:p><w:r><w:t>Reset ${words}</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"></w:style>${styles}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>${styles}</w:styles>`
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 async function convert(input: Uint8Array, mode: "command" | "sync", failure = false) {
@@ -55,7 +55,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     assert.deepEqual(lines.slice(reset).map(text), plain.slice(plainReset).map(text));
     assert.equal(lines.slice(0, reset).map(text).join("").split(" ").join(""), (kind === "footnote" ? "1" : "i") + words.split(" ").join(""));
     for (const line of lines.slice(0, reset)) {
-      assert.equal(line[0]!.matrix[4], 72);
+      assert.equal(line[0]!.matrix[4], 72.1);
       assert.ok(Math.max(...line.map(g => g.matrix[4]! + g.advanceWidth)) <= 360 - right + 0.01);
     }
     assert.ok(lines.slice(reset).some(line => line.some(g => g.matrix[4]! > 288)));

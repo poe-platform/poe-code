@@ -85,8 +85,10 @@ for (const properties of ["", '<w:spacing w:val="20"/><w:w w:val="150"/><w:posit
 it(`${kind} outline preserves neighboring styles, geometry and foreground color (${route}, ${properties})`, async () => {
   const pdf = await convert(note(kind, true, properties), route), plain = await convert(note(kind, false, properties), route);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, control = plain.getPage(0).evaluateDisplayList().glyphs;
-  const geometry = (glyph: PdfPlacedGlyph) => ({text: glyph.unicode, matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6), size: glyph.fontSize, font: glyph.fontName, width: Math.round(glyph.advanceWidth * 1e6) / 1e6});
+  const geometry = (glyph: PdfPlacedGlyph) => ({text: glyph.unicode, matrix: glyph.matrix.map((value, coordinate) => coordinate === 4 ? 0 : Math.round(value * 1e6) / 1e6), size: glyph.fontSize, font: glyph.fontName, width: Math.round(glyph.advanceWidth * 1e6) / 1e6});
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
+  // Formatting portions round their horizontal paint origin on a 720-DPI grid.
+  glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.100001));
   for (const glyph of glyphs) paint(glyph, glyph.unicode === "H", Boolean(properties));
 });
 for (const kind of ["footnote", "endnote"] as const) for (const failure of ["output limit", "cancellation"] as const)

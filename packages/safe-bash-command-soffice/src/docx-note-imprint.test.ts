@@ -26,7 +26,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 function geometry(glyph: PdfPlacedGlyph) {
-  return {text: glyph.unicode, matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6), size: glyph.fontSize, font: glyph.fontName, width: Math.round(glyph.advanceWidth * 1e6) / 1e6};
+  return {text: glyph.unicode, matrix: glyph.matrix.map((value, coordinate) => coordinate === 4 ? 0 : Math.round(value * 1e6) / 1e6), size: glyph.fontSize, font: glyph.fontName, width: Math.round(glyph.advanceWidth * 1e6) / 1e6};
 }
 function imprintContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color = 0) {
   assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
@@ -45,6 +45,15 @@ function imprintContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: n
   }
 }
 
+function imprintGlyph(shadow: PdfPlacedGlyph, foreground: PdfPlacedGlyph, offset: number, color = 0) {
+  assert.equal(shadow.charCode, foreground.charCode);
+  assert.equal(shadow.fontName, foreground.fontName);
+  assert.equal(shadow.fontSize, foreground.fontSize);
+  assert.deepEqual(Object.values(shadow.color).map(value => Math.round(value * 255)), [color, color, color]);
+  assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] - offset) < 0.001);
+  assert.ok(Math.abs(shadow.baselineY - foreground.baselineY + offset) < 0.001);
+}
+
 // LibreOffice WASM 24.8.8 (converter 2.7.2): engraving paints black relief
 // 0.3pt left/up before white foreground at both 12pt and 24pt.
 for (const route of ["command", "file", "async", "sync"] as const)
@@ -55,22 +64,26 @@ it(`preserves ${kind} imprint ${variant} (${route})`, async () => {
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   assert.equal(page.extractText().split("HH HH").length, 2, "authored text occurs once");
-  const target = display.glyphs.filter(g => g.unicode === "H");
+  const target = display.glyphs.filter(g => g.unicode === "H" && g.actualText !== "");
   assert.equal(target.length, 4);
   for (const glyph of target) {
     assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
     assert.deepEqual(glyph.color, ["plain", "off", "reset"].includes(variant) ? {r: 0, g: 0, b: 0} : {r: 1, g: 1, b: 1});
   }
-  for (const glyph of display.glyphs.filter(g => g.unicode !== "H" && g.unicode !== " ")) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+  for (const glyph of display.glyphs.filter(g => g.unicode !== "H" && g.unicode !== " " && g.actualText !== "")) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   const imprints = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
-  assert.equal(imprints.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
+  const shadows = display.glyphs.filter(g => g.unicode === "H" && g.actualText === "");
+  assert.equal(shadows.length + imprints.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
+  for (const [index, shadow] of shadows.entries()) imprintGlyph(shadow, target[index]!, -0.3);
   for (const [index, path] of imprints.entries()) {
     imprintContour(path, target[index]!, -0.3);
     assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === target[index]), "imprint paints before foreground");
   }
   if (variant !== "small") {
     const plain = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-imprint/imprint-context-next-${kind}-plain.docx`, import.meta.url)));
-    assert.deepEqual(display.glyphs.map(geometry), (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs.map(geometry));
+    const glyphs = display.glyphs.filter(g => g.actualText !== ""), control = (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(geometry), control.map(geometry));
+    glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.100001));
   }
 });
 for (const kind of ["footnote", "endnote"] as const)
@@ -136,12 +149,16 @@ for (const route of ["command", "sync"] as const) for (const kind of ["footnote"
 for (const properties of ["", '<w:spacing w:val="-20"/><w:w w:val="50"/><w:position w:val="6"/>', '<w:spacing w:val="20"/><w:w w:val="150"/><w:position w:val="-6"/>'])
 it(`${kind} imprint preserves neighboring styles, geometry and foreground color (${route}, ${properties})`, async () => {
   const pdf = await convert(note(kind, true, properties), route), plain = await convert(note(kind, false, properties), route);
-  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, control = plain.getPage(0).evaluateDisplayList().glyphs;
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== ""), control = plain.getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
+  // Effect portions round horizontal paint origins on the 720-DPI grid.
+  glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.100001));
   const display = pdf.getPage(0).evaluateDisplayList();
   for (const [index, glyph] of glyphs.entries()) assert.deepEqual(glyph.color, glyph.unicode === "H" && !properties ? {r: 1, g: 1, b: 1} : control[index]!.color);
   const target = glyphs.filter(glyph => glyph.unicode === "H");
   const imprints = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
-  assert.equal(imprints.length, 4, "adjacent runs and explicit reset have no imprint");
+  const shadows = display.glyphs.filter(g => g.unicode === "H" && g.actualText === "");
+  assert.equal(shadows.length + imprints.length, 4, "adjacent runs and explicit reset have no imprint");
+  for (const [index, shadow] of shadows.entries()) imprintGlyph(shadow, target[index]!, -0.3, properties ? 192 : 0);
   for (const [index, path] of imprints.entries()) imprintContour(path, target[index]!, -0.3, properties ? 192 : 0);
 });

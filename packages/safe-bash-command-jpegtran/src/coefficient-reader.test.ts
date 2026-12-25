@@ -8,6 +8,7 @@ import { transformJpeg } from "./jpeg.js";
 import expected from "./fixtures/coefficients.json" with { type: "json" };
 import halfTurns from "./fixtures/rotate-180.json" with { type: "json" };
 import horizontalFlips from "./fixtures/flip-horizontal.json" with { type: "json" };
+import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
 const zigzag: number[] = [];
 for (let diagonal = 0; diagonal < 15; diagonal++) {
@@ -72,6 +73,20 @@ function read(bytes: Uint8Array) {
 }
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.jpg`, import.meta.url));
 const limits = { maxInputBytes: 32 * 1024 * 1024, maxOutputBytes: 64 * 1024 * 1024, maxCoefficientBytes: 64 * 1024 * 1024, maxBlocks: 524288 };
+test("grayscale sampling factors normalize to native coefficients, dimensions and DQT", async () => {
+  for (const entry of grayscaleSampling) {
+    for (let h = 1; h <= 4; h++) for (let v = 1; v <= 4; v++) {
+      const input = Buffer.from(entry.input, "base64");
+      const frame = input.findIndex((byte, i) => byte === 255 && [0xc0, 0xc2].includes(input[i + 1]!));
+      input[frame + 11] = h << 4 | v;
+      const blocks = Math.ceil(entry.expected.width / 8) * Math.ceil(entry.expected.height / 8);
+      const output = await transformJpeg(input, "90", true, "all", {
+        ...limits, maxBlocks: blocks, maxCoefficientBytes: blocks * 128,
+      }, new AbortController().signal);
+      assert.deepEqual(read(output), entry.expected, `${entry.name} ${h}x${v}`);
+    }
+  }
+});
 test("90-degree trim retains small images and matches native coefficients and dimensions", async () => {
   for (const entry of smallTrim) {
     const input = Buffer.from(entry.input, "base64");

@@ -100,9 +100,10 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
         components.push({id, h, v, q, dc: 0, ac: 0, pred: 0, cols: 0, blocks: new Int16Array(0), levels: new Int8Array(64).fill(-1)});
         maxH = Math.max(maxH, h); maxV = Math.max(maxV, v);
       }
+      // Grayscale scans use one block per MCU regardless of declared SOF factors.
+      // Native jpegtran normalizes these factors to 1x1 for geometry and output.
+      if (n === 1) components[0]!.h = components[0]!.v = maxH = maxV = 1;
       if (components.reduce((n,c) => n + c.h * c.v, 0) > 10) invalid();
-      // A single component scan uses one block per MCU, regardless of SOF factors.
-      if (n === 1 && (maxH !== 1 || maxV !== 1)) invalid();
       if (!horizontal && perfect && height % (maxV * 8)) throw new Error("Transformation is not perfect: incomplete bottom MCU edge");
       if (!transpose && perfect && width % (maxH * 8)) throw new Error("Transformation is not perfect: incomplete right MCU edge");
       if (!transpose && width < maxH * 8) throw new Error("No complete MCU columns remain after trimming");

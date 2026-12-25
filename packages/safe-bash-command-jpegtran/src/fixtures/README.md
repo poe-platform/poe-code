@@ -1,5 +1,14 @@
 # Recorded coefficient references
 
+`grayscale-sampling.json` records libjpeg-turbo 2.1.5 (build 20240408)
+`jpegtran -copy all -rotate 90 -perfect -optimize` results for the reported
+32×32 grayscale input, a cjpeg quality-90 24×24 grayscale image with one-block
+restart intervals and pixels `(17*x + 11*y) % 256`, and `progressive-gray.jpg`.
+Changing only each input's SOF sampling byte to every legal pair from 1×1
+through 4×4 produced identical native output bytes with normalized 1×1 sampling.
+Native djpeg decoded every result. The records contain all coefficient digests,
+dimensions and DQT entries; tests also cover exact block/allocation limits.
+
 `flip-horizontal.json` records libjpeg-turbo 2.1.5 `-copy all -flip horizontal`
 results with `-perfect` for aligned widths and `-trim` for partial widths.
 The compact inputs were made with Pillow at quality 87: RGB channels are

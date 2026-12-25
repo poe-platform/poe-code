@@ -6,6 +6,7 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createJpegtranCommand, type JpegtranCommandsOptions } from "./index.js";
+import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
 
 const source = readFileSync(new URL("./fixtures/partial-mcu-oriented.jpg", import.meta.url));
@@ -24,6 +25,33 @@ async function run(args: string[], options: JpegtranCommandsOptions = {}, input:
   return { ...result, stderr, stdout, output: await readFuseFile(fs, "/output.jpg") };
 }
 const args = ["-copy", "all", "-rotate", "90", "-trim", "-outfile", "/output.jpg", "/input.jpg"];
+test("nonunit grayscale sampling rotates through the command and retains all metadata", async () => {
+  const gray = Buffer.from(grayscaleSampling[0]!.input, "base64");
+  const input = Buffer.concat([gray.subarray(0, 2), ...metadata(new Uint8Array(source)), gray.subarray(2)]);
+  const result = await run(args.map(arg => arg === "-trim" ? "-perfect" : arg), {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(input)));
+});
+test("grayscale sampling keeps resource limits and cancellation atomic", async () => {
+  const input = Buffer.from(grayscaleSampling[0]!.input, "base64");
+  for (const [key, value] of Object.entries({maxInputBytes: input.length - 1, maxCoefficientBytes: 2047, maxOutputBytes: 500, maxBlocks: 15})) {
+    const result = await run(args, { limits: { [key]: value } }, input);
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const checkpoint of [1, 2]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel grayscale rotation");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(args, {}, input, controller.signal);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
 test("small-image trim succeeds and retains all metadata", async () => {
   const small = Buffer.from(smallTrim[0]!.input, "base64");
   const input = Buffer.concat([small.subarray(0, 2), ...metadata(new Uint8Array(source)), small.subarray(2)]);

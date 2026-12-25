@@ -100,6 +100,7 @@ enum SedOp {
     Insert(String),
     Change(String),
     Transliterate(Vec<char>, Vec<char>),
+    TransliterateBytes(Box<[u8; 256]>),
     LineNumber,
     HoldCopy,
     HoldAppend,
@@ -570,7 +571,7 @@ fn cmd_sed(
     };
     let mut parsed_cmds = Vec::new();
     for part in stmts {
-        match parse_sed_cmd(&part, extended, cwd) {
+        match parse_sed_cmd(&part, extended, cwd, bytewise) {
             Ok(Some(c)) => parsed_cmds.push(c),
             Ok(None) => {}
             Err(msg) => return err_out(&msg, 1),
@@ -1193,7 +1194,12 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
     Ok((out, groups))
 }
 
-fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>, String> {
+fn parse_sed_cmd(
+    stmt: &str,
+    extended: bool,
+    cwd: &str,
+    bytewise: bool,
+) -> Result<Option<SedCmd>, String> {
     let s = stmt.trim();
     if s.is_empty() || s.starts_with('#') {
         return Ok(None);
@@ -1333,7 +1339,7 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
             };
             let mut sub_cmds = Vec::new();
             for part in split_sed_statements(inner)? {
-                if let Some(c) = parse_sed_cmd(&part, extended, cwd)? {
+                if let Some(c) = parse_sed_cmd(&part, extended, cwd, bytewise)? {
                     sub_cmds.push(c);
                 }
             }
@@ -1367,12 +1373,27 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
             if parts.len() < 3 || !parts[2].trim().is_empty() {
                 return Err("sed: invalid y command\n".to_string());
             }
-            let src_chars: Vec<char> = unescape_sed_text(&parts[0]).chars().collect();
-            let dst_chars: Vec<char> = unescape_sed_text(&parts[1]).chars().collect();
-            if src_chars.len() != dst_chars.len() {
-                return Err("sed: translation sets have different lengths\n".to_string());
+            let src = unescape_sed_text(&parts[0]);
+            let dst = unescape_sed_text(&parts[1]);
+            if bytewise {
+                let src = crate::vfs::stream_string_to_bytes(&src);
+                let dst = crate::vfs::stream_string_to_bytes(&dst);
+                if src.len() != dst.len() {
+                    return Err("sed: translation sets have different lengths\n".to_string());
+                }
+                let mut table = Box::new(std::array::from_fn(|i| i as u8));
+                for (from, to) in src.into_iter().zip(dst) {
+                    table[usize::from(from)] = to;
+                }
+                SedOp::TransliterateBytes(table)
+            } else {
+                let src_chars: Vec<char> = src.chars().collect();
+                let dst_chars: Vec<char> = dst.chars().collect();
+                if src_chars.len() != dst_chars.len() {
+                    return Err("sed: translation sets have different lengths\n".to_string());
+                }
+                SedOp::Transliterate(src_chars, dst_chars)
             }
-            SedOp::Transliterate(src_chars, dst_chars)
         }
         's' => {
             let chars: Vec<char> = rest.chars().collect();
@@ -2147,6 +2168,13 @@ fn exec_sed_cmds(
                     out.write_record(text, false, rec_term);
                 }
                 return SedFlow::Delete;
+            }
+            SedOp::TransliterateBytes(table) => {
+                let mut bytes = crate::vfs::stream_string_to_bytes(&pattern_space.text);
+                for byte in &mut bytes {
+                    *byte = table[usize::from(*byte)];
+                }
+                pattern_space.text = crate::vfs::bytes_to_stream_string(&bytes);
             }
             SedOp::Transliterate(src, dst) => {
                 pattern_space.text = pattern_space

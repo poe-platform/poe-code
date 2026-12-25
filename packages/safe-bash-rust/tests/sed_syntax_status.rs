@@ -39,7 +39,7 @@ fn malformed_programs_return_recorded_gnu_syntax_status() {
 #[test]
 fn malformed_in_place_programs_preserve_files_and_backups() {
     for option in ["-i", "-i.bak"] {
-        for program in ["s/", r"s/a/\1/", "0p", "y/ab/c/"] {
+        for program in ["s/", r"s/a/\1/", "0p", "y/ab/c/", "y/éÅ/EA/"] {
             let mut shell = shell();
             let setup = shell
                 .exec("printf 'a\\n' >a; chmod 640 a; printf 'previous\\n' >a.bak; chmod 600 a.bak")

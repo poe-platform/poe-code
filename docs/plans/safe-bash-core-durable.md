@@ -5858,3 +5858,36 @@ commit. Four additional actual process restarts pass for invalid initialization,
 cyclic assignment with EXIT cleanup, array conversion, and readonly circular
 locals. The package remains separate from consumers. Publication is still
 0.0.186 until delivery and downloaded-artifact verification finish.
+
+Nameref delivery is verified on remote main: local implementation 578f6326cd0
+and initialization correction aaf8d32f9d were delivered as ba9aaf9f4e and
+e27f2f76a1f9289deeeaa4bc75f6ede5b27e9de2. The independent checkout passed
+maintained build/lint/test:unit on Node 26.15.0 without cache: 3,824 tests.
+Concurrent-main rebases preserved identical package/workflow/helper trees; the
+checkout was removed after remote ancestry verification.
+Owning CI 51820835916 succeeded and published 0.0.187 (snapshot format 135).
+The downloaded artifact's gitHead and SHA-512 matched. It contains 59 allowed
+runtime/metadata files; 235 installed nameref/environment/pipeline tests passed,
+plus seven background, eleven nameref and four initialization fresh-process
+restart checks. Integrity:
+sha512-z0Yq7Ro8It/yxU4uGyMwnFLU6DBaVBMs0KVjwmY1NNPA6pIvczOpGXMyd3LTs3Kit8ySlGmYzNWYMVpLUy1T3g==.
+Pages 51820835907 was cancelled; root CI 51820836102 is still running.
+No consumer pins changed, and repository-wide success is not claimed.
+
+Next validated compatibility gap: PIPESTATUS. Thirty recorded native cases
+produced 28 failures, retained in out/durable-pipestatus-reference.json and
+out/durable-pipestatus-red.log; the prepared checkpoint-sweep test is
+out/durable-pipestatus.test.ts. Eleven further native cases are recorded in
+out/durable-pipestatus-extra-reference.json. No implementation edits have started.
+Every stage's original status must survive pipeline negation and pipefail;
+function/eval invocation completion replaces the vector with its own result,
+whereas groups, empty cases, declarations of functions and asynchronous launches
+preserve the prior vector. Command substitutions and child jobs inherit copies.
+Bash's automatic binding is distinct from an explicit PIPESTATUS declaration:
+creating a scalar or array before the first command can suppress automatic
+updates, and an ordinary local shadows the automatic binding. Readonly flags
+on an existing automatic array do not prevent shell status publication.
+Traps must retain the interrupted vector through their own commands; monitored
+foreground pipelines must publish every stage, including completed receipts.
+Keep these semantics together with raw pre-negation status and scope ownership
+when choosing the saved representation. The 96-hour goal remains active.

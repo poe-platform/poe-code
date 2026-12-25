@@ -861,11 +861,12 @@ export function docxBidiText<T extends Pick<Style, "outline" | "shadow" | "embos
     line(startByte: number, endByte: number, availableWidth = Infinity, tabs?: ReadonlyMap<number, number>, spacing = 0) {
       const first = indices.get(startByte)!, logicalEnd = indices.get(endByte)!;
       let end = logicalEnd;
+      const paintWrap = notePaint || logicalEnd > first && (selected[logicalEnd - 1]?.style?.horizontalScale ?? 100) !== 100;
       // A wrapped RTL run carries its trailing space on the visual left.
       // Keep only the extent that fits, though the breaker omits separator text.
-      while (text[end] === " " && (embedding.levels[end]! % 2 || notePaint && !spacing)) end++;
-      // Paint note wrap blanks without charging them to alignment or fitting.
-      const noteWidth = notePaint && end > logicalEnd ? shape(first, logicalEnd, tabs).reduce((sum, run) => sum + run.width, 0) : undefined;
+      while (text[end] === " " && (embedding.levels[end]! % 2 || paintWrap && !spacing)) end++;
+      // Paint note and scaled-run wrap blanks without charging alignment or fitting.
+      const noteWidth = paintWrap && end > logicalEnd ? shape(first, logicalEnd, tabs).reduce((sum, run) => sum + run.width, 0) : undefined;
       let runs = shape(first, end, tabs);
       if (end > logicalEnd && runs.reduce((width, run) => width + run.width, 0) > availableWidth) {
         // Search shaped extents so tracking and run-border edges participate in
@@ -897,7 +898,7 @@ export function docxBidiText<T extends Pick<Style, "outline" | "shadow" | "embos
         const run = membership.get(index)!;
         if (seen.has(run)) continue;
         seen.add(run);
-        for (const glyph of run.glyphs) if (glyph.index < (notePaint ? end : logicalEnd)) glyphs.push({...glyph, sourceOffset: byteOffsets[glyph.index]!, x: glyph.x + width});
+        for (const glyph of run.glyphs) if (glyph.index < (paintWrap ? end : logicalEnd)) glyphs.push({...glyph, sourceOffset: byteOffsets[glyph.index]!, x: glyph.x + width});
         if (run.checkbox) checkboxes.push({...run.checkbox, x: width, index: run.first, advance: run.width});
         if (run.math) equations.push({math: run.math, x: width, index: run.first, advance: run.width});
         if (run.image) {
@@ -943,7 +944,7 @@ export function docxBidiText<T extends Pick<Style, "outline" | "shadow" | "embos
       for (let i = 0; i < sourceGlyphs.length; i++) {
         const glyph = sourceGlyphs[i]!;
         if (glyph.cluster) continue;
-        const source = [...text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? (notePaint ? end : logicalEnd))]
+        const source = [...text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? (paintWrap ? end : logicalEnd))]
           .filter(char => char !== "\ufffc" && !control(char.codePointAt(0)!)).join("");
         const logical = tabs ? source.replaceAll("\t", "") : source;
         if (logical !== glyph.unicode) glyph.actualText = logical;
@@ -1008,7 +1009,7 @@ export function docxBidiText<T extends Pick<Style, "outline" | "shadow" | "embos
         }
       }
       const anchors = [...glyphs, ...images, ...equations, ...checkboxes].sort((a, b) => a.index - b.index);
-      return {note: notePaint, text: text.slice(first, notePaint ? end : logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, checkboxes, borders, tabs: tabPortions, width: noteWidth ?? width,
+      return {note: notePaint, text: text.slice(first, paintWrap ? end : logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, checkboxes, borders, tabs: tabPortions, width: noteWidth ?? width,
         anchor(byte: number) {
           let previous: typeof anchors[number] | undefined;
           for (const glyph of anchors) {

@@ -320,3 +320,15 @@ it(`preserves required buffered shaping with tracking ${characterSpacing}, kern 
   assert.equal(plain.widthAt(0), style.size * (801 - (autoKerning ? 23 : 0)) / 2048);
   assert.equal(shaped.widthAt(0), plain.widthAt(0) + characterSpacing / 20);
 });
+
+it("keeps scaled line lookahead on complete UTF-8 characters", async () => {
+  const bytes = encode("office " + "x".repeat(4090) + "é after");
+  const shaped = (await docxLigatureParagraph(async function* (range = {start: 0, length: bytes.length}) {
+    assert.ok(range.length <= 16384);
+    yield bytes.subarray(range.start, range.start + range.length);
+  }, async function* () {
+    yield {...style, start: 0, length: bytes.length, horizontalScale: 150};
+  }, false, new AbortController().signal))!;
+  const line = await shaped.line(0, 2, 100);
+  assert.equal(line.glyphs.map(glyph => glyph.unicode).join(""), "of");
+});

@@ -215,11 +215,13 @@ export async function docxLigatureParagraph(
       async function* segments() {
         let left = 0;
         for (let offset = start; offset < end;) {
-          const {value, size, consumed, stop, selected, sources} = await paint(offset, Math.min(16384, end - offset), end - offset > 16384);
+          const window = end - offset > 16384;
+          const {value, size, consumed, stop, selected, sources} = await paint(offset, Math.min(16384, end - offset + (window ? 0 : 4096)), true);
+          const logicalSize = Math.min(size, end - offset);
           const shaped = docxBidiText(value, selected, heading, signal, "ltr", paragraphFont, true, false, true, true)!;
           const localTabs = tabs && new Map([...tabs].filter(([byte]) => byte >= offset && byte < offset + size)
             .map(([byte, width]) => [byte - offset, width - left]));
-          const line = shaped.line(0, size, availableWidth - left, localTabs, spacing), first = offset;
+          const line = shaped.line(0, logicalSize, availableWidth - left, localTabs, spacing), first = offset;
           // Visual coalescing must not transfer hyperlink ownership. Restore
           // each glyph's authored URI after shaping, using original byte offsets
           // even when small capitals expand the rendered text.
@@ -232,21 +234,21 @@ export async function docxLigatureParagraph(
             if (glyph.style && glyph.style.uri !== uri) glyph.style = {...glyph.style, uri};
           }
           let width = line.width;
-          if (consumed < size) {
+          if (window && consumed < size) {
             width = 0;
             for (let byte = 0; byte < consumed; byte++) width += shaped.widthAt(byte);
             for (const char of value.slice(0, stop)) if (char === " ") width += spacing;
           }
-          yield {line: {...line, text: value.slice(0, stop), width,
+          yield {line: {...line, text: window ? value.slice(0, stop) : line.text, width,
             // Expanded capitals keep their authored byte offset. Rendered
             // character indices cannot delimit this source window's lookahead.
-            glyphs: line.glyphs.filter(glyph => glyph.sourceOffset < consumed),
-            checkboxes: line.checkboxes.filter(checkbox => checkbox.index < stop),
-            images: line.images.filter(image => image.index < stop),
-            equations: line.equations.filter(equation => equation.index < stop),
+            glyphs: window ? line.glyphs.filter(glyph => glyph.sourceOffset < consumed) : line.glyphs,
+            checkboxes: window ? line.checkboxes.filter(checkbox => checkbox.index < stop) : line.checkboxes,
+            images: window ? line.images.filter(image => image.index < stop) : line.images,
+            equations: window ? line.equations.filter(equation => equation.index < stop) : line.equations,
             borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),
-            anchor(byte: number) {return line.anchor(byte - first);}}, left, end: offset + consumed};
-          left += width; offset += consumed;
+            anchor(byte: number) {return line.anchor(byte - first);}}, left, end: offset + (window ? consumed : logicalSize)};
+          left += width; offset += window ? consumed : logicalSize;
         }
       }
       if (end - start <= 16384) return (await segments().next()).value!.line;

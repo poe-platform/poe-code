@@ -815,7 +815,7 @@ export class PdfPage {
     const fontName = this.ensureStandardFontResource("Helvetica");
     const { width, height } = this.getSize();
     const originalNodes = this.getContentAst();
-    const resources = this.getResourcesDict();
+    const resources: PdfCosDict = { kind: "dict", entries: [...this.getResourcesDict().entries] };
     const redactedNodes = redactPageContentAst({
       pageIndex: this.index,
       width,
@@ -828,6 +828,7 @@ export class PdfPage {
     });
     const replacement = this.cosDoc.allocateObject(cosStream(serializeContentAst(redactedNodes, this.cosDoc.memory), { compress: true, memory: this.cosDoc.memory }));
     dictSet(this.pageDict, "Contents", replacement);
+    dictSet(this.pageDict, "Resources", resources);
     this.cachedContentAst = redactedNodes;
     this.cachedContentsNode = replacement;
     this.cosDoc.requiresFullRewrite = true;

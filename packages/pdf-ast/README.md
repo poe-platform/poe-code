@@ -72,6 +72,9 @@ After `page.redact()`, saving rewrites the file and removes unreachable objects,
 including obsolete content streams and discarded image/Form resources. Affected
 marked-content spans lose their `ActualText` replacement text, and unused named
 property dictionaries are removed. Untouched spans keep their accessibility text.
+Redaction edits individual Form occurrences, including nested and transformed
+Forms, so uncovered text and graphics remain and shared occurrences stay intact.
+Unsupported text structures and exceeded editing budgets raise an error.
 This also applies when `incremental: true` is requested, since previous revisions would
 retain the removed content. Content still used on other pages remains intact;
 redact each occurrence that needs removal.

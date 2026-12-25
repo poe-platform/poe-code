@@ -76,14 +76,24 @@ it.each([false, true])("removes nested transformed Forms (captured transparency 
   expect(saved.cos.resolveDict(dictGet(saved.getPage(0).getResourcesDict(), "XObject"))?.entries ?? []).toHaveLength(0);
 });
 
+it("keeps transforms established inside marked content when rewriting Form paths", () => {
+  const doc = PdfDocument.load(fixture(`/Span BMC 1 0 0 1 100 0 cm EMC ${rectangle}`).save());
+  doc.getPage(0).redact([175, 45, 205, 75]);
+  const saved = PdfDocument.load(doc.save({ incremental: true }));
+  expect(saved.getPage(0).evaluateDisplayList().paths).toHaveLength(1);
+  expect(decodedStreams(saved)).not.toContain(rectangle);
+});
+
 it.each<SavePdfOptions>([{}, { incremental: true }, { objectStreams: "generate" }, { normalizeContent: true }])(
-  "removes the entire hit Form, its bytes and enclosing ActualText with save options %j", options => {
+  "removes hit Form paths and enclosing ActualText while keeping disjoint paint with save options %j", options => {
     const original = fixture(`${rectangle} 0 0 1 rg 170 100 10 10 re f`);
     original.getPage(0).setRawContentStream("/Figure << /ActualText (PRIVATE-GEOMETRY) >> BDC /Paint Do EMC");
     const doc = PdfDocument.load(original.save());
     doc.getPage(0).redact(region);
     const saved = PdfDocument.load(doc.save(options));
-    expect(saved.getPage(0).evaluateDisplayList().paths).toHaveLength(1);
+    const paths = saved.getPage(0).evaluateDisplayList().paths;
+    expect(paths).toHaveLength(2);
+    expect(paths[0]!.fillColor).toEqual({ r: 0, g: 0, b: 1 });
     expect(decodedStreams(saved)).not.toContain(rectangle);
     expect(decodedStreams(saved)).not.toContain("PRIVATE-GEOMETRY");
     expect(saved.cos.revisions).toHaveLength(1);

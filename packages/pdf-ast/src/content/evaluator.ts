@@ -1125,6 +1125,8 @@ export interface PdfContentEvaluationOptions {
   readonly glyphsAsPaths?: boolean | undefined;
   /** Original encoded glyph span and its equivalent TJ displacement for content editing. */
   readonly onTextGlyph?: ((token: PdfCosString, offset: number, byteLength: number, bbox: PdfRect, displacement: number) => void) | undefined;
+  /** Supply editable nodes for a particular Form occurrence, retaining its inherited state. */
+  readonly onFormContent?: ((node: Extract<PdfContentNode, { kind: "xobject" }>, form: PdfCosStream, resources: PdfCosDict | undefined, matrix: Matrix6) => Iterable<PdfContentEvent>) | undefined;
   /** Intrinsic mesh geometry and shading surfaces, admitted before allocation.
    * Resource decoding and color/function state have separate owners. */
   readonly onShadingAllocation?: ((bytes: number) => void) | undefined;
@@ -1828,7 +1830,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     mcid?: number,
     actualText?: string | PdfStoredBytes,
     maskGroup = false,
-    actualTextSpan?: number
+    actualTextSpan?: number,
+    invocation?: Extract<PdfContentNode, { kind: "xobject" }>
   ): EvaluationWork<PdfRect | undefined> {
     const st = curState();
     const group = yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(form.dict, "Group", true), undefined, true);
@@ -1910,7 +1913,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     if (formClip) yield* appendClip(nextState, formClip);
     stateStack.push(nextState);
     try {
-      yield* walkNodes(formNodes, mcid, actualText, formResDict, formFonts, depth + 1, undefined, actualTextSpan);
+      const nodes = invocation && params.onFormContent
+        ? params.onFormContent(invocation, form, formResDict, nextCtm)
+        : formNodes;
+      yield* walkNodes(nodes, mcid, actualText, formResDict, formFonts, depth + 1, undefined, actualTextSpan);
     } finally {
       stateStack.pop();
       capturedOperations = parentOperations;
@@ -2176,7 +2182,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 }, patternMask, activeResources, activeFonts, depth);
               } else if (sub === "Form") {
                 if (depth >= maxFormDepth) throw new PdfError("E_LIMIT", "PDF Form nesting limit exceeded");
-                yield* paintForm(xobjNode, activeResources, activeFonts, depth, mcid, actualText, false, actualTextSpan);
+                yield* paintForm(xobjNode, activeResources, activeFonts, depth, mcid, actualText, false, actualTextSpan, node);
               }
             }
           }

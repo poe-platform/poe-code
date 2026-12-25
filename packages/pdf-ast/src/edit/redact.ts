@@ -1,16 +1,23 @@
 import {
   cosNumber,
+  cosDict,
+  cosStream,
   cosString,
   dictGet,
+  dictSet,
   type PdfContentNode,
   type PdfCosDict,
   type PdfCosNumber,
   type PdfCosString,
+  type PdfCosStream,
   type PdfRgbColor,
   type PdfTextCommand,
 } from "../ast.js";
 import { evaluateContentStreamSteps, evaluateContentStreamToDisplayList } from "../content/evaluator.js";
+import { parseContentStream } from "../content/parser.js";
+import { serializeContentAst } from "../content/serializer.js";
 import type { ParsedCosDocument } from "../cos/parser.js";
+import { PdfError } from "../errors.js";
 import { encodeWinAnsiBytes } from "../fonts/standard14.js";
 
 export interface RedactOptions {
@@ -47,6 +54,19 @@ function multiplyMatrix(m1: Matrix6, m2: Matrix6): Matrix6 {
   ];
 }
 
+function hasPaint(nodes: readonly PdfContentNode[]): boolean {
+  return nodes.some(node => {
+    if (node.kind === "graphics-group") return hasPaint(node.ops);
+    if (node.kind === "marked-content") return hasPaint(node.children);
+    if (node.kind === "text-object") return node.commands.some(command =>
+      command.kind === "show-text" ? command.token.bytes.length > 0 :
+        command.kind === "show-text-array" && command.items.some(item => item.kind === "string" && item.bytes.length > 0));
+    if (node.kind === "path-op") return node.paint !== "n";
+    if (node.kind === "state-op") return node.operator === "sh";
+    return true;
+  });
+}
+
 export function redactPageContentAst(params: {
   readonly pageIndex: number;
   readonly width: number;
@@ -63,9 +83,18 @@ export function redactPageContentAst(params: {
   // Evaluate in page order so inherited fonts, spacing, and transforms stay intact.
   // Only covered bytes become TJ advances; surviving bytes keep their font encoding.
   const redactedText = new Map<PdfCosString, { offset: number; items: (PdfCosString | PdfCosNumber)[] }>();
+  const forms = new Map<PdfContentNode, { stream: PdfCosStream; nodes: PdfContentNode[]; resources: PdfCosDict; matrix: Matrix6 }>();
   const evaluation = evaluateContentStreamSteps({
     ...params,
     skipImages: true,
+    onFormContent(node, stream, resources, matrix) {
+      const doc = params.cosDoc!;
+      // Each occurrence needs its own tokens, even when the stream is shared.
+      const nodes = parseContentStream(doc.decodeStream(stream), doc.memory);
+      doc.memory?.retain(1024 + (resources?.entries.length ?? 0) * 64);
+      forms.set(node, { stream, nodes, resources: { kind: "dict", entries: [...(resources?.entries ?? [])] }, matrix });
+      return nodes;
+    },
     onTextGlyph(token, offset, byteLength, bbox, displacement) {
       if (!regions.some(region => boxesIntersect(bbox, region))) return;
       let replacement = redactedText.get(token);
@@ -80,10 +109,16 @@ export function redactPageContentAst(params: {
       replacement.offset = offset + byteLength;
     },
   });
-  while (!evaluation.next().done) { /* Glyph spans are collected by onTextGlyph. */ }
+  for (const { operation } of evaluation) {
+    if (operation.kind === "glyph" && (operation.value.renderMode ?? 0) >= 4 &&
+      regions.some(region => boxesIntersect(operation.value.bbox, region))) {
+      throw new PdfError("E_CAPABILITY", "Cannot safely redact PDF clipping content");
+    }
+  }
   const replaceToken = (token: PdfCosString): (PdfCosString | PdfCosNumber)[] => {
     const replacement = redactedText.get(token);
     if (!replacement) return [token];
+    redactedText.delete(token);
     return replacement.offset < token.bytes.length
       ? [...replacement.items, cosString(token.bytes.slice(replacement.offset))]
       : replacement.items;
@@ -92,13 +127,12 @@ export function redactPageContentAst(params: {
   let removals = 0;
   const affectedScopes = new Set<object>();
 
-  const filterNodes = (nodes: readonly PdfContentNode[], initialCtm: Matrix6): PdfContentNode[] => {
+  const filterNodes = (nodes: readonly PdfContentNode[], state: { ctm: Matrix6 }, resources: PdfCosDict | undefined): PdfContentNode[] => {
     const out: PdfContentNode[] = [];
-    let curCtm: Matrix6 = initialCtm;
     for (const node of nodes) {
       if (node.kind === "state-op" && node.operator === "cm" && node.operands.length === 6) {
         const nums = node.operands.map(o => (o.kind === "number" ? o.value : 0));
-        curCtm = multiplyMatrix(curCtm, [
+        state.ctm = multiplyMatrix(state.ctm, [
           nums[0]!,
           nums[1]!,
           nums[2]!,
@@ -110,21 +144,44 @@ export function redactPageContentAst(params: {
         continue;
       }
       if (node.kind === "graphics-group") {
-        out.push({ kind: "graphics-group", ops: filterNodes(node.ops, curCtm) });
+        out.push({ ...node, ops: filterNodes(node.ops, { ...state }, node.resources ?? resources) });
         continue;
       }
       if (node.kind === "marked-content") {
         const before = removals;
-        const filtered = { ...node, children: filterNodes(node.children, curCtm) };
+        const filtered = { ...node, children: filterNodes(node.children, state, resources) };
         if (removals !== before) affectedScopes.add(node.scope ?? filtered);
         out.push(filtered);
+        continue;
+      }
+      const form = forms.get(node);
+      if (form) {
+        const before = removals;
+        const children = filterNodes(form.nodes, { ctm: form.matrix }, form.resources);
+        if (before === removals) out.push(node);
+        else if (hasPaint(children)) {
+          clearReplacementText(children, form.resources);
+          const doc = params.cosDoc!;
+          const xobjects = doc.resolveDict(dictGet(resources!, "XObject")) ?? cosDict({});
+          doc.memory?.retain(1024 + (form.stream.dict.entries.length + xobjects.entries.length) * 64);
+          const dict: PdfCosDict = { kind: "dict", entries: form.stream.dict.entries.filter(entry =>
+            !["Length", "Filter", "DecodeParms", "F", "FFilter", "FDecodeParms", "DL", "Resources"].includes(entry.key.decoded)
+          ) };
+          dictSet(dict, "Resources", form.resources);
+          const replacement = doc.allocateObject(cosStream(serializeContentAst(children, doc.memory), { dict, compress: true, memory: doc.memory }));
+          let index = 1;
+          while (dictGet(xobjects, `Redacted${index}`)) index++;
+          const name = `Redacted${index}`;
+          dictSet(resources!, "XObject", { kind: "dict", entries: [...xobjects.entries, ...cosDict({ [name]: replacement }).entries] });
+          out.push({ kind: "xobject", name });
+        }
         continue;
       }
       const evalNodes: PdfContentNode[] = [
         {
           kind: "state-op",
           operator: "cm",
-          operands: curCtm.map(n => cosNumber(n)),
+          operands: state.ctm.map(n => cosNumber(n)),
         },
         node,
       ];
@@ -150,7 +207,7 @@ export function redactPageContentAst(params: {
           height: params.height,
           nodes: evalNodes,
           cosDoc: params.cosDoc,
-          resourcesDict: params.resourcesDict,
+          resourcesDict: resources,
         });
         const imgHit = singleDl.images.some(img => {
           const [a, b, c, d, e, f] = img.matrix;
@@ -192,7 +249,10 @@ export function redactPageContentAst(params: {
           return regions.some(r => boxesIntersect([minX, minY, maxX, maxY], r));
         });
         if (!imgHit && !formGlyphHit && !pathHit) out.push(node);
-        else removals++;
+        else {
+          if (node.kind === "path-op" && node.clip) throw new PdfError("E_CAPABILITY", "Cannot safely redact PDF clipping content");
+          removals++;
+        }
         continue;
       }
       out.push(node);
@@ -200,14 +260,12 @@ export function redactPageContentAst(params: {
     return out;
   };
 
-  const cleaned = filterNodes(params.nodes, [1, 0, 0, 1, 0, 0]);
-  const clearReplacementText = (nodes: PdfContentNode[]): void => {
+  const clearReplacementText = (nodes: PdfContentNode[], resources: PdfCosDict | undefined): void => {
     for (const [index, node] of nodes.entries()) {
-      if (node.kind === "graphics-group") clearReplacementText(node.ops);
+      if (node.kind === "graphics-group") clearReplacementText(node.ops, node.resources ?? resources);
       else if (node.kind === "marked-content") {
-        clearReplacementText(node.children);
+        clearReplacementText(node.children, resources);
         if (!affectedScopes.has(node.scope ?? node)) continue;
-        const resources = params.resourcesDict;
         const named = resources && params.cosDoc?.resolveDict(dictGet(resources, "Properties"));
         const properties = typeof node.properties === "string"
           ? named && params.cosDoc?.resolveDict(dictGet(named, node.properties))
@@ -223,7 +281,9 @@ export function redactPageContentAst(params: {
       }
     }
   };
-  clearReplacementText(cleaned);
+  const cleaned = filterNodes(params.nodes, { ctm: [1, 0, 0, 1, 0, 0] }, params.resourcesDict);
+  if (redactedText.size > 0) throw new PdfError("E_CAPABILITY", "Cannot safely rewrite redacted text in this PDF content structure");
+  clearReplacementText(cleaned, params.resourcesDict);
   const fill = params.options?.fillColor ?? { r: 0, g: 0, b: 0 };
   const overlayOps: PdfContentNode[] = [
     {

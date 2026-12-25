@@ -7416,14 +7416,15 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
             "binary",
         );
     }
-    if bytes.starts_with(&[0xff, 0xfe, 0x00, 0x00]) || bytes.starts_with(&[0x00, 0x00, 0xfe, 0xff])
-    {
-        return ("data".to_string(), "application/octet-stream", "binary");
-    }
-
     let mut encoding = "utf-8";
     let mut bom = 0usize;
-    if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
+    if bytes.starts_with(&[0xff, 0xfe, 0x00, 0x00]) {
+        encoding = "utf-32le";
+        bom = 4;
+    } else if bytes.starts_with(&[0x00, 0x00, 0xfe, 0xff]) {
+        encoding = "utf-32be";
+        bom = 4;
+    } else if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
         bom = 3;
     } else if bytes.starts_with(&[0xff, 0xfe]) {
         encoding = "utf-16le";
@@ -7433,7 +7434,27 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         bom = 2;
     }
 
-    let text: String = if encoding == "utf-16le" || encoding == "utf-16be" {
+    let text: String = if encoding == "utf-32le" || encoding == "utf-32be" {
+        let payload = &bytes[bom..];
+        let (units, remainder) = payload.as_chunks::<4>();
+        if !remainder.is_empty() {
+            return ("data".to_string(), "application/octet-stream", "binary");
+        }
+        // Each four-byte scalar needs at most four UTF-8 bytes.
+        let mut text = String::with_capacity(payload.len());
+        for &unit in units {
+            let code = if encoding == "utf-32le" {
+                u32::from_le_bytes(unit)
+            } else {
+                u32::from_be_bytes(unit)
+            };
+            let Some(ch) = char::from_u32(code) else {
+                return ("data".to_string(), "application/octet-stream", "binary");
+            };
+            text.push(ch);
+        }
+        text
+    } else if encoding == "utf-16le" || encoding == "utf-16be" {
         let payload = &bytes[bom..];
         if payload.len() % 2 != 0 {
             return ("data".to_string(), "application/octet-stream", "binary");
@@ -7486,9 +7507,16 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         "utf-8" => "Unicode text, UTF-8",
         "utf-16le" => "Unicode text, UTF-16, little-endian",
         "utf-16be" => "Unicode text, UTF-16, big-endian",
+        "utf-32le" => "Unicode text, UTF-32, little-endian",
+        "utf-32be" => "Unicode text, UTF-32, big-endian",
         _ => "ASCII text",
     };
-    let terminators = if text.contains(['\n', '\r']) { "" } else { ", with no line terminators" };
+    // file's UTF-32 BOM description does not include a line-terminator suffix.
+    let terminators = if encoding.starts_with("utf-32") || text.contains(['\n', '\r']) {
+        ""
+    } else {
+        ", with no line terminators"
+    };
     let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
     let output_encoding = if exclude.contains("encoding") { "binary" } else { encoding };
     if !exclude.contains("json") && (trimmed.starts_with('{') || trimmed.starts_with('['))

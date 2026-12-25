@@ -293,7 +293,7 @@ test.each(["json0", "dot_json", "xdot_json", "ps", "pic", "cmapx", "imap"])(
 test.each(["cmap", "cmapx", "imap"])(
   "%s uses native circle regions and keeps noncircular ellipses as polygons",
   async (format) => {
-    for (const shape of ["circle", "doublecircle", "ellipse", "oval"]) {
+    for (const [shape, radius] of [["circle", 36], ["doublecircle", 40], ["ellipse", 36], ["oval", 36]] as const) {
       const source = `digraph Places { dpi=72; a [shape=${shape},fixedsize=true,width=1,height=1,URL="/a"] }`;
       const result = await run(format, source);
       expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
@@ -303,7 +303,7 @@ test.each(["cmap", "cmapx", "imap"])(
         .split('"')[0]!
         .split(",")
         .map(Number);
-      const coords = `${(left! + right!) / 2},${(top! + bottom!) / 2},36`;
+      const coords = `${(left! + right!) / 2},${(top! + bottom!) / 2},${radius}`;
       if (format === "imap") expect(result.output).toBe(`base referer\ncircle /a ${coords}\n`);
       else {
         expect(result.output).toContain('shape="circle"');

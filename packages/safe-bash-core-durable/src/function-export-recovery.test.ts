@@ -4,6 +4,19 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { getEnvironmentValue, shellValueBytes } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 
+test('child function export flags remain isolated without restoring between mutations', async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  const source = 'f(){ :; }; (export -f f); result=$(export -f f); (g(){ :; }; export -f g); export -pf';
+  try {
+    const execution = new DurableExecution(source, { fs, commands });
+    const result = await execution.run();
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual([...result.stdout], []);
+    assert.deepEqual(JSON.parse(execution.snapshot()).exportedFunctions, []);
+    assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands }));
+  } finally { await fs.destroy(); }
+});
+
 test('prepared invocations retain exported function bodies after a signal redefines and unexports them', async () => {
   const fs = createMemoryFuseFileSystem(), bodies: string[] = [];
   const commands = new CommandRegistry([{ name: 'inspect', execute: context => { bodies.push(context.env['BASH_FUNC_f%%']!); return { exitCode: 0 }; } }]);

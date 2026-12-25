@@ -2405,7 +2405,7 @@ export class DurableExecution {
             state.globalWrites = { ...state.globalWrites };
             state.exported = parent.prefix && (owner.kind === 'read' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0)
               ? [...new Set([...state.exported, ...Object.keys(owner.assignments)])] : [...state.exported];
-            state.functions = { ...state.functions };
+            state.functions = { ...state.functions }; state.exportedFunctions = [...state.exportedFunctions];
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };
             state.inheritedTraps ??= state.traps;
@@ -2910,7 +2910,7 @@ export class DurableExecution {
             state.variables = { ...state.variables };
             state.globalWrites = { ...state.globalWrites };
             state.exported = [...state.exported];
-            state.functions = { ...state.functions };
+            state.functions = { ...state.functions }; state.exportedFunctions = [...state.exportedFunctions];
             state.positional = [...state.positional];
             state.fds = { ...state.fds };
             state.inheritedTraps ??= state.traps;

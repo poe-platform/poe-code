@@ -30,6 +30,7 @@ mod bc_logarithm_precision;
 mod bc_missing_operand;
 mod bc_output_base;
 mod bc_power_scale;
+mod bc_read;
 mod bc_registers;
 mod bc_remainder;
 mod bc_runtime_recovery;

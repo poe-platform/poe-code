@@ -7331,7 +7331,8 @@ enum BcError {
 }
 
 #[derive(Default, Clone)]
-struct BcEnv {
+struct BcEnv<'a> {
+    stdin: &'a str,
     output: String,
     stderr: String,
     line_length: usize,
@@ -7531,18 +7532,25 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
         input.push_str(e);
         input.push('\n');
     }
-    if !files.is_empty() {
-        match read_inputs_or_stdin(&files, stdin, cwd, fs, budget, "bc") {
-            Ok(t) => input.push_str(&t),
-            Err(e) => return e,
+    // Keep stdin separate: file programs can consume it through read() before
+    // the remaining bytes become program text. None marks a stdin source.
+    let mut inputs = Vec::new();
+    for group in files.split(|file| file == "-") {
+        if !group.is_empty() {
+            match read_inputs_or_stdin(group, "", cwd, fs, budget, "bc") {
+                Ok(t) => input.push_str(&t),
+                Err(e) => return e,
+            }
         }
-        if !files.iter().any(|file| file == "-") {
-            input.push_str(stdin);
-        }
-    } else if exprs.is_empty() {
-        input.push_str(stdin);
+        inputs.push(Some(std::mem::take(&mut input)));
+        inputs.push(None);
+    }
+    if files.last().is_some_and(|file| file == "-") || (files.is_empty() && !exprs.is_empty())
+    {
+        inputs.pop();
     }
     let mut bc = BcEnv {
+        stdin,
         output: String::new(),
         stderr: String::new(),
         line_length: env
@@ -7561,9 +7569,30 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
         runtime_err: None,
         halted: false,
     };
+    for input in inputs {
+        match input {
+            Some(input) => exec_bc_input(&input, &mut bc),
+            None => {
+                let input = std::mem::take(&mut bc.stdin);
+                exec_bc_input(input, &mut bc);
+            }
+        }
+        if bc.halted {
+            break;
+        }
+    }
+    BuiltinOutcome {
+        stdout: bc.output,
+        stderr: bc.stderr,
+        exit_code: 0,
+    }
+}
+
+fn exec_bc_input(input: &str, bc: &mut BcEnv) {
     let mut no_comments = String::with_capacity(input.len());
     let mut unit_start = 0;
     let mut depth = 0i32;
+    let mut quit = false;
     let mut unterminated_string_line = None;
     let mut chars = input.char_indices().peekable();
     while let Some((offset, ch)) = chars.next() {
@@ -7595,6 +7624,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
                     // quit ends parsing, even in unexecuted code. Only complete
                     // preceding input lines run; discard the current input unit.
                     no_comments.truncate(unit_start);
+                    quit = true;
                     break;
                 }
             }
@@ -7637,9 +7667,9 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
     let (units, unfinished_block) = split_bc_top_stmts(&no_comments, false);
     'input: for unit in units {
         for stmt in split_bc_top_stmts(&unit, true).0 {
-            let stmt = extract_bc_defines(&stmt, &mut bc);
+            let stmt = extract_bc_defines(&stmt, bc);
             let output_start = bc.output.len();
-            let flow = exec_bc_stmt(&stmt, &mut bc, 0);
+            let flow = exec_bc_stmt(&stmt, bc, 0);
             match bc.runtime_err.take() {
                 Some(BcError::Syntax) => {
                     bc.stderr.push_str("bc: syntax error\n");
@@ -7672,11 +7702,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
     if unfinished_block && !bc.halted {
         bc.stderr.push_str("(standard_in) 1: syntax error\n");
     }
-    BuiltinOutcome {
-        stdout: bc.output,
-        stderr: bc.stderr,
-        exit_code: 0,
-    }
+    bc.halted |= quit;
 }
 
 #[derive(Clone, Debug)]
@@ -8746,6 +8772,49 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         }
         let first_val = arg_vals.first().cloned().unwrap_or_default();
         match fname {
+            "read" => {
+                if !raw_args.is_empty() {
+                    bc.runtime_err = Some(BcError::Runtime("read() takes no arguments".into()));
+                    return BcVal::default();
+                }
+                bc.stdin = bc.stdin.trim_start_matches(char::is_whitespace);
+                if bc.stdin.is_empty() {
+                    bc.runtime_err = Some(BcError::Runtime("read() reached end of input".into()));
+                    return BcVal::default();
+                }
+                let negative = bc.stdin.starts_with('-');
+                if bc.stdin.starts_with(['-', '+']) {
+                    bc.stdin = &bc.stdin[1..];
+                }
+                let mut number = String::new();
+                let mut dot = false;
+                while let Some(ch) = bc.stdin.chars().next() {
+                    bc.stdin = &bc.stdin[ch.len_utf8()..];
+                    if ch == '\\' && bc.stdin.starts_with('\n') {
+                        bc.stdin = &bc.stdin[1..];
+                        continue;
+                    }
+                    if ch == '.' && !dot {
+                        dot = true;
+                    } else if !ch.is_ascii_digit() && !ch.is_ascii_uppercase() {
+                        break;
+                    }
+                    number.push(ch);
+                }
+                if number.is_empty() || number == "." {
+                    bc.runtime_err = Some(BcError::Runtime("read() expected a number".into()));
+                    return BcVal::default();
+                }
+                // Unlike function literals, read() uses the current global ibase.
+                let literal_base = bc.literal_base.take();
+                let mut value = eval_bc_val(&number, bc, depth + 1);
+                bc.literal_base = literal_base;
+                if negative {
+                    value.neg = !value.neg;
+                    value.val = -value.val;
+                }
+                return value;
+            }
             "length" => {
                 if let Some(ref d) = first_val.coefficient {
                     let len = d.len().max(first_val.scale);

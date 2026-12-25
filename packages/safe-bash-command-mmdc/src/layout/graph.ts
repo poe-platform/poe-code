@@ -1423,6 +1423,7 @@ export function* layoutGraphDocumentSteps(
     fillOpacity: stylesById.get(n.id)?.fillOpacity,
     stroke: stylesById.get(n.id)?.stroke ?? n.stroke,
     strokeWidth: stylesById.get(n.id)?.strokeWidth ?? n.strokeWidth,
+    strokeOpacity: stylesById.get(n.id)?.strokeOpacity ?? n.strokeOpacity,
     opacity: stylesById.get(n.id)?.opacity ?? n.opacity,
     strokeDasharray: stylesById.get(n.id)?.strokeDasharray,
     x: n.x + shiftX,
@@ -1459,7 +1460,7 @@ export function* layoutGraphDocumentSteps(
   const finalEdges: SceneEdge[] = rawEdges.map((e) => {
     const style = edgeStylesById.get(e.id);
     const shifted = shiftEdge(e, shiftX, shiftY);
-    return { ...shifted, fillOpacity: style?.fillOpacity, opacity: style?.opacity ?? shifted.opacity, strokeDasharray: style?.strokeDasharray, stroke: style?.stroke ?? shifted.stroke, strokeWidth: style?.strokeWidth ?? shifted.strokeWidth,
+    return { ...shifted, strokeOpacity: style?.strokeOpacity ?? shifted.strokeOpacity, fillOpacity: style?.fillOpacity, opacity: style?.opacity ?? shifted.opacity, strokeDasharray: style?.strokeDasharray, stroke: style?.stroke ?? shifted.stroke, strokeWidth: style?.strokeWidth ?? shifted.strokeWidth,
       labelPill: shifted.labelPill && style?.color ? { ...shifted.labelPill, lines: shifted.labelPill.lines.map(line => ({ ...line, color: style.color ?? line.color })) } : shifted.labelPill,
       startMarker: shifted.startMarker && style?.stroke ? { ...shifted.startMarker, stroke: style.stroke, fill: shifted.startMarker.fill === shifted.stroke ? style.stroke : shifted.startMarker.fill } : shifted.startMarker,
       endMarker: shifted.endMarker && style?.stroke ? { ...shifted.endMarker, stroke: style.stroke, fill: shifted.endMarker.fill === shifted.stroke ? style.stroke : shifted.endMarker.fill } : shifted.endMarker

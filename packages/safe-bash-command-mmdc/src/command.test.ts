@@ -113,6 +113,16 @@ it("publishes authored node and link opacity through the mmdc command", async ()
   assert.ok(svg.split('<g class="mmdc-edge"')[1]!.split(">")[0]!.includes('opacity="0.5"'));
 });
 
+it("preserves stroke opacity through the public mmdc command", async () => {
+  const source = "flowchart LR\nA[Alpha]\nstyle A stroke-opacity:0.25";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  const { context } = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await createMmdcCommand().execute(context)).exitCode, 0);
+  const svg = new TextDecoder().decode(await readFuseFile(vfs.files, "/vfs/output.svg"));
+  assert.equal(svg, renderMermaidSvg(source).svg);
+  assert.ok(svg.includes('stroke-opacity="0.25"'));
+});
+
 describe("caller execution budget", () => {
   const source = "flowchart LR\nA[Start] --> B[Done]\n";
 

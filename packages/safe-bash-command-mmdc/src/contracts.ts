@@ -331,6 +331,7 @@ export interface CompartmentMember {
 }
 
 export interface DiagramStyle {
+  readonly strokeOpacity?: number | undefined;
   readonly opacity?: number | undefined;
   readonly fill?: string | undefined;
   readonly stroke?: string | undefined;
@@ -507,6 +508,7 @@ export interface SceneDivider {
 }
 
 export interface SceneNode {
+  readonly strokeOpacity?: number | undefined;
   readonly opacity?: number | undefined;
   readonly classes?: readonly string[] | undefined;
   readonly icon?: string | undefined;
@@ -579,6 +581,7 @@ export interface SceneLabelPill {
 }
 
 export interface SceneEdge {
+  readonly strokeOpacity?: number | undefined;
   readonly opacity?: number | undefined;
   readonly id: string;
   readonly from: string;

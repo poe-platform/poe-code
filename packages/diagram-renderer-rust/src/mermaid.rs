@@ -1193,18 +1193,21 @@ pub fn layout(
         }
         let route = route::Route::rounded(&mut points, pull, elbow);
         let path = route.svg();
+        let mut stroke_color = edge_color;
+        stroke_color[3] = (f64::from(stroke_color[3]) * styled.stroke_opacity.unwrap_or(1.)).round() as u8;
         edge_paint.push(Paint::Edge {
             route,
-            stroke: edge_color,
+            stroke: stroke_color,
             width: stroke,
             dashed: op.contains('.'),
             dash: authored_dash,
         });
         let stroke = nonnegative_number(stroke);
+        let stroke_opacity = styled.stroke_opacity.map_or_else(String::new, |value| format!(r#" stroke-opacity="{value}""#));
         let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
         let fill_opacity = styled.fill_opacity.map(|value| format!(r#" fill-opacity="{value}""#)).unwrap_or_default();
         let mut el = format!(
-            r#"<g class="mmdc-edge" data-id="{id}"{opacity}><path d="{path}" fill="none"{fill_opacity} stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{dash}/>"#
+            r#"<g class="mmdc-edge" data-id="{id}"{opacity}><path d="{path}" fill="none"{fill_opacity} stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{stroke_opacity}{dash}/>"#
         );
         for (kind, tip, rotation) in [
             (start_arrow.then_some(Marker::Arrow), (x, y), start_angle),
@@ -1426,6 +1429,9 @@ pub fn layout(
         config::charge_attributes(&mut styles.budget, &[(styled.dash.unwrap_or(""), 16)])?;
         let authored_dash = styled.dash.map(styles::dash_array).transpose()?;
         let dash = styled.dash.map(|value| format!(r#" stroke-dasharray="{}""#, esc(value))).unwrap_or_default();
+        let stroke_opacity = styled.stroke_opacity.map_or_else(String::new, |value| format!(r#" stroke-opacity="{value}""#));
+        let mut border_rgba = border_rgba;
+        border_rgba[3] = (f64::from(border_rgba[3]) * styled.stroke_opacity.unwrap_or(1.)).round() as u8;
         let thickness = styled.width.unwrap_or(stroke_width);
         let radius = n.radius;
         let header = (matches!(n.shape, Shape::Entity | Shape::Class)).then(|| {
@@ -1461,7 +1467,7 @@ pub fn layout(
         let thickness = nonnegative_number(thickness);
         let fill_opacity = styled.fill_opacity.map(|value| format!(r#" fill-opacity="{value}""#)).unwrap_or_default();
         let style = format!(
-            r#"fill="{fill}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{dash}{join} filter="url(#{prefix}mmdc-shadow)""#
+            r#"fill="{fill}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{stroke_opacity}{dash}{join} filter="url(#{prefix}mmdc-shadow)""#
         );
         let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
         let mut el = format!(r#"<g class="mmdc-node" data-id="{}"{opacity}>"#, esc(&n.id));
@@ -1469,7 +1475,7 @@ pub fn layout(
             Shape::Entity | Shape::Class => {
                 let (hh, (color, _)) = header.expect("class and entity cards have headers");
                 let clip = format!("{prefix}mmdc-node-clip-{}", n.order);
-                write!(el,r##"<defs><clipPath id="{clip}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8"/></clipPath></defs><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" filter="url(#{prefix}mmdc-shadow)"/><rect x="{x}" y="{y}" width="{w}" height="{hh}" fill="{color}" clip-path="url(#{clip})"/><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="none" stroke="{border}" stroke-width="{thickness}"{dash}/>"##).unwrap();
+                write!(el,r##"<defs><clipPath id="{clip}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8"/></clipPath></defs><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" filter="url(#{prefix}mmdc-shadow)"/><rect x="{x}" y="{y}" width="{w}" height="{hh}" fill="{color}" clip-path="url(#{clip})"/><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="none" stroke="{border}" stroke-width="{thickness}"{stroke_opacity}{dash}/>"##).unwrap();
             }
             Shape::Cylinder => {
                 let rx = w / 2;
@@ -1482,7 +1488,7 @@ pub fn layout(
                 } else {
                     "#dbeafe"
                 };
-                write!(el,r#"<path d="M {x} {top} A {rx} {ry} 0 0 1 {right} {top} L {right} {bottom} A {rx} {ry} 0 0 1 {x} {bottom} Z" {style}/><ellipse cx="{cx}" cy="{top}" rx="{rx}" ry="{ry}" fill="{lid}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{dash}/>"#).unwrap();
+                write!(el,r#"<path d="M {x} {top} A {rx} {ry} 0 0 1 {right} {top} L {right} {bottom} A {rx} {ry} 0 0 1 {x} {bottom} Z" {style}/><ellipse cx="{cx}" cy="{top}" rx="{rx}" ry="{ry}" fill="{lid}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{stroke_opacity}{dash}/>"#).unwrap();
             }
             Shape::Hexagon => {
                 let left = x + 12;

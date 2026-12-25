@@ -919,7 +919,8 @@ function* drawNode4x4Steps(
   let work = 0;
 
   const fill = parseCssColor(node.fill);
-  const stroke = parseCssColor(node.stroke);
+  const strokeColor = parseCssColor(node.stroke);
+  const stroke = { ...strokeColor, a: strokeColor.a * (node.strokeOpacity ?? 1) };
 
   if (node.shape === "stateStart") {
     (yield* drawRoundedShapeSteps(
@@ -1376,12 +1377,13 @@ export function* rasterizeSceneSteps(
 
     options?.budget?.chargeWork(32);
     const polyPts = flattenSegments(edge.segments, effectiveScale);
+    const stroke = parseCssColor(edge.stroke);
     (yield* drawPolyline4x4Steps(
       rgba,
       width,
       height,
       polyPts,
-      parseCssColor(edge.stroke),
+      { ...stroke, a: stroke.a * (edge.strokeOpacity ?? 1) },
       edge.strokeWidth * effectiveScale,
       edge.lineStyle === "dotted",
       effectiveScale

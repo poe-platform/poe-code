@@ -79,6 +79,23 @@ commands consume the remaining input even if a different `stdin` is supplied to
 with monitor mode enabled; otherwise their default input is empty. `maxInputBytes`
 counts bytes delivered to every reader, including each pipeline stage.
 
+For live input, pass an existing SafeFS file binding as `stdin`:
+
+```ts
+const execution = new DurableExecution(source, {
+  commands, fs, stdin: { fs, file: inputFile },
+});
+```
+
+The binding must belong to the supplied filesystem and be unowned by another
+execution. Creation transfers its lifetime to the core; closing the last alias
+or finishing execution releases it. Reads begin at offset zero for positioned
+files; device stream position remains with the host's handle. The core uses the
+same saved cursor, readiness probes, deadlines, pending-read receipts and input
+budgets as redirected files. Restore with the retained or recovered `files` map,
+plus `fileReadRecoveries` for uncertain reads in a fresh process. Replacement
+`stdin` options on restore are ignored and remain owned by their caller.
+
 For live control, retain the promise returned by `run()`:
 
 ```ts

@@ -67,7 +67,7 @@ export interface ExecutionOptions {
   fs: CommandContext["fs"];
   env?: Readonly<Record<string, string>>;
   argv0?: string;
-  stdin?: string | Uint8Array;
+  stdin?: string | Uint8Array | FileBinding;
   cwd?: string;
   predicateIdentity?: { readonly effectiveUid?: number; readonly effectiveGid?: number };
   signal?: AbortSignal;
@@ -334,7 +334,11 @@ export class DurableExecution {
   constructor(input: string | Uint8Array, options: ExecutionOptions) {
     if (typeof input !== 'string' && !(input instanceof Uint8Array)) throw new TypeError('Invalid shell source');
     const stdin = options.stdin;
-    if (stdin !== undefined && typeof stdin !== 'string' && !(stdin instanceof Uint8Array)) throw new TypeError('Invalid shell input');
+    const inputFile = stdin !== undefined && typeof stdin !== 'string' && !(stdin instanceof Uint8Array) ? stdin : undefined;
+    if (inputFile !== undefined) {
+      if (!inputFile || inputFile.fs !== options.fs || typeof inputFile.file?.release !== 'function') throw new TypeError('Invalid shell input binding');
+      if (DurableExecution.#released.has(inputFile) || DurableExecution.#owners.has(inputFile) || [...options.files?.values() ?? []].includes(inputFile)) throw new Error('Shell input binding is already owned or released');
+    }
     const source = typeof input === 'string' ? input : valueFromBytes(input);
     const cwd = options.cwd ?? "/";
     const argv0 = options.argv0 ?? 'safe-bash-core-durable';
@@ -357,18 +361,25 @@ export class DurableExecution {
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
-      fds: { "0": stdin === undefined ? "stdin" : "input", "1": "stdout", "2": "stderr" },
+      fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" },
-        ...(stdin === undefined ? {} : { input: { kind: "input" as const, bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } }) },
+        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
       tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
+    if (inputFile) {
+      const id = crypto.randomUUID();
+      this.files.set(id, inputFile); DurableExecution.#owners.set(inputFile, this.#owner); DurableExecution.#fileHosts.set(inputFile, this);
+      this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 };
+      this.#state.fds['0'] = id; this.#state.retained.push(id);
+    }
     this.#task = this.#state;
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
   }
 
   static restore(source: string | Uint8Array, snapshot: string, options: ExecutionOptions): DurableExecution {
-    const execution = new DurableExecution(source, options);
+    const restoredOptions = { ...options }; delete restoredOptions.stdin;
+    const execution = new DurableExecution(source, restoredOptions);
     execution.#state = readSnapshot(execution.#state.source, snapshot, execution.#program, options.limits);
     execution.#task = execution.#state;
     const bindings = Object.entries(execution.#state.descriptions).filter(([, value]) => value.kind === "file").map(([id]) => {

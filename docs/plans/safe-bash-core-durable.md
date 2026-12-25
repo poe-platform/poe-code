@@ -5146,3 +5146,19 @@ exercise each read phase, EOF and overdue device input with retained budgets.
 Build/lint/all 2,452 tests pass; isolated delivery follows. Non-input filesystem
 operations remain atomic between boundaries; terminal input/job control and
 the remaining Bash compatibility work are still open. The goal stays active.
+
+Pending-read local d37e60204fc was isolated as 6ee7337bc05, tested, rebased and
+pushed as bab753eb95b0273c84b51e095e55bd8569940c34. Delivery checkout removed;
+CI 51783965350 succeeded and published 0.0.168. Downloaded gitHead and SHA-512
+matched; 25 installed read tests, seven background restarts and six file-read
+restarts passed. Integrity:
+sha512-m6YSybsPe7eQK2O1NUqSU84HGXWIw8eYF1lel2bkL7eh7bvanN4xgzhXevcQDEcH8VRb1mIkzTlQoCNnL+FMFw==.
+
+Live default stdin now accepts the existing FileBinding capability, with its
+lifetime transferred after constructor validation. It reuses descriptor reads,
+polling, deadlines, pending-operation recovery, shared cursors and cleanup.
+Restoration ignores replacement stdin without adopting it. Seven focused tests
+cover aliases, validation/ownership, untouched replacement handles, binary
+streaming pipelines, background inheritance and device readiness. Format stays
+124 because this uses the existing retained-file state. Build/lint/all 2,459
+tests and six actual process restarts pass; isolated delivery follows.

@@ -2729,6 +2729,7 @@ fn run_awk<'a>(
     let mut program_parts: Vec<String> = Vec::new();
     let mut saw_explicit_prog = false;
     let mut ordchr = false;
+    let mut posix = false;
     let mut saw_prog_file = false;
     let mut debug_file: Option<String> = None;
     let mut operand_assignments = true;
@@ -2762,6 +2763,11 @@ fn run_awk<'a>(
                 || a == "-I"
                 || a == "--trace")
         {
+            i += 1;
+            continue;
+        }
+        if !end_of_opts && (a == "--posix" || a == "-P") {
+            posix = true;
             i += 1;
             continue;
         }
@@ -2973,7 +2979,7 @@ fn run_awk<'a>(
     }
     let prog_str = program_parts.join("\n");
 
-    let (mut rules, funcs) = match awk_source::parse_rules(&prog_str, ordchr) {
+    let (mut rules, funcs) = match awk_source::parse_rules(&prog_str, ordchr, posix) {
         Ok(program) => program,
         Err(e) => return err_out(&format!("awk: {e}\n"), 2),
     };

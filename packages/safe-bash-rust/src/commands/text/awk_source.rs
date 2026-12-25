@@ -145,6 +145,7 @@ impl Group<'_> {
 pub(super) fn parse_rules(
     source: &str,
     ordchr: bool,
+    posix: bool,
 ) -> Result<(Vec<AwkRule>, AwkFuncMap), String> {
     let (mut rules, mut funcs) = (Vec::new(), AwkFuncMap::new());
     let mut head = String::new();
@@ -357,6 +358,13 @@ pub(super) fn parse_rules(
                 }
                 operand = true;
                 control = false;
+                if posix && bytes.get(at).is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_') {
+                    // POSIX 0x10 is decimal 0 concatenated with variable x10.
+                    // Preserve that token boundary for the text evaluator.
+                    part.push_str(&source[start..at]);
+                    part.push(' ');
+                    continue;
+                }
             }
             b'(' | b'[' => {
                 groups.push(Group {
@@ -567,7 +575,7 @@ mod tests {
             ("BEGIN{a[]}", "unsupported expression ']' at byte 8"),
         ] {
             assert_eq!(
-                parse_rules(source, false).err().as_deref(),
+                parse_rules(source, false, false).err().as_deref(),
                 Some(error),
                 "{source}"
             );
@@ -577,7 +585,7 @@ mod tests {
             "function f(a,b){} BEGIN{f(1 +\n 2,\n a[1,2]\n)}",
             "BEGIN{for(;;)break}",
         ] {
-            assert_eq!(parse_rules(source, false).err(), None, "{source}");
+            assert_eq!(parse_rules(source, false, false).err(), None, "{source}");
         }
     }
 }

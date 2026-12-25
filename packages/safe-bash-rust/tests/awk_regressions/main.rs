@@ -15,6 +15,7 @@ mod awk_newline_regex;
 mod awk_paragraph_fields;
 mod awk_patsplit;
 mod awk_print_keyword;
+mod awk_posix;
 mod awk_ranges;
 mod awk_record_numbers;
 mod awk_record_truth;

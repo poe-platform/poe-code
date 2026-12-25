@@ -28,7 +28,7 @@ here-document delimiter remains literal and never runs a command.
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
-| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `dotglob` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
+| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `dotglob`, `globskipdots` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -581,7 +581,12 @@ parameter-enter → save input → before-parameter-transform → parameter-leav
 `shopt -s nullglob` removes unmatched pathname patterns; quoted words remain
 literal. Removing every redirection target produces an ambiguous-redirection
 error before any file opens. `shopt -s dotglob` includes hidden entries even when
-the component does not begin with a literal dot. `.` and `..` remain excluded.
+the component does not begin with a literal dot. `.` and `..` remain excluded by default.
+`shopt -u globskipdots` permits `.` and `..` when the component starts with a
+literal dot, including an escaped dot. `dotglob` and bracket-dot patterns do not
+select those entries by themselves. `shopt -s globskipdots` restores the default.
+Implicit dot entries are considered only after a successful directory read;
+restoring a failed lookup does not invent them even if the path now exists.
 `shopt -s nocaseglob` compares wildcard-containing components without case
 sensitivity; literal directory and leaf components still require exact spelling.
 Matched paths keep the original filename bytes. Use `shopt -u` to disable any
@@ -1454,7 +1459,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 84. It includes selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 85. It includes globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

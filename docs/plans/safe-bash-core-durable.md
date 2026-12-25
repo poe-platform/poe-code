@@ -3336,3 +3336,26 @@ exclusion of dot/dot-dot entries. Signal handlers do not change options already
 selected by an active traversal. Recorded native fixtures and raw-byte, scope,
 substitution-count and malformed-snapshot tests pass. Local lint/typechecks and
 all 1,027 tests pass; final isolated verification is next.
+
+Pathname options committed locally as e5b20208bb and verified on remote main as
+8a402e06becb38d1c2f92bbb1584f8c2dfae83c7. Fresh isolated build, lint/typechecks and
+all 1,027 tests pass. Three fresh-process checks passed for pre-read option
+selection, retained directory results across namespace changes, and pipeline
+isolation. The delivery worktree was purged. Owning CI/publication 51708256019
+is running; exact artifact verification is still pending.
+
+Next recorded gap: globskipdots is always enabled. Added failing fixtures for
+explicit dot patterns, escaped dots, trailing directory slashes, dotglob
+interaction, and missing parents. Disabling globskipdots must allow dot/dot-dot
+only when the component begins with a literal dot; dotglob alone must not admit
+them. The filesystem iterator omits those implicit entries, so the glob matcher
+must account for them only after successful directory reads.
+
+Globskipdots implementation now preserves the option in every environment and
+selected glob frame (format 85), includes implicit dot entries only after a
+successful directory read, and keeps their literal-dot matching requirement.
+Failed lookups save walk progress instead of entering a matching phase with no
+successful directory. Native dot/slash/escape fixtures plus signal-selection and
+failed-lookup recovery regressions pass. Local lint/typechecks and all 1,035
+tests pass. The previous pathname-options release 0.0.111 has succeeded in CI;
+its downloaded artifact is currently being verified.

@@ -8,6 +8,7 @@ export interface GlobState {
   nullglob: boolean;
   dotglob: boolean;
   nocaseglob: boolean;
+  globskipdots: boolean;
   phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'finish';
   index: number;
   components: Value[];
@@ -61,7 +62,10 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
       const current = state.current!;
       const pattern = state.components[current.index]!;
       const dot = indexValue(pattern, '.') === 0 || indexValue(pattern, '\\.') === 0;
-      for (const name of state.entries) {
+      for (let index = 0; index < state.entries.length + (state.globskipdots ? 0 : 2); index++) {
+        work(1);
+        const name = index < state.entries.length ? state.entries[index]! : index === state.entries.length ? '.' : '..';
+        if ((name === '.' || name === '..') && !dot) continue;
         if (indexValue(name, '.') === 0 && !dot && !state.dotglob || !matchPattern(name, pattern, work, state.unicode, false, state.nocaseglob)) continue;
         work(current.path.length + name.length + 1);
         const path = joinValues([current.path, name, current.index + 1 < state.components.length ? '/' : '']);

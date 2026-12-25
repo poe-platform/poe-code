@@ -66,9 +66,9 @@ test('shell-option snapshots reject forged actions, names, cursor and inherited 
 test('shopt filters supported option listings without changing values and rejects invalid flags', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const fixtures = [
-    { source: 'shopt -s', output: '', status: 0 },
+    { source: 'shopt -s', output: 'globskipdots   \ton\n', status: 0 },
     { source: 'shopt -pu', output: 'shopt -u dotglob\nshopt -u nocaseglob\nshopt -u nocasematch\nshopt -u nullglob\n', status: 0 },
-    { source: 'shopt -s nocasematch; shopt -ps', output: 'shopt -s nocasematch\n', status: 0 },
+    { source: 'shopt -s nocasematch; shopt -ps', output: 'shopt -s globskipdots\nshopt -s nocasematch\n', status: 0 },
     { source: 'shopt -q', output: '', status: 0 },
     { source: 'shopt -z', output: '', status: 2, diagnostic: 'invalid option' },
     { source: 'shopt -- +s nocasematch', output: 'nocasematch    \toff\n', status: 1, diagnostic: 'invalid shell option name' },

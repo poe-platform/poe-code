@@ -15,6 +15,13 @@ const fixtures = [
   {"source": "shopt -s nullglob; x=missing*; record $x \"$x\"; for x in missing*; do record wrong; done", "rows": [["missing*"]], "status": 0, "stderr": ""},
   {"source": "shopt -s nullglob; record before; : >missing*; record \"$?\" after", "rows": [["before"], ["1", "after"]], "status": 0, "stderr": "bash: line 1: missing*: ambiguous redirect\n"},
   {"source": "shopt -s nocaseglob; record [[:upper:]].txt [A-Z].txt", "rows": [["A.TXT", "A.TXT", "b.txt"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; record .* .? .?? [.] [.]hidden", "rows": [[".", "..", ".hidden", ".hidden-dir", "..", ".??", "[.]", "[.]hidden"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; shopt -s dotglob; record * .* [.] [.]? [.]hidden", "rows": [[".hidden", ".hidden-dir", "A.TXT", "b.txt", "dir", "other", ".", "..", ".hidden", ".hidden-dir", "[.]", "[.]?", ".hidden"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; record .*/ .?/ .??/", "rows": [["../", "./", ".hidden-dir/", "../", ".??/"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; record \\.*", "rows": [[".", "..", ".hidden", ".hidden-dir"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; record . ..; shopt -s globskipdots; record .*", "rows": [[".", ".."], [".hidden", ".hidden-dir"]], "status": 0, "stderr": ""},
+  {"source": "shopt -u globskipdots; record missing/.*", "rows": [["missing/.*"]], "status": 0, "stderr": ""},
+
 ];
 for (const fixture of fixtures) test('pathname options restore recorded expansion: ' + fixture.source, async () => {
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
@@ -86,7 +93,7 @@ test('pathname option snapshots validate both shell and selected traversal setti
   try {
     while ((await execution.step()).kind !== 'glob-enter') { /* Select options before reading the directory. */ }
     const snapshot = execution.snapshot();
-    for (const name of ['nullglob', 'dotglob', 'nocaseglob'] as const) {
+    for (const name of ['nullglob', 'dotglob', 'nocaseglob', 'globskipdots'] as const) {
       for (const scope of ['shell', 'glob']) {
         const state = JSON.parse(snapshot) as Snapshot;
         if (scope === 'shell') state[name] = null as unknown as boolean;
@@ -112,5 +119,38 @@ test('pathname options follow shell scopes and noglob bypasses all three setting
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['*.txt', 'no*'], ['A.TXT'], ['.hidden', 'A.TXT'], ['A.TXT'], ['*', 'no*']]);
+  } finally { await fs.destroy(); }
+});
+
+test('implicit dot entries stay bound to successful directory reads across recovery', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = 'shopt -u globskipdots; record missing/.*; record missing/.*';
+  let execution = new DurableExecution(source, { fs, commands }), created = false;
+  try {
+    for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (!created && event.kind === 'after-glob-directory') { created = true; await mkdirFusePath(fs, '/missing'); }
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.ok(created);
+    assert.deepEqual(rows, [['missing/.*'], ['missing/.', 'missing/..']]);
+  } finally { await fs.destroy(); }
+});
+
+test('globskipdots is captured before a signal changes the shell option', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  await writeFuseFile(fs, '/.hidden', new Uint8Array());
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = `trap 'shopt -s globskipdots' USR1; shopt -u globskipdots; record .*; record .*`;
+  let execution = new DurableExecution(source, { fs, commands }), signaled = false;
+  try {
+    for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (!signaled && event.kind === 'after-glob-directory') { signaled = true; execution.deliverSignal('USR1'); }
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [['.', '..', '.hidden'], ['.hidden']]);
   } finally { await fs.destroy(); }
 });

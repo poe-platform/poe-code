@@ -1232,6 +1232,8 @@ pub(super) fn cmd_cp(
             } else if a == "--preserve" {
                 settings.mode = true;
                 settings.timestamps = true;
+            } else if a == "--no-preserve=mode" {
+                settings.mode = false;
             } else if let Some(attrs) = a.strip_prefix("--preserve=") {
                 for attr in attrs.split(',') {
                     match attr {

@@ -97,9 +97,10 @@ export function quoteLiteral(value: Value): Value {
   return joinValues(parts);
 }
 
-export function indexValue(value: Value, search: string, from = 0): number {
-  if (typeof value === 'string') return value.indexOf(search, from);
-  const bytes = encoder.encode(search);
+export function indexValue(value: Value, search: Value, from = 0): number {
+  // Canonical byte-array values contain invalid UTF-8 and cannot occur in text.
+  if (typeof value === 'string') return typeof search === 'string' ? value.indexOf(search, from) : -1;
+  const bytes = valueBytes(search);
   for (let index = from; index <= value.length - bytes.length; index++) if (bytes.every((byte, part) => value[index + part] === byte)) return index;
   return -1;
 }

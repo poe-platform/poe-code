@@ -1,3 +1,4 @@
+import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid } from './wait.js';
 import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
@@ -79,6 +80,7 @@ type WordFrame = { script: number; list: number; command: number; word: number; 
 export type Frame =
   | { kind: 'background-start'; script: number; list: number; command: number }
   | { kind: 'background'; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'jobs'; script: number; list: number; command: number; phase: 'enter' | 'apply' | 'finish'; args: Value[]; options: JobsOptions; index: number; selected: string[]; transformed: Value[]; assignments: Variables; word: number; status: number }
   | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; all: boolean; variable: Value | null; result: Snapshot['jobs'][number] | null }
 
   | { kind: 'read-target' | 'descriptor-target' | 'wait-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
@@ -141,7 +143,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 103;
+  version: 104;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -207,7 +209,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
-  | { kind: 'before-background' | 'background-leave' | 'before-wait'; sequence: number; offset: number }
+  | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs'; sequence: number; offset: number }
   | { kind: 'background-started'; sequence: number; offset: number; child: string }
   | { kind: 'before-descriptor-variable'; sequence: number; offset: number; variable: Value; fd: number | null }
   | { kind: 'before-unset-element'; sequence: number; offset: number; name: string; key: Value }
@@ -328,7 +330,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 103, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 104, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2983,7 +2985,7 @@ export class DurableExecution {
               for (const entry of owner.frames.slice(scope + 1)) if ((entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') && entry.saved) environments.push(entry.saved);
               for (const environment of environments) {
                 const job = environment.jobs.find(job => job.id === this.#taskId);
-                if (job) { job.status = status; job.completed = this.#state.sequence; }
+                if (job) { job.status = status; job.completed = this.#state.sequence; job.notified = false; }
               }
             }
           } else {
@@ -3067,6 +3069,53 @@ export class DurableExecution {
           state.status = negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
         }
+        if (frame.kind === 'jobs') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const options = frame.options, explicit = options.index < frame.args.length;
+          const task = this.#state.tasks[this.#taskId], scope = task?.frames[task.scope];
+          const pipeline = scope?.kind === 'pipeline' ? this.#program[scope.script]!.lists[scope.list]!.commands[scope.command] : undefined;
+          const jobs = scope?.kind === 'pipeline' && pipeline?.kind === 'pipeline' && pipeline.stages[scope.index] === frame.script
+            ? scope.saved.jobs : state.jobs;
+          if (frame.phase === 'enter') {
+            if (!options.execute && !explicit) {
+              for (const job of jobs) if (job.notified && job.status !== null) job.listed = false;
+              frame.selected = jobs.filter(job => job.listed).map(job => job.id);
+            }
+            frame.phase = 'apply';
+          }
+          const length = options.execute || explicit ? frame.args.length - options.index : frame.selected.length;
+          if (frame.index < length) {
+            const argument = frame.args[options.index + frame.index];
+            const { job, ambiguous } = options.execute && indexValue(argument!, '%') !== 0
+              ? { job: undefined, ambiguous: false }
+              : explicit ? this.#selectJob(argument!, jobs) : { job: jobs.find(job => job.id === frame.selected[frame.index] && job.listed), ambiguous: false };
+            if (ambiguous) await this.#diagnostic(joinValues(['jobs: ', indexValue(argument!, '%') === 0 ? sliceValue(argument!, 1) : argument!, ': ambiguous job spec\n']));
+            if (options.execute) frame.transformed.push(job ? job.id : argument!);
+            else if (!job && explicit) { await this.#diagnostic(joinValues(['jobs: ', argument!, ': no such job\n'])); frame.status = 1; }
+            else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null) && (options.format !== 'changed' || !job.notified)) {
+              const listed = jobs.filter(job => job.listed);
+              const marker = job === listed.at(-1) ? '+' : job === listed.at(-2) ? '-' : ' ';
+              const status = job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
+              const output = options.format === 'pid' ? job.id + '\n' : joinValues([
+                '[' + job.number + ']' + marker + (options.format === 'long' ? ' ' + job.id + ' ' : '  '),
+                status.padEnd(24), formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)), job.status === null ? ' &\n' : '\n',
+              ]);
+              this.#patternWork(output.length + 1);
+              try { await this.#write('stdout', valueBytes(output)); }
+              catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+              if (options.format !== 'pid') job.notified = true;
+            }
+            frame.index++;
+            if (frame.index < length) return { kind: 'before-jobs', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+          if (options.execute && frame.transformed.length) {
+            state.frames[state.frames.length - 1] = { kind: 'simple', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'dispatch', args: frame.transformed, assignments: frame.assignments, word: frame.word, substitutionStatus: null };
+            return { kind: 'before-dispatch', sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.transformed] };
+          }
+          state.status = negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
+          return this.#completed(frame);
+        }
         if (frame.kind === 'wait') {
           if (frame.phase === 'clear' || frame.phase === 'publish') {
             const clearing = frame.phase === 'clear';
@@ -3090,7 +3139,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'select') {
             if (frame.args.length === 0) {
-              frame.selected = (frame.all ? state.jobs.filter(job => job.status === null).slice(0, 1) : state.jobs.filter(job => job.listed && !job.notified)).map(job => job.id); frame.phase = 'wait';
+              frame.selected = (frame.all ? state.jobs.filter(job => job.status === null).slice(0, 1) : state.jobs.filter(job => job.listed && (job.status === null || !job.notified))).map(job => job.id); frame.phase = 'wait';
             } else if (frame.index === frame.args.length) {
               frame.phase = frame.next ? 'wait' : 'finish';
             } else {
@@ -3101,22 +3150,7 @@ export class DurableExecution {
               const pid = waitPid(argument, frame.next);
               const digitLeading = typeof argument === 'string' && argument[0]! >= '0' && argument[0]! <= '9';
               if (pid !== null) job = state.jobs.find(job => job.id === String(pid) && (!frame.next || job.listed));
-              else if (typeof argument === 'string' && argument.startsWith('%')) {
-                const listed = state.jobs.filter(job => job.listed);
-                if (argument === '%' || argument === '%%' || argument === '%+') job = listed.at(-1);
-                else if (argument === '%-') job = listed.at(-2) ?? listed.at(-1);
-                else if (argument.length > 1 && [...argument.slice(1)].every(unit => unit >= '0' && unit <= '9')) job = listed.find(job => job.number === Number(argument.slice(1)));
-                else {
-                  const substring = argument.startsWith('%?'), pattern = argument.slice(substring ? 2 : 1);
-                  const matches = listed.filter(candidate => {
-                    const text = formatShell({ script: candidate.script, list: candidate.list }, this.#program, amount => this.#patternWork(amount));
-                    this.#patternWork(text.length + pattern.length + 1);
-                    const offset = indexValue(text, pattern);
-                    return substring ? offset >= 0 : offset === 0;
-                  });
-                  ambiguous = matches.length > 1; if (matches.length === 1) job = matches[0];
-                }
-              }
+              else if (indexValue(argument, '%') === 0) ({ job, ambiguous } = this.#selectJob(argument));
               if (!job) {
                 if (ambiguous) { await this.#diagnostic(joinValues(['wait: ', sliceValue(argument, 1), ': ambiguous job spec\n'])); frame.status = 127; }
                 else if (frame.next || typeof argument === 'string' && argument.startsWith('%')) { await this.#diagnostic(joinValues(['wait: ', argument, ': no such job\n'])); frame.status = 127; }
@@ -3128,7 +3162,7 @@ export class DurableExecution {
             if (frame.phase === 'wait') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'wait') {
-            const jobs = frame.selected.flatMap(id => { const job = state.jobs.find(job => job.id === id); return job && (!frame.next || !job.notified) ? [job] : []; });
+            const jobs = frame.selected.flatMap(id => { const job = state.jobs.find(job => job.id === id); return job && (!frame.next || job.status === null || !job.notified) ? [job] : []; });
             const done = frame.next ? jobs.filter(job => job.status !== null).sort((a, b) => a.completed! - b.completed!)[0] : jobs.every(job => job.status !== null) ? jobs.at(-1) : undefined;
             if (!done && jobs.length) return;
             frame.status = frame.all ? 0 : done?.status ?? 127;
@@ -3312,6 +3346,15 @@ export class DurableExecution {
             phase: "enter", name, body: state.functions[name]!, args: frame.args.slice(1), assignments: frame.assignments,
             positional: [...state.positional], locals: {} };
           return { kind: "function-enter", sequence: ++this.#state.sequence, offset: command.offset, name };
+        }
+        else if (frame.args[0] === 'jobs') {
+          const options = parseJobs(frame.args, amount => this.#patternWork(amount));
+          if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
+          else {
+            state.frames[state.frames.length - 1] = { kind: 'jobs', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'enter', args: frame.args, options, index: 0, selected: [], transformed: [], assignments: frame.assignments, word: frame.word, status: 0 };
+            return { kind: 'before-jobs', sequence: ++this.#state.sequence, offset: command.offset };
+          }
         }
         else if (frame.args[0] === 'wait') {
           const options = parseWait(frame.args.slice(1), amount => this.#patternWork(amount));
@@ -3910,6 +3953,24 @@ export class DurableExecution {
     }, this.#state.limits.maxArithmeticDepth!);
     this.#arithmetic.set(key, program);
     return program;
+  }
+
+  #selectJob(argument: Value, jobs = this.#task.jobs): { job: TaskState['jobs'][number] | undefined; ambiguous: boolean } {
+    if (argument === '') return { job: undefined, ambiguous: false };
+    const spec = indexValue(argument, '%') === 0 ? sliceValue(argument, 1) : argument;
+    this.#patternWork(spec.length + jobs.length + 1);
+    const listed = jobs.filter(job => job.listed);
+    if (spec === '' || spec === '%' || spec === '+') return { job: listed.at(-1), ambiguous: false };
+    if (spec === '-') return { job: listed.at(-2) ?? listed.at(-1), ambiguous: false };
+    if (typeof spec === 'string' && [...spec].every(unit => unit >= '0' && unit <= '9')) return { job: listed.find(job => job.number === Number(spec)), ambiguous: false };
+    const substring = indexValue(spec, '?') === 0, pattern = substring ? sliceValue(spec, 1) : spec;
+    const matches = listed.filter(candidate => {
+      const text = formatShell({ script: candidate.script, list: candidate.list }, this.#program, amount => this.#patternWork(amount));
+      this.#patternWork(text.length + pattern.length + 1);
+      const offset = indexValue(text, pattern);
+      return substring ? offset >= 0 : offset === 0;
+    });
+    return { job: matches.length === 1 ? matches[0] : undefined, ambiguous: matches.length > 1 };
   }
 
   #cleanupJobs(): void {

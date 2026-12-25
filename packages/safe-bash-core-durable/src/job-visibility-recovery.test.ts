@@ -36,7 +36,7 @@ for (const [tail, boundary, hidden] of [
   } finally { await fs.destroy(); }
 });
 
-test('job notification validation rejects running or unnotified hidden receipts', async () => {
+test('job notification validation rejects hidden running or unnotified hidden receipts', async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   const source = '{ exit 7; } & wait "$!"; :';
@@ -45,7 +45,7 @@ test('job notification validation rejects running or unnotified hidden receipts'
     await execution.step(); await execution.step();
     const running = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(running.jobs[0]!.status, null);
-    for (const patch of [{ notified: true }, { listed: false }, { notified: undefined }]) {
+    for (const patch of [{ listed: false, notified: true }, { listed: false }, { notified: undefined }]) {
       const invalid = structuredClone(running); Object.assign(invalid.jobs[0]!, patch);
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { commands, fs }), /Invalid/);
     }

@@ -37,7 +37,7 @@ here-document delimiter remains literal and never runs a command.
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
-| Background jobs | `&`, `$!`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
+| Background jobs | `&`, `$!`, `jobs [-lnprs] [-x command] [jobspec…]`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
@@ -1170,8 +1170,23 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 103
+job without losing the selected result during restore. Checkpoint format 104
 records this receipt and job visibility; earlier experimental formats are rejected.
+
+`jobs` lists visible jobs, with `-l` including logical task identifiers, `-p`
+printing only those identifiers, and `-n` selecting states not yet reported.
+Listing a running job does not prevent waiting for it; completion becomes
+reportable again. `-r` selects running jobs, while `-s` has no matches until
+terminal stop support is available. Explicit selectors bypass these state filters.
+`jobs -x command args…` replaces matching `%` selectors with logical identifiers
+and dispatches the resulting command, preserving prefix variables and redirections.
+These identifiers refer to durable tasks, rather than operating-system processes.
+`before-jobs` marks listing preparation, each subsequent entry and each argument
+replacement. Listing and replacement cursors survive restoration, signals and
+partial pipe writes. A direct `jobs` pipeline stage lists its inherited job view
+without changing the parent shell's notification state. Long listings describe
+one durable background task per row; stage-level process reporting, command
+substitution job inheritance and terminal job control remain unfinished.
 
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains

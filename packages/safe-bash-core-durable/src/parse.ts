@@ -115,7 +115,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   const rawWords = new WeakMap<Word, WordPart[]>();
   let source = units(input);
   let position = 0;
-  let printing = 0;
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
   offsets.push(offset);
@@ -133,7 +132,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return parts;
   }
   function continuation(index: number): void {
-    if (printing) printed.set(offsets[index]!, { end: offsets[index + 2]!, value: '' });
+    printed.set(offsets[index]!, { end: offsets[index + 2]!, value: '' });
   }
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
@@ -324,7 +323,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position = continued(position + 1);
         const value = ansiQuote().value;
         pieces.push(value); quoted = true;
-        if (printing) printed.set(begin, { end: offsets[position]!, value: quoteLiteral(value) });
+        printed.set(begin, { end: offsets[position]!, value: quoteLiteral(value) });
       } else {
         if (quote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
         if (quote === undefined && token('$"')) unsupported("locale quoting");
@@ -457,7 +456,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
           const decoded = ansiQuote(context === 'double');
           if (context === 'double') {
-            if (printing) printed.set(offsets[dollar]!, { end: offsets[position]!, value: decoded.value });
+            printed.set(offsets[dollar]!, { end: offsets[position]!, value: decoded.value });
             const decodedUnits = units(decoded.value);
             for (let index = 0; index < decodedUnits.length; index++) {
               if (decodedUnits[index] === '\\' && decodedUnits[index + 1] === '\n') decodedContinuations.add(decoded.offsets[index]!);
@@ -467,7 +466,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             source = [...source.slice(0, dollar), ...decodedUnits, ...source.slice(position)];
             position = dollar;
           } else {
-            if (printing) printed.set(offsets[dollar]!, { end: offsets[position]!, value: quoteLiteral(decoded.value) });
+            printed.set(offsets[dollar]!, { end: offsets[position]!, value: quoteLiteral(decoded.value) });
             text(decoded.value, true);
           }
           continue;
@@ -497,7 +496,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           } finally { documents = pending; }
           if (source[position] !== ")") syntax("Unclosed command substitution");
           position++;
-          if (printing) printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
+          printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
           parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true });
           if (quote === '"') quotedContent = true;
           continue;
@@ -681,7 +680,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const braces = !here && !arithmetic && parameterQuote === undefined && context !== 'subscript'
       ? compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth) : undefined;
     const expanded = here || arithmetic || context === 'here' ? parts : expandTildes(parts, assignment);
-    const result: Word = { parts: expanded, assignment, plain: literal, ...(braces ? { braces } : {}), ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}) };
+    const result: Word = { parts: expanded, assignment, plain: literal, ...(braces ? { braces } : {}), spelling: spelling(offsets[start]!, offsets[position]!) };
     rawWords.set(result, parts);
     return result;
   }
@@ -748,7 +747,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (duplicate && source[position] === '-') {
         position++;
         target = { parts: [{ kind: 'text', value: '-', quoted: false }], assignment: null, plain: '-',
-          ...(printing ? { spelling: spelling(offsets[begin]!, offsets[position]!) } : {}) };
+          spelling: spelling(offsets[begin]!, offsets[position]!) };
       } else {
         target = word(depth);
         let last = position - 1;
@@ -791,9 +790,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       while (source[position] === "\n") { newline(); whitespace(); }
       if (!keyword('{') && (source[position] !== '(' || token('(('))) unsupported("function body");
-      printing++;
-      let scope: Command;
-      try { scope = command(depth); } finally { printing--; }
+      const scope = command(depth);
       let body: number;
       if (scope.kind === 'group' && !scope.redirects.length) body = scope.body;
       else {
@@ -1094,7 +1091,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               if (source[position] !== ')') syntax('Unclosed array assignment');
               position++;
             }
-            const arrayWord: Word = { parts: [], assignment: name + (append ? '+' : ''), plain: null, ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}), array: { compound, elements, words: children, label } };
+            const arrayWord: Word = { parts: [], assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label } };
             if (!compound && declaration && first !== null) {
               const value = children[elements[0]!.value]!;
               const parts: WordPart[] = [{ kind: 'text', value: name + '[', quoted: false }, ...(rawWords.get(children[first]!) ?? children[first]!.parts),

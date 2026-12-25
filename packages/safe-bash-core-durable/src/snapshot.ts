@@ -1,3 +1,4 @@
+import { parseJobs } from './jobs.js';
 import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
@@ -66,7 +67,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   let nextTask = 1, maxJobs = 0, sequence = 0;
   const waitResults: Snapshot['jobs'] = [];
   const jobId = (value: unknown): value is string => typeof value === 'string' && decimal(value) && Number(value) > 0 && Number(value) < nextTask && String(Number(value)) === value;
-  const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] => record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (!job.notified || job.status !== null) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence);
+  const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] => record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence);
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
     Array.isArray(value.jobs) && value.jobs.length <= maxJobs && value.jobs.every(jobReceipt) && new Set(value.jobs.map(job => job.id)).size === value.jobs.length && new Set(value.jobs.filter(job => job.listed).map(job => job.number)).size === value.jobs.filter(job => job.listed).length &&
     (value.lastBackground === null || jobId(value.lastBackground)) &&
@@ -195,7 +196,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 103 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 104 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1173,6 +1174,23 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             frame.word === 0 && (frame.index !== 0 || frame.status !== 0) ||
             (frame.phase === 'admit' || frame.phase === 'body') && frame.word !== 1 || frame.phase === 'body' && frame.index === 0 ||
             frame.phase === 'evaluate' && !(value.frames[index + 1]?.kind === 'arithmetic' || value.frames[index + 1]?.kind === 'unwind')) return invalid();
+        } else if (frame.kind === 'jobs') {
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'jobs' || !['enter', 'apply', 'finish'].includes(String(frame.phase)) ||
+            !integer(frame.index) || !record(frame.options) || !integer(frame.status) || frame.status > 1 || !strings(frame.selected) ||
+            !frame.selected.every(jobId) || new Set(frame.selected).size !== frame.selected.length || !values(frame.transformed) || !variables(frame.assignments)) return invalid();
+          const options = parseJobs(frame.args, () => {}), saved = frame.options;
+          if ('error' in options || options.index !== saved.index || options.format !== saved.format || options.state !== saved.state || options.execute !== saved.execute) return invalid();
+          const explicit = options.index < frame.args.length, length = options.execute || explicit ? frame.args.length - options.index : frame.selected.length;
+          if (frame.index > length || (options.execute || explicit) && frame.selected.length !== 0 ||
+            frame.phase === 'enter' && (frame.index !== 0 || frame.selected.length !== 0 || frame.status !== 0) ||
+            frame.phase === 'finish' && frame.index !== length ||
+            frame.transformed.length !== (options.execute ? frame.index : 0) || options.execute && frame.status !== 0) return invalid();
+          for (let cursor = 0; cursor < frame.transformed.length; cursor++) {
+            const original = frame.args[options.index + cursor]!, replacement = frame.transformed[cursor]!;
+            if (!equalValues(original, replacement) && (indexValue(original, '%') !== 0 || !jobId(replacement))) return invalid();
+          }
+          const firstArgument = command.words.findIndex(word => word.assignment === null), end = firstArgument < 0 ? command.words.length : firstArgument;
+          if (frame.word !== end || Object.keys(frame.assignments as object).some(name => !command.words.slice(0, end).some(word => word.assignment === name || word.assignment === name + '+'))) return invalid();
         } else if (frame.kind === 'wait') {
           if (command.kind !== 'simple' || !values(frame.args) || !['clear', 'select', 'wait', 'publish', 'publish-target', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || frame.index > frame.args.length || !strings(frame.selected) || !frame.selected.every(jobId) || new Set(frame.selected).size !== frame.selected.length ||

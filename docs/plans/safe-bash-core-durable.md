@@ -4250,3 +4250,44 @@ wait, before external launch, during pending output with explicit reconciliation
 and after completed cleanup, preserving invocation counts and cumulative limits.
 Awaiting isolated delivery; jobs listing/control and the full 96-hour objective
 remain active and unfinished.
+
+Job visibility delivery verified: local a40dcf834f became remote main
+ dfe3d0a7425b68489a1277aa747a3306b2cd1dc9. Owning CI 51744342417 succeeded
+and published 0.0.136. Downloaded archive: 47 files, exact gitHead,
+sha512-JfphiaPoXffoMg+VcgCeVcZegMg1GnKJS5HcSjqWAj37u1S8LFxiYVxlVR8n3S/eutX0ROUiStV9YF3Yq9rCcg==.
+All 24 installed tests, seven background fresh-process checks and four
+job-visibility fresh-process checks passed.
+
+Jobs listing/redispatch increment is locally verified. Format 104 adds a jobs
+AST frame and before-jobs events for entry listing and -x replacement progress.
+Options retain native byte diagnostics, ordering and selector semantics. Short,
+long, PID and changed listings use logical durable task IDs; -x redispatches
+resolved arguments through the existing command/function path with prefix
+assignments and redirections retained. Running notifications reset on completion,
+and listing a running job no longer excludes it from wait -n. Closed stdout
+consumes the notification without a diagnostic. Explicit selectors retain waited
+jobs; default listing cleans notified completed entries on entry.
+
+Raw-byte fixtures exposed missing parser spelling outside functions: jobs showed
+an invalid-byte argument as ''. Source spelling now exists for ordinary commands
+as well, preserving selectors, quoting and bytes. The shared selector lookup
+accepts raw-byte prefix/substring patterns for jobs and wait. Simple jobs pipeline
+stages list their private inherited job view, including bounded partial writes,
+without changing the parent's notifications. Compound stages retain separate job
+tables. No streaming behavior was replaced by sequential execution.
+
+All 2,049 tests, lint/source/test typechecks, build and diff checks pass, including
+38 new tests for options, listing state, byte selectors/diagnostics, signal
+interruption, live pause, prefix variables, redirection and malformed snapshots.
+Six fresh-process checkpoints cover entry, partial listing, partial replacement,
+resolved dispatch, pending output reconciliation and completed invocation.
+Awaiting isolated delivery and publication qualification.
+
+The full goal is still active and unfinished. Next work includes job inheritance
+inside command substitutions, stage-level long pipeline reporting and terminal
+job control. Native probes in out/durable-jobs-inherited-*.json distinguish direct
+jobs pipeline stages from compound stages/functions/eval and explicit subshells.
+Command substitutions retain a private inherited table across jobs calls and
+external launches, including job-number allocation when they start children.
+Native Bash 5.2.21 has unusual inherited wait results (including $?=-1), so
+validate the intended ownership semantics before extending wait behavior.

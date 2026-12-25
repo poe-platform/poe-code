@@ -4,6 +4,7 @@ import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, s
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
   | { kind: 'bad-substitution'; source: Value; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
@@ -14,14 +15,14 @@ export interface Word {
   parts: WordPart[];
   assignment: string | null;
   plain: string | null;
-  spelling?: (Value | { script: number })[];
+  spelling?: (Value | { script: number; operator?: "<" | ">" })[];
   replacementStart?: number;
   braces?: BraceExpression;
   array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; variable?: Value; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
-  { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number })[]; document: Value }
+  { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number; operator?: "<" | ">" })[]; document: Value }
 );
 export type ConditionalNode = ({ kind: 'not'; operand: number }
   | { kind: 'and' | 'or'; left: number; right: number }
@@ -135,10 +136,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     position = offsets.indexOf(inputUnit.offset);
     if (position < 0) throw new SyntaxError('Invalid source input offset');
   }
-  let printed = new Map<number, { end: number; value: Value | { script: number } }>();
+  let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
-  function spelling(start: number, end: number): (Value | { script: number })[] {
-    const parts: (Value | { script: number })[] = [];
+  function spelling(start: number, end: number): (Value | { script: number; operator?: "<" | ">" })[] {
+    const parts: (Value | { script: number; operator?: "<" | ">" })[] = [];
     let retained = start;
     for (let index = start; index < end; index++) {
       const replacement = printed.get(index);
@@ -505,6 +506,19 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (quote === '"') quotedContent = true;
         continue;
       }
+      if (!here && !arithmetic && quote === undefined && parameterQuote !== true && (token('<(') || token('>('))) {
+        const begin = offsets[position]!, operator = character as '<' | '>';
+        position += token(operator + '('); plain = false;
+        const pending = documents; documents = [];
+        let body: number;
+        try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
+        finally { documents = pending; }
+        if (source[position] !== ')') syntax('Unclosed process substitution');
+        position++;
+        printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
+        parts.push({ kind: 'process', script: body, mode: operator === '<' ? 'r' : 'w', quoted: false });
+        continue;
+      }
       if (character === "$") {
         plain = false;
         const dollar = position;
@@ -726,7 +740,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
         }
         if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
-        if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
       text(character, here || quote !== undefined || parameterQuote === true);
@@ -778,7 +791,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       let descriptor = '';
       while (variable === undefined && typeof source[end] === 'string' && source[end]! >= "0" && source[end]! <= "9") { descriptor += source[end]; end = continued(end + 1); }
       const character = source[end];
-      if (character !== "<" && character !== ">") return false;
+      if (character !== "<" && character !== ">" || !combined && source[continued(end + 1)] === "(") return false;
       const fd = descriptor === '' ? character === "<" ? 0 : 1 : Number(descriptor);
       if (!Number.isSafeInteger(fd)) syntax("Invalid file descriptor");
       position = continued(end + 1);
@@ -806,7 +819,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else if (!combined && character === ">" && source[position] === "|") { position = continued(position + 1); forced = true; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
-      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string)) syntax("Expected redirection target");
+      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string) && !token("<(") && !token(">(")) syntax("Expected redirection target");
       const begin = position, duplicate = operator === '>&' || operator === '<&';
       let target: Word, move = false;
       if (duplicate && source[position] === '-') {
@@ -1260,7 +1273,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "process" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
   variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
   if (part.kind === 'tilde') {

@@ -9,13 +9,13 @@ export function formatShell(target: { name: string | null; body: number } | { sc
   let first = name === null;
   let documents: Extract<Redirection, { document: Value }>[] = [];
   const put = (value: Value): void => { work(value.length + 1); output.push(value); };
-  const spelling = (parts: (Value | { script: number })[], trim = false): void => {
+  const spelling = (parts: (Value | { script: number; operator?: "<" | ">" })[], trim = false): void => {
     for (let part of parts) {
       if (typeof part === 'object' && !Array.isArray(part)) {
         const pending = documents;
         documents = [];
         try {
-          put('$(');
+          put((part.operator ?? '$') + '(');
           if (program[part.script]!.lists[0]?.commands[0]?.kind === 'subshell') put(' ');
           script(part.script, '', false, true);
           if (documents.length) newline('', false);

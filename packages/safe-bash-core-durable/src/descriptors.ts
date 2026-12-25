@@ -16,3 +16,20 @@ export function descriptorReferences(state: Snapshot): Set<string> {
   }
   return references;
 }
+
+/** References owned by one running task, excluding copied ancestor frames. */
+export function taskDescriptorReferences(state: Snapshot, owner: string): Set<string> {
+  const task = owner === '0' ? state : state.tasks[owner];
+  const references = new Set<string>();
+  if (!task) return references;
+  const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
+  table(task.fds);
+  for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
+    if (frame.kind === 'redirect') table(frame.saved);
+    else if ((frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved) table(frame.saved.fds);
+    else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
+    else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.saved); table(frame.cleanup.fds); }
+  }
+  for (const write of task.writes) references.add(write.descriptor);
+  return references;
+}

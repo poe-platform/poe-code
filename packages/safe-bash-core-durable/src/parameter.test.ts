@@ -114,7 +114,7 @@ test("parameter frames reject malformed cursors and retain nested syntax ceiling
     assert.equal(effects, 0);
     assert.throws(() => new DurableExecution(source, { commands, fs, limits: { maxSyntaxDepth: 2 } }), /depth/i);
     assert.throws(() => DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxSyntaxDepth: 2 } }), /depth|snapshot/i);
-    for (const invalid of ['effect ${x:-', 'effect ${x:-"}', 'effect ${x@Z}', 'effect ${x:-<(effect)}', 'effect ${x:->(effect)}', 'effect "${x:-$"text"}"']) {
+    for (const invalid of ['effect ${x:-', 'effect ${x:-"}', 'effect ${x@Z}', 'effect ${x:-<(effect}', 'effect ${x:->(effect}', 'effect "${x:-$"text"}"']) {
       assert.throws(() => new DurableExecution(invalid, { commands, fs }), SyntaxError, invalid);
     }
     await execution.run();

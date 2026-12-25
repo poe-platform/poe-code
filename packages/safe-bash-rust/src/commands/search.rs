@@ -81,14 +81,14 @@ where
 {
     match cmd {
         "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => {
-            Some(cmd_grep(cmd, args, input, cwd, fs, budget, write))
+            Some(cmd_grep(cmd, args, input, cwd, env, fs, budget, write))
         }
         "zegrep" | "zfgrep" => {
             let flag = if cmd == "zegrep" { "-E" } else { "-F" };
             let args = std::iter::once(flag.to_owned())
                 .chain(args.iter().cloned())
                 .collect::<Vec<_>>();
-            Some(cmd_grep("zgrep", &args, input, cwd, fs, budget, write))
+            Some(cmd_grep("zgrep", &args, input, cwd, env, fs, budget, write))
         }
         "rg" => Some(cmd_rg(args, input, cwd, env, fs, budget, write)),
         "find" => Some(cmd_find(
@@ -5413,10 +5413,17 @@ fn cmd_grep(
     args: &[String],
     mut stdin: CommandInput,
     cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|key| env.get(*key).filter(|value| !value.is_empty()))
+        .map(String::as_str)
+        .unwrap_or("C.UTF-8");
+    let byte_locale = matches!(locale, "C" | "POSIX");
     let ascii_pattern = invoked_as == "grep"
         && args.len() <= 2
         && args.first().is_some_and(|p| {
@@ -5429,6 +5436,7 @@ fn cmd_grep(
                     .all(|b| (32..=126).contains(&b) && !br"$()*+.?[\]^{|}".contains(&b))
         });
     let literal = ascii_pattern
+        && !byte_locale
         && args[0] != "^"
         && args.get(1).is_none_or(|f| f == "-" || !f.starts_with('-'));
     if literal && args.get(1).is_none_or(|f| f == "-") {
@@ -5997,7 +6005,9 @@ fn cmd_grep(
     }
     let cfg = GrepConfig {
         // Production's single-pattern ASCII shortcut checks every input line.
-        grep_input: if literal {
+        grep_input: if byte_locale {
+            GrepInput::CLocale
+        } else if literal {
             GrepInput::PlainLiteral
         } else if ascii_pattern && !text || bounded_ere && !use_vm {
             GrepInput::Bounded(invoked_as)
@@ -6019,7 +6029,7 @@ fn cmd_grep(
         before_ctx,
         after_ctx,
         context,
-        binary: if invoked_as == "zgrep" && binary_files == "binary" {
+        binary: if (byte_locale || invoked_as == "zgrep") && binary_files == "binary" {
             RgBinary::Binary
         } else {
             RgBinary::Auto
@@ -6032,7 +6042,11 @@ fn cmd_grep(
         multiline: false,
         show_column: false,
         ignore_binary: binary_files == "without-match"
-            || invoked_as != "zgrep" && binary_files == "binary" && !fixed_strings && !literal,
+            || !byte_locale
+                && invoked_as != "zgrep"
+                && binary_files == "binary"
+                && !fixed_strings
+                && !literal,
         count_matches: false,
         include_zero: true,
         trim: false,
@@ -7138,6 +7152,7 @@ enum RgBinary {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GrepInput<'a> {
     Bytes,
+    CLocale,
     PlainLiteral,
     Bounded(&'a str),
 }

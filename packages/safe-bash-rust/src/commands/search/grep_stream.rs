@@ -123,9 +123,10 @@ impl Records<'_> {
             && (cfg.ignore_binary
                 || cfg.binary == RgBinary::Binary
                 || matches!(cfg.grep_input, GrepInput::Bounded(_)))
-            && rows
-                .iter()
-                .any(|r| r.contains(&0) || std::str::from_utf8(r).is_err())
+            && rows.iter().any(|r| {
+                !cfg.null_data && r.contains(&0)
+                    || cfg.grep_input != GrepInput::CLocale && std::str::from_utf8(r).is_err()
+            })
         {
             if cfg.ignore_binary {
                 return Ok(false);
@@ -188,9 +189,12 @@ impl Records<'_> {
                 }
                 if self.binary && display {
                     out.flush()?;
+                    let SearchFiles::Grep(files) = &cfg.files else {
+                        unreachable!()
+                    };
                     if !(out.write)(
                         2,
-                        &format!("zgrep: {}: binary file matches\n", self.label),
+                        &format!("{}: {}: binary file matches\n", files.name, self.label),
                         &mut out.result,
                     ) {
                         return Err(String::new());

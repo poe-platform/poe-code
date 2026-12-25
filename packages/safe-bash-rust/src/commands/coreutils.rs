@@ -21945,7 +21945,7 @@ fn cmd_dd(
             1,
         )
     };
-    let check_flags = |flags: &[&str], named_output: bool| {
+    let check_flags = |flags: &[&str], allow_sync: bool| {
         flags
             .iter()
             .copied()
@@ -21961,11 +21961,12 @@ fn cmd_dd(
                         | "fullblock"
                         | "append"
                         | "nofollow"
-                ) && !(named_output && matches!(flag, "dsync" | "sync"))
+                ) && !(allow_sync && matches!(flag, "dsync" | "sync"))
             })
             .map(unsupported)
     };
-    if let Some(error) = check_flags(&iflags, false) {
+    // Input sync/dsync flags impose no synchronization on reads.
+    if let Some(error) = check_flags(&iflags, true) {
         return error;
     }
 

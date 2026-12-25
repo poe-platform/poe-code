@@ -4924,3 +4924,29 @@ cover initial launch, stop, continuation and captured results for ordinary,
 negated, pipefail and later-and/or-command pipelines. Final checks and delivery
 follow. Direct single-command/subshell stop promotion and terminal ownership/
 automatic TTIN/TTOU remain unfinished. The goal stays active.
+
+
+Foreground pipeline delivery verified: local 39f55991b3 became remote main
+54aea1cfa625de1b70c88c468468f3e40f734d02. Isolated build/lint/all 2,345 tests and
+sixteen feature process restarts passed. CI 51772726787 succeeded, publishing
+0.0.159. Downloaded gitHead and SHA-512 matched; 35 installed tests, seven
+background restarts and sixteen foreground-pipeline restarts passed. Worktree removed.
+Integrity: sha512-DUr+D6+bwFYBd/+nkWuAvx2E8JKkhAfVSeJjruKZbCqpPaQhKn4Eg9WR2GF3d9yuyxBZW+h2fn3yJLOB9gtefg==.
+
+Foreground ownership now also covers external commands and subshells in monitor
+mode; builtins and functions keep their calling environment. Format 120 expands
+the permitted foreground launch targets. Command expansion and redirection stay
+before the fork boundary; saved prefix values and open files remain with the
+stopped child after its calling function returns. Negation applies to the original
+wait, while later fg observes the raw result. Exec replacement stays in its owner.
+
+Nine focused tests cover simple/subshell/negated stops, retained function-prefix
+values and renamed open output, running opaque invocations, direct root EXIT
+commands, TERM/KILL cancellation and escalation during EXIT cleanup. The new
+TERM case exposed inherited foreground-frame validation looking at a child's
+empty job table: it now uses the next launch scope's saved environment. All
+2,349 tests passed before adding the last five focused regressions; final checks
+follow. Sixteen fresh-process restarts cover launch, stop, continuation and result
+for single commands, subshells, negation and opaque pending invocations, preserving
+single launches and budgets. Terminal ownership/automatic TTIN/TTOU and the other
+documented compatibility gaps remain unfinished. The goal stays active.

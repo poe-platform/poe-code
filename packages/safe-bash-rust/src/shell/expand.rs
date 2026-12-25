@@ -1956,7 +1956,8 @@ pub fn expand_parameter_expr(
             let is_set = is_var_set(var, env, pos_args);
             let val = lookup_var(var, env, last_exit, pos_args);
             let missing = if is_array_members {
-                !is_set
+                // Unquoted scalar assignments retain set-but-empty array members.
+                !is_set || (in_dquote && val.is_empty())
             } else if var == "@" || var == "*" {
                 pos_args.is_empty() || (pos_args.len() == 1 && pos_args[0].is_empty())
             } else {
@@ -2057,7 +2058,7 @@ pub fn expand_parameter_expr(
             let is_set = is_var_set(var, env, last_exit_or_pos(pos_args));
             let val = lookup_var(var, env, last_exit, pos_args);
             let has_val = if is_array_members {
-                is_set
+                is_set && (!in_dquote || !val.is_empty())
             } else if var == "@" || var == "*" {
                 !pos_args.is_empty() && !(pos_args.len() == 1 && pos_args[0].is_empty())
             } else {
@@ -2910,11 +2911,8 @@ pub fn expand_double_quoted_at_expr(
                 }
                 if op_rest.starts_with(":-") || op_rest.starts_with('-') {
                     let is_colon = op_rest.starts_with(":-");
-                    let has_val = if var == "@" {
-                        !elems.is_empty() && !(is_colon && elems.len() == 1 && elems[0].is_empty())
-                    } else {
-                        !elems.is_empty()
-                    };
+                    let has_val =
+                        !elems.is_empty() && !(is_colon && elems.len() == 1 && elems[0].is_empty());
                     if has_val {
                         return Some(elems);
                     }
@@ -2991,10 +2989,14 @@ pub fn is_param_operand_active(
 ) -> bool {
     let is_array_members = var.ends_with("[@]") || var.ends_with("[*]");
     let is_set = is_var_set(var, env, pos_args);
+    let in_dquote = env.get("\0in_dquote").is_some_and(|v| v == "1");
     match op {
         ":-" | ":=" | ":?" => {
             if is_array_members {
                 !is_set
+                    || (op == ":-"
+                        && in_dquote
+                        && lookup_var(var, env, last_exit, pos_args).is_empty())
             } else if var == "@" || var == "*" {
                 pos_args.is_empty() || (pos_args.len() == 1 && pos_args[0].is_empty())
             } else {
@@ -3004,7 +3006,7 @@ pub fn is_param_operand_active(
         "-" | "=" | "?" => !is_set,
         ":+" => {
             if is_array_members {
-                is_set
+                is_set && (!in_dquote || !lookup_var(var, env, last_exit, pos_args).is_empty())
             } else if var == "@" || var == "*" {
                 !pos_args.is_empty() && !(pos_args.len() == 1 && pos_args[0].is_empty())
             } else {

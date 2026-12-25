@@ -96,6 +96,27 @@ test("ssh -Q lists recorded key algorithms without requiring a destination or fi
   assert.equal((await readFuseDirectory(fs, "/")).length, 0);
 });
 
+test("ssh -Q mac matches the recorded OpenSSH inventory without changing defaults or files", async () => {
+  const config = "Host *\n User alice\n";
+  const {run, fs} = await setup({"/config": config});
+  const before = await readFuseDirectory(fs, "/");
+  // Recorded OpenSSH 9.6 output; the same inventory is present in OpenSSH 9.8 mac.c.
+  const stdout = "hmac-sha1\nhmac-sha1-96\nhmac-sha2-256\nhmac-sha2-512\nhmac-md5\nhmac-md5-96\numac-64@openssh.com\numac-128@openssh.com\nhmac-sha1-etm@openssh.com\nhmac-sha1-96-etm@openssh.com\nhmac-sha2-256-etm@openssh.com\nhmac-sha2-512-etm@openssh.com\nhmac-md5-etm@openssh.com\nhmac-md5-96-etm@openssh.com\numac-64-etm@openssh.com\numac-128-etm@openssh.com\n";
+  assert.deepEqual(await run(["-Q", "mac"]), {exitCode: 0, stdout, stderr: ""});
+  assert.equal((await run(["-Q", "MACs"])).stdout, stdout);
+  assert.equal(evalSyncSsh(["-Qmac"]), stdout);
+  const defaults = await run(["-G", "-Fnone", "alias"]);
+  assert.equal(defaults.exitCode, 0, defaults.stderr);
+  assert.equal(fields(defaults.stdout).macs, "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1");
+  await assert.rejects(run(["-Q", "mac"], {}, AbortSignal.abort()));
+  const bounded = await setup({}, 32);
+  assert.deepEqual(await bounded.run(["-Q", "mac"]), {
+    exitCode: 255, stdout: "", stderr: "ssh: output exceeds maximum buffered size of 32 bytes\n",
+  });
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/config")), config);
+});
+
 test("ssh rejects malformed, unknown and unsafe config instead of ignoring it", async () => {
   const {run} = await setup({"/config": "Host *\n Match exec touch /escaped\n User alice\n"});
   for (const option of ["UnknownOption=yes", "User", 'User="unterminated', "BatchMode=maybe", "ConnectTimeout=-1", "User=alice bob"]) {

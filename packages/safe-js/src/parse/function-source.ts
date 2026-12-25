@@ -24,7 +24,7 @@ export type EvalSourceContext = {
 export type DynamicSource = {
   body: string;
   nodes: Map<number, ParseResult>;
-} & ({kind: DynamicFunctionKind; parameters: string} | {kind: "eval"; context: EvalSourceContext} | {kind: "module"; parameters: ""});
+} & ({kind: DynamicFunctionKind; parameters: string} | {kind: "eval"; context: EvalSourceContext} | {kind: "module" | "source-module"; parameters: ""});
 
 export const dynamicSourceRecords = new WeakSet<object>();
 export const dynamicNodeSources = new WeakMap<object, DynamicSource>();

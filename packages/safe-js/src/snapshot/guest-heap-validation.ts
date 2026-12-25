@@ -115,9 +115,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   if (record(raw).kind === "guest-source") {
     const source = record(raw);
     fields(source, ["kind", "functionKind", "parameters", "body"]);
-    if (!["normal", "async", "generator", "async-generator", "module"].includes(String(source.functionKind))
+    if (!["normal", "async", "generator", "async-generator", "module", "source-module"].includes(String(source.functionKind))
       || typeof source.parameters !== "string" || typeof source.body !== "string") throw new TypeError("Invalid dynamic source.");
-    if (source.functionKind === "module" && source.parameters !== "") throw new TypeError("Module sources cannot have parameters.");
+    if ((source.functionKind === "module" || source.functionKind === "source-module") && source.parameters !== "") throw new TypeError("Module sources cannot have parameters.");
     return true;
   }
   if (record(raw).kind === "guest-arguments") {

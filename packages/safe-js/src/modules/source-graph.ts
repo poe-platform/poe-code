@@ -1,4 +1,5 @@
-import {parseSourceModule, type ParsedSourceModule, type SourceExport, type SourceImport} from "../parse/source-module.js";
+import type {SourceExport, SourceImport} from "../parse/source-module.js";
+import {createSourceModule} from "../parse/dynamic-source.js";
 import {AsyncLocalStorage} from "#safe-js-platform";
 import type { Module } from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
@@ -18,7 +19,7 @@ export type SourceResolver = (specifier: string, referrer: string, context: {sig
 type RecordEntry = {
   id: string;
   source: string;
-  parsed: ParsedSourceModule;
+  parsed: ReturnType<typeof createSourceModule>;
   explicitExports: Map<string, SourceExport>;
   localImports: Map<string, SourceImport>;
   starExports: SourceExport[];
@@ -216,7 +217,7 @@ export class SourceModuleGraph {
         return known;
       }
       this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
-      const parsed = parseSourceModule(source.source, source.id, this.options.compilation?.owner ?? this.options.compileOwner, { sharedPositions: true, compactAst: true });
+      const parsed = createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id);
       const explicitExports = new Map<string, SourceExport>();
       const localImports = new Map<string, SourceImport>();
       const starExports: SourceExport[] = [];
@@ -502,7 +503,7 @@ export class SourceModuleGraph {
   }
 
   private async execute(record: RecordEntry, modulePhase: "link" | "evaluate", onSuspend?: () => void): Promise<void> {
-    const result = await interpret({type:"BlockStatement",body:record.parsed.module.body,span:record.parsed.module.span},
+    const result = await interpret(record.parsed.node,
       {...this.options, scope:record.scope, useScopeDirectly:true, captureSnapshot:false, jobs:this.jobs, nested:true,modulePhase,onSuspend});
     this.stats.nodeVisits += result.stats.nodeVisits;
     if (!result.ok) throw new Error(result.error.message);

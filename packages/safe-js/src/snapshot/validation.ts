@@ -5,7 +5,7 @@ import { validateRegexProperties, type RegexPropertyData } from "./regexp-proper
 import { wellKnownSymbols } from "../interp/symbols.js";
 import { types } from "#safe-js-platform";
 import type { Budget, CompileOwner } from "../interp/budget.js";
-import { createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
+import { createSourceModule, createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
 import { parseExecutableModule, type ParseResult } from "../parse/parser.js";
 import { validateGuestHeapSource } from "./guest-heap-source.js";
 import { ParseError } from "../parse/format-error.js";
@@ -527,8 +527,9 @@ export function validateInterpreterSnapshot(
       try {
         const compiled = source.kind === "guest-script"
           ? createEvalSource(source.body as string, source.context as EvalSourceContext, owner)
+          : source.functionKind === "source-module" ? createSourceModule(source.body as string, owner)
           : source.functionKind === "module" ? createModuleSource(source.body as string, owner)
-          : createDynamicSource(source.functionKind as Exclude<DynamicSource["kind"], "eval" | "module">,
+          : createDynamicSource(source.functionKind as Exclude<DynamicSource["kind"], "eval" | "module" | "source-module">,
             source.parameters as string, source.body as string, owner);
         dynamicSources.set(Number(key), compiled.source);
       } catch (error) {

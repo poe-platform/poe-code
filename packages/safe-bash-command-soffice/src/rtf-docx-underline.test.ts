@@ -16,14 +16,23 @@ const hash = (value: Uint8Array) => createHash("sha256").update(value).digest("h
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
 function inspectXml(xml: string) {
+  // These Latin controls predate explicit complex-script defaults.
+  // Compare every other property, including any nondefault complex-script value.
+  const latinProperties = (nodes: readonly XmlElement[]) => nodes.flatMap(node => {
+    if (node.name === "w:szCs" && attr(node, "w:val") === "24") return [];
+    if (["w:bCs", "w:iCs"].includes(node.name) && attr(node, "w:val") === "0") return [];
+    if (node.name !== "w:rFonts" || attr(node, "w:cs") !== "Noto Sans") return [node];
+    const attributes = node.attributes.filter(a => a.name !== "w:cs");
+    return attributes.length ? [{...node, attributes}] : [];
+  });
   const root = parseXml(xml), nodes = [...elements(root)];
   const paragraphs = nodes.filter(n => n.name === "w:p").map(p => {
     const characters = [...elements(p)].filter(n => n.name === "w:r").flatMap(run => {
       const props = run.children.find(n => n.name === "w:rPr");
       const underline = props?.children.find(n => n.name === "w:u");
-      assert.ok(props?.children.every(n => ["w:rFonts", "w:b", "w:i", "w:sz", "w:color", "w:kern", "w:u"].includes(n.name)) ?? true);
+      assert.ok(props?.children.every(n => ["w:rFonts", "w:b", "w:i", "w:sz", "w:szCs", "w:bCs", "w:iCs", "w:color", "w:kern", "w:u"].includes(n.name)) ?? true);
       assert.equal(attr(underline, "w:color"), undefined, "qualified single underline has no decoration color");
-      const properties = props?.children.filter(n => n.name !== "w:u") ?? [];
+      const properties = latinProperties(props?.children.filter(n => n.name !== "w:u") ?? []);
       return run.children.filter(n => n.name === "w:t" || n.name === "w:tab").flatMap(n => [...(n.name === "w:tab" ? "\t" : n.text)].map(text => ({text, underline: attr(underline, "w:val") ?? "none", properties})));
     });
     return {characters, properties: p.children.filter(n => n.name !== "w:r")};

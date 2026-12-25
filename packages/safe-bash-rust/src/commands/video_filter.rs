@@ -1,5 +1,8 @@
 use super::png_pixels::Raster;
 
+#[path = "video_filter/hue.rs"]
+mod hue;
+
 #[path = "video_filter/eq.rs"]
 mod eq;
 
@@ -17,6 +20,10 @@ pub(super) struct Filter<'a> {
 
 impl<'a> Filter<'a> {
     pub fn apply_frame(&self, mut frame: super::y4m::Frame, limit: usize) -> Result<super::y4m::Frame, String> {
+        if self.name == "hue" {
+            hue::apply(self.raw, &mut frame, limit)?;
+            return Ok(frame);
+        }
         if self.name == "eq" {
             eq::apply(self.raw, &mut frame, limit)?;
             return Ok(frame);

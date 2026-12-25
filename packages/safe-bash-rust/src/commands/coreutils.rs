@@ -27400,7 +27400,7 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         }
         if !after_double_dash && a == "--help" {
             return ok_out(
-                "Usage: sleep NUMBER[smhd] ...\nSum finite nonnegative decimal or hexadecimal durations; cancellation clears pending timers.\n",
+                "Usage: sleep NUMBER[smhd] ...\nSum nonnegative decimal or hexadecimal durations, including infinity; cancellation clears pending timers.\n",
             );
         }
         if !after_double_dash && a == "--version" {
@@ -27416,24 +27416,27 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
     }
 
     let mut parsed = Vec::with_capacity(operands.len());
+    let mut stderr = String::new();
     for op in operands {
         match crate::commands::parse_sleep_interval(op) {
             Ok(iv) => parsed.push(iv),
             Err(crate::commands::SleepParseError::Invalid) => {
-                return err_out(&format!("sleep: invalid time interval: {op}\n"), 1);
-            }
-            Err(crate::commands::SleepParseError::Overflow) => {
-                return err_out("sleep: time interval exceeds supported finite range\n", 1);
+                stderr.push_str(&format!(
+                    "sleep: invalid time interval {}\n",
+                    quote_bytes(op.as_bytes())
+                ));
             }
         }
     }
+    if !stderr.is_empty() {
+        stderr.push_str("Try 'sleep --help' for more information.\n");
+        return err_out(&stderr, 1);
+    }
 
-    let total_ms = match crate::commands::sum_sleep_intervals_ms(&parsed) {
-        Ok(ms) => ms,
-        Err(()) => {
-            return err_out("sleep: time interval exceeds supported finite range\n", 1);
-        }
-    };
+    // Saturate unbounded durations at the host wait's integer range. The virtual
+    // clock still applies timeout deadlines; host waits retain bounded chunks
+    // and cancellation, without allocating or expanding enormous exponents.
+    let total_ms = crate::commands::sum_sleep_intervals_ms(&parsed).unwrap_or(u64::MAX);
 
     if total_ms > 0 {
         crate::commands::advance_virtual_clock(total_ms as f64, env);

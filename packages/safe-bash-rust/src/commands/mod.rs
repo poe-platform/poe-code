@@ -860,6 +860,7 @@ pub fn tick_virtual_loop(env: &BTreeMap<String, String>) {
 
 #[derive(Clone, Debug)]
 pub enum SleepInterval {
+    Unbounded,
     Decimal {
         coefficient: String,
         scale: i128,
@@ -871,7 +872,6 @@ pub enum SleepInterval {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SleepParseError {
     Invalid,
-    Overflow,
 }
 
 const MAX_SAFE_INT_U128: u128 = 9_007_199_254_740_991;
@@ -944,6 +944,10 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         (1i32, body)
     };
 
+    if sign > 0 && (rest.eq_ignore_ascii_case("inf") || rest.eq_ignore_ascii_case("infinity")) {
+        return Ok(SleepInterval::Unbounded);
+    }
+
     if let Some(hex_body) = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X")) {
         let (mantissa, exp_str) = if let Some((m, e)) = hex_body.split_once('p') {
             (m, Some(e))
@@ -982,7 +986,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         let bits = (digits.len() as i128 - 1) * 4 + first_bits;
         let shift = exp - (frac.len() as i128) * 4;
         if bits + shift > 44 {
-            return Err(SleepParseError::Overflow);
+            return Ok(SleepInterval::Unbounded);
         }
         if bits + shift < -1074 {
             return Ok(SleepInterval::Millis(0));
@@ -990,7 +994,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         let sign_str = if sign < 0 { "-" } else { "" };
         let val = parse_hex_float(sign_str, whole, frac, exp) * (multiplier as f64);
         if !val.is_finite() || val.ceil() > (MAX_SAFE_INT_U128 as f64) {
-            return Err(SleepParseError::Overflow);
+            return Ok(SleepInterval::Unbounded);
         }
         return Ok(SleepInterval::Millis(val.ceil() as u64));
     }
@@ -1032,7 +1036,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
     let trailing_zeros = (trimmed.len() - trimmed_right.len()) as i128;
     let scale = exp - (frac.len() as i128) + trailing_zeros;
     if (trimmed_right.len() as i128) + scale > 16 {
-        return Err(SleepParseError::Overflow);
+        return Ok(SleepInterval::Unbounded);
     }
     Ok(SleepInterval::Decimal {
         coefficient: trimmed_right.to_string(),
@@ -1080,6 +1084,7 @@ pub fn sum_sleep_intervals_ms(intervals: &[SleepInterval]) -> Result<u64, ()> {
 
     for iv in intervals {
         match iv {
+            SleepInterval::Unbounded => return Err(()),
             SleepInterval::Millis(ms) => {
                 total_ms = total_ms.saturating_add(*ms as u128);
             }

@@ -1121,7 +1121,8 @@ impl ZeroRegex {
                 .map_err(|_| "Invalid regular expression")?
                 .into_owned()
         };
-        let (ere, _) = super::text::sed_pattern(&source, false, true, false)?;
+        let (ere, _) =
+            super::text::sed_pattern(&source, super::text::PatternSyntax::GnuBasic, true, false)?;
         let branches =
             parse_rx_branches(&ere, false, RxDialect::Csplit { bytewise }).map_err(|err| err.message)?;
         let mut rx = Self::from_branches([branches], false, false, false);
@@ -3842,10 +3843,17 @@ fn parse_rx_branches(
                     .into());
                 }
             }
-            if strict_ere && !yq && matches!(chars.get(idx), Some('*' | '+' | '?' | '{')) {
+            // nl and csplit use GNU BRE, which permits stacked repetitions;
+            // keep the stricter ERE profiles' existing rejection.
+            let gnu_bre = matches!(dialect, RxDialect::Csplit { .. });
+            if strict_ere
+                && !yq
+                && !gnu_bre
+                && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'))
+            {
                 return Err("nested quantifier is not supported".into());
             }
-            let stacked = (rg || sed_command)
+            let stacked = (rg || sed_command || gnu_bre)
                 && idx != before_quantifier
                 && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'));
             if rg && idx != before_quantifier {

@@ -333,7 +333,9 @@ export class SharpInstance extends Duplex {
   private readonly joinInputs: readonly (Uint8Array | ArrayBuffer | string | SharpInputOptions)[] | undefined;
   private readonly inputOptions: SharpInputOptions | undefined;
   private readonly nodes: ImageAstNode[] = [];
-  private outputOptions: OutputEncodeOptions = {};
+  private outputOptions: OutputEncodeOptions = {
+    pngExcludeChunks: ["eXIf", "orNT", "iCCP", "iTXt", "zTXt", "tEXt", "pHYs"]
+  };
   private streamIn = false;
   private streamInFinished = false;
   private streamFailure?: Error;
@@ -1960,6 +1962,7 @@ export class SharpInstance extends Duplex {
     });
     this.outputOptions = {
       ...this.outputOptions,
+      pngExcludeChunks: [],
       ...(density !== undefined ? { density } : {}),
       ...(orientation !== undefined ? { orientation } : {})
     };

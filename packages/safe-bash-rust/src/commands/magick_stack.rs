@@ -461,7 +461,7 @@ pub(super) fn indices(spec: &str, len: usize, limit: usize, mode: IndexMode) -> 
             }
             out.push(index as usize);
         } else if matches!(mode, IndexMode::RejectMissing) {
-            return Err("invalid image index");
+            return Err("no such image");
         }
     }
     Ok(out)

@@ -1,0 +1,33 @@
+{
+  "reference": "CPython 3.14.2 / Pyodide 314.0.6",
+  "cases": [
+    {"encoding":"cp950","hex":"","text":""},
+    {"encoding":"cp950","hex":"00417f","text":"\u0000A"},
+    {"encoding":"cp950","hex":"a440","text":"一"},
+    {"encoding":"cp950","hex":"a145","text":"‧"},
+    {"encoding":"cp950","hex":"a3e1","text":"€"},
+    {"encoding":"cp950","hex":"f9d6","text":"碁"},
+    {"encoding":"cp950","hex":"a1c2","text":"¯"},
+    {"encoding":"cp950","hex":"80","text":null},
+    {"encoding":"cp950","hex":"ff","text":null},
+    {"encoding":"cp950","hex":"8140","text":null},
+    {"encoding":"cp950","hex":"a420","text":null},
+    {"encoding":"cp950","hex":"a47f","text":null},
+    {"encoding":"cp950","hex":"a4ff","text":null},
+    {"encoding":"cp950","hex":"a4","text":null},
+    {"encoding":"big5","hex":"","text":""},
+    {"encoding":"big5","hex":"00417f","text":"\u0000A"},
+    {"encoding":"big5","hex":"a440","text":"一"},
+    {"encoding":"big5","hex":"a145","text":"•"},
+    {"encoding":"big5","hex":"a3e1","text":null},
+    {"encoding":"big5","hex":"f9d6","text":null},
+    {"encoding":"big5","hex":"a1c2","text":"‾"},
+    {"encoding":"big5","hex":"80","text":null},
+    {"encoding":"big5","hex":"ff","text":null},
+    {"encoding":"big5","hex":"8140","text":null},
+    {"encoding":"big5","hex":"a420","text":null},
+    {"encoding":"big5","hex":"a47f","text":null},
+    {"encoding":"big5","hex":"a4ff","text":null},
+    {"encoding":"big5","hex":"a4","text":null}
+  ]
+}

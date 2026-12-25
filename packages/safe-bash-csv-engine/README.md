@@ -29,7 +29,7 @@ For application workflows, use [csvcut](../safe-bash-command-csvcut/README.md), 
 csvcut -c name,total sales.csv
 ```
 
-Internal consumers choose a `CsvDialect` and supply a `CsvBudget`. Event callbacks let callers spool large fields without building row arrays; drain queued callback work before pushing the next input chunk.
+Internal consumers choose a `CsvDialect` and supply a `CsvBudget`. Set `encoding` to `cp950` (also `950` or `ms950`) for Windows Traditional Chinese CSV files; CP950 preserves its mappings separately from Big5 and rejects invalid or truncated input. Event callbacks let callers spool large fields without building row arrays; drain queued callback work before pushing the next input chunk.
 
 ## Behavior and limits
 

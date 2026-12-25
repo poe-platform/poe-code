@@ -1984,6 +1984,9 @@ fn cmd_ln(
                         return err_out(&message, 2);
                     };
                     if flag == 't' {
+                        if target_dir.is_some() {
+                            return err_out("ln: multiple target directories specified\n", 1);
+                        }
                         target_dir = Some(value.to_owned());
                     } else {
                         backup_suffix = value;

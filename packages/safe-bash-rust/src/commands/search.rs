@@ -9166,23 +9166,31 @@ fn parse_perm_arg_strict(s: &str) -> Result<(char, u32), String> {
                 return Err(format!("find: invalid mode: '{rest}'"));
             }
             i += 1;
-            let mut r = false;
-            let mut w = false;
-            let mut x = false;
-            let mut s_bit = false;
-            let mut t_bit = false;
+            let start = i;
             while i < bytes.len() && !matches!(bytes[i], b'+' | b'-' | b'=') {
-                match bytes[i] {
-                    b'r' => r = true,
-                    b'w' => w = true,
-                    b'x' | b'X' => x = true,
-                    b's' => s_bit = true,
-                    b't' => t_bit = true,
-                    _ => return Err(format!("find: invalid mode: '{rest}'")),
-                }
                 i += 1;
             }
-            let rwx = (if r { 4 } else { 0 }) | (if w { 2 } else { 0 }) | (if x { 1 } else { 0 });
+            let mut s_bit = false;
+            let mut t_bit = false;
+            let rwx = match &bytes[start..i] {
+                b"u" => (mode >> 6) & 7,
+                b"g" => (mode >> 3) & 7,
+                b"o" => mode & 7,
+                permissions => {
+                    let mut rwx = 0;
+                    for permission in permissions {
+                        match permission {
+                            b'r' => rwx |= 4,
+                            b'w' => rwx |= 2,
+                            b'x' | b'X' => rwx |= 1,
+                            b's' => s_bit = true,
+                            b't' => t_bit = true,
+                            _ => return Err(format!("find: invalid mode: '{rest}'")),
+                        }
+                    }
+                    rwx
+                }
+            };
             let mut bits = 0u32;
             let mut clear_mask = 0u32;
             if who_u {

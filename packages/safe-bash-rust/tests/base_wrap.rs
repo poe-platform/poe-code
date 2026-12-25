@@ -36,20 +36,13 @@ fn base_encoding_wrap_widths_match_native() {
                 let script = format!("printf abcd | {command} {args}");
                 let (mut shell, _) = Shell::with_memory_fs();
                 let result = shell.exec(&script).unwrap();
-                let expected_code = if code == 0 {
-                    0
-                } else if command.starts_with("basenc") {
-                    1
-                } else {
-                    2
-                };
                 let expected = case
                     .get("outputs")
                     .unwrap()
                     .get(encoding)
                     .map(string)
                     .unwrap_or_default();
-                assert_eq!(result.exit_code, expected_code, "{script}: {result:?}");
+                assert_eq!(result.exit_code, code, "{script}: {result:?}");
                 assert_eq!(result.stdout, expected, "{script}");
                 assert_eq!(!result.stderr.is_empty(), code != 0, "{script}");
                 assert!(!result.used_typescript_bridge);

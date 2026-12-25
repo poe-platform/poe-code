@@ -5759,3 +5759,33 @@ Five new recovery cases cover both failures and three non-publishing controls.
 The fix extends the existing readonly checks to retained prefix publication;
 this follow-up will be delivered with the initial implementation. Snapshot format
 remains 134.
+
+
+Readonly implementation and retained-prefix correction passed independent
+build/lint and all 3,590 tests. After one concurrent-main push rejection, the
+isolated checkout rebased with identical tested package/workflow inputs and
+pushed as 9f66bc2c90f4816cc16132d59010cccc7d01a8a5 and
+807a9f863ef1563bc331e59d03eb9f0fc4958691. Remote ancestry was verified and the
+delivery checkout was removed. Owning CI 51812840943 succeeded and published
+0.0.185 (format 134). Downloaded gitHead and SHA-512 matched; 563 installed tests,
+seven background process restarts and ten readonly-variable process restarts
+passed. Integrity:
+sha512-XqrnGNU7U4bgSNiza6wIJA6z/eO4thXFB68O31ypdjRvJ00VTkd7wrWO1j9QEYTtHTw+zCWNL1GuRDZeOZp+wg==.
+Pages 51812840948 was cancelled; root CI 51812841021 remains monitored separately.
+No consumer pins changed.
+
+A further native comparison exposed combined variable-attribute listing filters:
+-r/-i/-x select any requested attribute, while array kinds remain required.
+Twenty-two recorded cases initially had eleven failures. The correction retains
+both requested array kinds for selection (so -aA lists nothing), unions the other
+attributes, and preserves named and local listings. Six extra recorded array
+cases complete the 28-case corpus. Local build/lint and all 3,618 tests pass;
+independent verification and atomic delivery follow. Snapshot format stays 134.
+
+Next language work is nameref. Forty native cases are recorded in
+out/durable-nameref-reference.json; all forty fail on current source. Cases cover
+chains, missing/invalid/circular references, array subscripts and their effects,
+arithmetic/read/loop writes, local/global bindings, declaration/listing/unset,
+readonly interactions and nounset. Plain for-loop assignment to a nameref changes
+its target; declare -nr protects the reference itself, whereas readonly r and
+declare -r r protect its target. No nameref source edits exist yet.

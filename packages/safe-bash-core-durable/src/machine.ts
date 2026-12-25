@@ -1448,6 +1448,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'next') {
             const options = frame.options;
+            let indexed = false, associative = false;
             while (frame.options && frame.index < frame.args.length) {
               const argument = frame.args[frame.index]!;
               if (argument === '--') { frame.options = false; frame.index++; break; }
@@ -1459,8 +1460,8 @@ export class DurableExecution {
                 else if (option === 'n' && builtin === 'readonly') frame.readonlyUnset = true;
                 else if (option === 'r') { if (argument[0] === '-') frame.readonlySet = true; else frame.readonlyUnset = true; }
                 else if (argument[0] === '+' && option !== 'g' && option !== 'p' && option !== 'f' && option !== 'F') throw new SyntaxError(`Unsupported ${builtin} attribute`);
-                else if (option === 'a') frame.arrayKind = 'indexed';
-                else if (option === 'A') frame.arrayKind = 'associative';
+                else if (option === 'a') { frame.arrayKind = 'indexed'; indexed = true; }
+                else if (option === 'A') { frame.arrayKind = 'associative'; associative = true; }
                 else if (option === 'p' && builtin !== 'readonly') frame.listing = true;
                 else if (option === 'p') continue;
                 else if ((option === 'f' || option === 'F') && builtin !== 'local') { if (argument[0] === '+') frame.functionUnset = true; else frame.functionMode = option === 'F' || frame.functionMode === 'names' ? 'names' : 'body'; }
@@ -1489,8 +1490,8 @@ export class DurableExecution {
                   const value = variables[name]!;
                   if (bare && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.unassigned)) return false;
                   return builtin === 'local' ? !Object.hasOwn(frame.assignments, name) && Object.hasOwn(locals, name) && locals[name]!.declared
-                    : (!frame.arrayKind || isArrayVariable(variables[name]) && variables[name].kind === frame.arrayKind) &&
-                      (!frame.readonlySet || state.readonlyVariables.includes(name)) && (!frame.integerSet || state.integers.includes(name)) && (!frame.exportSet || state.exported.includes(name) || Object.hasOwn(frame.assignments, name));
+                    : (!indexed || isArrayVariable(value) && value.kind === 'indexed') && (!associative || isArrayVariable(value) && value.kind === 'associative') &&
+                      (!frame.readonlySet && !frame.integerSet && !frame.exportSet || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && state.integers.includes(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
                 }).sort(sort).map(name => ({ name, format: bare ? 'assignment' : 'declaration' }));
                 if (optionBinding && !bare && !frame.functionMode && (builtin === 'local' || !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.integerUnset && !frame.readonlySet)) frame.names.unshift({ name: '-', format: 'declaration' });
                 if (bare || frame.functionMode && (!frame.integerSet || frame.exportSet || frame.readonlySet)) for (const name of Object.keys(state.functions).sort(sort)) {

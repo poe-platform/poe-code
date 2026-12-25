@@ -1087,8 +1087,10 @@ Requested names retain their argument order; listings without names sort by name
 `local` listings select declarations in the current function scope. Missing names
 return status 1 while remaining requested names still print. `declare -a` and
 `declare -A` without operands list arrays of that kind. `declare -x` lists exported
-variables; `-xp` and `+xp` with named operands print their current attributes
-without changing them. Local listings include all local declarations regardless
+variables. Combined `-r`, `-i`, and `-x` filters select variables with any requested
+attribute; `-a` and `-A` additionally require the selected array kind. Requesting
+both array kinds without names prints nothing. `-xp` and `+xp` with named operands
+print their current attributes without changing them. Local listings include all local declarations regardless
 of attribute filters. Bare `declare` and `declare +x` print initialized variables
 as reusable assignments, followed by function definitions. Unassigned bindings
 are omitted from those bare listings.

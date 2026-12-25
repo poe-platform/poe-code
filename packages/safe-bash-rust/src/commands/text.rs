@@ -9472,6 +9472,14 @@ fn cmd_apply_patch(
             .map(|l| l.strip_suffix('\r').unwrap_or(l))
             .collect()
     };
+    let lines = if lines.len() >= 4
+        && matches!(lines[0], "<<EOF" | "<<'EOF'" | "<<\"EOF\"")
+        && lines.last().unwrap().ends_with("EOF")
+    {
+        &lines[1..lines.len() - 1]
+    } else {
+        &lines[..]
+    };
     if lines.is_empty()
         || lines[0].trim() != "*** Begin Patch"
         || lines.last().unwrap().trim() != "*** End Patch"

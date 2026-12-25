@@ -15031,7 +15031,7 @@ fn cmd_magick(
             Ok(())
         };
         let scene_name = magick_stack::SceneName::parse(dest.1);
-        let split = if dest.0 == "tga" {
+        let split = if matches!(dest.0, "tga" | "bmp") {
             dest.1 != "-"
         } else {
             !adjoin || !matches!(scene_name, magick_stack::SceneName::Literal)
@@ -15039,7 +15039,7 @@ fn cmd_magick(
         if use_stack
             || split
             || canvas.is_none() && tiff::signature(&bytes)
-            || gif_input && matches!(dest.0, "tiff" | "webp" | "ppm" | "pgm" | "pbm" | "miff" | "tga")
+            || gif_input && matches!(dest.0, "tiff" | "webp" | "ppm" | "pgm" | "pbm" | "miff" | "tga" | "bmp")
         {
             drop(bytes);
             let transform = |im: &mut png_pixels::Raster, range: std::ops::Range<usize>, gif| {

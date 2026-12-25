@@ -1,5 +1,33 @@
 /** Ordinary file APIs use the invocation's bounded, retained descriptors. */
 export const fileOperationsSource = String.raw`
+const removalOptions = (options = {}) => {
+  if (options === null || typeof options !== 'object') throw Object.assign(new TypeError('Expected rm options'), {code:'ERR_INVALID_ARG_TYPE'});
+  const {recursive = false, force = false} = options;
+  if (typeof recursive !== 'boolean' || typeof force !== 'boolean') throw Object.assign(new TypeError('Expected boolean recursive and force'), {code:'ERR_INVALID_ARG_TYPE'});
+  return {recursive,force};
+};
+const removePath = (path, options) => {
+  try {
+    if (fs.lstatSync(path).isDirectory()) {
+      if (!options.recursive) throw Object.assign(new Error('Path is a directory: ' + path), {code:'ERR_FS_EISDIR',errno:21,syscall:'rm',path});
+      for (const name of fs.readdirSync(path)) removePath(path + '/' + name, options);
+      fs.rmdirSync(path);
+    } else fs.unlinkSync(path);
+  } catch (error) {
+    if (!options.force || error.code !== 'ENOENT') throw error;
+  }
+};
+fs.rmSync = (path, options) => { removePath(filePath(path), removalOptions(options)); };
+fs.rm = (path, options, callback) => {
+  if (typeof options === 'function') { callback = options; options = undefined; }
+  if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+  path = filePath(path); options = removalOptions(options);
+  setImmediate(() => {
+    try { removePath(path, options); } catch (error) { return callback(error); }
+    return callback(null);
+  });
+};
+fs.promises.rm = async (path, options) => fs.rmSync(path, options);
 const fileLength = (length = 0) => {
   if (typeof length !== 'number') throw Object.assign(new TypeError('Expected a numeric file length'), {code:'ERR_INVALID_ARG_TYPE'});
   if (!Number.isSafeInteger(length)) throw Object.assign(new RangeError('Invalid file length'), {code:'ERR_OUT_OF_RANGE'});

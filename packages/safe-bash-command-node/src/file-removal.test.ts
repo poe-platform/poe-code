@@ -2,17 +2,97 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, FsError, toByteSource, type FuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, symlinkFusePath, writeFuseFile, readFuseFile } from '@poe-code/safe-fs/runtime-core';
-import { createNodeCommand } from './index.js';
+import { createNodeCommand, type NodeLimits } from './index.js';
 
-async function run(fs: FuseFileSystem, source: string, signal = new AbortController().signal) {
+async function run(fs: FuseFileSystem, source: string, signal = new AbortController().signal, limits: Partial<NodeLimits> = {}) {
   let stdout = '', stderr = '';
-  const result = await createNodeCommand().execute({
+  const result = await createNodeCommand({ limits }).execute({
     command: 'node', args: ['--input-type=module', '-e', source], fs, cwd: '/', env: {}, signal,
     stdin: toByteSource(''), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   return { ...result, stdout, stderr };
 }
+
+for (const api of ['sync', 'callback', 'promise']) {
+  test('rm ' + api + ' removes trees and links, preserves siblings, and reports errors', async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, '/work/nested/deep', { recursive: true });
+      await mkdirFusePath(fs, '/work/empty');
+      await writeFuseFile(fs, '/work/nested/deep/file', Uint8Array.of(42));
+      await writeFuseFile(fs, '/work/a.txt', Uint8Array.of(65));
+      await writeFuseFile(fs, '/work/café.txt', Uint8Array.of(66));
+      await symlinkFusePath(fs, '/work/a.txt', '/work/nested/link');
+      await symlinkFusePath(fs, '/work', '/work/nested/cycle');
+      await symlinkFusePath(fs, '/missing', '/work/dangling');
+      await symlinkFusePath(fs, '/work/nested/deep', '/alias');
+      const result = await run(fs, `
+        import {rmSync,rm} from 'node:fs';
+        import {rm as promiseRm} from 'node:fs/promises';
+        const fs=require('fs'),a=require('assert/strict');
+        const remove=${api === 'sync' ? 'async (...args)=>rmSync(...args)' : api === 'promise' ? 'promiseRm' : `(...args)=>new Promise((resolve,reject)=>{
+          let synchronous=true;
+          rm(...args,error=>{a.equal(synchronous,false);if(error)reject(error);else resolve();});
+          synchronous=false;
+        })`};
+        await a.rejects(remove('/work/nested'),{code:'ERR_FS_EISDIR'});
+        await a.rejects(remove('/work/empty',{force:true}),{code:'ERR_FS_EISDIR'});
+        await a.rejects(remove('/missing'),{code:'ENOENT'});
+        await remove('/missing',{recursive:true,force:true});
+        await remove('/missing',{force:true});
+        await remove('/work/dangling');
+        a.throws(()=>fs.lstatSync('/work/dangling'),{code:'ENOENT'});
+        await remove('/alias/../../empty',{recursive:true});
+        a.equal(fs.existsSync('/work/empty'),false);
+        process.chdir('/work');
+        await remove(new URL('file:///work/nested'),{recursive:true});
+        a.equal(fs.existsSync('nested'),false);
+        a.deepEqual(fs.readdirSync('.').sort(),['a.txt','café.txt']);
+        await remove(Buffer.from('a.txt'));await remove('café.txt',{recursive:true});
+        a.deepEqual(fs.readdirSync('.'),[]);
+        console.log('passed');
+      `);
+      assert.deepEqual(result, { exitCode: 0, stdout: 'passed\n', stderr: '' });
+    } finally { await fs.destroy(); }
+  });
+}
+
+test('rm validates options before mutation and captures callback arguments', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/tree');
+    await writeFuseFile(fs, '/tree/file', Uint8Array.of(42));
+    const result = await run(fs, `
+      const fs=require('fs'),a=require('assert/strict');
+      for(const options of [null,42,'bad',{recursive:1},{force:'true'}]) {
+        a.throws(()=>fs.rmSync('/tree',options),{code:'ERR_INVALID_ARG_TYPE'});
+        a.throws(()=>fs.rm('/tree',options,()=>{}),{code:'ERR_INVALID_ARG_TYPE'});
+        await a.rejects(fs.promises.rm('/tree',options),{code:'ERR_INVALID_ARG_TYPE'});
+      }
+      a.throws(()=>fs.rm('/tree'),{name:'TypeError'});
+      a.equal(fs.readFileSync('/tree/file').toString('hex'),'2a');
+      const path=Buffer.from('/tree'),options={recursive:true};
+      const done=new Promise((resolve,reject)=>fs.rm(path,options,error=>{
+        if(error)return reject(error);a.equal(fs.existsSync('/tree'),false);resolve();
+      }));
+      path.fill(120);options.recursive=false;await done;
+      console.log('passed');
+    `);
+    assert.deepEqual(result, { exitCode: 0, stdout: 'passed\n', stderr: '' });
+  } finally { await fs.destroy(); }
+});
+
+test('recursive rm retains operation limits', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/tree');
+    for (let i = 0; i < 12; i++) await writeFuseFile(fs, '/tree/' + i, Uint8Array.of(42));
+    const result = await run(fs, `require('fs').rmSync('/tree',{recursive:true,force:true})`, undefined, { operations: 10 });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /operation.*limit exceeded/);
+  } finally { await fs.destroy(); }
+});
 
 test('rmdirSync removes only empty directories and uses physical parent traversal', async () => {
   const fs = createMemoryFuseFileSystem();
@@ -43,7 +123,8 @@ test('rmdirSync removes only empty directories and uses physical parent traversa
 
 for (const method of ['rmdir','unlink'] as const) {
 for (const failure of ['none','access','unsupported','cancel'] as const) {
-  test(method + 'Sync releases path references after ' + failure, async () => {
+for (const recursive of [false, true]) {
+  test((recursive ? 'recursive rm using ' : '') + method + 'Sync releases path references after ' + failure, async () => {
     const memory = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error('cancel removal');
     let lookups = 0, forgotten = 0;
     const fs = new Proxy(memory, { get(target, key) {
@@ -63,7 +144,7 @@ for (const failure of ['none','access','unsupported','cancel'] as const) {
       await mkdirFusePath(memory, '/parent', {recursive:true});
       if(method === 'rmdir')await mkdirFusePath(memory, '/parent/empty');
       else await writeFuseFile(memory, '/parent/empty', Uint8Array.of(42));
-      const execute = () => run(fs, `try { require('fs')[${JSON.stringify(method+'Sync')}]('/parent/empty'); } catch(error) { console.log(error.code); }`, controller.signal);
+      const execute = () => run(fs, `try { ${recursive ? "require('fs').rmSync('/parent',{recursive:true,force:true})" : `require('fs')[${JSON.stringify(method+'Sync')}]('/parent/empty')`}; } catch(error) { console.log(error.code); }`, controller.signal);
       if(failure === 'cancel') await assert.rejects(execute, error => error === reason);
       else {
         const result = await execute(); assert.equal(result.exitCode, 0, result.stderr);
@@ -74,6 +155,7 @@ for (const failure of ['none','access','unsupported','cancel'] as const) {
   });
 }
 
+}
 }
 
 test('temporary-file errno constants match guest errors without inheriting host errno values', async () => {

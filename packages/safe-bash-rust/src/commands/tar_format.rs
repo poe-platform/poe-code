@@ -6,7 +6,7 @@ mod sparse;
 const MAX_TIMESTAMP_NS: i128 = 8_640_000_000_000_000_000_000;
 
 fn split_name(name: &str) -> Option<(&str, &str)> {
-    if !name.is_ascii() || name.contains('\0') {
+    if name.contains('\0') {
         return None;
     }
     if name.len() <= 100 {
@@ -125,14 +125,14 @@ pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Res
         }
         Some((e.name.as_str(), ""))
     } else {
-        split_name(&e.name)
+        split_name(&e.name).filter(|_| !pax || e.name.is_ascii())
     }
     .unwrap_or_else(|| {
         record(&mut records, "path", &e.name);
         ("PaxEntry", "")
     });
     let link =
-        if e.linkname.len() > 100 || !v7 && !e.linkname.is_ascii() || e.linkname.contains('\0') {
+        if e.linkname.len() > 100 || pax && !e.linkname.is_ascii() || e.linkname.contains('\0') {
             if v7 {
                 return Err("link does not fit V7 header".into());
             }
@@ -604,6 +604,75 @@ pub(super) fn read_members(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ustar_name_limits_count_bytes_and_reject_nul() {
+        for name in [
+            "é".repeat(51),
+            format!("{}/a", "文".repeat(52)),
+            format!("dir/{}", "é".repeat(51)),
+            "文\0.txt".into(),
+        ] {
+            assert!(split_name(&name).is_none(), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn utf8_link_fields_keep_ustar_limits_and_pax_records() {
+        for link in [
+            "文.txt".to_owned(),
+            "é".repeat(50),
+            "é".repeat(51),
+            "文\0.txt".into(),
+        ] {
+            let entry = TarEntry {
+                name: "文.txt".into(),
+                typeflag: b'2',
+                mode: 0o777,
+                mtime_ns: 1_000_000_000,
+                atime_ns: None,
+                uid: 0,
+                gid: 0,
+                linkname: link.clone(),
+                content: Vec::new(),
+            };
+            let mut archive = Vec::new();
+            let result = write_member(&mut archive, &entry, "ustar");
+            if link.len() > 100 || link.contains('\0') {
+                assert!(result.unwrap_err().contains("metadata requires PAX format"));
+                assert!(archive.is_empty());
+                continue;
+            }
+            result.unwrap();
+            assert_eq!(archive[156], b'2');
+            assert_eq!(&archive[157..157 + link.len()], link.as_bytes());
+            archive.clear();
+            write_member(&mut archive, &entry, "pax").unwrap();
+            assert_eq!(archive[156], b'x');
+            let records = std::str::from_utf8(&archive[512..1024]).unwrap();
+            assert!(records.contains("path=文.txt\n"));
+            assert!(records.contains(&format!("linkpath={link}\n")));
+        }
+    }
+
+    #[test]
+    fn ustar_malformed_utf8_fields_remain_invalid() {
+        for offset in [0, 157, 345] {
+            let mut block = header(("a", ""), "b", b'2', 0o777, [0, 0], 1, 0);
+            block[offset] = 0xff;
+            block[148..156].fill(b' ');
+            let sum: u32 = block.iter().map(|&b| u32::from(b)).sum();
+            block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            let mut archive = block.to_vec();
+            archive.resize(1536, 0);
+            assert_eq!(
+                read_members(&archive, false, false, |_, _| panic!(
+                    "invalid member visited"
+                )),
+                Err("invalid UTF-8 archive name or metadata".into())
+            );
+        }
+    }
 
     #[test]
     fn partial_trailing_header_matches_gnu_tar() {

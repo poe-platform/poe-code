@@ -79,11 +79,13 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           directories.push(absolute(directory));
         } else if (isPut && arg === "--verbose") verbose = true;
         else if (isPut && arg === "--force") force = true;
+        else if (isPut && (arg === "--directory" || arg === "--recursive")) continue;
         else if (!arg.startsWith("--")) {
           for (const flag of arg.slice(1)) {
             if (flag === "h") information = "help";
             else if (isPut && flag === "f") force = true;
             else if (isPut && flag === "v") verbose = true;
+            else if (isPut && "drR".includes(flag)) continue;
             else throw new UsageError(`unrecognized option '-${flag}'`);
           }
         } else throw new UsageError(`unrecognized option '${arg}'`);

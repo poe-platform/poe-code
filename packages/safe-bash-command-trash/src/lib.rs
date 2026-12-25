@@ -41,12 +41,14 @@ pub fn run(
                     "--help" => information = Some(help),
                     "--version" => information = Some("trash-put (safe-bash)\n"),
                     "--force" => force = true,
+                    "--directory" | "--recursive" => {}
                     "-" => operands.push(arg),
                     _ if arg.starts_with('-') && !arg.starts_with("--") => {
                         for flag in arg[1..].chars() {
                             match flag {
                                 'h' => information = Some(help),
                                 'f' => force = true,
+                                'd' | 'r' | 'R' => {}
                                 _ => {
                                     return Err(Error::Usage(format!(
                                         "unrecognized option '{arg}'"

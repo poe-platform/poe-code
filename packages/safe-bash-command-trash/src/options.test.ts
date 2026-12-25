@@ -76,6 +76,29 @@ test("trash-put force ignores only missing paths", async () => {
   assert.equal((await run("trash-put", ["-f", "denied"])).exitCode, 74);
 });
 
+for (const flag of ["-d", "--directory", "-r", "-R", "--recursive", "-drR"]) {
+  test(`trash-put accepts ${flag} as a no-op`, async () => {
+    const { run, puts } = recordingBackend();
+    assert.deepEqual(await run("trash-put", [flag, "a", flag, "folder", "--", flag]), {
+      exitCode: 0, stdout: "", stderr: "",
+    });
+    assert.deepEqual(puts.map(call => call.path), ["/work/a", "/work/folder", `/work/${flag}`]);
+    assert.equal((await run("trash-put", [flag])).exitCode, 2);
+    assert.equal(puts.length, 3);
+  });
+}
+
+test("trash compatibility flags compose with force, verbosity, and the alias", async () => {
+  const { run, puts } = recordingBackend();
+  assert.deepEqual(await run("trash", ["-drRfv", "missing", "folder"]), {
+    exitCode: 0, stdout: "", stderr: "trash: trashed 'folder'\n",
+  });
+  assert.deepEqual(puts.map(call => call.path), ["/work/missing", "/work/folder"]);
+  for (const name of ["trash-list", "trash-restore"]) {
+    assert.equal((await run(name, ["--recursive"])).exitCode, 1);
+  }
+});
+
 // trash-put processes each operand; a failed file does not prevent independent files
 // from reaching the atomic backend. -f suppresses only missing-file failures.
 for (const flags of [[], ["-v"], ["-fv"]]) {

@@ -8486,6 +8486,14 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         bc.last_str_out = None;
         return BcVal::from_i64(i64::from(result));
     }
+    if let Some(idx) = find_top_level(s, '&')
+        && s[idx..].starts_with("&&")
+    {
+        let l = eval_bc_val(&s[..idx], bc, depth);
+        let result = l.is_truthy() && eval_bc_val(&s[idx + 2..], bc, depth).is_truthy();
+        bc.last_str_out = None;
+        return BcVal::from_i64(i64::from(result));
+    }
     if let Some((lhs, cmp_op, rhs)) = split_bc_comparison(s) {
         let l = eval_bc_val(lhs, bc, depth);
         let r = eval_bc_val(rhs, bc, depth);
@@ -8794,7 +8802,16 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             scale: sc,
         };
     }
-    BcVal::from_f64_scaled(s.parse::<f64>().unwrap_or(0.0), sc)
+    // Only an uninitialized variable may implicitly evaluate to zero.
+    // Unconsumed input such as `1 2` is not a numeric value.
+    if !s.starts_with(|c: char| c.is_ascii_lowercase())
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        bc.runtime_err = Some("syntax error".to_string());
+    }
+    BcVal::default()
 }
 
 fn balanced_parens(s: &str) -> bool {

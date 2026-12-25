@@ -104,7 +104,10 @@ it(`keeps adjacent story scale scopes distinct with ${source} inheritance (${rou
     const story = glyphs.slice(start, start + 4), scale = source === "reset" ? 1 : 1.5;
     assert.deepEqual(story.map(g => g.matrix[0]), [scale, scale, 1, 1]);
     assert.ok(story.every(g => g.matrix[3] === 1 && g.fontSize / g.matrix[0] === 12 && g.baselineY === story[0]!.baselineY));
+    // Native LibreOffice completes the reset portion at 17.35pt; the
+    // individual H still uses its integer PDF width of 8.664pt.
+    const origins = source === "reset" ? [0, 8.664, 17.35, 26.014] : [0, 12.996, 25.992, 34.656];
     for (let index = 1; index < 4; index++)
-      assert.ok(Math.abs(story[index]!.matrix[4] - story[index - 1]!.matrix[4] - 8.664 * (index < 3 ? scale : 1)) < 0.001);
+      assert.ok(Math.abs(story[index]!.matrix[4] - story[0]!.matrix[4] - origins[index]!) < 0.001);
   }
 });

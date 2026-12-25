@@ -112,9 +112,9 @@ it(`keeps inherited, reset and positioned strikes separate in ${kind} at ${size}
     if (strokes.length === 2) for (const [index, path] of strokes.entries()) {
       const point = path.segments[0]!;
       assert.ok("y" in point);
-      // Selected Caladea bold/italic face: 290-unit position, 50-unit thickness.
-      close(point.y - glyph.baselineY, (size === 24 ? [7.2, 4.8] : [3.6, 2.4])[index]!, "selected face offset");
-      close(path.strokeWidth!, size === 24 ? 0.8 : 0.4, "selected face thickness");
+      // Native LibreOffice Caladea bold/italic device-rounded double strikes.
+      close(point.y - glyph.baselineY, (size === 24 ? [7.3, 3.4] : [3.6, 1.5])[index]!, "selected face offset");
+      close(path.strokeWidth!, size === 24 ? 1.3 : 0.7, "selected face thickness");
       assert.deepEqual(path.strokeColor, {r: 0.8, g: 0, b: 0});
     }
   }

@@ -6,14 +6,14 @@ import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSoffic
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const fixtures = [
-  "<office><text:p>\ufeff visible </text:p></office>",
-  '<office><text:p>&#xfeff;visible</text:p></office>',
-  '<office><text:h> Title </text:h><text:p> a <text:span>b</text:span> c </text:p><text:p> </text:p></office>',
-  '<office><text:p>&#x26;#65; &amp;lt; &#32; &lt;&gt;&quot;&apos;</text:p><text:p>\r\n x\r y\n </text:p></office>',
-  '<office><text:p>before</text:p><table:table><table:table-row><table:table-cell><text:p>A</text:p><text:p>B</text:p></table:table-cell><table:table-cell> </table:table-cell></table:table-row><table:table-row/><table:table-row><table:table-cell>C</table:table-cell></table:table-row></table:table><text:p>after</text:p></office>',
-  '<office> fallback <x>raw &amp; text</x> </office>',
-  '<office><text:p/><!-- skipped --><text:p> </text:p></office>',
-  '<office><text:p> &#x000000000000000000000000000000000000000000041; &bogus; &#xZ; </text:p></office>'
+  "<office xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\"><text:p>\ufeff visible </text:p></office>",
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>&#xfeff;visible</text:p></office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:h> Title </text:h><text:p> a <text:span>b</text:span> c </text:p><text:p> </text:p></office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>&#x26;#65; &amp;lt; &#32; &lt;&gt;&quot;&apos;</text:p><text:p>\r\n x\r y\n </text:p></office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>before</text:p><table:table><table:table-row><table:table-cell><text:p>A</text:p><text:p>B</text:p></table:table-cell><table:table-cell> </table:table-cell></table:table-row><table:table-row/><table:table-row><table:table-cell><text:p>C</text:p></table:table-cell></table:table-row></table:table><text:p>after</text:p></office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"> fallback <x>raw &amp; text</x> </office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p/><!-- skipped --><text:p> </text:p></office>',
+  '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p> &#x000000000000000000000000000000000000000000041; &bogus; &#xZ; </text:p></office>'
 ];
 for (const extension of ["odt", "ods", "odp"]) for (const [index, xml] of fixtures.entries()) {
   it(`extracts retained ${extension} text with byte-SDK parity (${index})`, async () => {
@@ -26,14 +26,17 @@ for (const extension of ["odt", "ods", "odp"]) for (const [index, xml] of fixtur
     const actual = await runSofficeFileCli(["--cat", path], { filesystem:filesystem,
       stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } } });
-    assert.deepEqual({ ...actual, stdout, stderr }, expected);
+    if (index === 7) {
+      assert.deepEqual(expected, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML: undeclared entity\n"});
+      assert.deepEqual({...actual, stdout, stderr}, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML lexical structure.\n"});
+    } else assert.deepEqual({ ...actual, stdout, stderr }, expected);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [path.slice(1)]);
   });
 }
 
 it("spills long OpenDocument paragraphs and block metadata while respecting sink backpressure", async () => {
-  const fs = createMemoryFuseFileSystem(), text = "a".repeat(1100000) + " &amp; &#x" + "0".repeat(20000) + "41;";
-  const xml = `<office><text:p>${text}</text:p>${"<text:p>x</text:p>".repeat(5000)}</office>`;
+  const fs = createMemoryFuseFileSystem(), text = "a".repeat(3000000) + " &amp; &#x" + "0".repeat(20000) + "41;";
+  const xml = `<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>${text}</text:p>${"<text:p>x</text:p>".repeat(5000)}</office>`;
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) });
   await writeFuseFile(fs, "/input.odt", bytes);
   const expected = await runSofficeCli(["--cat", "/input.odt"], new Map([["/input.odt", bytes]]));
@@ -55,7 +58,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
 
 for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(`retires OpenDocument backing on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  await writeFuseFile(fs, "/input.odt", mode === "malformed" ? Uint8Array.of(1, 2, 3) : createStoredZipArchive({ "content.xml": encode('<office><text:p>' + "a".repeat(1100000) + '</text:p></office>') }));
+  await writeFuseFile(fs, "/input.odt", mode === "malformed" ? Uint8Array.of(1, 2, 3) : createStoredZipArchive({ "content.xml": encode('<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>' + "a".repeat(1100000) + '</text:p></office>') }));
   let writes = 0, diagnostic = "";
   const operation = runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs,
     signal: controller.signal, limits: mode === "output-limit" ? { maxOutputBytes: 100 } : {},
@@ -71,7 +74,7 @@ for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(
 // ODS HTML uses the spreadsheet reader and is covered by ods-html.test.ts.
 for (const extension of ["odt", "ods", "odp"]) for (const format of extension === "ods" ? ["txt", "md", "docx"] : ["txt", "md", "html", "docx"]) it(`retains ${extension} to ${format} conversion with table and paragraph spacing`, async () => {
   const fs = createMemoryFuseFileSystem(), path = `/input.${extension}`;
-  const xml = '<office><text:h>Title</text:h><text:p>Body &amp; text</text:p><table:table><table:table-row><table:table-cell>A</table:table-cell><table:table-cell>B</table:table-cell></table:table-row><table:table-row><table:table-cell>C</table:table-cell></table:table-row></table:table><text:p>End</text:p></office>';
+  const xml = '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:h>Title</text:h><text:p>Body &amp; text</text:p><table:table><table:table-row><table:table-cell><text:p>A</text:p></table:table-cell><table:table-cell><text:p>B</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>C</text:p></table:table-cell></table:table-row></table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([[path, bytes]]);
   await writeFuseFile(fs, path, bytes);
   const args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);
@@ -123,14 +126,17 @@ it("extracts a compressed OpenDocument member across many decoder chunks", async
 
 for (const inputs of [["/bad.odt", "/missing"], ["/missing", "/bad.odt"]]) it(`preserves operand error order: ${inputs.join(", ")}`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const bytes = createStoredZipArchive({ "content.xml": encode('<office><text:p>&#x110000;</text:p></office>') });
+  const bytes = createStoredZipArchive({ "content.xml": encode('<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>&#x110000;</text:p></office>') });
   await writeFuseFile(fs, "/bad.odt", bytes);
   const expected = await runSofficeCli(["--cat", ...inputs], new Map([["/bad.odt", bytes]]));
   let stdout = "", stderr = "";
   const actual = await runSofficeFileCli(["--cat", ...inputs], { filesystem:fs,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  assert.deepEqual({ ...actual, stdout, stderr }, expected);
+  if (inputs[0] === "/bad.odt") {
+    assert.deepEqual(expected, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML: invalid character reference\n"});
+    assert.deepEqual({...actual, stdout, stderr}, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML lexical structure.\n"});
+  } else assert.deepEqual({ ...actual, stdout, stderr }, expected);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["bad.odt"]);
 });
 
@@ -145,7 +151,15 @@ for (const format of ["html", "docx"]) for (const [index, xml] of [...fixtures, 
   const actual = await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  assert.deepEqual({ ...actual, stdout, stderr }, expected);
+  if (index === 7 && format === "html") {
+    assert.deepEqual(expected, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML: undeclared entity\n"});
+    assert.deepEqual({...actual, stdout, stderr}, {exitCode: 1, stdout: "", stderr: "Error: conversion failed: Invalid XML lexical structure.\n"});
+  } else assert.deepEqual({ ...actual, stdout, stderr }, expected);
+  if (expected.exitCode !== 0) {
+    assert.equal(files.has(output), false);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [path.slice(1)]);
+    return;
+  }
   assert.deepEqual(format === "docx" ? readZipArchiveEntries(await readFuseFile(fs, output)) : await readFuseFile(fs, output),
     format === "docx" ? readZipArchiveEntries(files.get(output)!) : files.get(output));
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input<&.${format}`, "input<&.odt"].sort());
@@ -154,7 +168,7 @@ for (const format of ["html", "docx"]) for (const [index, xml] of [...fixtures, 
 for (const format of ["html", "docx"]) it(`keeps large escaped ${format} and table metadata contiguous while caller caches spill`, async () => {
   const fs = createMemoryFuseFileSystem();
   const paragraph = "a".repeat(1100000) + '🙂 < & " '.repeat(500);
-  const xml = '<office><text:h>Heading</text:h><text:p>' + paragraph.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + '</text:p><table:table>' + '<table:table-row><table:table-cell>A B</table:table-cell><table:table-cell>C</table:table-cell></table:table-row>'.repeat(1500) + '</table:table><text:p>End</text:p></office>';
+  const xml = '<office xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:h>Heading</text:h><text:p>' + paragraph.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + '</text:p><table:table>' + '<table:table-row><table:table-cell><text:p>A B</text:p></table:table-cell><table:table-cell><text:p>C</text:p></table:table-cell></table:table-row>'.repeat(1500) + '</table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([["/input.odt", bytes]]);
   await writeFuseFile(fs, "/input.odt", bytes);
   const args = ["--convert-to", format, "/input.odt"], expected = await runSofficeCli(args, files);

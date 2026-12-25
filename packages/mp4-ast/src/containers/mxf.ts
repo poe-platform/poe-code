@@ -28,6 +28,7 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     for (let offset = start; offset < bytes.length;) {
       budget.checkCpu();
       bounds(offset, 17);
+      const keyOffset = offset;
       const key = bytes.subarray(offset, offset + 16);
       if (key[0] !== 6 || key[1] !== 14 || key[2] !== 43 || key[3] !== 52) throw new Error("Invalid MXF KLV key");
       offset += 16;
@@ -40,7 +41,7 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
         for (let i = 0; i < count; i++) length = length * 256 + bytes[offset++]!;
       }
       bounds(offset, length);
-      yield { key, offset, length };
+      yield { key, keyOffset, offset, length };
       offset += length;
     }
   }
@@ -171,7 +172,7 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     const pts = previous ? previous.pts + previous.duration : 0;
     budget.checkSamples(stream.samples.length + 1);
     budget.checkDuration((pts + duration) / stream.track.timescale);
-    stream.samples.push({ data, size: klv.length, offset: klv.offset,
+    stream.samples.push({ data, size: klv.length, offset: klv.keyOffset,
       pts, dts: pts - stream.decodeDelay, cts: stream.decodeDelay, duration, isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   const tracks = [...streams.values()].map(({ track, samples }) => ({ ...track, duration: samples.reduce((sum, sample) => sum + sample.duration, 0) }));
@@ -187,8 +188,21 @@ export function mxfAst(): MediaAstPlugin {
     detect: bytes => headerOffset(bytes) >= 0,
     parse: parseMxf,
     probe(bytes, options = {}) {
-      return buildProbeResultFromDoc(parseMxf(bytes, options), bytes.length, options.filename,
+      options = { ...options, budget: options.budget ?? new MediaBudgetTracker(options.limits) };
+      const document = parseMxf(bytes, options);
+      const result = buildProbeResultFromDoc(document, bytes.length, options.filename,
         { ...options, formatName: "mxf", formatLongName: "MXF (Material eXchange Format)" });
+      if (!options.showPackets) return result;
+      // Packet positions identify the KLV key; data and hashes use only its value.
+      const packetData = new Map<string, Uint8Array>();
+      for (const [index, track] of document.tracks.entries()) {
+        for (const sample of track.samples) {
+          options.budget?.checkCpu();
+          options.budget?.allocateMemory(64);
+          packetData.set(`${index}:${sample.offset}:${sample.size}`, sample.data);
+        }
+      }
+      return { ...result, packetData };
     },
     serialize() { throw new Error("MXF serialization is not supported"); }
   };

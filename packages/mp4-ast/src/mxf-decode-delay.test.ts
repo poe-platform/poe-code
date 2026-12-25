@@ -19,7 +19,7 @@ for (const lowDelay of [false, true]) {
     assert.ok(audio.samples.every(sample => sample.dts === sample.pts && sample.cts === 0));
     for (const sample of video.samples) {
       assert.equal(sample.data.buffer, input.buffer);
-      assert.deepEqual(sample.data, input.subarray(sample.offset!, sample.offset! + sample.size));
+      assert.deepEqual(sample.data, input.subarray(sample.offset! + 20, sample.offset! + 20 + sample.size));
     }
   });
 }

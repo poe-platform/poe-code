@@ -25,7 +25,7 @@ impl GitRefManager {
         expected_old: Option<&str>,
     ) -> Result<(), GitError> {
         for oid in new_oid.into_iter().chain(expected_old) {
-            if oid.len() != 40 || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !crate::ObjectFormat::from_repo(fs, gitdir).valid_oid(oid) {
                 return Err(GitError::invalid_oid(oid));
             }
         }

@@ -1,12 +1,19 @@
 //! Git pack encoding from caller-owned object storage.
 use super::git_object::UnwrappedObject;
 use crate::errors::GitError;
-use crate::utils::{shasum_bytes, zlib_deflate};
+use crate::utils::{zlib_deflate};
 
 /// Encode objects as a SHA-1 version-2 pack, without requiring a `MemoryFs`.
 /// The source is consumed one object at a time; its errors abort the pack.
 pub fn encode_pack(
     objects: impl IntoIterator<Item = Result<UnwrappedObject, GitError>>,
+) -> Result<Vec<u8>, GitError> {
+    encode_pack_with_format(objects, crate::ObjectFormat::Sha1)
+}
+
+pub fn encode_pack_with_format(
+    objects: impl IntoIterator<Item = Result<UnwrappedObject, GitError>>,
+    format: crate::ObjectFormat,
 ) -> Result<Vec<u8>, GitError> {
     let mut pack = b"PACK\0\0\0\x02\0\0\0\0".to_vec();
     let mut count = 0u32;
@@ -32,7 +39,7 @@ pub fn encode_pack(
         pack.extend_from_slice(&zlib_deflate(&object.object));
     }
     pack[8..12].copy_from_slice(&count.to_be_bytes());
-    let checksum = shasum_bytes(&pack);
+    let checksum = format.checksum(&pack);
     pack.extend_from_slice(&checksum);
     Ok(pack)
 }

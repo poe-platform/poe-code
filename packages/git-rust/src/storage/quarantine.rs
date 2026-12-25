@@ -28,6 +28,10 @@ impl ObjectQuarantine {
                 break path;
             }
         };
+        // Incoming objects retain the receiver's hash algorithm before promotion.
+        if let Some(config) = fs.read(&format!("{remote_gitdir}/config")) {
+            fs.write(&format!("{gitdir}/config"), &config);
+        }
         let previous = INCOMING.with(|incoming| {
             incoming
                 .borrow_mut()

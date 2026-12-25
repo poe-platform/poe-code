@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::errors::GitError;
 use crate::fs::FileStat;
-use crate::utils::{compare_strings, from_hex, normalize_mode, shasum_bytes, to_hex};
+use crate::utils::{compare_strings, from_hex, normalize_mode, to_hex};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheEntryFlags {
@@ -36,6 +36,7 @@ pub struct GitIndex {
     entries: BTreeMap<String, IndexEntry>,
     unmerged_paths: BTreeSet<String>,
     dirty: bool,
+    pub object_format: crate::ObjectFormat,
 }
 
 impl GitIndex {
@@ -52,6 +53,11 @@ impl GitIndex {
     }
 
     pub fn from_buffer(buffer: &[u8]) -> Result<Self, GitError> {
+        Self::from_buffer_with_format(buffer, crate::ObjectFormat::Sha1)
+    }
+
+    pub fn from_buffer_with_format(buffer: &[u8], format: crate::ObjectFormat) -> Result<Self, GitError> {
+        let hash_len = format.bytes();
         if buffer.is_empty() {
             return Err(GitError::internal("Index file is empty (.git/index)"));
         }
@@ -62,8 +68,8 @@ impl GitIndex {
                 "Invalid dircache magic file number: {magic}"
             )));
         }
-        let body_end = buffer.len().saturating_sub(20);
-        let sha_computed = to_hex(&shasum_bytes(&buffer[..body_end]));
+        let body_end = buffer.len().saturating_sub(hash_len);
+        let sha_computed = to_hex(&format.checksum(&buffer[..body_end]));
         let sha_claimed = to_hex(&buffer[body_end..]);
         if sha_claimed != sha_computed {
             return Err(GitError::internal(&format!(
@@ -80,11 +86,11 @@ impl GitIndex {
             )));
         }
         let num_entries = u32::from_be_bytes([buffer[8], buffer[9], buffer[10], buffer[11]]) as usize;
-        let mut index = Self::new();
+        let mut index = Self { object_format: format, ..Self::default() };
         let mut pos = 12usize;
 
         for _ in 0..num_entries {
-            if pos + 62 > buffer.len() {
+            if pos + 42 + hash_len > body_end {
                 return Err(GitError::internal("Truncated dircache entry"));
             }
             let read_u32 = |offset: usize| -> u32 {
@@ -106,16 +112,16 @@ impl GitIndex {
             let uid = read_u32(pos + 28);
             let gid = read_u32(pos + 32);
             let size = read_u32(pos + 36);
-            let oid = to_hex(&buffer[pos + 40..pos + 60]);
-            let raw_flags = u16::from_be_bytes([buffer[pos + 60], buffer[pos + 61]]);
+            let oid = to_hex(&buffer[pos + 40..pos + 40 + hash_len]);
+            let raw_flags = u16::from_be_bytes([buffer[pos + 40 + hash_len], buffer[pos + 41 + hash_len]]);
             let mut flags = parse_cache_entry_flags(raw_flags);
-            pos += 62;
+            pos += 42 + hash_len;
             if version == 3 && flags.extended {
                 if pos + 2 > body_end { return Err(GitError::internal("Truncated extended index flags")); }
                 flags.skip_worktree = (u16::from_be_bytes([buffer[pos], buffer[pos + 1]]) & 0x4000) != 0;
                 pos += 2;
             }
-            let nul_rel = buffer[pos..]
+            let nul_rel = buffer[pos..body_end]
                 .iter()
                 .position(|&b| b == 0)
                 .ok_or_else(|| GitError::internal("Missing NUL terminator for index path"))?;
@@ -133,7 +139,7 @@ impl GitIndex {
             if padding == 0 {
                 padding = 8;
             }
-            if pos + padding > buffer.len() {
+            if pos + padding > body_end {
                 return Err(GitError::internal("Unexpected end of index file during padding"));
             }
             for &pad_byte in &buffer[pos..pos + padding] {
@@ -306,8 +312,9 @@ impl GitIndex {
     }
 
     pub fn to_object(&self) -> Result<Vec<u8>, GitError> {
+        let hash_len = self.object_format.bytes();
         let flat = self.entries_flat();
-        let mut out = Vec::with_capacity(12 + flat.len() * 72 + 20);
+        let mut out = Vec::with_capacity(12 + flat.len() * (52 + hash_len) + hash_len);
         out.extend_from_slice(b"DIRC");
         let version: u32 = if flat.iter().any(|e| e.flags.extended) { 3 } else { 2 };
         out.extend_from_slice(&version.to_be_bytes());
@@ -326,8 +333,8 @@ impl GitIndex {
             out.extend_from_slice(&entry.gid.to_be_bytes());
             out.extend_from_slice(&entry.size.to_be_bytes());
 
-            let padded_oid = if entry.oid.len() < 40 {
-                format!("{:0<40}", entry.oid)
+            let padded_oid = if entry.oid.len() < hash_len * 2 {
+                format!("{:0<width$}", entry.oid, width = hash_len * 2)
             } else {
                 entry.oid.clone()
             };
@@ -355,7 +362,7 @@ impl GitIndex {
             out.resize(out.len() + padding, 0);
         }
 
-        let sha = shasum_bytes(&out);
+        let sha = self.object_format.checksum(&out);
         out.extend_from_slice(&sha);
         Ok(out)
     }

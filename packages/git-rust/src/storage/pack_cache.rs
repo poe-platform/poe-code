@@ -5,7 +5,7 @@ use crate::errors::GitError;
 use crate::fs::{FileStat, MemoryFs};
 use crate::models::GitPackIndex;
 use crate::models::git_object::UnwrappedObject;
-use crate::utils::{shasum, to_hex};
+use crate::utils::to_hex;
 
 use super::_read_object;
 
@@ -55,7 +55,7 @@ impl PackCache {
         if index.is_none() {
             index = fs
                 .read(&index_path)
-                .map(|bytes| GitPackIndex::from_idx(&bytes))
+                .map(|bytes| GitPackIndex::from_idx_with_format(&bytes, crate::ObjectFormat::from_repo(fs, gitdir)))
                 .transpose()?
                 .flatten()
                 .map(Arc::new);
@@ -71,7 +71,7 @@ impl PackCache {
             };
             let body_end = bytes
                 .len()
-                .checked_sub(20)
+                .checked_sub(crate::ObjectFormat::from_repo(fs, gitdir).bytes())
                 .ok_or_else(|| GitError::internal("Truncated packfile trailer"))?;
             let trailer = to_hex(&bytes[body_end..]);
             let expected = index
@@ -82,7 +82,7 @@ impl PackCache {
                     "Packfile trailer mismatch: expected {expected}, got {trailer}. The packfile may be corrupted."
                 )));
             }
-            let actual = shasum(&bytes[..body_end]);
+            let actual = to_hex(&crate::ObjectFormat::from_repo(fs, gitdir).checksum(&bytes[..body_end]));
             if actual != expected {
                 return Err(GitError::internal(&format!(
                     "Packfile payload corrupted: calculated {actual} but expected {expected}. The packfile may have been tampered with."
@@ -100,7 +100,7 @@ impl PackCache {
                         object: object.object,
                     })
                 };
-                GitPackIndex::from_pack(&bytes, Some(&external))?
+                GitPackIndex::from_pack_with_format(&bytes, Some(&external), crate::ObjectFormat::from_repo(fs, gitdir))?
             };
             index = Some(Arc::new(loaded));
         }

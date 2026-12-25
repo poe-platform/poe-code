@@ -5,7 +5,6 @@ use crate::errors::GitError;
 use crate::fs::{MemoryFs, NodeKind, assert_no_symlink_in_leading_path, discover_gitdir};
 use crate::managers::{GitConfigManager, GitIgnoreManager, GitRefManager};
 use crate::models::GitIndex;
-use crate::storage::hash_object;
 use crate::utils::{dirname, join, normalize_mode, normalize_path};
 
 /// Remove a clean, unlocked linked worktree owned by this repository.
@@ -79,9 +78,10 @@ pub fn remove_worktree(fs: &MemoryFs, gitdir: &str, path: &str) -> Result<(), Gi
     let oid = GitRefManager::resolve(fs, &metadata, "HEAD", None)?;
     let mut head = BTreeMap::new();
     collect_tree_map(fs, &metadata, &oid, "", &mut head)?;
-    let index = GitIndex::from_buffer(
+    let index = GitIndex::from_buffer_with_format(
         &fs.read_file(&join(&[&metadata, "index"]))
             .map_err(|e| GitError::internal(&e.message))?,
+        crate::ObjectFormat::from_repo(fs, &metadata),
     )?;
     let entries = index.entries();
     if entries.len() != head.len() {
@@ -132,7 +132,7 @@ pub fn remove_worktree(fs: &MemoryFs, gitdir: &str, path: &str) -> Result<(), Gi
         } else {
             fs.read_file_auto_crlf(full, autocrlf).ok_or_else(dirty)?
         };
-        if hash_object("blob", &bytes) != committed.oid
+        if crate::ObjectFormat::from_repo(fs, &metadata).hash_object("blob", &bytes) != committed.oid
             || format!("{:06o}", normalize_mode(stat.mode)) != committed.mode
         {
             return Err(dirty());

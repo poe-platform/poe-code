@@ -1,4 +1,4 @@
-use crate::{MemoryFs, cli::CliResult, commands::plumbing::init, utils::join};
+use crate::{MemoryFs, cli::CliResult, commands::plumbing::init_with_format, utils::join};
 
 pub(crate) fn run(
     fs: &MemoryFs,
@@ -8,6 +8,7 @@ pub(crate) fn run(
     args: &[&str],
 ) -> CliResult {
     let mut bare = false;
+    let mut object_format = None;
     let mut quiet = false;
     let mut branch = "master";
     let mut directory = None;
@@ -41,14 +42,14 @@ pub(crate) fn run(
                 (arg, *value)
             };
             if name == "--object-format" {
-                if value != "sha1" {
-                    return CliResult::err(
+                object_format = Some(match value {
+                    "sha1" => crate::ObjectFormat::Sha1,
+                    "sha256" => crate::ObjectFormat::Sha256,
+                    _ => return CliResult::err(
                         128,
-                        format!(
-                            "fatal: unsupported object format '{value}'; this engine supports SHA-1\n"
-                        ),
-                    );
-                }
+                        format!("fatal: unsupported object format '{value}'; this engine supports SHA-1 and SHA-256\n"),
+                    ),
+                });
             } else {
                 branch = value;
             }
@@ -78,7 +79,7 @@ pub(crate) fn run(
         }
     });
     let reinitialized = fs.exists(&join(&[&gdir, "config"]));
-    match init(fs, Some(&target), gitdir, bare, Some(branch)) {
+    match init_with_format(fs, Some(&target), gitdir, bare, Some(branch), object_format) {
         Ok(()) => CliResult::ok(if quiet {
             String::new()
         } else {

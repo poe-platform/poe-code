@@ -121,7 +121,7 @@ impl GitRefManager {
     ) -> Result<(), GitError> {
         assert_writable_ref(ref_name)?;
         let trimmed = value.trim();
-        if trimmed.len() != 40 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !crate::ObjectFormat::from_repo(fs, gitdir).valid_oid(trimmed) {
             return Err(GitError::invalid_oid(value));
         }
         let gitdir = discover_gitdir(fs, gitdir);
@@ -205,7 +205,7 @@ impl GitRefManager {
             return Self::resolve_inner(fs, gitdir, rest, next_depth, visited);
         }
 
-        if ref_name.len() == 40
+        if matches!(ref_name.len(), 40 | 64)
             && ref_name
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -258,7 +258,7 @@ impl GitRefManager {
     pub fn expand(fs: &MemoryFs, raw_gitdir: &str, ref_name: &str) -> Result<String, GitError> {
         let gitdir_buf = discover_gitdir(fs, raw_gitdir);
         let gitdir = gitdir_buf.as_str();
-        if ref_name.len() == 40
+        if matches!(ref_name.len(), 40 | 64)
             && ref_name
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -314,7 +314,7 @@ impl GitRefManager {
         if let Some(rest) = ref_name.strip_prefix("ref: ") {
             return Self::resolve_against_map(rest, Some(fref), next_depth, map);
         }
-        if ref_name.len() == 40
+        if matches!(ref_name.len(), 40 | 64)
             && ref_name
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -382,7 +382,7 @@ impl GitRefManager {
         prune_tags: bool,
     ) -> Result<Vec<String>, GitError> {
         for value in refs.values() {
-            if value.len() != 40 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !crate::ObjectFormat::from_repo(fs, gitdir).valid_oid(value) {
                 return Err(GitError::invalid_oid(value));
             }
         }
@@ -522,9 +522,11 @@ impl GitIndexManager {
         let gitdir = discover_gitdir(fs, gitdir);
         let index_path = join(&[&gitdir, "index"]);
         let mut index = if let Some(bytes) = fs.read(&index_path) {
-            GitIndex::from_buffer(&bytes)?
+            GitIndex::from_buffer_with_format(&bytes, crate::ObjectFormat::from_repo(fs, &gitdir))?
         } else {
-            GitIndex::new()
+            let mut index = GitIndex::new();
+            index.object_format = crate::ObjectFormat::from_repo(fs, &gitdir);
+            index
         };
         
         let res = f(&mut index)?;

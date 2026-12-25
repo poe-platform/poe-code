@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::commands::plumbing::{add_remote, index_pack, init, pack_objects, set_config};
+use crate::commands::plumbing::{add_remote, index_pack, init_with_format, pack_objects, set_config};
 use crate::commands::worktree::{checkout, fast_forward, merge};
 use crate::crypto::base64_encode;
 use crate::errors::GitError;
@@ -524,7 +524,13 @@ pub fn clone(
     let raw_gdir = gitdir
         .map(|s| s.to_string())
         .unwrap_or_else(|| join(&[dir, ".git"]));
-    init(fs, Some(dir), Some(&raw_gdir), false, Some("master"))?;
+    let format = if crate::ssh::is_ssh_or_local_url(url) {
+        let (remote_gitdir, _, _) = crate::ssh::resolve_virtual_remote_gitdir(fs, Some(dir), Some(&raw_gdir), url)?;
+        crate::ObjectFormat::from_repo(fs, &remote_gitdir)
+    } else {
+        crate::ObjectFormat::Sha1
+    };
+    init_with_format(fs, Some(dir), Some(&raw_gdir), false, Some("master"), Some(format))?;
     let remote_name = remote.unwrap_or("origin");
     add_remote(fs, &raw_gdir, remote_name, url, true)?;
     if let Some(cp) = cors_proxy {

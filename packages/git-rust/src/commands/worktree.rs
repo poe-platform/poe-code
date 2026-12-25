@@ -9,12 +9,11 @@ use crate::managers::{
     GitConfigManager, GitIgnoreManager, GitIndexManager, GitRefManager, GitStashManager,
 };
 use crate::models::{CommitObject, GitIndex, GitTree, TreeEntry};
-use crate::storage::{_write_object, hash_object, resolve_filepath_entry};
+use crate::storage::{_write_object, resolve_filepath_entry};
 use crate::utils::{
     is_binary, join, merge_file_bytes, Author,
 };
 
-const EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 pub fn list_files(
     fs: &MemoryFs,
@@ -103,7 +102,7 @@ fn compute_workdir_oid(fs: &MemoryFs, dir: &str, gitdir: &str, filepath: &str) -
         let autocrlf = cfg.get("core.autocrlf").and_then(|v| v.as_bool()).unwrap_or(false);
         fs.read_file_auto_crlf(&full, autocrlf)?
     };
-    Some((hash_object("blob", &bytes), stat))
+    Some((crate::ObjectFormat::from_repo(fs, gitdir).hash_object("blob", &bytes), stat))
 }
 
 pub fn status(
@@ -680,7 +679,7 @@ pub fn commit(
 
         if disallow_empty && !amend {
             let is_empty = if initial_commit {
-                tree_oid == EMPTY_TREE_OID
+                tree_oid == crate::ObjectFormat::from_repo(fs, &gdir).empty_tree()
             } else {
                 ref_commit
                     .as_ref()
@@ -744,7 +743,8 @@ pub fn commit(
         let oid = _write_object(fs, &gdir, "commit", &bytes, "content", None, dry_run)?;
         if !no_update_branch && !dry_run {
             let update_ref = if detached_head { "HEAD" } else { &target_ref };
-            let old_oid = ref_oid.as_deref().unwrap_or("0000000000000000000000000000000000000000");
+            let zero = "0".repeat(crate::ObjectFormat::from_repo(fs, &gdir).bytes() * 2);
+            let old_oid = ref_oid.as_deref().unwrap_or(&zero);
             let subj = comm_obj.message.lines().next().unwrap_or("");
             let action_prefix = if initial_commit {
                 "commit (initial)"
@@ -1647,7 +1647,7 @@ pub(crate) fn merge_trees_3way(
     let merged_tree_oid = if conflicts.is_empty() || dir.is_none() {
         write_directory_tree_recursive(fs, gitdir, &final_entries, "", dry_run)?
     } else {
-        EMPTY_TREE_OID.to_string()
+        crate::ObjectFormat::from_repo(fs, gitdir).empty_tree().to_string()
     };
     if !dry_run && (conflicts.is_empty() || !abort_on_conflict)
         && let Some(d) = dir {

@@ -1714,7 +1714,7 @@ pub fn execute_git_cli_with_input(
                 .flatten()
                 .or_else(|| resolve_ref(fs, &gitdir, "HEAD", None).ok())
                 .unwrap_or_else(|| "HEAD".to_string());
-            let old_head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(40));
+            let old_head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2));
             let start = if create_new {
                 if !crate::is_valid_ref(ref_target, true) {
                     return CliResult::err(
@@ -2333,7 +2333,7 @@ pub fn execute_git_cli_with_input(
                     .ok()
                     .flatten()
                     .unwrap_or_else(|| "HEAD".to_string());
-                let old_head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(40));
+                let old_head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2));
                 let base_oid = c.commit.parent.first().map(|s| s.as_str());
                 if let Err(e) = branch(fs, &gitdir, new_branch, base_oid, true, false) {
                     return CliResult::err(128, format!("fatal: {}\n", e.message));
@@ -2539,6 +2539,9 @@ pub fn execute_git_cli_with_input(
                     "fatal: not a git repository (or any of the parent directories): .git\n",
                 );
             }
+            if sub_args.iter().any(|arg| matches!(*arg, "--show-object-format" | "--show-object-format=storage" | "--show-object-format=input" | "--show-object-format=output")) {
+                return CliResult::ok(format!("{}\n", crate::ObjectFormat::from_repo(fs, &gitdir).name()));
+            }
             if sub_args.contains(&"--show-toplevel") {
                 return CliResult::ok(format!("{repo_root}\n"));
             }
@@ -2623,7 +2626,7 @@ pub fn execute_git_cli_with_input(
                     let Ok(length) = value.parse::<usize>() else {
                         return CliResult::err(128, "fatal: invalid abbreviation length\n");
                     };
-                    short = Some(length.clamp(4, 40));
+                    short = Some(length.clamp(4, crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2));
                 }
             }
             let abbrev = sub_args.contains(&"--abbrev-ref");
@@ -2741,11 +2744,11 @@ pub fn execute_git_cli_with_input(
                 owned = bytes;
                 &owned
             };
-            let result = crate::models::GitObject::validate(object_type, bytes).and_then(|()| {
+            let result = crate::models::GitObject::validate_with_format(object_type, bytes, crate::ObjectFormat::from_repo(fs, &gitdir)).and_then(|()| {
                 if write_flag {
                     crate::storage::_write_object(fs, &gitdir, object_type, bytes, "content", None, false)
                 } else {
-                    Ok(crate::hash_object(object_type, bytes))
+                    Ok(crate::ObjectFormat::from_repo(fs, &gitdir).hash_object(object_type, bytes))
                 }
             });
             match result {
@@ -3071,7 +3074,7 @@ pub fn execute_git_cli_with_input(
                 return CliResult::err(128, "fatal: missing new value\n");
             };
             let expected_old = match positionals.get(if delete { 1 } else { 2 }) {
-                Some(&"") => Some("0".repeat(40)),
+                Some(&"") => Some("0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2)),
                 Some(&old) => match crate::cli_history::resolve(fs, &gitdir, old) {
                     Ok(oid) => Some(oid),
                     Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
@@ -3185,7 +3188,7 @@ pub fn execute_git_cli_with_input(
                 if let Some(val) = arg.strip_prefix("--abbrev=")
                     && let Ok(n) = val.parse::<usize>()
                 {
-                    abbrev = n.clamp(4, 40);
+                    abbrev = n.clamp(4, crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2);
                 }
             }
             let target = positionals.last().copied().unwrap_or("HEAD");
@@ -4615,12 +4618,12 @@ pub fn execute_git_cli_with_input(
                 let remote_url = get_config(fs, &gitdir, &format!("remote.{remote_name}.url"))
                     .map(|v| v.as_str().to_string())
                     .unwrap_or_else(|| remote_name.to_string());
-                let head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(40));
+                let head_oid = resolve_ref(fs, &gitdir, "HEAD", None).unwrap_or_else(|_| "0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2));
                 let cur_b = current_branch(fs, &gitdir, true, false)
                     .ok()
                     .flatten()
                     .unwrap_or_else(|| "refs/heads/main".to_string());
-                let stdin_line = format!("{cur_b} {head_oid} {cur_b} {}\n", "0".repeat(40));
+                let stdin_line = format!("{cur_b} {head_oid} {cur_b} {}\n", "0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2));
                 let pre_p = crate::hooks::run_hook(
                     fs,
                     &repo_root,
@@ -4859,18 +4862,18 @@ pub fn execute_git_cli_with_input(
                 let pack_path = format!("{stem}.pack");
                 let verified = (|| -> Result<GitPackIndex, GitError> {
                     // Check file lengths before MemoryFs copies their contents.
-                    for (path, limit) in [(&idx_path, 8 + 256 * 4 + MAX_OBJECTS * 28 + 40), (&pack_path, MAX_PACK_BYTES)] {
+                    for (path, limit) in [(&idx_path, 8 + 256 * 4 + MAX_OBJECTS * (crate::ObjectFormat::from_repo(fs, &gitdir).bytes() + 8) + crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2), (&pack_path, MAX_PACK_BYTES)] {
                         let stat = fs.stat(path).map_err(|e| GitError::internal(&e.message))?;
                         if !stat.is_file() || stat.size > limit as u64 {
                             return Err(GitError::internal("Invalid or oversized pack/index file"));
                         }
                     }
                     let bytes = fs.read_file(&idx_path).map_err(|e| GitError::internal(&e.message))?;
-                    if GitPackIndex::from_idx(&bytes)?.is_none() {
+                    if GitPackIndex::from_idx_with_format(&bytes, crate::ObjectFormat::from_repo(fs, &gitdir))?.is_none() {
                         return Err(GitError::internal("Invalid packfile IDX"));
                     }
                     let pack = fs.read_file(&pack_path).map_err(|e| GitError::internal(&e.message))?;
-                    let index = GitPackIndex::from_pack::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None)?;
+                    let index = GitPackIndex::from_pack_with_format::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None, crate::ObjectFormat::from_repo(fs, &gitdir))?;
                     // Rebuilding verifies every index field, including fanout, CRCs,
                     // offsets, both checksums, and the absence of trailing bytes.
                     if index.to_buffer()? != bytes {
@@ -4886,7 +4889,7 @@ pub fn execute_git_cli_with_input(
                     let mut entries: Vec<_> = index.offsets.iter().map(|(oid, &offset)| (offset, oid)).collect();
                     entries.sort_unstable();
                     for (i, &(offset, oid)) in entries.iter().enumerate() {
-                        let end = entries.get(i + 1).map_or(index.pack.as_ref().unwrap().len() - 20, |entry| entry.0);
+                        let end = entries.get(i + 1).map_or(index.pack.as_ref().unwrap().len() - index.object_format.bytes(), |entry| entry.0);
                         let object = match index.read(oid) {
                             Ok(object) => object,
                             Err(error) => return CliResult::err(1, format!("error: {p}: {}\n", error.message)),
@@ -5101,7 +5104,7 @@ pub fn execute_git_cli_with_input(
             for p in positionals {
                 let full_p = absolute_path(&effective_cwd, p);
                 if let Some(bytes) = fs.read(&full_p)
-                    && let Ok(Some(idx)) = crate::models::GitPackIndex::from_idx(&bytes)
+                    && let Ok(Some(idx)) = crate::models::GitPackIndex::from_idx_with_format(&bytes, crate::ObjectFormat::from_repo(fs, &gitdir))
                 {
                     for sha in &idx.hashes {
                         let off = idx.offsets.get(sha).copied().unwrap_or(0);
@@ -5419,12 +5422,12 @@ pub fn execute_git_cli_with_input(
                 .first()
                 .and_then(|p| fs.read_str(&absolute_path(&effective_cwd, p)).or_else(|| Some((*p).to_string())))
                 .unwrap_or_default();
-            let mut commit_id = "0000000000000000000000000000000000000000".to_string();
+            let mut commit_id = "0".repeat(crate::ObjectFormat::from_repo(fs, &gitdir).bytes() * 2);
             let mut canonical = String::new();
             for line in raw.lines() {
                 if let Some(rest) = line.strip_prefix("From ")
                     && let Some(sha) = rest.split_whitespace().next()
-                    && sha.len() == 40
+                    && crate::ObjectFormat::from_repo(fs, &gitdir).valid_oid(sha)
                 {
                     commit_id = sha.to_string();
                 } else if (line.starts_with('+') && !line.starts_with("+++"))
@@ -5600,7 +5603,7 @@ pub(crate) fn reset_repository(
         })?;
     }
     let old_oid = resolve_ref(fs, gitdir, "HEAD", None)
-        .unwrap_or_else(|_| "0000000000000000000000000000000000000000".to_string());
+        .unwrap_or_else(|_| "0".repeat(crate::ObjectFormat::from_repo(fs, gitdir).bytes() * 2));
     let head = fs.read_str(&join(&[gitdir, "HEAD"])).unwrap_or_default();
     let ref_name = head.trim().strip_prefix("ref: ").unwrap_or("HEAD");
     let entry_line = format!(

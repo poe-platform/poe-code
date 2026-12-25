@@ -552,7 +552,7 @@ pub fn collect_reachable_objects(
             }
         }
         "tree" => {
-            if let Ok(tree) = crate::models::GitTree::from_bytes(&res.object) {
+            if let Ok(tree) = crate::models::GitTree::from_bytes_with_format(&res.object, crate::ObjectFormat::from_repo(fs, gitdir)) {
                 for entry in tree.entries() {
                     collect_reachable_objects(fs, gitdir, &entry.oid, seen, out);
                 }

@@ -171,7 +171,7 @@ pub fn diff(
         }
         let [old_oid, new_oid] = [old.get(p), new.get(p)].map(|entry| {
             entry
-                .map(|(_, bytes)| crate::hash_object("blob", bytes)[..7].to_string())
+                .map(|(_, bytes)| crate::ObjectFormat::from_repo(fs, gitdir).hash_object("blob", bytes)[..7].to_string())
                 .unwrap_or_else(|| "0000000".to_string())
         });
         let mode = match (old.get(p), new.get(p)) {

@@ -8,7 +8,7 @@ impl GitRefStash {
         stash_commit: &str,
         message: &str,
     ) -> String {
-        let zero = "0000000000000000000000000000000000000000";
+        let zero = "0".repeat(stash_commit.len());
         format!(
             "{zero} {stash_commit} {}\t{}\n",
             format_author(author),

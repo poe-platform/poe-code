@@ -141,7 +141,7 @@ pub(crate) fn run(
     });
     let mut attribution: Vec<_> = (0..lines.len())
         .map(|line| Attribution {
-            oid: "0".repeat(40),
+            oid: "0".repeat(oid.len()),
             commit: uncommitted.clone(),
             path: path.clone(),
             line,

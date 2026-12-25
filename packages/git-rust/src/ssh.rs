@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::commands::plumbing::{init, set_config};
+use crate::commands::plumbing::{init_with_format, set_config};
 use crate::commands::worktree::checkout;
 use crate::crypto::{
     base64_decode, ed25519_public_key, parse_openssh_ed25519_private_key,
@@ -489,10 +489,13 @@ pub fn copy_reachable_objects(
     dst_gitdir: &str,
     tip_oids: &[String],
 ) -> Result<usize, GitError> {
+    if crate::ObjectFormat::from_repo(fs, src_gitdir) != crate::ObjectFormat::from_repo(fs, dst_gitdir) {
+        return Err(GitError::internal("mismatched repository object formats"));
+    }
     let mut oids = Vec::new();
     let mut seen = BTreeSet::new();
     for tip in tip_oids {
-        if tip != "0000000000000000000000000000000000000000" && !tip.is_empty() {
+        if tip.bytes().any(|b| b != b'0') {
             collect_reachable_objects(fs, src_gitdir, tip, &mut seen, &mut oids);
         }
     }
@@ -575,6 +578,9 @@ pub fn ssh_fetch(
     let local_gitdir = discover_gitdir(fs, &raw_gdir);
     let remote_name = remote.unwrap_or("origin");
     let (remote_gitdir, _, _) = resolve_virtual_remote_gitdir(fs, dir, Some(&local_gitdir), url)?;
+    if crate::ObjectFormat::from_repo(fs, &local_gitdir) != crate::ObjectFormat::from_repo(fs, &remote_gitdir) {
+        return Err(GitError::internal("mismatched repository object formats"));
+    }
 
     let server_refs = collect_gitdir_refs(fs, &remote_gitdir);
     let default_branch = server_refs
@@ -661,7 +667,8 @@ pub fn ssh_clone(
         .map(|s| s.to_string())
         .unwrap_or_else(|| join(&[dir, ".git"]));
     let remote_name = remote.unwrap_or("origin");
-    init(fs, Some(dir), Some(&gdir), false, Some("master"))?;
+    let (source, _, _) = resolve_virtual_remote_gitdir(fs, Some(dir), Some(&gdir), url)?;
+    init_with_format(fs, Some(dir), Some(&gdir), false, Some("master"), Some(crate::ObjectFormat::from_repo(fs, &source)))?;
     set_config(
         fs,
         &gdir,
@@ -753,6 +760,9 @@ pub fn ssh_push(
     let local_gitdir = discover_gitdir(fs, &raw_gdir);
     let remote_name = remote.unwrap_or("origin");
     let (remote_gitdir, _, _) = resolve_virtual_remote_gitdir(fs, dir, Some(&local_gitdir), url)?;
+    if crate::ObjectFormat::from_repo(fs, &local_gitdir) != crate::ObjectFormat::from_repo(fs, &remote_gitdir) {
+        return Err(GitError::internal("mismatched repository object formats"));
+    }
 
     let local_ref = match ref_name {
         Some(r) => r.to_string(),
@@ -786,12 +796,12 @@ pub fn ssh_push(
     };
 
     let new_oid = if delete {
-        "0000000000000000000000000000000000000000".to_string()
+        "0".repeat(crate::ObjectFormat::from_repo(fs, &local_gitdir).bytes() * 2)
     } else {
         GitRefManager::resolve(fs, &local_gitdir, &full_local_ref, None)?
     };
     let old_oid = GitRefManager::resolve(fs, &remote_gitdir, &full_remote_ref, None)
-        .unwrap_or_else(|_| "0000000000000000000000000000000000000000".to_string());
+        .unwrap_or_else(|_| "0".repeat(crate::ObjectFormat::from_repo(fs, &local_gitdir).bytes() * 2));
 
     let quarantine = if delete {
         None
@@ -803,7 +813,7 @@ pub fn ssh_push(
 
     if !delete
         && !force
-        && old_oid != "0000000000000000000000000000000000000000"
+        && old_oid.bytes().any(|b| b != b'0')
         && old_oid != new_oid
         && !crate::commands::plumbing::is_descendent(fs, &remote_gitdir, &new_oid, &old_oid, None)
             .unwrap_or(false)

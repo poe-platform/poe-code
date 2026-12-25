@@ -48,13 +48,17 @@ impl GitObject {
 impl GitObject {
     /// Check raw object structure before hashing or storing untrusted content.
     pub fn validate(object_type: &str, object: &[u8]) -> Result<(), GitError> {
+        Self::validate_with_format(object_type, object, crate::ObjectFormat::Sha1)
+    }
+
+    pub fn validate_with_format(object_type: &str, object: &[u8], format: crate::ObjectFormat) -> Result<(), GitError> {
         if object.len() > super::git_pack_index::MAX_OBJECT_BYTES {
             return Err(GitError::internal("object exceeds size limit"));
         }
         let valid = match object_type {
             "blob" => true,
-            "tree" => valid_tree(object),
-            "commit" | "tag" => valid_headers(object_type, object),
+            "tree" => valid_tree(object, format),
+            "commit" | "tag" => valid_headers(object_type, object, format),
             _ => return Err(GitError::internal("invalid object type")),
         };
         if valid {
@@ -67,7 +71,7 @@ impl GitObject {
     }
 }
 
-fn valid_tree(mut bytes: &[u8]) -> bool {
+fn valid_tree(mut bytes: &[u8], format: crate::ObjectFormat) -> bool {
     let mut previous: Option<(&[u8], bool)> = None;
     let mut names = std::collections::BTreeSet::new();
     while !bytes.is_empty() {
@@ -86,7 +90,7 @@ fn valid_tree(mut bytes: &[u8]) -> bool {
             return false;
         };
         let name = &bytes[..nul];
-        let Some(oid) = bytes.get(nul + 1..nul + 21) else {
+        let Some(oid) = bytes.get(nul + 1..nul + 1 + format.bytes()) else {
             return false;
         };
         if name.is_empty()
@@ -114,12 +118,12 @@ fn valid_tree(mut bytes: &[u8]) -> bool {
             }
         }
         previous = Some((name, directory));
-        bytes = &bytes[nul + 21..];
+        bytes = &bytes[nul + 1 + format.bytes()..];
     }
     true
 }
 
-fn valid_headers(object_type: &str, bytes: &[u8]) -> bool {
+fn valid_headers(object_type: &str, bytes: &[u8], format: crate::ObjectFormat) -> bool {
     let headers = if let Some(end) = bytes.windows(2).position(|pair| pair == b"\n\n") {
         &bytes[..end]
     } else if let Some(headers) = bytes.strip_suffix(b"\n") {
@@ -132,14 +136,14 @@ fn valid_headers(object_type: &str, bytes: &[u8]) -> bool {
     }
     let mut lines = headers.split(|&b| b == b'\n').peekable();
     if object_type == "commit" {
-        if !valid_oid_line(lines.next(), b"tree ") {
+        if !valid_oid_line(lines.next(), b"tree ", format) {
             return false;
         }
         while lines
             .peek()
             .is_some_and(|line| line.starts_with(b"parent "))
         {
-            if !valid_oid_line(lines.next(), b"parent ") {
+            if !valid_oid_line(lines.next(), b"parent ", format) {
                 return false;
             }
         }
@@ -147,7 +151,7 @@ fn valid_headers(object_type: &str, bytes: &[u8]) -> bool {
             && valid_identity(lines.next(), b"committer ")
             && !bytes.contains(&0)
     } else {
-        if !valid_oid_line(lines.next(), b"object ") {
+        if !valid_oid_line(lines.next(), b"object ", format) {
             return false;
         }
         if !matches!(
@@ -169,9 +173,9 @@ fn valid_headers(object_type: &str, bytes: &[u8]) -> bool {
     }
 }
 
-fn valid_oid_line(line: Option<&[u8]>, prefix: &[u8]) -> bool {
+fn valid_oid_line(line: Option<&[u8]>, prefix: &[u8], format: crate::ObjectFormat) -> bool {
     line.and_then(|line| line.strip_prefix(prefix))
-        .is_some_and(|oid| oid.len() == 40 && oid.iter().all(u8::is_ascii_hexdigit))
+        .is_some_and(|oid| oid.len() == format.bytes() * 2 && oid.iter().all(u8::is_ascii_hexdigit))
 }
 
 fn valid_identity(line: Option<&[u8]>, prefix: &[u8]) -> bool {

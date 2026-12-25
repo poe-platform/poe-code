@@ -426,8 +426,17 @@ fn main() {
     } else {
         Some(dot_git)
     };
-    let index = index_dir.and_then(|dir| stdfs::read(dir.join("index")).ok())
-        .and_then(|bytes| git_rust::models::GitIndex::from_buffer(&bytes).ok());
+    let index = index_dir.and_then(|dir| {
+        let config = stdfs::read_to_string(dir.join("config")).unwrap_or_default();
+        let config = git_rust::models::GitConfig::from(&config);
+        let format = if config.get("extensions.objectformat").is_some_and(|v| v.as_str() == "sha256") {
+            git_rust::ObjectFormat::Sha256
+        } else {
+            git_rust::ObjectFormat::Sha1
+        };
+        let bytes = stdfs::read(dir.join("index")).ok()?;
+        git_rust::models::GitIndex::from_buffer_with_format(&bytes, format).ok()
+    });
     let indexed_paths: BTreeSet<PathBuf> = index.as_ref().map(|index| {
         index.entries().into_iter().map(|entry| repo_root_path.join(entry.path)).collect()
     }).unwrap_or_default();

@@ -95,7 +95,7 @@ pub fn execute(fs: &MemoryFs, root: &str, gitdir: &str, args: &[&str]) -> Result
                 } else {
                     fs.read(&full)
                 };
-                if bytes.is_none_or(|b| crate::hash_object("blob", &b) != e.oid) {
+                if bytes.is_none_or(|b| crate::ObjectFormat::from_repo(fs, gitdir).hash_object("blob", &b) != e.oid) {
                     return Err(GitError::internal(&format!(
                         "cannot sparsify modified file: {}",
                         e.path

@@ -4,9 +4,8 @@ use std::sync::OnceLock;
 use crate::errors::GitError;
 use crate::fs::{FileStat, MemoryFs, NodeKind, discover_gitdir};
 use crate::managers::{GitConfigManager, GitIgnoreManager, GitIndexManager, GitRefManager};
-use crate::models::GitObject;
 use crate::storage::{_read_object, resolve_tree};
-use crate::utils::{join, shasum};
+use crate::utils::join;
 
 #[derive(Debug, Clone)]
 pub enum Walker {
@@ -38,6 +37,7 @@ enum ContentSource {
         fs: MemoryFs,
         path: String,
         autocrlf: bool,
+        format: crate::ObjectFormat,
     },
     Object {
         fs: MemoryFs,
@@ -68,7 +68,10 @@ impl WalkerEntry {
         self.oid
             .get_or_init(|| {
                 self.content()
-                    .map(|bytes| shasum(&GitObject::wrap("blob", bytes)))
+                    .map(|bytes| match self.source.as_ref() {
+                        Some(ContentSource::Workdir { format, .. }) => format.hash_object("blob", bytes),
+                        _ => unreachable!("object entries already have an oid"),
+                    })
             })
             .as_deref()
     }
@@ -76,7 +79,7 @@ impl WalkerEntry {
     pub fn content(&self) -> Option<&[u8]> {
         self.content
             .get_or_init(|| match self.source.as_ref()? {
-                ContentSource::Workdir { fs, path, autocrlf } => {
+                ContentSource::Workdir { fs, path, autocrlf, .. } => {
                     if self.mode == Some(0o120000) {
                         return fs.readlink(path).ok();
                     }
@@ -122,6 +125,7 @@ impl WalkerEntry {
 
 fn workdir_children(
     fs: &MemoryFs,
+    gitdir: &str,
     dir: &str,
     path: &str,
     autocrlf: bool,
@@ -154,6 +158,7 @@ fn workdir_children(
                     fs: fs.clone(),
                     path,
                     autocrlf,
+                    format: crate::ObjectFormat::from_repo(fs, gitdir),
                 }),
             }
         };
@@ -283,7 +288,7 @@ where
                 let oid = match GitRefManager::resolve(fs, &gdir, ref_name, None) {
                     Ok(oid) => oid,
                     Err(_) if GitRefManager::is_unborn_branch(fs, &gdir, ref_name) => {
-                        "4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_string()
+                        crate::ObjectFormat::from_repo(fs, gitdir).empty_tree().to_string()
                     }
                     Err(err) => return Err(err),
                 };
@@ -340,7 +345,7 @@ where
         out.push(value);
         for (i, oid) in directories {
             let children = match &trees[i] {
-                Walker::Workdir => workdir_children(fs, dir.unwrap(), &path, autocrlf),
+                Walker::Workdir => workdir_children(fs, &gdir, dir.unwrap(), &path, autocrlf),
                 Walker::Tree { .. } => tree_children(fs, &gdir, oid.as_deref().unwrap())?,
                 Walker::Stage => stages
                     .get_mut(&i)

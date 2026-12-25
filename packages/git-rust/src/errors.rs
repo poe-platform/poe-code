@@ -348,7 +348,7 @@ impl GitError {
         data.insert("value".into(), ErrorDataValue::Str(value.into()));
         Self::new(
             ErrorCode::InvalidOidError,
-            format!("Expected a 40-char hex object id but saw \"{value}\"."),
+            format!("Expected a 40- or 64-char hex object id but saw \"{value}\"."),
             data,
         )
     }

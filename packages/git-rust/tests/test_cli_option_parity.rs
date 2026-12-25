@@ -45,7 +45,7 @@ fn init_parses_options_before_creating_any_files() {
         (vec!["init", "--initial-branch"], 129, "requires a value"),
         (vec!["init", "--initial-branch="], 128, "branch"),
         (
-            vec!["init", "--object-format=sha256"],
+            vec!["init", "--object-format=sha512"],
             128,
             "unsupported object format",
         ),

@@ -4,7 +4,7 @@ use crate::cli::CliResult;
 use crate::models::git_object::UnwrappedObject;
 use crate::models::git_pack_index::{MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_PACK_BYTES};
 use crate::models::{GitAnnotatedTag, GitCommit, GitIndex, GitObject, GitPackIndex, GitTree};
-use crate::utils::{join, shasum, zlib::zlib_inflate_bounded, zlib_deflate};
+use crate::utils::{join, zlib::zlib_inflate_bounded, zlib_deflate};
 use crate::{GitError, MemoryFs};
 
 fn read_bounded(fs: &MemoryFs, path: &str, limit: usize) -> Result<Vec<u8>, GitError> {
@@ -38,8 +38,9 @@ fn inspect_object(
     oid: &str,
     object: &UnwrappedObject,
     shallow: bool,
+    format: crate::ObjectFormat,
 ) -> Result<Vec<(String, String)>, GitError> {
-    GitObject::validate(&object.object_type, &object.object)
+    GitObject::validate_with_format(&object.object_type, &object.object, format)
         .map_err(|e| GitError::internal(&format!("{oid}: {}", e.message)))?;
     let mut links = Vec::new();
     match object.object_type.as_str() {
@@ -51,7 +52,7 @@ fn inspect_object(
             }
         }
         "tree" => {
-            for entry in GitTree::from_bytes(&object.object)?.entries() {
+            for entry in GitTree::from_bytes_with_format(&object.object, format)?.entries() {
                 // Gitlinks belong to another repository.
                 if entry.mode != "160000" {
                     links.push((entry.oid.clone(), entry.entry_type.clone()));
@@ -69,6 +70,7 @@ fn inspect_object(
 
 /// Validate physical objects before trusting refs or removing redundant storage.
 fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, String>, GitError> {
+    let format = crate::ObjectFormat::from_repo(fs, gitdir);
     let mut objects = BTreeMap::new();
     let mut links = Vec::new();
     let shallow = crate::GitShallowManager::read(fs, gitdir);
@@ -82,7 +84,7 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
                 "Repository exceeds maintenance object budget",
             ));
         }
-        links.extend(inspect_object(oid, &object, shallow.contains(oid))?);
+        links.extend(inspect_object(oid, &object, shallow.contains(oid), format)?);
         objects.insert(oid.to_owned(), object.object_type);
         Ok(())
     };
@@ -100,7 +102,7 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
             .map_err(|e| GitError::internal(&e.message))?
         {
             let oid = format!("{fanout}{name}");
-            if oid.len() != 40 || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !format.valid_oid(&oid) {
                 return Err(GitError::internal(&format!(
                     "Invalid loose object name {oid}"
                 )));
@@ -108,7 +110,7 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
             let checked = (|| {
                 let compressed = read_bounded(fs, &join(&[&dir, &name]), MAX_PACK_BYTES)?;
                 let (wrapped, consumed) = zlib_inflate_bounded(&compressed, MAX_OBJECT_BYTES + 64)?;
-                if consumed != compressed.len() || shasum(&wrapped) != oid {
+                if consumed != compressed.len() || crate::utils::to_hex(&format.checksum(&wrapped)) != oid {
                     return Err(GitError::internal(
                         "Loose object checksum or trailing data mismatch",
                     ));
@@ -137,13 +139,13 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
         }
         let pack = read_bounded(fs, &join(&[&pack_dir, name]), MAX_PACK_BYTES)?;
         let index =
-            GitPackIndex::from_pack::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None)?;
+            GitPackIndex::from_pack_with_format::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None, crate::ObjectFormat::from_repo(fs, gitdir))?;
         let idx_path = join(&[
             &pack_dir,
             &format!("{}.idx", name.trim_end_matches(".pack")),
         ]);
         if fs.exists(&idx_path)
-            && read_bounded(fs, &idx_path, 8 + 1024 + MAX_OBJECTS * 28 + 40)?
+            && read_bounded(fs, &idx_path, 8 + 1024 + MAX_OBJECTS * (format.bytes() + 8) + format.bytes() * 2)?
                 != index.to_buffer()?
         {
             return Err(GitError::internal(&format!(
@@ -186,7 +188,7 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
     }
     let index_path = join(&[gitdir, "index"]);
     if fs.exists(&index_path) {
-        let index = GitIndex::from_buffer(&read_bounded(fs, &index_path, MAX_PACK_BYTES)?)?;
+        let index = GitIndex::from_buffer_with_format(&read_bounded(fs, &index_path, MAX_PACK_BYTES)?, format)?;
         for entry in index.entries_flat() {
             if entry.mode != 0o160000 {
                 check_link(&objects, &entry.oid, "blob")?;
@@ -197,7 +199,7 @@ fn inspect_repository(fs: &MemoryFs, gitdir: &str) -> Result<BTreeMap<String, St
         let log = read_bounded(fs, &path, MAX_PACK_BYTES)?;
         for line in log.split(|&b| b == b'\n').filter(|line| !line.is_empty()) {
             for oid in line.split(|b| b.is_ascii_whitespace()).take(2) {
-                if oid != b"0000000000000000000000000000000000000000" {
+                if oid.len() != format.bytes() * 2 || oid.iter().any(|&b| b != b'0') {
                     check_link(&objects, &String::from_utf8_lossy(oid), "")?;
                 }
             }
@@ -220,7 +222,7 @@ fn repack(fs: &MemoryFs, gitdir: &str, remove: bool) -> Result<(), GitError> {
     )?;
     let pack = packed.packfile.unwrap();
     let index =
-        GitPackIndex::from_pack::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None)?
+        GitPackIndex::from_pack_with_format::<fn(&str) -> Result<UnwrappedObject, GitError>>(&pack, None, crate::ObjectFormat::from_repo(fs, gitdir))?
             .to_buffer()?;
     let dir = join(&[gitdir, "objects/pack"]);
     let old = fs.readdir(&dir).unwrap_or_default();
@@ -256,6 +258,7 @@ fn repack(fs: &MemoryFs, gitdir: &str, remove: bool) -> Result<(), GitError> {
 }
 
 fn unpack(fs: &MemoryFs, gitdir: &str, input: &[u8]) -> Result<(), GitError> {
+    let format = crate::ObjectFormat::from_repo(fs, gitdir);
     let external = |oid: &str| {
         let object = crate::_read_object(fs, gitdir, oid, "content")?;
         Ok(UnwrappedObject {
@@ -263,10 +266,10 @@ fn unpack(fs: &MemoryFs, gitdir: &str, input: &[u8]) -> Result<(), GitError> {
             object: object.object,
         })
     };
-    let index = GitPackIndex::from_pack(input, Some(&external))?;
+    let index = GitPackIndex::from_pack_with_format(input, Some(&external), crate::ObjectFormat::from_repo(fs, gitdir))?;
     for oid in &index.hashes {
         let object = index.read_with_external(oid, Some(&external))?;
-        GitObject::validate(&object.object_type, &object.object)?;
+        GitObject::validate_with_format(&object.object_type, &object.object, format)?;
     }
     for oid in &index.hashes {
         let object = index.read_with_external(oid, Some(&external))?;

@@ -16,6 +16,10 @@ pub struct GitTree {
 
 impl GitTree {
     pub fn from_bytes(buffer: &[u8]) -> Result<Self, GitError> {
+        Self::from_bytes_with_format(buffer, crate::ObjectFormat::Sha1)
+    }
+
+    pub fn from_bytes_with_format(buffer: &[u8], format: crate::ObjectFormat) -> Result<Self, GitError> {
         let mut entries = Vec::new();
         let mut cursor = 0usize;
         while cursor < buffer.len() {
@@ -48,11 +52,11 @@ impl GitTree {
                 .map_err(|_| GitError::internal("Tree filenames must be UTF-8"))?
                 .to_string();
             validate_tree_entry_name(&path)?;
-            if nullchar + 21 > buffer.len() {
-                return Err(GitError::internal("GitTree: truncated 20-byte OID"));
+            if nullchar + 1 + format.bytes() > buffer.len() {
+                return Err(GitError::internal("GitTree: truncated OID"));
             }
-            let oid = to_hex(&buffer[nullchar + 1..nullchar + 21]);
-            cursor = nullchar + 21;
+            let oid = to_hex(&buffer[nullchar + 1..nullchar + 1 + format.bytes()]);
+            cursor = nullchar + 1 + format.bytes();
             entries.push(TreeEntry {
                 mode,
                 path,

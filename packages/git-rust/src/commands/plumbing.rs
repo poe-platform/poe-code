@@ -24,6 +24,17 @@ pub fn init(
     bare: bool,
     default_branch: Option<&str>,
 ) -> Result<(), GitError> {
+    init_with_format(fs, dir, gitdir, bare, default_branch, None)
+}
+
+pub fn init_with_format(
+    fs: &MemoryFs,
+    dir: Option<&str>,
+    gitdir: Option<&str>,
+    bare: bool,
+    default_branch: Option<&str>,
+    object_format: Option<crate::ObjectFormat>,
+) -> Result<(), GitError> {
     let gdir = match (gitdir, dir) {
         (Some(g), _) => g.to_string(),
         (None, Some(d)) => {
@@ -46,6 +57,9 @@ pub fn init(
 
     let config_path = format!("{gdir}/config");
     if fs.exists(&config_path) {
+        if object_format.is_some_and(|format| format != crate::ObjectFormat::from_repo(fs, &gdir)) {
+            return Err(GitError::internal("attempt to reinitialize repository with different hash"));
+        }
         return Ok(());
     }
 
@@ -65,9 +79,14 @@ pub fn init(
     } else {
         "\tlogallrefupdates = true\n"
     };
-    let cfg_content = format!(
-        "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = {bare}\n{log_all}\tsymlinks = false\n\tignorecase = true\n"
+    let format = object_format.unwrap_or_default();
+    let version = if format == crate::ObjectFormat::Sha256 { 1 } else { 0 };
+    let mut cfg_content = format!(
+        "[core]\n\trepositoryformatversion = {version}\n\tfilemode = false\n\tbare = {bare}\n{log_all}\tsymlinks = false\n\tignorecase = true\n"
     );
+    if format == crate::ObjectFormat::Sha256 {
+        cfg_content.push_str("[extensions]\n\tobjectformat = sha256\n");
+    }
     fs.write_str(&config_path, &cfg_content);
     fs.write_str(&format!("{gdir}/HEAD"), &format!("ref: refs/heads/{branch_name}\n"));
     Ok(())
@@ -553,7 +572,7 @@ pub fn add_note(
     let parent = GitRefManager::resolve(fs, &gdir, r, None).ok();
     let tree_oid_base = parent
         .as_deref()
-        .unwrap_or("4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+        .unwrap_or(crate::ObjectFormat::from_repo(fs, &gdir).empty_tree());
     let mut entries = read_tree(fs, &gdir, tree_oid_base, None)?.tree;
     if force {
         entries.retain(|e| e.path != oid);
@@ -606,7 +625,7 @@ pub fn remove_note(
     let parent = GitRefManager::resolve(fs, &gdir, r, None).ok();
     let tree_oid_base = parent
         .as_deref()
-        .unwrap_or("4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+        .unwrap_or(crate::ObjectFormat::from_repo(fs, &gdir).empty_tree());
     let mut entries = read_tree(fs, &gdir, tree_oid_base, None)?.tree;
     entries.retain(|e| e.path != oid);
     let new_tree_oid = write_tree(fs, &gdir, &entries)?;
@@ -675,7 +694,7 @@ fn resolve_file_id_recursive(
             filepaths.push(current);
         } else if entry.entry_type == "tree" {
             let sub = _read_object(fs, gitdir, &entry.oid, "content")?;
-            let subtree = GitTree::from_bytes(&sub.object)?;
+            let subtree = GitTree::from_bytes_with_format(&sub.object, crate::ObjectFormat::from_repo(fs, gitdir))?;
             resolve_file_id_recursive(fs, gitdir, &subtree, file_id, &current, filepaths)?;
         }
     }
@@ -1027,7 +1046,7 @@ pub fn list_objects(
                 stack.push(commit.tree);
             }
             "tree" => {
-                let tree = GitTree::from_bytes(&obj.object)?;
+                let tree = GitTree::from_bytes_with_format(&obj.object, crate::ObjectFormat::from_repo(fs, gitdir))?;
                 for entry in tree.entries() {
                     if entry.entry_type == "blob" {
                         visited.insert(entry.oid.clone());
@@ -1055,13 +1074,13 @@ pub fn pack_objects(
     write: bool,
 ) -> Result<PackObjectsResult, GitError> {
     let gdir = discover_gitdir(fs, gitdir);
-    let pack = crate::models::encode_pack(oids.iter().map(|oid| {
+    let pack = crate::models::git_pack::encode_pack_with_format(oids.iter().map(|oid| {
         let object = _read_object(fs, &gdir, oid, "content")?;
         Ok(crate::models::git_object::UnwrappedObject {
             object_type: object.obj_type, object: object.object,
         })
-    }))?;
-    let packfile_sha = crate::utils::to_hex(&pack[pack.len() - 20..]);
+    }), crate::ObjectFormat::from_repo(fs, &gdir))?;
+    let packfile_sha = crate::utils::to_hex(&pack[pack.len() - crate::ObjectFormat::from_repo(fs, &gdir).bytes()..]);
 
     let filename = format!("pack-{packfile_sha}.pack");
     if write {
@@ -1096,7 +1115,7 @@ pub fn index_pack(
             object: r.object,
         })
     };
-    let idx = GitPackIndex::from_pack(&pack, Some(&get_ext))?;
+    let idx = GitPackIndex::from_pack_with_format(&pack, Some(&get_ext), crate::ObjectFormat::from_repo(fs, gitdir))?;
     let idx_path = full_path.trim_end_matches(".pack").to_string() + ".idx";
     fs.write(&idx_path, &idx.to_buffer()?);
     Ok(idx.hashes)

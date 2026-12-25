@@ -10,7 +10,7 @@ use crate::models::{
     CommitObject, GitAnnotatedTag, GitCommit, GitObject, GitPackIndex, GitTree, TagObject,
     TreeEntry,
 };
-use crate::utils::{join, shasum, zlib_deflate, zlib_inflate};
+use crate::utils::{join, zlib_deflate, zlib_inflate};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParsedObject {
@@ -36,7 +36,7 @@ pub fn read_object_loose(
     gitdir: &str,
     oid: &str,
 ) -> Option<(Vec<u8>, String)> {
-    if oid.len() != 40 {
+    if !crate::ObjectFormat::from_repo(fs, gitdir).valid_oid(oid) {
         return None;
     }
     let source = format!("objects/{}/{}", &oid[0..2], &oid[2..]);
@@ -75,15 +75,15 @@ pub fn load_pack_indexes(
             })
         };
         let mut p = if let Some(idx_bytes) = fs.read(&idx_path) {
-            match GitPackIndex::from_idx(&idx_bytes)? {
+            match GitPackIndex::from_idx_with_format(&idx_bytes, crate::ObjectFormat::from_repo(fs, gitdir))? {
                 Some(mut idx) => {
                     idx.load(pack_bytes);
                     idx
                 }
-                None => GitPackIndex::from_pack(&pack_bytes, Some(&get_ext))?,
+                None => GitPackIndex::from_pack_with_format(&pack_bytes, Some(&get_ext), crate::ObjectFormat::from_repo(fs, gitdir))?,
             }
         } else {
-            GitPackIndex::from_pack(&pack_bytes, Some(&get_ext))?
+            GitPackIndex::from_pack_with_format(&pack_bytes, Some(&get_ext), crate::ObjectFormat::from_repo(fs, gitdir))?
         };
         if p.pack.is_none()
             && let Some(pb) = fs.read(&pack_path) {
@@ -203,7 +203,7 @@ fn read_object_raw(
     }
 
     let mut result: Option<ReadObjectResult> = None;
-    if oid == "4b825dc642cb6eb9a060e54bf8d69288fbee4904" {
+    if oid == crate::ObjectFormat::from_repo(fs, gitdir).empty_tree() {
         result = Some(ReadObjectResult {
             oid: oid.to_string(),
             obj_type: "wrapped".to_string(),
@@ -256,7 +256,7 @@ fn read_object_raw(
         return Ok(res);
     }
 
-    let sha = shasum(&res.object);
+    let sha = crate::utils::to_hex(&crate::ObjectFormat::from_repo(fs, gitdir).checksum(&res.object));
     if sha != oid {
         return Err(GitError::internal(&format!(
             "SHA check failed! Expected {oid}, computed {sha}"
@@ -280,14 +280,14 @@ pub fn resolve_tree(
         if !visited.insert(current.clone()) {
             return Err(GitError::internal(&format!("Object cycle while resolving tree {oid}")));
         }
-        if current == "4b825dc642cb6eb9a060e54bf8d69288fbee4904" {
+        if current == crate::ObjectFormat::from_repo(fs, gitdir).empty_tree() {
             return Ok((current, GitTree::from_entries(Vec::new())?));
         }
         let obj = _read_object(fs, gitdir, &current, "content")?;
         match obj.obj_type.as_str() {
             "tag" => current = GitAnnotatedTag::from_bytes(&obj.object).parse().object,
             "commit" => current = GitCommit::from_bytes(&obj.object).parse().tree,
-            "tree" => return Ok((current, GitTree::from_bytes(&obj.object)?)),
+            "tree" => return Ok((current, GitTree::from_bytes_with_format(&obj.object, crate::ObjectFormat::from_repo(fs, gitdir))?)),
             other => return Err(GitError::object_type(&current, other, "tree", None)),
         }
     }
@@ -342,7 +342,7 @@ fn resolve_filepath_recursive(
                         Some(filepath),
                     ));
                 }
-                let subtree = GitTree::from_bytes(&sub.object)?;
+                let subtree = GitTree::from_bytes_with_format(&sub.object, crate::ObjectFormat::from_repo(fs, gitdir))?;
                 return resolve_filepath_recursive(fs, gitdir, &subtree, rest, root_oid, filepath);
             }
         }
@@ -395,7 +395,7 @@ pub fn read_object(
             }
             "tree" => {
                 result.parsed = Some(ParsedObject::Tree(
-                    GitTree::from_bytes(&result.object)?.entries().to_vec(),
+                    GitTree::from_bytes_with_format(&result.object, crate::ObjectFormat::from_repo(fs, gitdir))?.entries().to_vec(),
                 ));
                 result.format = "parsed".to_string();
             }
@@ -449,7 +449,7 @@ pub fn _write_object(
             Some(o) => o.to_string(),
             None => {
                 let inflated = zlib_inflate(object)?;
-                shasum(&inflated)
+                crate::utils::to_hex(&crate::ObjectFormat::from_repo(fs, gitdir).checksum(&inflated))
             }
         };
         (object.to_vec(), oid)
@@ -459,7 +459,7 @@ pub fn _write_object(
         } else {
             GitObject::wrap(obj_type, object)
         };
-        let computed_oid = shasum(&wrapped);
+        let computed_oid = crate::utils::to_hex(&crate::ObjectFormat::from_repo(fs, gitdir).checksum(&wrapped));
         let compressed = zlib_deflate(&wrapped);
         (compressed, computed_oid)
     };
@@ -532,7 +532,7 @@ pub fn write_object(
 pub fn has_object(fs: &MemoryFs, raw_gitdir: &str, oid: &str) -> Result<bool, GitError> {
     let gitdir_buf = discover_gitdir(fs, raw_gitdir);
     let gitdir = gitdir_buf.as_str();
-    if oid == "4b825dc642cb6eb9a060e54bf8d69288fbee4904" {
+    if oid == crate::ObjectFormat::from_repo(fs, gitdir).empty_tree() {
         return Ok(true);
     }
     if read_object_loose(fs, gitdir, oid).is_some() {

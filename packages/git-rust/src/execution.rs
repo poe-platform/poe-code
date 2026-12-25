@@ -62,15 +62,14 @@ pub(crate) fn remaining_memory() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
 
-    struct Limit(AtomicUsize);
+    struct Limit(Mutex<usize>);
     impl ExecutionLimits for Limit {
         fn check(&self) -> Result<(), String> {
-            self.0
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
-                .map(|_| ())
-                .map_err(|_| "cancelled".into())
+            let mut remaining = self.0.lock().unwrap();
+            *remaining = remaining.checked_sub(1).ok_or("cancelled")?;
+            Ok(())
         }
         fn reserve(&self, bytes: usize) -> Result<(), String> {
             if bytes > 1024 {
@@ -87,10 +86,16 @@ mod tests {
     #[test]
     fn native_hashing_checks_cancellation_and_restores_the_invocation() {
         let data = vec![0; 256 * 1024 + 17];
-        let result = with_limits(Arc::new(Limit(AtomicUsize::new(1))), || {
+        let result = with_limits(Arc::new(Limit(Mutex::new(1))), || {
             crate::utils::shasum(&data)
         });
         assert_eq!(result.unwrap_err(), "cancelled");
+        for format in [crate::ObjectFormat::Sha1, crate::ObjectFormat::Sha256] {
+            let result = with_limits(Arc::new(Limit(Mutex::new(1))), || {
+                format.hash_object("blob", &data)
+            });
+            assert_eq!(result.unwrap_err(), "cancelled");
+        }
         assert_eq!(
             crate::utils::shasum(b""),
             "da39a3ee5e6b4b0d3255bfef95601890afd80709"
@@ -101,7 +106,7 @@ mod tests {
     #[test]
     fn object_allocations_are_admitted_before_copying() {
         let data = vec![0; 2048];
-        let result = with_limits(Arc::new(Limit(AtomicUsize::new(10))), || {
+        let result = with_limits(Arc::new(Limit(Mutex::new(10))), || {
             crate::models::GitObject::wrap("blob", &data)
         });
         assert_eq!(result.unwrap_err(), "memory");

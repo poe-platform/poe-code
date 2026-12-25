@@ -28,6 +28,8 @@ pub mod http;
 pub mod managers;
 pub mod models;
 pub mod storage;
+pub mod object_format;
+pub use object_format::ObjectFormat;
 pub mod utils;
 pub mod wire;
 

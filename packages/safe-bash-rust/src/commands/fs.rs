@@ -6765,6 +6765,41 @@ fn collect_tree_children(
     children
 }
 
+fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool) {
+    if !question {
+        if quote {
+            write_display_name(out, name, true);
+        } else {
+            out.push_str(name);
+        }
+        return;
+    }
+    if quote {
+        out.push('"');
+    }
+    // In the portable C-byte profile, -q replaces octal escapes with '?'.
+    // Named control escapes and backslash escaping still take precedence.
+    for byte in crate::vfs::host_text(name).bytes() {
+        match byte {
+            b'"' if quote => out.push_str("\\\""),
+            b' ' if !quote => out.push_str("\\ "),
+            7 => out.push_str("\\a"),
+            8 => out.push_str("\\b"),
+            9 => out.push_str("\\t"),
+            10 => out.push_str("\\n"),
+            11 => out.push_str("\\v"),
+            12 => out.push_str("\\f"),
+            13 => out.push_str("\\r"),
+            b'\\' => out.push_str("\\\\"),
+            32..=126 => out.push(char::from(byte)),
+            _ => out.push('?'),
+        }
+    }
+    if quote {
+        out.push('"');
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn visit_tree_entry(
     mut entry: TreeEntry,
@@ -6782,6 +6817,7 @@ fn visit_tree_entry(
     full_path: bool,
     classify: bool,
     quote_names: bool,
+    question_names: bool,
     indent: bool,
     format: TreeFormat,
     dirs_first: Option<bool>,
@@ -6918,6 +6954,7 @@ fn visit_tree_entry(
                     full_path,
                     classify,
                     quote_names,
+                    question_names,
                     indent,
                     format,
                     dirs_first,
@@ -6971,18 +7008,10 @@ fn visit_tree_entry(
             None => String::new(),
         };
         out.push_str(&branch);
-        if quote_names {
-            write_display_name(out, shown_name, true);
-        } else {
-            out.push_str(shown_name);
-        }
+        write_tree_name(out, shown_name, quote_names, question_names);
         if let Some(ref target) = entry.target {
             out.push_str(" -> ");
-            if quote_names {
-                write_display_name(out, target, true);
-            } else {
-                out.push_str(target);
-            }
+            write_tree_name(out, target, quote_names, question_names);
         }
         if classify && !dirs_only && entry.is_dir {
             out.push('/');
@@ -7019,6 +7048,7 @@ fn visit_tree_entry(
                 full_path,
                 classify,
                 quote_names,
+                question_names,
                 indent,
                 format,
                 dirs_first,
@@ -7056,6 +7086,7 @@ fn cmd_tree(
     let mut full_path = false;
     let mut classify = false;
     let mut quote_names = false;
+    let mut question_names = false;
     let mut indent = true;
     let mut report = true;
     let mut reverse = false;
@@ -7084,7 +7115,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJXvUQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJXvUqQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7100,6 +7131,7 @@ fn cmd_tree(
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
+                "-q replaces non-printable bytes with ?; named escapes remain; combines with -Q.\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
@@ -7153,6 +7185,7 @@ fn cmd_tree(
                     'f' => full_path = true,
                     'F' => classify = true,
                     'Q' => quote_names = true,
+                    'q' => question_names = true,
                     'i' => indent = false,
                     'J' => format = TreeFormat::Json,
                     'X' => format = TreeFormat::Xml,
@@ -7239,11 +7272,7 @@ fn cmd_tree(
                 exit_code = 2;
                 continue;
             } else {
-                if quote_names {
-                    write_display_name(&mut out, op, true);
-                } else {
-                    out.push_str(op);
-                }
+                write_tree_name(&mut out, op, quote_names, question_names);
                 out.push_str(&format!("  [{msg}]\n"));
             }
             err_buf.push_str(&format!("tree: {op}: {msg}\n"));
@@ -7268,6 +7297,7 @@ fn cmd_tree(
             full_path,
             classify,
             quote_names,
+            question_names,
             indent,
             format,
             dirs_first,

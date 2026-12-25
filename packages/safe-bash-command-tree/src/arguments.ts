@@ -200,6 +200,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
       }
     }
   }
+  if (result.directories) result.prune = false;
   if (!result.operands.length) result.operands.push(".");
   for (const operand of result.operands) if (operand === "") throw new UsageError("empty path operand");
   if (!explicit) result.charset = environmentCharset(budget);

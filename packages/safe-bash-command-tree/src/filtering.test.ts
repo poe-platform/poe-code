@@ -31,6 +31,31 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
 }
 
 // Compact recorded tree 2.2.1 results; no native programs run in this suite.
+test("tree directory-only pruning retains empty directories and directory symlinks", async t => {
+  const { fs, run } = await fixture(t);
+  for (const directory of ["r/empty", "r/sub/deep/empty", "r/cache"]) {
+    await mkdirFusePath(fs, `/work/${directory}`, { recursive: true });
+  }
+  for (const [name, content] of Object.entries({
+    "Z.txt": "Z", "a.TXT": "AA", "a2.txt": "two", "a10.txt": "ten", "a01.txt": "zeroone",
+    ".hidden": "hidden", "sub/one.ts": "1", "sub/two.js": "22", "sub/deep/end.ts": "333",
+    "cache/c.tmp": "tmp", "sp ace": "space", "a&b<q>": "xml", "é.txt": "utf8", "界": "wide",
+  })) await writeFuseFile(fs, `/work/r/${name}`, new TextEncoder().encode(content));
+  await symlinkFusePath(fs, "sub", "/work/r/linkdir");
+  const directories = "r\n|-- cache\n|-- empty\n|-- linkdir -> sub\n`-- sub\n    `-- deep\n        `-- empty\n\n7 directories\n";
+  for (const [args, stdout] of [
+    [["-d"], directories],
+    [["--prune", "-d"], directories],
+    [["-d", "--prune"], directories],
+    [["--prune", "-d", "-I", "empty"], "r\n|-- cache\n|-- linkdir -> sub\n`-- sub\n    `-- deep\n\n5 directories\n"],
+    [["--prune", "-P", "*.ts"], "r\n`-- sub\n    |-- deep\n    |   `-- end.ts\n    `-- one.ts\n\n3 directories, 2 files\n"],
+  ] as const) await t.test(args.join(" "), async () => {
+    assert.deepEqual(await run([...args, "r"], {}, { LC_ALL: "C", TZ: "UTC0" }), {
+      exitCode: 0, stderr: "", stdout,
+    });
+  });
+});
+
 test("tree CLI globstar-slash patterns require a slash when matching basenames", async t => {
   const { fs, run } = await fixture(t);
   for (const directory of ["r/empty", "r/sub"]) await mkdirFusePath(fs, `/work/${directory}`, { recursive: true });

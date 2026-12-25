@@ -176,7 +176,7 @@ fn coreutil(
         "getconf" => cmd_getconf(args, cwd, fs, budget),
         "locale" => cmd_locale(args, env),
         "pathchk" => cmd_pathchk(args, cwd, fs, budget),
-        "expr" => cmd_expr(args, env),
+        "expr" => cmd_expr(args, env, budget),
         "bc" => cmd_bc(args, input.buffered()?, cwd, fs, budget),
         "numfmt" => cmd_numfmt(args, input, env, budget),
         "uname" => cmd_uname(args, env, fs, budget),
@@ -6413,7 +6413,11 @@ fn cmd_envsubst(
     Ok(ok_out(&crate::vfs::bytes_to_stream_string(&out)))
 }
 
-fn cmd_expr(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome {
+fn cmd_expr(
+    args: &[String],
+    env: &BTreeMap<String, String>,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     if args.len() == 1 && args[0] == "--help" {
         return ok_out(
             "Usage: expr EXPRESSION\nTokens: | & < <= = == != >= > + - * / % :\nPrefixes: + TOKEN, length STRING, index STRING CHARS, substr STRING POS LENGTH, match STRING REGEXP\nGroup with ( EXPRESSION ). Each token is a separate argument.\nMatching uses bounded provider-driven BRE.\nProfiles depend on the provider: built-in portable non-NUL ASCII; Node C/POSIX byte or C.UTF-8 scalar.\n",
@@ -6442,7 +6446,7 @@ fn cmd_expr(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome {
         ctype: category("LC_CTYPE"),
         collate: category("LC_COLLATE"),
     };
-    match eval_expr_or(args, &mut pos, true, &locale) {
+    match eval_expr_or(args, &mut pos, true, &locale, budget) {
         Ok(res) => {
             if pos != args.len() {
                 return err_out(
@@ -6637,12 +6641,13 @@ fn eval_expr_or(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_and(args, pos, active, locale)?;
+    let mut left = eval_expr_and(args, pos, active, locale, budget)?;
     while *pos < args.len() && args[*pos] == "|" {
         *pos += 1;
         let left_truth = active && is_expr_truthy(&left);
-        let right = eval_expr_and(args, pos, active && !left_truth, locale)?;
+        let right = eval_expr_and(args, pos, active && !left_truth, locale, budget)?;
         if active && !left_truth {
             left = if is_expr_truthy(&right) {
                 right
@@ -6659,12 +6664,13 @@ fn eval_expr_and(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_cmp(args, pos, active, locale)?;
+    let mut left = eval_expr_cmp(args, pos, active, locale, budget)?;
     while *pos < args.len() && args[*pos] == "&" {
         *pos += 1;
         let left_truth = active && is_expr_truthy(&left);
-        let right = eval_expr_cmp(args, pos, active && left_truth, locale)?;
+        let right = eval_expr_cmp(args, pos, active && left_truth, locale, budget)?;
         if active && !(left_truth && is_expr_truthy(&right)) {
             left = "0".to_string();
         }
@@ -6677,8 +6683,9 @@ fn eval_expr_cmp(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_add(args, pos, active, locale)?;
+    let mut left = eval_expr_add(args, pos, active, locale, budget)?;
     while *pos < args.len()
         && matches!(
             args[*pos].as_str(),
@@ -6687,7 +6694,7 @@ fn eval_expr_cmp(
     {
         let op = args[*pos].clone();
         *pos += 1;
-        let right = eval_expr_add(args, pos, active, locale)?;
+        let right = eval_expr_add(args, pos, active, locale, budget)?;
         if active {
             let order = if let (Some((neg_a, a)), Some((neg_b, b))) =
                 (parse_expr_int(&left), parse_expr_int(&right))
@@ -6725,12 +6732,13 @@ fn eval_expr_add(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_mul(args, pos, active, locale)?;
+    let mut left = eval_expr_mul(args, pos, active, locale, budget)?;
     while *pos < args.len() && matches!(args[*pos].as_str(), "+" | "-") {
         let op = args[*pos].clone();
         *pos += 1;
-        let right = eval_expr_mul(args, pos, active, locale)?;
+        let right = eval_expr_mul(args, pos, active, locale, budget)?;
         if active {
             left = expr_arithmetic(&left, &op, &right)?;
         }
@@ -6743,12 +6751,13 @@ fn eval_expr_mul(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_match(args, pos, active, locale)?;
+    let mut left = eval_expr_match(args, pos, active, locale, budget)?;
     while *pos < args.len() && matches!(args[*pos].as_str(), "*" | "/" | "%") {
         let op = args[*pos].clone();
         *pos += 1;
-        let right = eval_expr_match(args, pos, active, locale)?;
+        let right = eval_expr_match(args, pos, active, locale, budget)?;
         if active {
             left = expr_arithmetic(&left, &op, &right)?;
         }
@@ -6756,7 +6765,12 @@ fn eval_expr_mul(
     Ok(left)
 }
 
-fn eval_expr_colon(lhs: &str, pat: &str, locale: &ExprLocale<'_>) -> Result<String, (String, i32)> {
+fn eval_expr_colon(
+    lhs: &str,
+    pat: &str,
+    locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
+) -> Result<String, (String, i32)> {
     locale.unicode()?;
     if !matches!(locale.collate, "C" | "POSIX")
         && ExprLocale::utf8_language(locale.collate).is_none()
@@ -6770,7 +6784,7 @@ fn eval_expr_colon(lhs: &str, pat: &str, locale: &ExprLocale<'_>) -> Result<Stri
             }
         }
     }
-    crate::commands::search::expr_match(lhs, pat)
+    crate::commands::search::expr_match(lhs, pat, budget)
         .map_err(|message| (format!("expr: {message}\n"), 2))
 }
 
@@ -6779,13 +6793,14 @@ fn eval_expr_match(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    let mut left = eval_expr_primary(args, pos, active, locale)?;
+    let mut left = eval_expr_primary(args, pos, active, locale, budget)?;
     while *pos < args.len() && args[*pos] == ":" {
         *pos += 1;
-        let right = eval_expr_primary(args, pos, active, locale)?;
+        let right = eval_expr_primary(args, pos, active, locale, budget)?;
         if active {
-            left = eval_expr_colon(&left, &right, locale)?;
+            left = eval_expr_colon(&left, &right, locale, budget)?;
         }
     }
     Ok(left)
@@ -6796,6 +6811,7 @@ fn eval_expr_primary(
     pos: &mut usize,
     active: bool,
     locale: &ExprLocale<'_>,
+    budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
     if *pos >= args.len() {
         return Err((
@@ -6812,7 +6828,7 @@ fn eval_expr_primary(
     }
     if tok == "(" {
         *pos += 1;
-        let val = eval_expr_or(args, pos, active, locale)?;
+        let val = eval_expr_or(args, pos, active, locale, budget)?;
         if *pos == args.len() {
             return Err((
                 format!(
@@ -6848,7 +6864,7 @@ fn eval_expr_primary(
     }
     if tok == "length" {
         *pos += 1;
-        let s = eval_expr_primary(args, pos, active, locale)?;
+        let s = eval_expr_primary(args, pos, active, locale, budget)?;
         if !active {
             return Ok(String::new());
         }
@@ -6861,19 +6877,19 @@ fn eval_expr_primary(
     }
     if tok == "match" {
         *pos += 1;
-        let s = eval_expr_primary(args, pos, active, locale)?;
-        let pat = eval_expr_primary(args, pos, active, locale)?;
+        let s = eval_expr_primary(args, pos, active, locale, budget)?;
+        let pat = eval_expr_primary(args, pos, active, locale, budget)?;
         return Ok(if active {
-            eval_expr_colon(&s, &pat, locale)?
+            eval_expr_colon(&s, &pat, locale, budget)?
         } else {
             String::new()
         });
     }
     if tok == "substr" {
         *pos += 1;
-        let s_str = eval_expr_primary(args, pos, active, locale)?;
-        let p_str = eval_expr_primary(args, pos, active, locale)?;
-        let l_str = eval_expr_primary(args, pos, active, locale)?;
+        let s_str = eval_expr_primary(args, pos, active, locale, budget)?;
+        let p_str = eval_expr_primary(args, pos, active, locale, budget)?;
+        let l_str = eval_expr_primary(args, pos, active, locale, budget)?;
         if !active {
             return Ok(String::new());
         }
@@ -6901,8 +6917,8 @@ fn eval_expr_primary(
     }
     if tok == "index" {
         *pos += 1;
-        let s = eval_expr_primary(args, pos, active, locale)?;
-        let chars_set = eval_expr_primary(args, pos, active, locale)?;
+        let s = eval_expr_primary(args, pos, active, locale, budget)?;
+        let chars_set = eval_expr_primary(args, pos, active, locale, budget)?;
         if !active {
             return Ok(String::new());
         }
@@ -25764,7 +25780,7 @@ mod tests {
             (&["substr", "abc", "2", next], "bc"),
             (&["substr", "abc", next, "2"], ""),
         ] {
-            let r = cmd_expr(&args(tokens), &BTreeMap::new());
+            let r = cmd_expr(&args(tokens), &BTreeMap::new(), &ExecutionBudget::default());
             assert_eq!(r.stdout, format!("{result}\n"), "{tokens:?}: {}", r.stderr);
             assert_eq!(r.exit_code, i32::from(result == "0" || result.is_empty()));
         }
@@ -25792,7 +25808,7 @@ mod tests {
                 r"syntax error: unexpected argument 'x\'\303\251\n'",
             ),
         ] {
-            let result = cmd_expr(&args(tokens), &BTreeMap::new());
+            let result = cmd_expr(&args(tokens), &BTreeMap::new(), &ExecutionBudget::default());
             assert_eq!(result.exit_code, 2);
             assert_eq!(result.stderr, format!("expr: {detail}\n"));
         }
@@ -25807,7 +25823,7 @@ mod tests {
         assert_eq!(bc.exit_code, 0);
         assert_eq!(bc.stdout.trim(), "1048");
 
-        let expr = cmd_expr(&args(&["15", "*", "3", "+", "5"]), &BTreeMap::new());
+        let expr = cmd_expr(&args(&["15", "*", "3", "+", "5"]), &BTreeMap::new(), &budget);
         assert_eq!(expr.exit_code, 0);
         assert_eq!(expr.stdout.trim(), "50");
 

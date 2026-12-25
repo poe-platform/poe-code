@@ -78,10 +78,7 @@ fn repeated(pattern: &[u8]) -> bool {
     matches!(pattern, [b'*', ..] | [b'\\', b'+' | b'?' | b'{', ..])
 }
 
-pub(in crate::commands) fn expr_match(
-    subject: &str,
-    pattern: &str,
-) -> Result<String, &'static str> {
+fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
     if !pattern.is_ascii() || pattern.contains('\0') {
         return Err(ASCII);
     }
@@ -96,10 +93,9 @@ pub(in crate::commands) fn expr_match(
     let mut branches: RxBranches = vec![Vec::new()];
     let mut stack = Vec::new();
     let mut groups = 0usize;
-    let (mut closed, mut referenced, mut ambiguous) = (0u16, 0u16, 0u16);
+    let mut closed = 0u16;
     while let Some((&byte, tail)) = pattern.split_first() {
         pattern = tail;
-        let mut group_start = groups;
         let atom = match byte {
             b'^' if branches.last().unwrap().is_empty() => RxAtom::Begin,
             b'$' if matches!(pattern, [] | [b'\\', b'|' | b')', ..]) => RxAtom::End,
@@ -126,32 +122,14 @@ pub(in crate::commands) fn expr_match(
                         if id < 9 {
                             closed |= 1 << id;
                         }
-                        group_start = id;
                         let alternatives = std::mem::replace(&mut branches, parent);
-                        let nullable = alternatives.iter().any(|seq| {
-                            seq.iter().all(|t| {
-                                t.min == 0
-                                    || matches!(
-                                        t.atom,
-                                        RxAtom::Begin
-                                            | RxAtom::End
-                                            | RxAtom::Backref(_)
-                                            | RxAtom::Group { nullable: true, .. }
-                                    )
-                            })
-                        });
-                        let mut group = parsed.close_group(alternatives, RxGroup::Capture(None));
-                        if let RxAtom::Group { nullable: n, .. } = &mut group {
-                            *n = nullable;
-                        }
-                        group
+                        parsed.close_group(alternatives, RxGroup::Capture(None))
                     }
                     b'1'..=b'9' => {
                         let id = usize::from(escaped - b'1');
                         if closed & (1 << id) == 0 {
                             return Err("Invalid back reference");
                         }
-                        referenced |= 1 << id;
                         RxAtom::Backref(id)
                     }
                     b'+' | b'?' => {
@@ -213,13 +191,6 @@ pub(in crate::commands) fn expr_match(
             if repeated(pattern) {
                 return Err("unsupported BRE: stacked repetition operators");
             }
-            if bounds.1.is_none_or(|max| max > 1)
-                && matches!(atom, RxAtom::Group { nullable: true, .. })
-            {
-                for id in group_start..groups.min(9) {
-                    ambiguous |= 1 << id;
-                }
-            }
             bounds
         } else {
             (1, Some(1))
@@ -235,14 +206,24 @@ pub(in crate::commands) fn expr_match(
     if !stack.is_empty() {
         return Err(r"Unmatched ( or \(");
     }
-    if referenced & ambiguous != 0 {
-        return Err("unsupported BRE: backreference to a capture in nullable repetition");
-    }
-    if !subject.is_ascii() || subject.contains('\0') {
-        return Err(ASCII);
-    }
     parsed.root = branches;
-    let program = RxProgram::new(parsed);
+    Ok(parsed)
+}
+
+pub(in crate::commands) fn expr_match(
+    subject: &str,
+    pattern: &str,
+    budget: &crate::ExecutionBudget,
+) -> Result<String, String> {
+    budget.check_cancelled()?;
+    let program = RxProgram::new(parse(pattern).map_err(str::to_owned)?);
+    if !subject.is_ascii() || subject.contains('\0') {
+        return Err(ASCII.into());
+    }
+    let memory = budget.alloc_guard.scope();
+    memory
+        .reserve(subject.len().saturating_mul(size_of::<(usize, char)>()))
+        .map_err(|error| budget.record_exceeded(error))?;
     let hay: Vec<_> = subject.char_indices().collect();
     let matched = program.run(
         &hay,
@@ -250,11 +231,18 @@ pub(in crate::commands) fn expr_match(
         false,
         RxSearch::Expr,
         true,
-        groups > 0,
-        |_| Some(()),
+        program.groups > 0,
+        |bytes| {
+            budget
+                .tick_iteration()
+                .and_then(|()| memory.reserve(bytes))
+                .map_err(|error| budget.record_exceeded(error))
+                .ok()
+        },
         |_| true,
     );
-    if groups == 0 {
+    budget.check_exceeded()?;
+    if program.groups == 0 {
         Ok(matched.map_or(0, |m| m.pos).to_string())
     } else {
         Ok(matched

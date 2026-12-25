@@ -505,7 +505,7 @@ impl PageSource<'_> {
         self.draw_page(&page,!opt.hide_annotations,!opt.hide_text,|event,objects|{
             out.work=out.work.checked_sub(1)?;
             let (op,args,ctm)=match event{
-                Draw::Transparency{fill,stroke,blend}=>{
+                Draw::Transparency{fill,stroke,blend,..}=>{
                     if let Some(v)=fill{state.fill_alpha=v;}
                     if let Some(v)=stroke{state.stroke_alpha=v;}
                     if let Some(v)=blend{state.blend=v;}
@@ -517,9 +517,9 @@ impl PageSource<'_> {
                 Draw::BeginForm(bounds,ctm,group,mask)=>{
                     if forms.len()>=128{return None;}
                     let isolated=match group {Some(v)=>{
-                        let (isolated,gray)=pdf_group::read(objects,&v)?;
-                        // SVG groups blend in RGB; keep refusing gray vector groups.
-                        if gray==Some(true){return None;}
+                        let (isolated,knockout,gray)=pdf_group::read(objects,&v)?;
+                        // SVG cannot express knockout or gray group blending.
+                        if knockout||gray==Some(true){return None;}
                         Some(isolated)
                     },None=>None};
                     let id=mask.as_ref().map(|_|out.id());let mut wrappers=0;

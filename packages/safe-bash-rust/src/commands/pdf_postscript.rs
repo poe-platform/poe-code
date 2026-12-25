@@ -99,6 +99,7 @@ impl<'a> PageSource<'a> {
                     fill,
                     stroke,
                     blend,
+                    ..
                 } => {
                     return (fill.is_none_or(|a| a == 1.)
                         && stroke.is_none_or(|a| a == 1.)

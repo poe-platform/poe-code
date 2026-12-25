@@ -499,6 +499,7 @@ impl<'a> PageSource<'a> {
             }
             emit(
                 Draw::Transparency {
+                    alpha_is_shape: None,
                     fill: Some(alpha.clamp(0., 1.)),
                     stroke: Some(alpha.clamp(0., 1.)),
                     blend: None,

@@ -384,6 +384,7 @@ pub(super) fn draw<'a>(
     emit(Draw::BeginForm(Some(bounds), ID, None, None), objects)?;
     emit(
         Draw::Transparency {
+            alpha_is_shape: None,
             fill: Some(alpha),
             stroke: Some(alpha),
             blend: Some(if highlight {

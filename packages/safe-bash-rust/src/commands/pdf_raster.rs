@@ -338,6 +338,8 @@ fn rgb_inks(pixel: [u8; 4]) -> [u8; 4] {
 }
 
 struct Bitmap {
+    knockout: bool,
+    alpha_is_shape: bool,
     gray: bool,
     blend: BlendMode,
     page_clip: Point,
@@ -831,6 +833,9 @@ impl Bitmap {
         self.work = self
             .work
             .checked_sub((y1 - y0).checked_mul((x1 - x0).checked_add(edges.len())?)?)?;
+        if self.knockout {
+            self.work = self.work.checked_sub((y1 - y0).checked_mul(x1 - x0)?.checked_mul(8)?)?;
+        }
         if self.backend == RasterBackend::Cairo {
             let fixed = |p: Point| p.map(|v| (v * 256.).round_ties_even());
             for (p, q) in &mut edges {
@@ -849,6 +854,12 @@ impl Bitmap {
             for y in y0..y1 {
                 let clip = self.clip_row(y, None)?;
                 let mut draw = |x, coverage: u8| {
+                    if let (true, Some(alpha)) = (self.knockout, &mut self.group_alpha) {
+                        let index = y * self.w + x;
+                        let shape = f64::from(coverage) / 255. * f64::from(clip_coverage(&clip, x)) / 255.;
+                        pdf_group::knockout(&mut self.pixels[index], &mut alpha[index], color, shape, opacity, self.alpha_is_shape);
+                        return;
+                    }
                     let alpha = mul255(mul255(coverage.into(), clip_coverage(&clip, x).into()), (opacity * 255.).round() as u32);
                     let alpha = (f64::from(alpha) * self.soft_mask.as_ref().map_or(1., |m| m[y * self.w + x])).round() as u32;
                     if alpha > 0 {
@@ -917,11 +928,17 @@ impl Bitmap {
             }
             let clip = self.clip_row(y, None)?;
             for (x, &count) in counts.iter().enumerate() {
-                let a = if aa {
+                let shape = if aa {
                     f64::from(count) / 16.
                 } else {
                     f64::from(u8::from(count >= 8))
-                } * (f64::from(clip_coverage(&clip,x0+x)) / 255.) * opacity * self.soft_mask.as_ref().map_or(1., |m| m[y * self.w + x0 + x]);
+                } * (f64::from(clip_coverage(&clip,x0+x)) / 255.);
+                if let (true, Some(alpha)) = (self.knockout, &mut self.group_alpha) {
+                    let index = y * self.w + x0 + x;
+                    pdf_group::knockout(&mut self.pixels[index], &mut alpha[index], color, shape, opacity, self.alpha_is_shape);
+                    continue;
+                }
+                let a = shape * opacity * self.soft_mask.as_ref().map_or(1., |m| m[y * self.w + x0 + x]);
                 if a == 0. {
                     continue;
                 }
@@ -1232,6 +1249,8 @@ impl PageSource<'_> {
         if group_bytes > opt.limit { return None; }
         if process { self.objects.tokens.reserve(count.checked_mul(4)?)?; }
         let mut bitmap = Bitmap {
+            knockout: false,
+            alpha_is_shape: false,
             gray: false,
             group_alpha: None,
             soft_mask: None,
@@ -1298,6 +1317,7 @@ impl PageSource<'_> {
             let visible = marked.last().copied().unwrap_or(true);
             let (op, args, ctm) = match event {
                 Draw::Pattern(id, stroke) => {
+                    if bitmap.knockout { return None; }
                     if stroke || fill_space > 0 { return None; }
                     let [a,b] = axis(1.,0.);
                     let [c,d] = axis(0.,1.);
@@ -1306,6 +1326,7 @@ impl PageSource<'_> {
                 }
                 Draw::Shading(value, [a, b, c, d, e, f]) => {
                     if !visible { return Some(()); }
+                    if bitmap.knockout { return None; }
                     let shading = pdf_shading::Shading::read(objects, &value)?;
                     let [xx, yx] = axis(a, b);
                     let [xy, yy] = axis(c, d);
@@ -1347,7 +1368,8 @@ impl PageSource<'_> {
                     if let Some(value) = mode_one { process_paint.mode_one = value; }
                     return Some(());
                 }
-                Draw::Transparency { fill, stroke, blend } => {
+                Draw::Transparency { fill, stroke, blend, alpha_is_shape } => {
+                    if let Some(value) = alpha_is_shape { bitmap.alpha_is_shape = value; }
                     if let Some(mode) = blend { bitmap.blend = mode; }
                     if let Some(alpha) = fill { fill_alpha = alpha; }
                     if let Some(alpha) = stroke { stroke_alpha = alpha; }
@@ -1355,6 +1377,9 @@ impl PageSource<'_> {
                 }
                 Draw::ClearMask => { bitmap.soft_mask = None; return Some(()); }
                 Draw::BeginForm(bounds, [a, b, c, d, e, f], group, mask) => {
+                    // Nested objects need independent shape accumulation. Until
+                    // then, fail rather than treating their children as siblings.
+                    if bitmap.knockout { return None; }
                     let group = match group { Some(v) => Some(pdf_group::read(objects, &v)?), None => None };
                     if process && group.is_some() { objects.tokens.reserve(count.checked_mul(4)?)?; }
                     let prior_clips = mask.as_ref().map(|_| std::mem::take(&mut bitmap.form_clips));
@@ -1379,6 +1404,7 @@ impl PageSource<'_> {
                         style.clone(),
                         fill_alpha,
                         stroke_alpha,
+                        bitmap.alpha_is_shape,
                         bitmap.blend,
                         std::mem::take(&mut paths),
                         std::mem::take(&mut stack),
@@ -1386,7 +1412,7 @@ impl PageSource<'_> {
                         pending_clip.take(),
                         text_clip.take(),
                         match group {
-                            Some((isolated, gray)) => Some(bitmap.begin_group(mask.is_some() || isolated, gray.unwrap_or(bitmap.gray), opt.limit, &mut group_bytes)?),
+                            Some((isolated, knockout, gray)) => Some(bitmap.begin_group(mask.is_some() || isolated, knockout, gray.unwrap_or(bitmap.gray), opt.limit, &mut group_bytes)?),
                             None => None,
                         },
                         prior_mask,
@@ -1409,7 +1435,7 @@ impl PageSource<'_> {
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
                     let (group, prior_clips, mask, clipped, marked_start);
-                    (pattern_base, process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
+                    (pattern_base, process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.alpha_is_shape, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped, marked_start, marked_floor) = forms.pop()?;
                     marked.truncate(marked_start);
                     if let Some(group) = group {
                         if let Some(mask) = mask {
@@ -1424,6 +1450,7 @@ impl PageSource<'_> {
                 }
                 Draw::Image(stream, matrix, colors) => {
                     if !visible { return Some(()); }
+                    if bitmap.knockout { return None; }
                     let mode = super::ImageRead::Raster;
                     if let Some(mut image) = Image::read(objects, stream, matrix, opt.limit, mode, colors)? {
                         if image.stencil && fill_space <= 0 { return None; }
@@ -1478,7 +1505,7 @@ impl PageSource<'_> {
                     mode,
                     ..
                 } => {
-                    if fill_space <= 0 || stroke_space <= 0 { return None; }
+                    if bitmap.knockout || fill_space <= 0 || stroke_space <= 0 { return None; }
                     if !opt.hide_text && !matches!(program, super::pdf_text_layout::Program::Type3(_)) && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
                         let outline = pdf_glyph::outline(
                             &mut faces,
@@ -1538,11 +1565,11 @@ impl PageSource<'_> {
                         return None;
                     }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
-                    stack.push((process_paint, pattern.clone(), fill, stroke, fill_space, stroke_space, fill_tint.clone(), stroke_tint.clone(), style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
+                    stack.push((process_paint, pattern.clone(), fill, stroke, fill_space, stroke_space, fill_tint.clone(), stroke_tint.clone(), style.clone(), fill_alpha, stroke_alpha, bitmap.alpha_is_shape, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
                 }
                 b"Q" => {
                     if let Some(state) = stack.pop() {
-                        (process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
+                        (process_paint, pattern, fill, stroke, fill_space, stroke_space, fill_tint, stroke_tint, style, fill_alpha, stroke_alpha, bitmap.alpha_is_shape, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
                     }
                 }
                 b"cs" | b"CS" => {
@@ -1685,6 +1712,8 @@ impl PageSource<'_> {
                     }
                 }
                 b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s" => {
+                    // Fill-and-stroke is one object, not two knockout shapes.
+                    if bitmap.knockout && (fill_space <= 0 || matches!(op, b"B" | b"B*" | b"b" | b"b*")) { return None; }
                     if matches!(op, b"s" | b"b" | b"b*") && let Some(path) = paths.last_mut() {
                         path.push(*path.first()?);
                     }
@@ -1711,6 +1740,7 @@ impl PageSource<'_> {
                             && style.width * xx.hypot(xy) < 1.
                             && style.width * yx.hypot(yy) < 1.
                         { subpixel_fill_rectangle(&outlines) } else { None };
+                        if bitmap.knockout && adjusted.is_some() { return None; }
                         // Splash truncates shape opacity to eight bits using the
                         // signed device x component of the stroke width.
                         let alpha = if adjusted.is_some() {

@@ -2,7 +2,7 @@ use super::{Bitmap, Objects, Value, over_white};
 
 // Gray groups use equal RGB channels on the existing surface. Convert paint
 // before blending, not the completed group. Omitted /CS inherits its parent.
-pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<(bool, Option<bool>)> {
+pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<(bool, bool, Option<bool>)> {
     let dict = objects.resolve(value)?;
     if objects.resolve(dict.get(b"S")?)?.word()? != b"/Transparency" {
         return None;
@@ -16,7 +16,8 @@ pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<(
         },
     };
     let isolated = flag(b"I")?;
-    if flag(b"K")? {
+    let knockout = flag(b"K")?;
+    if knockout && !isolated {
         return None;
     }
     let gray = match dict.get(b"CS") {
@@ -27,7 +28,7 @@ pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<(
             _ => return None,
         }),
     };
-    Some((isolated, gray))
+    Some((isolated, knockout, gray))
 }
 
 pub(super) fn gray([r, g, b]: [f64; 3]) -> [f64; 3] {
@@ -46,12 +47,29 @@ pub(super) fn cover(alpha: &mut Option<Vec<f64>>, index: usize, source: f64) {
     }
 }
 
+// An isolated knockout object's backdrop is transparent. Its shape removes
+// prior contributions independently of opacity (PDF 32000-1, 11.4.6).
+// Keep alpha unrounded in the existing group buffer, including transparent paint.
+pub(super) fn knockout(pixel: &mut [u8; 4], alpha: &mut f64, color: [f64; 3], shape: f64, opacity: f64, alpha_is_shape: bool) {
+    let source = shape * opacity;
+    let shape = if alpha_is_shape { source } else { shape };
+    let remain = *alpha * (1. - shape);
+    *alpha = source + remain;
+    for i in 0..3 {
+        pixel[i] = if *alpha == 0. { 0 } else {
+            ((color[i].clamp(0., 1.) * source * 255. + f64::from(pixel[i]) * remain) / *alpha).round() as u8
+        };
+    }
+    pixel[3] = (*alpha * 255.).round() as u8;
+}
+
 pub(super) struct Group {
     pixels: Vec<[u8; 4]>,
     inks: Vec<[u8; 4]>,
     alpha: Option<Vec<f64>>,
     white: bool,
     isolated: bool,
+    knockout: bool,
     gray: bool,
 }
 impl Bitmap {
@@ -91,6 +109,7 @@ impl Bitmap {
         self.group_alpha = group.alpha;
         self.white_background = group.white;
         self.gray = group.gray;
+        self.knockout = group.knockout;
         self.soft_mask = Some(std::rc::Rc::new(values));
         *bytes = bytes.checked_sub(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
         Some(())
@@ -99,10 +118,13 @@ impl Bitmap {
     pub(super) fn begin_group(
         &mut self,
         isolated: bool,
+        knockout: bool,
         gray: bool,
         limit: usize,
         bytes: &mut usize,
     ) -> Option<Group> {
+        // Knockout process-ink and gray blending require their own semantics.
+        if knockout && (gray || !self.inks.is_empty()) { return None; }
         let count = self.pixels.len();
         // Account for every live surface and its independent group coverage.
         *bytes = bytes.checked_add(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
@@ -135,6 +157,7 @@ impl Bitmap {
             alpha: self.group_alpha.replace(alpha),
             white: std::mem::replace(&mut self.white_background, false),
             isolated,
+            knockout: std::mem::replace(&mut self.knockout, knockout),
             gray: std::mem::replace(&mut self.gray, gray),
         })
     }
@@ -146,6 +169,7 @@ impl Bitmap {
         bytes: &mut usize,
     ) -> Option<()> {
         let count = self.pixels.len();
+        self.knockout = group.knockout;
         let gray_group = std::mem::replace(&mut self.gray, group.gray);
         self.work = self.work.checked_sub(count.checked_mul(if gray_group || self.gray { 4 } else { 1 })?)?;
         let pixels = std::mem::replace(&mut self.pixels, group.pixels);

@@ -169,7 +169,7 @@ pub(super) enum Draw<'a, 'b> {
     ClearMask,
     Overprint { fill: Option<bool>, stroke: Option<bool>, mode_one: Option<bool> },
     EndForm,
-    Transparency { fill: Option<f64>, stroke: Option<f64>, blend: Option<BlendMode> },
+    Transparency { fill: Option<f64>, stroke: Option<f64>, blend: Option<BlendMode>, alpha_is_shape: Option<bool> },
     Pattern(Option<super::ObjectId>, bool),
     Shading(Value<'static>, Matrix),
     Image(ImageStream<'a>, Matrix, Option<&'a Value<'b>>),
@@ -759,6 +759,7 @@ impl<'a> PageSource<'a> {
                     let stroke = flag(b"OP")?;
                     // When op is absent, OP also sets nonstroking overprint.
                     let fill = flag(b"op")?.or(stroke);
+                    let alpha_is_shape = flag(b"AIS")?;
                     let mode_one = match dict.get(b"OPM") {
                         Some(value) => Some(self.objects.resolve(value)?.number()? == 1.),
                         None => None,
@@ -783,7 +784,7 @@ impl<'a> PageSource<'a> {
                         }
                         Some(selected?)
                     } else { None };
-                    emit(Draw::Transparency { fill, stroke, blend }, &mut self.objects)?;
+                    emit(Draw::Transparency { fill, stroke, blend, alpha_is_shape }, &mut self.objects)?;
                     if let Some(value) = dict.get(b"SMask") {
                         let value = self.objects.resolve(value)?;
                         if value.word() == Some(b"/None") {

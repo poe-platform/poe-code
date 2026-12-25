@@ -104,7 +104,6 @@ for (const pkg of JSON.parse(metadata.stdout).packages) {
     if (existsSync(path.join(from, file))) cpSync(path.join(from, file), path.join(to, file), {recursive: true});
   }
 }
-const ghDefaults = "packages/safe-bash-command-gh/src/config-defaults.json";
 const nodeDirectory = path.join(repoRoot, "packages/safe-bash-command-node");
 const nodeSource = path.join(sourceDir, "packages/safe-bash-command-node");
 cpSync(path.join(nodeDirectory, "engine"), path.join(nodeSource, "engine"), {recursive: true});
@@ -115,8 +114,13 @@ const nodeAssets = existsSync(path.join(nodeDirectory, "dist/native"))
 cpSync(nodeAssets, path.join(nodeSource, "native"), {recursive: true});
 copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(distDir, "LICENSE.NODE"));
 copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(nodeSource, "LICENSE.NODE"));
-mkdirSync(path.dirname(path.join(sourceDir, ghDefaults)), {recursive: true});
-copyFileSync(path.join(repoRoot, ghDefaults), path.join(sourceDir, ghDefaults));
+for (const file of [
+  "packages/safe-bash-command-gh/src/config-defaults.json",
+  "packages/safe-bash-command-libvips-wasm/src/native.rs",
+]) {
+  mkdirSync(path.dirname(path.join(sourceDir, file)), {recursive: true});
+  copyFileSync(path.join(repoRoot, file), path.join(sourceDir, file));
+}
 const vendor = spawnSync("cargo", ["vendor", "--locked", "--versioned-dirs", "--manifest-path", manifest, "vendor"], {cwd: sourceDir, encoding: "utf8"});
 if (vendor.status !== 0) throw new Error(vendor.stderr || "Cargo source vendoring failed");
 mkdirSync(path.join(sourceDir, ".cargo"), {recursive: true});

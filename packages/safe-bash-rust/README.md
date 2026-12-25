@@ -123,6 +123,8 @@ Native `magick -set key value` assigns an image property and `+set key` removes 
 
 Native and WebAssembly `jpegtran -copy all -rotate 90 -perfect -outfile rotated.jpg source.jpg` rotate baseline JPEG coefficients without decoding pixels or losing quantization data. Use `-trim` to remove incomplete bottom MCU rows; `-perfect` rejects them. `-copy all` retains APP/COM metadata, including EXIF Orientation and thumbnails unchanged; `-copy none` keeps only Adobe color interpretation. Input, coefficient memory, output, work, and cancellation limits apply. Publication is atomic and conditional: unsupported formats, options, filesystems, and concurrent destination changes fail without overwriting the destination.
 
+Native and WebAssembly `vips invert input.png output.png` invert 8-bit RGB PNG pixels through the caller's SafeFS. Input, working memory, output, work and cancellation budgets apply; completed output is published atomically. Other operations, input color formats, transparency, filename options and output formats return explicit errors.
+
 Native `date -d` and `date -f` resolve local calendar dates using the `TZ` offset at the requested date. Times skipped by a daylight-saving transition are rejected; repeated times select their first occurrence. An explicit numeric offset selects that instant directly.
 
 Native `ffmpeg -i input.mp4 -pix_fmt rgb24 -f rawvideo -` decodes 8-bit 4:2:0 HEVC video in MP4, including interframes and B-frame presentation order. Seeks preserve the movie timeline; decoder state, frame reordering and work are bounded by the memory budget.

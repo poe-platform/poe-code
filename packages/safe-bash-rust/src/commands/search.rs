@@ -570,6 +570,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "compare",
     "sips",
     "jpegtran",
+    "vips",
     "exiftool",
     "identify",
     "csvpy",

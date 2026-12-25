@@ -5,6 +5,7 @@ import "./wget.wasm.test.mjs";
 import "./duckdb.wasm.test.mjs";
 import "./curl.wasm.test.mjs";
 import "./jpegtran.wasm.test.mjs";
+import "./vips.wasm.test.mjs";
 import "./node-native.wasm.test.mjs";
 import "./svgo-viewbox.wasm.test.mjs";
 import "./enable.wasm.test.mjs";

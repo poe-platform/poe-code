@@ -81,11 +81,16 @@ refused for UTF-16 transcoding. `-u` retains UTF-16 code units, including invali
 surrogates, without transcoding. Diagnostics are fixed English. No locale files,
 `LANGUAGE`, `DOS2UNIX_LOCALEDIR`, or Windows `DOS2UNIX_DISPLAY_ENC` are consulted.
 
-The pinned 7.4.0 conversion quirks are retained, not silently normalized:
+Conversion behavior includes intentional differences from the native reference:
 
 - `dos2unix` removes CR only before LF, preserving lone CR.
-- `unix2dos` consumes the character after CR as lookahead: CR-CR-LF becomes
-  CR-CR-CR-LF. That lookahead also bypasses the next character's binary check.
+- `unix2dos` adds CR before LF only when the preceding input character is not CR,
+  preserving existing CR-LF and lone CR. CR-CR-LF remains CR-CR-LF for raw bytes
+  and UTF-16LE/BE input transcoded to UTF-8. Recorded original 7.5.1 and 7.5.5
+  runs instead produce CR-CR-CR-LF; that extra CR is intentionally not reproduced.
+  The TypeScript path tracks the preceding character instead of consuming the
+  character after CR as lookahead. In raw and UTF-16LE/BE transcoding CR-NUL
+  probes, binary detection stops at NUL after CR; it is not bypassed there.
 - Binary detection stops on control values below 32 other than TAB, LF, FF, CR.
   Files are left unchanged; stdout keeps the converted prefix. File skips return
   0; nonquiet stdin binary stopping returns 1, while quiet stdin returns 0.

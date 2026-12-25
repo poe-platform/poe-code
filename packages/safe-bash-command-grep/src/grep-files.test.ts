@@ -7,6 +7,36 @@ import { createGrepCommands } from "./index.js";
 import { options } from "safe-bash-io-engine/internal";
 import { grepFiles } from "./grep-files.js";
 
+for (const [flags, exitCode, expectedOutput, diagnostic] of [
+  [[], 2, "", true],
+  [["--include=*.txt"], 2, "", true],
+  [["--exclude=*"], 2, "", true],
+  [["--include=*.txt", "-d", "read"], 2, "", true],
+  [["--include=*.txt", "-s"], 2, "", false],
+  [["--include=*.txt", "-d", "skip"], 1, "", false],
+  [["--include=*.txt", "-r"], 0, "./a.txt:a\n", false],
+] as const) {
+  test(`grep ${flags.join(" ")} preserves directory handling with file filters`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    await writeFuseFile(fs, "/a", new TextEncoder().encode("a\n"));
+    await writeFuseFile(fs, "/a.txt", new TextEncoder().encode("a\n"));
+    const values = createCommandArguments([...flags, "a", "."]);
+    let stdout = "", stderr = "";
+    const result = await createGrepCommands()[0]!.execute({
+      command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+      stdin: toByteSource(""), stdinIsDefault: true,
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      signal: new AbortController().signal,
+    });
+    assert.equal(result.exitCode, exitCode);
+    assert.equal(stdout, expectedOutput);
+    if (diagnostic) assert.match(stderr, /^grep: .*directory.*'\.'/i);
+    else assert.equal(stderr, "");
+  });
+}
+
 // GNU grep: the first include/exclude rule sets the unmatched-file default;
 // the last matching rule determines whether a matching file is searched.
 for (const [filters, file, included] of [
@@ -87,11 +117,14 @@ for (const [filters, operand, expected] of [
   });
 }
 
-test("grep preserves cancellation while matching explicit path suffixes", async t => {
+test("grep preserves cancellation while filtering explicit paths", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const controller = new AbortController();
-  const reason = new Error("stop matching suffixes");
+  const reason = new Error("stop filtering paths");
+  const directory = "dir/".repeat(64);
+  await mkdirFusePath(fs, `/${directory}`, { recursive: true });
+  await writeFuseFile(fs, `/${directory}a.txt`, new TextEncoder().encode("a\n"));
   const throwIfAborted = controller.signal.throwIfAborted.bind(controller.signal);
   let checks = 0;
   t.mock.method(controller.signal, "throwIfAborted", () => {
@@ -103,7 +136,7 @@ test("grep preserves cancellation while matching explicit path suffixes", async 
     stdin: toByteSource(""), signal: controller.signal,
     stdout: { async write() { assert.fail("unexpected output"); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
-  }, options([`${"dir/".repeat(64)}a.txt`], ""),
+  }, options([`${directory}a.txt`], ""),
   [{ key: "include", pattern: "missing/file" }], () => assert.fail("unexpected diagnostic"));
   await assert.rejects(files.next(), error => error === reason);
 });

@@ -98,7 +98,7 @@ export async function* grepFiles(context: CommandContext, parsed: Omit<ParsedOpt
     try {
       let size: bigint | undefined;
       // Keep plain searches usable on read-only adapters without metadata.
-      if (directories !== "read" || parsed.flags.has("r") || parsed.flags.has("R") || devices === "skip" || parsed.flags.has("T") && (parsed.flags.has("n") || parsed.flags.has("b"))) {
+      if (rules.length > 0 || directories !== "read" || parsed.flags.has("r") || parsed.flags.has("R") || devices === "skip" || parsed.flags.has("T") && (parsed.flags.has("n") || parsed.flags.has("b"))) {
         assertCommandRequirements(context, grepRequirements, ["metadata"]);
         const path = grepPath(context, name);
         const stat = await (explicit || parsed.flags.has("R") ? statFusePath(context.fs, path, { signal: context.signal }) : statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));

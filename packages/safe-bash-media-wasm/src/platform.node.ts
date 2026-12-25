@@ -7,9 +7,10 @@ const bootstraps = new WeakMap<object, { source: string; code: string; cachedDat
 
 export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   const binary = new URL(name + '.wasm', directory);
-  const [source, bytes] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readWasm ? readWasm(binary) : readFile(binary)]);
+  const [source, input] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readWasm ? readWasm(binary) : readFile(binary)]);
+  let bytes: typeof input | undefined = input;
   let compiled: Promise<WebAssembly.Module> | undefined;
-  return { source, get module() { return compiled ??= WebAssembly.compile(bytes); } };
+  return { source, get module() { return compiled ??= WebAssembly.compile(bytes!).then(module => { bytes = undefined; return module; }); } };
 }
 
 export function createMediaWorker(runtime: { readonly source: string }, start: object, message: (value: any) => void, error: (reason: unknown) => void): () => Promise<void> {

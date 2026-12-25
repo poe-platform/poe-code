@@ -13260,7 +13260,9 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
                     .find(|c| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '_' | '-'))
             {
                 err_buf.push_str(&format!(
-                    "pathchk: nonportable character '{bad_ch}' in file name '{p}'\n"
+                    "pathchk: non-portable character {} in file name {}\n",
+                    fmt_quote::quote(&bad_ch.to_string(), false, false),
+                    fmt_quote::quote(p, true, false)
                 ));
                 comp_failed = true;
                 break;

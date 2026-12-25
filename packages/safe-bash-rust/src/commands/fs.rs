@@ -7549,6 +7549,13 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     if exclude.contains("text") || exclude.contains("ascii") {
         return ("data".to_string(), "application/octet-stream", output_encoding);
     }
+    if soft && text.starts_with("%!PS-Adobe-3.0") {
+        return (
+            "PostScript document text conforming DSC level 3.0".to_string(),
+            "application/postscript",
+            output_encoding,
+        );
+    }
     if soft && let Some((fmt_desc, fmt_mime)) = detect_text_format(&text) {
         (format!("{fmt_desc}, {base_desc}{terminators}"), fmt_mime, output_encoding)
     } else {

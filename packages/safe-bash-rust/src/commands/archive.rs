@@ -1728,7 +1728,13 @@ fn format_hexdump_conv(
             val = (val << 8) | (b as u128);
         }
     }
-    let text = if conv.code == "s" {
+    let code = if conv.code == "_u" && (val & 0xff) > 127 {
+        val &= 0xff;
+        "x"
+    } else {
+        conv.code.as_str()
+    };
+    let text = if code == "s" {
         let mut end = used
             .min(offset + conv.bytes)
             .min(offset + conv.precision.unwrap_or(conv.bytes));
@@ -1739,9 +1745,9 @@ fn format_hexdump_conv(
             }
         }
         crate::vfs::bytes_to_stream_string(&block[offset..end])
-    } else if matches!(conv.code.as_str(), "c" | "_p" | "_c" | "_u") {
+    } else if matches!(code, "c" | "_p" | "_c" | "_u") {
         let byte = (val & 0xff) as u8;
-        match conv.code.as_str() {
+        match code {
             "c" => (byte as char).to_string(),
             "_p" => {
                 if (0x20..=0x7e).contains(&byte) {
@@ -1755,8 +1761,6 @@ fn format_hexdump_conv(
                     HEXDUMP_CONTROLS[byte as usize].to_string()
                 } else if byte == 127 {
                     "del".to_string()
-                } else if byte > 127 {
-                    format!("{byte:02x}")
                 } else {
                     (byte as char).to_string()
                 }
@@ -1782,7 +1786,7 @@ fn format_hexdump_conv(
                 label
             }
         }
-    } else if matches!(conv.code.as_str(), "e" | "E" | "f" | "g" | "G") {
+    } else if matches!(code, "e" | "E" | "f" | "g" | "G") {
         let mut copy = [0u8; 8];
         let take = conv.bytes.min(used.saturating_sub(offset));
         copy[..take].copy_from_slice(&block[offset..offset + take]);
@@ -1811,20 +1815,20 @@ fn format_hexdump_conv(
             &NumericLocale::default(),
         )
     } else {
-        let is_addr = conv.code.starts_with('_');
+        let is_addr = code.starts_with('_');
         let raw_u = if is_addr {
             (address + offset) as u128
         } else {
             val
         };
         let bits = conv.bytes * 8;
-        let is_signed = !is_addr && (conv.code == "d" || conv.code == "i");
+        let is_signed = !is_addr && (code == "d" || code == "i");
         let (neg, mag) = if is_signed && bits > 0 && raw_u >= (1u128 << (bits - 1)) {
             (true, (1u128 << bits) - raw_u)
         } else {
             (false, raw_u)
         };
-        let kind = conv.code.chars().last().unwrap_or('d');
+        let kind = code.chars().last().unwrap_or('d');
         let radix = match kind {
             'x' | 'X' => 16,
             'o' => 8,
@@ -1832,11 +1836,11 @@ fn format_hexdump_conv(
         };
         let sign = if neg {
             "-"
-        } else if (conv.code == "d" || conv.code == "i" || conv.code.ends_with('d'))
+        } else if (code == "d" || code == "i" || code.ends_with('d'))
             && conv.flags.contains('+')
         {
             "+"
-        } else if (conv.code == "d" || conv.code == "i" || conv.code.ends_with('d'))
+        } else if (code == "d" || code == "i" || code.ends_with('d'))
             && conv.flags.contains(' ')
         {
             " "

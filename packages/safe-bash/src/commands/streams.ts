@@ -119,6 +119,7 @@ async function* combinedInput(context: CommandContext, names: readonly string[],
 
 async function prefix(context: CommandContext, source: ByteSource, count: number, bytes: boolean, skip: boolean, delimiter: number, sharedInput = false): Promise<void> {
   let remaining = count;
+  let chunks = 0;
   if (!remaining && !skip) return;
   // Bounded cursor reads leave the unused suffix available to the next command.
   const cursor = sharedInput && !skip ? context.stdinInput : undefined;
@@ -126,6 +127,7 @@ async function prefix(context: CommandContext, source: ByteSource, count: number
     while (remaining > 0) {
       const step = await cursor.readAvailable(bytes ? Math.min(remaining, 64 * 1024) : 64 * 1024, context.signal, bytes ? undefined : delimiter, bytes ? 1 : remaining);
       if (step.done) break;
+      if (++chunks % 64 === 0) await yieldTurn(context.signal);
       const chunk = step.value;
       if (bytes) remaining -= chunk.length;
       else {
@@ -150,6 +152,7 @@ async function prefix(context: CommandContext, source: ByteSource, count: number
       let step = canTrySync ? iter.tryNextSync!() : undefined;
       if (step === undefined) step = await iter.next();
       if (step.done) { done = true; break; }
+      if (++chunks % 64 === 0) await yieldTurn(context.signal);
       const chunk = step.value;
       context.signal.throwIfAborted();
       let offset = 0;
@@ -282,6 +285,7 @@ async function seekTail(context: CommandContext, name: string, count: number, by
 }
 
 async function suffix(context: CommandContext, source: ByteSource, count: number, bytes: boolean, omit: boolean, delimiter: number): Promise<void> {
+  let chunks = 0;
   if (!bytes) {
     const buffered = createBufferedOutput(context.stdout, context.signal);
     try {
@@ -315,6 +319,7 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
     };
     try {
       for await (const chunk of source) {
+        if (++chunks % 64 === 0) await yieldTurn(context.signal);
         context.signal.throwIfAborted();
         let lineStart = 0;
         for (let offset = chunk.indexOf(delimiter); offset !== -1; offset = chunk.indexOf(delimiter, lineStart)) {
@@ -369,6 +374,7 @@ async function suffix(context: CommandContext, source: ByteSource, count: number
     for await (const line of lines(source, delimiter)) yield line.terminated ? concatenate([line.bytes, Uint8Array.of(delimiter)]) : line.bytes;
   })();
   for await (const chunk of records) {
+    if (++chunks % 64 === 0) await yieldTurn(context.signal);
     context.signal.throwIfAborted();
     if (bytes && !chunk.length) continue;
     pending.push(new Uint8Array(chunk));
@@ -718,7 +724,9 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
             if (exitOnError) return { exitCode };
           }
         }
+        let chunks = 0;
         for await (const chunk of input(context)) {
+          if (++chunks % 64 === 0) await yieldTurn(context.signal);
           await output(context, chunk);
           for (const target of targets) {
             try { await target.sink.write(chunk); }
@@ -778,11 +786,13 @@ async function executeTrAsync(
       const ownsShared = alreadyOwnsShared || !sharedTrOutInUse;
       if (!alreadyOwnsShared && ownsShared) sharedTrOutInUse = true;
       let done = false;
+      let chunks = 0;
       try {
         while (true) {
           let step = canTrySync ? iter.tryNextSync!() : undefined;
           if (step === undefined) step = await iter.next();
           if (step.done) { done = true; break; }
+          if (++chunks % 64 === 0) await yieldTurn(context.signal);
           const chunk = step.value;
           context.signal.throwIfAborted();
           if (!chunk.length) continue;
@@ -885,6 +895,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   if (operation) context = Object.assign(Object.create(context), { signal: operation.signal, stdout: operation.output });
   try {
     const state = { exitCode: 0 };
+    let chunks = 0;
     if (parsed.flags.size === 0 || (parsed.flags.size === 1 && parsed.flags.has("u"))) {
       for (const name of parsed.operands.length ? parsed.operands : ["-"]) {
         try {
@@ -899,12 +910,14 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
                 const syncRes = iter.tryNextSync();
                 if (syncRes !== undefined) {
                   if (syncRes.done) { done = true; break; }
+                  if (++chunks % 64 === 0) await yieldTurn(context.signal);
                   const p = output(context, syncRes.value);
                   if (!isSyncResolved(p)) await p;
                   continue;
                 }
                 const asyncRes = await iter.next();
                 if (asyncRes.done) { done = true; break; }
+                if (++chunks % 64 === 0) await yieldTurn(context.signal);
                 const p = output(context, asyncRes.value);
                 if (!isSyncResolved(p)) await p;
               }
@@ -913,6 +926,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
             }
           } else {
             for await (const chunk of { [Symbol.asyncIterator]: () => iter }) {
+              if (++chunks % 64 === 0) await yieldTurn(context.signal);
               const p = output(context, chunk);
               if (!isSyncResolved(p)) await p;
             }
@@ -927,7 +941,10 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
     const source = combinedInput(context, parsed.operands, state, checkInput);
     operation?.registerCleanup(async () => { await source[Symbol.asyncIterator]().return?.(); });
     if (![...parsed.flags].some(flag => flag !== "u")) {
-      for await (const chunk of source) await output(context, chunk);
+      for await (const chunk of source) {
+        if (++chunks % 64 === 0) await yieldTurn(context.signal);
+        await output(context, chunk);
+      }
       return state;
     }
     let lineStart = true;
@@ -944,6 +961,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
     const outBuf = new Uint8Array(16384);
     let outUsed = 0;
     for await (const chunk of source) {
+      if (++chunks % 64 === 0) await yieldTurn(context.signal);
       for (let i = 0; i < chunk.length; i++) {
         const byte = chunk[i]!;
         if (pendingCr) {
@@ -1047,7 +1065,7 @@ async function countFileBytes(context: CommandContext, name: string): Promise<nu
 }
 
 async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0]) {
-
+      let chunks = 0;
       if (context.args.length === 1 && (context.args[0] === "-l" || context.args[0] === "-c")) {
         const countLines = context.args[0] === "-l";
         assertInputRequirements(context, ["-"]);
@@ -1071,6 +1089,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
                 if (asyncRes.done) { done = true; break; }
                 chunk = asyncRes.value;
               }
+              if (++chunks % 64 === 0) await yieldTurn(context.signal);
               context.signal.throwIfAborted();
               inputBytes += chunk.byteLength;
               context.inputBudget?.check(inputBytes);
@@ -1171,6 +1190,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
             let step = canTrySync ? iter.tryNextSync!() : undefined;
             if (step === undefined) step = await iter.next();
             if (step.done) { done = true; break; }
+            if (++chunks % 64 === 0) await yieldTurn(context.signal);
             const chunk = step.value;
             context.signal.throwIfAborted();
             counts.c! += chunk.length;

@@ -4904,7 +4904,7 @@
     "safe-bash-command-mdq": "npm:@poe-platform/safe-bash-command-mdq@0.0.40",
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.38",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
-    "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.66",
+    "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.67",
     "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.46",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.60",
     "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.35",

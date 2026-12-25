@@ -3289,44 +3289,83 @@ fn sox_remix(
     })
 }
 
-fn sox_resample(pcm: &PcmAudio, target_rate: u32) -> PcmAudio {
+fn sox_resample(
+    pcm: PcmAudio,
+    target_rate: u32,
+    budget: &crate::ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
+) -> Result<PcmAudio, String> {
+    budget.check_cancelled()?;
+    if target_rate == pcm.sample_rate {
+        return Ok(pcm);
+    }
     let frames = pcm.channels.first().map(|c| c.len()).unwrap_or(0);
     let ratio = (target_rate as f64) / (pcm.sample_rate as f64);
     let length = js_math_round((frames as f64) * ratio) as usize;
-    let cutoff = ratio.min(1.0);
-    let radius = (24.0 / cutoff).ceil();
-    let channels = pcm
-        .channels
-        .iter()
-        .map(|ch| {
-            (0..length)
-                .map(|i| {
-                    if frames == 0 {
-                        return 0.0;
-                    }
-                    let position = (i as f64) / ratio;
-                    let j_min = (position - radius).ceil().max(0.0) as usize;
-                    let j_max = (position + radius).floor().min((frames - 1) as f64) as usize;
-                    let mut sum = 0.0f64;
-                    let mut weight = 0.0f64;
-                    for j in j_min..=j_max {
-                        let distance = position - (j as f64);
-                        let x = std::f64::consts::PI * distance * cutoff;
-                        let sinc = if x == 0.0 { 1.0 } else { x.sin() / x };
-                        let win = 0.5 + 0.5 * ((std::f64::consts::PI * distance) / radius).cos();
-                        let w = sinc * win;
-                        sum += ch[j] * w;
-                        weight += w;
-                    }
-                    if weight != 0.0 { sum / weight } else { 0.0 }
-                })
-                .collect()
+    budget.tick_loop()?;
+    let bytes = length.checked_mul(pcm.channels.len())
+        .and_then(|samples| samples.checked_mul(size_of::<f64>()))
+        .and_then(|bytes| bytes.checked_add(pcm.channels.len() * size_of::<Vec<f64>>()))
+        .ok_or("Audio sample limit exceeded")?;
+    memory.reserve(bytes)?;
+
+    // SoX 14.4.2's default 2:1 stage: 20-bit accuracy, 95% bandwidth,
+    // linear phase. Its LPF design gives 389 taps, Fc=0.47840693184615
+    // (input Nyquist units), beta=13.040083313179363 and rho=0.5.
+    // Evaluate the symmetric FIR directly, with zero startup/drain samples
+    // and the 194-sample group delay removed, as in the upstream DFT stage.
+    let _filter_memory = memory.reserve_temporary(195 * size_of::<f64>())?;
+    let half_rate = (u64::from(target_rate) * 2 == u64::from(pcm.sample_rate)).then(|| {
+        let bessel = |x: f64| {
+            let (mut sum, mut term) = (1., 1.);
+            for k in 1..64 {
+                term *= x * x / (4. * f64::from(k * k));
+                let next = sum + term;
+                if next == sum { break; }
+                sum = next;
+            }
+            sum
+        };
+        let normalization = bessel(13.040083313179363);
+        std::array::from_fn::<_, 195, _>(|distance| {
+            let x = distance as f64 * std::f64::consts::PI;
+            let y = distance as f64 / 194.5;
+            let sinc = if distance == 0 { 0.47840693184615 } else { (0.47840693184615 * x).sin() / x };
+            sinc * bessel(13.040083313179363 * (1. - y * y).sqrt()) / normalization
         })
-        .collect();
-    PcmAudio {
+    });
+    let cutoff = ratio.min(1.0);
+    let radius = if half_rate.is_some() { 194. } else { (24.0 / cutoff).ceil() };
+    let mut channels = vec![vec![0.; length]; pcm.channels.len()];
+    for (ch, output) in pcm.channels.iter().zip(&mut channels) {
+        for (i, sample) in output.iter_mut().enumerate() {
+            budget.tick_loop()?;
+            let position = (i as f64) / ratio;
+            let j_min = (position - radius).ceil().max(0.0) as usize;
+            let j_max = (position + radius).floor().min((frames - 1) as f64) as usize;
+            let mut sum = 0.0f64;
+            let mut weight = 0.0f64;
+            for j in j_min..=j_max {
+                if (j - j_min) % 1024 == 0 { budget.tick_loop()?; }
+                if let Some(filter) = &half_rate {
+                    sum += ch[j] * filter[(2 * i).abs_diff(j)];
+                    continue;
+                }
+                let distance = position - (j as f64);
+                let x = std::f64::consts::PI * distance * cutoff;
+                let sinc = if x == 0.0 { 1.0 } else { x.sin() / x };
+                let win = 0.5 + 0.5 * ((std::f64::consts::PI * distance) / radius).cos();
+                let w = sinc * win;
+                sum += ch[j] * w;
+                weight += w;
+            }
+            *sample = if half_rate.is_some() { sum } else if weight != 0.0 { sum / weight } else { 0.0 };
+        }
+    }
+    Ok(PcmAudio {
         sample_rate: target_rate,
         channels,
-    }
+    })
 }
 
 fn run_audio_info(
@@ -18494,7 +18533,10 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     Ok(_) => return err_out("sox: Invalid sample rate\n", 1),
                     Err(e) => return err_out(&format!("sox: {e}\n"), 1),
                 };
-                pcm = sox_resample(&pcm, r);
+                pcm = match sox_resample(pcm, r, budget, &memory) {
+                    Ok(pcm) => pcm,
+                    Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+                };
             }
             "channels" => {
                 ei += 1;
@@ -18694,7 +18736,10 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
     if let Some(r) = out_opts.rate
         && r != pcm.sample_rate
     {
-        pcm = sox_resample(&pcm, r);
+        pcm = match sox_resample(pcm, r, budget, &memory) {
+            Ok(pcm) => pcm,
+            Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+        };
     }
     if let Some(ch) = out_opts.channels
         && ch != pcm.channels.len()

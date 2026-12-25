@@ -225,3 +225,37 @@ test("column list separators preserve cancellation during input", async () => {
   }), error => error === reason);
   assert.equal(retired, true);
 });
+
+// Recorded util-linux 2.39.3 output: empty name-list entries are skipped.
+for (const names of ["A,C", "A,,C", ",A,C", "A,C,", ",,A,,,C,,"]) {
+  test(`column skips empty table name entries: ${names}`, async () => {
+    assert.deepEqual(await run(["-t", "-N", names], "a b\n", { limits: { maxFields: 2 } }), {
+      exitCode: 0, stdout: "A  C\na  b\n", stderr: "",
+    });
+  });
+}
+
+test("column long and attached name options skip empty entries in JSON output", async () => {
+  for (const args of [["--table-columns=,A,,C,"], ["-N,A,,C,"]]) {
+    const result = await run(["-J", ...args], "a b\n");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(JSON.parse(result.stdout), { table: [{ a: "a", c: "b" }] });
+  }
+});
+
+test("column name filtering preserves NUL, unnamed JSON and field-limit validation", async () => {
+  for (const [args, limits, diagnostic] of [
+    [["-t", "-N", "A,,\0,C"], {}, "contain no NUL"],
+    [["-J", "-N", ",,,"], {}, "JSON output requires --table-columns"],
+    [["-J", "-N", ",A,,"], {}, "name of the column 2 is required"],
+    [["-J", "-C", "right"], {}, "JSON output requires --table-columns"],
+    [["-t", "-N", ",A,,B,C,"], { maxFields: 2 }, "column names exceed configured field limit"],
+    [["-t", "-N", ",A,,C,"], { maxArgumentBytes: 8 }, "argument limit"],
+  ] as const) {
+    const result = await run(args, "a b\n", { limits });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+  }
+});

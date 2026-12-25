@@ -116,9 +116,9 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       separator = new Set(value);
     } else if (option === "o") { outputSeparator = value; }
     else if (option === "N") {
-      names = value.split(",");
+      names = value.split(",").filter(name => name.length > 0);
       if (names.length > limits.maxFields) usage("column names exceed configured field limit");
-      if (names.some(name => !name || name.includes("\0"))) usage("column names must be nonempty and contain no NUL");
+      if (names.some(name => name.includes("\0"))) usage("column names must be nonempty and contain no NUL");
     } else if (option === "n") {
       if (!value || value.includes("\0")) usage("table name must be nonempty and contain no NUL");
       tableName = value;

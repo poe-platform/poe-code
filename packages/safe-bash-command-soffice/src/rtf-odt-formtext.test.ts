@@ -205,15 +205,16 @@ for (const sample of [
   const paragraphs = actual.root.children.find(node => node.name === "office:body")!.children[0]!.children.flatMap(section => section.name === "text:section" ? section.children : [section]);
   assert.equal(paragraphs.length, 3);
   const paragraph = paragraphs[1]!;
-  assert.deepEqual(paragraph.children.map(node => node.name), ["field:fieldmark-start", "field:fieldmark-separator", "text:span", "field:fieldmark-end"]);
-  const span = paragraph.children[2]!;
+  assert.deepEqual(paragraph.children.map(node => node.name), ["field:fieldmark-start", "field:fieldmark-separator",
+    ...Array.from({length: sample.paintedSize === "24pt" ? 2 : 1}, () => "text:span"), "field:fieldmark-end"]);
   const styles = actual.root.children.find(node => node.name === "office:automatic-styles")!.children;
-  const sizes = [...elements(span)].flatMap(node => {
+  const paintedSizes = (node: XmlElement, inherited?: string): (string | undefined)[] => {
     const style = styles.find(style => attr(style, "style:name") === attr(node, "text:style-name"));
     const properties = style?.children.find(node => node.name === "style:text-properties");
-    const size = properties && attr(properties, "fo:font-size");
-    return size ? [size] : [];
-  });
-  assert.deepEqual(sizes, [sample.paintedSize], "painted field cache keeps its own size through nested metadata spans");
+    const size = properties && attr(properties, "fo:font-size") || inherited;
+    if (node.name === "text:s") return Array.from({length: Number(attr(node, "text:c") ?? 1)}, () => size);
+    return node.content.flatMap(child => child.kind === "element" ? paintedSizes(child, size) : child.kind === "text" ? [...child.text].map(() => size) : []);
+  };
+  assert.deepEqual(paragraph.children.flatMap(node => paintedSizes(node)), [sample.paintedSize], "painted field cache keeps its own size through nested metadata spans");
   assert.equal(attr(paragraph, "loext:marker-style-name"), undefined, "field cache cannot supply the real PAR marker");
 });

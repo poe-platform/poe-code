@@ -9723,6 +9723,14 @@ fn parse_date_spec_full(
     (now_sec, now_ns): (i64, u32),
 ) -> Result<(i64, u32), String> {
     let s = spec.trim();
+    let (s, tz_env) = if let Some(rule) = s.strip_prefix("TZ=\"") {
+        let (zone, date) = rule
+            .split_once('"')
+            .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+        (date.trim_start(), Some(zone))
+    } else {
+        (s, tz_env)
+    };
     let default_tz_offset = parse_tz_spec(tz_env, false, now_sec).0;
     if s.is_empty() {
         let local_days = (now_sec + default_tz_offset).div_euclid(86400);

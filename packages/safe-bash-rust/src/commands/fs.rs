@@ -691,6 +691,8 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             follow = true;
         } else if a == "--human-readable" {
             human = true;
+        } else if a == "--color=never" {
+            // Native output is already uncolored.
         } else if a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
             for ch in a[1..].chars() {
                 match ch {

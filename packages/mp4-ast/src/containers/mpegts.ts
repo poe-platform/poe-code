@@ -97,7 +97,7 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
   const pesOffsets = new Map<number, number>();
   const pesPacketsByPid = new Map<
     number,
-    { pts: number; dts: number; data: Uint8Array; offset: number }[]
+    { pts: number; dts: number; data: Uint8Array; offset: number; streamId: number }[]
   >();
 
   const flushPes = (pid: number) => {
@@ -132,6 +132,7 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
     list.push({
       pts,
       dts,
+      streamId: full[3]!,
       offset: pesOffsets.get(pid) ?? 0,
       data: full.subarray(payloadStart)
     });
@@ -327,6 +328,9 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
           converted.avccData.byteLength > 0 ? converted.avccData : pkt.data;
         samples.push({
           data: sampleData,
+          // The video parser releases the buffered frame with the next PES
+          // packet's properties. Its final EOF flush carries no side data.
+          ...(nextPkt ? { mpegtsStreamId: nextPkt.streamId } : {}),
           dts,
           pts,
           cts: pts - dts,

@@ -50,6 +50,8 @@ ASF, MXF, NUT, AIFF, and Ogg. MPEG-TS preserves AC-3 syncframes and private PES;
 `serializeMpegTs(document, { mpegtsSystemB: true })` selects DVB AC-3 signaling.
 MPEG-2 video probes retain the encoded packet bytes, transport positions, and
 original 90 kHz presentation and decode timestamps, including reordered pictures.
+H.264 MPEG-TS packet probes expose PES stream IDs in `side_data_list`, preserving
+the parser's placement and omitting side data on the final buffered packet.
 Set `mpegtsTransportStreamId` to change the PAT and SDT transport ID together;
 the service and original network IDs remain unchanged.
 Ogg Vorbis parsing and packet probes expose individual audio packets, their starting

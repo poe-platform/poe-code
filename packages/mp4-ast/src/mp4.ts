@@ -2906,6 +2906,8 @@ export function buildProbeResultFromDoc(
             packetDuration = probeDuration > s.dts ? probeDuration - s.dts
               : (desc.samplesPerFrame ?? 1024) * track.timescale / (desc.sampleRate ?? track.timescale);
           let sideData = s.blockAdditions ? mkvBlockAdditionSideData(s.blockAdditions, options.budget) : undefined;
+          if (doc.containerFormat === "mpegts" && s.mpegtsStreamId !== undefined)
+            sideData = [{ side_data_type: "MPEGTS Stream ID", id: s.mpegtsStreamId }];
           if (doc.containerFormat === "ogg" && desc?.codecName === "vorbis" && firstPacket && Object.keys(track.metadata ?? {}).length)
             sideData = [{ side_data_type: "Metadata Update" }];
           if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm" ||

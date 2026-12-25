@@ -4,6 +4,8 @@ Bring the relevant lines into an agent's context instead of sending it an entire
 
 Literal, regex, and recursive searches cover different ways of narrowing the workspace before deeper inspection.
 
+Filename operands and recursive listings preserve raw filesystem bytes in matching-line prefixes and filename output, including NUL-delimited `-lZ` output.
+
 ```mermaid
 flowchart LR
     Input["Logs or source files too large to read in full"] --> Action["Select matches and useful nearby context"]

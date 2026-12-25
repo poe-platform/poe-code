@@ -1,4 +1,4 @@
-import type { CommandDefinition } from "safe-bash-contracts";
+import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 
 export function alias(name: "egrep" | "fgrep" | "rgrep", grep: CommandDefinition): CommandDefinition {
@@ -9,10 +9,13 @@ export function alias(name: "egrep" | "fgrep" | "rgrep", grep: CommandDefinition
       const stdinIsDefault = context.stdinIsDefault;
       const invoke = context.invoke;
       const registerCleanup = context.registerCleanup;
+      const carrier = getCommandArguments(context);
+      const args = carrier.withValues([{ egrep: "-E", fgrep: "-F", rgrep: "-r" }[name], ...carrier.values]);
       return grep.execute({
         ...context,
         command: name,
-        args: [{ egrep: "-E", fgrep: "-F", rgrep: "-r" }[name], ...context.args],
+        args: args.args,
+        argumentValues: args,
         stdin: context.stdin,
         stdout: context.stdout,
         stderr: context.stderr,

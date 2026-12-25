@@ -1,11 +1,11 @@
 import { latin1Bytes, latin1Text } from "safe-bash-io-engine/byte-encoding";
-import { shellValueByteLength } from "safe-bash-contracts/value";
+import { concatShellValues, shellValueBytes, shellValueText, type ShellValue, shellValueByteLength } from "safe-bash-contracts/value";
 import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
 import { hasYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { validateUtf8 } from "safe-bash-regex-engine/utf8";
-import { FsError, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
-import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, diagnostic, encoder, input, integer, lines, options as parseOptions, output, UsageError, value, type Line } from "safe-bash-io-engine/internal";
+import { FsError, getCommandArguments, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
+import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, concatenate, diagnostic, encoder, input, integer, lines, options as parseOptions, output, UsageError, value, type Line } from "safe-bash-io-engine/internal";
 import { RecordBuffer } from "safe-bash-io-engine/record-buffer";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
 import { boundedRegexProviderLimits } from "safe-bash-regex-engine/execution/bounded-provider";
@@ -13,7 +13,7 @@ import { unlimitedRegexProviders, trustedInputRows, type GrepDescriptor } from "
 import { prepareErgonomicRegex, type ErgonomicRegexConfig, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError } from "safe-bash-search-engine/options";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
-import { grepFiles, indexedGrepFiles } from "./grep-files.js";
+import { grepFiles, grepPath, indexedGrepFiles, type GrepFile } from "./grep-files.js";
 
 
 export interface GrepLimits {
@@ -299,7 +299,7 @@ function tryFastGrepAscii(
   context: Parameters<CommandDefinition["execute"]>[0],
   limits: GrepLimits,
   pat: string,
-  fileArg: string | undefined,
+  fileArg: ShellValue | undefined,
   anchoredStart: boolean,
 ): Promise<{ exitCode: number }> {
   return tryFastGrepAsciiAsync(context, limits, pat, fileArg, anchoredStart);
@@ -309,7 +309,7 @@ async function tryFastGrepAsciiAsync(
   context: Parameters<CommandDefinition["execute"]>[0],
   limits: GrepLimits,
   pat: string,
-  fileArg: string | undefined,
+  fileArg: ShellValue | undefined,
   anchoredStart: boolean,
 ): Promise<{ exitCode: number }> {
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
@@ -333,20 +333,19 @@ async function tryFastGrepAsciiAsync(
   try {
     const source = fileArg === undefined || fileArg === "-"
       ? input(context)
-      : requiredFileInput(context, grepRequirements, "file", fileArg, limits.maxFileBytes ?? Infinity);
+      : requiredFileInput(context, grepRequirements, "file", grepPath(context, fileArg), limits.maxFileBytes ?? Infinity);
     await forEachGrepLineBatch(source, 10, false, limits.maxLineBytes ?? Infinity, () => 128, false, chunk => {
       binary ||= chunk.includes(0);
       return true;
     }, async (batch, endOfChunk) => {
-      if (unicode && !binary) for (const line of batch) {
-        if (!hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) continue;
-        subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-        if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) { binary = true; break; }
-      }
       for (let b = 0; b < batch.length; b++) {
         context.signal.throwIfAborted();
         if ((++linesScanned & 4095) === 0) await yieldTurn(context.signal);
         const line = batch[b]!;
+        if (unicode && !binary && hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) {
+          subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+          binary = await isBinarySubject(line.bytes, subjectLedger, context.signal);
+        }
         const chunk = line.chunk ?? line.bytes;
         const lStart = line.chunk ? line.start! : 0;
         const lEnd = line.chunk ? line.searchEnd! : chunk.length;
@@ -378,7 +377,7 @@ async function tryFastGrepAsciiAsync(
         anySelected = true;
         if (binary) {
           const named = fileArg === undefined || fileArg === "-" ? "(standard input)" : fileArg;
-          await context.stderr.write(encoder.encode(`${context.command}: ${named}: binary file matches\n`));
+          await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
           return false;
         }
         if (outUsed + lineLen + 1 > outBuffer.length) {
@@ -409,7 +408,7 @@ async function tryFastGrepAsciiAsync(
     if (pending) await pending;
     context.signal.throwIfAborted();
     if (error instanceof RegexExecutionError) throw error;
-    await diagnostic(context, error, fileArg);
+    await diagnostic(context, error, fileArg === undefined ? undefined : shellValueText(fileArg));
     return { exitCode: 2 };
   }
 }
@@ -434,8 +433,10 @@ async function executeGrepWithSession(
       let directoriesAction: string | undefined;
       const filters: { key: string; pattern: string }[] = [];
       const stopAtOperand = context.env.POSIXLY_CORRECT !== undefined;
+      const carrier = getCommandArguments(context);
+      const operands: ShellValue[] = [];
       const normalizedArgs = normalizeGrepArguments(context.args, stopAtOperand);
-      const parsed = parseOptions(normalizedArgs, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, stopAtOperand, undefined, (key, index, offset) => {
+      const parsed = parseOptions(normalizedArgs, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, stopAtOperand, index => operands.push(carrier.values[index]!), (key, index, offset) => {
         const text = normalizedArgs[index]!.slice(offset);
         if (["include", "exclude", "exclude-from"].includes(key)) filters.push({ key, pattern: text });
         if (key === "d") directoriesAction = text;
@@ -560,6 +561,7 @@ inspect the resulting state before repeating the action.
       if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
         if (!parsed.operands.length) throw new UsageError("missing pattern");
         positionalPattern = parsed.operands.shift()!;
+        operands.shift();
       }
       const indexedText = positionalPattern ?? parsed.values.get("e")?.[0];
       if (parsed.flags.has("indexed") && (
@@ -633,7 +635,7 @@ inspect the resulting state before repeating the action.
         for await (const line of lines(admitted(source))) patterns.push(latin1Text(line.bytes));
       }
       if (positionalPattern !== undefined) addArgument(positionalPattern);
-      const indexed = parsed.flags.has("indexed") ? await indexedGrepFiles(context, parsed.operands[0]!, indexedText!, !ignoreCase) : undefined;
+      const indexed = parsed.flags.has("indexed") ? await indexedGrepFiles(context, operands[0]!, indexedText!, !ignoreCase) : undefined;
       if (indexed && !indexed.complete) await diagnostic(context, new UsageError("indexed search is incomplete; missing matches do not prove absence"));
       const maxCountArgument = value(parsed, "m");
       let maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
@@ -772,7 +774,7 @@ inspect the resulting state before repeating the action.
       let emittedGroup = false;
       let anySelected = false;
       let failed = false;
-      const processTarget = async ({ name, nested, size }: { name: string; nested: boolean; size?: bigint }, prefetched?: ByteSource) => {
+      const processTarget = async ({ name, nested, size }: GrepFile, prefetched?: ByteSource) => {
         let count = 0;
         let number = 0;
         let byteOffset = 0;
@@ -781,14 +783,15 @@ inspect the resulting state before repeating the action.
         let remainingAfter = 0;
         let pendingBytes = 0;
         const pending = withContext ? new Map<number, Line & { offset: number; matches?: readonly { start: number; end: number }[] }>() : undefined;
-        const named = name === "-" ? value(parsed, "label") ?? "(standard input)" : name;
+        const named = shellValueText(name) === "-" ? value(parsed, "label") ?? "(standard input)" : name;
         const showFilename = !parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested);
         const hasLinePrefix = showFilename || parsed.flags.has("n") || parsed.flags.has("b");
         const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size + 1n).length : 0;
         const delimiterByte = delimiterBytes[0]!;
+        const paintedName = shellValueBytes(colorize && colors.fn ? concatShellValues([sgr(colors.fn), named, reset]) : named);
         const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => {
           const sep = paint(separator, colors.se);
-          return `${showFilename ? paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : sep) : ""}${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), colors.ln) + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), colors.bn) + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`;
+          return concatenate([...(showFilename ? [paintedName, encoder.encode(parsed.flags.has("Z") ? "\0" : sep)] : []), encoder.encode(`${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), colors.ln) + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), colors.bn) + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`)]);
         };
         const writeLine = async (bytes: Uint8Array, matches: readonly { start: number; end: number }[] = [], selected = true) => {
           const lineColor = colorize ? colors[selected !== (reverse && parsed.flags.has("v")) ? "sl" : "cx"] : "";
@@ -816,19 +819,25 @@ inspect the resulting state before repeating the action.
           lastCovered = position;
         };
         try {
-          const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", name, limits.maxFileBytes ?? Infinity));
+          const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", grepPath(context, name), limits.maxFileBytes ?? Infinity));
           let earlyExitZero = false;
           let binary = false;
+          let binaryFrom = Infinity;
           const runGrepBatch = (batch: GrepLine[]) => {
+            binaryFrom = Infinity;
             const needsSubjectCheck = (asciiDescriptor !== undefined || descriptor.unicode && binaryFiles.mode !== "text" && !binary) &&
               batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
             if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
             if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck) return (async () => {
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
-              for (const line of batch) {
-                if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) {
-                  binary = true;
-                  if (binaryFiles.mode === "without-match") return undefined;
+              for (let index = 0; index < batch.length; index++) {
+                if (await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
+                  // Invalid UTF-8 changes classification at this row, unlike NULs.
+                  binaryFrom = index;
+                  if (binaryFiles.mode === "without-match") {
+                    batch = batch.slice(0, index);
+                    trustedInputRows.add(batch);
+                  }
                   break;
                 }
               }
@@ -842,10 +851,13 @@ inspect the resulting state before repeating the action.
           const isCountOnly = parsed.flags.has("c");
           const isOnlyMatching = parsed.flags.has("o");
           const canFastBufferLines = !colorize && !isQuiet && !isListFiles && !isCountOnly && !withContext && !isOnlyMatching && !hasLinePrefix && !lineBuffered && binaryFiles.mode !== "without-match";
-          const processBatchSlow = async (batch: GrepLine[], endOfChunk: boolean, resultsPromise?: Promise<readonly (readonly { start: number; end: number }[])[] | undefined>, startIdx = 0, precomputedResults?: readonly (readonly { start: number; end: number }[])[]): Promise<boolean> => {
+          const processBatchSlow = async (batch: GrepLine[], endOfChunk: boolean, resultsPromise?: Promise<readonly (readonly { start: number; end: number }[])[]>, startIdx = 0, precomputedResults?: readonly (readonly { start: number; end: number }[])[]): Promise<boolean> => {
             const results = precomputedResults ?? await resultsPromise!;
-            if (results === undefined) return false;
             for (let index = startIdx; index < batch.length; index++) {
+              if (index === binaryFrom) {
+                binary = true;
+                if (binaryFiles.mode === "without-match") return false;
+              }
               const line = batch[index]!;
               context.signal.throwIfAborted();
               number++;
@@ -879,7 +891,7 @@ inspect the resulting state before repeating the action.
               if (isListFiles) return false;
               if (!isCountOnly) {
                 if (binary) {
-                  await context.stderr.write(encoder.encode(`${context.command}: ${named}: binary file matches\n`));
+                  await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
                   return false;
                 }
                 if (withContext) {
@@ -985,20 +997,20 @@ inspect the resulting state before repeating the action.
           if (finalFlush) await finalFlush;
           if (parsed.flags.has("q")) return;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
-            await writeOutput(paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : "\n"));
-          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await writeOutput(prefix() + count + delimiter);
+            await writeOutput(concatenate([paintedName, parsed.flags.has("Z") ? NUL_BYTES : NEWLINE_BYTES]));
+          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await writeOutput(concatenate([prefix(), encoder.encode(count + delimiter)]));
         } catch (error) {
           if (controller.signal.aborted) throw error;
           await flushOut();
           context.signal.throwIfAborted();
           if (error instanceof RegexExecutionError) throw error;
           failed = true;
-          if (indexed || !parsed.flags.has("s")) await diagnostic(context, error, name);
+          if (indexed || !parsed.flags.has("s")) await diagnostic(context, error, shellValueText(name));
         }
       };
       const readContext: typeof context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, controller.signal]) } });
       const pending: {
-        target: { name: string; nested: boolean; size?: bigint };
+        target: GrepFile;
         iterator: AsyncIterator<Uint8Array>;
         first: Promise<{ step: IteratorResult<Uint8Array> } | { error: unknown }>;
         cleanup: () => Promise<void>;
@@ -1024,7 +1036,7 @@ inspect the resulting state before repeating the action.
       const drain = async () => { while (pending.length) await drainOne(); };
       const targets = indexed?.targets ?? ((parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
         ? SINGLE_STDIN_FILE
-        : grepFiles(readContext, parsed, filters, async () => { await drain(); failed = true; }, directoriesAction));
+        : grepFiles(readContext, { ...parsed, operands }, filters, async () => { await drain(); failed = true; }, directoriesAction));
       try {
         for await (const target of targets) {
           if (target.nested && target.size !== undefined && !parsed.flags.has("q") && maxCount > 0) {
@@ -1042,7 +1054,7 @@ inspect the resulting state before repeating the action.
               registerScopeCleanup: { value: undefined },
               registerCleanup: { value(close: () => void | Promise<void>) { cleanups.push(close); } },
             });
-            const iterator = requiredFileInput(sourceContext, grepRequirements, "file", target.name, limits.maxFileBytes ?? Infinity)[Symbol.asyncIterator]();
+            const iterator = requiredFileInput(sourceContext, grepRequirements, "file", grepPath(context, target.name), limits.maxFileBytes ?? Infinity)[Symbol.asyncIterator]();
             // Settle failures now, report them only when this target reaches its turn.
             const first = iterator.next().then(step => ({ step }), error => ({ error }));
             pending.push({ target, iterator, first, cleanup });
@@ -1111,7 +1123,7 @@ export function createGrepCommands(executor: RegexExecutor, limits: GrepLimits =
             }
           }
           if (simpleAscii) {
-            return tryFastGrepAscii(context, limits, pat, fileArg, anchoredStart);
+            return tryFastGrepAscii(context, limits, pat, fileArg === "-" ? "-" : getCommandArguments(context).values[1], anchoredStart);
           }
         }
       }

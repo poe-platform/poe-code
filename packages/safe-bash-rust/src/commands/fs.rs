@@ -4354,14 +4354,12 @@ fn parse_du_size(value: &str, allow_zero: bool) -> Result<DuFormat, String> {
             _ => return Err(format!("invalid block size '{value}'")),
         }
     };
-    let significant = value[..digits].trim_start_matches('0');
-    if significant.len() > 16 {
-        return Err(format!("block size exceeds safe integer range '{value}'"));
-    }
     let multiplier = if digits == 0 {
         1
     } else {
-        significant.parse().unwrap_or(0)
+        value[..digits]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid block size '{value}'"))?
     };
     let unit = if multiplier == 0 {
         Some(0)
@@ -4369,8 +4367,8 @@ fn parse_du_size(value: &str, allow_zero: bool) -> Result<DuFormat, String> {
         base.checked_pow(power)
             .and_then(|n| n.checked_mul(multiplier))
     };
-    let Some(unit) = unit.filter(|n| (*n > 0 || allow_zero) && *n <= DU_MAX_SAFE_INTEGER) else {
-        return Err(format!("invalid or unsafe block size '{value}'"));
+    let Some(unit) = unit.filter(|n| *n > 0 || allow_zero) else {
+        return Err(format!("invalid block size '{value}'"));
     };
     let label = if digits != 0 {
         String::new()
@@ -4503,7 +4501,9 @@ fn cmd_du(
                             return invalid();
                         }
                         match parse_du_size(raw, true) {
-                            Ok(DuFormat::Blocks(n, _)) if n != 0 || !v.starts_with('-') => {
+                            Ok(DuFormat::Blocks(n, _))
+                                if n <= DU_MAX_SAFE_INTEGER && (n != 0 || !v.starts_with('-')) =>
+                            {
                                 threshold = Some(if v.starts_with('-') {
                                     -(n as i64)
                                 } else {

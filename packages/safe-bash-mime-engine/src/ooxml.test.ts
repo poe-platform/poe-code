@@ -32,8 +32,30 @@ for (const [part, application, subtype] of [
     assert.equal(classify(Buffer.concat([entry("xl/notes.txt"), entry(part)]), true).mime, mime);
     // Openpyxl places document properties before the Office parts.
     assert.equal(classify(Buffer.concat([entry("docProps/app.xml"), entry(part)]), true).mime, mime);
+    assert.deepEqual(classify(Buffer.concat([entry("x".repeat(128)), entry(part)]), true), {
+      description: `Microsoft ${application} 2007+`, mime, encoding: "binary",
+    });
   });
 }
+
+test("ZIP filenames with impossible Office marker lengths are not sliced or decoded", t => {
+  const entries = [0, 1, 14, 16, 18, 19, 21, 128, 8192].map(length => entry("x".repeat(length), Buffer.of(0)));
+  const bytes = new Uint8Array(Buffer.concat(entries));
+  const names = new Map<number, number>();
+  let offset = 0;
+  for (const member of entries) {
+    names.set(offset + 30, offset + member.length - 1);
+    offset += member.length;
+  }
+  const slices = t.mock.method(bytes, "subarray");
+  const conversions = t.mock.method(String, "fromCharCode");
+  assert.deepEqual(classify(bytes, true), {
+    description: "Zip archive data", mime: "application/zip", encoding: "binary",
+  });
+  assert.equal(slices.mock.calls.filter(({ arguments: [start, end] }) =>
+    names.has(start!) && names.get(start!) === end).length, 0);
+  assert.equal(conversions.mock.calls.filter(call => call.arguments.length === 8192).length, 0);
+});
 
 test("ZIP payloads and misleading extensions do not identify Office documents", () => {
   for (const bytes of [
@@ -41,6 +63,10 @@ test("ZIP payloads and misleading extensions do not identify Office documents", 
     entry("readme.txt", entry("xl/workbook.xml")),
     entry("backup/xl/workbook.xml"),
     entry("xl-not-a-workbook.xml"),
+    entry("xl/workbook.xmL"),
+    entry("word/document.xmL"),
+    entry("ppt/presentation.xmL"),
+    entry("é".repeat(10)),
     ...["xl/", "word/", "ppt/"].flatMap(directory => [
       entry(directory), entry(`${directory}notes.txt`),
     ]),

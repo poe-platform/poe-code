@@ -36,10 +36,12 @@ function officeZip(bytes: Uint8Array): Classification | undefined {
     const nameLength = view.getUint16(offset + 26, true);
     const dataStart = offset + 30 + nameLength + view.getUint16(offset + 28, true);
     if (dataStart > bytes.length) return undefined;
-    const name = ascii(bytes, offset + 30, nameLength);
-    if (name === "xl/workbook.xml") return result("Microsoft Excel 2007+", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    if (name === "word/document.xml") return result("Microsoft Word 2007+", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    if (name === "ppt/presentation.xml") return result("Microsoft PowerPoint 2007+", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    if (nameLength === 15 || nameLength === 17 || nameLength === 20) {
+      const name = ascii(bytes, offset + 30, nameLength);
+      if (name === "xl/workbook.xml") return result("Microsoft Excel 2007+", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      if (name === "word/document.xml") return result("Microsoft Word 2007+", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      if (name === "ppt/presentation.xml") return result("Microsoft PowerPoint 2007+", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    }
     let size = view.getUint32(offset + 18, true);
     const zip64 = size === 0xffffffff || view.getUint32(offset + 22, true) === 0xffffffff;
     if ((view.getUint16(offset + 6, true) & 8) !== 0) {

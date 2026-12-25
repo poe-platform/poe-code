@@ -24577,7 +24577,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCP936//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24767,6 +24767,7 @@ fn cmd_iconv(
             "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "CP1252" | "WINDOWS-1252" => Ok("CP1252"),
             "CYRILLIC" | "ISO-8859-5" | "ISO8859-5" => Ok("ISO-8859-5"),
+            "GBK" | "CP936" | "MS936" | "WINDOWS-936" => Ok("GBK"),
             "KOI8-R" => Ok("KOI8-R"),
             "ISO-8859-7" | "ISO8859-7" => Ok("ISO-8859-7"),
             "UTF7" | "UTF-7" | "CSUNICODE11UTF7" => Ok("UTF7"),
@@ -24798,6 +24799,30 @@ fn cmd_iconv(
     if out_file.as_deref() == Some("-") {
         out_file = None;
     }
+
+    let decode_gbk_pair = |bytes: [u8; 2]| -> Option<u32> {
+        // encoding_rs shares GB18030's decoder. Exclude its extra assignments
+        // and private-use mappings, which are undefined in iconv's GBK.
+        if !(0x81..=0xfe).contains(&bytes[0])
+            || !(0x40..=0xfe).contains(&bytes[1])
+            || bytes[1] == 0x7f
+            || matches!(bytes,
+                [0xa2, 0xe3] | [0xa3, 0xa0]
+                | [0xa6, 0xd9..=0xdf | 0xec | 0xed | 0xf3]
+                | [0xa8, 0xbc | 0xbf] | [0xa9, 0x89..=0x95]
+                | [0xfe, 0x50..=0xa0])
+        {
+            return None;
+        }
+        let mut units = [0u16; 2];
+        let (result, _, written) = encoding_rs::GBK
+            .new_decoder_without_bom_handling()
+            .decode_to_utf16_without_replacement(&bytes, &mut units, true);
+        (result == encoding_rs::DecoderResult::InputEmpty
+            && written == 1
+            && !(0xe000..=0xf8ff).contains(&units[0]))
+            .then_some(u32::from(units[0]))
+    };
 
     let encode_cp = |cp: u32, to_enc: &str, out: &mut Vec<u8>| -> bool {
         if cp > 0x10ffff || (0xd800..=0xdfff).contains(&cp) {
@@ -24837,7 +24862,7 @@ fn cmd_iconv(
                 out.push(byte);
                 true
             }
-            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" | "EUC-JP" => {
+            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" | "EUC-JP" | "GBK" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
@@ -24857,7 +24882,10 @@ fn cmd_iconv(
                     .unwrap()
                     .new_encoder()
                     .encode_from_utf8_without_replacement(input, &mut bytes, true);
-                if result == encoding_rs::EncoderResult::InputEmpty {
+                if result == encoding_rs::EncoderResult::InputEmpty
+                    && (to_enc != "GBK" || written != 2
+                        || decode_gbk_pair([bytes[0], bytes[1]]) == Some(cp))
+                {
                     out.extend_from_slice(&bytes[..written]);
                     true
                 } else {
@@ -25042,6 +25070,16 @@ fn cmd_iconv(
                 )),
                 "CP1251" if first == 0x98 => Err((1, false)),
                 "CP1252" if matches!(first, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d) => Err((1, false)),
+                "GBK" => match first {
+                    0..=0x7f => Ok((1, u32::from(first))),
+                    0x80 => Ok((1, 0x20ac)),
+                    0x81..=0xfe => match raw_in.get(offset + 1) {
+                        None => Err((0, true)),
+                        Some(&second) => decode_gbk_pair([first, second])
+                            .map(|cp| (2, cp)).ok_or((1, false)),
+                    },
+                    _ => Err((1, false)),
+                },
                 "EUC-JP" => {
                     let count = match first {
                         0..=0x7f => 1,

@@ -12741,8 +12741,23 @@ fn verify_gpg_signature(
         {
             bad_signer = Some(&key.uid);
         }
-        if let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| hash.update(data_bytes))
-                .filter(|verified| verified.time >= cert.created)
+        if let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| {
+            if info.as_ref().is_some_and(|info| info.class == 1) {
+                // Hash canonical CRLF text directly, without allocating an
+                // expanded payload or changing whitespace and bare CR bytes.
+                for line in data_bytes.split_inclusive(|&byte| byte == b'\n') {
+                    if let Some(line) = line.strip_suffix(b"\n") {
+                        hash.update(line.strip_suffix(b"\r").unwrap_or(line));
+                        hash.update(b"\r\n");
+                    } else {
+                        hash.update(line);
+                    }
+                }
+            } else {
+                hash.update(data_bytes);
+            }
+        })
+        .filter(|verified| verified.time >= cert.created)
         {
             let time = verified.time;
             let hash = verified.hash;

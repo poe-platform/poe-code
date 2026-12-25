@@ -45,6 +45,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `gpg --verify message.gpg` verifies attached binary or text signatures, including ZIP and ZLIB compressed messages, without a separate data file. Input and decompression limits apply; malformed packets, altered payloads, and extra data operands are rejected.
 
+Native `gpg --verify signature payload` accepts LF, CRLF, or mixed line endings for detached text signatures. Binary signatures remain byte-exact, and detached verification preserves trailing whitespace and the final newline.
+
 Native `gpg --import revocation.asc` merges a valid revocation certificate into its matching key in the virtual keyring. Subsequent signature verification reports `REVKEYSIG`; exporting or reimporting older public material preserves the revocation. Binary and armored certificates are supported, invalid or unrelated revocations are rejected, and keyring updates respect filesystem authorization and execution budgets.
 
 Native `ssh -Q key`, `ssh -Q cipher`, and `ssh -Q kex` list offline OpenSSH algorithm inventories without a destination, key files, or a network connection. Shell output limits and cancellation still apply.

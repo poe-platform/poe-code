@@ -16,7 +16,7 @@ mod fc_scan;
 pub mod document;
 pub mod fs;
 mod gh_config;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(target_arch = "wasm32", path = "git_wasm.rs")]
 pub(crate) mod git;
 mod gzip_input;
 mod office_collation;

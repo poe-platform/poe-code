@@ -10,6 +10,11 @@ description = "Full-featured Rust Git implementation with virtual filesystem sup
 crate-type = ["rlib", "cdylib"]
 path = "src/lib.rs"
 
+# Standalone WASM exports and allocator; Rust embeddings provide their own.
+[features]
+default = ["wasm"]
+wasm = ["dep:dlmalloc"]
+
 [dependencies]
 gix-date = "0.17.0"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
@@ -29,7 +34,7 @@ path = "src/main.rs"
 sequoia-openpgp = { version = "2.4.1", default-features = false, features = ["crypto-rust", "allow-experimental-crypto", "allow-variable-time-crypto"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-dlmalloc = "=0.2.12"
+dlmalloc = { version = "=0.2.12", optional = true }
 
 [dev-dependencies]
 tar = "0.4.46"

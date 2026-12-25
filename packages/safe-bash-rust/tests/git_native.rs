@@ -75,6 +75,11 @@ fn git_stdin_and_binary_objects_keep_exact_bytes() {
         &Default::default(),
     ))
     .unwrap();
+    let hash = shell.exec("git hash-object binary").unwrap();
+    assert_eq!(hash.exit_code, 0, "{}", hash.stderr);
+    assert_eq!(hash.stdout, "e74f82bcf709be8979764b01faf12863109086d3\n");
+    assert!(hash.stderr.is_empty());
+    assert!(!hash.used_typescript_bridge);
     let result = shell
         .exec("oid=$(git hash-object -w binary); git cat-file blob $oid > recovered")
         .unwrap();

@@ -249,7 +249,7 @@ pub fn execute_portable(input: &[u8]) -> Result<Vec<u8>, GitError> {
     .into_bytes())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod abi {
     use std::sync::Mutex;
     static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());

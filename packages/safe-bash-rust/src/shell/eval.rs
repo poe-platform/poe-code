@@ -6951,7 +6951,6 @@ impl<'a> EvalState<'a> {
             return self.dispatch_host(&command, words, stdin, None, None);
         }
 
-        #[cfg(not(target_arch = "wasm32"))]
         if effective_cmd == "git" {
             if let Some(source) = self.fd_table.get(&0).and_then(|fd| fd.file_input(self.budget)) {
                 source.materialize(stdin).map_err(EvalError::Budget)?;

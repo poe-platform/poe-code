@@ -1140,7 +1140,6 @@ dependencies = [
 name = "git-rust"
 version = "0.1.0"
 dependencies = [
- "dlmalloc",
  "gix-date",
  "glob",
  "jiff 0.2.46",
@@ -2519,8 +2518,8 @@ dependencies = [
  "paltoquet",
  "pdf-ast-rust",
  "poe-agent-rust",
- "rust_h265",
  "rav1d",
+ "rust_h265",
  "rusty_aac",
  "rusty_h264-decoder",
  "safe-bash-byte-codec-engine",
@@ -2545,8 +2544,8 @@ dependencies = [
  "typst-syntax",
  "tzdb",
  "unicode-normalization",
- "vp9dec",
  "vp8-decoder",
+ "vp9dec",
  "wasmi",
  "zlib-rs",
 ]

@@ -19,7 +19,7 @@ mod cli_patch;
 mod cli_binary_patch;
 mod cli_refs;
 pub mod portable;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm_memory;
 pub mod errors;
 pub mod fixtures;

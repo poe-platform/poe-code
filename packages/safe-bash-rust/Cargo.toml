@@ -14,6 +14,7 @@ default = ["shell-wasm"]
 shell-wasm = []
 
 [dependencies]
+git-rust = { path = "../git-rust", default-features = false }
 num-bigint-dig = { version = "=0.8.6", default-features = false, features = ["u64_digit"] }
 num-traits = { version = "=0.2.19", default-features = false }
 safe-bash-command-wget = { path = "../safe-bash-command-wget" }
@@ -70,7 +71,6 @@ debug = "line-tables-only"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8"] }
-git-rust = { path = "../git-rust" }
 corosensei = "=0.3.4"
 wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
 getrandom = "=0.3.4"

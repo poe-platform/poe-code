@@ -133,7 +133,7 @@ Native `sox -t s16 -r 8000 -c 1 input.raw -t wav output.wav` decodes signed 16-b
 
 Native `node` embeds the pinned QuickJS-NG engine and shares the Node command's JavaScript shims and module resolver. Use `node -e`, stdin, or a virtual script file for JavaScript processing; `fs` reads and writes the shell's Fuse filesystem. Native and WebAssembly execution use the shell's cancellation, memory, source, output, and operation budgets, without a host Node process or a TypeScript shell companion.
 
-Native `git` runs the Rust Git engine over the supplied Fuse filesystem. Hash files without a repository with `git hash-object`, or use `init`, `add`, `commit`, `status`, and the engine’s other local operations to manage repository history. File access, object expansion, and Git work share the shell’s execution budgets. Network requests are unavailable; no host Git executable or TypeScript bridge is used.
+Native `git` runs the Rust Git engine over the supplied Fuse filesystem. WASM with `forceNative: true` supports read-only `git hash-object <file>` for text and binary regular files. Hash files without a repository with `git hash-object`, or use `init`, `add`, `commit`, `status`, and the engine’s other local operations to manage repository history. File access, object expansion, and Git work share the shell’s execution budgets. Network requests are unavailable; no host Git executable or TypeScript bridge is used.
 
 Native `magick -set key value` assigns an image property and `+set key` removes it from the current images. PNG output retains text properties, including comments and labels, through later image operations. Read them with `identify -format '%[comment]' image.png` or `magick image.png -format '%[comment]' info:`.
 

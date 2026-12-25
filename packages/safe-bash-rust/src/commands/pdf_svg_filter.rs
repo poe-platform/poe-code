@@ -2,6 +2,9 @@
 use super::super::super::png_pixels::Raster;
 use super::*;
 
+#[path = "pdf_svg_merge.rs"]
+mod merge;
+
 // Offset-only graphs retain one source drawing. Each result is a translation
 // and clip, so named inputs do not require copies of raster surfaces.
 #[derive(Clone, Copy)]
@@ -146,6 +149,7 @@ pub(super) enum Filter {
     Blur(Blur),
     Saturate(Vec<Saturation>),
     Matrix(matrix::Matrices),
+    Merge(merge::Merge),
 }
 
 #[derive(Clone, Copy)]
@@ -172,6 +176,13 @@ impl Filter {
         region: [f64; 4],
         work: &mut usize,
     ) -> Result<Self, String> {
+        if primitives
+            .iter()
+            .any(|node| node.name.rsplit(':').next() == Some("feMerge"))
+        {
+            return merge::Merge::read(filter, primitives, bbox, viewport, region, work)
+                .map(Self::Merge);
+        }
         if !primitives.is_empty()
             && primitives.iter().all(|node| {
                 node.name.rsplit(':').next() == Some("feColorMatrix")
@@ -293,6 +304,7 @@ impl Filter {
         let stages = match self {
             Self::Blur(blur) => return blur.apply(raster, work),
             Self::Matrix(matrices) => return matrices.apply(raster, origin, work),
+            Self::Merge(merge) => return merge.apply(raster, origin, work),
             Self::Saturate(stages) => stages,
         };
         // Bound per-pixel matrix/transfer work before allocating. Pointwise

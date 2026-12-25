@@ -14171,6 +14171,22 @@ impl<'a> EvalState<'a> {
     ) -> Result<Vec<String>, EvalError> {
         if split_and_glob && (word == "$@" || word == "${@}") {
             let ifs = effective_ifs(self.env).to_string();
+            if let Some(separator) = ifs.chars().next().filter(|c| !matches!(c, ' ' | '\t' | '\n')) {
+                // A non-whitespace IFS separator makes empty positional members
+                // visible between arguments, but not after the final argument.
+                self.budget.check_cancelled().map_err(EvalError::Budget)?;
+                let bytes = self.pos_args.iter().fold(
+                    self.pos_args.len().saturating_sub(1).saturating_mul(separator.len_utf8()),
+                    |total, arg| total.saturating_add(arg.len()),
+                );
+                if bytes > self.budget.limits.max_expansion_bytes {
+                    return Err(EvalError::Budget(format!(
+                        "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
+                        self.budget.limits.max_expansion_bytes
+                    )));
+                }
+                return Ok(split_ifs_fields(&self.pos_args.join(&separator.to_string()), &ifs, None));
+            }
             let mut out = Vec::new();
             for arg in &self.pos_args {
                 out.extend(split_ifs_fields(arg, &ifs, None));

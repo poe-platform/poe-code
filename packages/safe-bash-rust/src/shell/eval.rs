@@ -9029,7 +9029,7 @@ impl<'a> EvalState<'a> {
             if let Some(eq) = arg.find('=').filter(|&eq| eq > 0) {
                 let name = &arg[..eq];
                 let val = &arg[eq + 1..];
-                if name.chars().any(|c| " /$`=;|&()<>'\"\\\t\r\n".contains(c)) {
+                if name.chars().any(|c| " /$`=;|&()<>'\"\\\t\n".contains(c)) {
                     stderr.push_str(&format!("alias: {name}: invalid alias name\n"));
                     exit_code = 1;
                     continue;

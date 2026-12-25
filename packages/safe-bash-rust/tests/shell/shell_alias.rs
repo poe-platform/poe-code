@@ -63,9 +63,54 @@ fn lookup_and_assignment_preserve_literal_payloads() {
 }
 
 #[test]
+fn alias_names_preserve_carriage_returns() {
+    // Recorded Bash 5.3 CR-name output, plus a literal-payload regression.
+    for (value, stdout) in [
+        ("value", "alias a\rb='value'\n"),
+        (
+            "$(printf unexpected)",
+            "alias a\rb='$(printf unexpected)'\n",
+        ),
+    ] {
+        let mut shell = shell();
+        let result = shell.exec(&format!("alias 'a\rb={value}' 'a\rb'")).unwrap();
+        assert_eq!(result.stdout.as_bytes(), stdout.as_bytes());
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.exit_code, 0);
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(shell.env().get("\0alias__a\rb").unwrap(), value);
+
+        let result = shell.exec("alias").unwrap();
+        assert_eq!(result.stdout.as_bytes(), stdout.as_bytes());
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.exit_code, 0);
+    }
+}
+
+#[test]
+fn alias_names_still_reject_blanks_newlines_and_metacharacters() {
+    for character in " \t\n/$`;|&()<>'\"\\".chars() {
+        let mut shell = shell();
+        let name = format!("a{character}b");
+        let quoted = name.replace('\'', "'\\''");
+        let result = shell
+            .exec(&format!("alias '{quoted}=value' '{quoted}'"))
+            .unwrap();
+        assert_eq!(result.stdout, "");
+        assert_eq!(
+            result.stderr,
+            format!("alias: {name}: invalid alias name\nalias: {name}: not found\n")
+        );
+        assert_eq!(result.exit_code, 1);
+        assert!(!result.used_typescript_bridge);
+        assert!(!shell.env().keys().any(|key| key.starts_with("\0alias__")));
+    }
+}
+
+#[test]
 fn alias_operands_preserve_cancellation_and_command_admission() {
     let mut shell = shell();
-    let script = "alias '' =value a=v a";
+    let script = "alias '' =value 'a\rb=value' 'a\rb'";
     let token = CancellationToken::new();
     token.cancel();
     assert_eq!(

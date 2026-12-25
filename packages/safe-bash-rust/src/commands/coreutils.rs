@@ -9,6 +9,8 @@ mod date_debug;
 mod date_output;
 #[cfg(test)]
 mod date_clock_tests;
+#[cfg(test)]
+mod id_tests;
 mod fold_widths;
 mod iconv_iso2022jp;
 mod iconv_utf7;
@@ -13847,8 +13849,12 @@ fn cmd_uname(
     ok_out(&format!("{}\n", parts.join(" ")))
 }
 
-fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
-    #[derive(Clone)]
+fn cmd_id(
+    args: &[String],
+    env: &BTreeMap<String, String>,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     struct IdAccount {
         uid: u32,
         euid: u32,
@@ -13953,72 +13959,6 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSyst
         .cloned()
         .unwrap_or_else(|| "sandbox_u:sandbox_r:sandbox_t:s0".to_string());
 
-    let mut vfs_accounts: Vec<IdAccount> = Vec::new();
-    let mut group_by_gid: Vec<(u32, String, Vec<String>)> = Vec::new();
-    if let Ok(gr_bytes) = super::collect_operand(fs, budget, "/etc/group") {
-        for line in String::from_utf8_lossy(&gr_bytes).lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            let cols: Vec<&str> = trimmed.split(':').collect();
-            if cols.len() < 3 {
-                continue;
-            }
-            let Some(gid) = parse_u32(cols[2]) else {
-                continue;
-            };
-            let members: Vec<String> = cols
-                .get(3)
-                .copied()
-                .unwrap_or("")
-                .split(',')
-                .map(|m| m.trim().to_string())
-                .filter(|m| !m.is_empty())
-                .collect();
-            group_by_gid.push((gid, cols[0].to_string(), members));
-        }
-    }
-    if let Ok(pw_bytes) = super::collect_operand(fs, budget, "/etc/passwd") {
-        for line in String::from_utf8_lossy(&pw_bytes).lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            let cols: Vec<&str> = trimmed.split(':').collect();
-            if cols.len() < 4 {
-                continue;
-            }
-            let user = cols[0].to_string();
-            let (Some(uid), Some(gid)) = (parse_u32(cols[2]), parse_u32(cols[3])) else {
-                continue;
-            };
-            let primary_group = group_by_gid
-                .iter()
-                .find(|(g, _, _)| *g == gid)
-                .map(|(_, name, _)| name.clone())
-                .unwrap_or_else(|| user.clone());
-            let mut groups = vec![(gid, primary_group.clone())];
-            for (other_gid, gname, members) in &group_by_gid {
-                if *other_gid != gid && members.iter().any(|m| m == &user) {
-                    groups.push((*other_gid, gname.clone()));
-                }
-            }
-            vfs_accounts.push(IdAccount {
-                uid,
-                euid: uid,
-                gid,
-                egid: gid,
-                user: user.clone(),
-                euser: user,
-                group: primary_group.clone(),
-                egroup: primary_group,
-                groups,
-                context: sec_context.clone(),
-            });
-        }
-    }
-
     let uid = env.get("UID").and_then(|s| parse_u32(s)).unwrap_or(1000);
     let euid = env.get("EUID").and_then(|s| parse_u32(s)).unwrap_or(uid);
     let gid = env
@@ -14084,8 +14024,73 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSyst
         context: sec_context.clone(),
     };
 
-    let mut all_accounts = vfs_accounts.clone();
-    all_accounts.push(current.clone());
+    // Resolve each operand once in passwd order. A numeric spelling can match
+    // either a username or a UID; whichever record appears first still wins.
+    let mut targets = vec![None; operands.len().max(1)];
+    let mut names: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    let mut ids: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    let needs_passwd = !operands.is_empty() || (!opt_context && (opt_n || choice_count == 0));
+    if operands.is_empty() {
+        if needs_passwd {
+            names.insert(&current.user, vec![0]);
+            ids.insert(current.uid, vec![0]);
+        }
+    } else {
+        for (slot, spec) in operands.iter().enumerate() {
+            names.entry(spec).or_default().push(slot);
+            if let Some(uid) = parse_u32(spec) {
+                ids.entry(uid).or_default().push(slot);
+            }
+        }
+    }
+    let mut all_accounts = Vec::new();
+    if needs_passwd && let Ok(pw_bytes) = super::collect_operand(fs, budget, "/etc/passwd") {
+        for line in String::from_utf8_lossy(&pw_bytes).lines() {
+            if let Err(error) = budget.check_cancelled() {
+                return err_out(&format!("id: {error}\n"), 1);
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = trimmed.split(':').collect();
+            if cols.len() < 4 {
+                continue;
+            }
+            let (Some(uid), Some(gid)) = (parse_u32(cols[2]), parse_u32(cols[3])) else {
+                continue;
+            };
+            let slots = names
+                .remove(cols[0])
+                .into_iter()
+                .flatten()
+                .chain(ids.remove(&uid).into_iter().flatten());
+            let mut selected = false;
+            for slot in slots {
+                if targets[slot].is_none() {
+                    targets[slot] = Some(all_accounts.len());
+                    selected = true;
+                }
+            }
+            if selected {
+                let user = cols[0].to_string();
+                all_accounts.push(IdAccount {
+                    uid,
+                    euid: uid,
+                    gid,
+                    egid: gid,
+                    user: user.clone(),
+                    euser: user.clone(),
+                    group: user.clone(),
+                    egroup: user.clone(),
+                    groups: vec![(gid, user)],
+                    context: sec_context.clone(),
+                });
+            }
+        }
+    }
+    let vfs_count = all_accounts.len();
+    all_accounts.push(current);
     all_accounts.push(IdAccount {
         uid: 1000,
         euid: 1000,
@@ -14135,27 +14140,21 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSyst
         context: sec_context,
     });
 
-    let mut targets: Vec<IdAccount> = Vec::new();
     let mut err_buf = String::new();
     let mut exit_code = 0;
-
     if operands.is_empty() {
-        if let Some(vfs_cur) = vfs_accounts
-            .iter()
-            .find(|a| a.uid == current.uid || a.user == current.user)
-        {
-            targets.push(vfs_cur.clone());
-        } else {
-            targets.push(current);
-        }
+        targets[0].get_or_insert(vfs_count);
     } else {
-        for spec in &operands {
+        for (slot, spec) in operands.iter().enumerate() {
+            if targets[slot].is_some() {
+                continue;
+            }
             let num = parse_u32(spec);
-            if let Some(found) = all_accounts
+            if let Some(index) = all_accounts[vfs_count..]
                 .iter()
-                .find(|a| &a.user == spec || (num.is_some() && Some(a.uid) == num))
+                .position(|a| &a.user == spec || num == Some(a.uid))
             {
-                targets.push(found.clone());
+                targets[slot] = Some(vfs_count + index);
             } else {
                 err_buf.push_str(&format!("id: '{spec}': no such user\n"));
                 exit_code = 1;
@@ -14163,22 +14162,93 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSyst
         }
     }
 
+    // Only selected passwd accounts need group-file data. Index memberships by
+    // their username so unrelated accounts never acquire a membership vector.
+    let needs_memberships = opt_groups || choice_count == 0;
+    if vfs_count > 0 && (needs_memberships || (opt_g && opt_n)) {
+        let mut primary_names: BTreeMap<u32, Option<String>> = BTreeMap::new();
+        let mut members: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (index, account) in all_accounts[..vfs_count].iter().enumerate() {
+            primary_names.entry(account.gid).or_default();
+            if needs_memberships {
+                members.entry(account.user.clone()).or_default().push(index);
+            }
+        }
+        if let Ok(gr_bytes) = super::collect_operand(fs, budget, "/etc/group") {
+            for line in String::from_utf8_lossy(&gr_bytes).lines() {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("id: {error}\n"), 1);
+                }
+                #[cfg(test)]
+                id_tests::GROUP_VISITS.with(|count| count.set(count.get() + 1));
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                let cols: Vec<&str> = trimmed.split(':').collect();
+                if cols.len() < 3 {
+                    continue;
+                }
+                let Some(gid) = parse_u32(cols[2]) else {
+                    continue;
+                };
+                if let Some(name) = primary_names.get_mut(&gid) {
+                    name.get_or_insert_with(|| cols[0].to_string());
+                }
+                if needs_memberships {
+                    let mut matched = BTreeSet::new();
+                    for member in cols
+                        .get(3)
+                        .copied()
+                        .unwrap_or("")
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|m| !m.is_empty())
+                    {
+                        if let Some(indices) = members.get(member) {
+                            matched.extend(indices.iter().copied());
+                        }
+                    }
+                    for index in matched {
+                        let account = &mut all_accounts[index];
+                        if gid != account.gid {
+                            #[cfg(test)]
+                            id_tests::MEMBERSHIP_ADDITIONS.with(|count| count.set(count.get() + 1));
+                            account.groups.push((gid, cols[0].to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        for account in &mut all_accounts[..vfs_count] {
+            if let Some(Some(name)) = primary_names.get(&account.gid) {
+                account.group = name.clone();
+                account.egroup = name.clone();
+                account.groups[0].1 = name.clone();
+            }
+        }
+    }
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("id: {error}\n"), 1);
+    }
+
     let term = if opt_z { "\0" } else { "\n" };
     let group_sep = if opt_z { "\0" } else { " " };
     let mut out = String::new();
 
-    for acct in targets {
+    for index in targets.into_iter().flatten() {
+        let acct = &all_accounts[index];
         if opt_context {
             out.push_str(&format!("{}{term}", acct.context));
         } else if opt_u {
             let val = if opt_r {
                 if opt_n {
-                    acct.user
+                    acct.user.clone()
                 } else {
                     acct.uid.to_string()
                 }
             } else if opt_n {
-                acct.euser
+                acct.euser.clone()
             } else {
                 acct.euid.to_string()
             };
@@ -14186,12 +14256,12 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSyst
         } else if opt_g {
             let val = if opt_r {
                 if opt_n {
-                    acct.group
+                    acct.group.clone()
                 } else {
                     acct.gid.to_string()
                 }
             } else if opt_n {
-                acct.egroup
+                acct.egroup.clone()
             } else {
                 acct.egid.to_string()
             };

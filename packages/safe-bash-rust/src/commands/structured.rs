@@ -42760,7 +42760,10 @@ fn load_workbook_from_file(
             source: None,
         });
     }
-    let (mut typed, mut properties, source) = if importer == "Gnumeric_xbase:xbase" {
+    let (mut typed, mut properties, source) = if importer == "Gnumeric_Excel:excel" {
+        let (sheets, book) = ssconvert::xls::read(&bytes, budget)?;
+        (sheets, book, None)
+    } else if importer == "Gnumeric_xbase:xbase" {
         let (sheet, book) = ssconvert::xbase::read(&bytes, budget, diagnostics)?;
         (vec![sheet], book, None)
     } else if importer == "Gnumeric_html:html" {
@@ -43434,6 +43437,7 @@ fn cmd_ssconvert(
         && !matches!(
             kind,
             "Gnumeric_Excel:xlsx"
+                | "Gnumeric_Excel:excel"
                 | "Gnumeric_Excel:excel_xml"
                 | "Gnumeric_XmlIO:sax"
                 | "Gnumeric_OpenCalc:openoffice"

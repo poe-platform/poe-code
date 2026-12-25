@@ -1,0 +1,29 @@
+{
+  "reference": "Gnumeric 1.12.56 (Ubuntu 1.12.56-2build5); not 1.12.61",
+  "command": "ssconvert -I Gnumeric_Excel:excel -T Gnumeric_stf:stf_csv input.xls output.csv",
+  "cases": [
+    {
+      "file": "text-formula-biff8.xls",
+      "sha256": "2501596dafc2f6e10e199e5c83eea11adcf88345c45dd582bae25035b26f6998",
+      "exitCode": 0,
+      "csv": "\"Hello \u03a9\",2,5\n"
+    },
+    {
+      "file": "text-formula-biff7.xls",
+      "sha256": "8b4e34c940c97edea76759eb4527d99222633aa98481451baef842027f31455d",
+      "exitCode": 0,
+      "csv": "\"Hello ?\",2,5\n"
+    },
+    {
+      "file": "text-formula-dsf.xls",
+      "sha256": "c647bece5c54df3d19221ae69c31a2bbd4a57f0ae56e20b0ef97b2d4c49fec91",
+      "exitCode": 0,
+      "csv": "\"Hello \u03a9\",2,5\n"
+    }
+  ],
+  "malformedControl": {
+    "input": "numbers.xls truncated to 511 bytes",
+    "exitCode": 1,
+    "outputCreated": false
+  }
+}

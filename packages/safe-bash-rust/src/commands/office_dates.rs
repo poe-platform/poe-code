@@ -3,7 +3,7 @@ use crate::commands::coreutils::{civil_from_days, days_from_civil};
 
 pub(super) use crate::commands::structured::xlsx::display_number;
 
-pub(super) fn builtin(id: usize) -> Option<&'static str> {
+pub(in crate::commands) fn builtin(id: usize) -> Option<&'static str> {
     Some(match id {
         1 => "0",
         2 => "0.00",

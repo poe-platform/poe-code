@@ -8,6 +8,7 @@ pub(in super::super) fn select(
     limit: usize,
 ) -> Result<&'static str, String> {
     match kind {
+        Some("Gnumeric_Excel:excel") => return Ok("Gnumeric_Excel:excel"),
         Some("Gnumeric_html:html") => return Ok("Gnumeric_html:html"),
         Some("Gnumeric_Excel:excel_xml") => return Ok("Gnumeric_Excel:excel_xml"),
         Some("Gnumeric_XmlIO:sax") => return Ok("Gnumeric_XmlIO:sax"),
@@ -19,6 +20,9 @@ pub(in super::super) fn select(
             return Err("E This importer can only be used with a GUI.\n".into());
         }
         _ => {}
+    }
+    if kind.is_none() && super::xls::probe(bytes) {
+        return Ok("Gnumeric_Excel:excel");
     }
     if kind.is_none() && filename.to_ascii_lowercase().ends_with(".dif") {
         return Ok("Gnumeric_dif:dif");

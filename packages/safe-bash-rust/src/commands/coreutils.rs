@@ -25,7 +25,7 @@ use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
-use crate::vfs::{dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
+use crate::vfs::{dirname_posix_path, stream_string_to_bytes};
 use date_output::DateOutput;
 use num_bigint_dig::BigUint;
 use num_traits::{ToPrimitive, Zero};
@@ -13281,17 +13281,13 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
             continue;
         }
         if !posix_portable {
-            let resolved = resolve_posix_path(cwd, p);
-            let segs: Vec<&str> = resolved.split('/').filter(|s| !s.is_empty()).collect();
-            let mut accum = String::new();
-            for seg in segs.iter().take(segs.len().saturating_sub(1)) {
-                accum.push('/');
-                accum.push_str(seg);
-                if super::operand_stat(fs, budget, &accum, true).is_ok_and(|stat| stat.metadata.kind != crate::vfs::VfsEntryKind::Directory) {
-                    err_buf.push_str(&format!("pathchk: '{p}': Not a directory\n"));
-                    code = 1;
-                    break;
-                }
+            // The filesystem must traverse components before interpreting `..`.
+            let path = absolute_operand(cwd, p);
+            if let Err(error) = super::operand_stat(fs, budget, &path, true)
+                && !error.starts_with("ENOENT:")
+            {
+                err_buf.push_str(&format!("pathchk: '{p}': {}\n", file_error_reason(&error)));
+                code = 1;
             }
         }
     }

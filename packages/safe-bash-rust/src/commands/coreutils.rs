@@ -10790,6 +10790,8 @@ fn cmd_date(
         let mut output = ok_out("");
         let mut format_failed = false;
         let result = stdin.read_records(&fpath, cwd, fs, budget, false, b'\n', |line| {
+            // GNU parses the NUL-terminated prefix; the reader accounts for the whole record.
+            let line = line.split(|&byte| byte == 0).next().unwrap_or(line);
             let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
             let text = String::from_utf8_lossy(line);
             diagnostics.limit = budget.remaining_output_bytes().saturating_sub(formatted.value.len());

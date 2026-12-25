@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "exiftool_xmp.rs"]
+mod xmp;
+
 type Result<T> = std::result::Result<T, &'static str>;
 
 // Names shared by the command's JPEG implementation. Directory pointers and
@@ -32,7 +35,9 @@ fn tag(name: &str) -> Option<(u16, bool)> {
         .map(|&(id, _, sub)| (id, sub))
 }
 pub(super) fn writable(name: &str) -> bool {
-    name.eq_ignore_ascii_case("Comment") || tag(name).is_some()
+    name.eq_ignore_ascii_case("Comment")
+        || name.eq_ignore_ascii_case("Title")
+        || tag(name).is_some()
 }
 
 pub(super) fn print_value(name: &str, value: String) -> String {
@@ -60,6 +65,12 @@ struct Segment {
     payload: usize,
 }
 impl Segment {
+    fn xmp<'a>(&self, bytes: &'a [u8]) -> Option<&'a [u8]> {
+        (self.marker == 0xe1)
+            .then(|| bytes[self.payload..self.end].strip_prefix(xmp::HEADER))
+            .flatten()
+    }
+
     fn exif(&self, bytes: &[u8]) -> bool {
         self.marker == 0xe1 && bytes[self.payload..self.end].starts_with(b"Exif\0\0")
     }
@@ -268,8 +279,17 @@ fn put_long(bytes: &mut [u8], p: usize, v: u32, le: bool) {
     bytes[p..p + 4].copy_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
 }
 
-pub(super) fn inspect(bytes: &[u8], mut store: impl FnMut(&str, String, &str)) -> Result<()> {
+pub(super) fn inspect(
+    bytes: &[u8],
+    budget: &crate::ExecutionBudget,
+    mut store: impl FnMut(&str, String, &str),
+) -> std::result::Result<(), String> {
     for part in segments(bytes)? {
+        if let Some(packet) = part.xmp(bytes)
+            && let Some(title) = xmp::title(packet, budget)?
+        {
+            store("Title", title, "XMP-dc");
+        }
         if part.marker == 0xfe {
             store(
                 "Comment",
@@ -517,15 +537,14 @@ pub(super) fn edit(
     let parts = segments(input)?;
     let all =
         updates.len() == 1 && updates[0].0.eq_ignore_ascii_case("all") && updates[0].1.is_empty();
-    let rewrite = updates
-        .iter()
-        .any(|(k, _)| !k.eq_ignore_ascii_case("Comment"));
+    let rewrite = updates.iter().any(|(k, _)| tag(k).is_some());
     let exif = parts.iter().filter(|p| p.exif(input)).collect::<Vec<_>>();
     if !all && rewrite && exif.len() > 1 {
         return Err("Multiple EXIF directories not yet supported for writes".into());
     }
     let mut replacement = Vec::new();
     let mut comment = None;
+    let mut title = None;
     if !all {
         let base = exif
             .first()
@@ -544,7 +563,9 @@ pub(super) fn edit(
         let mut root_updates = BTreeMap::new();
         let mut sub_updates = BTreeMap::new();
         for (name, value) in updates {
-            if name.eq_ignore_ascii_case("Comment") {
+            if name.eq_ignore_ascii_case("Title") {
+                title = Some(value.as_str());
+            } else if name.eq_ignore_ascii_case("Comment") {
                 if value.len() > 65533 {
                     return Err("JPEG comment too large".into());
                 }
@@ -558,6 +579,30 @@ pub(super) fn edit(
                 } else {
                     root_updates.insert(id, encoded);
                 }
+            }
+        }
+        if let Some(value) = title {
+            let packets = parts
+                .iter()
+                .filter_map(|p| p.xmp(input))
+                .collect::<Vec<_>>();
+            if packets.len() > 1 {
+                return Err("Multiple XMP packets not yet supported for writes".into());
+            }
+            if parts.iter().any(|p| {
+                p.marker == 0xe1
+                    && input[p.payload..p.end].starts_with(b"http://ns.adobe.com/xmp/extension/\0")
+            }) {
+                return Err("Extended XMP not yet supported for writes".into());
+            }
+            if !value.is_empty() || !packets.is_empty() {
+                let packet = xmp::edit(packets.first().copied(), value, budget)?;
+                replacement.extend_from_slice(&[255, 225]);
+                replacement.extend_from_slice(
+                    &((packet.len() + xmp::HEADER.len() + 2) as u16).to_be_bytes(),
+                );
+                replacement.extend_from_slice(xmp::HEADER);
+                replacement.extend_from_slice(&packet);
             }
         }
         if rewrite {
@@ -669,7 +714,9 @@ pub(super) fn edit(
             if all {
                 (0xe1..=0xef).contains(&p.marker) || p.marker == 0xfe
             } else {
-                rewrite && p.exif(input) || comment.is_some() && p.marker == 0xfe
+                rewrite && p.exif(input)
+                    || comment.is_some() && p.marker == 0xfe
+                    || title.is_some() && p.xmp(input).is_some()
             }
         })
         .collect::<Vec<_>>();

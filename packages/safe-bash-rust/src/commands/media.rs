@@ -17139,8 +17139,8 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         collect(&k, v);
                     }
                 } else if src_bytes.starts_with(b"\xff\xd8") {
-                    if let Err(e) = exiftool_jpeg::inspect(&src_bytes, |k, v, _| collect(k, v)) {
-                        tags_from_file_err = Some(e.into());
+                    if let Err(e) = exiftool_jpeg::inspect(&src_bytes, budget, |k, v, _| collect(k, v)) {
+                        tags_from_file_err = Some(e);
                     }
                 } else if exiftool_png::candidate(&src_bytes) {
                     if let Err(e) = exiftool_png::inspect(&src_bytes, |k, v, _| collect(k, v)) {
@@ -17444,7 +17444,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             insert("MIMEType", mime);
             insert("ImageSize", format!("{}x{}", im.w, im.h));
             if data.starts_with(b"\xff\xd8") {
-                exiftool_jpeg::inspect(data, |k, v, _| {
+                exiftool_jpeg::inspect(data, budget, |k, v, _| {
                     let value = if bin_mode || numeric || value_conv_tags.contains(k) {
                         v
                     } else {
@@ -17460,7 +17460,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 }
             }
         }
-        Ok::<_, &str>((map, order))
+        Ok::<_, String>((map, order))
     };
     let mut records = Vec::new();
     let mut read_err_buf = String::new();

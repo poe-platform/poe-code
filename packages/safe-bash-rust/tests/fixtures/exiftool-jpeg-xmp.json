@@ -1,0 +1,46 @@
+{
+  "reference": "ExifTool 13.59, commit 2200871d9cef988051d2a99d67df3bda6cbb30a8; archive SHA256 e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+  "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCSXxR4U+G2mRWfhizi1fVDJsSXyHa0baWEiggq0x+UAFcR/vVPmHGDTt/CGveMtQl8ReKtXTTreJI4ftVw0dsyRgqI1ZxhIQWOcJtBMjZ3kknUYeE/hDKqzIdf1nG2VVuVzG6Ha0c03zFZMK+I1V3/AHeCFDA1l2WleNPi/Ig1A3FvYSuWitwuxYzyR5cSnarKHdPMYu+1hlwazoSU/aZjhpc8lpPF4iyils/ZQ0Vr2tpGDdmozFFxy7D6XwVCa0S97E1l1V1bljL/ALcg9rzaP//Z",
+  "cases": [
+    {
+      "args": [
+        "-Title=123",
+        "-Artist=Alice",
+        "-Comment=hello"
+      ],
+      "tags": [
+        "Title",
+        "Artist",
+        "Comment"
+      ],
+      "exitCode": 0,
+      "stdout": "    1 image files updated\n",
+      "stderr": "",
+      "text": "123\nAlice\nhello\n"
+    },
+    {
+      "args": [
+        "-Title=Zażółć 東京 & <title> 😀"
+      ],
+      "tags": [
+        "Title"
+      ],
+      "exitCode": 0,
+      "stdout": "    1 image files updated\n",
+      "stderr": "",
+      "text": "Zażółć 東京 & <title> 😀\n"
+    },
+    {
+      "args": [
+        "-Artist=Alice"
+      ],
+      "tags": [
+        "Artist"
+      ],
+      "exitCode": 0,
+      "stdout": "    1 image files updated\n",
+      "stderr": "",
+      "text": "Alice\n"
+    }
+  ]
+}

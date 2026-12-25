@@ -9,6 +9,68 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
+fn touch_stamp_preserves_signed_timestamps() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    assert_eq!(shell.exec("printf abc > target").unwrap().exit_code, 0);
+    // The first three cases are recorded GNU coreutils 9.10 UTC timestamps.
+    // Controls also cross the epoch during timezone conversion.
+    for (zone, options, expected) in [
+        ("UTC", "-t 196912312359.59", Some(-1_000_000_000_i128)),
+        ("UTC", "-t 196001020304.05", Some(-315_521_755_000_000_000)),
+        ("UTC", "-t 6901020304.05", Some(-31_438_555_000_000_000)),
+        ("UTC", "-t 197001010000.00", Some(0)),
+        ("UTC", "-t 7001010000.01", Some(1_000_000_000)),
+        ("UTC", "-t196912312359.59", Some(-1_000_000_000)),
+        ("UTC", "-d 196912312359.59", Some(-1_000_000_000)),
+        ("UTC-01", "-t 197001010000.00", Some(-3_600_000_000_000)),
+        ("UTC+01", "-t 196912312359.59", Some(3_599_000_000_000)),
+        ("UTC", "-t 196902290304.05", None),
+        ("UTC", "-t 196912312359.bad", None),
+    ] {
+        assert_eq!(shell.exec("touch -d @42 target").unwrap().exit_code, 0);
+        let command = format!("TZ={zone} touch {options} target newfile");
+        let result = shell.exec(&command).unwrap();
+        assert_eq!(
+            result.exit_code,
+            i32::from(expected.is_none()),
+            "{command}: {result:?}"
+        );
+        assert_eq!(result.stdout, "");
+        assert!(!result.used_typescript_bridge);
+        let stat = stat_fuse_path(fs.as_ref(), b"/target", &Default::default()).unwrap();
+        assert_eq!(
+            stat.atime_ns,
+            Some(expected.unwrap_or(42_000_000_000)),
+            "{command}"
+        );
+        assert_eq!(stat.mtime_ns, stat.atime_ns, "{command}");
+        if let Some(expected) = expected {
+            assert_eq!(result.stderr, "");
+            let stat = stat_fuse_path(fs.as_ref(), b"/newfile", &Default::default()).unwrap();
+            assert_eq!(stat.atime_ns, Some(expected), "{command}");
+            assert_eq!(stat.mtime_ns, Some(expected), "{command}");
+            assert_eq!(shell.exec("rm newfile").unwrap().exit_code, 0);
+        } else {
+            assert!(result.stderr.contains("invalid date format"), "{result:?}");
+            assert!(stat_fuse_path(fs.as_ref(), b"/newfile", &Default::default()).is_err());
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(fs.as_ref(), b"/target", &Default::default())).unwrap(),
+            b"abc",
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn touch_preserves_exact_timestamps_across_fuse_providers() {
     for profile in ["memory", "mount", "overlay"] {
         let memory = Arc::new(MemoryVfs::new().fuse());

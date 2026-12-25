@@ -2125,7 +2125,7 @@ fn cmd_touch(
                         let Some(ts) = parse_touch_stamp_checked(&val, timezone) else {
                             return err_out(&format!("touch: invalid date format '{val}'\n"), 1);
                         };
-                        ref_mtime = Some(i128::from(ts) * 1_000_000);
+                        ref_mtime = Some(ts);
                         ref_atime = ref_mtime;
                         break;
                     }
@@ -2252,7 +2252,7 @@ fn civil_to_epoch_days(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
+fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<i128> {
     let (main_part, sec_frac) = match s.split_once('.') {
         Some((m, f)) => {
             if f.len() != 2 || !f.chars().all(|c| c.is_ascii_digit()) {
@@ -2298,13 +2298,13 @@ fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
         return None;
     }
     let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
-    Some(touch_local_to_epoch(secs, timezone).max(0) as u64 * 1000)
+    Some(i128::from(touch_local_to_epoch(secs, timezone)) * 1_000_000_000)
 }
 
 fn parse_touch_date_checked(s: &str, timezone: &str, base: i128) -> Option<i128> {
     let trimmed = s.trim();
     if let Some(st) = parse_touch_stamp_checked(trimmed, timezone) {
-        return Some(i128::from(st) * 1_000_000);
+        return Some(st);
     }
     let base = (
         i64::try_from(base.div_euclid(1_000_000_000)).ok()?,

@@ -1039,8 +1039,12 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars();
     let (mut groups, mut depth) = (0, 0usize);
+    let mut repeatable = false;
+    let mut interval = false;
     while let Some(mut c) = chars.next() {
         if c == '[' {
+            repeatable = true;
+            interval = false;
             let start = chars.as_str();
             let mut first = true;
             if start.starts_with('^') {
@@ -1117,6 +1121,21 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
                 .next()
                 .ok_or("trailing backslash in regular expression")?;
         }
+        // GNU BRE rejects a star applied directly to a repetition, but permits
+        // other compositions, grouped repetitions and stars on literal stars.
+        let operator = escaped != extended;
+        let repetition = c == '*' && !escaped && repeatable
+            || operator && (matches!(c, '+' | '?') && repeatable || c == '}' && interval);
+        if !extended && repetition && chars.as_str().starts_with('*') {
+            return Err("invalid repetition in basic regular expression".into());
+        }
+        interval = if operator && c == '{' {
+            repeatable
+        } else {
+            interval && (c.is_ascii_digit() || c == ',')
+        };
+        repeatable = !(operator && matches!(c, '(' | '|')
+            || !escaped && c == '^' && !repeatable);
         if "()|+?{}".contains(c) {
             if extended == escaped {
                 // Quote literal operators as single-character classes: the search matcher

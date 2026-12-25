@@ -2518,6 +2518,7 @@ fn parse_rx_branches(
     let csvgrep = matches!(dialect, RxDialect::Csvgrep);
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
     let sed_command = matches!(dialect, RxDialect::Sed { .. });
+    let sed_command = matches!(dialect, RxDialect::Sed { .. });
     let sed_multiline = match dialect {
         RxDialect::Sed { multiline, .. } => multiline,
         _ => None,
@@ -3754,7 +3755,7 @@ fn parse_rx_branches(
                     "Target of repeat operator is invalid",
                 ));
             }
-            if !sed && idx < chars.len() && chars[idx] == '?' && idx != before_quantifier {
+            if !sed && !sed_command && idx < chars.len() && chars[idx] == '?' && idx != before_quantifier {
                 lazy = !lazy;
                 parsed.requires_vm = true;
                 idx += 1;
@@ -3812,7 +3813,7 @@ fn parse_rx_branches(
             if strict_ere && !yq && matches!(chars.get(idx), Some('*' | '+' | '?' | '{')) {
                 return Err("nested quantifier is not supported".into());
             }
-            let stacked = rg
+            let stacked = (rg || sed_command)
                 && idx != before_quantifier
                 && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'));
             if rg && idx != before_quantifier {

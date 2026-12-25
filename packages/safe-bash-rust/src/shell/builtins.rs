@@ -521,6 +521,9 @@ fn builtin_cd(
             && !cdpath.is_empty()
         {
             charge(cdpath.len())?;
+            if cdpath.split(':').nth(budget.limits.max_cd_path_components).is_some() {
+                return Err("CDPATH component limit exceeded");
+            }
             for component in cdpath.split(':') {
                 match lookup(probe_target, component) {
                     Ok(candidate) => {
@@ -560,7 +563,7 @@ fn builtin_cd(
     let (resolved, printed_from_cdpath) = match result {
         Ok(selected) => selected,
         Err(reason) => {
-            let fragments: &[&str] = if matches!(reason, "helper work limit exceeded" | "probe limit exceeded") {
+            let fragments: &[&str] = if matches!(reason, "helper work limit exceeded" | "probe limit exceeded" | "CDPATH component limit exceeded") {
                 &[invoked, ": ", reason]
             } else {
                 &[invoked, ": ", target, ": ", reason]

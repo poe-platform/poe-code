@@ -761,6 +761,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
         "maxCdWork" => lim.max_cd_work = val,
         "maxCdProbes" => lim.max_cd_probes = val,
         "maxCdPathBytes" => lim.max_cd_path_bytes = val,
+        "maxCdPathComponents" => lim.max_cd_path_components = val,
         "maxDirectoryDiagnosticBytes" => lim.max_directory_diagnostic_bytes = val,
         "maxInputBytes" => {
             lim.max_input_bytes = val;

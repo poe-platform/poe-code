@@ -4586,8 +4586,30 @@ fn cmd_du(
         let mut rest = if long { &arg[2..] } else { &arg[1..] };
         loop {
             let (flag, attached) = if long {
-                rest.split_once('=')
-                    .map_or((rest, None), |(f, v)| (f, Some(v)))
+                let (name, attached) = rest
+                    .split_once('=')
+                    .map_or((rest, None), |(f, v)| (f, Some(v)));
+                // Include unsupported GNU names so their prefixes remain
+                // ambiguous rather than selecting a different option.
+                let options = [
+                    "all", "apparent-size", "block-size", "bytes", "count-links",
+                    "dereference", "dereference-args", "exclude", "exclude-from",
+                    "files0-from", "help", "human-readable", "inodes", "max-depth",
+                    "no-dereference", "null", "one-file-system", "separate-dirs",
+                    "si", "summarize", "threshold", "time", "time-style", "total",
+                    "version",
+                ];
+                let flag = if options.contains(&name) {
+                    name
+                } else {
+                    let mut matches = options.into_iter().filter(|option| option.starts_with(name));
+                    match (matches.next(), matches.next()) {
+                        (Some(option), None) => option,
+                        (None, _) => return err_out(&format!("du: unrecognized option '{arg}'\n"), 1),
+                        _ => return err_out(&format!("du: option '{arg}' is ambiguous\n"), 1),
+                    }
+                };
+                (flag, attached)
             } else {
                 let (flag, after) = rest.split_at(rest.chars().next().unwrap().len_utf8());
                 rest = after;

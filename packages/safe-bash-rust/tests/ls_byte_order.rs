@@ -29,7 +29,7 @@ fn c_locale_names_and_sort_ties_follow_recorded_byte_order() {
         ("-Qt", quoted),
         ("-QX", quoted),
         ("-QSr", reversed),
-        ("-1", "\\356\\200\\200\n\\360\\220\\200\\200\n"),
+        ("-1Q", quoted),
     ] {
         for operands in [".", "'\u{10000}' '\u{e000}'"] {
             let result = shell.exec(&format!("ls {flags} {operands}")).unwrap();

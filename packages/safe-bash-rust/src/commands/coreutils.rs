@@ -1,4 +1,5 @@
 pub(crate) mod cat;
+mod bc_exponential;
 mod bc_logarithm;
 pub(super) mod fmt_quote;
 mod bc_sine;
@@ -8816,6 +8817,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                     first_val.scale,
                     bc.scale,
                 );
+            }
+            "e" if first_val.coefficient.is_some() => {
+                return bc_exponential::exponential(&first_val, bc.scale);
             }
             "s" | "c" | "a" | "l" | "e" | "j" => {
                 let rm = match fname {

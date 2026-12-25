@@ -84,12 +84,13 @@ for (const flag of ["--help", "--manual"]) test(`curl ${flag} retains whole-argu
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "curl: (2) Arguments exceed host buffer limit\n" });
 });
 
-test("curl help describes output controls and version identifies Fetch", async t => {
+test("curl help and version describe the runtime transport defaults", async t => {
   const help = await run(t, ["--help"]);
   for (const option of ["--write-out", "--remote-header-name", "--trace", "--progress-bar"]) assert.ok(help.stdout.includes(option), option);
   const version = await run(t, ["--version"]);
-  assert.match(version.stdout, /Fetch/);
-  assert.ok(!version.stdout.includes("Node streaming"));
+  for (const output of [help.stdout, version.stdout]) {
+    assert.ok(output.includes("Node HTTP on Bun; Fetch elsewhere"));
+  }
 });
 
 for (const flag of ["--no-help", "--no-version", "--no-manual"]) test(`curl ${flag} continues the authorized transfer`, async t => {

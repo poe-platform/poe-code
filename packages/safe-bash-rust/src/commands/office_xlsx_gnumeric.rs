@@ -974,6 +974,11 @@ pub(in crate::commands) fn read(
             );
         }
         if let Some(setup) = elements(&doc, "pageSetup").first() {
+            sheet.print.paper_size = crate::commands::spreadsheet::print_paper_size(
+                attr(setup, "paperSize"),
+                attr(setup, "paperWidth"),
+                attr(setup, "paperHeight"),
+            )?;
             sheet.print.orientation = match attr(setup, "orientation") {
                 Some("portrait") => Some("portrait"),
                 Some("landscape") => Some("landscape"),

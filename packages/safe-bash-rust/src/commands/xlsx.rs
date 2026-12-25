@@ -165,6 +165,7 @@ pub(in crate::commands) enum Scale {
 }
 #[derive(Clone, Default)]
 pub(in crate::commands) struct Print {
+    pub paper_size: Option<[f64; 2]>,
     pub orientation: Option<&'static str>,
     pub margins: Option<[Option<f64>; 4]>,
     pub scale: Option<Scale>,

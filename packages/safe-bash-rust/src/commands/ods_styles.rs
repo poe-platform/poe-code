@@ -276,6 +276,18 @@ pub(super) fn print<'a>(
     }
     let mut out = String::new();
     if let Some(print) = print {
+        if let Some(mut paper) = print.paper_size {
+            if print.orientation == Some("landscape") {
+                paper.swap(0, 1);
+            }
+            write!(
+                out,
+                r#" fo:page-width="{}pt" fo:page-height="{}pt""#,
+                display_number(paper[0]),
+                display_number(paper[1])
+            )
+            .unwrap();
+        }
         if let Some(margins) = print.margins {
             for (side, value) in [
                 ("top", margins[2]),

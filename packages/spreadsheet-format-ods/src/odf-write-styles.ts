@@ -242,9 +242,19 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
 
 export function odfPrintProperties(records: readonly ImportedValue[], xml: ReturnType<typeof createOdfXml>, extended: boolean) {
   const properties: Record<string,string|number|undefined> = { "style:print": "charts drawings objects" };
+  let paper: readonly [number, number] | undefined;
   for (const source of records) for (const n of odfChildren(source)) {
     xml.charge(); const v = odfObject(n), a = odfAttributes(n);
     if (v?.name === "orientation" && typeof v.text === "string") properties["style:print-orientation"] = v.text;
+    if (v?.name === "paper") {
+      const sizes: Readonly<Record<string, readonly [number, number]>> = {
+        iso_a4: [210 * 72 / 25.4, 297 * 72 / 25.4],
+        iso_a3: [297 * 72 / 25.4, 420 * 72 / 25.4], na_letter: [612, 792]
+      };
+      const width = Number(a.width), height = Number(a.height);
+      paper = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+        ? [width, height] : typeof v.text === "string" ? sizes[v.text] : undefined;
+    }
     if (v?.name === "Margins") for (const margin of odfChildren(n)) {
       const side = odfObject(margin)?.name, a = odfAttributes(margin);
       // Keep implicit Calc defaults implicit so read/write cycles reuse page styles.
@@ -257,6 +267,11 @@ export function odfPrintProperties(records: readonly ImportedValue[], xml: Retur
         else if (Number(a.cols) > 0 && Number(a.rows) > 0) properties["style:scale-to-pages"] = Number(a.cols) * Number(a.rows);
       } else if (a.percentage) properties["style:scale-to"] = a.percentage + "%";
     }
+  }
+  if (paper) {
+    const [width, height] = properties["style:print-orientation"] === "landscape" ? [paper[1], paper[0]] : paper;
+    properties["fo:page-width"] = width + "pt";
+    properties["fo:page-height"] = height + "pt";
   }
   return properties;
 }

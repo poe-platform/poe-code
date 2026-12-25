@@ -42,7 +42,7 @@
     "@poe-code/poe-agent": "*",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.45",
     "@poe-code/worktree": "*",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.898.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
   },
   "imports": {
     "#superintendent-runner": {

@@ -10,8 +10,9 @@ function deferred() {
   return { promise, resolve };
 }
 
-for (const outcome of ["success", "source", "abort", "limit", "write", "write-error"] as const) {
-  test(`decoded destruction drains admitted ${outcome} without replacing its reason`, async () => {
+for (const mode of ["auto", "raw"] as const) for (const outcome of ["success", "source", "abort", "limit", "write", "write-error"] as const) {
+  if (mode === "raw" && ["limit", "write", "write-error"].includes(outcome)) continue;
+  test(`${mode} destruction drains admitted ${outcome} without replacing its reason`, async () => {
     const core = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode("admission");
     await writeFuseFile(core, "/a", bytes);
@@ -86,9 +87,9 @@ for (const outcome of ["success", "source", "abort", "limit", "write", "write-er
         },
       },
     };
-    const decoded = decodedContext(context, outcome === "limit" ? { maxDecodedBytes: 1 } : {});
+    const decoded = decodedContext(context, outcome === "limit" ? { maxDecodedBytes: 1 } : {}, () => mode);
     const lookup = () => decoded.fs.lookup(decoded.fs.root, new TextEncoder().encode("a"));
-    const pending = Promise.allSettled([lookup(), lookup()]);
+    const pending = Promise.allSettled(mode === "raw" ? [readFuseFile(decoded.fs, "/a")] : [lookup(), lookup()]);
     let destroyed = false;
     try {
       await entered.promise;
@@ -120,7 +121,7 @@ for (const outcome of ["success", "source", "abort", "limit", "write", "write-er
         }
       }
       assert.equal(destroyed, true);
-      assert.equal(stages, 1, "only one cache file is created");
+      assert.equal(stages, mode === "raw" ? 0 : 1);
       const completedWrites = writes;
       await assert.rejects(lookup(), { code: "EBADF" });
       assert.equal(writes, completedWrites, "no cache writes survive destruction");

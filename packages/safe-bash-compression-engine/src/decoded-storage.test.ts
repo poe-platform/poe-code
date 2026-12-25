@@ -234,9 +234,67 @@ test("decoded resident windows do not scale with cached payload length or file c
     await file.release();
     assert.equal(budget.live, 0);
   }
-  assert.equal(counts.created, 2);
-  assert.equal(budget.peak, 2 * chunkBytes);
+  assert.equal(counts.created, 0);
+  assert.equal(budget.peak, 14);
   assert.equal((await readFuseFile(core, "/a")).length, chunkBytes * 5 + 7);
+});
+
+for (const size of [chunkBytes, 8 * chunkBytes]) test(`raw prefix reads avoid staging ${size}-byte tails`, async t => {
+  const bytes = new Uint8Array(size).fill(65);
+  const { core, fs, context, counts, budget } = await fixture(t, bytes);
+  const different = bytes.slice();
+  different[size - 1] = 66;
+  await writeFuseFile(core, "/b", different);
+  let readBytes = 0;
+  fs.read = async (...args) => {
+    const result = await core.read(...args);
+    readBytes += result.length;
+    return result;
+  };
+  const decoded = decodedContext(context, { maxDecodedBytes: size * 2 }, () => "raw");
+  t.after(() => decoded.fs.destroy());
+  for (const name of ["/a", "/b"]) {
+    const file = await openCommandFile({ fs: decoded.fs, signal: context.signal }, name, { flag: "r" });
+    assert.deepEqual(await file.read(0n, 1), Uint8Array.of(65));
+    await file.release();
+  }
+  assert.equal(readBytes, 2);
+  assert.equal(counts.created, 0);
+  assert.equal(counts.writes, 0);
+  assert.equal(budget.live, 0);
+  readBytes = 0;
+  assert.deepEqual(await readFuseFile(decoded.fs, "/a"), bytes);
+  assert.deepEqual(await readFuseFile(decoded.fs, "/b"), different);
+  assert.equal(readBytes, 2 * size, "full reads still consume both files; rereads do not recharge the decoded budget");
+  await decoded.fs.destroy();
+  assert.deepEqual(await readFuseFile(core, "/a"), bytes);
+  assert.deepEqual(await readFuseFile(core, "/b"), different);
+});
+
+for (const first of ["raw", "gzip", "stdin"]) test(`raw files share the whole-input budget with ${first} inputs`, async t => {
+  const bytes = new TextEncoder().encode("admission");
+  const { core, context, counts } = await fixture(t, bytes);
+  await writeFuseFile(core, "/b", gzipSync(bytes));
+  const decoded = decodedContext({ ...context, stdin: toByteSource(gzipSync(bytes)) },
+    { maxDecodedBytes: bytes.length * 2 - 1 }, name => name === "/a" ? "raw" : "strict");
+  t.after(() => decoded.fs.destroy());
+  if (first === "stdin") {
+    for await (const ignored of decoded.stdin) { /* consume the shared budget */ }
+  } else {
+    assert.deepEqual(await readFuseFile(decoded.fs, first === "raw" ? "/a" : "/b"), bytes);
+  }
+  await assert.rejects(readFuseFile(decoded.fs, first === "raw" ? "/b" : "/a"), /decompression decoded byte limit exceeded/);
+  assert.equal(counts.created, first === "stdin" ? 0 : 1);
+});
+
+test("raw prefix reads preserve whole-input limits without reading source bytes", async t => {
+  const { context, counts } = await fixture(t);
+  const reason = new Error("input limit");
+  const decoded = decodedContext({ ...context, inputBudget: { maxBytes: 8, check(size) { assert.equal(size, 9); throw reason; } } }, {}, () => "raw");
+  t.after(() => decoded.fs.destroy());
+  await assert.rejects(readFuseFile(decoded.fs, "/a"), error => error === reason);
+  assert.equal(counts.sourceReads, 0);
+  assert.equal(counts.created, 0);
 });
 
 test("decoded consumers retain independent writable scratch for comparison indexes", async t => {

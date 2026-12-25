@@ -13,12 +13,16 @@ type InputDecoding = (name: string) => "raw" | "strict" | "auto";
 
 /** One invocation budget, including plain files and all gzip members. */
 export function decodedInput(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding, fallbackSuffixes: readonly string[] = []) {
+  return inputDecoder(context, options, select, fallbackSuffixes).read;
+}
+
+function inputDecoder(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding, fallbackSuffixes: readonly string[] = []) {
   const limit = options.maxDecodedBytes;
   if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new RangeError("maxDecodedBytes must be a nonnegative safe integer or Infinity");
   }
   const budget = new DecodedBudget(limit);
-  return async function* (name: string): ByteSource {
+  async function* read(name: string): ByteSource {
     let warned = false;
     const mode = select?.(name) ?? "auto";
     let sourceName = name;
@@ -49,7 +53,8 @@ export function decodedInput(context: CommandContext, options: CompressionComman
       yield chunk;
     }
     if (warned) throw new PublicDiagnostic(`${name}: decompression OK, trailing garbage ignored`);
-  };
+  }
+  return { read, budget };
 }
 
 /** Each owned input copy stays admitted until the decoder asks for another chunk. */
@@ -85,11 +90,11 @@ export function decodedContext(context: CommandContext, options: CompressionComm
   const { signal } = context;
   const sourceFs = scopeFuseFileSystem(context.fs, () => {}, signal);
   const sourceContext = { ...context, fs: sourceFs, signal };
-  const decode = decodedInput(sourceContext, options, select);
+  const { read: decode, budget } = inputDecoder(sourceContext, options, select);
   const replay = decodedInput(sourceContext, {}, select);
   type File = Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>>;
-  type Node = { path: string; attr: FuseStat; source?: Awaited<ReturnType<typeof resolveFusePath>>; storage?: FuseFileSystem; file?: File };
-  type Handle = { ino: FuseInode; release?: (() => void) | undefined; bytes?: Uint8Array | undefined; iterator?: AsyncIterator<Uint8Array> | undefined; pending?: Uint8Array | undefined; position: bigint; queue: Promise<void> };
+  type Node = { path: string; attr: FuseStat; source?: Awaited<ReturnType<typeof resolveFusePath>>; raw?: boolean; storage?: FuseFileSystem; file?: File };
+  type Handle = { ino: FuseInode; source?: FuseFileHandle; release?: (() => void) | undefined; bytes?: Uint8Array | undefined; iterator?: AsyncIterator<Uint8Array> | undefined; pending?: Uint8Array | undefined; position: bigint; queue: Promise<void> };
   const root = {} as FuseInode;
   const nodes = new Map<FuseInode, Node>();
   const loaded = new Map<string, Promise<FuseInode>>();
@@ -117,6 +122,16 @@ export function decodedContext(context: CommandContext, options: CompressionComm
           const ino = {} as FuseInode;
           if (source.attr.type === "directory" || source.attr.type === "symlink") {
             nodes.set(ino, { path, attr: source.attr, source });
+            retained = true;
+            return ino;
+          }
+          if (select?.(path) === "raw") {
+            await sourceFs.access(source.ino, 4, { signal });
+            // Preserve whole-input limits without reading unrelated tails.
+            const size = Number(source.attr.size);
+            context.inputBudget?.check(size);
+            budget.admit(size);
+            nodes.set(ino, { path, attr: source.attr, source, raw: true });
             retained = true;
             return ino;
           }
@@ -208,9 +223,12 @@ export function decodedContext(context: CommandContext, options: CompressionComm
     async open(ino, settings) {
       if (scratch.has(ino)) return sourceFs.open(ino, settings);
       if (settings?.access && settings.access !== "read") throw new FsError("EROFS");
-      if (node(ino).attr.type !== "file") throw new FsError("EISDIR");
+      const entry = node(ino);
+      if (entry.attr.type !== "file") throw new FsError("EISDIR");
       const fh = {} as FuseFileHandle;
-      handles.set(fh, { ino, position: 0n, queue: Promise.resolve() });
+      const held: Handle = { ino, position: 0n, queue: Promise.resolve() };
+      if (entry.raw) held.source = await sourceFs.open(entry.source!.ino, settings);
+      handles.set(fh, held);
       return fh;
     },
     async fileInfo(ino, fh, settings) {
@@ -244,10 +262,12 @@ export function decodedContext(context: CommandContext, options: CompressionComm
         const release = context.memoryBudget?.reserve(count);
         try {
           let bytes: Uint8Array;
-          if (entry.file) {
+          if (entry.file || entry.raw) {
             const releaseRead = context.memoryBudget?.reserve(count);
             try {
-              const borrowed = await entry.storage!.read(entry.file.ino, entry.file.fh, offset, count, { signal: readSignal });
+              const borrowed = entry.raw
+                ? await sourceFs.read(entry.source!.ino, held.source!, offset, count, { signal: readSignal })
+                : await entry.storage!.read(entry.file!.ino, entry.file!.fh, offset, count, { signal: readSignal });
               if (!borrowed.length || borrowed.length > count) throw new FsError("EIO");
               bytes = new Uint8Array(borrowed);
             } finally { releaseRead?.(); }
@@ -296,7 +316,10 @@ export function decodedContext(context: CommandContext, options: CompressionComm
       await held.queue;
       held.bytes = undefined;
       held.pending = undefined;
-      try { await held.iterator?.return?.(); }
+      try {
+        if (held.source !== undefined) await sourceFs.release(node(ino).source!.ino, held.source, settings);
+        await held.iterator?.return?.();
+      }
       finally { held.release?.(); }
     },
     async readlink(ino, settings) {

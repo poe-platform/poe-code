@@ -15,6 +15,7 @@ function style(a: Attributes, filled = false): string {
     `stroke="${escape(a.color ?? "black")}"`
   ];
   if (a.penwidth) parts.push(`stroke-width="${f(numeric(a.penwidth, 1))}"`);
+  else if (a.style?.split(",").some(value => value.trim() === "bold")) parts.push('stroke-width="2"');
   if (a.style?.includes("dashed")) parts.push('stroke-dasharray="5,3"');
   if (a.style?.includes("dotted")) parts.push('stroke-dasharray="1,3"');
   return parts.join(" ");

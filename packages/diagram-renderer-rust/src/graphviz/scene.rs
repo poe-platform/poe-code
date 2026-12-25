@@ -14,7 +14,7 @@ pub(super) fn style(
     };
     let mut stroke = g::stroke(
         g::color(a.get("color").unwrap_or("black"))?,
-        gv_numeric(a.get("penwidth"), 1., 0.),
+        gv_penwidth(a),
         false,
     );
     if let Some(s) = &mut stroke {

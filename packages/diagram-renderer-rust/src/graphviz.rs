@@ -7,12 +7,15 @@ type GvLayoutOptions = Options;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Attributes {
     entries: Vec<(String, String)>,
+    // Theme defaults must not mask an authored bold style or explicit penwidth.
+    default_penwidth: Option<f64>,
 }
 
 impl Attributes {
     fn new() -> Self {
         Self {
             entries: Vec::new(),
+            default_penwidth: None,
         }
     }
 
@@ -38,6 +41,9 @@ impl Attributes {
     }
 
     fn extend_from(&mut self, other: &GvAttrs) {
+        if other.default_penwidth.is_some() {
+            self.default_penwidth = other.default_penwidth;
+        }
         for (k, v) in &other.entries {
             self.insert(k.clone(), v.clone());
         }
@@ -718,13 +724,13 @@ impl GvScope {
         graph.insert("fontcolor", theme.color("text").0);
         graph.insert("color", theme.color("border").0);
         graph.insert("fillcolor", theme.color("surface").0);
-        graph.insert("penwidth", points("strokeWidth", 1.25).to_string());
+        graph.default_penwidth = Some(points("strokeWidth", 1.25));
         let mut node = graph.clone();
         node.insert("shape", "box");
         node.insert("style", "rounded,filled");
         let mut edge = graph.clone();
         edge.insert("color", theme.color("edge").0);
-        edge.insert("penwidth", points("edgeStrokeWidth", 1.25).to_string());
+        edge.default_penwidth = Some(points("edgeStrokeWidth", 1.25));
         edge.insert("arrowsize", "0.6");
         graph.insert("fillcolor", theme.color("groupSurface").0);
         graph.insert("color", theme.color("groupBorder").0);
@@ -2573,6 +2579,19 @@ fn gv_xml_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn gv_penwidth(a: &GvAttrs) -> f64 {
+    if let Some(width) = a.get("penwidth") {
+        gv_numeric(Some(width), 1., 0.)
+    } else if a
+        .get("style")
+        .is_some_and(|style| style.split(',').any(|value| value.trim() == "bold"))
+    {
+        2.
+    } else {
+        a.default_penwidth.unwrap_or(1.)
+    }
+}
+
 fn gv_svg_style(a: &GvAttrs, filled: bool) -> String {
     let style_str = a.get("style").unwrap_or("");
     let fill_val = if filled || style_str.contains("filled") {
@@ -2585,11 +2604,9 @@ fn gv_svg_style(a: &GvAttrs, filled: bool) -> String {
         format!("fill=\"{}\"", gv_xml_escape(fill_val)),
         format!("stroke=\"{}\"", gv_xml_escape(stroke_val)),
     ];
-    if let Some(pw) = a.get("penwidth") {
-        parts.push(format!(
-            "stroke-width=\"{}\"",
-            gv_fmt(gv_numeric(Some(pw), 1.0, 0.0))
-        ));
+    let width = gv_penwidth(a);
+    if width != 1. || a.get("penwidth").is_some() {
+        parts.push(format!("stroke-width=\"{}\"", gv_fmt(width)));
     }
     if style_str.contains("dashed") {
         parts.push("stroke-dasharray=\"5,3\"".to_string());

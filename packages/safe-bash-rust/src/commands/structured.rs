@@ -3346,6 +3346,15 @@ fn try_eval_jq_builtin(
                 Vec::new()
             }));
         }
+        "iterables" => {
+            return Ok(Some(
+                if matches!(input, JVal::Array(_) | JVal::Object(_)) {
+                    vec![input.clone()]
+                } else {
+                    Vec::new()
+                },
+            ));
+        }
         "scalars" => {
             return Ok(Some(
                 if !matches!(input, JVal::Array(_) | JVal::Object(_)) {

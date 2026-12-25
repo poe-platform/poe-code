@@ -16,6 +16,7 @@ mod jq_have_decnum;
 mod jq_implode;
 mod jq_inline_flags;
 mod jq_iso_week;
+mod jq_iterables;
 mod jq_join_nulls;
 mod jq_labels;
 mod jq_length;

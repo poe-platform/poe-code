@@ -56,7 +56,7 @@ for (const expected of reference.cases) it(`retains authored picture contour geo
 it("resolves default, inherited and overridden full contour modes through the SDK", async () => {
   const input = inputs.get("odt-picture-contours-png-notch-outside.odt")!;
   const image = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
-  const ns = 'xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"';
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
   const encode = (value: string) => new TextEncoder().encode(value);
   for (const [defaults, parent, own, expected] of [
     ["full", "", "", "wrapThrough"],
@@ -86,7 +86,7 @@ it("resolves default, inherited and overridden full contour modes through the SD
 it("resolves inherited and disabled contours through the SDK and bounds invalid geometry", async () => {
   const input = inputs.get("odt-picture-contours-png-triangle-outside.odt")!;
   const image = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
-  const ns = 'xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"';
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
   for (const [name, defaults, parent, own, anchor, geometry, expected] of [
     ["default", "true", "", "", "page", 'draw:points="0,0 2400,0 0,1200"', "wrapTight"],
     ["parent", "false", "true", "", "paragraph", 'svg:d="m0 0 2.4e3 0 -2400 1200z"', "wrapTight"],

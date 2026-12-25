@@ -62,7 +62,7 @@ for (const [name, styles, automatic, mono] of [
   const input = await readFile(new URL("./fixtures/odt-docx-picture-mono/png-standard.odt", import.meta.url));
   const image = [...readZipArchiveEntries(input)].find(([path]) => path.startsWith("Pictures/"))![1];
   const encode = (value: string) => new TextEncoder().encode(value);
-  const namespaces = 'xmlns:office="office" xmlns:style="style" xmlns:fo="fo" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"';
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
   const odt = createStoredZipArchive({
     "mimetype": encode("application/vnd.oasis.opendocument.text"),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles></office:document-styles>`),

@@ -3672,7 +3672,7 @@ fn cmd_stat(
                         }
                         continue;
                     }
-                    if bytes[idx] != b'%' {
+                    if bytes[idx] != b'%' || !is_bsd && idx + 1 == bytes.len() {
                         let ch = spec[idx..].chars().next().unwrap();
                         rendered.extend_from_slice(&bytes[idx..idx + ch.len_utf8()]);
                         idx += ch.len_utf8();
@@ -8902,6 +8902,73 @@ mod tests {
     }
 
     #[test]
+    fn stat_preserves_a_final_literal_percent() {
+        let fs = MemoryVfs::new().fuse();
+        // Recorded GNU stat output and status; no reference command runs in tests.
+        for (format, expected) in [
+            ("%", "%"),
+            ("prefix%", "prefix%"),
+            ("%%", "%"),
+            ("%%%", "%%"),
+        ] {
+            for option in ["--printf", "--format"] {
+                for filesystem in [false, true] {
+                    let mut options = vec![option, format, "/"];
+                    if filesystem {
+                        options.insert(0, "--file-system");
+                    }
+                    let result = cmd_stat(
+                        &args(&options),
+                        "/",
+                        &BTreeMap::new(),
+                        &fs,
+                        &ExecutionBudget::default(),
+                    );
+                    assert_eq!(result.exit_code, 0, "{options:?}: {}", result.stderr);
+                    assert_eq!(
+                        result.stdout,
+                        if option == "--format" {
+                            format!("{expected}\n")
+                        } else {
+                            expected.into()
+                        }
+                    );
+                    assert_eq!(result.stderr, "");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stat_final_percent_obeys_output_limits() {
+        let fs = MemoryVfs::new().fuse();
+        for (format, paths, status, expected) in [
+            ("é%", vec!["/"], 0, "é%"),
+            ("éx%", vec!["/"], 1, ""),
+            ("é%", vec!["/", "/"], 1, "é%"),
+            ("é%%", vec!["/", "/"], 1, "é%"),
+        ] {
+            let mut options = vec!["--printf", format];
+            options.extend(paths);
+            let budget = ExecutionBudget::new(
+                crate::ShellLimits {
+                    max_output_bytes: 3,
+                    ..Default::default()
+                },
+                None,
+            );
+            let result = cmd_stat(&args(&options), "/", &BTreeMap::new(), &fs, &budget);
+            assert_eq!(result.exit_code, status, "{options:?}: {}", result.stderr);
+            assert_eq!(result.stdout, expected);
+            if status == 0 {
+                assert_eq!(result.stderr, "");
+            } else {
+                assert!(result.stderr.contains("EFBIG"), "{}", result.stderr);
+            }
+        }
+    }
+
+    #[test]
     fn stat_rejects_invalid_or_oversized_directives_before_formatting() {
         let fs = MemoryVfs::new().fuse();
         for (opt, fmt, reason) in [
@@ -8918,7 +8985,12 @@ mod tests {
                 "EFBIG: stat format precision limit exceeded",
             ),
             ("-c", "%2%", "invalid stat format directive"),
-            ("-c", "%", "invalid stat format directive"),
+            ("-c", "%2", "invalid stat format directive"),
+            ("-c", "%-", "invalid stat format directive"),
+            ("-c", "%.", "invalid stat format directive"),
+            ("-c", "%.2", "invalid stat format directive"),
+            ("-c", "%0", "invalid stat format directive"),
+            ("-f", "%", "invalid stat format directive"),
             ("-c", "%q", "ENOTSUP: unsupported stat format: %q"),
         ] {
             let got = cmd_stat(

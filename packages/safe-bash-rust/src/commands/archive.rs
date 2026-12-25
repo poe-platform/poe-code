@@ -12705,12 +12705,27 @@ fn verify_gpg_signature(
     data_bytes: &[u8],
     emit_status: bool,
 ) -> BuiltinOutcome {
+    let info = openpgp::signature_info(pkt);
+    let mut bad_signer = None;
     for key in keys {
         if key.certificate.is_empty() && key.seed.is_empty() {
             continue;
         }
-        if let Ok(cert) = key.certificate()
-            && let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| hash.update(data_bytes))
+        let Ok(cert) = key.certificate() else {
+            continue;
+        };
+        if let Some(info) = &info
+            && cert.signers.iter().any(|signer| {
+                if info.fingerprint.is_empty() {
+                    signer.fingerprint[12..] == info.key_id
+                } else {
+                    signer.fingerprint.as_slice() == info.fingerprint
+                }
+            })
+        {
+            bad_signer = Some(&key.uid);
+        }
+        if let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| hash.update(data_bytes))
                 .filter(|verified| verified.time >= cert.created)
         {
             let time = verified.time;
@@ -12763,6 +12778,18 @@ fn verify_gpg_signature(
                 exit_code: 0,
             };
         }
+    }
+    if let (Some(info), Some(uid)) = (&info, bad_signer) {
+        let kid = openssl_hex_encode(&info.key_id).to_uppercase();
+        return BuiltinOutcome {
+            stdout: if emit_status {
+                format!("[GNUPG:] BADSIG {kid} {uid}\n")
+            } else {
+                String::new()
+            },
+            stderr: format!("gpg: BAD signature from \"{uid}\"\n"),
+            exit_code: 1,
+        };
     }
     if pkt.len() >= 10 && pkt[0] == 0xc2 {
         let idx = if pkt[1] < 192 {

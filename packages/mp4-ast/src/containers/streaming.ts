@@ -324,21 +324,22 @@ export function parseStreamingDocument(bytes: Uint8Array, format: "hls" | "dash"
         const bytes = concatBytes(fragments);
         let document = isMpegTsSignature(bytes) ? parseMpegTs(bytes, options)
           : isMkvSignature(bytes) ? parseMkv(bytes, options) : parseMp4(bytes, options);
-        if (format === "dash" && currentInit && document.containerFormat === "mp4") {
+        const transportStream = document.containerFormat === "mpegts";
+        if (transportStream || format === "dash" && currentInit && document.containerFormat === "mp4") {
           let end = 0;
           const ends = fragments.map(fragment => end += fragment.length);
-          // DASH reopens init + media for each segment. Keep the shared parse
-          // timeline, but report offsets in that segment's demuxer input.
+          // Keep the shared timeline, but report positions in each segment's
+          // demuxer input (including initialization bytes for DASH MP4).
           document = { ...document, tracks: document.tracks.map(track => ({
             ...track, samples: track.samples.map(sample => {
-              if (sample.offset === undefined || sample.offset < ends[0]!) return sample;
-              let low = 1, high = ends.length - 1;
+              if (sample.offset === undefined || !transportStream && sample.offset < ends[0]!) return sample;
+              let low = transportStream ? 0 : 1, high = ends.length - 1;
               while (low < high) {
                 const middle = Math.floor((low + high) / 2);
                 if (sample.offset < ends[middle]!) high = middle;
                 else low = middle + 1;
               }
-              return { ...sample, offset: sample.offset - ends[low - 1]! + ends[0]! };
+              return { ...sample, offset: sample.offset - (ends[low - 1] ?? 0) + (transportStream ? 0 : ends[0]!) };
             })
           })) };
         }

@@ -139,49 +139,49 @@ export function extractTablesFromDisplayList(displayList: PdfDisplayList): PdfEx
     }
     flushCell();
 
-    if (cells.length >= 2) {
-      segmentedRows.push({
-        baselineY: rGroup[0]!.baselineY,
-        bbox: bounds(rGroup),
-        cells,
-      });
-    }
+    segmentedRows.push({
+      baselineY: rGroup[0]!.baselineY,
+      bbox: bounds(rGroup),
+      cells,
+    });
   }
 
   if (segmentedRows.length < 2) return [];
 
-  // Cluster consecutive multi-cell rows into tables
+  // Multi-cell rows establish columns; aligned sparse rows can continue a table.
   const tables: PdfExtractedTable[] = [];
-  let currentCluster = [segmentedRows[0]!];
+  let currentCluster: typeof segmentedRows = [];
+  let colAnchors: number[] = [];
+  let lastMultiCellRow = -1;
+
+  const matchesAnchor = (anchor: number, x: number, baselineY: number) =>
+    Math.abs(anchor - x) <= 24 && !verticalRules.some(r =>
+      r.x > Math.min(anchor, x) + 1 && r.x < Math.max(anchor, x) - 1 &&
+      r.yMin - 4 <= baselineY && baselineY <= r.yMax + 4
+    );
 
   const flushCluster = () => {
-    if (currentCluster.length < 2) return;
-    const colAnchors: number[] = [];
-    for (const row of currentCluster) {
-      for (const cell of row.cells) {
-        const hasMatchingAnchor = colAnchors.some(a => {
-          if (Math.abs(a - cell.x0) > 24) return false;
-          const minX = Math.min(a, cell.x0);
-          const maxX = Math.max(a, cell.x0);
-          const separatedByRule = verticalRules.some(
-            r => r.x > minX + 1 && r.x < maxX - 1
-          );
-          return !separatedByRule;
-        });
-        if (!hasMatchingAnchor) {
-          colAnchors.push(cell.x0);
-        }
-      }
+    if (lastMultiCellRow < 0) return;
+    // Without a following multi-cell row, require a shared column rule. This
+    // keeps aligned prose below a whitespace table out of its bounding box.
+    let end = lastMultiCellRow + 1;
+    while (end < currentCluster.length && verticalRules.some(r =>
+      r.x > colAnchors[0]! && r.x < colAnchors[colAnchors.length - 1]! &&
+      r.yMax + 4 >= currentCluster[lastMultiCellRow]!.baselineY &&
+      r.yMin - 4 <= currentCluster[end]!.baselineY
+    )) {
+      end++;
     }
-    colAnchors.sort((a, b) => a - b);
-    if (colAnchors.length < 2) return;
+    const tableRows = currentCluster.slice(0, end);
+    if (tableRows.length < 2 || colAnchors.length < 2) return;
 
-    const matrix: string[][] = currentCluster.map(row => {
+    const matrix: string[][] = tableRows.map(row => {
       const outRow = new Array<string>(colAnchors.length).fill("");
       for (const cell of row.cells) {
         let bestIdx = 0;
         let bestDist = Infinity;
         for (let i = 0; i < colAnchors.length; i++) {
+          if (!matchesAnchor(colAnchors[i]!, cell.x0, row.baselineY)) continue;
           const dist = Math.abs(colAnchors[i]! - cell.x0);
           if (dist < bestDist) {
             bestDist = dist;
@@ -195,20 +195,36 @@ export function extractTablesFromDisplayList(displayList: PdfDisplayList): PdfEx
 
     tables.push({
       pageIndex: displayList.pageIndex,
-      bbox: bounds(currentCluster),
+      bbox: bounds(tableRows),
       headers: matrix[0] ?? [],
       rows: matrix.slice(1),
     });
   };
 
-  for (let i = 1; i < segmentedRows.length; i++) {
-    const prev = segmentedRows[i - 1]!;
-    const cur = segmentedRows[i]!;
-    if (prev.baselineY - cur.baselineY <= 42) {
-      currentCluster.push(cur);
-    } else {
+  for (const row of segmentedRows) {
+    const prev = currentCluster.at(-1);
+    const sparse = row.cells.length === 1;
+    const cell = row.cells[0]!;
+    const aligned = !sparse || colAnchors.some((anchor, i) =>
+      matchesAnchor(anchor, cell.x0, row.baselineY) &&
+      (i + 1 === colAnchors.length || cell.x1 < colAnchors[i + 1]!)
+    );
+    if (prev && (prev.baselineY - row.baselineY > 42 || !aligned)) {
       flushCluster();
-      currentCluster = [cur];
+      currentCluster = [];
+      colAnchors = [];
+      lastMultiCellRow = -1;
+    }
+    if (sparse && currentCluster.length === 0) continue;
+    currentCluster.push(row);
+    if (!sparse) {
+      lastMultiCellRow = currentCluster.length - 1;
+      for (const cell of row.cells) {
+        if (!colAnchors.some(anchor => matchesAnchor(anchor, cell.x0, row.baselineY))) {
+          colAnchors.push(cell.x0);
+        }
+      }
+      colAnchors.sort((a, b) => a - b);
     }
   }
   flushCluster();

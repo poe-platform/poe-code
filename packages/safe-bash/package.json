@@ -154,7 +154,7 @@
           "portable": true
         },
         "safe-bash-command-mmdc": {
-          "version": "0.0.62",
+          "version": "0.0.63",
           "dependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.436",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
@@ -4927,7 +4927,7 @@
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.48",
     "safe-bash-command-getopt": "npm:@poe-platform/safe-bash-command-getopt@0.0.47",
     "safe-bash-command-bzip2": "npm:@poe-platform/safe-bash-command-bzip2@0.0.44",
-    "safe-bash-command-mmdc": "npm:@poe-platform/safe-bash-command-mmdc@0.0.62",
+    "safe-bash-command-mmdc": "npm:@poe-platform/safe-bash-command-mmdc@0.0.63",
     "safe-bash-command-sha1sum": "npm:@poe-platform/safe-bash-command-sha1sum@0.0.32",
     "safe-bash-command-sha256sum": "npm:@poe-platform/safe-bash-command-sha256sum@0.0.33",
     "safe-bash-command-dos2unix": "npm:@poe-platform/safe-bash-command-dos2unix@0.0.42",

@@ -296,6 +296,13 @@ export function captureJobScheduler(): <T>(task: () => T | Promise<T>) => Promis
   return task => context(() => attribution(() => queue.run(task)));
 }
 
+export function captureJobContext(): <T>(task: () => T) => T {
+  const context = AsyncLocalStorage.snapshot();
+  // Reentrant callbacks already belong to their caller's current job. Only
+  // callbacks entering from outside the runtime need their saved ownership.
+  return task => activeJob.getStore() === undefined ? context(task) : task();
+}
+
 export function keepJobTarget(target: object | symbol, budget: Budget): void {
   let job = activeJob.getStore();
   while (job !== undefined && !job.ownsExecution) job = job.prefixParent;

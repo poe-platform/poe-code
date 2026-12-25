@@ -1,4 +1,4 @@
-import { captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
+import { captureJobContext, captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue } from "./promise.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
 import { copyCollectionPropertiesOperation, getCollectionProperties } from "./collection-properties.js";
@@ -940,6 +940,7 @@ function wrapSandboxClosureForHost(
   const existing = callbacks?.seen.get(closure);
   if (existing !== undefined) return existing;
   const id = (callbacks?.entries.size ?? 0) + 1;
+  const invocationContext = captureJobContext();
   const invokeNow = async (sandboxArgs: SandboxValue[], token?: string, receiver?: SandboxValue) => {
     const operation = budget.acquireCompileOwner(false, compileOwner);
     const compilation = new CompileScope(operation.owner);
@@ -1083,7 +1084,9 @@ function wrapSandboxClosureForHost(
       if (token !== undefined) replay?.beginCallback(token);
       const index = callbacks?.record?.callbacks === undefined ? undefined : callbacks.record.callbacks.length - 1;
       if (index !== undefined) callbacks!.outcomes[index] = undefined;
-      const pending = invoke(sandboxArgs, token, receiver);
+      const pending = callbacks?.journal?.disposed === false
+        ? invocationContext(() => invoke(sandboxArgs, token, receiver))
+        : invoke(sandboxArgs, token, receiver);
       callbacks?.active.add(pending);
       void pending.then(
         () => {

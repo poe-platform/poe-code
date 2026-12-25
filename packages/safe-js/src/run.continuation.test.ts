@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {run} from "./run.js";
-import {dump} from "./dump.js";
+import {dump, dumpCurrent} from "./dump.js";
 import {restore} from "./restore.js";
 import {Budget} from "./interp/budget.js";
 import {declareHostOperation} from "./interp/host-bridge.js";
@@ -281,4 +281,60 @@ it.each(["sync", "async"])("captures an ignored %s callback before its host oper
       expect(await callback(3)).toBe(6);return 7;
     },"re-issue")
   }})).resolves.toMatchObject({ok:true,returnValue:[7,1]});
+});
+
+it.each(["capture", "replay", "current"] as const)("captures a parked run on demand with %s and includes completed callbacks", async mode => {
+  const source = "let calls=0;await withCb(()=>{let sum=0;for(let i=0;i<200;i++)sum+=i;return ++calls});return calls";
+  let callback!: () => Promise<number>;
+  let entered!: () => void;
+  const ready = new Promise<void>(resolve => {entered=resolve;});
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => {finish=resolve;});
+  const execution = run(source,{bindings:{withCb:declareHostOperation((cb:()=>Promise<number>)=>{
+    callback=cb;entered();return pending;
+  },"re-issue")}});
+  const captures: Promise<unknown>[]=[];
+  let checkpoint: string | undefined;
+  try {
+    await ready;
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    for(let index=0;index<2;index++) {
+      checkpoint=undefined;
+      const captured=(index === 0 ? dump(execution) : mode === "current" ? dumpCurrent(execution) : dump(execution,{mode})).then(value=>{checkpoint=value;});
+      captures.push(captured);
+      await new Promise<void>(resolve=>setImmediate(resolve));
+      expect(checkpoint).toBeTypeOf("string");
+      if(index===0) expect(await callback()).toBe(1);
+    }
+  } finally {finish();await execution;await Promise.all(captures);}
+  await expect(run(source,{snapshot:JSON.parse(checkpoint!),budget:new Budget({maxSteps:40}),bindings:{
+    withCb:declareHostOperation(async (cb:()=>Promise<number>)=>{expect(await cb()).toBe(1);},"re-issue")
+  }})).resolves.toMatchObject({ok:true,returnValue:1});
+});
+
+it.each(["async", "promise"])("captures a parked run while an external %s callback finishes", async kind => {
+  const source=`let calls=0;await withCb(${kind === "async" ? "async " : ""}()=>{
+    calls++;return ${kind === "async" ? "calls" : "Promise.resolve(calls)"};});return calls`;
+  let callback!:()=>Promise<number>;
+  let entered!:()=>void;
+  const ready=new Promise<void>(resolve=>{entered=resolve;});
+  let finish!:()=>void;
+  const pending=new Promise<void>(resolve=>{finish=resolve;});
+  const execution=run(source,{bindings:{withCb:declareHostOperation((cb:()=>Promise<number>)=>{
+    callback=cb;entered();return pending;
+  },"re-issue")}});
+  let checkpoint: string | undefined;
+  let captured: Promise<unknown> | undefined;
+  try {
+    await ready;
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    const result=callback();
+    captured=dump(execution).then(value=>{checkpoint=value;});
+    expect(await result).toBe(1);
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    expect(checkpoint).toBeTypeOf("string");
+  } finally {finish();await execution;await captured;}
+  await expect(run(source,{snapshot:JSON.parse(checkpoint!),bindings:{
+    withCb:declareHostOperation(async (cb:()=>Promise<number>)=>{expect(await cb()).toBe(1);},"re-issue")
+  }})).resolves.toMatchObject({ok:true,returnValue:1});
 });

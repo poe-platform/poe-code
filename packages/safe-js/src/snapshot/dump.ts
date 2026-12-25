@@ -46,7 +46,7 @@ export function attachDumpController(
 export function createDumpController(lifecycle?: RunLifecycle, pause?: {
   isPaused(): boolean;
   snapshot(): RunSnapshot | undefined;
-}): DumpController {
+}, requestCapture?: () => void): DumpController {
   let finished = false;
   let failed:
     | {
@@ -176,6 +176,7 @@ export function createDumpController(lifecycle?: RunLifecycle, pause?: {
         reject: rejectSnapshot,
         resolve: resolveSnapshot
       };
+      requestCapture?.();
 
       return promise;
     }

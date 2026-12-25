@@ -218,6 +218,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     return attachExecutionControl(attachDumpController(result, dumpController), jobs, options.signal);
   }
   let capturePausedSnapshot: (() => RunSnapshot) | undefined;
+  let requestCapture: (() => void) | undefined;
   const lifecycle = {
     hostCallbackDepth: 0,
     hostCallbackContext: createHostCallbackContext()
@@ -225,7 +226,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
   const dumpController = createDumpController(lifecycle, {
     isPaused: () => jobs.executionState === "paused",
     snapshot: () => capturePausedSnapshot?.()
-  });
+  }, () => requestCapture?.());
   const promiseTracker = createSandboxPromiseRejectionTracker();
   const detachExecutionFailure = promiseTracker.onFatalRejection((error) => jobs.interrupt(error));
   let completedSnapshot: RunSnapshot | undefined;
@@ -470,20 +471,20 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           const publishCheckpoint = (capture: () => RunSnapshot, frame?: SandboxPromise) => {
             const generation = ++checkpointGeneration;
             let retry = false;
-            let stable: RunSnapshot | undefined;
             const captureStable = () => {
-              try { return stable ??= JSON.parse(serializeSafeJSSnapshot(capture())) as RunSnapshot; }
+              try { return JSON.parse(serializeSafeJSSnapshot(capture())) as RunSnapshot; }
               catch (error) { if (error instanceof SnapshotNotReadyError) retry = true; throw error; }
             };
             if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "waiting") {
               activeSnapshotScheduler.onYield(captureStable);
               dumpController.onYield(captureStable);
             } else retry = true;
-            if (retry) void jobs.drain().then(() => {
+            requestCapture = () => { void jobs.drain().then(() => {
               if (generation !== checkpointGeneration || (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase !== "waiting")) return;
               activeSnapshotScheduler.onYield(captureStable);
               dumpController.onYield(captureStable);
-            }).catch(error => dumpController.fail(error));
+            }).catch(error => dumpController.fail(error)); };
+            if (retry) requestCapture();
           };
           let snapshotIteration = 0;
           let restoredEntryPoint = false;

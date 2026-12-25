@@ -20101,76 +20101,75 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             continue;
         }
         if token.starts_with("--") {
-            match token.as_str() {
-                "--table" => {
-                    opts.table = true;
-                    index += 1;
-                    continue;
-                }
-                "--json" => {
-                    opts.json = true;
-                    opts.table = true;
-                    index += 1;
-                    continue;
-                }
-                "--fillrows" => {
-                    opts.across = true;
-                    index += 1;
-                    continue;
-                }
-                "--help" => {
-                    opts.help = true;
-                    index += 1;
-                    continue;
-                }
-                "--table-noheadings" => {
-                    opts.no_headings = true;
-                    index += 1;
-                    continue;
-                }
-                "--keep-empty-lines" => {
-                    opts.keep_empty = true;
-                    index += 1;
-                    continue;
-                }
-                "--table-maxout" => {
-                    opts.maxout = true;
-                    index += 1;
-                    continue;
-                }
-                "--table-header-repeat" => {
-                    opts.header_repeat = true;
-                    index += 1;
-                    continue;
-                }
-                _ => {}
-            }
             let (name, attached) = match token.split_once('=') {
                 Some((n, v)) => (n, Some(v.to_string())),
                 None => (token.as_str(), None),
             };
-            let option = match name {
-                "--separator" | "--input-separator" => Some("s"),
-                "--output-separator" => Some("o"),
-                "--output-width" => Some("c"),
-                "--table-columns" => Some("N"),
-                "--table-name" => Some("n"),
-                "--table-order" => Some("O"),
-                "--table-hide" => Some("H"),
-                "--table-right" => Some("R"),
-                "--table-truncate" => Some("T"),
-                "--table-wrap" => Some("W"),
-                "--table-noextreme" => Some("E"),
-                "--table-columns-limit" => Some("l"),
-                "--table-column" => Some("C"),
-                "--tree" => Some("r"),
-                "--tree-id" => Some("i"),
-                "--tree-parent" => Some("p"),
-                _ => None,
-            };
-            let Some(opt_code) = option else {
+            let long_options = [
+                ("--table", "t"),
+                ("--json", "J"),
+                ("--fillrows", "x"),
+                ("--help", "h"),
+                ("--table-noheadings", "d"),
+                ("--keep-empty-lines", "L"),
+                ("--table-maxout", "m"),
+                ("--table-header-repeat", "e"),
+                ("--separator", "s"),
+                ("--input-separator", "s"),
+                ("--output-separator", "o"),
+                ("--output-width", "c"),
+                ("--table-columns", "N"),
+                ("--table-name", "n"),
+                ("--table-order", "O"),
+                ("--table-hide", "H"),
+                ("--table-right", "R"),
+                ("--table-truncate", "T"),
+                ("--table-wrap", "W"),
+                ("--table-noextreme", "E"),
+                ("--table-columns-limit", "l"),
+                ("--table-column", "C"),
+                ("--tree", "r"),
+                ("--tree-id", "i"),
+                ("--tree-parent", "p"),
+            ];
+            let option = long_options
+                .iter()
+                .find(|(candidate, _)| *candidate == name)
+                .or_else(|| {
+                    let mut matches = long_options
+                        .iter()
+                        .filter(|(candidate, _)| candidate.starts_with(name));
+                    let first = matches.next();
+                    if matches.next().is_none() {
+                        first
+                    } else {
+                        None
+                    }
+                });
+            let Some((_, opt_code)) = option else {
                 return err_out(&format!("column: EINVAL: unsupported option: {token}\n"), 1);
             };
+            if "tJxhdLme".contains(*opt_code) {
+                if attached.is_some() {
+                    return err_out(&format!("column: EINVAL: unsupported option: {token}\n"), 1);
+                }
+                match *opt_code {
+                    "t" => opts.table = true,
+                    "J" => {
+                        opts.json = true;
+                        opts.table = true;
+                    }
+                    "x" => opts.across = true,
+                    "h" => opts.help = true,
+                    "d" => opts.no_headings = true,
+                    "L" => opts.keep_empty = true,
+                    "m" => opts.maxout = true,
+                    "e" => opts.header_repeat = true,
+                    _ => unreachable!(),
+                }
+                index += 1;
+                continue;
+            }
             let value = if let Some(v) = attached {
                 v
             } else if index + 1 < args.len() {

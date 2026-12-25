@@ -1,8 +1,8 @@
 use super::{Bitmap, Objects, Value, over_white};
 
-// The renderer blends in RGB. Reject knockout and other blending spaces rather
-// than silently changing their semantics. Omitted /I and /K default to false.
-pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<bool> {
+// Gray groups use equal RGB channels on the existing surface. Convert paint
+// before blending, not the completed group. Omitted /CS inherits its parent.
+pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<(bool, Option<bool>)> {
     let dict = objects.resolve(value)?;
     if objects.resolve(dict.get(b"S")?)?.word()? != b"/Transparency" {
         return None;
@@ -19,12 +19,25 @@ pub(super) fn read<'a>(objects: &mut Objects<'a>, value: &Value<'a>) -> Option<b
     if flag(b"K")? {
         return None;
     }
-    if let Some(v) = dict.get(b"CS")
-        && objects.resolve(v)?.word()? != b"/DeviceRGB"
-    {
-        return None;
-    }
-    Some(isolated)
+    let gray = match dict.get(b"CS") {
+        None => None,
+        Some(v) => Some(match objects.resolve(v)?.word()? {
+            b"/DeviceGray" => true,
+            b"/DeviceRGB" => false,
+            _ => return None,
+        }),
+    };
+    Some((isolated, gray))
+}
+
+pub(super) fn gray([r, g, b]: [f64; 3]) -> [f64; 3] {
+    [0.3 * r + 0.59 * g + 0.11 * b; 3]
+}
+
+pub(super) fn gray_pixel(pixel: &mut [u8; 4]) {
+    let value = (0.3 * f64::from(pixel[0]) + 0.59 * f64::from(pixel[1])
+        + 0.11 * f64::from(pixel[2])).round() as u8;
+    pixel[..3].fill(value);
 }
 
 pub(super) fn cover(alpha: &mut Option<Vec<f64>>, index: usize, source: f64) {
@@ -39,6 +52,7 @@ pub(super) struct Group {
     alpha: Option<Vec<f64>>,
     white: bool,
     isolated: bool,
+    gray: bool,
 }
 impl Bitmap {
     pub(super) fn end_soft_mask(
@@ -76,6 +90,7 @@ impl Bitmap {
         self.inks = group.inks;
         self.group_alpha = group.alpha;
         self.white_background = group.white;
+        self.gray = group.gray;
         self.soft_mask = Some(std::rc::Rc::new(values));
         *bytes = bytes.checked_sub(count.checked_mul(if self.inks.is_empty() { 12 } else { 16 })?)?;
         Some(())
@@ -84,6 +99,7 @@ impl Bitmap {
     pub(super) fn begin_group(
         &mut self,
         isolated: bool,
+        gray: bool,
         limit: usize,
         bytes: &mut usize,
     ) -> Option<Group> {
@@ -93,7 +109,7 @@ impl Bitmap {
         if *bytes > limit {
             return None;
         }
-        self.work = self.work.checked_sub(count.checked_mul(2)?)?;
+        self.work = self.work.checked_sub(count.checked_mul(if gray { 5 } else { 2 })?)?;
         let mut pixels = Vec::new();
         pixels.try_reserve_exact(count).ok()?;
         pixels.resize(count, [0; 4]);
@@ -103,6 +119,9 @@ impl Bitmap {
                 for pixel in &mut pixels {
                     over_white(pixel, self.backend);
                 }
+            }
+            if gray {
+                for pixel in &mut pixels { gray_pixel(pixel); }
             }
         }
         let mut alpha = Vec::new();
@@ -116,6 +135,7 @@ impl Bitmap {
             alpha: self.group_alpha.replace(alpha),
             white: std::mem::replace(&mut self.white_background, false),
             isolated,
+            gray: std::mem::replace(&mut self.gray, gray),
         })
     }
 
@@ -126,7 +146,8 @@ impl Bitmap {
         bytes: &mut usize,
     ) -> Option<()> {
         let count = self.pixels.len();
-        self.work = self.work.checked_sub(count)?;
+        let gray_group = std::mem::replace(&mut self.gray, group.gray);
+        self.work = self.work.checked_sub(count.checked_mul(if gray_group || self.gray { 4 } else { 1 })?)?;
         let pixels = std::mem::replace(&mut self.pixels, group.pixels);
         self.inks = group.inks;
         let alpha = std::mem::replace(&mut self.group_alpha, group.alpha)?;
@@ -144,14 +165,17 @@ impl Bitmap {
             } else {
                 // Remove the initial backdrop before applying the group's entry
                 // alpha and blend mode (PDF 32000-1, non-isolated group formula).
+                let mut back = *dest;
+                if gray_group { gray_pixel(&mut back); }
                 std::array::from_fn(|k| {
                     ((f64::from(pixel[k]) * f64::from(pixel[3]) / 255.
-                        - f64::from(dest[k]) * f64::from(dest[3]) / 255. * (1. - a))
+                        - f64::from(back[k]) * f64::from(back[3]) / 255. * (1. - a))
                         / a
                         / 255.)
                         .clamp(0., 1.)
                 })
             };
+            let source = if self.gray { gray(source) } else { source };
             let opacity = opacity * self.soft_mask.as_ref().map_or(1., |m| m[i]);
             cover(&mut self.group_alpha, i, a * opacity);
             self.blend.composite(dest, source, a * opacity);

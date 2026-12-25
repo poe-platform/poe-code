@@ -317,6 +317,7 @@ fn rgb_inks(pixel: [u8; 4]) -> [u8; 4] {
 }
 
 struct Bitmap {
+    gray: bool,
     blend: BlendMode,
     page_clip: Point,
     backend: RasterBackend,
@@ -562,6 +563,10 @@ impl Bitmap {
         limit: usize,
         opacity: f64,
     ) -> Option<()> {
+        if self.gray {
+            self.work = self.work.checked_sub(im.pixels.len().checked_mul(3)?)?;
+            for pixel in &mut im.pixels { pdf_group::gray_pixel(pixel); }
+        }
         let [a, b, c, d, e, f] = matrix;
         let det = a * d - b * c;
         if det.abs() <= 1e-8 {
@@ -777,6 +782,10 @@ impl Bitmap {
     }
 
     fn paint(&mut self, paths: &[Vec<Point>], color: [f64; 3], ink: Option<([f64; 4], bool)>, opacity: f64, even: bool, aa: bool, boxes: bool) -> Option<()> {
+        let (color, ink) = if self.gray {
+            self.work = self.work.checked_sub(3)?;
+            (pdf_group::gray(color.map(|v| v.clamp(0., 1.))), None)
+        } else { (color, ink) };
         let mut lo = [self.w as f64, self.h as f64];
         let mut hi = [0f64; 2];
         let mut edges = vec![];
@@ -1202,6 +1211,7 @@ impl PageSource<'_> {
         if group_bytes > opt.limit { return None; }
         if process { self.objects.tokens.reserve(count.checked_mul(4)?)?; }
         let mut bitmap = Bitmap {
+            gray: false,
             group_alpha: None,
             soft_mask: None,
             blend: BlendMode::Normal,
@@ -1294,9 +1304,15 @@ impl PageSource<'_> {
                             if shading.bbox.is_some_and(|b| u < b[0] || u > b[2] || v < b[1] || v > b[3]) { continue; }
                             let Some(t) = shading.parameter(u, v)? else { continue; };
                             let [r, g, b] = shading.color(t, 0)?;
+                            let mut pixel = [r, g, b, 0];
+                            if bitmap.gray {
+                                bitmap.work = bitmap.work.checked_sub(3)?;
+                                pdf_group::gray_pixel(&mut pixel);
+                            }
                             let alpha = (f64::from(coverage) * fill_alpha * bitmap.soft_mask.as_ref().map_or(1., |m| m[y * w + x])).round() as u8;
                             pdf_group::cover(&mut bitmap.group_alpha, y * w + x, f64::from(alpha) / 255.);
-                            composite_image_pixel(&mut bitmap.pixels[y * w + x], [r, g, b, alpha], bitmap.blend);
+                            pixel[3] = alpha;
+                            composite_image_pixel(&mut bitmap.pixels[y * w + x], pixel, bitmap.blend);
                             if alpha != 0 && let Some(inks) = bitmap.inks.get_mut(y * w + x) { *inks = rgb_inks(bitmap.pixels[y * w + x]); }
                         }
                     }
@@ -1316,8 +1332,8 @@ impl PageSource<'_> {
                 }
                 Draw::ClearMask => { bitmap.soft_mask = None; return Some(()); }
                 Draw::BeginForm(bounds, [a, b, c, d, e, f], group, mask) => {
-                    let isolated = match group { Some(v) => Some(pdf_group::read(objects, &v)?), None => None };
-                    if process && isolated.is_some() { objects.tokens.reserve(count.checked_mul(4)?)?; }
+                    let group = match group { Some(v) => Some(pdf_group::read(objects, &v)?), None => None };
+                    if process && group.is_some() { objects.tokens.reserve(count.checked_mul(4)?)?; }
                     let prior_clips = mask.as_ref().map(|_| std::mem::take(&mut bitmap.form_clips));
                     let prior_path = bitmap.path_clip.clone();
                     if mask.is_some() { bitmap.path_clip = None; }
@@ -1344,8 +1360,8 @@ impl PageSource<'_> {
                         prior_path,
                         pending_clip.take(),
                         text_clip.take(),
-                        match isolated {
-                            Some(isolated) => Some(bitmap.begin_group(mask.is_some() || isolated, opt.limit, &mut group_bytes)?),
+                        match group {
+                            Some((isolated, gray)) => Some(bitmap.begin_group(mask.is_some() || isolated, gray.unwrap_or(bitmap.gray), opt.limit, &mut group_bytes)?),
                             None => None,
                         },
                         prior_mask,
@@ -1357,7 +1373,7 @@ impl PageSource<'_> {
                     ));
                     marked_floor = marked.len();
                     pattern_base = [a, b, c, d, e, f];
-                    if isolated.is_some() {
+                    if group.is_some() {
                         bitmap.soft_mask = None;
                         fill_alpha = 1.;
                         stroke_alpha = 1.;

@@ -516,7 +516,12 @@ impl PageSource<'_> {
                 Draw::ClearMask=>{state.mask=None;return Some(());}
                 Draw::BeginForm(bounds,ctm,group,mask)=>{
                     if forms.len()>=128{return None;}
-                    let isolated=match group {Some(v)=>Some(pdf_group::read(objects,&v)?),None=>None};
+                    let isolated=match group {Some(v)=>{
+                        let (isolated,gray)=pdf_group::read(objects,&v)?;
+                        // SVG groups blend in RGB; keep refusing gray vector groups.
+                        if gray==Some(true){return None;}
+                        Some(isolated)
+                    },None=>None};
                     let id=mask.as_ref().map(|_|out.id());let mut wrappers=0;
                     if let Some(id)=id{
                         let mask=mask.as_ref()?;

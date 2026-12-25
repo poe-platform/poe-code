@@ -9,6 +9,7 @@ mod pdf_dashes;
 mod pdf_embedded_font;
 mod pdf_form_frames;
 mod pdf_groups;
+mod pdf_gray_groups;
 mod pdf_indexed;
 mod pdf_jpx;
 mod pdf_markup;

@@ -4054,15 +4054,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               }
               const paint = active?.color;
               if (active?.underlineTab && active.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x, next, y + rise, paintSize, heading ? "1A2647" : "000000")]);
-              if (active?.underlineTab && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
-                finishPatternUnderline();
-                const paint = active.underlineColor ?? active.color;
-                addPatternUnderline(active, x, next, paintSize, rise, paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
-                finishPatternUnderline();
-              }
               const generatedTab = bodyPaint && block.bodyGlyphOriginOffset === undefined && !!active && active === markerUnderline;
               const underlineWidth = generatedTab ? docxNumberingTabUnderlineWidth(next - x, docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) : next - x;
               const underlineEnd = generatedTab ? x + underlineWidth : next;
+              if (active && (active.underlineTab || generatedTab && underlineEnd > x && active.underline === 1 && active.outline) && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
+                finishPatternUnderline();
+                const paint = active.underlineColor ?? active.color;
+                addPatternUnderline(active, x, underlineEnd, paintSize, rise, paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
+                finishPatternUnderline();
+              }
               if (active && (active.underlineTab || generatedTab && underlineEnd > x) && (active.underline === 1 && !active.outline || active.underline === 2)) {
                 const paint = active.underlineColor ?? active.color;
                 const single = active.underline === 1 ? docxSingleUnderline(paintSize, active.bold, !!active.italic, active.fontFamily) : undefined;

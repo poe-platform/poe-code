@@ -3793,16 +3793,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             ? "Times New Roman" : active?.fontFamily;
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), character => (layoutTabs || character === "·" ? docxFitWidth : docxRunWidth)(character, paintSize, active?.bold ?? heading, !!active?.italic, paintFamily));
           if (active?.tabShading) await highlight(next - x, {...active, highlight: active.tabShading}, paintSize, rise);
-          if (active?.underlineTab && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
-            await finishPatternUnderline();
-            const color = active.underlineColor ?? active.color;
-            const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
-            await addPatternUnderline(active, x, next, rise, rgb);
-            await finishPatternUnderline();
-          }
           const generatedTab = bodyPaint && !odtBodyPaint && active?.start === 0 && active.length === markerUnderlineEnd;
           const underlineWidth = generatedTab ? docxNumberingTabUnderlineWidth(next - x, docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) : next - x;
           const underlineEnd = generatedTab ? x + underlineWidth : next;
+          if (active && (active.underlineTab || generatedTab && underlineEnd > x && active.underline === 1 && active.outline) && (typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline))) {
+            await finishPatternUnderline();
+            const color = active.underlineColor ?? active.color;
+            const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            await addPatternUnderline(active, x, underlineEnd, rise, rgb);
+            await finishPatternUnderline();
+          }
           if (active && (active.underlineTab || generatedTab && underlineEnd > x) && (active.underline === 1 && !active.outline || active.underline === 2)) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;

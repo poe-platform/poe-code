@@ -19949,27 +19949,27 @@ hash -l
             (
                 "{ file -b /small; head -c1; } </big",
                 0,
-                "ASCII text\na",
+                "ASCII text, with no line terminators\na",
                 "",
             ),
             (
                 "{ file -b - -; head -c1; } </small",
                 0,
-                "ASCII text\nempty\n",
+                "ASCII text, with no line terminators\nempty\n",
                 "",
             ),
-            ("{ file -bf -; head -c1; } </names", 0, "ASCII text\n", ""),
+            ("{ file -bf -; head -c1; } </names", 0, "ASCII text, with no line terminators\n", ""),
             (
                 "file -b - /small - </big",
                 1,
-                "ASCII text\nempty\n",
+                "ASCII text, with no line terminators\nempty\n",
                 "file: -: EFBIG: file too large, read '/big'\n",
             ),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
             for (name, data) in [
                 ("/big", "abcdefghijklmnop"),
-                ("/small", "x"),
+                ("/small", "hello"),
                 ("/names", "/small\n"),
             ] {
                 seed_file(&fs, name, data.as_bytes()).unwrap();

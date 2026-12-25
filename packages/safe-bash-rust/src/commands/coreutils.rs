@@ -13707,8 +13707,7 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         }
     }
     let parse_omp_pos = |raw: &str| -> Option<usize> {
-        let first = raw.split(',').next()?.trim();
-        let digits = first.strip_prefix('+').unwrap_or(first);
+        let digits = raw.split(',').next()?.trim();
         if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
             return None;
         }

@@ -6825,6 +6825,7 @@ fn visit_tree_entry(
     reverse: bool,
     filelimit: Option<usize>,
     utf8: bool,
+    ansi: bool,
     ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
@@ -6962,6 +6963,7 @@ fn visit_tree_entry(
                     reverse,
                     filelimit,
                     utf8,
+                    ansi,
                     ignore_case,
                     include_pats,
                     exclude_pats,
@@ -6987,14 +6989,18 @@ fn visit_tree_entry(
         }
     } else {
         let branch = if indent && depth > 0 {
-            let connector = if last {
-                if utf8 { "└── " } else { "`-- " }
-            } else if utf8 {
-                "├── "
+            if ansi {
+                format!("\x1b(0{prefix}{}qq \x1b(B", if last { 'm' } else { 't' })
             } else {
-                "|-- "
-            };
-            format!("{prefix}{connector}")
+                let connector = if last {
+                    if utf8 { "└── " } else { "`-- " }
+                } else if utf8 {
+                    "├── "
+                } else {
+                    "|-- "
+                };
+                format!("{prefix}{connector}")
+            }
         } else {
             String::new()
         };
@@ -7023,6 +7029,8 @@ fn visit_tree_entry(
         } else {
             let seg = if last {
                 "    "
+            } else if ansi {
+                "x   "
             } else if utf8 {
                 "│   "
             } else {
@@ -7056,6 +7064,7 @@ fn visit_tree_entry(
                 reverse,
                 filelimit,
                 utf8,
+                ansi,
                 ignore_case,
                 include_pats,
                 exclude_pats,
@@ -7098,6 +7107,7 @@ fn cmd_tree(
     let mut include_pats: Vec<String> = Vec::new();
     let mut exclude_pats: Vec<String> = Vec::new();
     let mut explicit_charset: Option<String> = None;
+    let mut ansi = false;
     let mut operands: Vec<String> = Vec::new();
     let mut ended = false;
     let mut i = 0usize;
@@ -7132,6 +7142,7 @@ fn cmd_tree(
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-q replaces non-printable bytes with ?; named escapes remain; combines with -Q.\n",
+                "-A uses ANSI line graphics for text branches.\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
@@ -7186,6 +7197,7 @@ fn cmd_tree(
                     'F' => classify = true,
                     'Q' => quote_names = true,
                     'q' => question_names = true,
+                    'A' => ansi = true,
                     'i' => indent = false,
                     'J' => format = TreeFormat::Json,
                     'X' => format = TreeFormat::Xml,
@@ -7305,6 +7317,7 @@ fn cmd_tree(
             reverse,
             filelimit,
             utf8,
+            ansi,
             ignore_case,
             &include_pats,
             &exclude_pats,

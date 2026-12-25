@@ -1606,7 +1606,7 @@
           "portable": true
         },
         "safe-bash-command-gpg": {
-          "version": "0.0.57",
+          "version": "0.0.58",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.46",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
@@ -4838,7 +4838,7 @@
     "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.51",
     "safe-bash-command-base32": "npm:@poe-platform/safe-bash-command-base32@0.0.38",
     "safe-bash-command-timeout": "npm:@poe-platform/safe-bash-command-timeout@0.0.33",
-    "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.57",
+    "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.58",
     "safe-bash-command-rev": "npm:@poe-platform/safe-bash-command-rev@0.0.34",
     "safe-bash-command-csvgrep": "npm:@poe-platform/safe-bash-command-csvgrep@0.0.70",
     "safe-bash-command-paste": "npm:@poe-platform/safe-bash-command-paste@0.0.39",

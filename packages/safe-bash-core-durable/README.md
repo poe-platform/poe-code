@@ -537,6 +537,20 @@ empty arrays retain an empty vector. Scalar and element reads can inspect
 unassigned bindings unless nounset requires a value. Attributes selected before
 `before-parameter-transform` survive later signal changes to the binding.
 
+`${value@A}` produces reusable assignment text, including supported attributes.
+`${array[@]@A}` includes all array keys and values; `${array[index]@A}` captures
+that element as a scalar assignment to the array's name. `${@@A}` produces a
+`set --` command for positional arguments. Assignment contexts retain one string
+that can be passed to `eval`; command arguments follow Bash's quoting and IFS
+rules. Selected values, keys and attributes survive pauses and signal handlers.
+
+```bash
+items=([3]="three words" [8]=eight)
+saved=${items[@]@A}
+unset items
+eval "$saved"
+```
+
 `before-parameter-transform` pauses after selecting the input and before doing
 the transformation. A signal cannot replace an already selected operand.
 `parameter-leave` retains the result, so restoration does not repeat conversion.
@@ -1344,7 +1358,7 @@ captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects background jobs, brace expansion,
-and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
+and remaining transformation operators such as `${value@K}`, `${value@k}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -1356,7 +1370,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 78. It includes captured attribute-transform operands,
+The current checkpoint format is version 79. It includes selected assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,
 export operand and listing cursors,

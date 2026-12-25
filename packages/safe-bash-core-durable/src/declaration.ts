@@ -1,6 +1,7 @@
+import { transformParameter } from './transform.js';
 import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
 import { isArrayVariable, orderedElements, type Variable } from './variable.js';
-import { joinValues, valueBytes, equalValues, type Value } from './value.js';
+import { joinValues, sliceValue, valueBytes, equalValues, type Value } from './value.js';
 
 export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void): Value {
   const quote = (value: Value, style: 'double' | 'key' | 'single'): Value => {
@@ -31,4 +32,18 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
   const elements = orderedElements(variable, work).map(([key, value]) =>
     joinValues(['[', variable.kind === 'indexed' ? key : quote(key, 'key'), ']=', quote(value, 'double')]));
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);
+}
+
+export function formatAssignmentTransform(name: string, values: Value[], declaration: { attributes: string; vector: boolean; keys?: Value[] }, unicode: boolean, work: (amount: number) => void): Value[] {
+  const { attributes, vector, keys } = declaration;
+  if (name === '@' || name === '*') return ['set --', ...values.map(value => transformParameter(value, '@Q', unicode, work))];
+  const prefix = attributes ? `declare -${attributes} ${name}` : name;
+  work(prefix.length + values.length + 1);
+  if (keys) {
+    const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
+    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work);
+    return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
+  }
+  if (vector) return [prefix];
+  return [values.length ? joinValues([prefix, '=', transformParameter(values[0]!, '@Q', unicode, work)]) : attributes ? prefix : ''];
 }

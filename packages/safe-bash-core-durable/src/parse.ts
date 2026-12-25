@@ -5,7 +5,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
-  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
@@ -514,7 +514,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (source[position] === '@') {
               position = advance(position + 1);
               const transform = source[position];
-              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L' && transform !== 'a') return unsupported('parameter transform');
+              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L' && transform !== 'a' && transform !== 'A') return unsupported('parameter transform');
               position = advance(position + 1);
               if (source[position] !== '}') syntax('Unclosed parameter transform');
               position++;

@@ -3053,3 +3053,28 @@ Attribute qualification completed: all 713 unit tests, maintained lint (includin
 both type checks) and build passed. Eight fresh-process fixtures recovered,
 including a partially written bounded pipeline. Native comparison retained 69
 matching cases. No Safe Bash consumer wiring changed. Delivery is next.
+
+Attribute transform committed locally as 150e372972 and verified on remote main
+as 7efd9320926a7239f384f5b9880a2f9bc9aa7f35, package tree
+84c67fa0bde18de75220bac657b28a356b5b7b8a. All 713 tests, lint and build passed
+with the remote dependency pins. Delivery checkout purged; publication pending.
+
+Attribute publication verified as 0.0.105 at remote commit
+7efd9320926a7239f384f5b9880a2f9bc9aa7f35. Owning CI 51691042931 succeeded.
+The exact downloaded archive passed 113 installed tests and 102 fresh-process
+recovery checks. Integrity: sha512-T7ZMUduKxRIKXRt6buAqIgb16ztEVd/y+lzOymBZ6LsTKG7rtIqfCfOB2MYMBlwcGA8M0LjiyDVKRg+T3uKkNg==
+Consumer checkout purged; root CI 51691043200 also succeeded.
+
+Assignment transform @A is in progress after 32 failing recorded native cases.
+Parameter frames capture selected attributes, keys and values before rendering
+reusable scalar declarations, whole-array declarations or positional set commands.
+Vector splitting preserves Bash's generated-header versus quoted-payload behavior.
+Signal mutation and malformed-snapshot tests are being added before qualification.
+
+Assignment transform qualification: 44 focused tests, all 757 package tests,
+maintained lint with both type checks, build, and ten fresh-process recovery
+fixtures passed. The 69-case native matrix has zero mismatches, including direct
+and indirect positional joining, multibyte IFS, raw bytes, sparse arrays and
+unassigned bindings. New failing snapshot tests tightened vector ownership,
+missing array keys and canonical captured metadata. Snapshot format is 79.
+Delivery pending; Safe Bash remains disconnected.

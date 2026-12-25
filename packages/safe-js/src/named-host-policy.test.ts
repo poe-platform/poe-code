@@ -119,9 +119,7 @@ async function pendingCase(testCase: PendingCase): Promise<void> {
       await expect(replay).rejects.toBeInstanceOf(HostCallResumabilityError);
       await expect(replay).rejects.toMatchObject({ action: "external-reconciliation" });
     } else if (testCase.result === "mismatch") {
-      await expect(replay).rejects.toThrow(
-        "does not match the next restored invocation; reset is required"
-      );
+      await expect(replay).rejects.toMatchObject({name: "HostCallResumabilityError", action: "reset"});
     } else if (testCase.result === "invalid-proof") {
       await expect(replay).rejects.toBeInstanceOf(HostCallResumabilityError);
       await expect(replay).rejects.toMatchObject({ action: "external-reconciliation" });
@@ -262,8 +260,8 @@ describe.each<Surface>(["module", "bindings"])("public named policy on %s", (sur
     expect(events).toEqual(["original"]);
   });
 
-  it("rejects a changed recorded policy before replacement or reconciliation", async () => {
-    const call = target(`${surface}_recorded_downgrade`, surface);
+  it.each([false, true])("checks changed policies only when reconstructing completed calls (legacy=%s)", async legacy => {
+    const call = target(`${surface}_recorded_downgrade_${legacy}`, surface);
     registerPendingHostCallPolicy({
       moduleId: call.moduleId,
       operation: call.operation,
@@ -278,6 +276,7 @@ describe.each<Surface>(["module", "bindings"])("public named policy on %s", (sur
       })
     );
     const saved = JSON.parse(await dump(original));
+    if (legacy) delete saved.execution;
     const unchanged = JSON.stringify(saved);
     registerPendingHostCallPolicy({
       moduleId: call.moduleId,
@@ -295,9 +294,8 @@ describe.each<Surface>(["module", "bindings"])("public named policy on %s", (sur
       },
       snapshot: restore(saved, { source: call.source })
     });
-    await expect(replay).rejects.toThrow(
-      "does not match the next restored invocation; reset is required"
-    );
+    if (legacy) await expect(replay).rejects.toMatchObject({name: "HostCallResumabilityError", action: "reset"});
+    else expect(await replay).toMatchObject({ok: true, returnValue: 31});
     expect(events).toEqual(["original"]);
     expect(JSON.stringify(saved)).toBe(unchanged);
     expect(JSON.parse(await dump(original)).replay.calls[0].policy).toBe("read-side-effect");

@@ -105,6 +105,48 @@ test("bc resets decoding for each file and stdin while retaining source order", 
   } finally { await fs.destroy(); }
 });
 
+// Recorded GNU bc 1.07.1 results. File boundaries end tokens, not grammar.
+for (const [name, first, second, input, stdout, diagnostic = false] of [
+  ["expression", "1+", "2\n", "4\n", "3\n4\n"],
+  ["assignment", "a=", "2\na\n", "a+1\n", "2\n3\n"],
+  ["function", "define f(x){\n", "return x+1;\n}\n", "f(3)\n", "4\n"],
+  ["block", "{a=2;", "a+=3;a}\n", "a\n", "5\n5\n"],
+  ["comment", "1+/*start", "end*/2\n", "4\n", "3\n4\n"],
+  ["comment closing delimiter", "/*start*", "/2\n", "4\n", "2\n4\n"],
+  ["comment closing delimiter into stdin", "/*start*", "", "/2\n4\n", "2\n4\n"],
+  ["final stdin", "1+", "", "2\n4\n", "3\n4\n"],
+  ["function into stdin", "define f(x){\n", "", "return x+1;\n}\nf(3)\n", "4\n"],
+  ["comment into stdin", "/*start", "", "end*/2\n4\n", "2\n4\n"],
+  ["separate statements", "a=2\n", "a+=3;a\n", "a\n", "5\n5\n"],
+  ["separate function", "define f(x){return x+1;}\n", "f(3)\n", "f(4)\n", "4\n5\n"],
+  ["split number", "12", "34\n", "4\n", "4\n", true],
+  ["split identifier", "abc", "def=2\nabcdef\n", "4\n", "0\n4\n", true],
+  ["split string", '"ab', 'cd"\n', "4\n", "4\n", true],
+  ["split continued number", "12\\\n", "34\n", "4\n", "4\n", true],
+  ["whole number", "1234\n", "", "4\n", "1234\n4\n"],
+  ["whole identifier", "abcdef=2\nabcdef\n", "", "4\n", "2\n4\n"],
+  ["whole string", '"abcd"\n', "", "4\n", "abcd4\n"],
+  ["whole continued number", "12\\\n34\n", "", "4\n", "1234\n4\n"],
+] as const) {
+  for (const width of [1, 4096]) {
+    test(`bc preserves source boundaries: ${name}, ${width}-byte stdin`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await writeFuseFile(fs, "/first", Buffer.from(first));
+        await writeFuseFile(fs, "/second", Buffer.from(second));
+        const stdin = (async function* () {
+          const bytes = Buffer.from(input);
+          for (let i = 0; i < bytes.length; i += width) yield bytes.subarray(i, i + width);
+        })();
+        const result = await evaluate(stdin, ["first", "second"], { fs });
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stdout, stdout);
+        assert.equal(Boolean(result.stderr), diagnostic);
+      } finally { await fs.destroy(); }
+    });
+  }
+}
+
 test("bc preserves the borrowed remainder after read() and admits each byte once", async () => {
   const fs = createMemoryFuseFileSystem();
   const program = Buffer.from("read()\n");

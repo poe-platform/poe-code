@@ -81,47 +81,64 @@ class BcInput {
   }
 }
 
-// Keep only the current lexical line; quoted strings, comments and continuations
-// can span physical lines. The parser retains unfinished blocks itself.
-async function* tokenizeSource(source: AsyncIterable<string>, standard: boolean, tokens: Token[]): AsyncGenerator<void> {
-  let text = "";
-  let state: "code" | "string" | "comment" | "hash" = "code";
+interface ProgramSource {
+  name: string;
+  lines: AsyncIterable<string>;
+}
+
+// Keep only the current lexical line. File boundaries finish tokens, while
+// block comments and the parser's unfinished grammar continue into the next file.
+async function* tokenizeSource(sources: AsyncIterable<ProgramSource> | Iterable<ProgramSource>, standard: boolean, tokens: Token[]): AsyncGenerator<void> {
+  let comment = false;
   let previous = "";
+  let sourceName = "(standard_in)";
   let line = 1;
-  let startLine = 1;
-  for await (const part of source) {
-    text += part;
-    for (let i = 0; i < part.length; i++) {
-      const char = part[i]!;
-      if (state !== "string" && char === "\\" && (part[i + 1] === "\n" || part[i + 1] === "\r" && part[i + 2] === "\n")) {
-        i += part[i + 1] === "\r" ? 2 : 1;
-        line++;
-        continue;
+  for await (const source of sources) {
+    sourceName = source.name;
+    // A comment's closing delimiter can itself straddle a file boundary.
+    let text = comment && previous === "*" ? "*" : "";
+    let state: "code" | "string" | "comment" | "hash" = comment ? "comment" : "code";
+    if (!comment) previous = "";
+    line = 1;
+    let startLine = 1;
+    for await (const part of source.lines) {
+      text += part;
+      for (let i = 0; i < part.length; i++) {
+        const char = part[i]!;
+        if (state !== "string" && char === "\\" && (part[i + 1] === "\n" || part[i + 1] === "\r" && part[i + 2] === "\n")) {
+          i += part[i + 1] === "\r" ? 2 : 1;
+          line++;
+          continue;
+        }
+        if (state === "string") {
+          if (char === '"') state = "code";
+        } else if (state === "comment") {
+          if (previous === "*" && char === "/") { state = "code"; previous = ""; continue; }
+        } else if (state === "code") {
+          if (char === '"') state = "string";
+          else if (char === "#") state = "hash";
+          else if (previous === "/" && char === "*") { state = "comment"; previous = ""; continue; }
+        }
+        previous = char;
+        if (char === "\n") {
+          line++;
+          if (state === "hash") state = "code";
+        }
       }
-      if (state === "string") {
-        if (char === '"') state = "code";
-      } else if (state === "comment") {
-        if (previous === "*" && char === "/") { state = "code"; previous = ""; continue; }
-      } else if (state === "code") {
-        if (char === '"') state = "string";
-        else if (char === "#") state = "hash";
-        else if (previous === "/" && char === "*") { state = "comment"; previous = ""; continue; }
-      }
-      previous = char;
-      if (char === "\n") {
-        line++;
-        if (state === "hash") state = "code";
+      if (state === "code" && previous === "\n") {
+        comment = yield* tokenizeBc(text, standard, tokens, sourceName, startLine, comment);
+        // Expose the last tokens without asking for another input line.
+        yield;
+        text = "";
+        startLine = line;
       }
     }
-    if (state === "code" && previous === "\n") {
-      yield* tokenizeBc(text, standard, tokens, startLine);
-      // Expose the last tokens without asking for another input line.
+    if (text) {
+      comment = yield* tokenizeBc(text, standard, tokens, sourceName, startLine, comment);
       yield;
-      text = "";
-      startLine = line;
     }
   }
-  if (text) yield* tokenizeBc(text, standard, tokens, startLine);
+  if (comment) tokens.push({ sourceName, line, type: "error", value: "unterminated comment" });
 }
 
 export interface BcLimits {
@@ -378,6 +395,7 @@ function* formatDecimalInBase(val: DecimalValue, obase: bigint): Generator<strin
 }
 
 interface Token {
+  sourceName: string;
   line: number;
   newline?: boolean;
   type: "number" | "string" | "id" | "op" | "punct" | "semi" | "eof" | "comment" | "error";
@@ -386,7 +404,7 @@ interface Token {
   name?: string;
 }
 
-function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 1): Generator<void> {
+function* tokenizeBc(source: string, standard: boolean, tokens: Token[], sourceName: string, line: number, comment: boolean): Generator<void, boolean> {
   // A continued line joins tokens and comments, but belongs to a quoted string until print interprets it.
   const continuations: number[] = [];
   let removed = 0;
@@ -414,33 +432,32 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 
       i++;
       continue;
     }
-    if (ch === "/" && clean[i + 1] === "*") {
-      const end = clean.indexOf("*/", i + 2);
-      if (end < 0) {
-        tokens.push({ line, type: "error", value: "unterminated comment" });
-        break;
-      }
+    if (comment || ch === "/" && clean[i + 1] === "*") {
+      const end = clean.indexOf("*/", comment ? i : i + 2);
+      if (end < 0) return true;
+      comment = false;
       i = end + 2;
       continue;
     }
     if (ch === "#") {
-      if (standard) tokens.push({ line, type: "comment" });
+      if (standard) tokens.push({ sourceName, line, type: "comment" });
       const end = clean.indexOf("\n", i + 1);
       i = end < 0 ? clean.length : end;
       continue;
     }
     if (ch === "\n" || ch === ";") {
-      tokens.push({ line: ch === "\n" ? line + 1 : line, newline: ch === "\n", type: "punct", value: ";" });
+      tokens.push({ sourceName, line: ch === "\n" ? line + 1 : line, newline: ch === "\n", type: "punct", value: ";" });
       i++;
       continue;
     }
     if (ch === '"') {
       const end = clean.indexOf('"', i + 1);
       if (end < 0) {
-        tokens.push({ line, type: "error", value: 'illegal character: "' });
-        break;
+        tokens.push({ sourceName, line, type: "error", value: 'illegal character: "' });
+        i++;
+        continue;
       }
-      tokens.push({ line, type: "string", value: clean.slice(i + 1, end) });
+      tokens.push({ sourceName, line, type: "string", value: clean.slice(i + 1, end) });
       i = end + 1;
       continue;
     }
@@ -461,9 +478,9 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 
         }
       }
       if (standard && [...raw].some(digit => digit >= "G" && digit <= "Z")) {
-        tokens.push({ line, type: "error", value: "Error in numeric constant" });
+        tokens.push({ sourceName, line, type: "error", value: "Error in numeric constant" });
       } else {
-        tokens.push({ line, type: "number", raw });
+        tokens.push({ sourceName, line, type: "number", raw });
       }
       continue;
     }
@@ -472,29 +489,30 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 
       while (i < clean.length && ((clean[i]! >= "a" && clean[i]! <= "z") || (clean[i]! >= "0" && clean[i]! <= "9") || clean[i] === "_")) {
         name += clean[i++]!;
       }
-      tokens.push({ line, type: "id", name });
+      tokens.push({ sourceName, line, type: "id", name });
       if (name === "quit") break;
       continue;
     }
     const two = clean.slice(i, i + 2);
     if (["++", "--", "+=", "-=", "*=", "/=", "%=", "^=", "==", "!=", "<=", ">=", "&&", "||"].includes(two)) {
-      tokens.push({ line, type: "op", value: two });
+      tokens.push({ sourceName, line, type: "op", value: two });
       i += 2;
       continue;
     }
     if ("+-*/%^=<>!".includes(ch)) {
-      tokens.push({ line, type: "op", value: ch });
+      tokens.push({ sourceName, line, type: "op", value: ch });
       i++;
       continue;
     }
     if ("(){}[],.".includes(ch)) {
-      tokens.push({ line, type: "punct", value: ch });
+      tokens.push({ sourceName, line, type: "punct", value: ch });
       i++;
       continue;
     }
-    tokens.push({ line, type: "error", value: `illegal character: ${ch}` });
+    tokens.push({ sourceName, line, type: "error", value: `illegal character: ${ch}` });
     i++;
   }
+  return comment;
 }
 
 type Expr = (
@@ -524,7 +542,7 @@ type Stmt =
   | { kind: "auto"; names: { name: string; array: boolean }[] }
   | { kind: "define"; name: string; void: boolean; params: { name: string; array: boolean; reference: boolean }[]; body: Stmt };
 
-type Diagnostic = { kind: "diagnostic"; line: number; message: string };
+type Diagnostic = { kind: "diagnostic"; sourceName: string; line: number; message: string };
 
 const standardNames = new Set([
   "auto", "break", "define", "for", "ibase", "if", "length", "limits",
@@ -538,6 +556,7 @@ const extensionNames: Readonly<Record<string, string>> = {
 class BcParser {
   private pos = 0;
   private errorLine = 1;
+  private errorSourceName = "(standard_in)";
   private voidFunction: boolean | undefined;
   private invalid = false;
   private diagnostics: Diagnostic[] = [];
@@ -547,18 +566,18 @@ class BcParser {
   private readonly source: AsyncGenerator<void>;
 
   constructor(
-    source: AsyncIterable<string>,
+    sources: AsyncIterable<ProgramSource> | Iterable<ProgramSource>,
     private readonly standard: boolean,
     private readonly warn: boolean,
     private readonly information: (name: "limits" | "warranty") => Promise<void>,
   ) {
-    this.source = tokenizeSource(source, standard, this.tokens);
+    this.source = tokenizeSource(sources, standard, this.tokens);
   }
 
   private extension(message: string, line = this.errorLine): void {
     if (!this.standard && !this.warn) return;
     this.invalid ||= this.standard;
-    this.diagnostics.push({ kind: "diagnostic", line, message: `${this.standard ? "Error:" : "(Warning)"} ${message}` });
+    this.diagnostics.push({ kind: "diagnostic", sourceName: this.errorSourceName, line, message: `${this.standard ? "Error:" : "(Warning)"} ${message}` });
   }
 
   private async at(index: number): Promise<Token | undefined> {
@@ -571,7 +590,7 @@ class BcParser {
 
   private async peek(): Promise<Token | undefined> {
     const token = await this.at(this.pos);
-    if (token) this.errorLine = token.line;
+    if (token) { this.errorLine = token.line; this.errorSourceName = token.sourceName; }
     return token;
   }
 
@@ -631,6 +650,7 @@ class BcParser {
         if (!(error instanceof SyntaxError)) throw error;
         pending = [];
         const line = this.errorLine;
+        const sourceName = this.errorSourceName;
         const failedAt = this.pos;
         this.pos = start;
         let braces = 0;
@@ -639,7 +659,7 @@ class BcParser {
         while (await this.at(this.pos)) {
           const token = this.tokens[this.pos++]!;
           if (token.type === "error") {
-            lexicalErrors.push({ kind: "diagnostic", line: token.line, message: token.value! });
+            lexicalErrors.push({ kind: "diagnostic", sourceName: token.sourceName, line: token.line, message: token.value! });
           }
           if (token.type === "punct" && token.value === "{") braces++;
           if (token.type === "punct" && token.value === "}") braces = Math.max(0, braces - 1);
@@ -649,7 +669,7 @@ class BcParser {
         this.diagnostics = [];
         this.invalid = false;
         yield* lexicalErrors;
-        if (!lexicalErrors.length) yield { kind: "diagnostic", line, message: "syntax error" };
+        if (!lexicalErrors.length) yield { kind: "diagnostic", sourceName, line, message: "syntax error" };
         continue;
       }
       let newline = this.tokens[this.pos - 1]?.newline;
@@ -1504,7 +1524,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       }
     };
 
-    const executeProgram = async (program: AsyncIterable<string>, sourceName = "(standard_in)"): Promise<void> => {
+    const executeProgram = async (program: AsyncIterable<ProgramSource> | Iterable<ProgramSource>): Promise<void> => {
       for await (const s of new BcParser(program, standard, warn, async name => {
         appendOutput(name === "warranty" ? warranty :
           `BC_BASE_MAX     = ${limits.maxObase}\nBC_DIM_MAX      = Infinity\nBC_SCALE_MAX    = ${maxScale}\nBC_STRING_MAX   = ${maxInputBytes}\nMAX Exponent    = ${limits.maxExponent}\nNumber of vars  = Infinity\n`);
@@ -1513,7 +1533,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         if (!Array.isArray(s)) {
           await flushOutput();
           context.signal.throwIfAborted();
-          await writeBytes(context.stderr, encoder.encode(`${sourceName} ${s.line}: ${s.message}\n`), context.signal);
+          await writeBytes(context.stderr, encoder.encode(`${s.sourceName} ${s.line}: ${s.message}\n`), context.signal);
           context.signal.throwIfAborted();
           continue;
         }
@@ -1529,26 +1549,33 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       }
     };
 
-    let executionFailure: { error: unknown } | undefined;
-    try {
-      for (const expression of expressions) await executeProgram(new BcInput(readBytes(toByteSource(expression), context.signal)).lines());
+    const programSources = async function* (): AsyncGenerator<ProgramSource> {
       for (const file of files) {
         const source = file === "-" ? stdin : new BcInput(inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal })));
         try {
-          await executeProgram(source.lines(), file === "-" ? "(standard_in)" : file);
+          yield { name: file === "-" ? "(standard_in)" : file, lines: source.lines() };
         } finally {
           if (source !== stdin) await source.source.return(undefined);
         }
       }
       if (!files.includes("-") && (files.length > 0 || expressions.length === 0)) {
-        await executeProgram(stdin.lines());
+        yield { name: "(standard_in)", lines: stdin.lines() };
       }
+    };
+    const programs = programSources();
+    let executionFailure: { error: unknown } | undefined;
+    try {
+      for (const expression of expressions) {
+        await executeProgram([{ name: "(standard_in)", lines: new BcInput(readBytes(toByteSource(expression), context.signal)).lines() }]);
+      }
+      await executeProgram(programs);
     } catch (sig) {
       if (!(sig instanceof FlowSignal && sig.kind === "halt")) {
         if (sig instanceof Error && (sig.name === "AbortError" || sig.name === "BudgetExceededError")) throw sig;
         executionFailure = { error: sig };
       }
     } finally {
+      await programs.return(undefined);
       await stdin.source.return(undefined);
     }
 

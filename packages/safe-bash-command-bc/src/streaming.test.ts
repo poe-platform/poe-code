@@ -33,7 +33,7 @@ for (const args of [[], ["-"]]) {
   });
 }
 
-for (const program of ["1\nquit\n", "1\n"]) {
+for (const program of ["1\nquit\n", "1\nquit", "1\nhalt\n", "1\n"]) {
   test(`bc preserves file ordering and completed output: ${JSON.stringify(program)}`, async (t) => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/first", Buffer.from(program));
@@ -48,8 +48,9 @@ for (const program of ["1\nquit\n", "1\n"]) {
         signal: new AbortController().signal,
       });
       assert.equal(stdout, "1\n");
-      assert.equal(result.exitCode, program.includes("quit") ? 0 : 1);
-      if (program.includes("quit")) {
+      const stops = program.includes("quit") || program.includes("halt");
+      assert.equal(result.exitCode, stops ? 0 : 1);
+      if (stops) {
         assert.equal(stderr, "");
         assert.ok(lookup.mock.calls.every(call => new TextDecoder().decode(call.arguments[1]) !== "missing"));
       } else assert.match(stderr, /missing/);

@@ -363,7 +363,9 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
           }
         }
         if (descriptors && (held.node.kind === "directory" || held.node.deviceDirectory) && index > 0) {
-          const source = descriptors.get(index - 1); if (source === undefined) continue;
+          const source = descriptors.get(index - 1);
+          options.signal?.throwIfAborted();
+          if (source === undefined) continue;
           let attr: ExactFileStat;
           if (source === null) {
             let entry: FuseEntry;
@@ -371,12 +373,22 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
             catch (error) { options.signal?.throwIfAborted(); if (error instanceof FsError && error.code === "ENOENT") continue; throw error; }
             attr = entry.attr; await core.forget(entry.ino, 1);
             options.signal?.throwIfAborted();
-            if (descriptors.get(index - 1) !== null) continue;
+            const current = descriptors.get(index - 1);
+            options.signal?.throwIfAborted();
+            if (current !== null) continue;
           } else {
             try { attr = await source.getattr(options); }
-            catch (error) { options.signal?.throwIfAborted(); if (descriptors.get(index - 1)?.identity !== source.identity) continue; throw error; }
+            catch (error) {
+              options.signal?.throwIfAborted();
+              const current = descriptors.get(index - 1);
+              options.signal?.throwIfAborted();
+              if (current?.identity !== source.identity) continue;
+              throw error;
+            }
             options.signal?.throwIfAborted();
-            if (descriptors.get(index - 1)?.identity !== source.identity) continue;
+            const current = descriptors.get(index - 1);
+            options.signal?.throwIfAborted();
+            if (current?.identity !== source.identity) continue;
           }
           type = attr.type;
         }
@@ -386,25 +398,49 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       cursor = { phase: "backing", offset: 0n, anchor: 0n, distance: 0n, power: 1n };
     }
     if (cursor.phase === "descriptors") {
-      if (cursor.fd !== undefined && descriptors!.get(cursor.fd)?.identity !== cursor.identity) fail("EAGAIN");
-      const iterator = cursor.iterator ?? descriptors!.keys()[Symbol.iterator]();
+      if (cursor.fd !== undefined) {
+        const source = descriptors!.get(cursor.fd);
+        options.signal?.throwIfAborted();
+        if (source?.identity !== cursor.identity) fail("EAGAIN");
+      }
+      let iterator = cursor.iterator;
+      if (iterator === undefined) {
+        const keys = descriptors!.keys();
+        options.signal?.throwIfAborted();
+        iterator = keys[Symbol.iterator]();
+        options.signal?.throwIfAborted();
+      }
       if (cursor.iterator === undefined && cursor.fd !== undefined) {
         for (;;) {
           const next = iterator.next();
+          options.signal?.throwIfAborted();
           if (next.done) fail("EAGAIN");
           if (!Number.isSafeInteger(next.value) || next.value < 0) fail("EIO");
           if (next.value === cursor.fd) break;
         }
       }
-      for (let next = iterator.next(); !next.done; next = iterator.next()) {
+      for (;;) {
+        const next = iterator.next();
+        options.signal?.throwIfAborted();
+        if (next.done) break;
         const fd = next.value;
         if (!Number.isSafeInteger(fd) || fd < 0) fail("EIO");
-        const source = descriptors!.get(fd); if (!source) continue;
+        const source = descriptors!.get(fd);
+        options.signal?.throwIfAborted();
+        if (!source) continue;
         let attr: ExactFileStat;
         try { attr = await source.getattr(options); }
-        catch (error) { options.signal?.throwIfAborted(); if (descriptors!.get(fd)?.identity !== source.identity) continue; throw error; }
+        catch (error) {
+          options.signal?.throwIfAborted();
+          const current = descriptors!.get(fd);
+          options.signal?.throwIfAborted();
+          if (current?.identity !== source.identity) continue;
+          throw error;
+        }
         options.signal?.throwIfAborted();
-        if (descriptors!.get(fd)?.identity !== source.identity) continue;
+        const current = descriptors!.get(fd);
+        options.signal?.throwIfAborted();
+        if (current?.identity !== source.identity) continue;
         cursor = { phase: "descriptors", fd, identity: source.identity, iterator };
         emit(encode(String(fd)), attr.type);
         if (entries.length === maximum) return { page: { entries, eof: false }, position: { ordinal, cursor } };
@@ -423,7 +459,9 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
           if (power < 0x10000000000000000n) power *= 2n;
         }
         cursor = { phase: "backing", offset: nextOffset, anchor, distance, power };
-        if (!shadowed(held.node, name)) emit(name, type);
+        const hidden = shadowed(held.node, name);
+        options.signal?.throwIfAborted();
+        if (!hidden) emit(name, type);
       }
       // Publish a successful lower page before another read can fail. Continue
       // only when every name was shadowed and the caller has nothing to consume.
@@ -438,7 +476,11 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
     if (maximum === 0) {
       const saved = offset === 0n ? undefined : held.last?.ordinal === offset ? held.last : held.checkpoints.get(offset);
       const cursor = saved?.cursor;
-      if (cursor?.phase === "descriptors" && cursor.fd !== undefined && descriptors!.get(cursor.fd)?.identity !== cursor.identity) fail("EAGAIN");
+      if (cursor?.phase === "descriptors" && cursor.fd !== undefined) {
+        const source = descriptors!.get(cursor.fd);
+        options.signal?.throwIfAborted();
+        if (source?.identity !== cursor.identity) fail("EAGAIN");
+      }
       // Issued ordinals remain locally valid after checkpoint eviction. A zero
       // lower read validates the retained directory's authority without replay.
       if (held.backing) await readBackingPage(held, cursor?.phase === "backing" ? cursor.offset : 0n, 0, options);

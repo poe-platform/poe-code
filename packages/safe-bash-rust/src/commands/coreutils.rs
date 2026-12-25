@@ -21573,7 +21573,7 @@ fn dd_input<'a>(
 #[allow(clippy::too_many_arguments)]
 fn dd_output<'a>(
     fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, cwd: &str, name: &str,
-    flags: &[&str], conv: &BTreeSet<String>, start: u64, mode: u32,
+    flags: &[&str], conv: &BTreeSet<String>, start: u64, obs: usize, mode: u32,
 ) -> Result<crate::vfs::fuse_runtime::FuseOutputStream<'a, 'a>, String> {
     use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseMutationOptions, FuseOpenOptions, FuseSetattrOptions, FuseSynchronization, FuseWriteOperation};
     use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, run_fuse_future};
@@ -21610,7 +21610,10 @@ fn dd_output<'a>(
         }
         if !conv.contains("notrunc") && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
             budget.tick_fs_op()?;
-            run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(start), ..Default::default() }, Some(file.fh),
+            // GNU dd preserves the prefix only when the seek includes a whole output block.
+            // A smaller seek truncates to zero; the first write creates the hole, if any.
+            let size = if start < obs as u64 { 0 } else { start };
+            run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(size), ..Default::default() }, Some(file.fh),
                 &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
         }
         Ok::<(), String>(())
@@ -22025,7 +22028,7 @@ fn cmd_dd(
                 .get("\0umask")
                 .and_then(|v| u32::from_str_radix(v, 8).ok())
                 .unwrap_or(0o022);
-        match dd_output(fs, budget, cwd, name, &oflags, &conv_set, start, mode) {
+        match dd_output(fs, budget, cwd, name, &oflags, &conv_set, start, obs, mode) {
             Ok(writer) => target = Some(writer),
             Err(message) => return err_out(&format!("{}dd: {message}\n", warnings.concat()), 1),
         }
@@ -26967,6 +26970,8 @@ mod tests {
     fn dd_admits_truncation_seek_inspection_and_output_records_before_effects() {
         for (operands, expected) in [
             (vec!["bs=1", "of=/o", "status=none"], vec!["old", "old", "", "A", "AB"]),
+            (vec!["bs=3", "of=/o", "status=none", "seek=1B"], vec!["old", "old", "old", "", "\0AB"]),
+            (vec!["bs=3", "of=/o", "status=none", "seek=1B", "count=0"], vec!["old", "old", "old", ""]),
             (vec!["bs=1", "of=/o", "status=none", "conv=notrunc"], vec!["old", "old", "Ald", "ABd"]),
             (vec!["bs=1", "of=/o", "status=none", "conv=notrunc", "seek=1"], vec!["old", "old", "old", "oAd", "oAB"]),
         ] {

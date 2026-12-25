@@ -7,7 +7,7 @@ import {
 
 const source = parseMp4(createSyntheticMp4({ width: 16, height: 16, fps: 4, frameCount: 1, includeAudio: true, sampleRate: 8000 }));
 
-for (const count of [1, 2]) for (const mixed of [false, true]) {
+for (const count of [1, 3]) for (const mixed of [false, true]) {
   const tracks = source.tracks.filter(track => mixed || track.type === "audio");
   const resources = new Map<string, Uint8Array>();
   const controls = tracks.map(track => {
@@ -69,6 +69,13 @@ for (const count of [1, 2]) for (const mixed of [false, true]) {
         const timing = (packet: NonNullable<typeof info.packets>[number]) =>
           [packet.pts, packet.dts, packet.duration, packet.size, packet.flags, packet.side_data_list];
         assert.deepEqual(info.packets!.filter(packet => packet.codec_type === type).map(timing), control.packets!.map(timing));
+        const positions = format === "dash"
+          ? Array.from({ length: count }, (_, fragment) => probeMp4(concatBytes([
+            resources.get(`${tracks[index]!.id}-init.mp4`)!,
+            resources.get(`${tracks[index]!.id}-${fragment}.m4s`)!
+          ]), { showPackets: true }).packets!.map(packet => packet.pos)).flat()
+          : control.packets!.map(packet => packet.pos);
+        assert.deepEqual(info.packets!.filter(packet => packet.codec_type === type).map(packet => packet.pos), positions);
       }
       assert.equal(reads.filter(uri => uri.endsWith("-init.mp4")).length, tracks.length);
       assert.equal(reads.filter(uri => uri.endsWith(".m4s")).length, tracks.length * count);

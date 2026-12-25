@@ -3919,29 +3919,6 @@ fn collect_pattern_vars(pat: &str, out: &mut Vec<String>) {
     }
 }
 
-fn bind_jq_alternatives(pat_expr: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>) {
-    let alts: Vec<&str> = pat_expr.split("?//").map(|s| s.trim()).collect();
-    let mut all_vars = Vec::new();
-    for alt in &alts {
-        collect_pattern_vars(alt, &mut all_vars);
-    }
-    for vn in &all_vars {
-        vars.insert(vn.clone(), JVal::Null);
-    }
-    for alt in alts {
-        let mut trial = BTreeMap::new();
-        for vn in &all_vars {
-            trial.insert(vn.clone(), JVal::Null);
-        }
-        if try_bind_jq_pattern(alt, val, &mut trial) {
-            for (k, v) in trial {
-                vars.insert(k, v);
-            }
-            return;
-        }
-    }
-}
-
 fn try_bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>) -> bool {
     let p = pat.trim();
     if let Some(vname) = p.strip_prefix('$') {

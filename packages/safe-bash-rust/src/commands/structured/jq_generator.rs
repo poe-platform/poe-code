@@ -1,9 +1,9 @@
 //! Pull input only until the downstream filter stops requesting results.
 use super::jq_index::{index_value, indices, path_slice};
 use super::{
-    JVal, JqScope, bind_jq_alternatives, eval_jq_atom, is_matching_outer_delim,
+    JVal, JqScope, collect_pattern_vars, eval_jq_atom, is_matching_outer_delim,
     parse_single_json_strict, split_jq_binary, split_jq_binary_right, split_jq_def_semi,
-    split_jq_top,
+    split_jq_top, try_bind_jq_pattern,
 };
 use std::ops::ControlFlow::{self, Break, Continue};
 
@@ -1615,10 +1615,34 @@ fn pipeline(stages: &[String], input: &JVal, vars: &JqScope<'_>, emit: &mut Emit
     if let Some((expr, pattern)) = split_jq_binary_right(stage, " as ") {
         let pattern = pattern.trim();
         if !pattern.contains('(') && pattern.starts_with(['$', '[', '{']) {
+            let mut unbound = vars.clone();
+            let mut names = Vec::new();
+            collect_pattern_vars(pattern, &mut names);
+            for name in names {
+                unbound.bindings.insert(name, JVal::Null);
+            }
             return visit_jq(&expr, input, vars, &mut |value| {
-                let mut bound = vars.clone();
-                bind_jq_alternatives(pattern, &value, &mut bound.bindings);
-                pipeline(tail, input, &bound, emit)
+                let mut last_error = None;
+                for alternative in pattern.split("?//") {
+                    let mut bound = unbound.clone();
+                    if !try_bind_jq_pattern(alternative, &value, &mut bound.bindings) {
+                        continue;
+                    }
+                    match pipeline(tail, input, &bound, emit) {
+                        Err(fault @ (JqFault::Error(..) | JqFault::Input(..)))
+                            if vars.inputs.borrow().file_error.is_none()
+                                && (vars.yq.is_none()
+                                    || !matches!(fault, JqFault::Error(1, _))) =>
+                        {
+                            last_error = Some(fault);
+                        }
+                        result => return result,
+                    }
+                }
+                match last_error {
+                    Some(fault) => Err(fault),
+                    None => pipeline(tail, input, &unbound, emit),
+                }
             });
         }
     }

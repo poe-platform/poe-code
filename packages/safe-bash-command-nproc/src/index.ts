@@ -1,6 +1,7 @@
 import {
   commandRuntimeIdentity,
-  writeText,
+  writeBytes,
+  type ByteSink,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -52,6 +53,36 @@ Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 
 const ULONG_MAX = 18446744073709551615n;
 
+async function writeOutput(context: CommandContext, sink: ByteSink, text: string): Promise<void> {
+  const encoder = new TextEncoder();
+  // Retain writeText's bounded scratch size without splitting surrogate pairs.
+  for (let start = 0; start < text.length;) {
+    context.signal.throwIfAborted();
+    let end = Math.min(start + 16_384, text.length);
+    const last = text.charCodeAt(end - 1);
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+    let bytes = 0;
+    for (let i = start; i < end; i++) {
+      const code = text.codePointAt(i)!;
+      bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+      if (code > 0xffff) i++;
+    }
+    let release = context.memoryBudget?.reserve(bytes);
+    try {
+      context.signal.throwIfAborted();
+      const chunk = encoder.encode(text.slice(start, end));
+      await writeBytes({ write(chunk) {
+        const pending = sink.write(chunk);
+        // An aborted command returns promptly; the sink still borrows its buffer.
+        const retire = release;
+        release = undefined;
+        return Promise.resolve(pending).finally(retire);
+      } }, chunk, context.signal);
+    } finally { release?.(); }
+    start = end;
+  }
+}
+
 function parseOmpPositiveInt(raw: string | undefined): bigint | undefined {
   if (!raw) return undefined;
   const comma = raw.indexOf(",");
@@ -80,7 +111,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           const codePoint = character.codePointAt(0)!;
           argBytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
           if (argBytes > limits.maxArgumentBytes) {
-            await writeText(context.stderr, "nproc: argument budget exceeded\n");
+            await writeOutput(context, context.stderr, "nproc: argument budget exceeded\n");
             return { exitCode: 1 };
           }
         }
@@ -108,15 +139,15 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           ? ["--all", "--ignore", "--help", "--version"].find(candidate => candidate.startsWith(name))
           : undefined;
         if (option !== undefined && option !== "--ignore" && equals !== -1) {
-          await writeText(context.stderr, `nproc: option '${name}' doesn't allow an argument\nTry 'nproc --help' for more information.\n`);
+          await writeOutput(context, context.stderr, `nproc: option '${name}' doesn't allow an argument\nTry 'nproc --help' for more information.\n`);
           return { exitCode: 1 };
         }
         if (option === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
+          await writeOutput(context, context.stdout, HELP_TEXT);
           return { exitCode: 0 };
         }
         if (option === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
+          await writeOutput(context, context.stdout, VERSION_TEXT);
           return { exitCode: 0 };
         }
         if (option === "--all") {
@@ -126,26 +157,26 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
         if (option === "--ignore") {
           const valStr = equals === -1 ? context.args[++i] : arg.slice(equals + 1);
           if (valStr === undefined) {
-            await writeText(context.stderr, `nproc: option '${name}' requires an argument\nTry 'nproc --help' for more information.\n`);
+            await writeOutput(context, context.stderr, `nproc: option '${name}' requires an argument\nTry 'nproc --help' for more information.\n`);
             return { exitCode: 1 };
           }
           if (!/^[+]?\d+$/.test(valStr.trim())) {
-            await writeText(context.stderr, `nproc: invalid number: '${valStr}'\n`);
+            await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
           const parsed = BigInt(valStr.trim());
           if (parsed > ULONG_MAX) {
-            await writeText(context.stderr, `nproc: invalid number: '${valStr}'\n`);
+            await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
           ignore = parsed;
           continue;
         }
-        await writeText(context.stderr, `nproc: unrecognized option '${arg}'\nTry 'nproc --help' for more information.\n`);
+        await writeOutput(context, context.stderr, `nproc: unrecognized option '${arg}'\nTry 'nproc --help' for more information.\n`);
         return { exitCode: 1 };
       }
       if (operand !== undefined) {
-        await writeText(context.stderr, `nproc: extra operand '${operand}'\nTry 'nproc --help' for more information.\n`);
+        await writeOutput(context, context.stderr, `nproc: extra operand '${operand}'\nTry 'nproc --help' for more information.\n`);
         return { exitCode: 1 };
       }
 
@@ -165,7 +196,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
       }
 
       const result = count > ignore ? count - ignore : 1n;
-      await writeText(context.stdout, `${result}\n`);
+      await writeOutput(context, context.stdout, `${result}\n`);
       return { exitCode: 0 };
     },
   };

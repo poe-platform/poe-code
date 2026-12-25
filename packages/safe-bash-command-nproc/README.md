@@ -32,4 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 Counts come from the configured virtual profile and respect `OMP_NUM_THREADS` / `OMP_THREAD_LIMIT` where applicable. `--ignore` keeps at least one usable unit. Counts retain exact 64-bit unsigned precision; `--ignore` rejects values above 18446744073709551615. OpenMP counts must start with a digit after whitespace, use the first comma-separated value, and clamp overflow to that maximum. GNU long options accept unique prefixes, such as `--a` and `--i=1`. Options can follow operands unless `--` or `POSIXLY_CORRECT` stops option parsing. These values are inputs to script scheduling, not a guarantee of host CPU capacity. Argument and output limits are optional and unbounded when omitted.
 
+When the caller supplies a shared memory budget, stdout and diagnostic UTF-8 buffers are admitted before encoding and remain accounted for until the output sink settles, including after cancellation. Admission and writer failures propagate unchanged.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

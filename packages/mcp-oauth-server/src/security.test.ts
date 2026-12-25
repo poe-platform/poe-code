@@ -42,4 +42,32 @@ describe("authorization interaction security helpers", () => {
       })
     ).toBe(false);
   });
+
+  it.each([
+    ["", ""],
+    ["csrf-secret", ""],
+    ["", "csrf-secret"]
+  ])("rejects an empty CSRF value (cookie=%j, submitted=%j)", (cookieValue, submittedToken) => {
+    expect(
+      verifyAuthorizationInteractionCsrf({
+        cookieHeader: `__Host-mcp_oauth_csrf=${cookieValue}`,
+        submittedToken
+      })
+    ).toBe(false);
+  });
+
+  it.each([undefined, "", "theme=dark"])("rejects a missing CSRF cookie in %j", (cookieHeader) => {
+    expect(
+      verifyAuthorizationInteractionCsrf({ cookieHeader, submittedToken: "csrf-secret" })
+    ).toBe(false);
+  });
+
+  it("rejects different tokens with equal lengths", () => {
+    expect(
+      verifyAuthorizationInteractionCsrf({
+        cookieHeader: "__Host-mcp_oauth_csrf=csrf-secret",
+        submittedToken: "csrf-tamper"
+      })
+    ).toBe(false);
+  });
 });

@@ -229,7 +229,7 @@ export function verifyAuthorizationInteractionCsrf(
     .map((entry) => entry.trim())
     .find((entry) => entry.startsWith(`${cookieName}=`))
     ?.slice(cookieName.length + 1);
-  if (cookieValue === undefined) return false;
+  if (!cookieValue || !input.submittedToken) return false;
   const cookieBuffer = Buffer.from(cookieValue);
   const submittedBuffer = Buffer.from(input.submittedToken);
   return (
@@ -938,6 +938,7 @@ export function createOAuthAuthorizationServer(
     const verified = await jwtVerify(token, await verificationKey, {
       issuer,
       audience: normalizedResource,
+      currentDate: new Date(currentTime),
       algorithms: [options.signingKey.algorithm],
       typ: "at+jwt"
     });

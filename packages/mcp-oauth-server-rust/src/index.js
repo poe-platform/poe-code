@@ -58,7 +58,7 @@ export function createAuthorizationInteractionSecurity(options = {}) {
 }
 export function verifyAuthorizationInteractionCsrf(input) {
   const value = native.csrfCookieValue(input.cookieHeader, input.cookieName ?? "__Host-mcp_oauth_csrf");
-  if (value == null) return false;
+  if (!value || !input.submittedToken) return false;
   const cookie = Buffer.from(value), submitted = Buffer.from(input.submittedToken);
   return cookie.length === submitted.length && timingSafeEqual(cookie, submitted);
 }

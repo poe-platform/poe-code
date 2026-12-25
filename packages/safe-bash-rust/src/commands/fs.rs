@@ -1032,12 +1032,8 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         .time
                         .partial_cmp(&a.time)
                         .unwrap_or(std::cmp::Ordering::Equal),
-                    "size" => b
-                        .stat
-                        .as_ref()
-                        .unwrap()
-                        .size
-                        .cmp(&a.stat.as_ref().unwrap().size),
+                    "size" => b.stat.as_ref().map_or(0, |st| st.size)
+                        .cmp(&a.stat.as_ref().map_or(0, |st| st.size)),
                     "version" => natural_version_cmp(&a.name, &b.name),
                     "ext" => stream_string_to_bytes(file_ext_key(&a.name))
                         .cmp(&stream_string_to_bytes(file_ext_key(&b.name))),
@@ -1072,33 +1068,40 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             }
         }
         if long {
-            let st = entry.stat.as_ref().unwrap();
             let kind = match entry.mode & 0o170000 {
                 0o040000 => 'd',
                 0o120000 => 'l',
                 0o020000 => 'c',
                 _ => '-',
             };
-            let size = if kind == 'c' {
-                "?, ?".into()
+            if let Some(st) = &entry.stat {
+                let size = if kind == 'c' {
+                    "?, ?".into()
+                } else {
+                    format_du_amount(st.size, &size_format)
+                };
+                let date = format_ls_timestamp(entry.time, now, time_formats, env.get("TZ").map(String::as_str), budget)?;
+                write!(
+                    row,
+                    "{kind}{} {}",
+                    format_perm_9(st.mode),
+                    st.nlink.unwrap_or(1),
+                )
+                .unwrap();
+                if show_owner { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
+                if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
+                if show_author { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
+                write!(row, " {size} {date} ").unwrap();
             } else {
-                format_du_amount(st.size, &size_format)
-            };
-            let date = format_ls_timestamp(entry.time, now, time_formats, env.get("TZ").map(String::as_str), budget)?;
-            write!(
-                row,
-                "{kind}{} {}",
-                format_perm_9(st.mode),
-                st.nlink.unwrap_or(1),
-            )
-            .unwrap();
-            if show_owner { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
-            if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
-            if show_author { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
-            write!(row, " {size} {date} ").unwrap();
+                write!(row, "{kind}????????? ?").unwrap();
+                if show_owner { row.push_str(" ?"); }
+                if show_group { row.push_str(" ?"); }
+                if show_author { row.push_str(" ?"); }
+                row.push_str(" ? ? ");
+            }
         }
         display_name(&mut row, &entry.name);
-        if long && entry.mode & 0o170000 == 0o120000 {
+        if long && entry.stat.is_some() && entry.mode & 0o170000 == 0o120000 {
             let target = read_link_operand(fs, budget, &entry.path)?;
             row.push_str(" -> ");
             display_name(&mut row, &target);
@@ -1144,8 +1147,9 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     for root in dirs {
         let mut pending = vec![(root, 0)];
         let mut ancestors = Vec::new();
-        let result = (|| -> Result<(), String> {
-            while let Some((dir, depth)) = pending.pop() {
+        while let Some((dir, depth)) = pending.pop() {
+            let result = (|| -> Result<(), String> {
+                budget.check_cancelled()?;
                 let mut directory = resolve_operand(fs, budget, &dir.path, true)?;
                 let physical = bytes_to_stream_string(&directory.canonical_path);
                 directory.forget()?;
@@ -1213,26 +1217,30 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         ".." => crate::vfs::dirname_posix_path(&base),
                         _ => child_disp_path(&base, &name),
                     };
-                    children.push(
-                        if needs_stat
-                            || follow && mode == 0o120000 && (recursive || indicator != "none")
-                            || indicator == "classify" && mode == 0o100000
-                        {
-                            inspect(path, name, false)?
-                        } else {
-                            Entry {
-                                name,
-                                path,
-                                mode,
-                                stat: None,
-                                time: 0.0,
+                    if needs_stat
+                        || follow && mode == 0o120000 && (recursive || indicator != "none")
+                        || indicator == "classify" && mode == 0o100000
+                    {
+                        match inspect(path.clone(), name.clone(), false) {
+                            Ok(child) => {
+                                children.push(child);
+                                continue;
                             }
-                        },
-                    );
+                            Err(e) => {
+                                budget.check_cancelled()?;
+                                error(e, 1);
+                            }
+                        }
+                    }
+                    // Keep the name and type supplied by readdir when metadata fails.
+                    children.push(Entry { name, path, mode, stat: None, time: 0.0 });
                 }
                 order(&mut children, true);
                 for child in &children {
-                    render(child, &mut out)?;
+                    if let Err(e) = render(child, &mut out) {
+                        budget.check_cancelled()?;
+                        error(e, 1);
+                    }
                 }
                 if recursive {
                     ancestors.push(physical);
@@ -1246,11 +1254,14 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         }
                     }
                 }
+                Ok(())
+            })();
+            if let Err(e) = result {
+                error(e, 1);
+                if budget.check_cancelled().is_err() {
+                    break;
+                }
             }
-            Ok(())
-        })();
-        if let Err(e) = result {
-            error(e, 1);
         }
     }
     BuiltinOutcome {
@@ -7400,13 +7411,11 @@ mod tests {
         );
         fixture_symlink(&fs, "absent", "/d/dangling").unwrap();
         let failed = ls("-lL", "/d");
-        assert_eq!(
-            (failed.stdout.as_str(), failed.stderr.as_str()),
-            (
-                "",
-                "ls: ENOENT: no such file or directory, stat '/d/dangling'\n"
-            )
-        );
+        assert_eq!(failed.exit_code, 1);
+        assert_eq!(failed.stderr, "ls: ENOENT: no such file or directory, stat '/d/dangling'\n");
+        assert_eq!(failed.stdout.lines().count(), 4);
+        assert!(failed.stdout.contains("l????????? ? ? ? ? ? dangling\n"));
+        assert!(failed.stdout.ends_with(" prog\n"));
     }
 
     #[test]

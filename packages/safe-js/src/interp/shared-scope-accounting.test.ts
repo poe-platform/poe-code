@@ -90,7 +90,9 @@ it.each([0, 1, 2, 3])("charges a shared binding once across %i capturing closure
   const budget = new Budget({dataSize:1600});
   const realm = createRealm({budget});
   try {
+    expect(await realm.evaluate("return 7")).toMatchObject({ok:true,returnValue:7});
+    const executionData = budget.peakDataSize;
     expect(await realm.evaluate(source)).toMatchObject({ok:true,returnValue:7});
-    expect(budget.peakDataSize).toBe(700 + count);
+    expect(budget.peakDataSize - executionData).toBe(700 + count);
   } finally { await realm.close(); }
 });

@@ -1,4 +1,5 @@
 pub(crate) mod cat;
+mod bc_logarithm;
 pub(super) mod fmt_quote;
 mod bc_sine;
 mod date_debug;
@@ -8808,6 +8809,13 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             }
             "s" if first_val.coefficient.is_some() => {
                 return bc_sine::sine(&first_val, bc.scale);
+            }
+            "l" if !first_val.neg && first_val.is_truthy() && first_val.coefficient.is_some() => {
+                return bc_logarithm::logarithm(
+                    first_val.coefficient.as_deref().unwrap(),
+                    first_val.scale,
+                    bc.scale,
+                );
             }
             "s" | "c" | "a" | "l" | "e" | "j" => {
                 let rm = match fname {

@@ -561,18 +561,18 @@ fn cmd_sed(
     let combined_script = scripts.join("\n");
     let stmts = match split_sed_statements(&combined_script) {
         Ok(v) => v,
-        Err(msg) => return err_out(&msg, 2),
+        Err(msg) => return err_out(&msg, 1),
     };
     let mut parsed_cmds = Vec::new();
     for part in stmts {
         match parse_sed_cmd(&part, extended, cwd) {
             Ok(Some(c)) => parsed_cmds.push(c),
             Ok(None) => {}
-            Err(msg) => return err_out(&msg, 2),
+            Err(msg) => return err_out(&msg, 1),
         }
     }
     if let Err(msg) = validate_sed_labels(&parsed_cmds) {
-        return err_out(&msg, 2);
+        return err_out(&msg, 1);
     }
 
     let mut write_files = BTreeMap::new();
@@ -12019,7 +12019,7 @@ mod tests {
                             &MemoryVfs::new().fuse(),
                             &ExecutionBudget::default(),
                         );
-                        assert_eq!(out.exit_code, 2, "{script}, extended={extended}");
+                        assert_eq!(out.exit_code, 1, "{script}, extended={extended}");
                         assert_eq!(out.stdout, "", "{script}, extended={extended}");
                         assert_eq!(
                             out.stderr, "sed: reversed character range\n",

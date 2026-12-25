@@ -309,7 +309,6 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
       let allSps: Uint8Array[] = [];
       let allPps: Uint8Array[] = [];
       const samples: MediaSample[] = [];
-      const basePts = packets[0]!.dts || packets[0]!.pts || 0;
 
       for (let i = 0; i < packets.length; i++) {
         const pkt = packets[i]!;
@@ -318,10 +317,9 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
         if (converted.sps.length > 0) allSps = converted.sps;
         if (converted.pps.length > 0) allPps = converted.pps;
 
-        const dts = Math.max(0, (pkt.dts || pkt.pts) - basePts);
-        const pts = Math.max(0, pkt.pts - basePts);
+        const { dts, pts } = pkt;
         const nextDts = nextPkt
-          ? Math.max(dts + 1, (nextPkt.dts || nextPkt.pts) - basePts)
+          ? Math.max(dts + 1, nextPkt.dts)
           : dts + (samples.at(-1)?.duration ?? Math.round(90000 / (allSps[0] ? parseH264Sps(allSps[0]).fps ?? 30 : 30)));
         const duration = Math.max(1, nextDts - dts);
 

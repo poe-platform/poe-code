@@ -39,10 +39,10 @@ it("MPEG-TS preserves 33-bit PTS/DTS at large broadcast epochs", () => {
     const track = { ...video, timescale: 90000, samples: video.samples.slice(0, 2).map((s, i) => ({
       ...s, dts: epoch + i * 3600, pts: epoch + i * 3600 + 1800, cts: 1800, duration: 3600
     })) };
-    const parsed = parseMpegTs(serializeMpegTs({ ...source, tracks: [track] }));
-    assert.equal(parsed.tracks[0]!.samples[0]!.dts, 0);
-    assert.equal(parsed.tracks[0]!.samples[0]!.pts, 1800);
-    assert.equal(parsed.tracks[0]!.samples[1]!.dts, 3600);
+    const parsed = parseMpegTs(serializeMpegTs({ ...source, tracks: [track] }, { mpegtsCopyTs: true }));
+    assert.equal(parsed.tracks[0]!.samples[0]!.dts, epoch);
+    assert.equal(parsed.tracks[0]!.samples[0]!.pts, epoch + 1800);
+    assert.equal(parsed.tracks[0]!.samples[1]!.dts, epoch + 3600);
   }
 });
 

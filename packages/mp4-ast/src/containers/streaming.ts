@@ -5,7 +5,7 @@ import { concatBytes, decodeUtf8, encodeUtf8, gcd, makeBox } from "../binary.js"
 import { buildProbeResultFromDoc, concatMp4, muxMp4, parseMp4, parseMp4Boxes, serializeMp4 } from "../mp4.js";
 import { isMkvSignature, parseMkv, serializeMkv } from "./mkv.js";
 import { readVint } from "./ebml.js";
-import { parseMpegTs } from "./mpegts.js";
+import { isMpegTsSignature, parseMpegTs } from "./mpegts.js";
 import { isAdtsSignature, parseAacAdts } from "./adapters.js";
 import { MediaBudgetTracker, type MediaDocument, type ParseMediaOptions, type SerializeMediaOptions } from "../types.js";
 
@@ -313,8 +313,8 @@ export function parseStreamingDocument(bytes: Uint8Array, format: "hls" | "dash"
     return data.subarray(range.offset, range.offset + range.length);
   };
   const docs = manifest.sequences.map((sequence, index) => {
-    // Parse an fMP4 sequence together so tfdt timestamps and initialization tables
-    // remain authoritative across fragments (including audio encoder priming).
+    // Parse transport streams and fMP4 sequences together so encoded timestamps
+    // remain authoritative across segments (including audio encoder priming).
     const segments: MediaDocument[] = [];
     let fragments: Uint8Array[] = [];
     let currentInit: string | undefined;
@@ -322,7 +322,8 @@ export function parseStreamingDocument(bytes: Uint8Array, format: "hls" | "dash"
     const flush = () => {
       if (fragments.length) {
         const bytes = concatBytes(fragments);
-        segments.push(isMkvSignature(bytes) ? parseMkv(bytes, options) : parseMp4(bytes, options));
+        segments.push(isMpegTsSignature(bytes) ? parseMpegTs(bytes, options)
+          : isMkvSignature(bytes) ? parseMkv(bytes, options) : parseMp4(bytes, options));
       }
       fragments = [];
     };
@@ -348,11 +349,12 @@ export function parseStreamingDocument(bytes: Uint8Array, format: "hls" | "dash"
         }
         fragments.push(data);
       } else {
-        flush();
+        const transportStream = isMpegTsSignature(data);
+        if (currentInit !== undefined || !transportStream) flush();
         currentInit = undefined;
         currentInitRange = undefined;
-        segments.push(data[0] === 0x47 ? parseMpegTs(data, options)
-          : isAdtsSignature(data) ? parseAacAdts(data) : parseMp4(data, options));
+        if (transportStream) fragments.push(data);
+        else segments.push(isAdtsSignature(data) ? parseAacAdts(data) : parseMp4(data, options));
       }
     }
     flush();

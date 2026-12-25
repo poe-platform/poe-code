@@ -10,13 +10,16 @@ import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
 import reference from "./fixtures/pdf-image-device-grid/reference.json" with {type: "json"};
 
+import { docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture, docxMetadata } from "./docx-parts.js";
+
 const encode = (text: string) => new TextEncoder().encode(text);
 for (const {kind, placed, snapped, width, height, rgbSha256} of reference.cases)
 for (const size of [placed, snapped]) it(`matches recorded device-grid RGB for ${kind} at ${size.join("x")}pt`, async () => {
   const fs = createMemoryFuseFileSystem();
   const input = createStoredZipArchive({
-    "word/document.xml": encode(`<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="${size[0]! * 12700}" cy="${size[1]! * 12700}"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>`),
-    "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.png"/>'),
+    ...Object.fromEntries(Object.entries(docxMetadata).map(([name, value]) => [name, encode(value)])),
+    "word/document.xml": encode(docxDocumentPrefix + `<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r>${docxInlinePicture(1, size[0]!, size[1]!)}</w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>` + docxDocumentSuffix),
+    "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="image1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pic.png"/></Relationships>'),
     "word/media/pic.png": readFileSync(new URL(`./fixtures/pdf-image-device-grid/${kind}.png`, import.meta.url))
   });
   await writeFuseFile(fs, "/input.docx", input);

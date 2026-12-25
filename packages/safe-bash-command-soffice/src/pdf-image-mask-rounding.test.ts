@@ -8,14 +8,17 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 import reference from "./fixtures/pdf-image-mask-rounding/reference.json" with {type: "json"};
 
+import { docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture, docxMetadata } from "./docx-parts.js";
+
 const encode = (text: string) => new TextEncoder().encode(text);
 for (const {kind, placed, width, height} of reference.cases) {
   it(`matches PDF transparency rounding for ${kind} at ${width}x${height}`, async () => {
     const png = readFileSync(new URL(`./fixtures/pdf-image-mask-rounding/${kind}.png`, import.meta.url));
     const expected = decodePngImage(readFileSync(new URL(`./fixtures/pdf-image-mask-rounding/${kind}-${width}x${height}.png`, import.meta.url)));
     const input = createStoredZipArchive({
-      "word/document.xml": encode(`<w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="${placed[0]! * 12700}" cy="${placed[1]! * 12700}"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p>`),
-      "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.png"/>'),
+      ...Object.fromEntries(Object.entries(docxMetadata).map(([name, value]) => [name, encode(value)])),
+      "word/document.xml": encode(docxDocumentPrefix + `<w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:r>${docxInlinePicture(1, placed[0]!, placed[1]!)}</w:r></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p>` + docxDocumentSuffix),
+      "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="image1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pic.png"/></Relationships>'),
       "word/media/pic.png": png
     });
     const fs = createMemoryFuseFileSystem();

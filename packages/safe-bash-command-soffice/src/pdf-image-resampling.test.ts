@@ -6,6 +6,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 import reference from "./fixtures/pdf-image-resampling.json" with {type: "json"};
 
+import { docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture, docxMetadata } from "./docx-parts.js";
+
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(kind: string, size: number) {
   const data = Uint8Array.from({length: 96 * 96 * 4}, (_, i) => {
@@ -13,10 +15,11 @@ function document(kind: string, size: number) {
     const coordinate = kind === "step-y" ? Math.floor(i / (96 * 4)) : Math.floor(i / 4) % 96;
     return kind.startsWith("step") ? coordinate >= 48 ? 255 : 0 : kind === "line-x" ? coordinate === 48 ? 255 : 0 : Math.round(coordinate * 255 / 95);
   });
-  const extent = size * 9144; // 100 DPI, expressed in EMUs.
+  const placed = size * 72 / 100; // 100 DPI, expressed in points.
   return {data, input: createStoredZipArchive({
-    "word/document.xml": encode(`<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="${extent}" cy="${extent}"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>`),
-    "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.png"/>'),
+    ...Object.fromEntries(Object.entries(docxMetadata).map(([name, value]) => [name, encode(value)])),
+    "word/document.xml": encode(docxDocumentPrefix + `<w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r>${docxInlinePicture(1, placed, placed)}</w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>` + docxDocumentSuffix),
+    "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="image1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pic.png"/></Relationships>'),
     "word/media/pic.png": encodePng({width: 96, height: 96, data: data.slice()})
   })};
 }

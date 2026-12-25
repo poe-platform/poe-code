@@ -19,6 +19,79 @@ fn wave(bits: u16, channels: u16, floating: bool, data: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn fade_matches_recorded_float32_curves_without_bridge() {
+    // SoX 14.4.2: mono float32 WAV at 8000 Hz, sixteen samples of 0.5,
+    // `sox in.wav -e floating-point -b 32 out.wav fade p 4s` (no fade-out).
+    let original = wave(32, 1, true, &0.5f32.to_le_bytes().repeat(16));
+    let fs = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.wav",
+        &original,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (shape, start) in [
+        ("l", [0.0, 0.125, 0.25, 0.375]),
+        ("p", [0.0, 0.21875, 0.375, 0.46875]),
+    ] {
+        let result = shell
+            .exec(&format!(
+                "sox in.wav -e floating-point -b 32 out.wav fade {shape} 4s"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{shape}: {}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default())).unwrap();
+        assert_eq!(&output[..4], b"RIFF");
+        assert_eq!(&output[8..12], b"WAVE");
+        let mut format = None;
+        let mut samples = Vec::new();
+        let mut offset = 12;
+        while offset < output.len() {
+            let length =
+                u32::from_le_bytes(output[offset + 4..offset + 8].try_into().unwrap()) as usize;
+            let data = &output[offset + 8..offset + 8 + length];
+            match &output[offset..offset + 4] {
+                b"fmt " => {
+                    format = Some((
+                        u16::from_le_bytes(data[..2].try_into().unwrap()),
+                        u16::from_le_bytes(data[2..4].try_into().unwrap()),
+                        u32::from_le_bytes(data[4..8].try_into().unwrap()),
+                        u16::from_le_bytes(data[14..16].try_into().unwrap()),
+                    ));
+                }
+                b"data" => {
+                    assert_eq!(data.len() % 4, 0);
+                    samples.extend(
+                        data.chunks_exact(4)
+                            .map(|sample| f32::from_le_bytes(sample.try_into().unwrap())),
+                    );
+                }
+                _ => {}
+            }
+            offset += 8 + length + length % 2;
+        }
+        assert_eq!(format, Some((3, 1, 8000, 32)));
+        let mut expected = [0.5; 16];
+        expected[..4].copy_from_slice(&start);
+        assert_eq!(samples, expected, "fade {shape}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.wav", &Default::default())).unwrap(),
+            original
+        );
+    }
+}
+
+#[test]
 fn raw_preserves_wave_samples_in_files_and_stdout() {
     let pcm: Vec<u8> = (0..8000i16)
         .flat_map(|n| n.wrapping_mul(13).to_le_bytes())

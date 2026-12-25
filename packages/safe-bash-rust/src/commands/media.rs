@@ -18719,7 +18719,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     match shape {
                         "q" => (v * std::f64::consts::PI / 2.0).sin(),
                         "h" => (1.0 - (v * std::f64::consts::PI).cos()) / 2.0,
-                        "p" => (1.0 + 9.0 * v).log10(),
+                        "p" => 1.0 - (1.0 - v) * (1.0 - v),
                         "t" => 10f64.powf(5.0 * (v - 1.0)),
                         _ => v,
                     }

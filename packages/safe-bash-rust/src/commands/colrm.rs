@@ -54,7 +54,8 @@ pub(super) fn run(
     let mut columns = [0u64; 2];
     for (column, operand) in columns.iter_mut().zip(operands) {
         if let Some(operand) = operand {
-            let digits = operand.strip_prefix('+').unwrap_or(operand);
+            let digits = operand.trim_start_matches([' ', '\t', '\n', '\u{b}', '\u{c}', '\r']);
+            let digits = digits.strip_prefix('+').unwrap_or(digits);
             let Some(value) = digits
                 .parse::<u64>()
                 .ok()

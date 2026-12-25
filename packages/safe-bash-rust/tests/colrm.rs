@@ -182,6 +182,67 @@ fn validates_operands_and_information_options() {
 }
 
 #[test]
+fn accepts_only_leading_ascii_whitespace_in_columns() {
+    // Recorded util-linux output; no host command is needed.
+    for whitespace in [" ", "\t", "\n", "\u{b}", "\u{c}", "\r", " \t\n\u{b}\u{c}\r"] {
+        for (args, expected) in [
+            (format!("'{whitespace}2'"), "a\n"),
+            (format!("'{whitespace}+2' '{whitespace}3'"), "adef\n"),
+            (format!("2 '{whitespace}+3'"), "adef\n"),
+            (format!("'{whitespace}0'"), "abcdef\n"),
+            (format!("'{whitespace}+18446744073709551615'"), "abcdef\n"),
+        ] {
+            let result = shell(b"abcdef\n")
+                .exec(&format!("colrm {args} < /input"))
+                .unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, expected, ""),
+                "{args:?}"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+        for operand in [
+            whitespace.to_owned(),
+            format!("{whitespace}+"),
+            format!("2{whitespace}"),
+            format!("+{whitespace}2"),
+            format!("{whitespace}-2"),
+            format!("{whitespace}18446744073709551616"),
+        ] {
+            for args in [format!("'{operand}'"), format!("2 '{operand}'")] {
+                let result = shell(b"")
+                    .exec_with_stream(
+                        &format!("colrm {args}"),
+                        std::iter::from_fn(|| -> Option<Result<Vec<u8>, String>> {
+                            panic!("read before validating operands")
+                        }),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    (result.exit_code, result.stdout.as_str()),
+                    (1, ""),
+                    "{args:?}"
+                );
+                assert!(result
+                    .stderr
+                    .contains(&format!("invalid number '{operand}'")));
+            }
+        }
+    }
+    for operand in ["\u{a0}2", "\u{2003}2", "\u{feff}2"] {
+        let result = shell(b"abcdef\n")
+            .exec(&format!("colrm '{operand}' < /input"))
+            .unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str()), (1, ""));
+    }
+}
+
+#[test]
 fn preserves_binary_and_valid_prefix_before_malformed_utf8() {
     for args in ["", "0", "0 4"] {
         let result = shell(&[255, 0, 128, 10])

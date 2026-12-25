@@ -7,7 +7,9 @@ export type ColrmCommandsOptions = StreamInspectionCommandsOptions;
 export type ColrmLimits = StreamInspectionLimits;
 
 function columnOperand(text: string): bigint {
-  let index = text.startsWith("+") ? 1 : 0;
+  let index = 0;
+  while (index < text.length && " \t\n\v\f\r".includes(text[index]!)) index++;
+  if (text[index] === "+") index++;
   if (index === text.length) throw new UsageError(`invalid number '${text}'`);
   let column = 0n;
   for (; index < text.length; index++) {

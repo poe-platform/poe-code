@@ -204,6 +204,47 @@ for (const operand of ["18446744073709551616", "999999999999999999999", "", "+",
   });
 }
 
+// Recorded util-linux numeric parsing: ASCII whitespace is allowed only
+// before the optional sign, in either of the two column operands.
+for (const whitespace of [" ", "\t", "\n", "\v", "\f", "\r", " \t\n\v\f\r"]) {
+  test(`colrm accepts leading ASCII whitespace ${JSON.stringify(whitespace)}`, async () => {
+    for (const [args, expected] of [
+      [[`${whitespace}2`], "a\n"],
+      [[`${whitespace}+2`, `${whitespace}3`], "adef\n"],
+      [["2", `${whitespace}+3`], "adef\n"],
+      [[`${whitespace}0`], "abcdef\n"],
+      [[`${whitespace}+18446744073709551615`], "abcdef\n"],
+    ] as const) {
+      assert.deepEqual(await run([...args], "abcdef\n"),
+        { exitCode: 0, stdout: Buffer.from(expected), stderr: "" });
+    }
+  });
+
+  test(`colrm rejects misplaced whitespace ${JSON.stringify(whitespace)} before reading input`, async () => {
+    const input: ByteSource = { async *[Symbol.asyncIterator]() {
+      assert.fail("read before validating operands");
+      yield Buffer.from("unread\n");
+    } };
+    for (const operand of [whitespace, `${whitespace}+`, `2${whitespace}`, `+${whitespace}2`,
+      `${whitespace}-2`, `${whitespace}18446744073709551616`]) {
+      for (const args of [[operand], ["2", operand]]) {
+        const result = await run(args, input);
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stdout.length, 0);
+        assert.ok(result.stderr.startsWith("colrm: invalid number "), result.stderr);
+      }
+    }
+  });
+}
+
+for (const operand of ["\u00a02", "\u20032", "\ufeff2"]) {
+  test(`colrm rejects non-ASCII whitespace ${JSON.stringify(operand)}`, async () => {
+    const result = await run([operand], "abcdef\n");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+  });
+}
+
 test("colrm counts ignored operands toward its argument limit", async () => {
   const result = await run(["2", "4", "ignored"], "abcdef\n", { limits: { maxArgumentBytes: 2 } });
   assert.equal(result.exitCode, 1);

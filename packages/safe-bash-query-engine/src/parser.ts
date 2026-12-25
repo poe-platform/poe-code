@@ -152,6 +152,7 @@ function isPath(ast: Ast): boolean {
     if (node.kind === "if" || node.kind === "try") continue;
     if (node.kind === "index" || node.kind === "iterate" || node.kind === "slice") pending.push(node.base);
     else if (node.kind === "optional") pending.push(node.operand);
+    else if (node.kind === "call" && node.name === "first" && node.args.length === 0) continue;
     else if (node.kind === "bind" || node.kind === "define") pending.push(node.body);
     else if (node.kind === "call" && ["getpath", "select", "values", "strings", "numbers", "booleans", "arrays", "objects", "nulls", "scalars", "iterables", "empty"].includes(node.name)) continue;
     else if (node.kind === "binary" && (node.operator === "," || node.operator === "|")) pending.push(node.left, node.right);

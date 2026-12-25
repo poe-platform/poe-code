@@ -875,6 +875,10 @@ export class Interpreter {
       return;
     }
     if (ast.kind === "identity") { yield []; return; }
+    if (ast.kind === "call" && ast.name === "first" && ast.args.length === 0) {
+      indexValue(input, 0);
+      yield [0]; return;
+    }
     if (ast.kind === "call" && ast.name === "getpath") {
       for await (const candidate of this.run(ast.args[0]!, input)) yield await this.assignmentPath(candidate, input);
       return;

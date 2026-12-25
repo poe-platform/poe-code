@@ -24575,7 +24575,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24760,7 +24760,8 @@ fn cmd_iconv(
             "LATIN1" | "LATIN-1" | "ISO-8859-1" | "ISO8859-1" => Ok("LATIN1"),
             "LATIN5" | "LATIN-5" | "ISO-8859-9" | "ISO8859-9" => Ok("LATIN5"),
             "LATIN2" | "LATIN-2" | "ISO-8859-2" | "ISO8859-2" => Ok("LATIN2"),
-            "LATIN9" | "LATIN-9" | "ISO-8859-15" | "ISO8859-15" => Ok("LATIN9"),
+            "LATIN9" | "LATIN-9" | "ISO-8859-15" | "ISO8859-15" => Ok("ISO-8859-15"),
+            "LATIN3" | "LATIN-3" | "ISO-8859-3" | "ISO8859-3" => Ok("LATIN3"),
             "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
@@ -24823,7 +24824,7 @@ fn cmd_iconv(
                 out.push(byte);
                 true
             }
-            "LATIN2" | "LATIN9" | "CP1251" => {
+            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
@@ -24832,17 +24833,11 @@ fn cmd_iconv(
                 if to_enc == "CP1251" && cp == 0x98 {
                     return false;
                 }
-                let encoding = if to_enc == "CP1251" {
-                    encoding_rs::WINDOWS_1251
-                } else if to_enc == "LATIN9" {
-                    encoding_rs::ISO_8859_15
-                } else {
-                    encoding_rs::ISO_8859_2
-                };
                 let mut utf8 = [0u8; 4];
                 let input = char::from_u32(cp).unwrap().encode_utf8(&mut utf8);
                 let mut byte = [0u8; 1];
-                let (result, _, written) = encoding
+                let (result, _, written) = encoding_rs::Encoding::for_label(to_enc.as_bytes())
+                    .unwrap()
                     .new_encoder()
                     .encode_from_utf8_without_replacement(input, &mut byte, true);
                 if result == encoding_rs::EncoderResult::InputEmpty {
@@ -24881,6 +24876,26 @@ fn cmd_iconv(
         }
     };
 
+    let memory = budget.alloc_guard.scope();
+    let output_limit = budget.remaining_output_bytes();
+    let append_output = |out: &mut Vec<u8>, bytes: &[u8]| -> Result<(), String> {
+        let size = out.len().saturating_add(bytes.len());
+        if size > output_limit {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes", budget.limits.max_output_bytes,
+            )));
+        }
+        if size > out.capacity() {
+            let capacity = size.max(out.capacity().saturating_mul(2)).min(output_limit);
+            // Retain both the bytes and their byte-preserving shell string.
+            memory.reserve(capacity.saturating_sub(out.capacity()).saturating_mul(4))
+                .map_err(|error| budget.record_exceeded(error))?;
+            out.try_reserve_exact(capacity - out.len())
+                .map_err(|_| "cannot allocate converted output")?;
+        }
+        out.extend_from_slice(bytes);
+        Ok(())
+    };
     let mut out_bytes: Vec<u8> = Vec::new();
     let mut stderr = String::new();
     let mut exit_code = 0;
@@ -24895,18 +24910,45 @@ fn cmd_iconv(
             exit_code = 1;
             break;
         }
+        let input_memory = budget.alloc_guard.scope();
         let raw_in = if f == "-" {
             stdin_used = true;
+            if let Err(error) = input_memory.reserve(stdin.len()) {
+                return err_out(&budget.record_exceeded(error), 1);
+            }
             stream_string_to_bytes(stdin)
         } else {
             let p = absolute_operand(cwd, f);
-            match super::collect_operand(fs, budget, &p) {
+            let read = || -> Result<Vec<u8>, String> {
+                use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file, run_fuse_future};
+                // Cover geometric collection growth and the current read chunk.
+                let limit = budget.limits.max_input_bytes.min(input_memory.remaining_bytes() / 3);
+                let _read_memory = input_memory.reserve_temporary(limit.saturating_mul(3))
+                    .map_err(|error| budget.record_exceeded(error))?;
+                run_fuse_future(read_fuse_file(fs, &stream_string_to_bytes(&p), &FuseReadOptions {
+                    resolution: budget.fuse_path_options(&p)?,
+                    max_bytes: Some(limit),
+                    ..Default::default()
+                })).map_err(|error| {
+                    if limit < budget.limits.max_input_bytes && error.starts_with("EFBIG:") {
+                        budget.record_exceeded("Memory budget exceeded while reading iconv input".into())
+                    } else {
+                        super::operand_read_error(budget, error)
+                    }
+                })
+            };
+            match read() {
                 Err(error) if error.starts_with("EISDIR:") => {
                 stderr.push_str("iconv: error while reading the input: Is a directory\n");
                 exit_code = 1;
                 break;
                 }
-                Ok(b) => b,
+                Ok(b) => {
+                    if let Err(error) = input_memory.reserve(b.capacity()) {
+                        return err_out(&budget.record_exceeded(error), 1);
+                    }
+                    b
+                }
                 Err(_) => {
                     stderr.push_str(&format!(
                         "iconv: cannot open input file `{f}': No such file or directory\n"
@@ -24931,7 +24973,11 @@ fn cmd_iconv(
         }
 
         let mut fatal = false;
+        let mut tmp = Vec::new();
         while offset < raw_in.len() {
+            if let Err(error) = budget.tick_loop() {
+                return err_out(&error, 1);
+            }
             let first = raw_in[offset];
             let decoded: Result<(usize, u32), (usize, bool)> = match from_norm {
                 "ASCII" => {
@@ -24955,20 +25001,18 @@ fn cmd_iconv(
                     },
                 )),
                 "CP1251" if first == 0x98 => Err((1, false)),
-                "LATIN2" | "LATIN9" | "CP1251" => {
-                    // Each defined byte maps to one BMP scalar.
-                    let encoding = if from_norm == "CP1251" {
-                        encoding_rs::WINDOWS_1251
-                    } else if from_norm == "LATIN9" {
-                        encoding_rs::ISO_8859_15
-                    } else {
-                        encoding_rs::ISO_8859_2
-                    };
+                "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" => {
+                    // Defined bytes map to one BMP scalar, including the C1 controls.
                     let mut unit = [0u16; 1];
-                    let _ = encoding
+                    let (result, _, _) = encoding_rs::Encoding::for_label(from_norm.as_bytes())
+                        .unwrap()
                         .new_decoder_without_bom_handling()
                         .decode_to_utf16_without_replacement(&[first], &mut unit, true);
-                    Ok((1, u32::from(unit[0])))
+                    if result == encoding_rs::DecoderResult::InputEmpty {
+                        Ok((1, u32::from(unit[0])))
+                    } else {
+                        Err((1, false))
+                    }
                 }
                 "UTF8" => {
                     if first < 128 {
@@ -25056,27 +25100,32 @@ fn cmd_iconv(
 
             match decoded {
                 Ok((step, cp)) => {
-                    if !started && to_norm == "UTF16" {
-                        out_bytes.extend_from_slice(&[0xff, 0xfe]);
+                    if !started && to_norm == "UTF16"
+                        && let Err(error) = append_output(&mut out_bytes, &[0xff, 0xfe])
+                    {
+                        return err_out(&error, 1);
                     }
                     started = true;
-                    let mut tmp = Vec::new();
-                    if encode_cp(cp, to_norm, &mut tmp) {
-                        out_bytes.extend_from_slice(&tmp);
-                    } else if translit {
-                        let repl = iconv_c_transliterate(cp);
-                        for rch in repl.chars() {
-                            let _ = encode_cp(rch as u32, to_norm, &mut out_bytes);
+                    tmp.clear();
+                    if !encode_cp(cp, to_norm, &mut tmp) {
+                        if translit {
+                            let repl = iconv_c_transliterate(cp);
+                            for rch in repl.chars() {
+                                let _ = encode_cp(rch as u32, to_norm, &mut tmp);
+                            }
+                        } else if discard {
+                            exit_code = 1;
+                        } else {
+                            stderr.push_str(&format!(
+                                "iconv: illegal input sequence at position {offset}\n"
+                            ));
+                            exit_code = 1;
+                            fatal = true;
+                            break;
                         }
-                    } else if discard {
-                        exit_code = 1;
-                    } else {
-                        stderr.push_str(&format!(
-                            "iconv: illegal input sequence at position {offset}\n"
-                        ));
-                        exit_code = 1;
-                        fatal = true;
-                        break;
+                    }
+                    if let Err(error) = append_output(&mut out_bytes, &tmp) {
+                        return err_out(&error, 1);
                     }
                     offset += step;
                 }

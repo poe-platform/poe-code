@@ -24600,7 +24600,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nBIG-5//\nBIG5//\nBIGFIVE//\nCP1251//\nCP1252//\nCP936//\nCP950//\nCSBIG5//\nCSUNICODE11UTF7//\nCYRILLIC//\nGB18030//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nBIG-5//\nBIG5//\nBIGFIVE//\nCP1251//\nCP1252//\nCP936//\nCP950//\nCSBIG5//\nCSUNICODE11UTF7//\nCYRILLIC//\nGB18030//\nEUC-JP//\nEUC-KR//\nEUCJP//\nEUCKR//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24798,6 +24798,7 @@ fn cmd_iconv(
             "UTF7" | "UTF-7" | "CSUNICODE11UTF7" => Ok("UTF7"),
             "SHIFT_JIS" => Ok("SHIFT_JIS"),
             "EUC-JP" | "EUCJP" | "UJIS" => Ok("EUC-JP"),
+            "EUC-KR" | "EUCKR" => Ok("EUC-KR"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
@@ -24912,6 +24913,29 @@ fn cmd_iconv(
                         bytes
                     }
                 };
+                out.extend_from_slice(&bytes);
+                true
+            }
+            "EUC-KR" => {
+                // EUC-KR retains C1 controls, unlike WHATWG's CP949 mapping.
+                if cp <= 0x9f {
+                    out.push(cp as u8);
+                    return true;
+                }
+                if (0xe0000..=0xe007f).contains(&cp) {
+                    return true;
+                }
+                let mut utf8 = [0u8; 4];
+                let input = char::from_u32(cp).unwrap().encode_utf8(&mut utf8);
+                let mut bytes = [0u8; 2];
+                let (result, _, written) = encoding_rs::EUC_KR.new_encoder()
+                    .encode_from_utf8_without_replacement(input, &mut bytes, true);
+                // Exclude CP949-only Hangul outside the KS X 1001 byte range.
+                if result != encoding_rs::EncoderResult::InputEmpty || written != 2
+                    || !bytes.iter().all(|b| (0xa1..=0xfe).contains(b))
+                {
+                    return false;
+                }
                 out.extend_from_slice(&bytes);
                 true
             }
@@ -25197,6 +25221,28 @@ fn cmd_iconv(
                     },
                     _ => Err((1, false)),
                 },
+                "EUC-KR" => {
+                    if first <= 0x9f {
+                        Ok((1, u32::from(first)))
+                    } else if first == 0xa0 {
+                        Err((1, false))
+                    } else if raw_in.len() - offset < 2 {
+                        Err((0, true))
+                    } else {
+                        let bytes = &raw_in[offset..offset + 2];
+                        let mut unit = [0u16; 1];
+                        let (result, _, written) = encoding_rs::EUC_KR
+                            .new_decoder_without_bom_handling()
+                            .decode_to_utf16_without_replacement(bytes, &mut unit, true);
+                        if bytes.iter().all(|b| (0xa1..=0xfe).contains(b))
+                            && result == encoding_rs::DecoderResult::InputEmpty && written == 1
+                        {
+                            Ok((2, u32::from(unit[0])))
+                        } else {
+                            Err((2, false))
+                        }
+                    }
+                }
                 "EUC-JP" => {
                     let count = match first {
                         0..=0x7f => 1,

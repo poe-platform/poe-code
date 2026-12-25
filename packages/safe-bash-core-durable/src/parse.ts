@@ -5,7 +5,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
-  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
@@ -479,7 +479,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const next = advance(position + 1), afterNext = advance(next + 1);
           const nextUnit = source[next];
           if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "-+=%".includes(nextUnit)) unsupported("parameter length operand");
-          if (!indirect && source[position] === "#" && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("@*0123456789".includes(nextUnit) ||
+          if (!indirect && source[position] === "#" && (nextUnit !== '@' || source[afterNext] === '}') && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("@*0123456789".includes(nextUnit) ||
             "#?".includes(nextUnit) && source[afterNext] === "}"))) {
             length = true;
             position = next;
@@ -499,7 +499,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             position = advance(position + 1);
           }
           const array: { subscript?: Word; length?: true; indices?: true } = subscript ? { subscript, ...(length ? { length: true as const } : {}),
-            ...(indirect && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
+            ...(indirect && source[position] === '}' && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
           if (array.indices) indirect = false;
           if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
             const operator = source[position] === '@' ? '@' : '*';
@@ -514,7 +514,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (source[position] === '@') {
               position = advance(position + 1);
               const transform = source[position];
-              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L') return unsupported('parameter transform');
+              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L' && transform !== 'a') return unsupported('parameter transform');
               position = advance(position + 1);
               if (source[position] !== '}') syntax('Unclosed parameter transform');
               position++;

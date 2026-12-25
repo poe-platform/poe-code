@@ -3021,3 +3021,35 @@ Scalar variables without attributes yield no entries through [@], while exported
 scalars yield x. Positional vectors retain empty flags per argument. Indirect
 references and prefix export metadata need to retain their normal expansion
 boundaries. No attribute-transform implementation has been made yet.
+
+Prefix export correction delivered: local 30accc3542, remote
+7026d46221a348e489e1b1ad8f77f78ecf41fd1d, package tree
+4318185e0d92cb7106d4f4e06943f44e07b726cc. All 706 tests and maintained lint/build
+checks passed with remote dependencies. Delivery checkout purged; publication
+verification pending. The installed gate now also includes the 12 public streaming
+pipeline tests, covering yes/head, SIGPIPE, blocked invocation transfer and task
+isolation after the child-environment change.
+
+Prefix correction publication verified as 0.0.104 at
+7026d46221a348e489e1b1ad8f77f78ecf41fd1d. Owning CI 51689498025 and root CI
+51689498073 both succeeded. Exact downloaded archive passed 106 installed tests
+(including all streaming pipeline cases) and 94 fresh-process recovery checks.
+Integrity: sha512-Vb/L1Wt/stdXP0JTo7yEZxT2wmwKVK5RuxCWrs2iQDaHZr6vTf6yl0xSetufb1Vxv0Hf4USKDEJiuQNCcKkg5A==
+Consumer checkout purged.
+
+Attribute transform @a now implemented after four failing tests. Attribute values
+are captured in existing parameter operand vectors, retaining metadata separately
+from later signal mutations. Arrays repeat flags per selected element and retain
+the distinct unassigned/empty behavior; prefix attributes follow command exports.
+Parser disambiguation now treats #@a as the count parameter's transform and limits
+!array[@] key enumeration to the no-operator form. Seven tests cover fields, scopes,
+indirection, nounset, queued signals, budgets, malformed continuations and dynamic
+functions streaming through bounded pipes. Format 78 validates canonical captured
+attribute strings; a new failing malformed-snapshot test also tightened empty
+transform vectors. Sixty-nine recorded native cases matched before the final
+qualification run. The feature remains local pending full checks and delivery.
+
+Attribute qualification completed: all 713 unit tests, maintained lint (including
+both type checks) and build passed. Eight fresh-process fixtures recovered,
+including a partially written bounded pipeline. Native comparison retained 69
+matching cases. No Safe Bash consumer wiring changed. Delivery is next.

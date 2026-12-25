@@ -24,7 +24,7 @@ here-document delimiter remains literal and never runs a command.
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
-| Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase and `@L` lowercase retain selected input before transformation |
+| Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
@@ -529,6 +529,13 @@ character), and `${value@L}` (lowercase). Case mappings follow the same locale
 precedence as patterns. Quoting distinguishes an unset value from an empty one.
 Positional transforms apply to each selected argument; assignment contexts and
 indirect references retain their Bash joining rules.
+
+`${value@a}` reads the binding's attributes: `a` for indexed arrays, `A` for
+associative arrays and `x` for export. Array vectors repeat their attributes per
+element. Declared-but-unassigned arrays retain one attribute entry; assigned
+empty arrays retain an empty vector. Scalar and element reads can inspect
+unassigned bindings unless nounset requires a value. Attributes selected before
+`before-parameter-transform` survive later signal changes to the binding.
 
 `before-parameter-transform` pauses after selecting the input and before doing
 the transformation. A signal cannot replace an already selected operand.
@@ -1349,7 +1356,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 77. It includes trap operand/listing cursors
+The current checkpoint format is version 78. It includes captured attribute-transform operands,
+trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,
 export operand and listing cursors,
 typed variable/function listing entries and selected function output modes,

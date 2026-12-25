@@ -178,7 +178,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 77 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 78 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -532,7 +532,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             !strings(frame.arrayIndices) || !frame.arrayIndices.every((key, index, keys) => number(key) && !key.startsWith('-') && (index === 0 || BigInt(keys[index - 1]!) < BigInt(key))) ||
             ['enter', 'reference', 'unbound'].includes(String(frame.phase)) || !values(frame.operands) || frame.operands.length > frame.arrayIndices.length)) return invalid();
           const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
-          const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L';
+          const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a';
           const names = parameter.operator === '@' || parameter.operator === '*';
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
           const mode = (removal || substring || replacement || transform) && frame.phase !== "enter" && frame.phase !== 'reference' && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? 'replacement' : "pattern"
@@ -554,6 +554,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               (frame.phase === "match" || frame.phase === "transform") && frame.part !== word?.parts.length ||
               !substring && frame.phase === "removed" && frame.part !== 0 && frame.part !== word?.parts.length) return invalid();
           } else if (frame.operands !== undefined || ["match", "transform", "slice", "removed", "unbound"].includes(String(frame.phase))) return invalid();
+          if (parameter.operator === '@a' && frame.operands !== undefined) {
+            const operands = frame.operands;
+            if (!strings(operands) || frame.phase === 'transform' && operands.length === 0 || !operands.every(value => ['', 'a', 'A', 'x', 'ax', 'Ax'].includes(value) && value === operands[0])) return invalid();
+          }
           if (replacement) {
             if (frame.search !== undefined ? !shellValue(frame.search) || frame.phase === 'enter' || frame.phase === 'unbound' || Number(frame.part) < word.replacementStart!
               : frame.phase === 'match' || frame.phase === 'removed' && frame.part !== 0 || frame.phase === 'expand' && Number(frame.part) > word.replacementStart!) return invalid();
@@ -682,7 +686,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (part.subscript) { words.push(part.subscript); if (frame.interrupt === 'arithmetic' || frame.interrupt === 'nounset') failure = true; }
             if (frame.interrupt === "parameter" && (part.indirect || part.operator === "=" || part.operator === "?" || part.operator === ':')) failure = true;
             if (frame.interrupt === "nounset" && (part.indirect || (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
-              part.operator === '@Q' || part.operator === '@E' || part.operator === '@U' || part.operator === '@u' || part.operator === '@L' ||
+              part.operator === '@Q' || part.operator === '@E' || part.operator === '@U' || part.operator === '@u' || part.operator === '@L' || part.operator === '@a' ||
               part.operator === '^' || part.operator === '^^' || part.operator === ',' || part.operator === ',,' ||
               part.operator === '/' || part.operator === '//' || part.operator === '/#' || part.operator === '/%') &&
               !["?", "#", "@", "*"].includes(part.name))) failure = true;

@@ -115,7 +115,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value; value: Value }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 77;
+  version: 78;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -273,7 +273,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 77, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 78, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1683,7 +1683,8 @@ export class DurableExecution {
             }
             if (frame.phase !== 'subscript') {
             const arrayReference = frame.key !== undefined && parameter.subscript !== undefined && frame.target === undefined;
-            const variable = Object.hasOwn(variables, parameter.name) ? variables[parameter.name] : undefined;
+            const variableName = parameter.name;
+            const variable = Object.hasOwn(variables, variableName) ? variables[variableName] : undefined;
             const vector = arrayReference && (frame.arrayMode === '@' || frame.arrayMode === '*');
             const elements = vector ? orderedElements(variable, amount => this.#patternWork(amount)) : [];
             const indices = parameter.indices;
@@ -1723,7 +1724,9 @@ export class DurableExecution {
               this.#patternWork(frame.operands!.length);
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
               const unicode = locale !== 'C' && locale !== 'POSIX';
-              if (operator === '@Q' || operator === '@E' || operator === '@U' || operator === '@u' || operator === '@L') {
+              if (operator === '@a') {
+                this.#patternWork(frame.operands!.reduce((size, value) => size + value.length + 1, 0));
+              } else if (operator === '@Q' || operator === '@E' || operator === '@U' || operator === '@u' || operator === '@L') {
                 frame.operands = frame.operands!.map(value => transformParameter(value, operator, unicode, amount => this.#patternWork(amount)));
               } else if (operator === '^' || operator === '^^' || operator === ',' || operator === ',,') {
                 frame.operands = frame.operands!.map(value => modifyCase(value, frame.value || (frame.quotedEmpty ? '' : null), operator,
@@ -1756,7 +1759,7 @@ export class DurableExecution {
             }
             if (frame.phase === "removed") {
               if (parameter.indirect && !missingReference && (parameter.name === '@' || parameter.name === '*') &&
-                [':', '#', '##', '%', '%%', '@Q', '@E', '@U', '@u', '@L'].includes(parameter.operator)) {
+                [':', '#', '##', '%', '%%', '@Q', '@E', '@U', '@u', '@L', '@a'].includes(parameter.operator)) {
                 const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement';
                 const ifs = readVariable(variables, 'IFS', amount => this.#patternWork(amount)) ?? ' \t\n';
                 const quotedStar = parameter.name === '*' && parameter.quoted && !scalar;
@@ -1869,7 +1872,7 @@ export class DurableExecution {
                 frame.phase = 'finish';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
               }
-              const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L';
+              const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a';
               const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
               const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
               if (transform || replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
@@ -1879,7 +1882,15 @@ export class DurableExecution {
                   state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name: diagnosticName });
                   return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name: diagnosticName };
                 }
-                if (!missingReference && (name === "@" || name === "*")) {
+                if (parameter.operator === '@a') {
+                  const exported = identifier(variableName) && (state.exported.includes(variableName) || frame.prefix &&
+                    (owner.kind === 'read' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0) && Object.hasOwn(owner.assignments, variableName));
+                  const attributes = (isArrayVariable(variable) ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (exported ? 'x' : '');
+                  const count = vector ? isArrayVariable(variable) ? variable.unassigned ? 1 : elements.length : attributes ? 1 : 0
+                    : name === '@' || name === '*' ? positionals.length : 1;
+                  this.#patternWork(attributes.length + count + 1);
+                  frame.operands = Array<Value>(count).fill(attributes);
+                } else if (!missingReference && (name === "@" || name === "*")) {
                   if (parameter.operator === ':') {
                     this.#arithmeticWork(positionals.length + 1);
                     frame.operands = vector ? [...positionals] : parameter.indirect && positionals.length === 0 ? [] : [this.#state.argv0, ...positionals];
@@ -1897,7 +1908,7 @@ export class DurableExecution {
                 delete frame.quotedEmpty;
                 frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
-                if (frame.operands.length === 0 || missingReference || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : transform || casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
+                if (frame.operands.length === 0 || missingReference || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : parameter.operator === '@a' ? false : transform || casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
                 }

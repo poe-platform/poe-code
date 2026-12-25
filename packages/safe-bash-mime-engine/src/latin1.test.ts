@@ -67,11 +67,12 @@ test("single-byte text conversion uses bounded scratch and linear visits", t => 
   }
 });
 
-test("Latin-1 retains C1 rejection, permitted controls and printable high bytes", () => {
+test("Latin-1 permits NEL while retaining other control and printable-byte behavior", () => {
   for (let code = 0x7f; code <= 0x9f; code++) {
+    if (code === 0x85) continue;
     assert.deepEqual(classify(Uint8Array.of(0xe9, code), true), binary, code.toString(16));
   }
-  for (const code of [8, 9, 10, 12, 13, 27]) {
+  for (const code of [8, 9, 10, 12, 13, 27, 0x85]) {
     assert.equal(classify(Uint8Array.of(0xe9, code), true).encoding, "iso-8859-1");
   }
   const printable = Uint8Array.from({ length: 96 }, (_, index) => 0xa0 + index);

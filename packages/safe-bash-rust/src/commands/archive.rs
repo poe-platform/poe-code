@@ -1733,18 +1733,26 @@ fn format_hexdump_conv(
                     (byte as char).to_string()
                 }
             }
-            _ => match byte {
-                0 => "\\0".to_string(),
-                7 => "\\a".to_string(),
-                8 => "\\b".to_string(),
-                9 => "\\t".to_string(),
-                10 => "\\n".to_string(),
-                11 => "\\v".to_string(),
-                12 => "\\f".to_string(),
-                13 => "\\r".to_string(),
-                0x20..=0x7e => (byte as char).to_string(),
-                _ => format!("{byte:03o}"),
-            },
+            _ => {
+                let mut label = match byte {
+                    0 => "\\0".to_string(),
+                    7 => "\\a".to_string(),
+                    8 => "\\b".to_string(),
+                    9 => "\\t".to_string(),
+                    10 => "\\n".to_string(),
+                    11 => "\\v".to_string(),
+                    12 => "\\f".to_string(),
+                    13 => "\\r".to_string(),
+                    0x20..=0x7e => (byte as char).to_string(),
+                    _ => format!("{byte:03o}"),
+                };
+                if !(0x20..=0x7e).contains(&byte)
+                    && let Some(precision) = conv.precision
+                {
+                    label.truncate(precision);
+                }
+                label
+            }
         }
     } else if matches!(conv.code.as_str(), "e" | "E" | "f" | "g" | "G") {
         let mut copy = [0u8; 8];

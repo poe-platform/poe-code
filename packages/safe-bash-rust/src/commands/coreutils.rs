@@ -13006,6 +13006,11 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("yesstr", "LC_MESSAGES", "", true),
         ("nostr", "LC_MESSAGES", "", true),
         ("messages-codeset", "LC_MESSAGES", messages_codeset, true),
+        ("tel_int_fmt", "LC_TELEPHONE", "+%c %a %l", true),
+        ("tel_dom_fmt", "LC_TELEPHONE", "", true),
+        ("int_select", "LC_TELEPHONE", "", true),
+        ("int_prefix", "LC_TELEPHONE", "", true),
+        ("telephone-codeset", "LC_TELEPHONE", "ANSI_X3.4-1968", true),
         ("abday", "LC_TIME", "Sun;Mon;Tue;Wed;Thu;Fri;Sat", true),
         (
             "day",
@@ -13121,6 +13126,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TIME profile: '{time_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded C/POSIX telephone profile is qualified here.
+    let (telephone_locale, _) = effective_for_cat("LC_TELEPHONE");
+    if !matches!(telephone_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_TELEPHONE"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_TELEPHONE")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_TELEPHONE profile: '{telephone_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

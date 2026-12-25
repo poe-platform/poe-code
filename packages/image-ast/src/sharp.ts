@@ -1,3 +1,4 @@
+import { ProcessingTimeout, runImageSteps } from "./processing-timeout.js";
 import { createIccImageTransform } from "./ops/icc.js";
 import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {isStoredOutputFormat} from "./image-encode.js";
@@ -30,45 +31,45 @@ import {
   type SharpInputOptions
 } from "./ast.js";
 import { decodeImage, encodeImage, readImageMetadata } from "./codecs/index.js";
-import { resizeImage } from "./ops/resize.js";
+import { resizeImageSteps } from "./ops/resize.js";
 import {
-  affineImage,
-  applyExifOrientation,
-  bandboolImage,
-  booleanImage,
-  blurImage,
-  claheImage,
-  compositeImage,
-  computeImageStats,
-  convolveImage,
-  dilateImage,
-  erodeImage,
-  ensureAlphaImage,
-  extendImage,
-  extractChannelImage,
-  extractImage,
-  flattenImage,
-  flipImage,
-  flopImage,
-  gammaImage,
-  grayscaleImage,
-  joinChannelImage,
-  linearImage,
-  medianImage,
-  modulateImage,
-  negateImage,
-  normalizeImage,
-  premultiplyRgbaImage,
-  recombImage,
-  removeAlphaImage,
-  rotateImage,
-  sharpenImage,
-  thresholdImage,
-  tintImage,
-  toColorspaceImage,
-  trimImage,
-  unflattenImage,
-  unpremultiplyRgbaImage
+  affineImageSteps,
+  applyExifOrientationSteps,
+  bandboolImageSteps,
+  booleanImageSteps,
+  blurImageSteps,
+  claheImageSteps,
+  compositeImageSteps,
+  computeImageStatsSteps,
+  convolveImageSteps,
+  dilateImageSteps,
+  erodeImageSteps,
+  ensureAlphaImageSteps,
+  extendImageSteps,
+  extractChannelImageSteps,
+  extractImageSteps,
+  flattenImageSteps,
+  flipImageSteps,
+  flopImageSteps,
+  gammaImageSteps,
+  grayscaleImageSteps,
+  joinChannelImageSteps,
+  linearImageSteps,
+  medianImageSteps,
+  modulateImageSteps,
+  negateImageSteps,
+  normalizeImageSteps,
+  premultiplyRgbaImageSteps,
+  recombImageSteps,
+  removeAlphaImageSteps,
+  rotateImageSteps,
+  sharpenImageSteps,
+  thresholdImageSteps,
+  tintImageSteps,
+  toColorspaceImageSteps,
+  trimImageSteps,
+  unflattenImageSteps,
+  unpremultiplyRgbaImageSteps
 } from "./ops/transform.js";
 
 function inferTypedArrayDepth(input: unknown): "uchar" | "char" | "ushort" | "short" | "uint" | "int" | "float" | "double" | undefined {
@@ -329,6 +330,8 @@ function inferFormatFromPath(fileOut: string): ImageFormat | undefined {
 }
 
 export class SharpInstance extends Duplex {
+  private timeoutSeconds = 0;
+  private streamTimeout?: ProcessingTimeout;
   private inputBytes: Uint8Array | undefined;
   private inputFilePath: string | undefined;
   private readonly joinInputs: readonly (Uint8Array | ArrayBuffer | string | SharpInputOptions)[] | undefined;
@@ -446,10 +449,10 @@ export class SharpInstance extends Duplex {
     this.emit("streamReady");
   }
 
-  private async waitForStreamInput(buffer=true): Promise<void> {
+  private async waitForStreamInput(buffer=true, signal=this.inputOptions?.signal): Promise<void> {
     if (this.streamFailure) throw this.streamFailure;
-    this.inputOptions?.signal?.throwIfAborted();
-    if(buffer)await this.loadFileInputs();
+    signal?.throwIfAborted();
+    if(buffer)await this.loadFileInputs(signal);
     if (this.streamFailure) throw this.streamFailure;
     if (!this.streamIn || this.streamInFinished) {
       if(buffer&&this.streamBacking&&!this.inputBytes)this.inputBytes=await this.streamBacking.bytes();
@@ -490,7 +493,7 @@ export class SharpInstance extends Duplex {
     return bytes;
   }
 
-  private async loadFileInputs(): Promise<void> {
+  private async loadFileInputs(signal=this.inputOptions?.signal): Promise<void> {
     const paths = new Set<string>();
     if (this.inputFilePath) paths.add(this.inputFilePath);
     for (const input of this.joinInputs ?? []) {
@@ -511,7 +514,9 @@ export class SharpInstance extends Duplex {
       let pending = this.fileLoads.get(path);
       if (!pending) {
         if (!this.inputOptions?.filesystem) throw new Error("File inputs require an explicit filesystem");
-        pending = readFuseFile(this.inputOptions.filesystem,path,this.inputOptions.signal ? {signal:this.inputOptions.signal} : {}).then(bytes => { this.fileInputs.set(path, new Uint8Array(bytes)); });
+        pending = readFuseFile(this.inputOptions.filesystem,path,signal ? {signal} : {})
+          .then(bytes => { this.fileInputs.set(path, new Uint8Array(bytes)); })
+          .finally(() => { this.fileLoads.delete(path); });
         this.fileLoads.set(path, pending);
       }
       return pending;
@@ -527,6 +532,7 @@ export class SharpInstance extends Duplex {
   }
 
   override async _destroy():Promise<void>{
+    this.streamTimeout?.close();
     this.inputOptions?.signal?.removeEventListener("abort",this.abortStream);
     this.outputAbort.abort(new Error("Stream cancelled"));
     await this.outputTask?.catch(()=>{});
@@ -555,8 +561,10 @@ export class SharpInstance extends Duplex {
 
   private async prepareStreamOutput():Promise<RetainedImageOutput|undefined>{
     await this.waitForStreamInput(false);
-    const signal=AbortSignal.any([this.outputAbort.signal,...(this.inputOptions?.signal?[this.inputOptions.signal]:[])]);
+    this.streamTimeout = new ProcessingTimeout(this.timeoutSeconds, AbortSignal.any([this.outputAbort.signal,...(this.inputOptions?.signal?[this.inputOptions.signal]:[])]));
+    const signal=this.streamTimeout.signal;
     signal.throwIfAborted();
+    signal.addEventListener("abort", () => this.destroy(signal.reason), {once:true});
     const input=this.streamBacking?{source:this.streamBacking}:this.joinInputs?{inputs:this.joinInputs}:this.inputFilePath?(this.fileInputs.get(this.inputFilePath)??this.inputFilePath):this.inputBytes;
     return tryImageStream(input,{...this.inputOptions,signal},this.outputOptions,this.nodes,this.fileInputs);
   }
@@ -568,16 +576,17 @@ export class SharpInstance extends Duplex {
       this.retainedOutput=await this.outputTask;
       this.outputAbort.signal.throwIfAborted();
       if(!this.retainedOutput){
-        await this.waitForStreamInput();const result=this.toBufferWithObjectSync();
+        await this.waitForStreamInput(true, this.streamTimeout!.signal);const result=this.encodeBuffer(this.streamTimeout!.signal);
+        this.streamTimeout!.close();
         this.emit("info",result.info);this.push(result.data);this.push(null);return;
       }
       // Exact pre-data info requires knowing the encoded size. Retain that
       // output only for info subscribers; ordinary streams pull the encoder.
       if(this.listenerCount("info")){
-        const signal=AbortSignal.any([this.outputAbort.signal,...(this.inputOptions?.signal?[this.inputOptions.signal]:[])]);
+        const signal=this.streamTimeout!.signal;
         this.outputSpool=new RetainedStreamInput(this.inputOptions!.filesystem as FuseFileSystem,this.inputOptions?.workingDirectory??(this.inputFilePath?dirname(this.inputFilePath):"."),signal);
         while(true){const next=await this.retainedOutput.stream.next();if(next.done){this.outputInfo=next.value;break;}await this.outputSpool.append(next.value);}
-        await this.retainedOutput.close();this.emit("info",this.outputInfo);
+        await this.retainedOutput.close();signal.throwIfAborted();this.streamTimeout!.close();this.emit("info",this.outputInfo);
       }
     }
     this.outputAbort.signal.throwIfAborted();
@@ -588,7 +597,7 @@ export class SharpInstance extends Duplex {
     if(this.retainedOutput){
       const next=await this.retainedOutput.stream.next();this.outputAbort.signal.throwIfAborted();
       if(!next.done){this.push(next.value);return;}
-      await this.retainedOutput.close();this.push(null);
+      await this.retainedOutput.close();this.streamTimeout!.signal.throwIfAborted();this.streamTimeout!.close();this.push(null);
     }
   }
 
@@ -598,6 +607,7 @@ export class SharpInstance extends Duplex {
       copy.nodes.length = 0;
       copy.nodes.push(...this.nodes);
       copy.outputOptions = { ...this.outputOptions };
+      copy.timeoutSeconds = this.timeoutSeconds;
       copy.streamBacking=this.retainedStream()?.retain();
       if(this.streamInFinished)copy.receiveStreamInput(this.inputBytes);
       else this.clonedStreams.push(copy);
@@ -617,6 +627,7 @@ export class SharpInstance extends Duplex {
     copy.nodes.length = 0;
     copy.nodes.push(...this.nodes);
     copy.outputOptions = { ...this.outputOptions };
+    copy.timeoutSeconds = this.timeoutSeconds;
     return copy;
   }
 
@@ -666,8 +677,10 @@ export class SharpInstance extends Duplex {
     this.nodes.push(nextNode);
   }
 
-  private evaluateImage(): RgbaImage {
+  private evaluateImage(signal?: AbortSignal): RgbaImage {
+    signal?.throwIfAborted();
     let img = this.decodeInitialImage();
+    signal?.throwIfAborted();
     const {nodes:preScaleNodes,postScale:postScaleNodes}=splitPostScaleNodes(this.nodes);
     const postScaleTransform =
       postScaleNodes.length > 0
@@ -675,11 +688,11 @@ export class SharpInstance extends Duplex {
             let cur = scaled;
             for (const pNode of postScaleNodes) {
               if (pNode.kind === "rotate") {
-                cur = rotateImage(cur, pNode.angle, pNode.background);
+                cur = runImageSteps(rotateImageSteps(cur, pNode.angle, pNode.background), signal);
               } else if (pNode.kind === "flip") {
-                cur = flipImage(cur);
+                cur = runImageSteps(flipImageSteps(cur), signal);
               } else if (pNode.kind === "flop") {
-                cur = flopImage(cur);
+                cur = runImageSteps(flopImageSteps(cur), signal);
               }
             }
             return cur;
@@ -707,148 +720,149 @@ export class SharpInstance extends Duplex {
     let gammaOutApplied = false;
 
     for (let i = 0; i < orderedNodes.length; i++) {
+      signal?.throwIfAborted();
       const node = orderedNodes[i]!;
       if (splitGamma && gammaNode && !gammaInApplied && (i === firstPremulIdx || node.kind === "recomb" || node.kind === "modulate" || node.kind === "composite")) {
-        img = gammaImage(img, gammaNode.gamma, 1.0);
+        img = runImageSteps(gammaImageSteps(img, gammaNode.gamma, 1.0), signal);
         gammaInApplied = true;
       }
       if (i === firstPremulIdx && img.hasAlpha) {
         if (premulStageCount > 1) {
-          img = premultiplyRgbaImage(img);
+          img = runImageSteps(premultiplyRgbaImageSteps(img), signal);
         } else {
           img = { ...img, wasPremultiplied: true };
         }
       }
       switch (node.kind) {
         case "autoOrient":
-          img = applyExifOrientation(img);
+          img = runImageSteps(applyExifOrientationSteps(img), signal);
           break;
         case "rotate":
-          img = rotateImage(img, node.angle, node.background);
+          img = runImageSteps(rotateImageSteps(img, node.angle, node.background), signal);
           break;
         case "flip":
-          img = flipImage(img);
+          img = runImageSteps(flipImageSteps(img), signal);
           break;
         case "flop":
-          img = flopImage(img);
+          img = runImageSteps(flopImageSteps(img), signal);
           break;
         case "extract":
-          img = extractImage(img, node);
+          img = runImageSteps(extractImageSteps(img, node), signal);
           break;
         case "trim":
-          img = trimImage(img, {
+          img = runImageSteps(trimImageSteps(img, {
             threshold: node.threshold,
             ...(node.background !== undefined ? { background: node.background } : {}),
             ...(node.lineArt !== undefined ? { lineArt: node.lineArt } : {})
-          });
+          }), signal);
           break;
         case "resize":
-          img = resizeImage(img, node, postScaleTransform);
+          img = runImageSteps(resizeImageSteps(img, node, postScaleTransform), signal);
           if (img.hasAlpha && !img.isPremultiplied) {
             if (i < lastPremulIdx) {
-              img = premultiplyRgbaImage(img);
+              img = runImageSteps(premultiplyRgbaImageSteps(img), signal);
             } else {
               img = { ...img, wasPremultiplied: true };
             }
           }
           break;
         case "extend":
-          img = extendImage(img, node);
+          img = runImageSteps(extendImageSteps(img, node), signal);
           break;
         case "composite":
-          img = compositeImage(img, node.layers, path => this.loadedFile(path));
+          img = runImageSteps(compositeImageSteps(img, node.layers, path => this.loadedFile(path)), signal);
           break;
         case "grayscale":
-          img = grayscaleImage(img);
+          img = runImageSteps(grayscaleImageSteps(img), signal);
           break;
         case "flatten":
-          img = flattenImage(img, node.background);
+          img = runImageSteps(flattenImageSteps(img, node.background), signal);
           break;
         case "unflatten":
-          img = unflattenImage(img);
+          img = runImageSteps(unflattenImageSteps(img), signal);
           break;
         case "negate":
-          img = negateImage(img, { alpha: node.alpha });
+          img = runImageSteps(negateImageSteps(img, { alpha: node.alpha }), signal);
           break;
         case "modulate":
-          img = modulateImage(img, node);
+          img = runImageSteps(modulateImageSteps(img, node), signal);
           break;
         case "tint":
-          img = tintImage(img, node.color);
+          img = runImageSteps(tintImageSteps(img, node.color), signal);
           break;
         case "gamma":
           if (splitGamma) {
-            img = gammaImage(img, 1.0, node.gammaOut);
+            img = runImageSteps(gammaImageSteps(img, 1.0, node.gammaOut), signal);
             gammaOutApplied = true;
           } else {
-            img = gammaImage(img, node.gamma, node.gammaOut);
+            img = runImageSteps(gammaImageSteps(img, node.gamma, node.gammaOut), signal);
           }
           break;
         case "linear":
-          img = linearImage(img, node.a, node.b);
+          img = runImageSteps(linearImageSteps(img, node.a, node.b), signal);
           break;
         case "normalize":
-          img = normalizeImage(img, { lower: node.lower, upper: node.upper });
+          img = runImageSteps(normalizeImageSteps(img, { lower: node.lower, upper: node.upper }), signal);
           break;
         case "threshold":
-          img = thresholdImage(img, node.value, node.grayscale);
+          img = runImageSteps(thresholdImageSteps(img, node.value, node.grayscale), signal);
           break;
         case "blur":
-          img = blurImage(img, node.sigma, node.minAmplitude, node.precision);
+          img = runImageSteps(blurImageSteps(img, node.sigma, node.minAmplitude, node.precision), signal);
           break;
         case "sharpen":
-          img = sharpenImage(img, node.sigma, node.m1, node.m2, node.x1, node.y2, node.y3);
+          img = runImageSteps(sharpenImageSteps(img, node.sigma, node.m1, node.m2, node.x1, node.y2, node.y3), signal);
           break;
         case "median":
-          img = medianImage(img, node.size);
+          img = runImageSteps(medianImageSteps(img, node.size), signal);
           break;
         case "dilate":
-          img = dilateImage(img, node.width);
+          img = runImageSteps(dilateImageSteps(img, node.width), signal);
           break;
         case "erode":
-          img = erodeImage(img, node.width);
+          img = runImageSteps(erodeImageSteps(img, node.width), signal);
           break;
         case "convolve":
-          img = convolveImage(img, node);
+          img = runImageSteps(convolveImageSteps(img, node), signal);
           break;
         case "ensureAlpha":
-          img = ensureAlphaImage(img, node.alpha);
+          img = runImageSteps(ensureAlphaImageSteps(img, node.alpha), signal);
           break;
         case "removeAlpha":
-          img = removeAlphaImage(img);
+          img = runImageSteps(removeAlphaImageSteps(img), signal);
           break;
         case "extractChannel":
-          img = extractChannelImage(img, node.channel);
+          img = runImageSteps(extractChannelImageSteps(img, node.channel), signal);
           break;
         case "recomb":
-          img = recombImage(img, node.matrix);
+          img = runImageSteps(recombImageSteps(img, node.matrix), signal);
           break;
         case "toColorspace":
-          img = toColorspaceImage(img, node.space);
+          img = runImageSteps(toColorspaceImageSteps(img, node.space), signal);
           break;
         case "bandbool":
-          img = bandboolImage(img, node.op);
+          img = runImageSteps(bandboolImageSteps(img, node.op), signal);
           break;
         case "boolean": {
           const opImg = decodeImage(typeof node.operand === "string" ? this.loadedFile(node.operand) : node.operand, node.options);
-          img = booleanImage(img, opImg, node.op);
+          img = runImageSteps(booleanImageSteps(img, opImg, node.op), signal);
           break;
         }
         case "joinChannel": {
           const extras = node.inputs.map(item => decodeImage(typeof item.data === "string" ? this.loadedFile(item.data) : item.data, item.options));
-          img = joinChannelImage(img, extras);
+          img = runImageSteps(joinChannelImageSteps(img, extras), signal);
           break;
         }
         case "clahe": {
           img = prepareClaheImage(img,this.nodes);
-          img = claheImage(img, node);
+          img = runImageSteps(claheImageSteps(img, node), signal);
           break;
         }
         case "affine":
-          img = affineImage(img, node);
+          img = runImageSteps(affineImageSteps(img, node), signal);
           break;
         case "withIccProfile":
-          img = createIccImageTransform(img, node)(img, this.inputOptions?.signal);
+          img = createIccImageTransform(img, node)(img, signal);
           break;
         case "withMetadata":
           img = {
@@ -859,11 +873,11 @@ export class SharpInstance extends Duplex {
           break;
       }
       if (i === lastPremulIdx && img.isPremultiplied) {
-        img = unpremultiplyRgbaImage(img);
+        img = runImageSteps(unpremultiplyRgbaImageSteps(img), signal);
       }
     }
     if (splitGamma && gammaNode && gammaInApplied && !gammaOutApplied) {
-      img = gammaImage(img, 1.0, gammaNode.gammaOut);
+      img = runImageSteps(gammaImageSteps(img, 1.0, gammaNode.gammaOut), signal);
     }
     return img;
   }
@@ -932,8 +946,9 @@ export class SharpInstance extends Duplex {
   }
 
   statsSync(): ImageStats {
-    const img = this.evaluateImage();
-    return computeImageStats(img);
+    const signal = this.inputOptions?.signal;
+    const img = this.evaluateImage(signal);
+    return runImageSteps(computeImageStatsSteps(img), signal);
   }
 
   async stats(callback?: (err: Error | null, stats?: ImageStats) => void): Promise<ImageStats> {
@@ -2047,6 +2062,7 @@ export class SharpInstance extends Duplex {
     if (!Number.isInteger(options.seconds) || options.seconds! < 0 || options.seconds! > 3600) {
       throw new Error(`Expected integer between 0 and 3600 for seconds but received ${options.seconds}`);
     }
+    this.timeoutSeconds = options.seconds!;
     return this;
   }
 
@@ -2523,9 +2539,17 @@ export class SharpInstance extends Duplex {
   }
 
   toBufferWithObjectSync(): { readonly data: Uint8Array; readonly info: OutputInfo } {
-    let img = this.evaluateImage();
+    const operation = new ProcessingTimeout(this.timeoutSeconds, this.inputOptions?.signal);
+    try { return this.encodeBuffer(operation.signal); }
+    finally { operation.close(); }
+  }
+
+  private encodeBuffer(signal: AbortSignal): { readonly data: Uint8Array; readonly info: OutputInfo } {
+    let img = this.evaluateImage(signal);
     if(this.outputOptions.format === "raw")img=prepareRawOutput(img,this.nodes);
+    signal.throwIfAborted();
     const encoded = encodeImage(img, this.outputOptions);
+    signal.throwIfAborted();
     const outBuf = outputBytes(encoded.data);
     return {
       data: outBuf,
@@ -2572,20 +2596,23 @@ export class SharpInstance extends Duplex {
         this.outputOptions = { ...this.outputOptions, format: inferred };
       }
       this.outputOptions = { ...this.outputOptions, outputFilename: fileOut };
+      let operation: ProcessingTimeout | undefined;
       try {
         await this.waitForStreamInput(false);
+        operation = new ProcessingTimeout(this.timeoutSeconds, this.inputOptions?.signal);
         if (isStoredOutputFormat(this.outputOptions.format??"png")) {
           if(this.streamFailure) throw this.streamFailure;
           const input=this.streamBacking?{source:this.streamBacking}:this.joinInputs?{inputs:this.joinInputs}:this.inputFilePath?(this.fileInputs.get(this.inputFilePath)??this.inputFilePath):this.inputBytes;
-          const streamed = await tryImageFile(input, fileOut, this.inputOptions!, this.outputOptions, this.nodes,this.fileInputs);
+          const streamed = await tryImageFile(input, fileOut, {...this.inputOptions, signal: operation.signal}, this.outputOptions, this.nodes,this.fileInputs);
           if (streamed) {if (callback) callback(null, streamed); return streamed;}
         }
-        await this.waitForStreamInput();
-        const res = this.toBufferWithObjectSync();
-        await writeFuseFile(filesystem,fileOut,res.data,this.inputOptions?.signal ? {signal:this.inputOptions.signal} : {});
+        await this.waitForStreamInput(true, operation.signal);
+        const res = this.encodeBuffer(operation.signal);
+        await writeFuseFile(filesystem,fileOut,res.data,{signal:operation.signal});
         if (callback) callback(null, res.info);
         return res.info;
       } finally {
+        operation?.close();
         this.outputOptions = prevOptions;
       }
     } catch (err) {
@@ -2604,9 +2631,12 @@ export class SharpInstance extends Duplex {
   ): Promise<Uint8Array | { readonly data: Uint8Array; readonly info: OutputInfo }> {
     const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : undefined;
     const options = typeof optionsOrCallback === "object" && optionsOrCallback !== null ? optionsOrCallback : undefined;
+    let operation: ProcessingTimeout | undefined;
     try {
-      await this.waitForStreamInput();
-      const res = this.toBufferWithObjectSync();
+      await this.waitForStreamInput(false);
+      operation = new ProcessingTimeout(this.timeoutSeconds, this.inputOptions?.signal);
+      await this.waitForStreamInput(true, operation.signal);
+      const res = this.encodeBuffer(operation.signal);
       if (cb) cb(null, res.data, res.info);
       if (options?.resolveWithObject) {
         return res;
@@ -2615,7 +2645,7 @@ export class SharpInstance extends Duplex {
     } catch (err) {
       if (cb) cb(err as Error);
       throw err;
-    }
+    } finally { operation?.close(); }
   }
 }
 

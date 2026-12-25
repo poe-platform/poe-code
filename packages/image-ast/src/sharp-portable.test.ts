@@ -14,7 +14,7 @@ it.each(["index", "portable"])("runs %s sharp pixel, stream and safe-fs file wor
     },
   });
   const context = createContext({ TextEncoder, TextDecoder, Uint8Array, ReadableStream, WritableStream,
-    AbortController, AbortSignal, setTimeout, clearTimeout, crypto: globalThis.crypto, DOMException, wasmModules: wasm.wasmModules },
+    AbortController, AbortSignal, setTimeout, clearTimeout, crypto: globalThis.crypto, DOMException, atob, btoa, performance, wasmModules: wasm.wasmModules },
     {codeGeneration: {strings: false, wasm: false}});
   runInContext(output.outputFiles[0]!.text, context);
   expect(await runInContext("checks.run()", context)).toBe(true);

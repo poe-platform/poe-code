@@ -40,6 +40,11 @@ try {
 PNG output removes EXIF, XMP, ICC and text metadata by default. Call `.keepExif()`, `.keepXmp()` or `.keepIccProfile()` to retain those independently, `.keepMetadata()` to retain all metadata, or `.withMetadata({ orientation, density })` to retain metadata with updated values. Use `.withIccProfile("p3")` or `.withIccProfile("srgb")` to convert pixels to a built-in RGB profile and attach it. Set `{ attach: false }` to convert without embedding the profile. Input ICC profiles supported by the color engine are honored; untagged input is treated as sRGB. Other output profiles are rejected. Use `.withExif({ IFD0: { ImageDescription: "New description" } })` to replace input EXIF fields, or `.withExifMerge({ IFD0: { Artist: "New artist" } })` to update fields while retaining the others.
 Use `.withXmp(packet)` to replace or add an XMP packet while keeping the other metadata retention settings.
 
+Use `.timeout({ seconds: 1 })` to limit each output operation's processing time.
+The deadline starts after streamed input is ready and is checked between pixel-work
+chunks and retained I/O operations. A timeout rejects the output and releases its
+temporary resources. Clones keep the setting; `seconds: 0` disables it.
+
 Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local image detail; 1 uses a single quantizer.
 Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.
 

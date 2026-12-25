@@ -3891,7 +3891,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if a == "--format" && i + 1 < args.len() {
                 archive_format = args[i + 1].as_str();
-                if !matches!(args[i + 1].as_str(), "ustar" | "pax" | "posix" | "v7") {
+                if !matches!(args[i + 1].as_str(), "ustar" | "pax" | "posix" | "v7" | "gnu") {
                     return err_out(
                         &format!("tar: unsupported archive format: {}\n", args[i + 1]),
                         2,
@@ -3902,7 +3902,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(fmt) = a.strip_prefix("--format=") {
                 archive_format = fmt;
-                if !matches!(fmt, "ustar" | "pax" | "posix" | "v7") {
+                if !matches!(fmt, "ustar" | "pax" | "posix" | "v7" | "gnu") {
                     return err_out(&format!("tar: unsupported archive format: {fmt}\n"), 2);
                 }
                 i += 1;

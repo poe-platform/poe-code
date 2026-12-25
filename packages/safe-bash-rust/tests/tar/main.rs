@@ -1,4 +1,5 @@
 mod tar_delete_members;
+mod tar_gnu_create;
 mod tar_literal_operands;
 mod tar_mtime;
 mod tar_overwrite;

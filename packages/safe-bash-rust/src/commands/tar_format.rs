@@ -115,7 +115,78 @@ fn header(
     h
 }
 
+fn gnu_number(field: &mut [u8], value: i128) {
+    let width = field.len() - 1;
+    if (0..1_i128 << (width * 3)).contains(&value) {
+        field[..width].copy_from_slice(format!("{value:0width$o}").as_bytes());
+    } else {
+        let bytes = value.to_be_bytes();
+        field.copy_from_slice(&bytes[bytes.len() - field.len()..]);
+        field[0] |= 0x80;
+    }
+}
+
+fn write_gnu_member(out: &mut Vec<u8>, e: &TarEntry) {
+    // GNU puts the long link before the long name when both are needed.
+    for (kind, body) in [
+        (b'K', e.linkname.as_bytes()),
+        (b'L', e.name.as_bytes()),
+        (e.typeflag, e.content.as_slice()),
+    ] {
+        let extended = matches!(kind, b'K' | b'L');
+        if extended && body.len() <= 100 {
+            continue;
+        }
+        let mut h = [0; 512];
+        let (name, link, mode, owner, mtime) = if extended {
+            (
+                b"././@LongLink".as_slice(),
+                b"".as_slice(),
+                0o644,
+                [0, 0],
+                0,
+            )
+        } else {
+            (
+                e.name.as_bytes(),
+                e.linkname.as_bytes(),
+                e.mode & 0o7777,
+                [e.uid, e.gid],
+                e.mtime_ns.div_euclid(1_000_000_000),
+            )
+        };
+        h[..name.len().min(100)].copy_from_slice(&name[..name.len().min(100)]);
+        h[157..157 + link.len().min(100)].copy_from_slice(&link[..link.len().min(100)]);
+        gnu_number(&mut h[100..108], mode.into());
+        gnu_number(&mut h[108..116], owner[0].into());
+        gnu_number(&mut h[116..124], owner[1].into());
+        gnu_number(
+            &mut h[124..136],
+            (body.len() + usize::from(extended)) as i128,
+        );
+        gnu_number(&mut h[136..148], mtime);
+        h[148..156].fill(b' ');
+        h[156] = kind;
+        h[257..265].copy_from_slice(b"ustar  \0");
+        let sum: u32 = h.iter().map(|&b| u32::from(b)).sum();
+        h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        out.extend_from_slice(&h);
+        out.extend_from_slice(body);
+        if extended {
+            out.push(0);
+        }
+        out.resize(out.len().next_multiple_of(512), 0);
+    }
+}
+
 pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Result<(), String> {
+    if !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&e.mtime_ns) {
+        return Err("invalid source mtime".into());
+    }
+    if format == "gnu" {
+        write_gnu_member(out, e);
+        return Ok(());
+    }
     let pax = matches!(format, "pax" | "posix");
     let v7 = format == "v7";
     let mut records = String::new();
@@ -155,9 +226,6 @@ pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Res
     } else {
         size
     };
-    if !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&e.mtime_ns) {
-        return Err("invalid source mtime".into());
-    }
     let mtime = if pax {
         e.mtime_ns
     } else {

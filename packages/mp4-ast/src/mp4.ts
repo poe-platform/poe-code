@@ -2925,8 +2925,9 @@ export function buildProbeResultFromDoc(
               discard_padding: Math.round((s.discardPaddingNs ?? 0) * 48000 / 1e9),
               skip_reason: 0, discard_reason: 0 }];
           }
+          // ASF WMV2 timestamps supply editing spans, not demuxer packet durations.
           // The initial fragment packet is buffered before AAC decoder initialization.
-          const unknownDuration = flv1Video || desc?.codecName === "" || (firstPacket && doc.isFragmented &&
+          const unknownDuration = flv1Video || (doc.containerFormat === "asf" && desc?.codecName === "wmv2") || desc?.codecName === "" || (firstPacket && doc.isFragmented &&
             track.declaredSampleCount === 0 && desc?.codecName === "aac");
           packets.push({
             codec_type: track.type,

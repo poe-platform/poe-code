@@ -101,7 +101,7 @@ impl<'a> Filter<'a> {
                 im.gray = true;
             }
             "transpose" | "rotate" => im.remap(ih, iw, |im, x, y| {
-                if self.name == "transpose" && self.param(&["dir"], 0) == Some("2") {
+                if self.name == "transpose" && matches!(self.param(&["dir"], 0), Some("2" | "cclock")) {
                     im.pixels[x * iw + iw - 1 - y]
                 } else {
                     im.pixels[(ih - 1 - x) * iw + y]

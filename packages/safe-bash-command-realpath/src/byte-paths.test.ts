@@ -101,12 +101,12 @@ test("realpath counts original argument bytes before filesystem access", async (
   } finally { await backing.destroy(); }
 });
 
-for (const code of ["EACCES", "ENOTSUP", "EFBIG"] as const) {
-  test(`realpath -m preserves ${code} filesystem refusals`, async () => {
+for (const flag of ["-qm", "-qs"]) for (const code of ["EACCES", "ENOTSUP", "EFBIG"] as const) {
+  test(`realpath ${flag} preserves ${code} filesystem refusals`, async () => {
     const { fs, backing } = await fixture();
     try {
       const denied = { ...fs, async lookup() { throw new FsError(code); } };
-      assert.deepEqual(await run(denied, ["-qm", raw(0xff, 47, 0xfe)]), { exitCode: 1, stdout: [], stderr: [] });
+      assert.deepEqual(await run(denied, [flag, raw(0xff, 47, 0xfe)]), { exitCode: 1, stdout: [], stderr: [] });
     } finally { await backing.destroy(); }
   });
 }

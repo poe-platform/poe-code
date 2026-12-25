@@ -116,7 +116,17 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
           path = absolutePath(prefix);
           fusePath = new BytePath(path);
           if (mode === "e") await statFusePath(context.fs, fusePath, { signal: context.signal });
-          if (strip) return path;
+          if (strip) {
+            if (mode === "E") {
+              admitFilesystemModes(context, "realpath", ["canonical"]);
+              try { await canonicalizePath(context, fusePath, "e"); }
+              catch (error) {
+                context.signal.throwIfAborted();
+                if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR") throw error;
+              }
+            }
+            return path;
+          }
         }
         admitFilesystemModes(context, "realpath", ["canonical"]);
         if (mode === "m") {

@@ -4,7 +4,7 @@ import {createCompressionCodec} from "@poe-code/compression";
 import {createZipCodec, type ZipLimits} from "@poe-code/office-package/zip";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
-import {convertToOutput, readDocument} from "./engine.js";
+import {convert, convertToOutput, readDocument} from "./engine.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
@@ -65,6 +65,33 @@ it.each([false, true])("preserves rich field results in table cells, controls an
   expect((await readDocument({bytes: await documentWithBody(body(code), strict)}, {from: "docx"}, {})).blocks).toEqual(
     (await readDocument({bytes: await documentWithBody(body(`<w:hyperlink r:id="link">${rich}</w:hyperlink>`), strict)}, {from: "docx"}, {})).blocks
   );
+});
+
+it.each([false, true])("preserves namespace-qualified hyperlink tooltips in JSON, HTML and Markdown (strict=%s)", async strict => {
+  const w = strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const cases = [
+    {attributes: 'r:id="link" w:tooltip="Title"', url: target, title: "Title", html: "Title"},
+    {attributes: `r:id="link" xmlns:word="${w}" word:tooltip="café 東京 &amp; &quot;quoted&quot; &amp;amp;"`,
+      url: target, title: 'café 東京 & "quoted" &amp;', html: "café 東京 &amp; &quot;quoted&quot; &amp;amp;"},
+    {attributes: 'w:anchor="target" w:tooltip="Bookmark"', url: "#target", title: "Bookmark", html: "Bookmark"},
+    {attributes: 'r:id="link"', url: target, title: "", html: ""},
+    {attributes: 'w:anchor="target" w:tooltip=""', url: "#target", title: "", html: ""},
+    {attributes: 'r:id="link" xmlns:other="urn:other" other:tooltip="Ignore" tooltip="Ignore"', url: target, title: "", html: ""}
+  ];
+  const bytes = await documentWithBody(cases.map(({attributes}) => `<w:p><w:hyperlink ${attributes}>${run("link")}</w:hyperlink></w:p>`).join(""), strict);
+  const json = await convert([{bytes}], {from: "docx", to: "json"}, {});
+  if (json.kind !== "text") throw new Error("Expected JSON");
+  const expected = cases.map(({url, title}) => ({t: "Para", c: [
+    {t: "Link", c: [["", [], []], [{t: "Str", c: "link"}], [url, title]]}
+  ]}));
+  expect(JSON.parse(json.text).blocks).toEqual(expected);
+  const html = await convert([{bytes}], {from: "docx", to: "html"}, {});
+  if (html.kind !== "text") throw new Error("Expected HTML");
+  expect(html.text.trim()).toBe(cases.map(({url, title, html}) =>
+    `<p><a href="${url.replaceAll("&", "&amp;")}"${title ? ` title="${html}"` : ""}>link</a></p>`).join("\n"));
+  const markdown = await convert([{bytes}], {from: "docx", to: "markdown"}, {});
+  if (markdown.kind !== "text") throw new Error("Expected Markdown");
+  expect((await readDocument({bytes: encode(markdown.text)}, {from: "markdown"}, {})).blocks).toEqual(expected);
 });
 
 it("decodes XML entities exactly once and retains Unicode targets", async () => {

@@ -361,7 +361,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           }
           await flush();
         }
-        if (hyperlink) inlines.push({t: "Link", c: [attr, content, [hyperlink.url || (hyperlink.fragment ? `#${hyperlink.fragment}` : ""), ""]]});
+        if (hyperlink) inlines.push({t: "Link", c: [attr, content, [hyperlink.url || (hyperlink.fragment ? `#${hyperlink.fragment}` : ""), numberingAttribute(child, "tooltip") ?? ""]]});
         else inlines.push(...content);
       }
       if (field) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unclosed or cross-paragraph DOCX field is unsupported", "docx");

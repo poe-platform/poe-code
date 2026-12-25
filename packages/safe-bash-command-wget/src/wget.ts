@@ -217,6 +217,8 @@ async function parseWget(context: CommandContext, limits: NetworkLimits, transpo
   if (data !== undefined) result.data.push({ kind: "raw", value: data });
   // Wget reads '-' as a filename, while curl's binary data mode treats it as stdin.
   else if (file !== undefined) result.data.push({ kind: "binary", value: `@${file === "-" ? "./-" : file}` });
+  // Wget preserves non-POST custom request bodies on 301/302 redirects.
+  result.post301 = result.post302 = result.method !== undefined && result.method !== "POST";
   if (!result.help && !result.version) {
     if (noProxy && transport?.direct !== true) throw new CurlError(2, "Transport cannot guarantee direct routing for --no-proxy");
     if (inputFile !== undefined) {

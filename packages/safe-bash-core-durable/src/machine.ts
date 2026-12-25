@@ -143,7 +143,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 107;
+  version: 108;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -333,7 +333,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 107, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 108, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2484,8 +2484,9 @@ export class DurableExecution {
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             state.signals = [];
-            state.inheritedJobs = structuredClone([...state.inheritedJobs, ...state.jobs].filter(job => job.listed));
+            state.inheritedJobs = structuredClone([...state.inheritedJobs, ...state.jobs]);
             state.jobs = [];
+            for (const job of state.inheritedJobs) if (job.status !== null && job.id !== state.lastBackground) { job.notified = true; this.#hideJob(job); }
             if (!state.inherit_errexit) state.errexit = false;
             frame.phase = "body";
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;

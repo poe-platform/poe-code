@@ -1175,7 +1175,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 107
+job without losing the selected result during restore. Checkpoint format 108
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including logical task identifiers, `-p`
@@ -1183,6 +1183,9 @@ printing only those identifiers, and `-n` selecting states not yet reported.
 Listing a running job does not prevent waiting for it; completion becomes
 reportable again. `-r` selects running jobs, while `-s` has no matches until
 terminal stop support is available. Explicit selectors bypass these state filters.
+Explicit listings retire completed, notified selectors before the next operand;
+their numeric receipts remain available to `wait`. PID-only listings do not mark
+a job notified, but retire one whose completion was already reported.
 `jobs -x command args…` replaces matching `%` selectors with logical identifiers
 and dispatches the resulting command, preserving prefix variables and redirections.
 These identifiers refer to durable tasks, rather than operating-system processes.
@@ -1193,6 +1196,9 @@ without changing the parent shell's notification state. Command substitutions
 also retain a private inherited listing, across functions, eval, nested
 substitutions and external commands. New children use job numbers after those
 inherited entries; inherited listings count toward the saved job limit.
+Substitutions also inherit completed numeric receipts whose selectors were already
+removed. On entry, completed jobs other than the latest background job lose their
+selectors in the private view; numeric waits retain their recorded exit status.
 Completion in the parent updates its own receipt while the copied listing keeps
 its previously observed state. Explicit subshells and compound pipeline stages
 start with an empty job listing. Restore validates each inherited record against

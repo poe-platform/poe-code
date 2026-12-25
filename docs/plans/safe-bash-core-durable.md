@@ -4433,3 +4433,33 @@ succeeded and published 0.0.141. Downloaded archive: 49 files, exact gitHead,
 sha512-CONZQ88F+DG13O15tfmfR9ezZrXPkcfwLYvJ1+EbEjyCxXlmSxWzElQ5NFmXW3h7AWFoiFwAnnUu8A+TMs3xBQ==.
 All ten installed public-import marker tests, seven background fresh-process
 checks and four job-marker process restarts passed. Delivery worktree removed.
+
+Inherited completed-receipt retirement is locally verified. Six of nine new
+native stdin/script fixtures failed first: older completed selectors remained
+visible in a substitution, and receipts hidden in the parent disappeared.
+Format 108 copies all retained receipts, retires older completed selectors in
+the private substitution view, and preserves numeric status through nested
+substitutions. Snapshot provenance now includes hidden parent receipts and
+rejects attempts to resurrect their selectors. A separate failing validation
+test confirmed that forged visibility was previously accepted.
+
+All 2,129 tests, lint/source/test typechecks, build and diff checks pass. Four
+actual process restarts cover substitution entry, nested wait, published -p
+result and pending host output, retaining one child execution and two printf
+effects. Awaiting isolated delivery; consumers remain unhooked.
+
+Additional concrete native behaviors remain to implement: cleanup of owned
+children completed while another child is the latest background job inside a
+substitution (out/durable-substitution-owned-retirement-native.json), and numeric
+wait after a synthetic inherited wait-job observation has been hidden (the
+last case in out/durable-inherited-child-retirement-native.json returns zero).
+Stage-level reporting and terminal stop/continue remain unfinished. The full
+96-hour implementation/testing goal remains active.
+
+Explicit listing retirement delivery verified: local 324550a2e8 became remote
+main d31ea2bf6913b9bc3de5fd165fdf5f4e726ba314. Isolated Node 26 Turbo build/lint/tests
+passed all 2,119 tests and six fresh-process recoveries. Owning CI 51752401087
+succeeded and published 0.0.142. Downloaded archive: 49 files, exact gitHead,
+sha512-53gEYPqnuLOVncucd/znjX7R1WWSHMGwh0H9GvQHgw2qXdvDOA6n7CYOqKvdHByGyGqCrV3/uUSgIFnPgV+a8g==.
+All 15 installed public-import retirement tests, seven background fresh-process
+checks and six jobs process restarts passed. Delivery worktree removed.

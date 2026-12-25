@@ -203,7 +203,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 107 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
+  if (value.version !== 108 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1346,7 +1346,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (inherited.length !== origin.length) return invalid();
     for (const job of inherited) {
       const original = origin.find(candidate => candidate.id === job.id);
-      if (!original || job.script !== original.script || job.list !== original.list || job.number !== original.number ||
+      if (!original || job.script !== original.script || job.list !== original.list || job.number !== original.number || !original.listed && job.listed ||
         job.observation === undefined && job.status !== null && (job.status !== original.status || job.completed !== original.completed)) return invalid();
     }
   };
@@ -1358,7 +1358,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if ((entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') && entry.saved !== null) {
         const saved = entry.saved as Record<string, unknown>;
         checkInheritedJobs(saved, inheritedOrigin);
-        inheritedOrigin = entry.kind === 'substitution' ? [...saved.inheritedJobs as Snapshot['jobs'], ...saved.jobs as Snapshot['jobs']].filter(job => job.listed) : [];
+        inheritedOrigin = entry.kind === 'substitution' ? [...saved.inheritedJobs as Snapshot['jobs'], ...saved.jobs as Snapshot['jobs']] : [];
         environments.push(saved);
       }
     }

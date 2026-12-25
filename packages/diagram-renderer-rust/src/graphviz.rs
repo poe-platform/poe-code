@@ -3024,6 +3024,33 @@ fn gv_svg_arrow(point: GvPoint, previous: GvPoint, attributes: &GvAttrs) -> Stri
     )
 }
 
+fn gv_linear_gradient(node: &GvLayoutNode, id: &str) -> String {
+    let a = &node.attributes;
+    if !a.get("style").unwrap_or("").contains("filled") {
+        return String::new();
+    }
+    if a.get("style").unwrap_or("").split(',').any(|style| matches!(style.trim(), "striped" | "wedged" | "radial"))
+        || matches!(a.get("shape"), Some("none" | "plaintext"))
+    {
+        return String::new();
+    }
+    let Some(colors) = a.get("fillcolor").filter(|s| s.contains(':')) else {
+        return String::new();
+    };
+    // Consume at most two colors; a longer list cannot grow the SVG stop list.
+    let mut colors = colors.split(':');
+    let first = colors.next().filter(|s| !s.is_empty()).unwrap_or("black");
+    let second = colors.next().filter(|s| !s.is_empty()).unwrap_or("black");
+    let angle = (gv_numeric(a.get("gradientangle"), 0., 0.) % 360.).to_radians();
+    let dx = node.width / 2. * angle.cos();
+    let dy = node.height / 2. * angle.sin();
+    format!(
+        "<defs><linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\"><stop offset=\"0\" stop-color=\"{}\"/><stop offset=\"1\" stop-color=\"{}\"/></linearGradient></defs>",
+        gv_fmt(node.x - dx), gv_fmt(node.y + dy), gv_fmt(node.x + dx), gv_fmt(node.y - dy),
+        gv_xml_escape(first), gv_xml_escape(second)
+    )
+}
+
 fn gv_render_svg(layout: &GvGraphLayout) -> String {
     let mut content: Vec<String> = vec![format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}pt\" height=\"{}pt\" viewBox=\"0 0 {} {}\"><g class=\"graph\"><title>{}</title>",
@@ -3119,7 +3146,8 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
         }
         let id = format!("node-gradient-{index}");
         let mut painted = n.clone();
-        if let Some(gradient) = radial::gradient(n, &id).filter(|gradient| !gradient.is_empty()) {
+        let gradient = radial::gradient(n, &id).unwrap_or_else(|| gv_linear_gradient(n, &id));
+        if !gradient.is_empty() {
             content.push(gradient);
             painted.attributes.insert("fillcolor", &format!("url(#{id})"));
         }

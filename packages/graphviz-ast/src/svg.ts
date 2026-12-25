@@ -164,6 +164,18 @@ function stripeColors(value: string): [string, number][] {
   }
   return colors.filter(([, weight]) => weight > 0);
 }
+function linearGradient(node: LayoutNode, id: string): string {
+  const a = node.attributes;
+  if (!a.style?.includes("filled") || !a.fillcolor?.includes(":")) return "";
+  if (a.style.split(",").some(style => ["striped", "wedged", "radial"].includes(style.trim()))) return "";
+  if (["none", "plaintext"].includes(a.shape ?? "")) return "";
+  // Graphviz linear fills use only the first two colors, even for longer lists.
+  const [first, second] = a.fillcolor.split(":", 2);
+  const angle = (numeric(a.gradientangle, 0) % 360) * Math.PI / 180;
+  const dx = node.width / 2 * Math.cos(angle);
+  const dy = node.height / 2 * Math.sin(angle);
+  return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(node.x - dx)}" y1="${f(node.y + dy)}" x2="${f(node.x + dx)}" y2="${f(node.y - dy)}"><stop offset="0" stop-color="${escape(graphvizColor(first || "black", a.colorscheme))}"/><stop offset="1" stop-color="${escape(graphvizColor(second || "black", a.colorscheme))}"/></linearGradient></defs>`;
+}
 function record(node: LayoutNode): string {
   const walk = (
     fields: RecordField[],
@@ -292,7 +304,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     checkBudget?.();
     if (n.attributes.style?.includes("invis")) continue;
     const id = `node-gradient-${index}`;
-    const gradient = radialGradient(n, id);
+    const gradient = radialGradient(n, id) ?? linearGradient(n, id);
     if (gradient) append(gradient);
     const painted = gradient ? { ...n, attributes: { ...n.attributes, fillcolor: `url(#${id})` } } : n;
     append(

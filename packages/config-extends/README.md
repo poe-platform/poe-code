@@ -12,12 +12,14 @@ flowchart LR
 
 ## Get started
 
+The first eligible value wins; later layers fill missing fields. Put project overrides before defaults.
+
 ```ts
 import { mergeLayers } from "@poe-code/config-extends";
 
 const result = mergeLayers([
-  { source: "defaults", data: { retries: 2, model: "fast" } },
-  { source: "project", data: { retries: 4 } }
+  { source: "project", data: { retries: 4 } },
+  { source: "defaults", data: { retries: 2, model: "fast" } }
 ]);
 console.log(result.data); // { retries: 4, model: "fast" }
 console.log(result.sources); // Records which layer supplied each field.

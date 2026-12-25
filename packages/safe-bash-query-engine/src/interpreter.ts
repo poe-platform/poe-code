@@ -1846,7 +1846,8 @@ export class Interpreter {
     }
     if (name === "limit") {
       for await (const argument of this.run(args[0]!, input)) {
-        if (!isNumber(argument) || !Number.isSafeInteger(Math.ceil(numberValue(argument))) || numberValue(argument) < 0) throw new JqError("limit requires a nonnegative number within the safe integer range");
+        if (isNumber(argument) && numberValue(argument) < 0) throw new JqError("limit doesn't support negative count");
+        if (!isNumber(argument) || !Number.isSafeInteger(Math.ceil(numberValue(argument)))) throw new JqError("limit requires a nonnegative number within the safe integer range");
         const count = numberValue(argument);
         if (count === 0) continue;
         let emitted = 0;

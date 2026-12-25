@@ -64,7 +64,7 @@ it("round trips paragraphs, Unicode, emphasis, lists and tables through an indep
   assert.equal(result.exitCode, 0, result.stderr);
   const html = await readRtf(files.get("/input.rtf")!, "html");
   for (const fragment of ["First paragraph: café 中文 😀 {braces} \\ slash", '<strong><span style="font-size:11pt">Bold</span></strong>', '<em><span style="font-size:11pt">italic</span></em>',
-    '<p><span style="font-size:11pt">Normal paragraph</span></p>', "Bullet item", "3.", "Third item", "4.", "Fourth item", "<table>", '<td><span style="font-size:11pt">Left cell', '<td><span style="font-size:11pt">Right cell'])
+    '<p style="text-align:left"><span style="font-size:11pt">Normal paragraph</span></p>', "Bullet item", "3.", "Third item", "4.", "Fourth item", "<table>", '<td style="text-align:left"><span style="font-size:11pt">Left cell', '<td style="text-align:left"><span style="font-size:11pt">Right cell'])
     assert.ok(html.includes(fragment), `Missing ${fragment}: ${html}`);
   assert.deepEqual(files.get("/input.docx"), source);
 });

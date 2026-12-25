@@ -68,7 +68,7 @@ it(`keeps recorded Roman story fields (${reference.name}, ${format})`, async () 
     } else if (format === "rtf") {
       const rtf = decode(output), instruction = `{\\*\\fldinst SEQ AutoNr \\\\* ${reference.name.endsWith("roman") ? "roman" : "ROMAN"}}`;
       assert.equal(rtf.split(instruction).length - 1, 3);
-      assert.equal(rtf.split('{\\fldrslt {\\plain\\kerning0\\cf0\\f1\\fs24 }}').length - 1, 3);
+      assert.equal(rtf.split('{\\fldrslt {\\plain\\kerning0\\cf0\\f1\\fs24\\expndtw0 }}').length - 1, 3);
       assert.ok(rtf.includes(`{\\${reference.name.startsWith("header") ? "header" : "footer"}`));
     } else assert.deepEqual(output, new TextEncoder().encode("\ufeffBody page one.\nBody page two.\n"));
   } finally {await fs.destroy();}

@@ -136,7 +136,8 @@ export function formatFunction(name: string, body: number, program: Script[], wo
     for (const redirect of value.redirects) {
       if (redirect.operatorSpelling === '') continue;
       put(' ');
-      if (redirect.operator === '>&' || redirect.operator === '<&' || redirect.fd !== (redirect.operator.startsWith('<') ? 0 : 1)) put(String(redirect.fd));
+      if (redirect.variable) { put('{'); put(redirect.variable); put('}'); }
+      else if (redirect.operator === '>&' || redirect.operator === '<&' || redirect.fd !== (redirect.operator.startsWith('<') ? 0 : 1)) put(String(redirect.fd));
       put(redirect.operatorSpelling ?? (redirect.operator === '<&' && redirect.word.plain === '-' ? '>&' : redirect.operator));
       if ('document' in redirect) { spelling(redirect.spelling); documents.push(redirect); }
       else {

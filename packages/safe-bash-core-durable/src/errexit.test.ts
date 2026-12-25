@@ -67,10 +67,10 @@ test('a live pause after errexit unwinding retains compound files for EXIT and v
       assert.equal(unwind.kind, 'unwind'); const cleanup = unwind.cleanup!;
       if (mutation === 'missing') delete unwind.cleanup;
       else if (mutation === 'phase') Object.assign(cleanup, { phase: 'invalid' });
-      else if (mutation === 'resource') cleanup.resources[0] = 'stdout';
-      else if (mutation === 'duplicate') cleanup.resources.push(cleanup.resources[0]!);
+      else if (mutation === 'resource') saved.retained[0] = 'stdout';
+      else if (mutation === 'duplicate') saved.retained.push(saved.retained[0]!);
       else if (mutation === 'fds') cleanup.fds['1'] = 'missing';
-      else if (mutation === 'saved') cleanup.saved['1'] = cleanup.resources[0]!;
+      else if (mutation === 'saved') cleanup.saved['1'] = 'missing';
       else if (mutation === 'positional') Object.assign(cleanup, { positional: [1] });
       else cleanup.phase = 'unwind';
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, files: execution.files }), /snapshot/i, mutation);

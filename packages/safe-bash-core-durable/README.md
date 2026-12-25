@@ -1547,7 +1547,34 @@ before-redirection → move descriptor → after-redirection → command → res
     pause / restore                      pause / restore
 ```
 
-The current checkpoint format is version 92. It includes output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+`{name}>file` allocates a descriptor at least 10 and assigns its number to
+`name`. It stays open after the command, including when its variable was local
+to a function. Indexed and associative array destinations such as
+`{fds[i++]}>file` can pause during their subscript expansion. The
+`before-redirection` event includes the variable spelling; an array destination
+also emits `before-descriptor-variable` before evaluating the subscript.
+
+```bash
+: {output}>report
+emit first >&"$output"
+{ : {saved}>&3; } 3>details
+emit second >&"$saved"
+```
+
+Aliases share one retained file and position. Restoring the execution keeps the
+same file even if its pathname changed. A child scope releases its new files
+when it exits; a pipeline child can keep using a borrowed file after the parent
+closes its descriptor. Cleanup emits `before-close` and can itself be paused and
+restored. `shopt -s varredir_close` limits named allocations to the opening
+command's scope. An ordinary `{name}>&-` close is scoped and undone afterward.
+
+```text
+open → bind variable → command finishes → aliases keep the file alive
+                                             ↓ last reference leaves
+                                        before-close → release
+```
+
+The current checkpoint format is version 93. It includes named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

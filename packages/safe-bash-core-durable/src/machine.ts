@@ -1,3 +1,4 @@
+import { descriptorReferences } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
@@ -64,13 +65,13 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
-  | { kind: 'read-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
-      reference: number; name: string; prefix: true; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
+  | { kind: 'read-target' | 'descriptor-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
+      reference: number; name: string; prefix: boolean; fd?: number | null; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
   | { kind: 'arithmetic-reference'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'warning' | 'finish';
       reference: number; name: string; subscript: Value; prefix: boolean; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; unreadable: boolean; evaluation: ArithmeticState | null }
   | { kind: 'unset'; script: number; list: number; command: number; phase: 'next' | 'subscript' | 'evaluate' | 'remove' | 'error' | 'finish';
@@ -111,7 +112,7 @@ export type Frame =
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
-  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; admitted: boolean; resources: string[]; saved: Record<string, string>; changed: number[]; close?: string }
+  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true }
@@ -122,11 +123,11 @@ export type Frame =
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | "failglob" | null;
-      reference?: number; cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[]; resources: string[] } }
+      reference?: number; cleanup?: { phase: 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 92;
+  version: 93;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -147,6 +148,9 @@ export interface Snapshot {
   failglob: boolean;
   globstar: boolean;
   noclobber: boolean;
+  varredir_close: boolean;
+  retained: string[];
+  closing: string | null;
   frames: Frame[];
   variables: Variables;
   globalWrites: Record<string, { value: Variable; exported: boolean }>;
@@ -181,6 +185,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-descriptor-variable'; sequence: number; offset: number; variable: Value; fd: number | null }
   | { kind: 'before-unset-element'; sequence: number; offset: number; name: string; key: Value }
   | { kind: 'before-declaration-list'; sequence: number; offset: number; name: string; argument: Value }
   | { kind: 'before-declaration'; sequence: number; offset: number; name: string; argument: Value }
@@ -234,7 +239,7 @@ type FrameBoundary = (
   | { kind: 'waiting'; sequence: number }
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: Value }
   | { kind: "before-here-string"; sequence: number; offset: number; fd: number }
-  | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: Value }
+  | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: Value; variable?: Value }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return" | "discard"; frame: Exclude<Frame["kind"], "unwind"> }
@@ -297,7 +302,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 92, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 93, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -364,14 +369,14 @@ export class DurableExecution {
 
   get executionState(): "running" | "pausing" | "paused" | "finished" | "failed" {
     if (this.#failure) return "failed";
-    if (!this.#state.frames.length) return "finished";
+    if (!this.#state.frames.length && !this.#state.retained.length) return "finished";
     if (this.#pauseRequest) return this.#pauseRequest.acknowledged ? "paused" : "pausing";
     return this.#running || this.#runActive ? "running" : "paused";
   }
 
   pause(): Promise<void> {
     if (this.#failure) return Promise.reject(this.#failure.reason);
-    if (!this.#state.frames.length) return Promise.reject(new Error("Execution is finished"));
+    if (!this.#state.frames.length && !this.#state.retained.length) return Promise.reject(new Error("Execution is finished"));
     if (!this.#runActive && !this.#running) return Promise.resolve();
     if (!this.#pauseRequest) {
       let acknowledge!: () => void;
@@ -482,7 +487,7 @@ export class DurableExecution {
     finally {
       this.#task = this.#state; this.#taskId = '0';
       this.#running = false; this.#owner.busy = false;
-      if (!this.#state.frames.length) this.#options.signal?.removeEventListener('abort', this.#abortWake);
+      if (!this.#state.frames.length && !this.#state.retained.length) this.#options.signal?.removeEventListener('abort', this.#abortWake);
       if (this.#pauseRequest && !this.#failure) { this.#pauseRequest.acknowledged = true; this.#pauseRequest.acknowledge(); }
     }
   }
@@ -523,6 +528,7 @@ export class DurableExecution {
         return { ...event, sequence: ++this.#state.sequence };
       }
       while (state.frames.length) {
+        const released = await this.#collectDescriptors(); if (released) return released;
         const active = state.frames.at(-1);
         const invocation = active?.kind === 'simple' && active.invocation?.started ? this.invocations.get(active.invocation.id)?.invocation : undefined;
         if (active?.kind === 'simple' && (invocation?.result || invocation?.failure)) {
@@ -574,17 +580,6 @@ export class DurableExecution {
             }
             state.fds = cleanup.saved;
             cleanup.fds = cleanup.saved;
-            if (cleanup.phase === 'release') {
-              const id = cleanup.resources.pop()!;
-              if (this.#state.descriptions[id]?.kind === 'document') delete this.#state.descriptions[id];
-              else await this.#release(id);
-              cleanup.phase = 'trap';
-            }
-            if (cleanup.resources.length) {
-              cleanup.phase = 'release';
-              return { kind: 'before-close', sequence: ++this.#state.sequence,
-                offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset, binding: cleanup.resources.at(-1)! };
-            }
           }
           if (!cleanup && frame.phase === "before" && (frame.action === "exit" || frame.action === "return" &&
             (destination?.kind === "subshell" || destination?.kind === "substitution" || destination?.kind === "pipeline"))) {
@@ -606,7 +601,7 @@ export class DurableExecution {
           }
           const target = state.frames.length - 2 === frame.target;
           if (pending.kind === "redirect") {
-            const event = await this.#closeRedirect(pending, cleanup?.resources);
+            const event = await this.#closeRedirect(pending);
             if (event) return event;
           }
           if (pending.kind === 'pipeline-join') {
@@ -629,7 +624,7 @@ export class DurableExecution {
             }
           }
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
-            pending.kind !== 'read-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
+            pending.kind !== 'read-target' && pending.kind !== 'descriptor-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && frame.action === 'discard' && pending.kind === 'script') {
             const lists = this.#program[pending.script]!.lists;
@@ -725,7 +720,7 @@ export class DurableExecution {
           const command = list.commands[index]!;
           if (command.redirects.length) {
             state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: index,
-              phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds, changed: [] });
+              phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds, undo: [] });
             state.fds = { ...state.fds };
           }
           const firstArgument = command.kind === 'simple' ? command.words.findIndex(word => word.assignment === null) : -1;
@@ -821,10 +816,12 @@ export class DurableExecution {
           }
           continue;
         }
-        if (frame.kind === 'read-target') {
+        if (frame.kind === 'read-target' || frame.kind === 'descriptor-target') {
           const parent = state.frames.at(-2)!;
-          if (parent.kind !== 'read') throw new Error('Invalid read destination owner');
-          const variable = Object.hasOwn(parent.assignments, frame.name) ? parent.assignments[frame.name]
+          const read = parent.kind === 'read' ? parent : undefined;
+          const redirect = frame.kind === 'descriptor-target' ? state.frames.at(-3) : undefined;
+          if (!read && redirect?.kind !== 'redirect') throw new Error('Invalid variable destination owner');
+          const variable = read && Object.hasOwn(read.assignments, frame.name) ? read.assignments[frame.name]
             : Object.hasOwn(state.variables, frame.name) ? state.variables[frame.name] : undefined;
           const associative = isArrayVariable(variable) && variable.kind === 'associative';
           if (frame.phase === 'expand') {
@@ -832,7 +829,7 @@ export class DurableExecution {
             if (parsed.kind !== 'simple') throw new Error('Invalid read subscript source');
             frame.phase = 'subscript';
             state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command,
-              reference: frame.reference, word: 0, element: parsed.words[0]!.array!.elements[0]!.subscript!, part: 0, prefix: true, mode: 'scalar', redirect: false,
+              reference: frame.reference, word: 0, element: parsed.words[0]!.array!.elements[0]!.subscript!, part: 0, prefix: frame.prefix, mode: 'scalar', redirect: false,
               fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
             continue;
           }
@@ -860,9 +857,34 @@ export class DurableExecution {
               frame.key = String(key);
             }
             frame.arrayKind = associative ? 'associative' : 'indexed'; frame.phase = 'write';
-            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: parent.values![parent.index!]! };
+            if (frame.kind === 'descriptor-target' && frame.fd === null) continue;
+            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: read ? read.values![read.index!]! : String(frame.fd) };
+          }
+          if (frame.phase === 'write' && redirect?.kind === 'redirect') {
+            let valid = frame.key!.length > 0;
+            if (valid && !associative) valid = frame.key !== '@' && frame.key !== '*' && !String(frame.key).startsWith('-');
+            const redirection = command.redirects[redirect.index]!;
+            const target = redirect.target!;
+            let failure: unknown;
+            try {
+              if (!valid) throw new Error('bad array subscript');
+              if (frame.fd === null) redirect.selected = this.#descriptorValue(isArrayVariable(variable) ? readElement(variable, frame.key!, amount => this.#patternWork(amount)) : frame.key === '0' ? readVariable(state.variables, frame.name, amount => this.#patternWork(amount)) : undefined);
+              else writeElement(state.variables, frame.name, frame.key!, String(frame.fd), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
+            } catch (reason) { failure = reason; }
+            state.frames.pop();
+            if (failure) {
+              if (frame.fd !== null) delete state.fds[String(frame.fd)];
+              delete redirect.selected;
+              await this.#diagnostic(joinValues([redirection.variable!, ': ', failure instanceof Error ? failure.message : String(failure), '\n']));
+              state.frames.pop(); redirect.phase = 'body'; state.status = command.negate ? 0 : 1;
+              return this.#completed(frame, true);
+            }
+            if (frame.fd === null) continue;
+            redirect.index++; redirect.target = null; redirect.phase = 'targets'; delete redirect.selected;
+            return { kind: 'after-redirection', sequence: ++this.#state.sequence, offset: command.offset, fd: frame.fd!, target };
           }
           if (frame.phase === 'write') {
+            if (!read) throw new Error('Invalid read destination');
             let valid = frame.key!.length > 0;
             if (valid && !associative) {
               try { valid = typeof frame.key === 'string' && String(BigInt.asIntN(64, BigInt(frame.key))) === frame.key && !frame.key.startsWith('-'); }
@@ -870,14 +892,14 @@ export class DurableExecution {
             }
             if (!valid) {
               await this.#diagnostic(joinValues([frame.name, '[', frame.key!, ']: bad array subscript\n']));
-              parent.status = 1; parent.index = parent.names.length;
+              read.status = 1; read.index = read.names.length;
             } else {
-              const destination = Object.hasOwn(parent.assignments, frame.name) ? parent.assignments : state.variables;
-              writeElement(destination, frame.name, frame.key!, parent.values![parent.index!]!, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
-              parent.index!++;
+              const destination = Object.hasOwn(read.assignments, frame.name) ? read.assignments : state.variables;
+              writeElement(destination, frame.name, frame.key!, read.values![read.index!]!, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
+              read.index!++;
             }
-            parent.phase = 'assign'; state.frames.pop();
-            if (parent.index! < parent.names.length) return { kind: 'before-read-assignment', sequence: ++this.#state.sequence, offset: command.offset, fd: parent.fd };
+            read.phase = 'assign'; state.frames.pop();
+            if (read.index! < read.names.length) return { kind: 'before-read-assignment', sequence: ++this.#state.sequence, offset: command.offset, fd: read.fd };
             continue;
           }
           if (frame.phase === 'error') {
@@ -2169,7 +2191,7 @@ export class DurableExecution {
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             }
-          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'read-target') throw new Error("Invalid expansion owner");
+          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
             if (frame.phase === 'expand') {
@@ -2217,9 +2239,9 @@ export class DurableExecution {
               }
               wrapper.target = frame.fields.length === 1 ? frame.fields[0]! : '-';
               wrapper.phase = "apply";
-              return { kind: "before-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
+              return { kind: "before-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target, ...(redirect.variable === undefined ? {} : { variable: redirect.variable }) };
             }
-            if (parent.kind === 'unset' || parent.kind === 'arithmetic-reference' || parent.kind === 'read-target') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
+            if (parent.kind === 'unset' || parent.kind === 'arithmetic-reference' || parent.kind === 'read-target' || parent.kind === 'descriptor-target') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
             else if (parent.kind === 'declaration-operand') {
               if (parent.phase === 'key') { parent.key = joinValues(frame.fields); parent.phase = 'value'; }
               else { parent.value = joinValues(frame.fields); parent.phase = 'finish'; }
@@ -2351,7 +2373,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2389,11 +2411,27 @@ export class DurableExecution {
           }
           const redirect = command.redirects[wrapper.index]!;
           const target = wrapper.target!;
+          let fd = redirect.fd;
+          const namedClose = redirect.variable !== undefined && target === '-' && (redirect.operator === '>&' || redirect.operator === '<&');
+          const opened = redirect.operator !== '>&' && redirect.operator !== '<&' ? this.#availableDescriptor(0) : undefined;
           const descriptorTarget = (redirect.operator === '>&' || redirect.operator === '<&') && target.length > 0 && [...target].every(character => character >= '0' && character <= '9');
-          const outputFile = redirect.operator === '>&' && redirect.fd === 1 && !redirect.move && target !== '-' && target.length > 0 && !descriptorTarget;
+          const outputFile = redirect.operator === '>&' && redirect.variable === undefined && fd === 1 && !redirect.move && target !== '-' && target.length > 0 && !descriptorTarget;
           this.#admitCommand();
           try {
-            let changed = true;
+            if (redirect.variable !== undefined) {
+              if (namedClose) {
+                if (typeof redirect.variable !== 'string' || !identifier(redirect.variable)) {
+                  if (wrapper.selected === undefined) {
+                    const reference = this.#compileReference(redirect.variable);
+                    if (!reference) throw new Error('ambiguous redirect');
+                    state.frames.push({ kind: 'descriptor-target', script: frame.script, list: frame.list, command: frame.command,
+                      ...reference, phase: 'expand', prefix: false, fd: null, expression: '', key: null, arrayKind: null, evaluation: null });
+                    return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd: null };
+                  }
+                  fd = wrapper.selected;
+                } else fd = this.#descriptorValue(readVariable(state.variables, redirect.variable, amount => this.#patternWork(amount)));
+              } else fd = this.#availableDescriptor(10, opened);
+            }
             if (redirect.operator === "<<" || redirect.operator === "<<-" || redirect.operator === "<<<") {
               const bytes = valueBytes(target);
               const buffered = Object.values(this.#state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0);
@@ -2403,23 +2441,27 @@ export class DurableExecution {
               const id = crypto.randomUUID();
               this.#state.descriptions[id] = { kind: "document", bytes: Array.from(bytes), position: 0 };
               wrapper.resources.push(id);
-              state.fds[String(redirect.fd)] = id;
+              if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
+              state.fds[String(fd)] = id;
             } else if (!outputFile && (redirect.operator === ">&" || redirect.operator === "<&")) {
-              if (target === "-") delete state.fds[String(redirect.fd)];
+              if (target === "-") {
+                if (state.fds[String(fd)] !== undefined) this.#saveDescriptor(wrapper, fd);
+                delete state.fds[String(fd)];
+              }
               else {
                 if (!descriptorTarget || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
                 const descriptor = Number(target);
-                if (descriptor === redirect.fd) changed = false;
-                else {
+                if (descriptor !== fd) {
                   const source = state.fds[String(descriptor)];
                   if (source === undefined) throw new FsError("EBADF");
+                  const restoreSource = redirect.variable !== undefined || state.fds[String(fd)] !== undefined;
+                  if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, Math.max(10, descriptor + 1));
                   if (redirect.move) {
-                    if (state.fds[String(redirect.fd)] !== undefined) {
-                      if (!wrapper.changed.includes(descriptor)) wrapper.changed.push(descriptor);
-                    } else if (!wrapper.changed.includes(descriptor)) delete wrapper.saved[String(descriptor)];
+                    if (restoreSource) this.#saveDescriptor(wrapper, descriptor, 10, fd);
+                    else if (!wrapper.undo.some(entry => entry.fd === descriptor)) delete wrapper.saved[String(descriptor)];
                     delete state.fds[String(descriptor)];
                   }
-                  state.fds[String(redirect.fd)] = source;
+                  state.fds[String(fd)] = source;
                 }
               }
             } else {
@@ -2442,10 +2484,21 @@ export class DurableExecution {
               DurableExecution.#owners.set(binding, this.#owner);
               wrapper.resources.push(id);
               this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
-              state.fds[String(redirect.fd)] = id;
-              if (outputFile) { state.fds['2'] = id; if (!wrapper.changed.includes(2)) wrapper.changed.push(2); }
+              if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
+              state.fds[String(fd)] = id;
+              if (outputFile) { this.#saveDescriptor(wrapper, 2); state.fds['2'] = id; }
             }
-            if (changed && !wrapper.changed.includes(redirect.fd)) wrapper.changed.push(redirect.fd);
+            if (redirect.variable !== undefined && !namedClose) {
+              if (typeof redirect.variable === 'string' && identifier(redirect.variable)) writeVariable(state.variables, redirect.variable, String(fd), amount => this.#patternWork(amount));
+              else {
+                const reference = this.#compileReference(redirect.variable);
+                if (!reference) throw new Error('Invalid descriptor variable');
+                wrapper.phase = 'variable'; wrapper.selected = fd;
+                state.frames.push({ kind: 'descriptor-target', script: frame.script, list: frame.list, command: frame.command,
+                  ...reference, phase: 'expand', prefix: false, fd, expression: '', key: null, arrayKind: null, evaluation: null });
+                return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd };
+              }
+            }
           } catch (reason) {
             if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();
@@ -2455,10 +2508,11 @@ export class DurableExecution {
             state.status = command.negate ? 0 : 1;
             return this.#completed(frame, true);
           }
+          delete wrapper.selected;
           wrapper.index++;
           wrapper.target = null;
           wrapper.phase = "targets";
-          return { kind: "after-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target };
+          return { kind: "after-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd, target };
         }
         if (frame.kind === 'arithmetic-command') {
           if (frame.phase === 'enter') {
@@ -2812,7 +2866,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -3119,6 +3173,8 @@ export class DurableExecution {
       }
       this.#eventSource = this.#state.source;
       state.signals = [];
+      state.fds = {};
+      const released = await this.#collectDescriptors(); if (released) return released;
       return { kind: "finished", sequence: this.#state.sequence, exitCode: state.status };
 
   }
@@ -3141,18 +3197,23 @@ export class DurableExecution {
       for (let index = state.frames.length - 1; index > target; index--) {
         const entry = state.frames[index]!;
         if (entry.kind !== 'redirect') continue;
-        saved = entry.saved;
+        saved = { ...saved };
+        for (const change of entry.undo) {
+          const id = entry.saved[String(change.fd)];
+          if (id === undefined) delete saved[String(change.fd)]; else saved[String(change.fd)] = id;
+          if (change.backup !== null) delete saved[String(change.backup)];
+        }
         const owner = this.#program[entry.script]!.lists[entry.list]!.commands[entry.command]!;
         if (command.kind === 'simple' && owner.kind === 'simple' ||
           (redirectFailure || command.kind === 'subshell') && entry.script === frame.script && entry.list === frame.list && entry.command === frame.command) {
-          fds = entry.saved;
+          fds = { ...saved };
           const call = state.frames[index + 1];
           if ((call?.kind === 'call' || call?.kind === 'source') && call.positional !== null) positional = call.positional;
         }
       }
       state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
         phase: "before", action: "exit", status: state.status, target, interrupt: "errexit",
-        cleanup: { phase: 'unwind', fds: { ...fds }, saved: { ...saved }, positional: [...positional], resources: [] } });
+        cleanup: { phase: 'unwind', fds: { ...fds }, saved: { ...saved }, positional: [...positional] } });
     }
     return { kind: "after-command", sequence: ++this.#state.sequence, offset: command.offset, exitCode: state.status };
   }
@@ -3424,7 +3485,7 @@ export class DurableExecution {
 
   #arithmeticOwner(frame: Frame): Frame {
     let index = this.#task.frames.indexOf(frame);
-    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'array-assignment', 'declaration-operand', 'read-target'].includes(this.#task.frames[index]!.kind)) index--;
+    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'array-assignment', 'declaration-operand', 'read-target', 'descriptor-target'].includes(this.#task.frames[index]!.kind)) index--;
     return this.#task.frames[index]!;
   }
 
@@ -3513,7 +3574,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -4136,6 +4197,54 @@ export class DurableExecution {
     return binding;
   }
 
+  #descriptorValue(value: Value | undefined): number {
+    if (value === undefined || !value.length) throw new Error('ambiguous redirect');
+    this.#patternWork(value.length + 1);
+    const raw = typeof value === 'string' ? value : '';
+    let start = 0, end = raw.length;
+    while (start < end && ' \t\r\n\v\f'.includes(raw[start]!)) start++;
+    while (end > start && ' \t\r\n\v\f'.includes(raw[end - 1]!)) end--;
+    const text = raw.slice(start, end);
+    const digits = text.startsWith('-') || text.startsWith('+') ? text.slice(1) : text;
+    const parsed = digits.length && [...digits].every(character => character >= '0' && character <= '9') ? BigInt(text) : 0n;
+    const fd = parsed < -9223372036854775808n || parsed > 9223372036854775807n ? 0 : Number(BigInt.asIntN(32, parsed));
+    if (fd < 0) throw new Error('ambiguous redirect');
+    return fd;
+  }
+
+  #availableDescriptor(minimum: number, occupied?: number): number {
+    while (Object.hasOwn(this.#task.fds, String(minimum)) || minimum === occupied) minimum++;
+    return minimum;
+  }
+
+  #saveDescriptor(frame: Extract<Frame, { kind: 'redirect' }>, fd: number, minimum = 10, occupied?: number): void {
+    const id = this.#task.fds[String(fd)];
+    const task = this.#state.tasks[this.#taskId];
+    // A whole-stage override never restores its pipe to another shell command.
+    // Keeping an undo alias here would keep the downstream reader waiting for EOF.
+    const stagePipe = task && task.frames.indexOf(frame) === task.scope + 3 && id !== undefined && this.#state.descriptions[id]?.kind === 'pipe';
+    const backup = id === undefined || stagePipe ? null : this.#availableDescriptor(minimum, occupied);
+    if (backup !== null) this.#task.fds[String(backup)] = id!;
+    frame.undo.push({ fd, backup });
+  }
+
+  async #collectDescriptors(): Promise<FrameBoundary | undefined> {
+    const state = this.#state;
+    if (!state.retained.length) return;
+    if (state.closing !== null) {
+      const id = state.closing;
+      state.retained.splice(state.retained.indexOf(id), 1); state.closing = null;
+      if (state.descriptions[id]?.kind === 'document') delete state.descriptions[id];
+      else await this.#release(id);
+    }
+    const references = descriptorReferences(state);
+    const id = state.retained.find(id => !references.has(id));
+    if (id !== undefined) {
+      state.closing = id;
+      return { kind: 'before-close', sequence: ++state.sequence, offset: 0, binding: id };
+    }
+  }
+
   async #release(id: string): Promise<void> {
     const binding = this.#file(id);
     this.files.delete(id);
@@ -4166,7 +4275,7 @@ export class DurableExecution {
     return this.#failure.reason;
   }
 
-  async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>, retained?: string[]): Promise<FrameBoundary | undefined> {
+  async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>): Promise<FrameBoundary | undefined> {
     const state = this.#task;
     this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
@@ -4175,18 +4284,26 @@ export class DurableExecution {
       const event = this.#startExitTrap(); if (event) return event;
     }
     if (frame.phase !== "leave" && frame.phase !== "close" && frame.phase !== "release") {
-      delete frame.close;
+      delete frame.close; delete frame.selected;
       frame.phase = "leave";
       return { kind: "leave-redirections", sequence: ++this.#state.sequence, offset };
     }
-    if (frame.phase === "leave") { state.fds = frame.saved; frame.phase = "close"; }
-    if (retained) { retained.push(...frame.resources.splice(0)); frame.phase = 'close'; return; }
+    if (frame.phase === "leave") {
+      for (const entry of [...frame.undo].reverse()) {
+        const id = entry.backup === null ? undefined : state.fds[String(entry.backup)];
+        if (id === undefined) delete state.fds[String(entry.fd)]; else state.fds[String(entry.fd)] = id;
+        if (entry.backup !== null) delete state.fds[String(entry.backup)];
+      }
+      frame.phase = "close";
+    }
     if (frame.phase === "release") {
       const id = frame.resources.pop()!;
       if (this.#state.descriptions[id]?.kind === "document") delete this.#state.descriptions[id];
       else await this.#release(id);
       frame.phase = "close";
     }
+    const referenced = descriptorReferences(this.#state);
+    while (frame.resources.length && referenced.has(frame.resources.at(-1)!)) this.#state.retained.push(frame.resources.pop()!);
     if (frame.resources.length) {
       frame.phase = "release";
       return { kind: "before-close", sequence: ++this.#state.sequence, offset, binding: frame.resources.at(-1)! };

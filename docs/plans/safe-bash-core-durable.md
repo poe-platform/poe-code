@@ -3609,3 +3609,85 @@ fresh-process checks on Node 26.15.0. Consumed evidence and consumer removed.
 Both output-word fresh-process checks pass before/after the file acquisition,
 with exact substitution/command counts, one truncation, shared output position,
 and subsequent stdout/stderr restoration. Isolated delivery is next.
+
+Output-word redirects committed locally as aac0377e3a and verified on remote
+main as 1732e5fe28f1af3116c5254aeb13cfa31adf4735. Fresh isolated Node 26 build,
+lint/typechecks and all 1,375 tests pass; both fresh-process checks pass.
+Delivery worktree removed; owning publication 51719168177 is running.
+
+Next ownership work is persistent descriptors ({name}>file and exec redirects).
+Twenty native probes are saved in out/durable-variable-fd-native.json; no package
+tests or implementation yet. Named opens allocate >=10 and persist by default;
+local-variable cleanup does not close the allocated file. Child shells isolate
+new descriptors. varredir_close closes at command-scope cleanup. Named closes
+on an ordinary ':' are themselves scoped/undone, so they do not persistently
+close an existing descriptor; exec is needed for that behavior. Failed opens do
+not assign the variable. Reassigning a named descriptor leaves the previous
+allocation open. Need further tests for allocation through nested scopes and
+ownership cleanup, plus an explicit durable owner outside redirect frames.
+
+Current resource model review: file/document descriptions are owned by redirect
+frame.resources (or retained errexit cleanup), and snapshot validation requires
+one owner. Pipeline children borrow inherited descriptors while their parent
+join retains ownership; copied redirect frames clear resource lists. A named
+persistent descriptor cannot simply remain in the fds table while its redirect
+frame releases the file. Root/child scope exits need resumable release before
+finished/leave boundaries, and aliases must not prematurely release the retained
+handle. Persistent ownership also precedes background-job support. Keep the full
+package objective; unimplemented syntax currently includes background jobs,
+process substitution, select/coproc/time, named persistent descriptors, and
+several shell options/variable attributes. No claim of complete Bash coverage.
+
+Persistent ownership must also cover escaping aliases: `{ : {saved}>&3; }
+3>file; emit X >&"$saved"` must keep the original file alive after its opening
+redirect scope ends. Merely retaining the fd number, or leaving ownership only
+in frame.resources, would close the backing handle too early. Conversely,
+repeated open/close must release unreachable handles promptly rather than defer
+all release until script end. Include temporary overrides, child scopes, signal
+handlers during pipeline joins, and malformed ownership/reference data in the
+next design/test slice. Published Contracts already exposes CommandContext.argv0,
+so exec -a can use the existing contract when exec is implemented.
+
+Further persistent/exec native probes are saved in
+out/durable-persistent-fd-native.json. They validate escaping named aliases,
+permanent exec closes, nested temporary overrides, and child isolation. Exec
+option errors still retain its redirections; prefix assignments on exec without
+a command do not alter shell variables. Successful exec skips EXIT handlers;
+command-not-found exec runs EXIT and exits 127 unless shopt execfail is enabled.
+The next implementation must honor these differences instead of treating exec
+as ordinary exit or an ordinary registry command. No code added for this yet.
+
+Output-word release 0.0.119 is verified: owning CI 51719168177 succeeded,
+registry gitHead matches 1732e5fe28f1af3116c5254aeb13cfa31adf4735, and the
+39-file archive matches SHA-512
+uQURXmNX86G5Qf5PfpmamM2uXkItJVEHpTNksqVRxjNIQjKNtmcsb9lIOkYHUZ/oh2Lm533HCPuh8Evp4tu/Tg==.
+A fresh installed consumer passed all 20 focused public-import tests and both
+fresh-process checks on Node 26.15.0. Consumer, archive and consumed logs removed.
+
+Validated current-core named-descriptor failure (not merely unsupported parsing):
+`: {fd}>file; record "${fd-unset}"` returns 0, records `unset`, and truncates
+`file`. The parser treats `{fd}` as an ordinary argument plus `>file`. The native
+reference assigns fd 10 and retains it. Start the next test-first ownership
+slice with this concrete failing behavior. Whitespace/quoted literal `{fd}` must
+remain an ordinary argument; only the adjacent unquoted descriptor form binds.
+The full 96-hour goal is still active and far from the end of its work window.
+
+
+Persistent descriptor implementation now covers named scalar/indexed/associative
+opens, duplicates, moves, closes, input, read/write and here-document handles.
+81 recorded Bash fixtures restore at every boundary, including temporary backup
+fd allocation, byte/quoting distinctions, array subscript effects, invalid
+destinations and EXIT on a later redirection failure. Explicit descriptor undo
+entries replace changed-number sets. Resources can outlive an opening redirect
+frame through live descriptor tables and saved scopes; a global retained owner
+releases them at resumable before-close boundaries when no references remain.
+Errexit cleanup uses those same owners instead of another resource list.
+
+Six focused recovery tests pass: array subscript pause after acquisition and
+rename/replacement; final close exactly once; malformed owner/closing validation;
+prompt release after repeated subshell scopes; pipeline borrowing while a parent
+signal closes its last alias; and streaming named pipe aliases with SIGPIPE.
+All prior tests plus 81 recorded fixtures pass (1,456), and the six additional
+recovery tests pass separately. A pipeline backup-alias regression was caught by
+the maintained EOF tests and fixed before delivery. Snapshot format is now 93.
+Exec remains next; the 96-hour full-package goal is active.

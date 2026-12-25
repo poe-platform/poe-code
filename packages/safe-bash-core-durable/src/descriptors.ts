@@ -1,0 +1,18 @@
+import type { Snapshot } from './machine.js';
+
+/** Every table that can still supply a descriptor to an executing shell frame. */
+export function descriptorReferences(state: Snapshot): Set<string> {
+  const references = new Set<string>();
+  const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
+  for (const task of [state, ...Object.values(state.tasks)]) {
+    table(task.fds);
+    for (const frame of task.frames) {
+      if (frame.kind === 'redirect') table(frame.saved);
+      else if ((frame.kind === 'subshell' || frame.kind === 'substitution' || frame.kind === 'pipeline') && frame.saved) table(frame.saved.fds);
+      else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.fds); table(frame.cleanup.saved); }
+      else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
+    }
+    for (const write of task.writes) references.add(write.descriptor);
+  }
+  return references;
+}

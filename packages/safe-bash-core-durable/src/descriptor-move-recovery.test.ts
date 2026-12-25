@@ -30,16 +30,16 @@ test('a live pause retains prepared move operands and transfers the same file af
   } finally { controller.abort(stopped); await running.catch(() => {}); await fs.destroy(); }
 });
 
-test('descriptor undo history rejects corrupt and impossible changed-descriptor sets before transfer', async () => {
+test('descriptor undo history rejects corrupt and impossible descriptor backup entries before transfer', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const source = ': 3>file 4>&3-';
   try {
     const execution = new DurableExecution(source, { fs, commands });
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-redirection') break;
     const checkpoint = execution.snapshot();
-    for (const changed of [[3], [3, 3], [-1], [Number.MAX_SAFE_INTEGER + 1], ['3'], null]) {
+    for (const undo of [[{ fd: 3, backup: null }], [{ fd: -1, backup: null }], [{ fd: 3, backup: 3 }], [{ fd: 3, backup: '10' }], null]) {
       const state = JSON.parse(checkpoint) as Snapshot;
-      const frame = state.frames.find(frame => frame.kind === 'redirect')!; Object.assign(frame, { changed });
+      const frame = state.frames.find(frame => frame.kind === 'redirect')!; Object.assign(frame, { undo });
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
     }
     const resumed = DurableExecution.restore(source, checkpoint, { fs, commands });

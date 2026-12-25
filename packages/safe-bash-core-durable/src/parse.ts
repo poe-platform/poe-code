@@ -18,7 +18,7 @@ export interface Word {
   braces?: BraceExpression;
   array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
-export type Redirection = { fd: number; word: Word; operatorSpelling?: string; move?: true } & (
+export type Redirection = { fd: number; variable?: Value; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
   { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number })[]; document: Value }
 );
@@ -696,8 +696,22 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     function redirect(): boolean {
       const combined = Boolean(token('&>'));
       let end = combined ? continued(position + 1) : position;
+      let variable: Value | undefined;
+      if (source[end] === '{') {
+        const begin = continued(end + 1);
+        let cursor = begin, name = '';
+        while (typeof source[cursor] === 'string' && identifier(name + source[cursor])) { name += source[cursor]; cursor = continued(cursor + 1); }
+        if (identifier(name) && source[cursor] === '[') {
+          const saved = position;
+          position = continued(cursor + 1);
+          word(depth + 1, true, undefined, false, false, 'subscript');
+          if (source[position] !== ']') syntax('Unclosed descriptor array subscript');
+          cursor = continued(position + 1); position = saved;
+        }
+        if (source[cursor] === '}' && identifier(name)) { variable = joinValues(source.slice(begin, cursor)); end = continued(cursor + 1); }
+      }
       let descriptor = '';
-      while (typeof source[end] === 'string' && source[end]! >= "0" && source[end]! <= "9") { descriptor += source[end]; end = continued(end + 1); }
+      while (variable === undefined && typeof source[end] === 'string' && source[end]! >= "0" && source[end]! <= "9") { descriptor += source[end]; end = continued(end + 1); }
       const character = source[end];
       if (character !== "<" && character !== ">") return false;
       const fd = descriptor === '' ? character === "<" ? 0 : 1 : Number(descriptor);
@@ -714,7 +728,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             whitespace();
             const begin = offsets[position]!;
             const target = delimiter();
-            const redirect: Extract<Redirection, { delimiter: Value }> = { fd, operator: strip ? "<<-" : "<<", delimiter: target.value, spelling: spelling(begin, offsets[position]!), document: '',
+            const redirect: Extract<Redirection, { delimiter: Value }> = { fd, ...(variable === undefined ? {} : { variable }), operator: strip ? "<<-" : "<<", delimiter: target.value, spelling: spelling(begin, offsets[position]!), document: '',
               word: { parts: [], assignment: null, plain: null } };
             redirects.push(redirect);
             documents.push({ redirect, quoted: target.quoted, depth });
@@ -753,7 +767,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         }
       }
       if (operator === "<<<") target.parts.push({ kind: "text", value: "\n", quoted: true });
-      redirects.push({ fd, operator, word: target, ...(move ? { move: true } : {}), ...(combined ? { operatorSpelling: '&' + operator } : forced ? { operatorSpelling: '>|' } : {}) });
+      redirects.push({ fd, ...(variable === undefined ? {} : { variable }), operator, word: target, ...(move ? { move: true } : {}), ...(combined ? { operatorSpelling: '&' + operator } : forced ? { operatorSpelling: '>|' } : {}) });
       if (combined) redirects.push({ fd: 2, operator: '>&', operatorSpelling: '', word: {
         parts: [{ kind: 'text', value: '1', quoted: false }], assignment: null, plain: '1',
       } });

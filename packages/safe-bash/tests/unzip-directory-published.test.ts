@@ -24,3 +24,22 @@ test("bundled unzip reports the retained central directory without extracting", 
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["archive.zip"]);
   } finally { await fs.destroy(); }
 });
+
+test("bundled unzip warns about corrected offsets without contaminating member output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const original = Buffer.from("UEsDBBQAAAAAAFePmF0gMDo2BgAAAAYAAAABAAAAYWhlbGxvClBLAQIUAxQAAAAAAFePmF0gMDo2BgAAAAYAAAABAAAAAAAAAAAAAACAAQAAAABhUEsFBgAAAAABAAEALwAAACUAAAAAAA==", "base64");
+    await writeFuseFile(fs, "/input.zip", Buffer.concat([Buffer.from("PREFIX"), original]));
+    let stdout = "", stderr = "";
+    const result = await createUnzipCommand().execute({
+      command: "unzip", args: ["-p", "input.zip"], fs, cwd: "/", env: {},
+      signal: new AbortController().signal, stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
+      stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } },
+    });
+    assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, {
+      exitCode: 1, stdout: "hello\n",
+      stderr: "warning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n",
+    });
+  } finally { await fs.destroy(); }
+});

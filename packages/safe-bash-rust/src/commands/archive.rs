@@ -12512,7 +12512,7 @@ pub(super) fn cmd_gpg(
         };
         let secret = if bytes.first().is_some_and(|b| *b == 0xc5 || b & 0xfc == 0x94) {
             let Some(secret) = openpgp::import_secret(&bytes) else {
-                return err_out("gpg: invalid or unsupported secret key\n", 2);
+                return err_out("gpg: invalid or unsupported secret key (protected keys are not supported)\n", 2);
             };
             Some(secret)
         } else {
@@ -12634,10 +12634,7 @@ pub(super) fn cmd_gpg(
                 2,
             );
         };
-        let Some(seed): Option<[u8; 32]> = openssl_hex_decode(&key.seed)
-            .ok()
-            .and_then(|s| s.try_into().ok())
-        else {
+        let Ok(mut seed) = openssl_hex_decode(&key.seed) else {
             return err_out("gpg: No secret key\n", 2);
         };
         let cert = match key.certificate() {
@@ -12646,7 +12643,19 @@ pub(super) fn cmd_gpg(
         };
         let time = (crate::vfs::now_ms() / 1000.) as u32;
         let fingerprint = openssl_hex_encode(&cert.fingerprint).to_uppercase();
-        let pkt_bytes = openpgp::sign(0, &cert.fingerprint, time, &seed, |hash| hash.update(&payload));
+        let mut entropy = [0; 32];
+        if cert.public.len() != 32
+            && let Err(error) = crate::vfs::memory::fill_random(&mut entropy)
+        {
+            seed.fill(0);
+            return err_out(&format!("gpg: {error}\n"), 2);
+        }
+        let signature = openpgp::sign_imported(0, &cert.fingerprint, time, &cert.public, &seed, &entropy, |hash| hash.update(&payload));
+        seed.fill(0);
+        let Some(pkt_bytes) = signature else {
+            return err_out("gpg: invalid or unsupported secret key\n", 2);
+        };
+        let info = openpgp::signature_info(&pkt_bytes).expect("generated OpenPGP signature");
         let bytes = if armor {
             let b64 = openssl_b64_encode(&pkt_bytes, true);
             let crc = pgp_crc24(&pkt_bytes);
@@ -12691,7 +12700,7 @@ pub(super) fn cmd_gpg(
             result.stdout = crate::vfs::bytes_to_stream_string(&bytes);
         }
         if let Some(fd) = status_fd {
-            let status = format!("[GNUPG:] SIG_CREATED D 22 8 00 {time} {fingerprint}\n");
+            let status = format!("[GNUPG:] SIG_CREATED D {} {} 00 {time} {fingerprint}\n", info.algorithm, info.hash);
             if fd == "1" {
                 result.stdout.insert_str(0, &status);
             } else if fd == "2" {

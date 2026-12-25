@@ -4,12 +4,16 @@ import { preflightOperands, maybeStat, needCapability, destinations, childOperan
 import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { resolveFusePath, statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   basename, dirname, FsError, joinPath, normalizePath, relativePath,
   readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
 } from "../contracts/index.js";
-import { codeOf, define, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
+import { codeOf, define, diagnostic, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
+import { getCommandArguments } from "../contracts/command.js";
+import { shellValueText, type ShellValue } from "../contracts/value.js";
+import { streamPath } from "./stream-input.js";
 
 import { escapeText, quoteShellOperand } from "../escaping.js";
 import { compareObservedEntries } from "./copy-identity.js";
@@ -32,13 +36,17 @@ const MV_LONG_OPTIONS = Object.freeze({
 const RM_LONG_OPTIONS = Object.freeze({ recursive: "r", force: "f", dir: "d", verbose: "v" } as const);
 const RMDIR_LONG_OPTIONS = Object.freeze({ parents: "p", verbose: "v", "ignore-fail-on-non-empty": false } as const);
 
-async function admitEmptyDirectory(context: CommandContext, path: string, _readDirectory: DirectoryReader): Promise<void> {
-  const stat = await maybeStat(context, path, false);
-  if (stat && stat.type !== "directory") throw new FsError("ENOTDIR", { syscall: "rmdir", path });
+async function admitEmptyDirectory(context: CommandContext, path: string | BytePath, _readDirectory: DirectoryReader): Promise<void> {
+  const stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).catch(error => {
+    context.signal.throwIfAborted();
+    if (codeOf(error) !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (stat && stat.type !== "directory") throw new FsError("ENOTDIR", { syscall: "rmdir", ...(typeof path === "string" ? { path } : {}) });
   await admitFilesystemModes(context, "rmdir", ["directory"]);
 }
 
-async function removeEmptyDirectory(context: CommandContext, path: string, readDirectory: DirectoryReader): Promise<void> {
+async function removeEmptyDirectory(context: CommandContext, path: string | BytePath, readDirectory: DirectoryReader): Promise<void> {
   await admitEmptyDirectory(context, path, readDirectory);
   await rmdirFusePath(context.fs, path, { signal: context.signal });
 }
@@ -366,38 +374,53 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       } finally { if (answers) await answers.return(undefined); }
     }),
     define("rmdir", async context => {
-      const parsed = options(context.args, "pv", RMDIR_LONG_OPTIONS);
+      const args = getCommandArguments(context);
+      const operands: ShellValue[] = [];
+      const parsed = options(args.args, "pv", RMDIR_LONG_OPTIONS, false, index => operands.push(args.values[index]!));
       requireOperands(parsed.operands);
-      await preflightOperands(context, parsed.operands, async operand => {
+      const remove = async (name: ShellValue, preflight: boolean): Promise<void> => {
+        const operand = shellValueText(name);
+        // Text tracks parent boundaries and display; filesystem calls retain bytes.
         let path = pathOf(context, operand);
-        const stop = operand.startsWith("/") ? "/" : dirname(pathOf(context, operand.split("/").find(part => part && part !== ".") ?? operand));
-        do {
-          try { await admitEmptyDirectory(context, path, readDirectory); }
-          catch (error) {
-            context.signal.throwIfAborted();
-            if (parsed.flags.has("ignore-fail-on-non-empty") && codeOf(error) === "ENOTEMPTY") return;
-            throw error;
-          }
-          path = dirname(path);
-        } while (parsed.flags.has("p") && path !== "/" && path !== stop);
-      });
-      return eachOperand(context, parsed.operands, async operand => {
-        let path = pathOf(context, operand);
+        let target = streamPath(context, name);
         let displayPath = operand;
         const stop = operand.startsWith("/") ? "/" : dirname(pathOf(context, operand.split("/").find(part => part && part !== ".") ?? operand));
         do {
-          if (path === "/") throw new FsError("EBUSY", { path });
-          try { await removeEmptyDirectory(context, path, readDirectory); }
+          if (!preflight && path === "/") throw new FsError("EBUSY", { path });
+          try {
+            if (preflight) await admitEmptyDirectory(context, target, readDirectory);
+            else await removeEmptyDirectory(context, target, readDirectory);
+          }
           catch (error) {
             context.signal.throwIfAborted();
             if (parsed.flags.has("ignore-fail-on-non-empty") && codeOf(error) === "ENOTEMPTY") return;
             throw error;
           }
-          if (parsed.flags.has("v")) await output(context, `rmdir: removing directory, '${escapeText(displayPath, "display")}'\n`);
+          if (!preflight && parsed.flags.has("v")) await output(context, `rmdir: removing directory, '${escapeText(displayPath, "display")}'\n`);
           path = dirname(path);
+          if (typeof target === "string") target = path;
+          else {
+            const bytes = target.bytes();
+            let end = bytes.length;
+            while (end > 0 && bytes[end - 1] === 47) end--;
+            target = new BytePath(bytes.slice(0, Math.max(1, bytes.lastIndexOf(47, end - 1))));
+          }
           displayPath = dirname(displayPath);
         } while (parsed.flags.has("p") && path !== "/" && path !== stop);
-      });
+      };
+      let exitCode = 0;
+      for (const preflight of [true, false]) for (const operand of operands) {
+        context.signal.throwIfAborted();
+        try { await remove(operand, preflight); }
+        catch (error) {
+          context.signal.throwIfAborted();
+          if (preflight) continue;
+          if (error instanceof FsError && error.code === "EPIPE") throw error;
+          await diagnostic(context, error);
+          exitCode = 1;
+        }
+      }
+      return { exitCode };
     }),
     define("ln", async context => {
       let ended = false;

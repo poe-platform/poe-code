@@ -2541,6 +2541,19 @@ fn try_eval_jq_builtin(
     vars: &JqScope<'_>,
 ) -> Result<Option<Vec<JVal>>, JqFault> {
     match s {
+        "builtins" => {
+            let signatures = jq_parser::BUILTINS
+                .iter()
+                .flat_map(|(arities, names)| {
+                    names.iter().flat_map(move |name| {
+                        arities
+                            .clone()
+                            .map(move |arity| JVal::Str(format!("{name}/{arity}")))
+                    })
+                })
+                .collect();
+            return Ok(Some(vec![JVal::Array(signatures)]));
+        }
         "empty" => return Ok(Some(Vec::new())),
         "not" => return Ok(Some(vec![JVal::Bool(!input.is_truthy())])),
         "type" => {

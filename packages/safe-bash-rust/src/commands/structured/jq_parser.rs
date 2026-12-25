@@ -1061,34 +1061,142 @@ pub(super) fn fold(source: &str) -> Option<(&str, &str, &str)> {
     }
 }
 
+pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
+    (
+        0..=0,
+        &[
+            "abs",
+            "arrays",
+            "ascii_downcase",
+            "ascii_upcase",
+            "booleans",
+            "builtins",
+            "ceil",
+            "empty",
+            "env",
+            "explode",
+            "fabs",
+            "floor",
+            "from_entries",
+            "fromdate",
+            "fromdateiso8601",
+            "fromjson",
+            "gmtime",
+            "halt",
+            "have_decnum",
+            "implode",
+            "infinite",
+            "input",
+            "inputs",
+            "isfinite",
+            "isinfinite",
+            "isnan",
+            "iterables",
+            "keys",
+            "keys_unsorted",
+            "leaf_paths",
+            "length",
+            "ltrim",
+            "max",
+            "min",
+            "mktime",
+            "nan",
+            "not",
+            "nulls",
+            "numbers",
+            "objects",
+            "reverse",
+            "round",
+            "rtrim",
+            "scalars",
+            "sort",
+            "sqrt",
+            "strings",
+            "to_entries",
+            "todate",
+            "todateiso8601",
+            "toboolean",
+            "tojson",
+            "tonumber",
+            "tostream",
+            "tostring",
+            "transpose",
+            "trim",
+            "type",
+            "unique",
+            "utf8bytelength",
+            "values",
+        ],
+    ),
+    (
+        1..=1,
+        &[
+            "bsearch",
+            "contains",
+            "del",
+            "delpaths",
+            "endswith",
+            "fromstream",
+            "getpath",
+            "group_by",
+            "has",
+            "in",
+            "index",
+            "indices",
+            "inside",
+            "isempty",
+            "join",
+            "ltrimstr",
+            "map",
+            "map_values",
+            "max_by",
+            "min_by",
+            "path",
+            "pick",
+            "rindex",
+            "rtrimstr",
+            "select",
+            "sort_by",
+            "startswith",
+            "strflocaltime",
+            "strftime",
+            "strptime",
+            "trimstr",
+            "truncate_stream",
+            "unique_by",
+            "walk",
+            "with_entries",
+        ],
+    ),
+    (
+        1..=2,
+        &[
+            "IN", "INDEX", "capture", "match", "nth", "scan", "split", "splits", "test",
+        ],
+    ),
+    (2..=2, &["limit", "skip", "setpath", "until", "while"]),
+    (
+        0..=1,
+        &[
+            "add",
+            "combinations",
+            "error",
+            "first",
+            "flatten",
+            "halt_error",
+            "last",
+            "paths",
+        ],
+    ),
+    (1..=3, &["range"]),
+    (2..=3, &["gsub", "sub"]),
+    (0..=2, &["all", "any", "recurse"]),
+];
+
 fn builtin(name: &str, arity: usize) -> bool {
-    match name {
-        "abs" | "arrays" | "ascii_downcase" | "ascii_upcase" | "booleans" | "ceil"
-        | "empty" | "env" | "explode" | "fabs" | "floor" | "from_entries" | "fromdate"
-        | "fromdateiso8601" | "fromjson" | "gmtime" | "halt" | "have_decnum" | "implode" | "infinite" | "input"
-        | "inputs" | "isfinite" | "isinfinite" | "isnan" | "iterables" | "keys"
-        | "keys_unsorted" | "leaf_paths" | "length" | "ltrim" | "max" | "min" | "mktime"
-        | "nan" | "not" | "nulls" | "numbers" | "objects" | "reverse" | "round" | "rtrim"
-        | "scalars" | "sort" | "sqrt" | "strings" | "to_entries" | "todate" | "todateiso8601"
-        | "toboolean" | "tojson" | "tonumber" | "tostream" | "tostring" | "transpose" | "trim" | "type"
-        | "unique" | "utf8bytelength" | "values" => arity == 0,
-        "bsearch" | "contains" | "del" | "delpaths" | "endswith" | "fromstream" | "getpath" | "group_by"
-        | "has" | "in" | "index" | "indices" | "inside" | "isempty" | "join" | "ltrimstr"
-        | "map" | "map_values" | "max_by" | "min_by" | "path" | "pick" | "rindex" | "rtrimstr"
-        | "select" | "sort_by" | "startswith" | "strflocaltime" | "strftime" | "strptime"
-        | "trimstr" | "truncate_stream" | "unique_by" | "walk" | "with_entries" => arity == 1,
-        "IN" | "INDEX" | "capture" | "match" | "nth" | "scan" | "split" | "splits" | "test" => {
-            (1..=2).contains(&arity)
-        }
-        "limit" | "skip" | "setpath" | "until" | "while" => arity == 2,
-        "add" | "combinations" | "error" | "first" | "flatten" | "halt_error" | "last" | "paths" => {
-            (0..=1).contains(&arity)
-        }
-        "range" => (1..=3).contains(&arity),
-        "gsub" | "sub" => (2..=3).contains(&arity),
-        "all" | "any" | "recurse" => (0..=2).contains(&arity),
-        _ => false,
-    }
+    BUILTINS
+        .iter()
+        .any(|(arities, names)| arities.contains(&arity) && names.contains(&name))
 }
 
 struct Missing<'a> {

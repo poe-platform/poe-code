@@ -42,7 +42,7 @@ here-document delimiter remains literal and never runs a command.
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
-| Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
+| Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [-t seconds] [names…]` saves partial input, deadlines and pending assignments |
 | Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
 | Redirections | `<`, `>`, `>|`, `>>`, `<>`, `<&`, `>&`, descriptor moves and closing, and scopes on groups, loops, branches, and function calls |
@@ -1514,8 +1514,24 @@ Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their byt
 partial characters at EOF. The selected locale survives signal changes.
 `-e`, `-s`, `-p prompt`, and `-i text` follow Bash behavior on nonterminal
 descriptors: prompts and initial text are consumed without being displayed or
-inserted. Their argument expansions still execute once. Timeouts and terminal
-input are not implemented yet.
+inserted. Their argument expansions still execute once. Terminal input is not
+implemented yet.
+
+`read -t seconds` accepts decimal seconds. Expiration assigns the partial input
+and returns 142; reaching EOF first returns 1. A positive `TMOUT` supplies the
+default when `-t` is absent. Invalid or zero `TMOUT` values disable that default.
+Regular-file reads ignore positive timeouts. `-t 0` checks readiness without
+consuming input or assigning variables, returning 0 for available input or EOF
+and 1 for a pipe that would block.
+
+The read frame saves an absolute wall-clock deadline. Pausing, stopping a task,
+running a signal handler, or restoring in a fresh process does not extend it.
+Once input is complete, later pauses cannot turn a successful read into a timeout.
+The scheduler wakes blocked readers when their deadline arrives and removes the
+wake timer when paused or interrupted. Timeout completion uses the ordinary
+assignment boundaries; it does not deliver an ALRM trap. Decimal input retains
+microsecond precision, while wakeup scheduling follows the host's clock and timer
+resolution. Hosts restoring on another machine must keep their clocks aligned.
 
 `before-read` precedes each input step of at most 65,536 bytes;
 `before-read-assignment` retains the completed input and precedes each named

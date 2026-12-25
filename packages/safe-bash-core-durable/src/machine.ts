@@ -21,7 +21,7 @@ import { expandedElement, formatDeclaration, formatAssignmentTransform, formatAr
 import { formatShell } from './display.js';
 import { transformParameter } from './transform.js';
 import { advanceGlob, finishGlobDescent, type GlobState } from "./glob.js";
-import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
+import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
@@ -114,7 +114,7 @@ export type Frame =
   | { kind: 'set'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; actions: SetAction[]; index: number; status: number }
   | { kind: 'shopt'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: ShoptOptions; index: number; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
-  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
+  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
@@ -148,7 +148,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 121;
+  version: 122;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -346,7 +346,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 121, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 122, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -530,7 +530,18 @@ export class DurableExecution {
         }
         if (this.#pauseRequest) return { kind: 'waiting', sequence: ++this.#state.sequence };
         if (generation !== this.#wakeVersion) continue;
-        await new Promise<void>(resolve => { this.#wakeResume = resolve; });
+        let deadline = Infinity;
+        for (const task of [this.#state, ...Object.values(this.#state.tasks)]) {
+          const frame = task.frames.at(-1);
+          if (!task.stopped && !task.writes.length && frame?.kind === 'read' && frame.phase === 'input' && frame.deadline !== undefined) deadline = Math.min(deadline, frame.deadline);
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await new Promise<void>(resolve => {
+            this.#wakeResume = resolve;
+            if (deadline !== Infinity) timer = setTimeout(() => this.#notify(), Math.max(0, Math.min(2147483647, deadline - Date.now())));
+          });
+        } finally { if (timer !== undefined) clearTimeout(timer); }
       }
     } catch (reason) { throw await this.#fail(reason); }
     finally {
@@ -3409,7 +3420,18 @@ export class DurableExecution {
         }
         if (frame.kind === "read") {
           if (frame.phase === "input") {
+            if (frame.timeout === 0) {
+              const id = state.fds[String(frame.fd)], description = id === undefined ? undefined : this.#state.descriptions[id];
+              const pipe = description?.kind === 'pipe' ? this.#state.pipes[description.pipe]! : undefined;
+              if (!description || description.kind === 'stdout' || description.kind === 'stderr' ||
+                description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r') {
+                await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
+              } else frame.status = pipe && pipe.position === pipe.bytes.length && pipe.writers !== 0 ? 1 : 0;
+              state.status = negate ? Number(frame.status === 0) : frame.status;
+              state.frames.pop(); return this.#completed(frame);
+            }
             let done = frame.count === frame.characters && frame.continuation === 0;
+            if (!done && frame.deadline !== undefined && Date.now() >= frame.deadline) { frame.status = 142; done = true; }
             if (!done) {
               const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" ? entry.bytes.length : 0), 0);
               const consumed = await this.#input(frame.fd, (bytes, start, end) => {
@@ -3659,8 +3681,14 @@ export class DurableExecution {
               exitCode = 1;
             } else {
               const variables = { ...state.variables, ...frame.assignments };
+              if (options.timeout === undefined) {
+                const timeout = readTimeout(readVariable(variables, 'TMOUT', amount => this.#patternWork(amount)) ?? '');
+                if (timeout) options.timeout = timeout;
+              }
+              if (description.kind === 'file' && options.timeout) delete options.timeout;
               state.frames[state.frames.length - 1] = { kind: "read", script: frame.script, list: frame.list, command: frame.command,
                 phase: "input", ...options, ifs: readVariable(variables, 'IFS', amount => this.#patternWork(amount)) ?? " \t\n", assignments: frame.assignments,
+                ...(options.timeout ? { deadline: Math.min(Number.MAX_SAFE_INTEGER, Date.now() + options.timeout) } : {}),
                 unicode: !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount)))), bytes: [], protected: [], escaped: false, continuation: 0, characters: 0, status: 0 };
               return { kind: "before-read", sequence: ++this.#state.sequence, offset: command.offset, fd: options.fd };
             }

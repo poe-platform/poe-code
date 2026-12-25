@@ -4996,3 +4996,30 @@ writes and completion. Explicit pending-I/O recovery preserves two launches and
 raw bytes through the pipeline; quotas do not reset. Lint/typechecks and build
 pass; isolated delivery follows. Live input streams, terminal ownership/input,
 timed reads and other documented gaps remain unfinished. The goal stays active.
+
+
+Captured stdin delivery verified: local 6fbfcafe78 became remote main
+a51cf1eddf9a893a70bd0a5ce9d1ed563a698848. Isolated build/lint/all 2,370 tests and
+six feature process restarts passed. CI 51776060202 succeeded, publishing 0.0.162.
+Downloaded gitHead and SHA-512 matched; eight installed stdin tests, seven
+background restarts and six stdin restarts passed. Delivery worktree removed.
+Integrity: sha512-f184ClTQf/P3gLMOs56GmC+e3Lkhd5A6tU949P6uhyhaX01Sqk/4GhuTaabcA1CmmNsvJA6Eav2JbGbfVtO9pQ==.
+
+Timed reads now retain absolute deadlines in AST read frames (format 122).
+Native probes establish decimal option parsing, zero-timeout readiness without
+consumption/assignment, TMOUT defaults, partial-input timeout status 142, and
+regular-file exemptions. The scheduler arms only the earliest active blocked
+read deadline and clears its timer on wake/pause. Pauses, signal handlers, stops
+and process recovery count toward the deadline; completed input keeps its result.
+Clock alignment across restoring hosts is required; timer precision is host-owned.
+
+Eighteen focused tests cover every-boundary restores, pipe readiness/EOF,
+partial scalar and array assignments, subscript effects, forged deadlines,
+regular-file cursor reuse, default overrides, paused waits, scheduler wakeups,
+USR1/STOP, and errexit cleanup. All 2,383 tests passed before adding the last five
+focused regressions. A signal closing fd 0 before a zero-timeout poll reproduced
+a false success; poll execution now rechecks descriptor readability. Four actual process restarts cover before input, partial
+input, timed-out assignment and recorded completion, with explicit reconciliation
+of the pending producer and retained input ceilings. Final isolated checks and
+publication follow. Live input streams and terminal ownership/input remain open;
+the goal stays active.

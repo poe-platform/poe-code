@@ -8,6 +8,7 @@ export interface ReadOptions {
   names: Value[];
   reply: boolean;
   array?: Value;
+  timeout?: number;
 }
 
 export interface ReadProgress {
@@ -17,6 +18,19 @@ export interface ReadProgress {
   escaped: boolean;
   continuation: number;
   characters: number;
+}
+
+// Bash accepts decimal seconds and discards digits below microsecond precision.
+export function readTimeout(value: Value): number | undefined {
+  if (typeof value !== 'string') return;
+  let digits = value;
+  const negative = digits[0] === '-';
+  if (negative || digits[0] === '+') digits = digits.slice(1);
+  const parts = digits.split('.');
+  if (parts.length > 2 || !parts.every(part => [...part].every(char => char >= '0' && char <= '9'))) return;
+  const milliseconds = Number(parts[0]) * 1000 + Number((parts[1] ?? '').slice(0, 6).padEnd(6, '0')) / 1000;
+  if (negative && milliseconds !== 0) return;
+  return Math.min(Number.MAX_SAFE_INTEGER, milliseconds);
 }
 
 export function readOptions(args: Value[]): ReadOptions | { error: Value; status: number } {
@@ -31,13 +45,16 @@ export function readOptions(args: Value[]): ReadOptions | { error: Value; status
       if (typeof option !== 'string') return { error: joinValues(['read: -', option, ': invalid option\n']), status: 2 };
       if (option === "r") { result.raw = true; continue; }
       if (option === "e" || option === "s") continue;
-      if (option === "t") throw new SyntaxError(`Unsupported read option: -${option}`);
-      if (!"aundNpi".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
+      if (!"aundNpit".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
       const value = offset + 1 < arg.length ? sliceValue(arg, offset + 1) : args[++index];
       if (value === undefined) return { error: `read: -${option}: option requires an argument\n`, status: 2 };
       // No descriptor is a terminal: consume prompt/initial text without using it.
       if (option === "p" || option === "i") break;
-      if (option === 'a') result.array = value;
+      if (option === 't') {
+        const timeout = readTimeout(value);
+        if (timeout === undefined) return { error: joinValues(['read: ', value, ': invalid timeout specification\n']), status: 1 };
+        result.timeout = timeout;
+      } else if (option === 'a') result.array = value;
       else if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
       else {
         const digits = indexValue(value, '+') === 0 ? sliceValue(value, 1) : value;

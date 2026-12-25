@@ -2,6 +2,7 @@ import { readFile, mkdir, copyFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeBuild } from '../../safe-bash-media-wasm/scripts/native-build.mjs';
+import { interruptImageMagickLoops } from '../dist/wasm.js';
 import { defaultCaptionFont } from '../../safe-bash-command-imagemagick/src/font/default.ts';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -119,6 +120,10 @@ run(join(emscripten, 'em++'), ['-O2', '-fexceptions', join(directory, 'utilities
   '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1', '-sALLOW_MEMORY_GROWTH=1', '-sIMPORTED_MEMORY=1', '-sINITIAL_MEMORY=33554432',
   '-sMAXIMUM_MEMORY=536870912', '-sSTACK_SIZE=2097152', '-sEXPORTED_RUNTIME_METHODS=SYSCALLS,HEAPU8,mmapAlloc,FS,callMain,ENV', '-sEXPORTED_FUNCTIONS=_main,_free', '-sFORCE_FILESYSTEM=1',
   '-o', join(destination, 'magick.cjs')]);
+// Instrument the final optimized binary: subsequent optimization could remove
+// the host checkpoints. The original ImageMagick and delegate code stays intact.
+const wasm = join(destination, 'magick.wasm');
+await writeFile(wasm, interruptImageMagickLoops(await readFile(wasm)));
 const licenses = ['ImageMagick-7.1.2-38/LICENSE', 'ghostscript-10.08.1/LICENSE', 'ghostscript-10.08.1/DroidSansFallback.NOTICE',
   'ghostscript-10.08.1/brotli/LICENSE', 'ghostscript-10.08.1/openjpeg/LICENSE', 'ghostscript-10.08.1/jbig2dec/LICENSE',
   'libxml2-2.15.4/Copyright', 'openexr-3.5.5/LICENSE.md', 'Imath-3.2.3/LICENSE.md', 'libdeflate-1.25/COPYING',

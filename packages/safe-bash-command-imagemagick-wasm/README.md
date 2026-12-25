@@ -36,8 +36,9 @@ status. Memory filesystems synchronize their in-memory state.
 
 The default Wasm memory ceiling is 256 MiB. For larger HDRI images, set
 `memoryBytes` to `512 * 1024 * 1024` to keep more pixel caches in memory.
-Cancellation retires the worker;
-file, stream, operation, and timeout limits bound each invocation. Host worker
+Cancellation and deadlines interrupt active Wasm computation, including long image filters.
+Memory reservations are released after the worker retires; file, stream, operation,
+and timeout limits bound each invocation. Host worker
 overhead requires a separate process memory limit. `magick` conversions, `convert`, and
 `magick -script` stage filesystem writes and publish them only after successful
 execution, preserving existing images on failed operators, resource limits, or

@@ -13,7 +13,8 @@ function runProperties(rtf: string, text: string) {
   const at = rtf.indexOf(text);
   assert.ok(at >= 0, `missing authored text: ${text}`);
   const start = rtf.lastIndexOf("{", at);
-  return rtf.slice(start + 1, at).trim().split("\\");
+  // Equivalent adjacent text can share this run; its payload is not part of the last control.
+  return rtf.slice(start + 1, at).trim().split("\\").map(control => control.split(" ")[0]);
 }
 function letters(bytes: Uint8Array) {
   const parser = rtfTextSteps(bytes.length), groups = new Map<number, number>(), colors = new Map<number, number>();

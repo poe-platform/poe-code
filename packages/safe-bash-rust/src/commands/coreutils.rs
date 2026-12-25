@@ -7319,6 +7319,13 @@ fn format_big_with_scale(digits: &[u8], scale: usize, neg: bool) -> String {
     }
 }
 
+#[derive(Clone)]
+enum BcError {
+    Syntax,
+    UndefinedFunction(String),
+    Runtime(String),
+}
+
 #[derive(Default, Clone)]
 struct BcEnv {
     output: String,
@@ -7331,7 +7338,7 @@ struct BcEnv {
     obase: u32,
     last_str_out: Option<String>,
     last: BcVal,
-    runtime_err: Option<String>,
+    runtime_err: Option<BcError>,
     halted: bool,
 }
 
@@ -7622,13 +7629,23 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
             let stmt = extract_bc_defines(&stmt, &mut bc);
             let output_start = bc.output.len();
             let flow = exec_bc_stmt(&stmt, &mut bc, 0);
-            if let Some(err_msg) = bc.runtime_err.take() {
-                bc.stderr.push_str(&format!("bc: {err_msg}\n"));
-                if err_msg == "syntax error" {
+            match bc.runtime_err.take() {
+                Some(BcError::Syntax) => {
+                    bc.stderr.push_str("bc: syntax error\n");
                     bc.output.truncate(output_start);
                     continue;
                 }
-                break;
+                Some(BcError::UndefinedFunction(name)) => {
+                    bc.stderr.push_str(&format!(
+                        "Runtime error (func=(main), adr=2): Function {name} not defined.\n"
+                    ));
+                    break;
+                }
+                Some(BcError::Runtime(message)) => {
+                    bc.stderr.push_str(&format!("bc: {message}\n"));
+                    break;
+                }
+                None => {}
             }
             if matches!(flow, BcFlow::Halt) || bc.halted {
                 break 'input;
@@ -8154,7 +8171,9 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         || (op == "^" && r.val.trunc() < 0.0 && !l.is_truthy())
     {
         if bc.runtime_err.is_none() {
-            bc.runtime_err = Some("Runtime error (func=(main), adr=0): Divide by zero".to_string());
+            bc.runtime_err = Some(BcError::Runtime(
+                "Runtime error (func=(main), adr=0): Divide by zero".to_string(),
+            ));
         }
         return BcVal::from_i64(0);
     }
@@ -8417,7 +8436,7 @@ fn eval_bc_func(
             ret_val = v;
             break;
         }
-        if bc.halted {
+        if bc.halted || bc.runtime_err.is_some() {
             break;
         }
     }
@@ -8469,7 +8488,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         // A compound assignment reads the element before evaluating its RHS;
         // a plain assignment only validates the store after its RHS runs.
         if !op.is_empty() && let Err(err) = key {
-            bc.runtime_err = Some(err);
+            bc.runtime_err = Some(BcError::Runtime(err));
             return BcVal::default();
         }
         bc.last_str_out = None;
@@ -8480,7 +8499,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         let key = match key {
             Ok(key) => key,
             Err(err) => {
-                bc.runtime_err = Some(err);
+                bc.runtime_err = Some(BcError::Runtime(err));
                 return BcVal::default();
             }
         };
@@ -8596,7 +8615,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     let add_sub = rfind_top_level_add_sub(s);
     if let Some((idx, op)) = add_sub {
         if idx + 1 == s.len() {
-            bc.runtime_err = Some("syntax error".to_string());
+            bc.runtime_err = Some(BcError::Syntax);
             return BcVal::default();
         }
         if idx != 0 {
@@ -8607,7 +8626,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     }
     if let Some((idx, op)) = rfind_top_level_any(s, &['*', '/', '%']) {
         if idx + 1 == s.len() {
-            bc.runtime_err = Some("syntax error".to_string());
+            bc.runtime_err = Some(BcError::Syntax);
             return BcVal::default();
         }
         let l = eval_bc_val(&s[..idx], bc, depth);
@@ -8657,7 +8676,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         let key = match resolve_bc_lvalue_key(operand, bc, depth) {
             Ok(key) => key,
             Err(err) => {
-                bc.runtime_err = Some(err);
+                bc.runtime_err = Some(BcError::Runtime(err));
                 return BcVal::default();
             }
         };
@@ -8683,7 +8702,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             .iter()
             .map(|a| eval_bc_val(a, bc, depth + 1))
             .collect();
-        if bc.halted {
+        if bc.halted || bc.runtime_err.is_some() {
             return BcVal::default();
         }
         let first_val = arg_vals.first().cloned().unwrap_or_default();
@@ -8717,8 +8736,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             "sqrt" => {
                 if first_val.val < 0.0 || first_val.neg {
                     if bc.runtime_err.is_none() {
-                        bc.runtime_err =
-                            Some("Runtime error: Square root of a negative number".to_string());
+                        bc.runtime_err = Some(BcError::Runtime(
+                            "Runtime error: Square root of a negative number".to_string(),
+                        ));
                     }
                     return BcVal::from_i64(0);
                 }
@@ -8797,6 +8817,8 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                 if let Some(res) = eval_bc_func(fname, &raw_args, &arg_vals, bc, depth + 1) {
                     return res;
                 }
+                bc.runtime_err = Some(BcError::UndefinedFunction(fname.to_string()));
+                return BcVal::default();
             }
         }
     }
@@ -8806,7 +8828,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         let key = match resolve_bc_lvalue_key(s, bc, depth) {
             Ok(key) => key,
             Err(err) => {
-                bc.runtime_err = Some(err);
+                bc.runtime_err = Some(BcError::Runtime(err));
                 return BcVal::default();
             }
         };
@@ -8879,7 +8901,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     {
-        bc.runtime_err = Some("syntax error".to_string());
+        bc.runtime_err = Some(BcError::Syntax);
     }
     BcVal::default()
 }

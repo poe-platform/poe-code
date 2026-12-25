@@ -1675,7 +1675,7 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
 
     // Packet skip metadata has no MP4 sample-table field; represent priming as an edit.
     const skip = materialized.samples.reduce((total, sample) => total + (sample.skipSamples ?? 0), 0);
-    if (skip > 0 && !t.editList?.length) {
+    if (skip > 0 && t.codecDelayNs === undefined && !t.editList?.length) {
       const sampleRate = materialized.codecDescriptions[0]?.sampleRate ?? t.timescale;
       const mediaTime = Math.round(skip * t.timescale / sampleRate);
       const padding = materialized.samples.reduce((total, sample) => total + (sample.discardPadding ?? 0), 0) * t.timescale / sampleRate;
@@ -2427,7 +2427,7 @@ export function* sliceMp4Steps(doc: MediaDocument, options: SliceMediaOptions = 
     const materialized = materializeTrackSamples(track);
     const ts = track.timescale || 1000;
     // Packet timestamps include encoder delay; requested times start at audible audio.
-    const encoderDelay = (track.samples[0]?.skipSamples ?? 0) * ts /
+    const encoderDelay = (track.codecDelayNs === undefined ? track.samples[0]?.skipSamples ?? 0 : 0) * ts /
       (track.codecDescriptions[0]?.sampleRate ?? ts);
     let sourceOrigin = Math.max(0, track.editList?.[0]?.mediaTime ?? encoderDelay);
     if (options.copyAudio && track.type === "audio" && !track.decodedAudio) {
@@ -2915,6 +2915,15 @@ export function buildProbeResultFromDoc(
             sideData = [...sideData ?? [], { side_data_type: "Skip Samples",
               skip_samples: s.discardPaddingNs < 0 ? padding : 0,
               discard_padding: s.discardPaddingNs > 0 ? padding : 0, skip_reason: 0, discard_reason: 0 }];
+          }
+          if (doc.containerFormat === "ogg" && desc?.codecName === "opus" &&
+              (s.skipSamples || s.discardPaddingNs)) {
+            options.budget?.checkCpu();
+            options.budget?.allocateMemory(128);
+            // Opus granules always use 48 kHz, independently of the input-rate hint.
+            sideData = [{ side_data_type: "Skip Samples", skip_samples: s.skipSamples ?? 0,
+              discard_padding: Math.round((s.discardPaddingNs ?? 0) * 48000 / 1e9),
+              skip_reason: 0, discard_reason: 0 }];
           }
           // The initial fragment packet is buffered before AAC decoder initialization.
           const unknownDuration = flv1Video || desc?.codecName === "" || (firstPacket && doc.isFragmented &&

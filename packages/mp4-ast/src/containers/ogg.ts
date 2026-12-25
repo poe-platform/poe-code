@@ -296,6 +296,7 @@ export function demuxOggOpus(bytes: Uint8Array, doc: MediaDocument, decodeAudio 
       if (padding < 0 || padding > duration) throw new Error("Invalid Opus final granule");
       samples.push({ ...(packet.offset === undefined ? {} : { offset: packet.offset }), data, pts, dts: pts, cts: 0, duration: duration - padding,
         size: data.length, isKeyframe: true, sampleDescriptionIndex: 1,
+        ...(headerIndex === 3 && preSkip ? { skipSamples: preSkip } : {}),
         ...(padding ? { discardPaddingNs: Math.round(padding * 1e9 / 48000) } : {}) });
       pts += duration - padding;
       ended = packet.eos;

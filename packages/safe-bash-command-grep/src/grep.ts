@@ -766,7 +766,7 @@ inspect the resulting state before repeating the action.
       };
       const extractMatches = (parsed.flags.has("o") || colorize) && !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag)) && (colorize || !parsed.flags.has("v"));
       const displayLines = !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag));
-      const withContext = (beforeContext > 0 || afterContext > 0) && displayLines && !(parsed.flags.has("o") && parsed.flags.has("v"));
+      const withContext = ["A", "B", "C"].some(key => parsed.values.has(key)) && displayLines && !(parsed.flags.has("o") && parsed.flags.has("v"));
       const before = withContext ? beforeContext : 0;
       const after = withContext ? afterContext : 0;
       let emittedGroup = false;

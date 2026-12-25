@@ -16,6 +16,8 @@ flowchart LR
 | Use a literal pattern | `grep -F 'a.b[0]' /input.txt` |
 | Include nearby lines  | `grep -C 2 error /log.txt`    |
 
+Explicit `-A0`, `-B0`, and `-C0` separate nonadjacent matching groups with `--`, including with `-o`. Use `--group-separator=SEP` to change the separator or `--no-group-separator` to suppress it.
+
 ## Use it in Safe Bash
 
 With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.

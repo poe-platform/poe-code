@@ -6542,6 +6542,27 @@ fn tree_json_escape(s: &str) -> String {
     out
 }
 
+fn tree_xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TreeFormat {
+    Text,
+    Json,
+    Xml,
+}
+
 #[derive(Clone)]
 struct TreeEntry {
     path: String,
@@ -6762,7 +6783,7 @@ fn visit_tree_entry(
     classify: bool,
     quote_names: bool,
     indent: bool,
-    json_mode: bool,
+    format: TreeFormat,
     dirs_first: Option<bool>,
     sort_mode: &str,
     reverse: bool,
@@ -6776,7 +6797,7 @@ fn visit_tree_entry(
     file_count: &mut usize,
     out: &mut String,
     budget: &ExecutionBudget,
-) {
+) -> bool {
     let children = collect_tree_children(
         &mut entry,
         ancestors,
@@ -6798,6 +6819,8 @@ fn visit_tree_entry(
         fs,
         budget,
     );
+    // tree reports nested filelimit failures, but a limited root succeeds.
+    let mut failed = format == TreeFormat::Xml && depth > 0 && entry.limited.is_some();
     if entry.is_dir {
         if depth > 0 || !children.is_empty() || entry.limited.is_some() {
             *dir_count += 1;
@@ -6816,7 +6839,7 @@ fn visit_tree_entry(
     let mut next_ancestors = ancestors.to_vec();
     next_ancestors.push(canon);
 
-    if json_mode {
+    if format != TreeFormat::Text {
         let nl = if indent { "\n" } else { "" };
         let pad = |d: usize| {
             if indent {
@@ -6833,28 +6856,53 @@ fn visit_tree_entry(
             "file"
         };
         out.push_str(&pad(depth + 1));
-        out.push_str(&format!(
-            "{{\"type\":\"{type_str}\",\"name\":{}",
-            tree_json_escape(shown_name)
-        ));
-        if let Some(ref lt) = entry.target {
-            out.push_str(&format!(",\"target\":{}", tree_json_escape(lt)));
-        }
-        if entry.cycle {
-            out.push_str(",\"contents\":[{\"error\":\"recursive, not followed\"}]");
-        } else if let Some(ref lim) = entry.limited {
+        let error = if entry.cycle {
+            Some("recursive, not followed")
+        } else {
+            entry.limited.as_deref()
+        };
+        if format == TreeFormat::Json {
             out.push_str(&format!(
-                ",\"contents\":[{{\"error\":{}}}]",
-                tree_json_escape(lim)
+                "{{\"type\":\"{type_str}\",\"name\":{}",
+                tree_json_escape(shown_name)
             ));
-        } else if !children.is_empty() {
-            out.push_str(&format!(",\"contents\":[{nl}"));
+            if let Some(ref target) = entry.target {
+                out.push_str(&format!(",\"target\":{}", tree_json_escape(target)));
+            }
+            if let Some(error) = error {
+                out.push_str(&format!(
+                    ",\"contents\":[{{\"error\":{}}}]",
+                    tree_json_escape(error)
+                ));
+            } else if !children.is_empty() {
+                out.push_str(&format!(",\"contents\":[{nl}"));
+            }
+        } else {
+            out.push_str(&format!(
+                "<{type_str} name=\"{}\"",
+                tree_xml_escape(shown_name)
+            ));
+            if let Some(ref target) = entry.target {
+                out.push_str(&format!(" target=\"{}\"", tree_xml_escape(target)));
+            }
+            out.push('>');
+            if let Some(error) = error.or_else(|| {
+                (depth == 0 && !entry.is_dir).then_some("error opening dir")
+            }) {
+                out.push_str(&format!("<error>{}</error>", tree_xml_escape(error)));
+            }
+            // tree retains these newlines even with -i, including empty roots.
+            if depth == 0 || !children.is_empty() {
+                out.push('\n');
+            }
+        }
+        if error.is_none() && !children.is_empty() {
             let len = children.len();
             for (idx, ch) in children.into_iter().enumerate() {
-                if idx > 0 {
+                if format == TreeFormat::Json && idx > 0 {
                     out.push_str(&format!(",{nl}"));
                 }
-                visit_tree_entry(
+                failed |= visit_tree_entry(
                     ch,
                     &next_ancestors,
                     observed_dirs,
@@ -6871,7 +6919,7 @@ fn visit_tree_entry(
                     classify,
                     quote_names,
                     indent,
-                    true,
+                    format,
                     dirs_first,
                     sort_mode,
                     reverse,
@@ -6887,9 +6935,19 @@ fn visit_tree_entry(
                     budget,
                 );
             }
-            out.push_str(&format!("{nl}{}]", pad(depth + 1)));
+            if format == TreeFormat::Json {
+                out.push_str(&format!("{nl}{}]", pad(depth + 1)));
+            } else {
+                out.push_str(&pad(depth + 1));
+            }
+        } else if format == TreeFormat::Xml && (depth == 0 || entry.cycle) {
+            out.push_str(&pad(depth + 1));
         }
-        out.push('}');
+        if format == TreeFormat::Json {
+            out.push('}');
+        } else {
+            out.push_str(&format!("</{type_str}>{nl}"));
+        }
     } else {
         let branch = if indent && depth > 0 {
             let connector = if last {
@@ -6945,7 +7003,7 @@ fn visit_tree_entry(
         };
         let len = children.len();
         for (idx, ch) in children.into_iter().enumerate() {
-            visit_tree_entry(
+            failed |= visit_tree_entry(
                 ch,
                 &next_ancestors,
                 observed_dirs,
@@ -6962,7 +7020,7 @@ fn visit_tree_entry(
                 classify,
                 quote_names,
                 indent,
-                false,
+                format,
                 dirs_first,
                 sort_mode,
                 reverse,
@@ -6979,6 +7037,7 @@ fn visit_tree_entry(
             );
         }
     }
+    failed
 }
 
 fn cmd_tree(
@@ -6988,7 +7047,7 @@ fn cmd_tree(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
-    let mut json_mode = false;
+    let mut format = TreeFormat::Text;
     let mut show_all = false;
     let mut dirs_only = false;
     let mut prune = false;
@@ -7025,7 +7084,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJvUQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJXvUQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7038,7 +7097,8 @@ fn cmd_tree(
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "--matchdirs applies -P patterns to directories (trailing / is allowed), retains\n",
                 "matching directories with --prune, and includes their immediate files.\n",
-                "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
+                "-J emits JSON; -X emits XML; the last format flag wins.\n",
+                "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
@@ -7094,7 +7154,8 @@ fn cmd_tree(
                     'F' => classify = true,
                     'Q' => quote_names = true,
                     'i' => indent = false,
-                    'J' => json_mode = true,
+                    'J' => format = TreeFormat::Json,
+                    'X' => format = TreeFormat::Xml,
                     'r' => reverse = true,
                     'v' => sort_mode = "version".to_string(),
                     'U' => sort_mode = "none".to_string(),
@@ -7146,24 +7207,37 @@ fn cmd_tree(
     let mut out = String::new();
     let mut err_buf = String::new();
     let mut exit_code = 0;
-    if json_mode {
+    if format == TreeFormat::Json {
         out.push_str(&format!("[{nl}"));
+    } else if format == TreeFormat::Xml {
+        out.push_str("<?xml version=\"1.0\"");
+        if let Some(charset) = explicit_charset.as_deref() {
+            out.push_str(&format!(" encoding=\"{}\"", tree_xml_escape(charset)));
+        }
+        out.push_str(&format!("?>{nl}<tree>{nl}"));
     }
     let mut dir_count = 0usize;
     let mut file_count = 0usize;
     for (idx, op) in operands.iter().enumerate() {
-        if json_mode && idx > 0 {
+        if format == TreeFormat::Json && idx > 0 {
             out.push_str(&format!(",{nl}"));
         }
         let root_path = resolve_posix_path(cwd, op);
         if operand_stat(fs, budget, &root_path, false).is_err() {
             let msg = format!("no such file or directory, lstat '{root_path}'");
-            if json_mode {
+            if format == TreeFormat::Json {
                 out.push_str(&format!(
                     "{pad1}{{\"type\":\"unknown\",\"name\":{},\"error\":{}}}",
                     tree_json_escape(op),
                     tree_json_escape(&msg)
                 ));
+            } else if format == TreeFormat::Xml {
+                out.push_str(&format!(
+                    "{pad1}<unknown name=\"{}\"><error>error opening dir</error>\n{pad1}</unknown>{nl}",
+                    tree_xml_escape(op)
+                ));
+                exit_code = 2;
+                continue;
             } else {
                 if quote_names {
                     write_display_name(&mut out, op, true);
@@ -7178,7 +7252,7 @@ fn cmd_tree(
         }
         let entry = inspect_tree_entry(root_path, op.clone(), op.clone(), fs, budget);
         let mut observed_dirs = Vec::new();
-        visit_tree_entry(
+        if visit_tree_entry(
             entry,
             &[],
             &mut observed_dirs,
@@ -7195,7 +7269,7 @@ fn cmd_tree(
             classify,
             quote_names,
             indent,
-            json_mode,
+            format,
             dirs_first,
             &sort_mode,
             reverse,
@@ -7209,10 +7283,12 @@ fn cmd_tree(
             &mut file_count,
             &mut out,
             budget,
-        );
+        ) {
+            exit_code = 2;
+        }
     }
     if report {
-        if json_mode {
+        if format == TreeFormat::Json {
             if dirs_only {
                 out.push_str(&format!(
                     ",{nl}{pad1}{{\"type\":\"report\",\"directories\":{dir_count}}}"
@@ -7222,6 +7298,14 @@ fn cmd_tree(
                     ",{nl}{pad1}{{\"type\":\"report\",\"directories\":{dir_count},\"files\":{file_count}}}"
                 ));
             }
+        } else if format == TreeFormat::Xml {
+            out.push_str(&format!(
+                "{pad1}<report>{nl}{pad1}{pad1}<directories>{dir_count}</directories>{nl}"
+            ));
+            if !dirs_only {
+                out.push_str(&format!("{pad1}{pad1}<files>{file_count}</files>{nl}"));
+            }
+            out.push_str(&format!("{pad1}</report>{nl}"));
         } else {
             let dir_word = if dir_count == 1 {
                 "directory"
@@ -7238,8 +7322,10 @@ fn cmd_tree(
             }
         }
     }
-    if json_mode {
+    if format == TreeFormat::Json {
         out.push_str(&format!("{nl}]\n"));
+    } else if format == TreeFormat::Xml {
+        out.push_str("</tree>\n");
     }
     BuiltinOutcome {
         stdout: out,

@@ -13191,21 +13191,21 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
             paths.push(a.as_str());
         } else if a == "--" {
             ended = true;
-        } else if a == "--help" {
-            return ok_out(
-                "Usage: pathchk [OPTION]... NAME...\nDiagnose invalid or unportable file names.\n\n  -p                  check for most POSIX systems\n  -P                  check for empty names and leading \"-\"\n      --portability   check for all POSIX systems (equivalent to -p -P)\n      --help          display this help and exit\n      --version       output version information and exit\n",
-            );
-        } else if a == "--version" {
-            return ok_out("pathchk (Sandbox VFS-ish/GNU coreutils) 9.7\n");
-        } else if a == "-p" {
-            posix_portable = true;
-        } else if a == "-P" {
-            extra_portability = true;
-        } else if a == "-pP" || a == "-Pp" || a == "--portability" {
-            posix_portable = true;
-            extra_portability = true;
-        } else if a.starts_with("--") && a.len() > 2 {
-            return err_out(&format!("pathchk: unrecognized option '{a}'\n"), 1);
+        } else if a.starts_with("--portability=") {
+            return err_out("pathchk: option '--portability' doesn't allow an argument\nTry 'pathchk --help' for more information.\n", 1);
+        } else if a.starts_with("--") {
+            if "--help".starts_with(a) {
+                return ok_out(
+                    "Usage: pathchk [OPTION]... NAME...\nDiagnose invalid or unportable file names.\n\n  -p                  check for most POSIX systems\n  -P                  check for empty names and leading \"-\"\n      --portability   check for all POSIX systems (equivalent to -p -P)\n      --help          display this help and exit\n      --version       output version information and exit\n",
+                );
+            } else if "--version".starts_with(a) {
+                return ok_out("pathchk (Sandbox VFS-ish/GNU coreutils) 9.7\n");
+            } else if "--portability".starts_with(a) {
+                posix_portable = true;
+                extra_portability = true;
+            } else {
+                return err_out(&format!("pathchk: unrecognized option '{a}'\n"), 1);
+            }
         } else if a.starts_with('-') && a.len() > 1 {
             for ch in a[1..].chars() {
                 match ch {
@@ -13215,6 +13215,7 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
                 }
             }
         } else {
+            ended = true;
             paths.push(a.as_str());
         }
     }

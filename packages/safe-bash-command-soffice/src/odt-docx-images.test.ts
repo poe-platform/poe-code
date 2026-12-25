@@ -12,7 +12,9 @@ const blue = encodePng({ width: 1, height: 1, data: Uint8Array.of(0, 0, 255, 255
 function document(href = "Pictures/red.png") {
   const frame = (path: string) => `<draw:frame text:anchor-type="as-char" svg:width="36pt" svg:height="36pt"><draw:image xlink:href="${path}"/></draw:frame>`;
   return createStoredZipArchive({
-    "content.xml": encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p>Before ${frame(href)} between ${frame("Pictures/blue.png")} after</text:p></office:text></office:body></office:document-content>`),
+    mimetype: encode("application/vnd.oasis.opendocument.text"),
+    "META-INF/manifest.xml": encode('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="Pictures/red.png" manifest:media-type="image/png"/><manifest:file-entry manifest:full-path="Pictures/blue.png" manifest:media-type="image/png"/></manifest:manifest>'),
+    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>Before ${frame(href)} between ${frame("Pictures/blue.png")} after</text:p></office:text></office:body></office:document-content>`),
     "Pictures/red.png": red, "Pictures/blue.png": blue
   });
 }

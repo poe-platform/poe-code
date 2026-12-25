@@ -82,11 +82,15 @@ it(`uses the authored interior note break height (${pair.variant}, ${route})`, a
         }
       }
       // Navigation was added to the command route after the old snapshots.
-      // The body link matches WASM; the note link still follows the larger label.
+      // The body link matches WASM; the note link follows the larger label
+      // at its integer PDF width: 229 units at 18pt, starting at 72.1pt.
       const links = display.annotations.map(({rect, uri}) => ({rect, uri}));
       const bodyLink = wanted.annotations.find(link => link.rect[1] <= wanted.glyphs[0]!.baselineY && link.rect[3] >= wanted.glyphs[0]!.baselineY)!;
       assert.deepEqual(links, route === "command"
-        ? [{rect: bodyLink.rect, uri: bodyLink.uri}, qualification.commandNoteLink]
+        ? [{rect: bodyLink.rect, uri: bodyLink.uri}, {
+          ...qualification.commandNoteLink,
+          rect: [72.1, 670.758, 76.222, 693.87]
+        }]
         : sample.before.sync.pages[0]!.annotations);
       assert.equal(new Set(glyphs.slice(after, after + 5).map(g => g.baselineY)).size, 1);
       baselines.push(glyphs[after]!.baselineY);

@@ -41,7 +41,7 @@ test("SSH verification in loop substitutions retains signer and namespace checks
       const result = await shell.exec(`for i in 1 2 3; do out=$(cat /message | ssh-keygen -Y verify -f /allowed -I alice -n ${namespace} -s /message.sig); status=$?; done; printf '%s\\n%s' "$status" "$out"`);
       assert.equal(result.exitCode, 0, result.stderr);
       if (accepted) assert.match(result.stdout, /^0\nGood "git" signature for alice /);
-      else assert.equal(result.stdout, "1\n", `allowed=${allowed}, namespace=${namespace}`);
+      else assert.equal(result.stdout, "1\nCould not verify signature.", `allowed=${allowed}, namespace=${namespace}`);
     }
     const wrongNamespace = await shell.exec(`for i in 1 2 3; do out=$(cat /message | ssh-keygen -Y check-novalidate -n wrong -s /message.sig); status=$?; done; printf '%s\\n%s' "$status" "$out"`);
     assert.equal(wrongNamespace.stdout, "1\n");

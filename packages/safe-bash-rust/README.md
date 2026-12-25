@@ -115,6 +115,8 @@ Native `iconv -f UTF-8 -t ISO-8859-9 input` converts Turkish text in either dire
 
 Native `iconv -f UTF-8 -t ISO-8859-3 input` converts Latin-3 text in either direction. `LATIN3`, `LATIN-3`, and `ISO8859-3` are aliases. Undefined bytes and unrepresentable characters return a nonzero status and retain the converted prefix; binary output stays in the supplied filesystem or byte pipeline.
 
+Native `tree --fromfile .` builds a hierarchy from newline-separated paths on stdin; named operands read virtual list files. Leading and repeated slashes are ignored, trailing slashes mark directories, and duplicate paths merge. Listed names, including dot-prefixed names, need not exist and are never inspected on the filesystem. Parsing obeys input, memory, work, and pathname-depth limits.
+
 Native `find tree -type f -fprint result` writes matching paths to a virtual file; `-fprint0` uses NUL separators. Destinations are created or truncated while parsing, even when no paths match. File output obeys execution budgets and leaves stdout available for explicit print actions.
 
 Native `find tree -printf '%p %n\n'` prints each path and its hard-link count from the supplied filesystem, preserving integer precision. If link-count metadata is unavailable, `%n` reports an error instead of inventing a count.

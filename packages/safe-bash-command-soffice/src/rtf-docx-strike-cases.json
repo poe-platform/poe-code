@@ -15,8 +15,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -43,8 +43,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -71,8 +71,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -91,8 +91,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -111,8 +111,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -122,8 +122,8 @@
     "inputSHA256": "8788e7d9e0d844b298aaedf0c1c32d9b96984cf3ebd3ac76624433eb437cd7ff",
     "referenceSHA256": "ea3298bd13d53b73e1720bf0e9edbf679885fb31bcb63796a6dea70fcc70527e",
     "runs": [],
-    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6",
-    "baselineFileSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6",
+    "baselineSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567",
+    "baselineFileSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567",
     "baselineXml": ""
   },
   {
@@ -133,8 +133,8 @@
     "inputSHA256": "15af38c6796bfd7671a097c673616789cdb5227aa13c8f3004746f732e4bf138",
     "referenceSHA256": "cfa003d8b0e0eb238920f5baac7212b8a467584d2a42d4a402e7bd16f9857eae",
     "runs": [],
-    "baselineSHA256": "4a280798353e960ce4bb0731eebe7a7131ea5234cd5ccbb1a1a3af7415fba0d0",
-    "baselineFileSHA256": "4a280798353e960ce4bb0731eebe7a7131ea5234cd5ccbb1a1a3af7415fba0d0",
+    "baselineSHA256": "2b27025d962416afbc8639b1c737f3a6c09f8d085db96824daaa076c7af7631f",
+    "baselineFileSHA256": "2b27025d962416afbc8639b1c737f3a6c09f8d085db96824daaa076c7af7631f",
     "baselineXml": ""
   },
   {
@@ -144,8 +144,8 @@
     "inputSHA256": "df524a20778db9f2c33f073427b5f296b817fcef926882cdb99bc621963285eb",
     "referenceSHA256": "f66d66936c99bcf1a56958afce4463ee2b5df8e960a9a1e2ab10344881eaf653",
     "runs": [],
-    "baselineSHA256": "d412955727840d64234e4e54c0adead88555e347a1b08a3a83c3d5ace015ce2f",
-    "baselineFileSHA256": "d412955727840d64234e4e54c0adead88555e347a1b08a3a83c3d5ace015ce2f",
+    "baselineSHA256": "0ed300f0553f79c4e8c4123a78516301096d8a54a924e0225e649dfa4d1f24db",
+    "baselineFileSHA256": "0ed300f0553f79c4e8c4123a78516301096d8a54a924e0225e649dfa4d1f24db",
     "baselineXml": ""
   },
   {
@@ -155,8 +155,8 @@
     "inputSHA256": "ba2189315664f4cbb9d3d8225d5f94a46d00a109a457d68f475b5755a9a0d5a6",
     "referenceSHA256": "1be35f1e6cce45438a661036eeb971eca26be92b30736c5d22958d9447c3496e",
     "runs": [],
-    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6",
-    "baselineFileSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6",
+    "baselineSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567",
+    "baselineFileSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567",
     "baselineXml": ""
   },
   {
@@ -166,8 +166,8 @@
     "inputSHA256": "92a1caf1ac439e11a877302960a2a81cabedeae59218fb40d811c72c34b2f99f",
     "referenceSHA256": "ca4481ef028d2687c0d9d949d97837c0f56787f046a98d2cbe306370f3429ffe",
     "runs": [],
-    "baselineSHA256": "f8fe4d46d2b8570c027cbb345460f2b5d2866ca36f219cb7efc7c8177d422530",
-    "baselineFileSHA256": "f8fe4d46d2b8570c027cbb345460f2b5d2866ca36f219cb7efc7c8177d422530",
+    "baselineSHA256": "c756226a50a38fca461ceb4f782cc1e954111fbcf7b7325d2204e4926d397f20",
+    "baselineFileSHA256": "c756226a50a38fca461ceb4f782cc1e954111fbcf7b7325d2204e4926d397f20",
     "baselineXml": ""
   },
   {
@@ -186,8 +186,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -214,8 +214,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -238,8 +238,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "c4cd68d74d91cfee2aa67c47bae0f26b40a30aa4af34d6a43d577220bff0d631",
-    "baselineFileSHA256": "c811c178777b07984e31e59afc1473aef814f019255037b67aabc4d9c39026e7",
+    "baselineSHA256": "e8d267a83f20f07467c7d9367bcbf7534c6153aae0544d1d422778556359c72c",
+    "baselineFileSHA256": "49daf151a0f130b55df322529306c21ca136190036a2851413837f9d36bd1f33",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE</w:t></w:r></w:p><w:p><w:r><w:t>SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -358,8 +358,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "854c20c9c8f27a861090dbef351fb57c2caadb26069188dd303457bbf471ebd3",
-    "baselineFileSHA256": "4247ab7653d2b1b089e1c64d71cb8fba40419355e911f22ced79224fc35d8561",
+    "baselineSHA256": "7db1526c26607a8f945152abef9f4b032b042578c12ac83b35395ff52cbd362f",
+    "baselineFileSHA256": "3e0142c72065040b6cdb79486c5063ddcd087f04c9c4baf392c843e7399215a4",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t xml:space=\"preserve\">BEFORE </w:t></w:r><w:r><w:rPr><w:u w:val=\"single\"/></w:rPr><w:t xml:space=\"preserve\">SAMPLE</w:t></w:r><w:r><w:t xml:space=\"preserve\"> AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -386,8 +386,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -406,8 +406,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -434,8 +434,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -462,8 +462,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -490,8 +490,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -518,8 +518,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -546,8 +546,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -574,8 +574,8 @@
         "strike": "none"
       }
     ],
-    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
-    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineSHA256": "d8292f386b4ad2a70ffb28e7cefda7cf9ad328b014467afacad65a76d5c3c086",
+    "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9",
     "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
   },
   {
@@ -702,8 +702,8 @@
         "strike": "single"
       }
     ],
-    "baselineSHA256": "0d27e8bbac8b0843aff21e66af35bba92ef9f5a8e572b4bfac735ebbcfa949e7",
-    "baselineFileSHA256": "9a8144dcfd97536ac0a9e334b20a243db847fdf67643b6cca1d59aec57fdfdf4",
-    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t></w:t></w:r></w:p></w:body></w:document>"
+    "baselineSHA256": "eb2ce5a83bfbae5236253d9d8ee0c92aa33011e4f2d6f934493a31e5f31ce755",
+    "baselineFileSHA256": "be64501595a2d1730b159fa7dd4dcaeb5ffab16546d26118fa666c188d69c9c5",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:pPr><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:pPr><w:r><w:t></w:t></w:r></w:p></w:body></w:document>"
   }
 ]

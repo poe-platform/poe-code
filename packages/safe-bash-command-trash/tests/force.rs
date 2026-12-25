@@ -32,7 +32,6 @@ fn force_does_not_hide_other_provider_failures() {
         "EACCES: permission denied",
         "ENOTSUP: atomic trash unavailable",
         "ENOTDIR: not a directory",
-        "ECANCELED: cancelled",
         "EIO: ENOENT: in diagnostic text",
         "ENOENTish: not the missing-file code",
     ] {
@@ -58,6 +57,30 @@ fn force_does_not_hide_other_provider_failures() {
             })
         );
         assert_eq!(*calls.borrow(), ["/work/file"]);
+    }
+}
+
+#[test]
+fn force_preserves_cancellation_and_stops_provider_calls() {
+    for error in [
+        "ECANCELED: cancelled",
+        "Execution aborted: budget exhausted",
+    ] {
+        let calls = RefCell::new(Vec::new());
+        let result = run(
+            "trash-put",
+            &["-ff".into(), "first".into(), "later".into()],
+            "/work",
+            || unreachable!(),
+            |path| {
+                calls.borrow_mut().push(path.to_owned());
+                Err(error.into())
+            },
+            |_| unreachable!(),
+            |_, _| unreachable!(),
+        );
+        assert_eq!(result, Err(Error::Operation(error.into())));
+        assert_eq!(*calls.borrow(), ["/work/first"]);
     }
 }
 

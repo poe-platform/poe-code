@@ -143,8 +143,8 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
       if (first.done && !chunkInput) break;
       chunkIndex++;
       if (args.selectedChunk) {
-        if (!first.done) { budget.output(first.value.length); await context.stdout.write(first.value); }
-        for await (const chunk of chunks) { budget.output(chunk.length); await context.stdout.write(chunk); }
+        if (!first.done) { budget.output(first.value.length); await writeBytes(context.stdout, first.value, signal); }
+        for await (const chunk of chunks) { budget.output(chunk.length); await writeBytes(context.stdout, chunk, signal); }
         break;
       }
       if (first.done && args.elideEmpty) continue;
@@ -154,7 +154,7 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
       if (args.verbose) {
         const line = bytesFrom(args.filter === undefined ? `creating file ${quoteShellOperand(name)}\n` : `executing with FILE=${quoteShellOperand(name)}\n`);
         budget.output(line.length);
-        await context.stdout.write(line);
+        await writeBytes(context.stdout, line, signal);
       }
       const source = (async function* (): AsyncGenerator<Uint8Array> {
         if (!first.done) {

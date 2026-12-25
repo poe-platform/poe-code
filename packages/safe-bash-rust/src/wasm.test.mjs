@@ -23282,7 +23282,7 @@ test("NUT conversion, probing and rejection preserve reference bytes through Was
     ]) {
       await writeFuseFile(bash.fs, "/input.nut", Buffer.from(fixture.inputs[input], "hex"));
       await writeFuseFile(bash.fs, "/output", Buffer.from("keep"));
-      const result = await bash.exec(`ffmpeg -y -i input.nut ${args} output`, {limits:{maxInputBytes:limit}});
+      const result = await bash.exec(`ffmpeg -y -i input.nut ${args} output`, {limits:{maxMemoryBytes:limit}});
       assert.notEqual(result.exitCode, 0, input);
       assert.match(result.stderr, /memory budget|limit/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString(), "keep");
@@ -26966,7 +26966,7 @@ test("video output selection matches native defaults, resolution and explicit ma
       }
     }
     await writeFuseFile(sh.fs, '/output',Buffer.from('keep'));
-    const limited=await sh.exec('ffmpeg -y -i small-default.mov -map 0:v -vf fps=100 -pix_fmt rgb24 -f rawvideo output',{limits:{maxInputBytes:32000}});
+    const limited=await sh.exec('ffmpeg -y -i small-default.mov -map 0:v -vf fps=100 -pix_fmt rgb24 -f rawvideo output',{limits:{maxMemoryBytes:32000}});
     assert.notEqual(limited.exitCode,0);assert.match(limited.stderr,/limit|budget/);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep');
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, '/'+name)).toString('hex'),hex,name);

@@ -6131,3 +6131,77 @@ appropriate checks; monitor and independently verify its owning publication.
 The 96-hour implementation/testing goal remains active through at least
 2026-12-28 04:51:24 UTC. Neither the missing artifact verification nor the
 remaining shell-compatibility work is complete.
+
+2026-12-25 command descriptor and shell path continuation (19:37 UTC):
+
+- Local-only `aa463e12c6` exposes inherited `/dev/stdin`, `/dev/stdout`,
+  `/dev/stderr` and `/dev/fd/N` to registered commands through a borrowed
+  SafeFS device overlay. Stream reads/writes enter the durable invocation queue;
+  regular-file opens acquire independent handles to retained inodes. Seek-end,
+  readiness, append and metadata operations retain the backing capabilities.
+  The earlier local hash `c53da44f9a` was amended before delivery to include the
+  verified seek-end forwarding fix.
+- Snapshot format 140 retains descriptor read sizes and descriptor numbers,
+  partial writes and their existing quota charges. An individual filesystem
+  operation can be cancelled without cancelling the invocation. Already written
+  bytes remain settled; remaining queued bytes and abort listeners are retired.
+  Snapshot announcement lists account for requests retired while paused.
+- Build, lint/types and all 4,282 tests passed for the bridge. Three separate
+  fresh-process recoveries at before-write, before-read and partial after-write
+  produced `ABCDE` exactly once, with two original command calls, retained
+  two-byte pipes and command budgets, and no leaked pipes. Explicit continuations
+  restore opaque host code; arbitrary JavaScript frames remain host-owned.
+- Local-only `b6f0f51b3d` adds shell redirection paths for inherited descriptors.
+  Pipes retain bounded scheduling; regular files reopen the retained inode with
+  independent positions, truncate/append/readwrite modes and noclobber checks.
+  Renaming/replacing the original path cannot redirect the open. Acquired handles
+  are released on failed truncation and can outlive the original descriptor scope.
+- Existing device-read/mapfile tests revealed that host-supplied filesystem
+  descriptors must remain accessible when the shell has no binding for that
+  number. Shell paths now fall through to the supplied filesystem in that case;
+  invocation overlays explicitly delegate unknown descriptor acquisition to the
+  same supplied filesystem. Added a command regression using a supplied fd7.
+  An initial full run hung on those device tests; that run was stopped, the
+  regression was fixed, and the fresh complete run passed.
+- The resulting build, lint/types and all 4,300 package tests passed. Three more
+  fresh-process streaming recoveries included shell descriptor redirections.
+  A separate file probe restarted 53 times, preserved independent `a`, `a`, `b`
+  reads and the cumulative three-byte ceiling, and closed every file handle.
+  Reissued asynchronous file reads are allowed to settle before another restart
+  at the same start event, so the probe tests progress instead of repeatedly
+  crashing the same unresolved external operation.
+- Root CI `51833053413` failed package-boundary lint and package groups 0, 1,
+  5 and 6. Public job metadata confirms these failures; authenticated job logs
+  remain unavailable. The owning durable publisher `51833053384` succeeded.
+  No repository-wide green result or new downloaded-artifact verification is
+  claimed. GitHub authentication remains absent; the existing user request to
+  restore it is still pending. All commits after `b199652bbd` are local only.
+
+Next implementation work remains the full process-substitution lifecycle, not a
+sequential approximation. Parsing must retain body scripts and original offsets,
+word AST frames must stop before child creation, and both directions must use
+concurrent child tasks over existing bounded pipes. Descriptor lifetime must
+cover the consuming command (including functions, loops, redirections and exec),
+child completion and `$!`/wait receipts, inherited endpoints, cancellation and
+fresh-process recovery. Ordinary `yes | head` behavior already has streaming
+coverage; the same early-close behavior must hold through substitutions.
+
+A native Bash audit also reproduced an additional required pipe behavior:
+reopening `/dev/stdin` backed by a pipe with write or readwrite access succeeds,
+even when the original descriptor was read-only. Current in-memory input and
+capture streams have their own fixed capabilities, but real pipe descriptions
+need independently retained read/write endpoints for such reopens. Extend the
+serialized endpoint ownership model before claiming that case. Preserve bounds,
+EOF and SIGPIPE when newly acquired endpoints close, including an invocation
+recovered in a fresh process. Do not hide the mismatch as a permission policy.
+
+The descriptor overlay lists the invocation's inherited descriptors. Explicit
+host-supplied descriptor paths remain accessible; audit merged directory
+enumeration when extending the host descriptor interface. No process-substitution
+syntax or task implementation has been committed yet.
+
+Outstanding delivery: independently verify the parsing-locale release artifact;
+deliver compound bodies `f577b80b7b`, descriptor bridge `aa463e12c6`, and shell
+paths `b6f0f51b3d` onto current remote main with isolated checks; monitor each
+owning publication and verify downloaded artifacts. The 96-hour goal remains
+active through at least 2026-12-28 04:51:24 UTC.

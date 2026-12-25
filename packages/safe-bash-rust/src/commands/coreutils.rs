@@ -13283,10 +13283,10 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
         if !posix_portable {
             // The filesystem must traverse components before interpreting `..`.
             let path = absolute_operand(cwd, p);
-            if super::operand_stat(fs, budget, &path, true)
-                .is_err_and(|error| error.starts_with("ENOTDIR:"))
+            if let Err(error) = super::operand_stat(fs, budget, &path, true)
+                && !error.starts_with("ENOENT:")
             {
-                err_buf.push_str(&format!("pathchk: '{p}': Not a directory\n"));
+                err_buf.push_str(&format!("pathchk: '{p}': {}\n", file_error_reason(&error)));
                 code = 1;
             }
         }

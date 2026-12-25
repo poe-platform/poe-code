@@ -18974,7 +18974,7 @@ struct ColCell {
 }
 
 fn col_whitespace(ch: char) -> bool {
-    matches!(ch, ' ' | '\t' | '\r' | '\x0b' | '\x0c')
+    matches!(ch, ' ' | '\t')
 }
 
 fn col_width_of(point: u32) -> usize {

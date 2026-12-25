@@ -1,0 +1,82 @@
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { inflateSync } from "node:zlib";
+import { expect, it, onTestFinished } from "vitest";
+import sharp from "./sharp.js";
+import { encodePngImage, decodePngImage } from "./codecs/png.js";
+import profiles from "./codecs/png-icc-color-fixtures.json" with { type: "json" };
+
+const pixels = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+  30, 60, 90, 255, 120, 150, 180, 255, 210, 240, 15, 255);
+const icc = new Uint8Array(Buffer.from(profiles["srgb.icc"], "base64"));
+const xmp = new TextEncoder().encode('<x:xmpmeta xmlns:x="adobe:ns:meta/"><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Audit title</dc:title></x:xmpmeta>');
+const exif = new Uint8Array(87), directory = new DataView(exif.buffer);
+exif.set([73, 73, 42, 0, 8, 0, 0, 0, 3, 0]);
+for (const [offset, tag, type, count, value] of [[10, 0x112, 3, 1, 6], [22, 0x13b, 2, 16, 50], [34, 0x10e, 2, 21, 66]]) {
+  directory.setUint16(offset!, tag!, true); directory.setUint16(offset! + 2, type!, true);
+  directory.setUint32(offset! + 4, count!, true); directory.setUint32(offset! + 8, value!, true);
+}
+exif.set(new TextEncoder().encode("Original artist\0Original description"), 50);
+const input = encodePngImage({ width: 3, height: 2, data: pixels, channels: 3,
+  hasAlpha: false, space: "srgb", orientation: 6, exif, icc, xmp });
+
+function chunks(bytes: Uint8Array): Map<string, Uint8Array> {
+  const result = new Map<string, Uint8Array>();
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let offset = 8; offset < bytes.length; offset += view.getUint32(offset) + 12) {
+    result.set(String.fromCharCode(...bytes.subarray(offset + 4, offset + 8)), bytes.subarray(offset + 8, offset + 8 + view.getUint32(offset)));
+  }
+  return result;
+}
+
+// Sharp 0.34.5 / libvips 8.17.3 (native and WASM): default PNG has no
+// EXIF, XMP or ICC; keepMetadata retains all three without rotating pixels.
+for (const route of ["buffer", "stream", "file"] as const) {
+  for (const keep of [false, true]) it(`matches Sharp PNG metadata defaults: ${route}, keep=${keep}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const image = sharp(input, route === "buffer" ? undefined : { filesystem: fs, workingDirectory: "/" }).png();
+    onTestFinished(() => image.dispose());
+    if (keep) image.keepMetadata();
+    let output: Uint8Array;
+    if (route === "file") {
+      await image.toFile("/out.png");
+      output = await readFuseFile(fs, "/out.png");
+    } else if (route === "stream") {
+      const reader = image.readable.getReader(), parts: Uint8Array[] = [];
+      try {
+        for (;;) { const next = await reader.read(); if (next.done) break; parts.push(next.value); }
+      } finally { reader.releaseLock(); }
+      output = new Uint8Array(Buffer.concat(parts));
+    } else output = await image.toBuffer();
+    const emitted = chunks(output);
+    if (keep) {
+      expect(emitted.get("eXIf")).toEqual(exif);
+      const profile = emitted.get("iCCP")!;
+      expect(new Uint8Array(inflateSync(profile.subarray(profile.indexOf(0) + 2)))).toEqual(icc);
+      expect(emitted.get("iTXt")?.subarray(22)).toEqual(xmp);
+    } else {
+      expect([...emitted.keys()].filter(type => ["eXIf", "iCCP", "iTXt", "zTXt", "tEXt", "orNT"].includes(type))).toEqual([]);
+    }
+    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
+    expect((await image.metadata()).orientation).toBe(6);
+  });
+}
+
+it("retains explicit orientation and density across cloning and repeated metadata options", async () => {
+  const image = sharp(input).png().withMetadata({ orientation: 3 }).withMetadata({ density: 144 }).clone();
+  onTestFinished(() => image.dispose());
+  const emitted = chunks(await image.toBuffer());
+  expect(emitted.has("eXIf")).toBe(true);
+  expect(emitted.get("orNT")).toEqual(Uint8Array.of(3));
+  expect(emitted.has("pHYs")).toBe(true);
+});
+
+it("uses input orientation for rotation before removing output metadata", async () => {
+  const image = sharp(input).clone().autoOrient().png();
+  onTestFinished(() => image.dispose());
+  const output = await image.toBuffer();
+  expect(chunks(output).has("eXIf")).toBe(false);
+  expect(chunks(output).has("orNT")).toBe(false);
+  const rotated = new Uint8Array([3, 0, 4, 1, 5, 2].flatMap(index => [...pixels.subarray(index * 4, index * 4 + 4)]));
+  expect(decodePngImage(output)).toMatchObject({ width: 2, height: 3, data: rotated });
+});

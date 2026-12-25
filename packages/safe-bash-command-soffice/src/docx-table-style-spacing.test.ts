@@ -82,7 +82,7 @@ const regions = [
 for (const route of ["command", "sync"] as const) {
   it(`resolves spacing inheritance, defaults and overrides before wrapping (${route})`, async () => {
     const text = 'Mix Ab12 wraps across several lines';
-    const controls = new Map<number, ReturnType<typeof positions>>();
+    const controls = new Map<string, ReturnType<typeof positions>>();
     for (const [options, value] of [
       [{}, 40], [{defaults: spacing(0)}, 0], [{derived: `<w:rPr>${spacing(-20)}</w:rPr>`}, -20],
       [{run: spacing(0)}, 0], [{run: spacing(-20)}, -20],
@@ -91,34 +91,37 @@ for (const route of ["command", "sync"] as const) {
       [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${spacing(0)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${spacing(-20)}</w:rPr></w:style>`}, -20]
     ] as const) {
       const actual = await convert(authored({...options, text}), route);
-      let expected = controls.get(value);
+      const defaults = "defaults" in options ? options.defaults : "", key = `${defaults}:${value}`;
+      let expected = controls.get(key);
       if (!expected) {
-        expected = positions(await convert(authored({base: '', text, directCells: Array(8).fill(value)}), route));
-        controls.set(value, expected);
+        expected = positions(await convert(authored({base: '', defaults, text, directCells: Array(8).fill(value)}), route));
+        controls.set(key, expected);
       }
       assert.deepEqual(positions(actual), expected, JSON.stringify(options));
     }
   });
   it(`selects spacing across edges, bands and corners with zero resets (${route})`, async () => {
-    const controls = new Map<number, ReturnType<typeof positions>>();
-    for (const value of [0, 40, -20]) controls.set(value, positions(await convert(authored({base: '', directCells: Array(8).fill(value)}), route)));
+    const controls = new Map<string, ReturnType<typeof positions>>();
+    // docDefaults also selects the default font; direct controls must retain it.
+    for (const defaults of ['', spacing(0)]) for (const value of [0, 40, -20])
+      controls.set(`${defaults}:${value}`, positions(await convert(authored({base: '', defaults, directCells: Array(8).fill(value)}), route)));
     for (const [region, look, selected] of regions) for (const value of [40, -20]) {
       for (const mode of ['inherited', 'disabled', 'conditional reset', 'derived reset'] as const) {
         if (mode !== 'inherited' && mode !== 'conditional reset' && region !== 'firstRow'
           && !(mode === 'disabled' && region === 'wholeTable')) continue;
-        const reset = mode === 'conditional reset';
+        const reset = mode === 'conditional reset', defaults = reset ? '' : spacing(0);
         const actual = await convert(authored({
           base: reset ? `<w:rPr>${spacing(value)}</w:rPr>` + conditional(region, 0) : conditional(region, value),
           derived: mode === 'derived reset' ? conditional(region, 0) : '',
-          defaults: reset ? '' : spacing(0), look: mode === 'disabled' ? '0600' : look
+          defaults, look: mode === 'disabled' ? '0600' : look
         }), route);
         const directCells = Array.from({length: 8}, (_, cell) => {
           const enabled = (selected as readonly number[]).includes(cell);
           return reset ? enabled ? 0 : value : mode === 'inherited' ? enabled ? value : 0 : mode === 'disabled' && region === 'wholeTable' ? value : 0;
         });
-        const expected = controls.get(0)!.map(page => page.map((glyph, index) => {
+        const expected = controls.get(`${defaults}:0`)!.map(page => page.map((glyph, index) => {
           const cell = Math.floor((index - 6) / 8);
-          return cell >= 0 && cell < 8 ? controls.get(directCells[cell]!)![0]![index]! : glyph;
+          return cell >= 0 && cell < 8 ? controls.get(`${defaults}:${directCells[cell]!}`)![0]![index]! : glyph;
         }));
         assert.deepEqual(positions(actual), expected, `${region} ${mode} ${value}`);
       }

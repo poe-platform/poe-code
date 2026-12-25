@@ -146,7 +146,8 @@ export type Frame = (
   | { kind: 'bad-substitution'; script: number; list: number; command: number; reference: number; source: Value }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
+  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true | 'KILL' }
   | { kind: "pipeline"; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
@@ -162,7 +163,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 136;
+  version: 137;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -383,7 +384,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 136, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 137, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -820,6 +821,7 @@ export class DurableExecution {
           if (target && (pending.kind === "substitution" || pending.kind === "subshell")) {
             state.frames.pop();
             state.status = frame.status;
+            if (pending.kind === 'subshell') delete pending.redirectFailure;
             pending.phase = "finish";
             this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
             return { kind: pending.kind === "subshell" ? "subshell-leave" : "substitution-leave", sequence: ++this.#state.sequence, offset: compound!.offset };
@@ -918,7 +920,7 @@ export class DurableExecution {
           const operator = list.operators[index - 1];
           if (operator === "&&" && state.status !== 0 || operator === "||" && state.status === 0) continue;
           const command = list.commands[index]!;
-          if (command.redirects.length) {
+          if (command.redirects.length && command.kind !== "subshell") {
             state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: index,
               phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds, undo: [] });
             state.fds = { ...state.fds };
@@ -1126,7 +1128,9 @@ export class DurableExecution {
               if (frame.fd !== null) delete state.fds[String(frame.fd)];
               delete redirect.selected;
               await this.#diagnostic(joinValues([redirection.variable!, ': ', failure instanceof Error ? failure.message : String(failure), '\n']));
-              state.frames.pop(); redirect.phase = 'body'; state.status = negate ? 0 : 1;
+              const body = state.frames.pop(); redirect.phase = 'body'; state.status = negate ? 0 : 1;
+              const child = state.frames.at(-2);
+              if (body?.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
               return this.#completed(frame, true);
             }
             if (frame.fd === null) continue;
@@ -2989,7 +2993,7 @@ export class DurableExecution {
         const wrapper = state.frames.at(-2);
         if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && (frame.phase === "arguments" || frame.phase === "assignments"))) {
           const task = this.#state.tasks[this.#taskId];
-          if (task && (task.kind === 'pipeline' || this.#program[wrapper.script]!.lists[wrapper.list]!.commands.length === 1) && state.frames.indexOf(wrapper) === task.scope + (task.kind === 'background' ? 2 : 3)) {
+          if (task && (task.kind === 'pipeline' || this.#program[wrapper.script]!.lists[wrapper.list]!.commands.length === 1) && state.frames.indexOf(wrapper) === task.scope + (task.kind === 'background' ? 2 : 3) + Number(frame.kind === 'subshell-body')) {
             // A redirection on the entire stage has no later shell command to restore its pipe for.
             if (wrapper.close !== undefined) {
               const descriptor = this.#state.descriptions[wrapper.close];
@@ -3128,6 +3132,8 @@ export class DurableExecution {
             state.frames.pop();
             wrapper.phase = "body";
             state.status = negate ? 0 : 1;
+            const child = state.frames.at(-2);
+            if (frame.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
             return this.#completed(frame, true);
           }
           delete wrapper.selected; delete frame.binding;
@@ -3483,6 +3489,20 @@ export class DurableExecution {
           }
           delete this.#state.tasks[this.#taskId]; this.#notify(); return;
         }
+        if (frame.kind === "subshell-body" && command.kind === "subshell") {
+          if (frame.phase === "start") {
+            const child = state.frames.at(-3);
+            if (child?.kind !== 'subshell') throw new Error('Invalid subshell body owner');
+            delete child.redirecting;
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: command.body, list: 0 });
+            continue;
+          }
+          const event = this.#startExitTrap();
+          if (event) return event;
+          state.frames.pop();
+          continue;
+        }
         if (frame.kind === "subshell" && command.kind === "subshell") {
           if (frame.phase === "enter") {
             this.#admitCommand();
@@ -3511,7 +3531,13 @@ export class DurableExecution {
             state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
             state.jobs = [];
             frame.phase = "body";
-            state.frames.push({ kind: "script", script: command.body, list: 0 });
+            if (command.redirects.length) {
+              frame.redirecting = true;
+              state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: frame.command,
+                phase: "targets", index: 0, target: null, admitted: true, resources: [], saved: state.fds, undo: [] });
+              state.fds = { ...state.fds };
+              state.frames.push({ kind: "subshell-body", script: frame.script, list: frame.list, command: frame.command, phase: "start" });
+            } else state.frames.push({ kind: "script", script: command.body, list: 0 });
             continue;
           }
           if (frame.phase === "body") {
@@ -3544,8 +3570,10 @@ export class DurableExecution {
           state.status &= 255;
           const owner = state.frames.at(-1);
           const status = state.status;
-          state.status = negate && !(owner?.kind === 'background' && owner.foreground) ? Number(status === 0) : status;
-          return this.#completed(frame, false, [status]);
+          const foreground = owner?.kind === 'background' && owner.foreground;
+          const redirectFailure = frame.redirectFailure === true && !foreground;
+          state.status = redirectFailure ? 1 : negate && !foreground ? Number(status === 0) : status;
+          return this.#completed(frame, redirectFailure, redirectFailure ? undefined : [status]);
         }
         if (frame.kind === "group" && command.kind === "group") {
           if (frame.phase === "enter") {
@@ -4865,7 +4893,7 @@ export class DurableExecution {
   }
 
   #unboundStatus(): number {
-    return this.#task.frames.some(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) ? 1 : 127;
+    return this.#task.frames.some(frame => (frame.kind === 'subshell' && !frame.redirecting || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish')) ? 1 : 127;
   }
 
   async #resolveNameref(name: string, variables: Variables, global = false, raw = false, initialize = false): Promise<Value | null> {
@@ -6142,7 +6170,7 @@ export class DurableExecution {
     const task = this.#state.tasks[this.#taskId];
     // A whole-stage override never restores its pipe to another shell command.
     // Keeping an undo alias here would keep the downstream reader waiting for EOF.
-    const stagePipe = task && (task.kind === 'pipeline' || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && task.frames.indexOf(frame) === task.scope + (task.kind === 'background' ? 2 : 3) && id !== undefined && ['pipe', 'capture'].includes(this.#state.descriptions[id]?.kind ?? '');
+    const stagePipe = task && (task.kind === 'pipeline' || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) && task.frames.indexOf(frame) === task.scope + (task.kind === 'background' ? 2 : 3) + Number(task.frames[task.frames.indexOf(frame) - 1]?.kind === 'subshell') && id !== undefined && ['pipe', 'capture'].includes(this.#state.descriptions[id]?.kind ?? '');
     const backup = id === undefined || stagePipe ? null : this.#availableDescriptor(minimum, occupied);
     if (backup !== null) this.#task.fds[String(backup)] = id!;
     frame.undo.push({ fd, backup });

@@ -459,6 +459,16 @@ parent's `name` unchanged. `subshell-enter` occurs before installing that scope;
 definitions, local declarations, and positional argument changes remain local
 to the child. The child's final status becomes the compound command's status.
 
+Redirections attached to parentheses also belong to that child. For example,
+`(read value) <<<${input:=text}` leaves both `input` and `value` unchanged in
+the parent. Redirect expansion can pause midway through arithmetic or command
+substitution without repeating completed effects. Failed setup skips the body;
+normal EXIT handlers finish before the redirected files are released.
+
+```text
+enter child → expand/apply redirects → body → EXIT → close → restore parent
+```
+
 Unlike command substitution, a subshell sends stdout directly to its inherited
 destination, preserving arbitrary bytes. Both forms share filesystem effects
 and open-file positions. Child redirections restore the inherited descriptor
@@ -2197,7 +2207,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 136. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 137. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

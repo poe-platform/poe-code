@@ -5945,3 +5945,39 @@ open prevents parameter-assignment side effects. Local build/lint and all
 and after its failure; the probe selector was corrected to include the command's
 leading negation offset. Snapshot format remains 136. Isolated delivery and
 publication verification are next; the 96-hour goal remains active.
+
+
+Compound-redirection correction delivered as remote main
+e87eddc78b7ffaa246a0b11ac10b49e536cfe040 (local 1b391f9b08).
+The isolated build/lint/test run passed all 3,922 cases without cache; the
+additional 32 recorded errexit/EXIT/negation cases passed too. Owning CI
+51823685867 passed and published 0.0.189. The downloaded gitHead and SHA-512
+matched, with 59 allowed files. An independent installation passed 94 focused
+tests, seven background process restarts and two failed-redirection restarts.
+Root CI 51823685950 remains pending; Pages 51823685866 was cancelled.
+The earlier PIPESTATUS root CI 51822966747 failed in shared root tests,
+markdown-reader and toolcraft-design-rust; repository-wide success is not claimed.
+
+The next recorded comparison reproduced parent-variable leaks from subshell
+redirect expansion: `( : ) <<<${x:=side}` incorrectly left x in its parent.
+Six of ten initial cases failed. The maintained corpus now contains 38 native
+Bash cases plus four recovery/validation tests. Subshell redirects are created
+inside the installed child scope, with a distinct body continuation so redirect
+cleanup and EXIT output finish before parent restoration. Child setup retains
+its nounset context; monitored negation preserves the native failure status.
+
+Snapshot format 137 validates these child/body/redirect relationships and setup
+markers. The initial full run caught delayed pipeline EOF from retained redirect
+backup aliases; whole-stage closure now accounts for the additional child frame.
+The final local build/lint and all 3,964 tests passed, together with nine actual
+Node-process restarts: child entry, arithmetic write, applied redirect, body,
+child leave, foreground launch, monitored redirect, foreground join and EXIT.
+Independent delivery is next. The standalone package remains unconnected to
+Safe Bash consumers; the requested 96-hour window remains active.
+
+
+The isolated subshell build/lint/test run and nine process restarts also passed.
+An additional interruption regression then found that a failed-redirection marker
+masked TERM delivered during file cleanup (reported 1 instead of 143). Unwinding
+now clears that pending failure before restoring the parent. The focused test
+passes with the file released; final isolated checks will cover all 3,965 cases.

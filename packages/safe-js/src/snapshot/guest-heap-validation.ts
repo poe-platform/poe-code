@@ -1540,7 +1540,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     for (const rawCell of cells) {
       const cell = record(rawCell);
       if (typeof cell.initialized !== "boolean" || !["var", "let", "const"].includes(String(cell.kind))) throw new TypeError("Invalid guest binding cell.");
-      fields(cell, cell.initialized ? ["kind", "initialized", "value"] : ["kind", "initialized"], ["silentImmutable", "deletable"]);
+      fields(cell, cell.initialized ? ["kind", "initialized", "value"] : ["kind", "initialized"], ["silentImmutable", "deletable", "importTarget"]);
+      if (cell.importTarget !== undefined) {
+        const target = record(cell.importTarget);
+        fields(target, ["scope", "name"]);
+        if (cell.kind !== "const" || cell.initialized !== true || !absent(cell.value) ||
+            cell.silentImmutable !== undefined || cell.deletable !== undefined || typeof target.name !== "string")
+          throw new TypeError("Invalid imported binding cell.");
+        const scope = reference(target.scope, ["scope-frame"]);
+        const binding = array(scope.bindings).map(entry => array(entry)).find(entry => entry[0] === target.name);
+        if (binding === undefined)
+          throw new TypeError("Missing imported binding target.");
+        if (record(array(scope.cells)[integer(binding[1])]).importTarget !== undefined)
+          throw new TypeError("Imported bindings must target a local binding.");
+      }
       if (cell.deletable !== undefined &&
           (cell.deletable !== true || cell.kind !== "var" || cell.initialized !== true))
         throw new TypeError("Invalid deletable binding cell.");

@@ -198,7 +198,7 @@ export type GuestHeapNode<T> =
       resourceState?: T;
       privateNames?: Array<[string, T]>;
       bindings: Array<[string, number]>;
-      cells: Array<{ kind: ScopeFrame["cells"][number]["kind"]; silentImmutable?: true; deletable?: true } & (
+      cells: Array<{ kind: ScopeFrame["cells"][number]["kind"]; silentImmutable?: true; deletable?: true; importTarget?: {scope: T; name: string} } & (
         { initialized: false } | { initialized: true; value: T }
       )>;
       restoredBindings?: Array<[string, T]> };
@@ -599,7 +599,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(frame.withObject === undefined ? {} : {withObject: encode(frame.withObject)}),
       ...(frame.resourceState === undefined ? {} : {resourceState: encode(frame.resourceState)}),
       ...(frame.privateNames === undefined ? {} : { privateNames: frame.privateNames.map(([name, identity]) => [name, encode(identity)] as [string, T]) }),
-      cells: frame.cells.map(cell => cell.initialized ? { ...cell, value: encode(cell.value) } : cell),
+      cells: frame.cells.map(({importTarget, ...cell}) => ({...(cell.initialized ? {...cell, value: encode(cell.value)} : cell),
+        ...(importTarget === undefined ? {} : {importTarget: {scope: encode(importTarget.scope), name: importTarget.name}})})),
       ...(frame.restoredBindings === undefined ? {} : {
         restoredBindings: frame.restoredBindings.map(([name, entry]) => [name, encode(entry)] as [string, T])
       })

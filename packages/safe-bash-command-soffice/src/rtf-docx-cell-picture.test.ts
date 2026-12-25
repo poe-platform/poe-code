@@ -74,7 +74,7 @@ const pictureStart = sample.rtf.indexOf("{\\pict");
 const picture = sample.rtf.slice(pictureStart, sample.rtf.indexOf("}", pictureStart) + 1);
 for (const route of ["sync", "command"] as const) {
   for (const [name, source, cells] of [
-    ["picture removed", sample.rtf.replace(picture, ""), [["Before  After."], ["RIGHT."]]],
+    ["picture removed", sample.rtf.replace(picture, ""), [["Before\u2006 \u2006 After."], ["RIGHT."]]],
     ["picture only", sample.rtf.replace("Before ", "").replace(" After.", ""), [["image"], ["RIGHT."]]],
     ["adjacent pictures", sample.rtf.replace(picture, picture + picture), [["Before ", "image", "image", " After."], ["RIGHT."]]],
     ["second cell picture", sample.rtf.replace("RIGHT.", "RIGHT." + picture), [sample.cells[0], ["RIGHT.", "image"]]],

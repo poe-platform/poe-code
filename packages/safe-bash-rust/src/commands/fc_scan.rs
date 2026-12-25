@@ -81,14 +81,14 @@ pub(super) fn run(
             let Ok(face) = ttf_parser::Face::parse(&bytes, 0) else {
                 continue;
             };
-            let family = name(
+            let family = names(
                 &face,
                 ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
                 ttf_parser::name_id::FAMILY,
                 &memory,
                 budget,
             )?;
-            let style = name(
+            let style = names(
                 &face,
                 ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY,
                 ttf_parser::name_id::SUBFAMILY,
@@ -156,43 +156,60 @@ fn reserve(memory: &AllocationScope, bytes: usize, budget: &ExecutionBudget) -> 
     })
 }
 
-fn name(
+fn names(
     face: &ttf_parser::Face,
     preferred: u16,
     fallback: u16,
     memory: &AllocationScope,
     budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    let mut best = None;
+    let mut best = [None, None];
     for name in face.names() {
         budget.tick_iteration()?;
         let mac_roman =
             name.platform_id == ttf_parser::PlatformId::Macintosh && name.encoding_id == 0;
-        if (name.name_id != preferred && name.name_id != fallback)
-            || (!name.is_unicode() && !mac_roman)
-        {
+        if !name.is_unicode() && !mac_roman {
             continue;
         }
+        let selected = if name.name_id == preferred {
+            &mut best[0]
+        } else if name.name_id == fallback {
+            &mut best[1]
+        } else {
+            continue;
+        };
         let priority = (
-            name.name_id == preferred,
             name.language() == ttf_parser::Language::English_UnitedStates,
             name.is_unicode(),
         );
-        if best.as_ref().is_none_or(|(rank, _)| priority > *rank) {
-            best = Some((priority, name));
+        if selected.as_ref().is_none_or(|(rank, _)| priority > *rank) {
+            *selected = Some((priority, name));
         }
     }
-    let Some((_, name)) = best else {
-        return Ok(String::new());
-    };
-    // UTF-16 decoding holds both code units and UTF-8 output temporarily.
-    reserve(memory, name.name.len().saturating_mul(3), budget)?;
-    Ok(if name.is_unicode() {
-        name.to_string().unwrap_or_default()
-    } else {
-        encoding_rs::MACINTOSH
-            .decode_without_bom_handling(name.name)
-            .0
-            .into_owned()
-    })
+    let mut values = String::new();
+    // Fontconfig lists typographic names before distinct legacy names.
+    for (_, name) in best.into_iter().flatten() {
+        budget.tick_iteration()?;
+        // UTF-16 decoding holds both code units and UTF-8 output temporarily.
+        reserve(memory, name.name.len().saturating_mul(3), budget)?;
+        let value = if name.is_unicode() {
+            name.to_string().unwrap_or_default()
+        } else {
+            encoding_rs::MACINTOSH
+                .decode_without_bom_handling(name.name)
+                .0
+                .into_owned()
+        };
+        if values.is_empty() {
+            values = value;
+        } else if !value.is_empty() && value != values {
+            reserve(memory, value.len().saturating_add(1), budget)?;
+            values
+                .try_reserve_exact(value.len().saturating_add(1))
+                .map_err(|_| "cannot allocate font names")?;
+            values.push(',');
+            values.push_str(&value);
+        }
+    }
+    Ok(values)
 }

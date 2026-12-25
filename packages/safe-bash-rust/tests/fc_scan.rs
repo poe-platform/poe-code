@@ -72,6 +72,44 @@ fn scans_truetype_family_and_style_with_recorded_fontconfig_output() {
 }
 
 #[test]
+fn preserves_distinct_names_and_deduplicates_equal_names() {
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/fc-scan/recorded.json")).unwrap();
+    let fonts: &[&[u8]] = &[
+        include_bytes!("fixtures/fc-scan/DejaVuSans.ttf"),
+        include_bytes!("fixtures/fc-scan/DejaVuSerif.ttf"),
+        include_bytes!("fixtures/fc-scan/DejaVuSansMono.ttf"),
+        include_bytes!("fixtures/fc-scan/DejaVuSansCondensed.ttf"),
+        include_bytes!("fixtures/fc-scan/DejaVuSerif-BoldItalic.ttf"),
+        include_bytes!("fixtures/fc-scan/Lato-Regular.ttf"),
+        include_bytes!("fixtures/fc-scan/Lato-Medium.ttf"),
+        include_bytes!("fixtures/fc-scan/Lato-Heavy.ttf"),
+    ];
+    let cases = recorded["cases"].as_array().unwrap();
+    assert_eq!(fonts.len(), cases.len());
+    for (font, case) in fonts.iter().zip(cases) {
+        let result = shell(font)
+            .exec(recorded["command"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            serde_json::json!({
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "exitCode": result.exit_code,
+            }),
+            serde_json::json!({
+                "stdout": case["stdout"],
+                "stderr": case["stderr"],
+                "exitCode": case["exitCode"],
+            }),
+            "{}",
+            case["font"]
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn unreadable_and_malformed_fonts_fail_silently_like_fontconfig() {
     for (bytes, path) in [
         (FONT, "missing.ttf"),

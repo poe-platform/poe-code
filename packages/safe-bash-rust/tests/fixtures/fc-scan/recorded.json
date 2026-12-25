@@ -1,0 +1,62 @@
+{
+  "reference": "Fontconfig 2.15.0",
+  "command": "fc-scan --format '%{family}\\n%{style}\\n' font.ttf",
+  "cases": [
+    {
+      "font": "DejaVuSans.ttf",
+      "sourceSha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+      "stdout": "DejaVu Sans\nBook\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "DejaVuSerif.ttf",
+      "sourceSha256": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+      "stdout": "DejaVu Serif\nBook\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "DejaVuSansMono.ttf",
+      "sourceSha256": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+      "stdout": "DejaVu Sans Mono\nBook\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "DejaVuSansCondensed.ttf",
+      "sourceSha256": "8b4d7f13947aa922594024f078cc9e89e8aa1ae6172150cbfe83f234be4f8985",
+      "stdout": "DejaVu Sans,DejaVu Sans Condensed\nCondensed,Book\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "DejaVuSerif-BoldItalic.ttf",
+      "sourceSha256": "e4662d0bcf9039a5d1fb7b52f964aebdde4563be9e5a8521299936f4818c0ab2",
+      "stdout": "DejaVu Serif\nBold Italic\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "Lato-Regular.ttf",
+      "sourceSha256": "6f6940be0835c3ddec9199e5fc42be4cbc61ebcfd58c623fdf719366253f1780",
+      "stdout": "Lato\nRegular\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "Lato-Medium.ttf",
+      "sourceSha256": "be8bbf7105500e8fc1f9429307fb396905a0e6cff63fe1eb751bb319d0f1b0db",
+      "stdout": "Lato,Lato Medium\nMedium,Regular\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "font": "Lato-Heavy.ttf",
+      "sourceSha256": "4ce7ec20cd9c391b271b4149ad8cf5a71301d98965403f14fc5530d017146dbb",
+      "stdout": "Lato,Lato Heavy\nHeavy,Regular\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

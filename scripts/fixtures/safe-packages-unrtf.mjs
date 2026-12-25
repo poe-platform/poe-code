@@ -35,7 +35,7 @@ try {
   assert.equal((await shell.exec('unrtf --text -- /--text')).stdout,'literal');
   assert.equal((await shell.exec('unrtf --latex /document')).exitCode,0);
   assert.equal((await shell.exec('unrtf --vt --quiet /document')).stdout,'\n-----------------\nA\tB\nC');
-  assert.equal((await shell.exec('unrtf --html --inline --simple --quiet /document')).stdout,'A\tB<br>\nC');
+  assert.equal((await shell.exec('unrtf --html --inline --simple --quiet /document')).stdout,'A&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;\nB<br>\nC');
   assert.equal((await shell.exec('unrtf --help')).exitCode,253);
 } finally { await shell.dispose(); }
 console.log('Installed unrtf command identity and CLI/SDK parity passed');

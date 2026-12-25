@@ -15,6 +15,7 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
       import { attachSignalDumpHandler } from "./dist/runner/signal-dump.js";
       import { makeAgentModule, createSpawnUsageAccumulator, runWithSpawnUsageAccumulator, runHarness, migrateSnapshotFile } from "@poe-code/safe-js";
       export default { async fetch() {
+        try {
         if (typeof Buffer !== "undefined" || typeof process !== "undefined") throw new Error("Node globals present");
         let onSignal;
         const signals = { on(_name, callback) { onSignal = callback; }, off() { onSignal = undefined; } };
@@ -103,11 +104,12 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
             if (request.method === "server/discover") return Response.json({ jsonrpc: "2.0", id: request.id,
               error: { code: -32601, message: "Method not found" } });
             if (request.id === undefined) return new Response(null, { status: 202 });
-            if (request.method === "initialize") mcpInitialized++;
+            const session = request.method === "initialize" ? "worker-" + ++mcpInitialized
+              : new Headers(init.headers).get("mcp-session-id");
             const result = request.method === "initialize" ? {
               protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "worker", version: "1" }
             } : { tools: [{ name: "echo", inputSchema: { type: "object" } }] };
-            return Response.json({ jsonrpc: "2.0", id: request.id, result }, { headers: { "mcp-session-id": "worker-" + mcpInitialized } });
+            return Response.json({ jsonrpc: "2.0", id: request.id, result }, { headers: { "mcp-session-id": session } });
           }
         });
         const mcpResult = await run('import { servers } from "mcp"; return await servers.docs.tools();', { modules: { mcp } });
@@ -200,6 +202,9 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
           }
         } finally { await resolver.dispose(); }
         return Response.json({ ok: true, exports: Object.keys(sdk).sort() });
+        } catch (error) {
+          return Response.json({ name: error?.name, message: error?.message, stack: error?.stack }, {status: 500});
+        }
       }};
     ` },
     bundle: true, platform: "neutral", format: "esm", conditions: ["workerd"], write: false, tsconfigRaw: {},

@@ -4291,3 +4291,31 @@ Command substitutions retain a private inherited table across jobs calls and
 external launches, including job-number allocation when they start children.
 Native Bash 5.2.21 has unusual inherited wait results (including $?=-1), so
 validate the intended ownership semantics before extending wait behavior.
+
+Jobs listing/redispatch delivery verified: local c587d8043e became remote main
+9dd922210232533260ba497820686ae02835c436. Isolated Node 26 Turbo build/lint/tests
+passed all 2,049 tests and six fresh-process recoveries. Owning CI 51746922725
+succeeded and published 0.0.137. Downloaded archive: 49 files, exact gitHead,
+sha512-rcGVNQiiB4XExBziRAzagXo6fHiptAAnbRjSrThRj+iCGFIwMWQ05ciqgJcL+IpO++mRW4xKMYBNWNOibIRYTw==.
+All 38 installed public-import tests, seven background fresh-process checks and
+six jobs fresh-process checks passed. Delivery worktree removed.
+
+Command-substitution job-listing inheritance is locally verified. Format 105
+stores inheritedJobs separately from owned completion receipts. Substitutions
+copy visible entries on entry; listing notifications stay private, new children
+allocate numbers after inherited entries, and the combined table consumes the
+saved maxJobs limit. Functions, eval, nested substitutions, simple jobs pipeline
+stages and early exit preserve the correct view; explicit subshells and compound
+pipeline stages clear it. Parent completion updates its receipt without rewriting
+an already-observed foreign listing. Snapshot validation binds inherited IDs,
+source lists, numbers and observed completion to the enclosing scope, rejects
+forged ownership, and retains cumulative quotas.
+
+All 2,068 tests, lint/source/test typechecks, build and diff checks pass. Nineteen
+new tests include every-boundary restore and forged-state rejection. Four actual
+fresh-process checks pass before listing, after notification, before leaving the
+substitution and during pending host output; live background invocation recovery
+preserves one execution. Awaiting isolated delivery/publication. Native inherited
+wait behavior remains a separate concrete correction; the foreign listing does
+not yet participate in wait. Stage-level long reporting and terminal control
+also remain unfinished. The 96-hour goal remains active; consumers stay unhooked.

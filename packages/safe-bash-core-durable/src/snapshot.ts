@@ -69,7 +69,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const jobId = (value: unknown): value is string => typeof value === 'string' && decimal(value) && Number(value) > 0 && Number(value) < nextTask && String(Number(value)) === value;
   const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] => record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence);
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
-    Array.isArray(value.jobs) && value.jobs.length <= maxJobs && value.jobs.every(jobReceipt) && new Set(value.jobs.map(job => job.id)).size === value.jobs.length && new Set(value.jobs.filter(job => job.listed).map(job => job.number)).size === value.jobs.filter(job => job.listed).length &&
+    Array.isArray(value.jobs) && value.jobs.every(jobReceipt) &&
+    Array.isArray(value.inheritedJobs) && value.inheritedJobs.every(jobReceipt) && value.jobs.length + value.inheritedJobs.length <= maxJobs &&
+    new Set([...value.inheritedJobs, ...value.jobs].map(job => job.id)).size === value.jobs.length + value.inheritedJobs.length &&
+    new Set([...value.inheritedJobs, ...value.jobs].filter(job => job.listed).map(job => job.number)).size === [...value.inheritedJobs, ...value.jobs].filter(job => job.listed).length &&
     (value.lastBackground === null || jobId(value.lastBackground)) &&
     record(value.globalWrites) && Object.entries(value.globalWrites).every(([name, saved]) => identifier(name) && record(saved) && variable(saved.value) && typeof saved.exported === 'boolean') && strings(value.exported) &&
     Array.isArray(value.signals) && value.signals.every(signal) && new Set(value.signals).size === value.signals.length &&
@@ -196,7 +199,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 104 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 105 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -243,7 +246,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     let scope = 0;
     if (id !== '0') {
-      if (Object.keys(task).some(key => !['kind', 'jobs', 'lastBackground', 'variables', 'globalWrites', 'exported', 'exportedFunctions', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
+      if (Object.keys(task).some(key => !['kind', 'jobs', 'inheritedJobs', 'lastBackground', 'variables', 'globalWrites', 'exported', 'exportedFunctions', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
         'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'execfail', 'physical', 'allexport', 'inherit_errexit', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
       if (task.kind !== 'pipeline' && task.kind !== 'background' || !decimal(id) || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
         !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();
@@ -1323,12 +1326,28 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     Math.min(Number(value.limits.maxCallDepth ?? Infinity), limits.maxCallDepth ?? Infinity)) return invalid();
   }
   const jobOwners = new Map<string, Snapshot['jobs'][number]>();
+  const checkInheritedJobs = (environment: Record<string, unknown>, origin: Snapshot['jobs']): void => {
+    const inherited = environment.inheritedJobs as Snapshot['jobs'];
+    if (inherited.length !== origin.length) return invalid();
+    for (const job of inherited) {
+      const original = origin.find(candidate => candidate.id === job.id);
+      if (!original || job.script !== original.script || job.list !== original.list || job.number !== original.number ||
+        job.status !== null && (job.status !== original.status || job.completed !== original.completed)) return invalid();
+    }
+  };
   for (const [owner, task] of [['0', root], ...taskEntries] as [string, Record<string, unknown>][]) {
     const environments: Record<string, unknown>[] = [task];
     const scope = task === root ? -1 : Number(task.scope);
+    let inheritedOrigin: Snapshot['jobs'] = [];
     for (const entry of (task.frames as Record<string, unknown>[]).slice(scope + 1)) {
-      if ((entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') && entry.saved !== null) environments.push(entry.saved as Record<string, unknown>);
+      if ((entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') && entry.saved !== null) {
+        const saved = entry.saved as Record<string, unknown>;
+        checkInheritedJobs(saved, inheritedOrigin);
+        inheritedOrigin = entry.kind === 'substitution' ? [...saved.inheritedJobs as Snapshot['jobs'], ...saved.jobs as Snapshot['jobs']].filter(job => job.listed) : [];
+        environments.push(saved);
+      }
     }
+    checkInheritedJobs(task, inheritedOrigin);
     for (const environment of environments) for (const job of environment.jobs as Snapshot['jobs']) {
       if (jobOwners.has(job.id)) return invalid();
       jobOwners.set(job.id, job);

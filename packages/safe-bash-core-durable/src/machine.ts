@@ -4148,8 +4148,8 @@ export class DurableExecution {
     if (operator === '-v') return Number(typeof left !== 'string' || readVariable(state.variables, left, amount => this.#patternWork(amount)) === undefined);
     if (operator === '-R' || operator === '-t') return 1;
     if (operator === '-o') {
-      const options = { noclobber: state.noclobber, errexit: state.errexit, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, pipefail: state.pipefail };
-      return Number(typeof left !== 'string' || !Object.hasOwn(options, left) || !options[left as keyof typeof options]);
+      const option = setOptionNames.find(name => name === left);
+      return Number(option === undefined || !state[option]);
     }
     const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};
     const entries: (Awaited<ReturnType<typeof resolveFusePath>> | null)[] = [];

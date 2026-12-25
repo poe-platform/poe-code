@@ -554,7 +554,8 @@ export class DocxStoryLines<Image = never> {
           natural = Math.max(natural, portion.ascent + portion.descent);
           continue;
         }
-        const size = glyph.style?.escapementSize ?? glyph.size;
+        // Small caps shrink the painted glyph, not the paragraph font band.
+        const size = glyph.style?.escapementSize ?? (glyph.style?.smallCaps ? glyph.style.size ?? paragraphFont?.size ?? 11 : glyph.size);
         // Fallback selects the outline, but the resolved CTL face owns the line band.
         const font = glyph.primaryFont ?? glyph.font;
         const height = docxFontHeight(size, false, false, undefined, font);

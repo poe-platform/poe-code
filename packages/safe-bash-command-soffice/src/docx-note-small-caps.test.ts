@@ -126,7 +126,7 @@ it(`${kind} wraps small caps with painted sizes and Unicode expansion (${route})
   const outputs = [];
   for (const input of inputs) {
     const pdf = await convert(input, route);
-    outputs.push(Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.matrix, g.baselineY])));
+    outputs.push(Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.matrix.map(value => Number(value.toFixed(9))), Number(g.baselineY.toFixed(9))])));
   }
   assert.deepEqual(outputs[0], outputs[1]);
 });

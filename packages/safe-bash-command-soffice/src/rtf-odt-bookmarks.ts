@@ -35,6 +35,8 @@ export function rtfOdtBookmarks(root: XmlElement, marks: NonNullable<DocBlock["b
   };
   const inline = (node: XmlElement): string => {
     signal.throwIfAborted();
+    // Replace the HTML bridge anchor with the retained point or range boundary.
+    if (node.name === "text:bookmark" && marks.some(mark => mark.name === node.attributes.find(a => a.name === "text:name")?.value)) return "";
     if (node.name === "text:s") return text(" ".repeat(Number(node.attributes.find(a => a.name === "text:c")?.value ?? 1)));
     if (node.name === "text:tab") return text("\t");
     if (node.name === "text:line-break") return text("\n");

@@ -272,7 +272,8 @@ it.each(["sync", "async"])("captures an ignored %s callback before its host oper
   const capture=dump(execution).then(value=>{captured=value;},error=>{failure=error;});
   try {
     await entered;
-    await new Promise<void>(resolve=>setImmediate(resolve));
+    // A callback may cross more than one host turn before reaching a stable checkpoint.
+    await capture;
     expect(failure).toBeUndefined();
     expect(captured).toBeTypeOf("string");
   } finally {release(7);await execution;await capture;}

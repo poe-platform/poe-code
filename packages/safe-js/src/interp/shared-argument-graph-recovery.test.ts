@@ -137,7 +137,8 @@ it("reconciles a pending graph export without reissuing its side effect", async 
   expect(calls).toBe(0);
 });
 
-it.each(shapes)("recovers pending shared argument storage: %s", async (_name, expression, extract) => {
+it.each(shapes.flatMap(([name, expression, extract]) => [false, true].map(legacyReplay => ({name, expression, extract, legacyReplay}))))(
+  "recovers pending shared argument storage: $name (legacy=$legacyReplay)", async ({expression, extract, legacyReplay}) => {
   let entered!: () => void;
   let release!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
@@ -153,12 +154,13 @@ it.each(shapes)("recovers pending shared argument storage: %s", async (_name, ex
     await Promise.race([ready, pending.then(() => { throw new Error("Host operation did not suspend"); })]);
     snapshot = JSON.parse(await dump(pending, { mode: "replay" }));
   } finally { release(); }
+  if (legacyReplay) delete snapshot.execution;
   const original = await pending;
   expect(original).toMatchObject({ ok: true, returnValue: 7 });
   let resumed = 0;
   const bindings = { save: declareHostOperation(async (value: unknown) => {
     resumed++;
-    expect(new Uint8Array(extract(value))[0]).toBe(0);
+    expect(new Uint8Array(extract(value))[0]).toBe(legacyReplay ? 0 : 7);
     new Uint8Array(extract(value))[0] = 7;
   }, "re-issue") };
   expect(await run(source, { bindings, snapshot })).toMatchObject({ ok: true, returnValue: 7 });

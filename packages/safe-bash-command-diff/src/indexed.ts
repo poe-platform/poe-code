@@ -12,6 +12,7 @@ import { IndexedDocument, closeDocumentResources, type DocumentBudget } from "sa
 import { Budget, ToolError } from "safe-bash-diff-engine/shared";
 import type { DiffFlags } from "./diff-options.js";
 import { colorCode, colorText, quoteDiffArgument, quoteDiffName } from "./diff-output.js";
+import { orderedGroups } from "./ordered-groups.js";
 
 export interface StdinDocument { document?: IndexedDocument; loading?: Promise<void> }
 
@@ -31,6 +32,14 @@ async function buildGroups(old: IndexedDocument, next: IndexedDocument, matrix: 
   const oldCount = old.length - prefix - suffix, newCount = next.length - prefix - suffix;
   const width = newCount + 1, cells = (oldCount + 1) * width;
   if (oldCount && newCount && (cells > budget.limits.maxMatrixCells || !Number.isSafeInteger(cells * 4))) throw new ToolError("diff matrix cell limit exceeded");
+  const emit = async (group: Group) => {
+    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+    view.setFloat64(0, group.oldStart, true); view.setFloat64(8, group.newStart, true);
+    view.setFloat64(16, group.oldCount, true); view.setFloat64(24, group.newCount, true);
+    await groups.append(bytes);
+    count++;
+  };
+  if (await orderedGroups(old, next, prefix, oldCount, newCount, budget, emit)) return count;
   const base = oldCount && newCount ? matrix.allocate(cells * 4) : 0;
   const get = async (row: number, column: number): Promise<number> => {
     const bytes = await matrix.read(base + (row * width + column) * 4, 4);
@@ -64,11 +73,7 @@ async function buildGroups(old: IndexedDocument, next: IndexedDocument, matrix: 
     let group: Group | undefined;
     const flush = async () => {
       if (!group) return;
-      const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
-      view.setFloat64(0, group.oldStart, true); view.setFloat64(8, group.newStart, true);
-      view.setFloat64(16, group.oldCount, true); view.setFloat64(24, group.newCount, true);
-      await groups.append(bytes);
-      count++;
+      await emit(group);
       group = undefined;
     };
     while (row < oldCount || column < newCount) {

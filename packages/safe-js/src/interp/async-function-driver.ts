@@ -14,6 +14,7 @@ export type AsyncFunctionDriver = {
   phase: "running" | "waiting" | "done";
   generation: number;
 };
+export const asyncFunctionResultOwners = new WeakMap<SandboxPromise, AsyncFunctionDriver>();
 export const asyncFunctionDrivers = new WeakMap<object, AsyncFunctionDriver>();
 export const asyncFunctionHandlers = new WeakMap<SandboxClosure, {driver: AsyncFunctionDriver; action: "fulfilled" | "rejected"; generation: number}>();
 const asyncFunctionSignals = new WeakMap<AsyncFunctionDriver, AbortSignal>();
@@ -71,10 +72,15 @@ export function startAsyncFunction(initialize: (onSuspend: () => void) => Promis
   const capability = createPendingPromiseCapability(budget, context, prefix);
   const driver: AsyncFunctionDriver = {capability: {promise: capability.promise, resolve: capability.resolve, reject: capability.reject}, phase: "running", generation: 0};
   asyncFunctionDrivers.set(driver, driver);
+  asyncFunctionResultOwners.set(capability.promise, driver);
   // The native continuation owns this frame through every suspended tail.
   // Keep that ownership visible to graph accounting until it settles/disposes.
   const releaseDriver = retainValues(budget, () => [driver]);
-  void capability.promise.promise.then(releaseDriver, releaseDriver);
+  const release = () => {
+    releaseDriver();
+    asyncFunctionResultOwners.delete(capability.promise);
+  };
+  void capability.promise.promise.then(release, release);
   bindAsyncFunctionSignal(driver, signal, budget, context);
   void runAsyncPrefix(async () => {
     try {

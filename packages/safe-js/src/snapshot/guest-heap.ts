@@ -5,6 +5,7 @@ import { finalizationRegistryStates } from "../interp/finalization-registry-stat
 import { guestProxyStates, guestProxyRevokers } from "../interp/guest-proxy.js";
 import { mappedArgumentStates } from "../interp/arguments.js";
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
+import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-call-state.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { isSandboxModuleNamespace } from "../interp/module-namespace.js";
 import { boundFunctionStates } from "../interp/bound-function-state.js";
@@ -46,7 +47,7 @@ import { disposableStackStates } from "../interp/disposable-stack.js";
 import { asyncDisposableStackStates, asyncCleanupStates, asyncCleanupHandlers, type AsyncDisposableResource } from "../interp/async-disposable-stack.js";
 import { iteratorHelperStates, type IteratorHelperState } from "../interp/iterator-helper.js";
 import { Scope, type ScopeFrame } from "../interp/scope.js";
-import { asyncFunctionDrivers, asyncFunctionHandlers } from "../interp/async-function-driver.js";
+import { asyncFunctionDrivers, asyncFunctionHandlers, asyncFunctionResultOwners } from "../interp/async-function-driver.js";
 import { asyncGeneratorDrivers, asyncGeneratorHandlers, asyncGeneratorRequestOwners } from "../interp/async-generator-driver.js";
 import { isSandboxClosure, isSandboxRegex, isSandboxMap, isSandboxSet, isSandboxPromise, isSandboxGenerator, isSandboxArguments, getRegexProperties, getPromiseProperties } from "../interp/values.js";
 import { promiseStates } from "../interp/promise-state.js";
@@ -112,7 +113,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
   | { kind: "guest-promise"; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
@@ -175,6 +176,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-object"; state: GuestObjectState<T>; errorType?: SandboxErrorName }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
   | { kind: "intrinsic"; id: string; realm?: number; state?: GuestObjectState<T>; symbolRegistry?: Array<[string, T]> }
+  | { kind: "host-function"; capability: string; name?: string; state: GuestObjectState<T> }
   | { kind: "module-function"; module: string; path: string[]; name?: string; state: GuestObjectState<T> }
   | { kind: "guest-function"; astNodeId: number; scope: T; name?: string; realm?: number; state: GuestObjectState<T>; dynamicSource?: T;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true } }
@@ -340,6 +342,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...producerState,
         ...(promiseReactionResults.has(value) ? {reactions: [...promiseReactionResults.get(value)!].map(encode)} : {}),
         state: captureObjectState(value, encode)!};
+    if (asyncFunctionResultOwners.get(value)?.phase === "running")
+      throw new SnapshotNotReadyError("Cannot snapshot an active async function.");
     const continuation = promiseContinuations.get(value);
     const atomicWait = atomicWaitStates.get(value);
     const atomicState = atomicWait === undefined ? {} : {atomicWait: {
@@ -351,6 +355,17 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       throw new TypeError("Cannot serialize host reference: unrepresented promise continuation.");
     if (continuation?.kind === "reaction" && continuation.phase === "running")
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
+    const hostCall = hostCallInvocations.get(value);
+    if (hostCall !== undefined) {
+      if (hostCall.callbacks.includes(undefined) ||
+          hostCall.callbacks.length !== (value.hostCall?.callbacks?.length ?? hostCall.callbacks.length))
+        throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
+      return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
+        callbacks: hostCall.callbacks.map(callback => "pending" in callback! ? {pending: encode(callback.pending)}
+          : {status: callback!.status, value: encode(callback!.value)})},
+        ...ownerState, ...producerState,
+        reactions: [...(promiseReactionResults.get(value) ?? [])].map(encode), state: captureObjectState(value, encode)!};
+    }
     if (continuation?.kind === "capability") {
       const thenable = thenableContinuations.get(value);
       if (continuation.state.settled && thenable !== undefined && !thenable.completed && thenable.owner === value)
@@ -487,6 +502,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (moduleFunction !== undefined) return {
     kind: "module-function", module: moduleFunction.module, path: [...moduleFunction.path],
     ...(isSandboxClosure(value) && value.name !== undefined ? { name: value.name } : {}),
+    state: captureObjectState(value, encode)!
+  };
+  const hostCapability = isSandboxClosure(value) ? hostCapabilityIdentities.get(value) : undefined;
+  if (hostCapability !== undefined) return {
+    kind: "host-function", capability: hostCapability,
+    ...(isSandboxClosure(value) && value.name !== undefined ? {name: value.name} : {}),
     state: captureObjectState(value, encode)!
   };
   if (bound !== undefined && isSandboxClosure(value)) {

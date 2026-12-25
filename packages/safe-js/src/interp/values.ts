@@ -1,3 +1,4 @@
+import { hostCallInvocations } from "./host-call-state.js";
 import { createTrackedProxy } from "../platform/types.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
 import { withMeasurementSeen, type MeasurementSeen } from "./measurement-seen.js";
@@ -239,6 +240,7 @@ export type SandboxRegex = {
 };
 
 export type SandboxCallContext = {
+  readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;
   readonly createDynamicFunction?: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, intrinsic?: SandboxClosure) => SandboxClosure;
   readonly newTarget?: SandboxClosure;
@@ -323,6 +325,7 @@ export type SandboxGenerator = {
 };
 
 type CopyFromSandboxOptions = {
+  representedPromise?: SandboxPromise;
   wrapClosure?: (value: SandboxClosure) => unknown;
   unwrapHostObject?: (value: SandboxObject) => unknown;
   onSharedBuffer?: (value: SharedArrayBuffer) => void;
@@ -580,6 +583,7 @@ export function createSandboxPromise(
   promiseStates.set(sandboxPromise, {status: "pending"});
   const recordSettlement = (status: "fulfilled" | "rejected", value: SandboxValue) => {
     promiseStates.set(sandboxPromise, { status, value });
+    hostCallInvocations.delete(sandboxPromise);
     // Importers brand the wrapper synchronously, before this reaction runs.
     // Preserve the original data, not the mutable object exposed to the guest.
     if (importedPromises.has(sandboxPromise) && !importedPromiseSnapshots.has(sandboxPromise)) {
@@ -1758,6 +1762,13 @@ function measureSandboxDataWithSeen(
             visit(atomicWait.view, depth + 1);
           }
           visit(asyncGeneratorRequestOwners.get(value), depth + 1);
+          const invocation = hostCallInvocations.get(value);
+          if (invocation !== undefined) {
+            visit(invocation.capability, depth + 1);
+            visit(invocation.args, depth + 1);
+            for (const callback of invocation.callbacks)
+              if (callback !== undefined) visit("pending" in callback ? callback.pending : callback.value, depth + 1);
+          }
           const settlement = promiseStates.get(value);
           if (settlement !== undefined && settlement.status !== "pending") visit(settlement.value, depth + 1);
           const importedSnapshot = importedPromiseSnapshots.get(value);
@@ -2302,6 +2313,25 @@ function* copyToSandboxNode(
     for (const entry of getEnumerableObjectEntries(value, path)) {
       defineOwnDataProperty(copy, entry.key, (yield copyToSandboxNode(entry.value, state, joinPath(path, entry.key), true, depth + 1)));
     }
+    return copy;
+  }
+
+  if (cloneSandboxCollections && !state.structuredClone && typeof value === "object" && value !== null &&
+      sandboxErrorTypes.has(value) && hasExplicitSandboxPrototype(value)) {
+    const existing = state.seen.get(value);
+    if (existing !== undefined) return existing;
+    const copy = createPlainObject(Object.getPrototypeOf(value) === null);
+    state.seen.set(value, copy);
+    sandboxErrorTypes.set(copy, sandboxErrorTypes.get(value)!);
+    setSandboxPrototype(copy, getSandboxPrototype(value));
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key === "symbol" && internalSymbols.has(key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      if (!("value" in descriptor)) throw new TypeError("Error accessor properties cannot be copied as data.");
+      Object.defineProperty(copy, key, {...descriptor,
+        value: yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), true, depth + 1)});
+    }
+    if (!Object.isExtensible(value)) Object.preventExtensions(copy);
     return copy;
   }
 
@@ -2881,7 +2911,7 @@ function* copyFromSandboxNode(
   if (isSandboxPromise(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    observeSandboxPromise(value);
+    observeSandboxPromise(value, options.representedPromise === value);
     const copySettlement = (settled: SandboxValue): unknown => {
       const owner = options.compilation?.owner;
       const operation = owner?.budget.acquireCompileOwner(false, owner);

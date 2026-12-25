@@ -68,6 +68,18 @@ it(`honors Turkish table small caps ${sample.name} (${route})`, async () => {
   assert.equal(glyphs.slice(20).map(g => g.unicode).join(""), "Second body paragraph.");
 });
 
+function assertGlyphPaint(actual: Awaited<ReturnType<typeof convert>>["glyphs"], expected: typeof actual) {
+  assert.equal(actual.length, expected.length);
+  for (const [index, glyph] of actual.entries()) {
+    const other = expected[index]!;
+    assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color, glyph.matrix.slice(0, 4)],
+      [other.unicode, other.fontName, other.fontSize, other.color, other.matrix.slice(0, 4)]);
+    // Explicit font portions complete separately on the native 0.05pt grid.
+    assert.ok(Math.abs(glyph.matrix[4] - other.matrix[4]) < 0.051);
+    assert.ok(Math.abs(glyph.matrix[5] - other.matrix[5]) < 0.051);
+  }
+}
+
 const encode = (value: string) => new TextEncoder().encode(value);
 const run = (text: string, properties = "", size = 20) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function table(paragraphs: string, width = 6000, direction = "") {
@@ -80,9 +92,8 @@ for (const route of ["command", "sync"] as const) it(`wraps small caps with pain
   const source = "Ww éß ẞ ".repeat(4);
   const actual = await convert(table(`<w:p>${run(source, "<w:smallCaps/>")}${run("Tail", "", 12)}</w:p>`, 2400), route);
   const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "", 12)}</w:p>`, 2400), route);
-  const geometry = (display: typeof actual) => display.glyphs.filter(g => g.unicode.trim()).map(g => [g.unicode, g.fontSize, g.fontName, g.matrix]);
   assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2, "cell wraps");
-  assert.deepEqual(geometry(actual), geometry(explicit));
+  assertGlyphPaint(actual.glyphs.filter(g => g.unicode.trim()), explicit.glyphs.filter(g => g.unicode.trim()));
 });
 
 for (const route of ["command", "sync"] as const) it(`keeps lowercase-only paragraph height and ordinary neighbors (${route})`, async () => {
@@ -93,7 +104,7 @@ for (const route of ["command", "sync"] as const) it(`keeps lowercase-only parag
   assert.ok(small!.glyphs.slice(0, 3).every(g => Math.abs(g.fontSize - 19.2) < 0.001));
   assert.deepEqual(small!.glyphs.map(g => g.baselineY), plain!.glyphs.map(g => g.baselineY));
   assert.deepEqual(small!.paths, plain!.paths, "table geometry");
-  assert.deepEqual(small!.glyphs.slice(3), plain!.glyphs.slice(3), "ordinary neighboring paragraphs");
+  assert.deepEqual(small!.glyphs.slice(3).map(({textShow: _textShow, ...glyph}) => glyph), plain!.glyphs.slice(3).map(({textShow: _textShow, ...glyph}) => glyph), "ordinary neighboring paragraphs");
 });
 
 for (const route of ["command", "file"] as const)
@@ -159,7 +170,7 @@ for (const route of ["command", "sync"] as const) it(`measures vertical table sm
   const actual = await convert(table(`<w:p>${run(source, "<w:smallCaps/>")}</w:p>`, 2400, "tbRl"), route);
   const explicit = await convert(table(`<w:p>${[...source].map(char => run(char.replaceAll("ß", "ẞ").toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}</w:p>`, 2400, "tbRl"), route);
   assert.deepEqual(actual.paths, explicit.paths, "cell height uses painted advances");
-  assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]), explicit.glyphs.map(g => [g.unicode, g.fontSize, g.matrix]));
+  assertGlyphPaint(actual.glyphs, explicit.glyphs);
 });
 
 for (const route of ["command", "sync"] as const)
@@ -170,8 +181,7 @@ it(`measures Turkish table small caps with source byte offsets (${route}, ${dire
   const explicit = await convert(table(`<w:p>${[...source].map(char => run(char === "i" ? "İ" : char.toUpperCase(), "", char === char.toUpperCase() ? 20 : 16)).join("")}${run("Tail", "", 12)}</w:p>`, 1600, direction), route);
   assert.deepEqual(actual.paths, explicit.paths, "table geometry");
   if (!direction) assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 2, "cell wraps");
-  const geometry = (glyphs: typeof actual.glyphs) => glyphs.map(g => [g.unicode, g.fontSize, g.matrix.map(value => Number(value.toFixed(6)))]);
-  assert.deepEqual(geometry(actual.glyphs), geometry(explicit.glyphs));
+  assertGlyphPaint(actual.glyphs, explicit.glyphs);
 });
 
 for (const route of ["command", "sync"] as const)

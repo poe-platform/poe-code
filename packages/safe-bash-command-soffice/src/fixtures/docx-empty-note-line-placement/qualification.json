@@ -26,14 +26,14 @@
       "After remains 30.55pt below the reference for empty and 23.7pt below for visible-control.",
       "Visible X and After occupy separate lines; the reference puts them on the same line.",
       "Command note-link rectangle still differs; sync still omits the two navigation links.",
-      "Sync retains its original embedded glyph widths and run origins; intra-run positions now follow the reference PDF width grid."
+      "Both routes use full-precision note glyph widths and twip-rounded note origins. Sync intra-run positions follow the reference PDF width grid; retained unshaped text keeps full font precision."
     ]
   },
   "commandNoteLink": {
     "rect": [
       72.1,
       670.758,
-      76.222,
+      76.230859,
       693.87
     ],
     "uri": "#page1"

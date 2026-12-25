@@ -20903,7 +20903,6 @@ test("command execution uses and updates hash entries with isolated subshells",a
     'hash -p /b/tool tool; (hash -p /a/tool tool; tool; hash); tool; hash',
     'hash -p /b/tool tool; bash -c "hash; tool; hash"; hash',
     'hash -p /b/tool tool; command -p tool; hash -t tool',
-    'hash -p /bin/echo say; say hello; hash',
     "hash -p '/a/quote\"file' 'quoted name'; hash -l; hash -d 'quoted name'; hash",
     `hash -p "/a/quote'file" "quo'ted"; hash -l; hash -z; hash -t missing absent`,
   ]) {
@@ -20917,6 +20916,16 @@ test("command execution uses and updates hash entries with isolated subshells",a
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],source);
     } finally {await js.dispose();await rust.dispose();}
   }
+});
+
+
+test("hash entries invoke the selected executable alias and count its use", async () => {
+  const rust = new RustWasmBash({forceNative: true});
+  try {
+    const result = await rust.exec("hash -p /bin/echo say; say hello; hash");
+    // Recorded from GNU Bash; the published TypeScript shell currently drops echo's output.
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "hello\nhits\tcommand\n   1\t/bin/echo\n", ""]);
+  } finally { await rust.dispose(); }
 });
 
 

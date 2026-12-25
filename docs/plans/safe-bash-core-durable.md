@@ -6205,3 +6205,22 @@ deliver compound bodies `f577b80b7b`, descriptor bridge `aa463e12c6`, and shell
 paths `b6f0f51b3d` onto current remote main with isolated checks; monitor each
 owning publication and verify downloaded artifacts. The 96-hour goal remains
 active through at least 2026-12-28 04:51:24 UTC.
+
+## Process-substitution verification — 2026-12-25
+
+Local commit `55d0984ddd` adds concurrent process substitutions with AST frames,
+bounded pipes, scoped descriptor leases, persistent exec aliases, explicit
+completion receipts and checkpointed cleanup. Format 141 includes those leases
+and child origins. Build, lint/types and all 4,357 package tests passed.
+A fresh-process probe restarted 167 times with Bash-matching output, one tracked
+effect, retained budgets and no remaining pipes or leases. Three independent
+command-continuation recoveries at before-write, before-read and after-write
+boundaries each produced ABCDE once with two original command invocations.
+
+The current work is streaming `source <(producer)`: execute complete input units
+without waiting for the producer to close, retain partial syntax across pauses,
+and preserve source locales, offsets, budgets and early-return cleanup. Filesystem
+predicates on virtual descriptors, pipe reopening with changed access mode and
+merged descriptor enumeration remain required follow-ups. The earlier paragraph
+about uncommitted process syntax is superseded by this commit. Authentication
+remains absent; this commit and the earlier undelivered commits are local only.

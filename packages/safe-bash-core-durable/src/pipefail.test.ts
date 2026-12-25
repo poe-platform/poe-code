@@ -134,7 +134,7 @@ test("pipeline result checkpoints reject malformed options and do not reset comm
       assert.equal(frame.kind, 'pipeline-join');
       if (mutation === 'option') Object.assign(state, { pipefail: null });
       else if (mutation === 'selected') Object.assign(frame, { pipefail: null });
-      else if (mutation === 'status') Object.assign(frame, { status: 256 });
+      else if (mutation === 'status') Object.assign(frame, { status: 257 });
       else Object.assign(Object.values(state.tasks)[0]!, { pipefail: 'yes' });
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /snapshot/i, mutation);
     }

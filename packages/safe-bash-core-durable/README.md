@@ -1154,7 +1154,19 @@ new task, and `$!` retains its logical identifier. Default child stdin is empty;
 explicit input redirections replace it. Child jobs inherit the visible `$!`,
 while each shell can wait only for its own children.
 
+`set -m`, `set -o monitor`, and `shopt -o monitor` retain monitor mode across
+checkpoints and child scopes. `local -` restores it when a function returns.
+Host-delivered stops are observed immediately by the cooperative scheduler.
+Ordinary waits report an observed stop without consuming the eventual completion,
+even after monitor mode is disabled. `wait -n` ignores stopped jobs; `wait -f`
+waits for termination. Selecting an already stopped job by jobspec warns once.
+A pending `-p` assignment retains its selected observation even if the job
+continues and finishes during subscript expansion.
+
 `wait` selects running children one at a time and returns zero after all finish.
+It warns about stopped jobs and preserves their selectors; bare `wait -f` has
+the same behavior. Stopped pipeline statuses follow Bash's first-stage status,
+including the internal value 256, which reduces to zero at a child-shell exit.
 It clears consumed receipts, retaining the last background job if that job
 finished before it was selected and has not been waited for explicitly.
 That receipt remains available to a later numeric or job-selector wait.
@@ -1166,8 +1178,8 @@ whitespace, and stop on malformed digit-leading values or values above 214748364
 `-n` selects a not-yet-waited child, optionally restricted by operands;
 `-p name` clears a scalar destination before waiting and records the selected
 identifier on completion. Array destinations evaluate their subscript once,
-when publishing the result. `-f` is accepted; these cooperative jobs have no
-terminal stopped state. `%number`, `%%`, `%+`, `%-`, `%prefix` and `%?substring`
+when publishing the result. `-f` waits through stops until the selected job
+terminates. `%number`, `%%`, `%+`, `%-`, `%prefix` and `%?substring`
 select jobs, and ambiguous names diagnose without choosing one. `before-wait`
 marks wait preparation, selection and result publication. A caught signal
 interrupts a pending wait with `128 + signal`, preserving the child's receipt
@@ -1191,7 +1203,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 112
+job without losing the selected result during restore. Checkpoint format 113
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including each pipeline stage's logical
@@ -1780,7 +1792,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 94. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 113. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

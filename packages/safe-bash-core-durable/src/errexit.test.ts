@@ -426,7 +426,7 @@ test("restore validates errexit options, saved child options and pending failure
         const saved = JSON.parse(snapshot) as Snapshot;
         const pending = saved.frames.at(-1)!;
         if (pending.kind === 'unwind') {
-          if (mutation === 'status') pending.status = 256;
+          if (mutation === 'status') pending.status = 257;
           else pending.action = 'continue';
         } else {
           assert.equal(pending.kind, 'subshell');

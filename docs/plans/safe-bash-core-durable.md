@@ -4727,3 +4727,39 @@ opaque invocation and a stopped, not-yet-launched child; neither repeats the
 foreground completion boundary, each launches once, and final status remains 3.
 Snapshot format remains 112 because foreground-finished requires no new saved
 state. Awaiting isolated delivery.
+
+Stopped-job reporting delivery verified: local 255865000e became remote main
+a3374f2794d2fd53fcc37f87eb6c6f0753a4526c. Isolated checks passed all 2,206 tests.
+Owning CI 51761443544 succeeded and published 0.0.151. Downloaded archive:
+49 files, exact gitHead,
+sha512-Vb/IbZ+FJ30ErsSLBdc2z9TjGyaMry8SphbktjzDwCtdtQ1PuPxRLKk4nwyR2xsJW10qqhPZ6Dq43A9kxK4JJg==.
+Installed public-import and fresh-process checks passed; delivery worktree removed.
+
+Foreground drainage delivery verified: local a5e855fb79 became remote main
+f10aae6a1b8045b6563d00adc63a4f99e7016836. Isolated checks passed all 2,208 tests.
+Owning CI 51762418483 succeeded and published 0.0.152. Downloaded archive:
+49 files, exact gitHead,
+sha512-aeRK4zh9PEXTNNbJGxpKrgC5GElYVYgLODWCAzVJoCH4utmJmJx+isOM91BvZlafNTzsMuE5i5dDfEnrIyBgpg==.
+Installed public-import and fresh-process checks passed; delivery worktree removed.
+
+Monitor waits now retain set -m/-o monitor and shopt -o monitor through child
+scopes and local option saves. wait -f waits through stops; ordinary waits
+retain observed stopped jobs; wait -n excludes them. Bare waits scan job numbers,
+warn and preserve stopped selectors. Selecting an already stopped jobspec warns
+once, including with -f. Native fixtures confirm observed stops remain waitable
+after set +m. Host-delivered stops are already observed by this scheduler.
+
+Format 113 retains monitor state, force-wait intent and fatal signal provenance
+for pipeline stages. Stopped pipeline waits preserve Bash's first-stage status,
+including numeric/job-selector differences above 256. A pending -p assignment
+clones its observation; a regression reproduced live process-array mutation
+when stages continued during an array subscript. Internal status 256 survives
+EXIT handling but reduces to a byte at process-scope exits; a failing subshell
+case exposed and fixed missing normalization. Forged stopped results, signal
+provenance, monitor flags and bare-wait cursors are rejected.
+
+All 2,238 package tests, lint/source/test typechecks and build passed before the
+last cursor check. Ten fresh-process checkpoints cover numeric/job-selector and
+array publication, forced waits, bare waits and monitor toggling, with single
+launch counts and unchanged budgets. Final checks and isolated delivery follow.
+fg/bg, remaining control signals and terminal ownership are still unfinished.

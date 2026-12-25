@@ -1,3 +1,4 @@
+import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
 import { scopeFuseFileSystem } from '@poe-code/safe-fs/core';
 import { creationUmask } from 'safe-bash-contracts/runtime-control';
 import { builtinNames, hostedBuiltinNames, keywordNames, parseResolution, type LookupOptions } from './command-resolution.js';
@@ -79,15 +80,17 @@ export interface ExecutionOptions {
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
 }
-type Environment = Pick<Snapshot, "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "jobControl" | "signals">;
+type Environment = Pick<Snapshot, "optindInteger" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "jobControl" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
-export type Frame =
+export type Frame = (
+  | { kind: 'integer-value'; script: number; list: number; command: number; phase: 'enter' | 'evaluate' | 'finish' | 'error'; prefix: true; evaluation: ArithmeticState | null }
+  | { kind: 'getopts'; script: number; list: number; command: number; phase: 'scan' | 'index' | 'argument' | 'destination' | 'finish'; spec: Value; name: Value; input: Value[]; report: boolean; reset: boolean; start: GetoptsState | null; result: GetoptsResult | null; status: number }
   | { kind: 'lookup'; script: number; list: number; command: number; args: Value[]; options: LookupOptions; index: number; status: number; failed: boolean }
   | { kind: 'umask'; script: number; list: number; command: number; args: Value[] }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -122,14 +125,14 @@ export type Frame =
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
-      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; status: number })
+      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
-  | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; callback?: true }
-  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> }
+  | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; callback?: true }
+  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -141,24 +144,26 @@ export type Frame =
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
-  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true | 'KILL' }
-  | { kind: "pipeline"; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "pipeline"; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: Value[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | "failglob" | "handler" | "let" | null;
-      reference?: number; cleanup?: { phase: 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
+      integerFailure?: true; reference?: number; cleanup?: { phase: 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "resolve" | "execute" | "invoke" | "complete"; resolution?: 'command' | 'builtin'; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       close?: string;
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
-      invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } };
+      invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null } };
 export interface Snapshot {
-  version: 127;
+  version: 128;
   umask: number;
+  getopts: GetoptsState;
+  optindInteger: boolean;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -232,6 +237,9 @@ export interface Snapshot {
 type FrameBoundary = (
   | { kind: 'before-command-resolution'; sequence: number; offset: number; args: readonly Value[] }
   | { kind: 'before-command-lookup'; sequence: number; offset: number; name: Value }
+  | { kind: 'before-integer-value' | 'before-integer-write'; sequence: number; offset: number; expression: Value }
+  | { kind: 'before-getopts'; sequence: number; offset: number }
+  | { kind: 'before-getopts-assignment'; sequence: number; offset: number; name: Value; value: Value | null }
   | { kind: 'before-umask'; sequence: number; offset: number; args: readonly Value[] }
   | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs' | 'before-bg' | 'before-fg'; sequence: number; offset: number }
   | { kind: 'background-started'; sequence: number; offset: number; child: string }
@@ -369,7 +377,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 127, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 128, optindInteger: true, getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -386,6 +394,7 @@ export class DurableExecution {
       this.#state.fds['0'] = id; this.#state.retained.push(id);
     }
     this.#task = this.#state;
+    this.#state.variables.OPTIND = '1'; this.#state.variables.OPTERR = '1';
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
   }
 
@@ -862,6 +871,7 @@ export class DurableExecution {
             if (pending.input) delete this.#state.descriptions[pending.input];
             if (pending.output) delete this.#state.descriptions[pending.output];
           }
+          if (pending.kind === 'integer-value') delete state.frames.at(-3)!.integer;
           state.frames.splice(-2, 1);
           state.status = frame.status;
           if (target) {
@@ -1001,6 +1011,28 @@ export class DurableExecution {
           }
           continue;
         }
+        if (frame.kind === 'integer-value') {
+          const parent = state.frames.at(-2)!, integer = parent.integer!;
+          if (frame.phase === 'enter') { frame.phase = 'evaluate'; return { kind: 'before-integer-value', sequence: ++this.#state.sequence, offset: command.offset, expression: integer.source }; }
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          if (frame.phase === 'error') {
+            await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n']));
+            const error = frame.evaluation!.error!, status = error.name === null ? 1 : 127;
+            const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background');
+            state.status = status; state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status, target, integerFailure: true, interrupt: error.name === null ? 'arithmetic' : 'nounset' }); continue;
+          }
+          if (!frame.evaluation) {
+            this.#prepareArithmetic(integer.source, true);
+            frame.evaluation = { sources: [integer.source], value: '0', reference: null, error: null,
+              frames: [{ kind: 'program', program: 0, name: null, key: null }, { kind: 'node', program: 0, path: [], phase: 'enter', left: null, written: null, selected: null }] };
+          }
+          const event = await this.#advanceArithmetic(frame, frame.evaluation);
+          if (event.kind === 'write') return { kind: 'before-arithmetic-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, key: event.key, value: event.value };
+          if (event.kind === 'select') return { kind: 'before-arithmetic-reference', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, subscript: event.subscript };
+          if (event.kind === 'error') { frame.phase = 'error'; continue; }
+          if (event.kind === 'done') { integer.value = frame.evaluation.value; frame.phase = 'finish'; return { kind: 'before-integer-write', sequence: ++this.#state.sequence, offset: command.offset, expression: integer.source }; }
+          continue;
+        }
         if (frame.kind === 'read-target' || frame.kind === 'descriptor-target' || frame.kind === 'wait-target') {
           const parent = state.frames.at(-2)!;
           const read = parent.kind === 'read' ? parent : undefined;
@@ -1055,7 +1087,7 @@ export class DurableExecution {
             try {
               if (!valid) throw new Error('bad array subscript');
               if (frame.fd === null) redirect.selected = this.#descriptorValue(isArrayVariable(variable) ? readElement(variable, frame.key!, amount => this.#patternWork(amount)) : frame.key === '0' ? readVariable(state.variables, frame.name, amount => this.#patternWork(amount)) : undefined);
-              else writeElement(state.variables, frame.name, frame.key!, String(frame.fd), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
+              else this.#writeElement(state.variables, frame.name, frame.key!, String(frame.fd), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
             } catch (reason) { failure = reason; }
             state.frames.pop();
             if (failure) {
@@ -1072,7 +1104,7 @@ export class DurableExecution {
           if (frame.phase === 'write' && wait) {
             const valid = frame.key!.length > 0 && (associative || typeof frame.key === 'string' && !frame.key.startsWith('-') && frame.key !== '@' && frame.key !== '*');
             if (!valid) { await this.#diagnostic(joinValues([frame.name, '[', frame.key!, ']: bad array subscript\n'])); wait.phase = 'finish'; }
-            else { writeElement(state.variables, frame.name, frame.key!, (wait.result!.pid ?? wait.result!.id), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount)); wait.phase = 'finish'; }
+            else { this.#writeElement(state.variables, frame.name, frame.key!, (wait.result!.pid ?? wait.result!.id), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount)); wait.phase = 'finish'; }
             state.frames.pop(); continue;
           }
           if (frame.phase === 'write') {
@@ -1087,7 +1119,9 @@ export class DurableExecution {
               read.status = 1; read.index = read.names.length;
             } else {
               const destination = Object.hasOwn(read.assignments, frame.name) ? read.assignments : state.variables;
-              writeElement(destination, frame.name, frame.key!, read.values![read.index!]!, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
+              const value = this.#integerValue(frame, frame.name, read.values![read.index!]!);
+              if (value === null) continue;
+              writeElement(destination, frame.name, frame.key!, value, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
               read.index!++;
             }
             read.phase = 'assign'; state.frames.pop();
@@ -1177,9 +1211,10 @@ export class DurableExecution {
               await this.#diagnostic(`unset: ${frame.name}: bad array subscript\n`); frame.status = 1;
             } else {
               removeElement(state.variables, frame.name!, frame.key!, amount => this.#patternWork(amount));
+              if (frame.name === 'OPTIND') { if (!Object.hasOwn(state.variables, 'OPTIND')) state.optindInteger = false; this.#syncGetopts(); }
               if (!Object.hasOwn(state.variables, frame.name!)) state.exported = state.exported.filter(name => name !== frame.name);
               if (!Object.hasOwn(state.variables, frame.name!) && state.frames.some(entry => 'locals' in entry && Object.hasOwn(entry.locals, frame.name!) && entry.locals[frame.name!]!.declared))
-                writeVariable(state.variables, frame.name!, { kind: 'unset' }, amount => this.#patternWork(amount));
+                this.#writeVariable(state.variables, frame.name!, { kind: 'unset' }, amount => this.#patternWork(amount));
             }
             frame.index++; frame.reference = null; frame.name = null; frame.key = null; frame.expression = ''; frame.evaluation = null; frame.phase = 'next'; continue;
           }
@@ -1314,7 +1349,7 @@ export class DurableExecution {
             if (Object.hasOwn(state.variables, name) && state.exported.includes(name)) {
               const variables = { ...state.variables, ...frame.assignments };
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
-              const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount));
+              const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount), name === 'OPTIND' && state.optindInteger);
               try { await this.#write('stdout', valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -1328,10 +1363,13 @@ export class DurableExecution {
               await this.#diagnostic(joinValues(['export: ', name, ': not a valid identifier\n'])); frame.status = 1;
             } else {
               const temporary = Object.hasOwn(frame.assignments, name);
-              if (equals !== -1 || temporary && !frame.remove) writeVariable(state.variables, name,
-                equals !== -1 ? joinValues([append && (!temporary || frame.remove) ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]) : frame.assignments[name]!,
-                amount => this.#patternWork(amount));
-              if (!frame.remove && !Object.hasOwn(state.variables, name)) writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
+              if (equals !== -1 || temporary && !frame.remove) {
+                const value = equals === -1 ? frame.assignments[name]! : this.#integerValue(frame, name, sliceValue(argument, equals + 1),
+                  append && (!temporary || frame.remove) ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : undefined);
+                if (value === null) continue;
+                this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              }
+              if (!frame.remove && !Object.hasOwn(state.variables, name)) this.#writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
               if (frame.remove) {
                 if (!temporary) state.exported = state.exported.filter(key => key !== name);
               } else if (!state.exported.includes(name)) state.exported.push(name);
@@ -1369,7 +1407,7 @@ export class DurableExecution {
                 : format === 'function' || format === 'function-attributes' ? joinValues([formatShell({ name, body: state.functions[name]! }, this.#program, amount => this.#patternWork(amount)),
                   format === 'function-attributes' && state.exportedFunctions.includes(name) ? 'declare -fx ' + name + '\n' : ''])
                 : format === 'function-name' ? joinValues([name, '\n']) : format === 'function-declaration' ? joinValues([state.exportedFunctions.includes(name) ? 'declare -fx ' : 'declare -f ', name, '\n'])
-                : formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount));
+                : formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount), name === 'OPTIND' && state.optindInteger);
               try { await this.#write('stdout', valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -1511,11 +1549,14 @@ export class DurableExecution {
               const value = joinValues([append ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]);
               if (isArrayVariable(state.variables[name]) && state.variables[name].kind === 'associative')
                 Object.defineProperty(state.variables, name, { value: { kind: 'indexed', elements: [] }, enumerable: true, writable: true, configurable: true });
-              writeElement(state.variables, name, '0', value, 'indexed', amount => this.#patternWork(amount));
+              this.#writeElement(state.variables, name, '0', value, 'indexed', amount => this.#patternWork(amount));
             }
-            else if (equals !== -1) writeVariable(variables, name,
-              joinValues([append ? readVariable(variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]), amount => this.#patternWork(amount));
-            else if (!Object.hasOwn(variables, name)) writeVariable(variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
+            else if (equals !== -1) {
+              const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append ? readVariable(variables, name, amount => this.#patternWork(amount)) ?? '' : undefined);
+              if (value === null) continue;
+              this.#writeVariable(variables, name, value, amount => this.#patternWork(amount));
+            }
+            else if (!Object.hasOwn(variables, name)) this.#writeVariable(variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
             if (frame.arrayKind) {
               const value = Object.hasOwn(variables, name) ? variables[name] : undefined;
               if (!isArrayVariable(value))
@@ -1527,9 +1568,10 @@ export class DurableExecution {
               (equals !== -1 || !bound && !frame.local);
             if (frame.global) this.#writeGlobal(name, variables[name]!, autoexport && equals === -1 ? true : undefined);
             else if (!frame.local && frame.exportSet && Object.hasOwn(frame.assignments, name))
-              writeVariable(state.variables, name, variables[name]!, amount => this.#patternWork(amount));
+              this.#writeVariable(state.variables, name, variables[name]!, amount => this.#patternWork(amount));
             if (autoexport && equals === -1 && variables === state.variables) this.#autoexport(name);
             this.#declarationExport(frame, name);
+            if (name === 'OPTIND') this.#syncGetopts();
             if (autoexport && equals !== -1) {
               if (frame.global) this.#writeGlobal(name, variables[name]!, true);
               else if (variables === state.variables) this.#autoexport(name);
@@ -1585,7 +1627,7 @@ export class DurableExecution {
               parent.word++;
             }
             else {
-              if (Object.hasOwn(assignments, name)) writeVariable(!parent.local && !parent.global && parent.arrayKind === 'associative' && Object.hasOwn(parent.assignments, name) ? parent.assignments : state.variables,
+              if (Object.hasOwn(assignments, name)) this.#writeVariable(!parent.local && !parent.global && parent.arrayKind === 'associative' && Object.hasOwn(parent.assignments, name) ? parent.assignments : state.variables,
                 name, assignments[name]!, amount => this.#patternWork(amount));
               parent.pending = {}; parent.index++; parent.phase = 'next';
             }
@@ -1746,9 +1788,11 @@ export class DurableExecution {
             const element = array.elements[frame.index]!, current = assignments[name];
             const base = !paired && (parent.kind === 'declaration' ? parent.arrays.find(entry => entry.argument === parent.index)?.append ?? element.append : element.append) ? isArrayVariable(current)
               ? readElement(current, frame.key, amount => this.#patternWork(amount)) ?? '' : frame.key === '0' && (typeof current === 'string' || Array.isArray(current)) ? current : '' : '';
-            writeElement(assignments, name, frame.key, joinValues([base, paired ? entry(frame.index + 1) : frame.values[frame.index]![frame.field]!]), kind, amount => this.#patternWork(amount));
+            const value = this.#integerValue(frame, name, paired ? entry(frame.index + 1) : frame.values[frame.index]![frame.field]!, base === '' ? undefined : base);
+            if (value === null) continue;
+            this.#writeElement(assignments, name, frame.key, value, kind, amount => this.#patternWork(amount));
             if (frame.scope === 'global') this.#writeGlobal(name, assignments[name]!);
-            if (incremental) writeVariable(state.variables, name, assignments[name]!, amount => this.#patternWork(amount));
+            if (incremental) this.#writeVariable(state.variables, name, assignments[name]!, amount => this.#patternWork(amount));
             if (kind === 'indexed') frame.next = String(BigInt(valueString(frame.key)) + 1n);
             if (paired) frame.index = Math.min(array.elements.length, frame.index + 2);
             else if (incremental) frame.index++;
@@ -2299,14 +2343,17 @@ export class DurableExecution {
             }
             if (frame.phase === "assign") {
               const destination = frame.prefix && owner.kind === 'read' && Object.hasOwn(owner.assignments, parameter.name) ? owner.assignments : state.variables;
+              const value = this.#integerValue(frame, parameter.name, frame.value);
+              if (value === null) continue;
+              frame.value = value;
               if (arrayReference) {
                 const kind = isArrayVariable(variable) ? variable.kind : 'indexed';
-                writeElement(destination, parameter.name, frame.key!, frame.value, kind, amount => this.#patternWork(amount));
+                this.#writeElement(destination, parameter.name, frame.key!, frame.value, kind, amount => this.#patternWork(amount));
               } else {
-                writeVariable(destination, parameter.name, frame.value, amount => this.#patternWork(amount));
+                this.#writeVariable(destination, parameter.name, frame.value, amount => this.#patternWork(amount));
                 if (destination === state.variables) this.#autoexport(parameter.name);
               }
-              if (frame.prefix && (owner.kind === "simple" || owner.kind === "let") && Object.hasOwn(owner.assignments, parameter.name)) writeVariable(owner.assignments, parameter.name, frame.value, amount => this.#patternWork(amount));
+              if (frame.prefix && (owner.kind === "simple" || owner.kind === "let") && Object.hasOwn(owner.assignments, parameter.name)) this.#writeVariable(owner.assignments, parameter.name, frame.value, amount => this.#patternWork(amount));
               expand({ kind: "value", value: frame.value, quoted: parameter.quoted }, frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read' || owner.kind === 'let') ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables,
                 state.status, positionals, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
               parent.part++;
@@ -2365,7 +2412,7 @@ export class DurableExecution {
                 if (parameter.operator === '@a' || parameter.operator === '@A') {
                   const exported = identifier(variableName) && (state.exported.includes(variableName) || frame.prefix &&
                     (owner.kind === 'read' || owner.kind === 'let' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0) && Object.hasOwn(owner.assignments, variableName));
-                  const attributes = (isArrayVariable(variable) ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (exported ? 'x' : '');
+                  const attributes = (isArrayVariable(variable) ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (parameter.name === 'OPTIND' && state.optindInteger ? 'i' : '') + (exported ? 'x' : '');
                   const count = vector ? isArrayVariable(variable) ? variable.unassigned ? 1 : elements.length : attributes ? 1 : 0
                     : name === '@' || name === '*' ? positionals.length : 1;
                   this.#patternWork(attributes.length + count + 1);
@@ -2553,9 +2600,11 @@ export class DurableExecution {
               const name = append ? word.assignment!.slice(0, -1) : word.assignment!;
               const base = append && !frame.appendUnset ? Object.hasOwn(parent.assignments, name) ? readVariable(parent.assignments, name, amount => this.#patternWork(amount)) ?? ''
                 : readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '';
+              const value = this.#integerValue(frame, name, sliceValue(joinValues(frame.fields), word.assignment!.length + 1), append ? base : undefined);
+              if (value === null) continue;
               if (parent.args.length === 0 && !Object.hasOwn(parent.assignments, name) && Object.hasOwn(state.variables, name))
                 Object.defineProperty(parent.assignments, name, { value: state.variables[name], enumerable: true, writable: true, configurable: true });
-              writeVariable(parent.assignments, name, joinValues([base, sliceValue(joinValues(frame.fields), word.assignment!.length + 1)]), amount => this.#patternWork(amount));
+              this.#writeVariable(parent.assignments, name, value, amount => this.#patternWork(amount));
               if (parent.args.length === 0) this.#autoexport(name);
             }
             else if (parent.kind === "simple") parent.args.push(...frame.fields);
@@ -2669,7 +2718,7 @@ export class DurableExecution {
           state.exported = frame.saved.exported;
           state.functions = frame.saved.functions; state.exportedFunctions = frame.saved.exportedFunctions;
           state.positional = frame.saved.positional;
-          state.cwd = frame.saved.cwd; state.umask = frame.saved.umask;
+          state.cwd = frame.saved.cwd; state.umask = frame.saved.umask; state.getopts = frame.saved.getopts; state.optindInteger = frame.saved.optindInteger;
           state.directoryStack = frame.saved.directoryStack;
           state.fds = frame.saved.fds;
           state.traps = frame.saved.traps;
@@ -2800,7 +2849,7 @@ export class DurableExecution {
             }
             if (redirect.variable !== undefined && !namedClose) {
               if (typeof redirect.variable === 'string' && identifier(redirect.variable)) {
-                writeVariable(state.variables, redirect.variable, String(fd), amount => this.#patternWork(amount));
+                this.#writeVariable(state.variables, redirect.variable, String(fd), amount => this.#patternWork(amount));
                 this.#autoexport(redirect.variable);
               }
               else {
@@ -2941,7 +2990,7 @@ export class DurableExecution {
             if (this.#state.limits.maxCallDepth !== undefined && depth > this.#state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
             for (const [name, value] of Object.entries(frame.assignments)) {
               this.#saveLocal(frame, name);
-              writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
             if (frame.kind === "source" && frame.args.length) {
@@ -2979,7 +3028,7 @@ export class DurableExecution {
             if (this.#state.limits.maxCallDepth !== undefined && depth > this.#state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
             for (const [name, value] of Object.entries(frame.assignments)) {
               this.#saveLocal(frame, name);
-              writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
             state.positional = [...frame.args];
@@ -3080,7 +3129,9 @@ export class DurableExecution {
           }
           if (this.#state.limits.maxLoopIterations !== undefined && this.#state.iterations >= this.#state.limits.maxLoopIterations) throw new Error("Loop iteration limit exceeded");
           this.#state.iterations++;
-          writeVariable(state.variables, command.name, frame.values[frame.index++]!, amount => this.#patternWork(amount));
+          const value = this.#integerValue(frame, command.name, frame.values[frame.index]!);
+          if (value === null) continue;
+          this.#writeVariable(state.variables, command.name, value, amount => this.#patternWork(amount)); frame.index++;
           this.#autoexport(command.name);
           frame.phase = "body";
           state.frames.push({ kind: "script", script: command.body, list: 0 });
@@ -3199,7 +3250,7 @@ export class DurableExecution {
           state.exported = frame.saved!.exported;
           state.functions = frame.saved!.functions; state.exportedFunctions = frame.saved!.exportedFunctions;
           state.positional = frame.saved!.positional;
-          state.cwd = frame.saved!.cwd; state.umask = frame.saved!.umask;
+          state.cwd = frame.saved!.cwd; state.umask = frame.saved!.umask; state.getopts = frame.saved!.getopts; state.optindInteger = frame.saved!.optindInteger;
           state.directoryStack = frame.saved!.directoryStack;
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
@@ -3377,8 +3428,8 @@ export class DurableExecution {
             if (frame.variable !== null) {
               const name = frame.variable;
               if (typeof name === 'string' && identifier(name)) {
-                if (clearing) { delete state.variables[name]; state.exported = state.exported.filter(entry => entry !== name); }
-                else { writeVariable(state.variables, name, (frame.result!.pid ?? frame.result!.id), amount => this.#patternWork(amount)); this.#autoexport(name); }
+                if (clearing) { delete state.variables[name]; if (name === 'OPTIND') this.#syncGetopts(); state.exported = state.exported.filter(entry => entry !== name); }
+                else { this.#writeVariable(state.variables, name, (frame.result!.pid ?? frame.result!.id), amount => this.#patternWork(amount)); this.#autoexport(name); }
               } else {
                 const target = this.#compileReference(name);
                 if (!target) { await this.#diagnostic(joinValues(['wait: `', name, "': not a valid identifier\n"])); frame.status = 1; frame.phase = 'finish'; }
@@ -3520,6 +3571,49 @@ export class DurableExecution {
           }
           continue;
         }
+        if (frame.kind === 'getopts') {
+          if (frame.phase === 'scan') {
+            frame.start = structuredClone(state.getopts);
+            frame.result = scanGetopts(frame.start, frame.spec, frame.input, frame.report, this.#state.argv0, amount => this.#patternWork(amount));
+            state.getopts = structuredClone(frame.result.cursor); frame.status = Number(frame.result.kind === 'end'); frame.phase = 'index';
+            if (frame.result.diagnostic !== null) await this.#diagnostic(frame.result.diagnostic);
+            return { kind: 'before-getopts-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: 'OPTIND', value: String(frame.result.cursor.index) };
+          }
+          const result = frame.result!, optionError = result.kind === 'unknown' || result.kind === 'missing';
+          if (frame.phase === 'index') {
+            writeVariable(state.variables, 'OPTIND', String(result.cursor.index), amount => this.#patternWork(amount)); this.#autoexport('OPTIND');
+            frame.phase = optionError ? 'destination' : 'argument';
+          } else if (frame.phase === 'argument') {
+            if (result.argument !== null) { writeVariable(state.variables, 'OPTARG', result.argument, amount => this.#patternWork(amount)); this.#autoexport('OPTARG'); }
+            else if (result.kind === 'option' && isArrayVariable(state.variables.OPTARG)) {
+              writeElement(state.variables, 'OPTARG', '0', '', state.variables.OPTARG.kind, amount => this.#patternWork(amount));
+              (state.variables.OPTARG as Extract<Variable, { elements: unknown }>).nullElements = ['0'];
+            }
+            else if (result.kind === 'option') writeVariable(state.variables, 'OPTARG', { kind: 'unset' }, amount => this.#patternWork(amount));
+            else {
+              await this.#unset(['-v', 'OPTARG'], {});
+              const owner = state.frames.findLast(entry => 'locals' in entry && Object.hasOwn(entry.locals, 'OPTARG'));
+              if (owner?.kind === 'call' && !owner.locals.OPTARG!.declared) {
+                const previous = owner.locals.OPTARG!;
+                if (previous.value === null) delete state.variables.OPTARG; else state.variables.OPTARG = previous.value;
+                if (previous.exported) state.exported.push('OPTARG'); delete owner.locals.OPTARG;
+              }
+            }
+            frame.phase = optionError ? 'finish' : 'destination';
+          } else if (frame.phase === 'destination') {
+            if (typeof frame.name !== 'string' || !identifier(frame.name)) {
+              await this.#diagnostic(joinValues(['getopts: `', frame.name, "': not a valid identifier\n"])); frame.status = 1;
+            } else {
+              const value = this.#integerValue(frame, frame.name, result.option);
+              if (value === null) continue;
+              writeVariable(state.variables, frame.name, value, amount => this.#patternWork(amount)); this.#autoexport(frame.name);
+            }
+            frame.phase = optionError ? 'argument' : 'finish';
+          }
+          if (frame.phase === 'finish') { if (frame.reset) this.#syncGetopts(); state.status = negate ? Number(frame.status === 0) : frame.status; state.frames.pop(); return this.#completed(frame); }
+          return { kind: 'before-getopts-assignment', sequence: ++this.#state.sequence, offset: command.offset,
+            name: frame.phase === 'argument' ? 'OPTARG' : frame.name, value: frame.phase === 'argument' ? result.argument : result.option };
+        }
         if (frame.kind === 'lookup') {
           const { options } = frame;
           if (frame.index < frame.args.length) {
@@ -3577,7 +3671,7 @@ export class DurableExecution {
           const key = String((frame.origin + frame.written) >>> 0);
           if (frame.phase === 'enter') {
             for (const [name, value] of Object.entries(frame.assignments)) {
-              this.#saveLocal(frame, name); writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              this.#saveLocal(frame, name); this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
             const variable = state.variables[frame.name];
@@ -3650,7 +3744,9 @@ export class DurableExecution {
               await this.#diagnostic(`${frame.builtin}: ${frame.name}: not an indexed array\n`); frame.status = 1; frame.phase = 'finish'; continue;
             }
             if (!frame.detached) {
-              writeElement(state.variables, frame.name, key, valueFromBytes(Uint8Array.from(frame.bytes)), 'indexed', amount => this.#patternWork(amount));
+              const value = this.#integerValue(frame, frame.name, valueFromBytes(Uint8Array.from(frame.bytes)));
+              if (value === null) continue;
+              writeElement(state.variables, frame.name, key, value, 'indexed', amount => this.#patternWork(amount));
               this.#autoexport(frame.name);
             }
             frame.written++; frame.phase = 'next';
@@ -3728,7 +3824,9 @@ export class DurableExecution {
               } else {
                 if (frame.phase === 'array-clear') writeVariable(state.variables, name, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
                 else {
-                  writeElement(state.variables, name, String(frame.index!), frame.values![frame.index!]!, 'indexed', amount => this.#patternWork(amount));
+                  const value = this.#integerValue(frame, name, frame.values![frame.index!]!);
+                  if (value === null) continue;
+                  writeElement(state.variables, name, String(frame.index!), value, 'indexed', amount => this.#patternWork(amount));
                   frame.index!++;
                 }
                 if (frame.index! < frame.values!.length) {
@@ -3743,7 +3841,9 @@ export class DurableExecution {
             if (frame.index < frame.names.length) {
               const name = frame.names[frame.index]!;
               if (typeof name === 'string' && identifier(name)) {
-                writeVariable(Object.hasOwn(frame.assignments, name) ? frame.assignments : state.variables, name, frame.values[frame.index]!, amount => this.#patternWork(amount));
+                const value = this.#integerValue(frame, name, frame.values[frame.index]!);
+                if (value === null) continue;
+                this.#writeVariable(Object.hasOwn(frame.assignments, name) ? frame.assignments : state.variables, name, value, amount => this.#patternWork(amount));
                 if (!Object.hasOwn(frame.assignments, name)) this.#autoexport(name);
                 frame.index++;
                 if (frame.index < frame.names.length) return { kind: 'before-read-assignment', sequence: ++this.#state.sequence, offset: command.offset, fd: frame.fd };
@@ -3815,6 +3915,7 @@ export class DurableExecution {
           const builtin = typeof name === 'string' && (builtinNames.has(name) || hostedBuiltinNames.has(name) && this.#options.commands.has(name));
           if (frame.resolution === 'builtin' && frame.args.length && !builtin) {
             await this.#diagnostic(joinValues(['builtin: ', name!, ': not a shell builtin\n']));
+            if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
             state.status = negate ? 0 : 1; frame.phase = 'complete'; return this.#completed(frame);
           }
           if ((name === 'command' || name === 'builtin' || name === 'type') && (frame.resolution || !Object.hasOwn(state.functions, name))) {
@@ -3824,9 +3925,11 @@ export class DurableExecution {
                 try { await this.#write('stdout', valueBytes(options.error)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(options.error);
+              if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
               state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame);
             }
             if ('mode' in options) {
+              if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
               if (options.index < frame.args.length) {
                 state.frames[state.frames.length - 1] = { kind: 'lookup', script: frame.script, list: frame.list, command: frame.command,
                   args: frame.args, options, index: options.index, status: Number(name === 'command'), failed: false };
@@ -3836,8 +3939,16 @@ export class DurableExecution {
               frame.args = frame.args.slice(options.index); frame.resolution = name as 'command' | 'builtin';
               return { kind: 'before-command-resolution', sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
             }
+            if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
             state.status = negate ? 1 : 0; frame.phase = 'complete'; return this.#completed(frame);
           }
+        }
+        if (frame.phase === 'resolve' && frame.args.length > 0 && Object.hasOwn(frame.assignments, 'OPTIND')) {
+          const index = getoptsIndex(readVariable(frame.assignments, 'OPTIND', amount => this.#patternWork(amount)), amount => this.#patternWork(amount));
+          const name = frame.args[0];
+          if (typeof name === 'string' && (['getopts', 'eval', 'source', '.', 'mapfile', 'readarray'].includes(name) || !frame.resolution && Object.hasOwn(state.functions, name)))
+            state.getopts = { index: Math.max(0, index <= 1 ? 0 : index), active: null };
+          else this.#syncGetopts();
         }
         if (frame.phase === 'resolve' && frame.args[0] === 'exec' && (frame.resolution || !Object.hasOwn(state.functions, 'exec'))) {
           frame.phase = 'execute';
@@ -3886,7 +3997,7 @@ export class DurableExecution {
         let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
         let invoke = false;
         if (frame.exec) invoke = true;
-        else if (frame.args.length === 0) for (const [name, value] of Object.entries(frame.assignments)) writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+        else if (frame.args.length === 0) for (const [name, value] of Object.entries(frame.assignments)) this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
         else if (!frame.resolution && typeof frame.args[0] === 'string' && Object.hasOwn(state.functions, frame.args[0])) {
           const name = frame.args[0]!;
           state.frames[state.frames.length - 1] = { kind: "call", script: frame.script, list: frame.list, command: frame.command,
@@ -3981,6 +4092,24 @@ export class DurableExecution {
               return { kind: 'before-arithmetic', sequence: ++this.#state.sequence, offset: command.offset, expression: args[0]! };
             }
           }
+        }
+        else if (frame.args[0] === 'getopts') {
+          const offset = frame.args[1] === '--' ? 2 : 1;
+          if (frame.args[1] === '--help') {
+            try { await this.#write('stdout', valueBytes('getopts: getopts optstring name [arg ...]\nParse options from positional parameters or explicit arguments.\n')); }
+            catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+            exitCode = 2;
+          } else if (offset === 1 && frame.args[1] !== '-' && frame.args[1] !== undefined && indexValue(frame.args[1], '-') === 0) {
+            await this.#diagnostic(joinValues(['getopts: ', frame.args[1], ': invalid option\n'])); exitCode = 2;
+          } else if (frame.args.length < offset + 2) { await this.#diagnostic('getopts: usage: getopts optstring name [arg ...]\n'); exitCode = 2; }
+          else {
+            const error = readVariable(Object.hasOwn(frame.assignments, 'OPTERR') ? frame.assignments : state.variables, 'OPTERR', amount => this.#patternWork(amount));
+            state.frames[state.frames.length - 1] = { kind: 'getopts', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'scan', spec: frame.args[offset]!, name: frame.args[offset + 1]!, input: frame.args.length > offset + 2 ? frame.args.slice(offset + 2) : [...state.positional],
+              report: error === undefined || error === '' || getoptsIndex(error, amount => this.#patternWork(amount)) !== 0, reset: Object.hasOwn(frame.assignments, 'OPTIND'), start: null, result: null, status: 0 };
+            return { kind: 'before-getopts', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+          if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
         }
         else if (frame.args[0] === 'umask') {
           state.frames[state.frames.length - 1] = { kind: 'umask', script: frame.script, list: frame.list, command: frame.command, args: frame.args };
@@ -4267,12 +4396,44 @@ export class DurableExecution {
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status, interrupt };
   }
 
+  #integerValue(frame: Frame & { command: number }, name: string, value: Value, base?: Value): Value | null {
+    if (frame.integer) {
+      const result = frame.integer.value;
+      if (result === null) throw new Error('Unfinished integer value');
+      delete frame.integer; return result;
+    }
+    const global = (frame.kind === 'declaration' && frame.global || frame.kind === 'array-assignment' && frame.scope === 'global')
+      ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, 'OPTIND')) : undefined;
+    const integer = global && 'locals' in global ? global.locals.OPTIND!.optindInteger : this.#task.optindInteger;
+    if (name !== 'OPTIND' || !integer) return base === undefined ? value : joinValues([base, value]);
+    const source = base === undefined ? value : joinValues(['(', base.length ? base : '0', ')+(', value.length ? value : '0', ')']);
+    frame.integer = { source, value: null };
+    this.#task.frames.push({ kind: 'integer-value', script: frame.script, list: frame.list, command: frame.command, phase: 'enter', prefix: true, evaluation: null });
+    return null;
+  }
+
+  #syncGetopts(): void {
+    const index = getoptsIndex(readVariable(this.#task.variables, 'OPTIND', amount => this.#patternWork(amount)), amount => this.#patternWork(amount));
+    this.#task.getopts = index <= 1 ? { index: 0, active: null } : { ...this.#task.getopts, index };
+  }
+
+  #writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
+    writeVariable(variables, name, value, work);
+    if (name === 'OPTIND' && variables === this.#task.variables) this.#syncGetopts();
+  }
+
+  #writeElement(variables: Variables, name: string, key: Value, value: Value, kind: 'indexed' | 'associative', work: (amount: number) => void): void {
+    writeElement(variables, name, key, value, kind, work);
+    if (name === 'OPTIND' && variables === this.#task.variables && key === '0') this.#syncGetopts();
+  }
+
   #saveLocal(frame: Extract<Frame, { kind: "call" | "eval" | "source" | "substitution" | "subshell" | "pipeline" | "background" | "mapfile" }>, name: string): void {
     if (Object.hasOwn(frame.locals, name)) return;
     const state = this.#task;
     Object.defineProperty(frame.locals, name, { value: {
       value: Object.hasOwn(state.variables, name) ? state.variables[name]! : null,
       exported: state.exported.includes(name),
+      ...(name === 'OPTIND' ? { getopts: structuredClone(state.getopts), optindInteger: state.optindInteger } : {}),
     }, enumerable: true, writable: true, configurable: true });
   }
 
@@ -4284,8 +4445,8 @@ export class DurableExecution {
     }
   }
 
-  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true }> {
-    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> = {};
+  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }> {
+    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; optindInteger?: boolean }> = {};
     for (let index = end; index >= 0; index--) {
       const frame = this.#task.frames[index]!;
       if (frame.kind === "eval" || frame.kind === "source" || frame.kind === "mapfile") locals = { ...frame.locals, ...locals };
@@ -4472,7 +4633,7 @@ export class DurableExecution {
 
   #arithmeticOwner(frame: Frame): Frame {
     let index = this.#task.frames.indexOf(frame);
-    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'array-assignment', 'declaration-operand', 'read-target', 'descriptor-target'].includes(this.#task.frames[index]!.kind)) index--;
+    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'integer-value', 'array-assignment', 'declaration-operand', 'read-target', 'descriptor-target'].includes(this.#task.frames[index]!.kind)) index--;
     return this.#task.frames[index]!;
   }
 
@@ -4487,7 +4648,7 @@ export class DurableExecution {
     let diagnostic: Value | undefined;
     const write = (variables: Variables, reference: ArithmeticReference, value: string): void => {
       if (reference.key === null) {
-        writeVariable(variables, reference.name, value, work);
+        this.#writeVariable(variables, reference.name, value, work);
         if (variables === state.variables && !isArrayVariable(variables[reference.name])) this.#autoexport(reference.name);
       }
       else {
@@ -4615,7 +4776,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, exportedFunctions: state.exportedFunctions, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, monitor: state.monitor, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals };
+      positional: state.positional, optindInteger: state.optindInteger, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, monitor: state.monitor, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals };
   }
 
   #ownedJob(id: string): { job: Snapshot['jobs'][number]; environment: Environment } | undefined {
@@ -4841,17 +5002,19 @@ export class DurableExecution {
         await this.#diagnostic(`local: ${name}: cannot convert array type\n`); status = 1; continue;
       }
       this.#saveLocal(owner, name);
-      owner.locals[name] = { ...owner.locals[name]!, declared: true };
+      if (name === 'OPTIND' && !saved) state.optindInteger = false;
+      owner.locals[name] = { ...owner.locals[name]!, ...(name === 'OPTIND' && !owner.locals[name]!.getopts ? { getopts: structuredClone(state.getopts) } : {}), declared: true };
       const convert = arrayKind !== null && !isArrayVariable(binding);
       if (convert) Object.defineProperty(state.variables, name, { value: { kind: arrayKind, elements: [],
         ...(typeof binding === 'string' || Array.isArray(binding) ? {} : { unassigned: true }) }, enumerable: true, writable: true, configurable: true });
       if (equals !== -1 || prefixed && !convert) {
         const base = convert ? '' : prefixed ? readVariable(assignments, name, amount => this.#patternWork(amount)) ?? '' : saved ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '';
         const value = equals === -1 ? base : joinValues([append ? base : '', sliceValue(argument, equals + 1)]);
-        if (arrayKind || saved && !prefixed) writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+        if (arrayKind || saved && !prefixed) this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
         else Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true });
       }
       else if (!saved && !arrayKind) Object.defineProperty(state.variables, name, { value: { kind: 'unset' }, enumerable: true, writable: true, configurable: true });
+      if (name === 'OPTIND') this.#syncGetopts();
       if (prefixed && !state.exported.includes(name)) state.exported.push(name);
     }
     return status;
@@ -4869,6 +5032,7 @@ export class DurableExecution {
       }
       else if (previous.value === null) delete state.variables[name];
       else Object.defineProperty(state.variables, name, {value:previous.value, enumerable:true, writable:true, configurable:true});
+      if (previous.getopts) { state.getopts = previous.getopts; state.optindInteger = previous.optindInteger!; }
       state.exported = state.exported.filter(key => key !== name);
       if (exported) state.exported.push(name);
     }
@@ -4910,8 +5074,9 @@ export class DurableExecution {
           if ('locals' in owner && Object.hasOwn(owner.locals, name)) break;
         }
         if (state.frames.some(entry => 'locals' in entry && Object.hasOwn(entry.locals, name) && entry.locals[name]!.declared))
-          writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
+          this.#writeVariable(state.variables, name, { kind: 'unset' }, amount => this.#patternWork(amount));
         else delete state.variables[name];
+        if (name === 'OPTIND') { state.optindInteger = false; this.#syncGetopts(); }
         state.exported = state.exported.filter(key => key !== name);
       }
     }
@@ -5059,8 +5224,8 @@ export class DurableExecution {
       this.#options.signal?.throwIfAborted();
       state.cwd = path;
       const previousDirectory = readVariable(variables, "PWD", amount => this.#patternWork(amount));
-      writeVariable(state.variables, "OLDPWD", previousDirectory ?? { kind: 'unset' }, amount => this.#patternWork(amount));
-      writeVariable(state.variables, "PWD", path, amount => this.#patternWork(amount));
+      this.#writeVariable(state.variables, "OLDPWD", previousDirectory ?? { kind: 'unset' }, amount => this.#patternWork(amount));
+      this.#writeVariable(state.variables, "PWD", path, amount => this.#patternWork(amount));
       this.#autoexport('OLDPWD'); this.#autoexport('PWD');
       if (operand === "-" || candidate.print) {
         try { await this.#write("stdout", new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }

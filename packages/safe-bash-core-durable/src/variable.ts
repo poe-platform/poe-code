@@ -4,6 +4,7 @@ export interface ArrayVariable {
   kind: 'indexed' | 'associative';
   elements: [Value, Value][];
   unassigned?: true;
+  nullElements?: Value[];
   buckets?: number;
 }
 export type Variable = Value | ArrayVariable | { kind: 'unset' };
@@ -32,6 +33,7 @@ export function orderedElements(value: Variable | undefined, work: (amount: numb
 }
 
 export function readElement(array: ArrayVariable, key: Value, work: (amount: number) => void): Value | undefined {
+  if (array.nullElements?.some(entry => { work(entry.length + key.length + 1); return equalValues(entry, key); })) return undefined;
   for (const [name, value] of array.elements) {
     work(name.length + key.length + 1);
     if (equalValues(name, key)) return value;
@@ -74,7 +76,8 @@ export function writeElement(variables: Variables, name: string, key: Value, val
     elements.splice(position === -1 ? elements.length : position, 0, [key, value]);
   } else if (index === -1) elements.push([key, value]);
   else elements[index] = [key, value];
-  Object.defineProperty(variables, name, { value: { kind, elements, ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
+  const nullElements = array?.nullElements?.filter(entry => !equalValues(entry, key));
+  Object.defineProperty(variables, name, { value: { kind, elements, ...(nullElements?.length ? { nullElements } : {}), ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
 }
 
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
@@ -90,5 +93,8 @@ export function removeElement(variables: Variables, name: string, key: Value, wo
   work(value.elements.length);
   const clear = value.kind === 'indexed' && (key === '@' || key === '*');
   const elements = value.elements.filter(([current]) => { work(current.length + key.length + 1); return !clear && !equalValues(current, key); });
-  Object.defineProperty(variables, name, { value: { ...value, elements }, enumerable: true, writable: true, configurable: true });
+  const nullElements = value.nullElements?.filter(entry => elements.some(([key]) => equalValues(entry, key)));
+  const replacement = { ...value, elements };
+  if (nullElements?.length) replacement.nullElements = nullElements; else delete replacement.nullElements;
+  Object.defineProperty(variables, name, { value: replacement, enumerable: true, writable: true, configurable: true });
 }

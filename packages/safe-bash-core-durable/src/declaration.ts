@@ -19,10 +19,10 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false): Value {
   work(name.length + 1);
   const array = isArrayVariable(variable);
-  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (exported ? 'x' : '');
+  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
@@ -31,7 +31,7 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
     return joinValues([prefix, '=', output, '\n']);
   }
   const elements = orderedElements(variable, work).map(([key, value]) =>
-    joinValues(['[', variable.kind === 'indexed' ? key : quoteDeclaration(key, unicode, 'key', work), ']=', quoteDeclaration(value, unicode, 'double', work)]));
+    joinValues(['[', variable.kind === 'indexed' ? key : quoteDeclaration(key, unicode, 'key', work), ']=', variable.nullElements?.some(entry => { work(entry.length + key.length + 1); return equalValues(entry, key); }) ? '' : quoteDeclaration(value, unicode, 'double', work)]));
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);
 }
 

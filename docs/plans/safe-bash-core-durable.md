@@ -5316,3 +5316,56 @@ A failing regression reproduced it; only `-P` now forces external-only matching.
 The final feature suite has 58 tests. Sixty recorded Bash lookup cases match
 with restoration at every boundary. The previous isolated run passed all
 2,642 tests; the three regression additions are included in final revalidation.
+
+Command lookup local 4aedee223f was isolated, revalidated with build/lint/all
+2,645 tests and nine process restarts, then delivered as
+fc21b1bfc5cd90941a61e329ff27081732cf8ebc on remote main. The rebased package,
+workflows, isolated helper and Node version matched the tested tree. Checkout
+removed; CI 51792239398 is publishing. Downloaded-artifact verification follows.
+
+Next getopts investigation: 29 native cases are recorded in
+out/durable-getopts-reference.json. Assigning OPTIND=1, reading 1, exporting or
+declaring it, and direct scalar arithmetic assignment reset a partially consumed
+option cluster even when the scalar value remains 1. Arithmetic OPTIND[0]=1
+retains the cluster cursor, while shell OPTIND[0]=1 resets it. Values above 1
+can preserve the cluster offset. Positional or explicit argument replacement
+uses the saved character offset in the replacement token. local OPTIND=1 must
+save/restore the outer scanner along with the binding; temporary prefixes also
+have scanner effects. Existing durable writes and local restoration are split
+across scalar, array, arithmetic, read and declaration paths, so comparing only
+the final OPTIND string at getopts entry is insufficient. No getopts source
+changes have been made yet.
+
+Command lookup CI 51792239398 succeeded and published 0.0.175. The downloaded
+artifact's gitHead and SHA-512 match the published receipt. All 58 installed
+resolution tests, seven background restarts and nine command-resolution process
+restarts pass. Integrity:
+sha512-vQCxfXkpSe/bcRX7jApc3guTmEuTu2o0z3UZSZfYbHBmXbOZaQbgbMYgekL2fZKRF1cMb156LMBVtfPSZpTYEg==.
+The package remains unhooked. The 96-hour implementation/testing goal stays active.
+
+Getopts implementation now has a saved scanner cursor, scan result and separate
+OPTIND/OPTARG/destination publication phases (snapshot format 128). Recorded
+Bash fixtures cover clustered flags, explicit/positional inputs, silent and
+verbose errors, byte options/arguments, invalid destinations, local and prefix
+bindings, changed input vectors, scalar/array/read/mapfile/arithmetic/declaration
+writes, and diagnostic ordering. Initial OPTIND/OPTERR bindings are initialized
+at 1, including imported variables, with the initial OPTIND integer attribute.
+
+Integer OPTIND assignments now use explicit integer-value AST frames. They
+retain arithmetic side effects, errors and budgets across snapshots. New local
+bindings and unset remove the initial attribute; local exit restores it with
+the saved cursor. General declare -i/+i, readonly and nameref support remain
+pending variable-attribute work, rather than being claimed by this change.
+
+OPTARG successful-flag clearing now retains binding/export state and null array
+entries. Native Bash 5.2 segfaults when expanding a null-valued OPTARG array;
+the durable representation keeps its keys/count and uses an empty expansion
+value, while matching noncrashing declaration/scalar observations. Snapshot
+validation rejects forged null keys, scan results, cursor shapes and converted
+integer results. Signals may interrupt publication without rescanning.
+
+Local build/lint and all 2,790 tests passed, plus twelve actual process restarts.
+Subsequent review validated that declare/local OPTIND (including -g), even
+without an assignment, resets the scanner; export without assignment does not.
+Nine added regression cases pass after the fix. Final isolated validation and
+delivery follow. The package remains unhooked and the 96-hour goal stays active.

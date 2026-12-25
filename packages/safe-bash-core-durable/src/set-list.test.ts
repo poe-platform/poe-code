@@ -14,20 +14,20 @@ test('bare set lists initialized bindings then functions and preserves its posit
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(JSON.parse(execution.snapshot()).positional, ['one', 'two']);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), "a=one\nb='space value'\nbytes=$'\\377'\nempty=\nf=value\nitems=([2]=\"two\")\nf () \n{ \n    :\n}\n");
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "OPTERR=1\nOPTIND=1\na=one\nb='space value'\nbytes=$'\\377'\nempty=\nf=value\nitems=([2]=\"two\")\nf () \n{ \n    :\n}\n");
   } finally { await fs.destroy(); }
 });
 
 test('bare set ignores temporary prefixes while function scopes retain their visible local bindings', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const fixtures = [
-    { source: 'set', output: '' },
+    { source: 'set', output: 'OPTERR=1\nOPTIND=1\n' },
     { source: 'x=one; set >&-', output: '', status: 1 },
-    { source: 'x=outer; x=temporary y=temporary set; declare -p x', output: 'x=outer\ndeclare -- x="outer"\n' },
-    { source: 'x=temporary set; declare -p x', output: '', status: 1 },
-    { source: 'f() { local x=local; unset -f f; x=temporary set; }; x=outer; f; set', output: 'x=local\nx=outer\n' },
-    { source: 'x=outer; (x=child; set); set', output: 'x=child\nx=outer\n' },
-    { source: 'x=outer; eval "x=temporary set"; set', output: 'x=outer\nx=outer\n' },
+    { source: 'x=outer; x=temporary y=temporary set; declare -p x', output: 'OPTERR=1\nOPTIND=1\nx=outer\ndeclare -- x="outer"\n' },
+    { source: 'x=temporary set; declare -p x', output: 'OPTERR=1\nOPTIND=1\n', status: 1 },
+    { source: 'f() { local x=local; unset -f f; x=temporary set; }; x=outer; f; set', output: 'OPTERR=1\nOPTIND=1\nx=local\nOPTERR=1\nOPTIND=1\nx=outer\n' },
+    { source: 'x=outer; (x=child; set); set', output: 'OPTERR=1\nOPTIND=1\nx=child\nOPTERR=1\nOPTIND=1\nx=outer\n' },
+    { source: 'x=outer; eval "x=temporary set"; set', output: 'OPTERR=1\nOPTIND=1\nx=outer\nOPTERR=1\nOPTIND=1\nx=outer\n' },
   ];
   try {
     for (const fixture of fixtures) {
@@ -44,10 +44,10 @@ test('bare set ignores temporary prefixes while function scopes retain their vis
 test('bare set uses temporary locale prefixes for quoting while printing original bindings', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const fixtures = [
-    { source: 'x=é; LC_ALL=C x=temporary set', output: "x=$'\\303\\251'\n" },
-    { source: 'x=é; LC_CTYPE=C set', output: "x=$'\\303\\251'\n" },
-    { source: 'x=é; LANG=C set', output: "x=$'\\303\\251'\n" },
-    { source: 'LC_ALL=C; x=é; LC_ALL=C.UTF-8 set', output: 'LC_ALL=C\nx=é\n' },
+    { source: 'x=é; LC_ALL=C x=temporary set', output: "OPTERR=1\nOPTIND=1\nx=$'\\303\\251'\n" },
+    { source: 'x=é; LC_CTYPE=C set', output: "OPTERR=1\nOPTIND=1\nx=$'\\303\\251'\n" },
+    { source: 'x=é; LANG=C set', output: "OPTERR=1\nOPTIND=1\nx=$'\\303\\251'\n" },
+    { source: 'LC_ALL=C; x=é; LC_ALL=C.UTF-8 set', output: 'LC_ALL=C\nOPTERR=1\nOPTIND=1\nx=é\n' },
   ];
   try {
     for (const fixture of fixtures) {
@@ -70,8 +70,8 @@ test('bare set output survives retained redirects, bounded pipes and early reade
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/bindings')), 'x=one\ny=two\n');
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- line="x=one"\ndeclare -- line="y=two"\n');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/bindings')), 'OPTERR=1\nOPTIND=1\nx=one\ny=two\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -- line="OPTERR=1"\ndeclare -- line="OPTIND=1"\ndeclare -- line="x=one"\ndeclare -- line="y=two"\n');
     assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }
 });
@@ -98,6 +98,6 @@ test('set listing checkpoints reject operands and forged local modes and retain 
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(signalled, true);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'x=after\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'OPTERR=1\nOPTIND=1\nx=after\n');
   } finally { await fs.destroy(); }
 });

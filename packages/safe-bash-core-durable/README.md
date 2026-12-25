@@ -21,6 +21,7 @@ here-document delimiter remains literal and never runs a command.
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern/regex operands, exact captures, arithmetic assignments and filesystem test results |
+| Option parsing | `getopts` retains clustered-option progress, `OPTARG` publication and scoped `OPTIND` resets, with explicit or positional arguments |
 | Command lookup | `command` and `builtin` bypass functions; `command -v/-V` and `type [-afptP]` describe available commands with a saved operand cursor |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Brace expansion | Nested alternatives, Cartesian products and signed/padded ranges select one word at a time; `set +B` disables them |
@@ -1907,7 +1908,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 `command` and `builtin` retain their function-bypass mode across checkpoints,
 including nested modifiers and signal handlers. `before-command-resolution`
 pauses after each modifier selects its target; the underlying command retains
@@ -1934,6 +1935,41 @@ uses that same registry; it grants no host process or PATH access. Standard
 hosted builtins such as `echo` are available only when supplied in the registry,
 and are reported as builtins rather than external matches. Function definitions
 use the same shell rendering as `declare -f`.
+
+`getopts optstring name [arg ...]` accepts clustered flags, attached or separate
+required arguments, `--`, and the leading-colon silent error mode. `OPTERR=0`
+suppresses diagnostics. With no explicit arguments it scans the current
+positional parameters. The scanner retains the byte offset inside a cluster;
+replacing the argument vector does not implicitly reset that offset.
+
+```text
+before-getopts → scan one option → publish OPTIND → publish OPTARG/name
+                                      ↑                    ↑
+                             before-getopts-assignment boundaries
+```
+
+Each publication is saved separately. Successful options publish `OPTARG` before
+the destination; option errors publish the destination first. Restoring resumes
+the remaining publications without scanning the option again. Raw option and
+argument bytes survive checkpoints, including bytes that are not valid UTF-8.
+
+`OPTIND` and `OPTERR` start at 1. Assigning `OPTIND=1` resets the scanner even
+when its value was already 1. Function-local `OPTIND` bindings save and restore
+the outer cursor, and subshells, substitutions and pipeline stages retain their
+own copies. Temporary prefixes and writes through `read`, arrays, arithmetic,
+loops and declarations preserve their distinct shell reset behavior.
+
+The initial `OPTIND` binding evaluates arithmetic assignments. Those evaluations
+use saved AST frames and emit `before-integer-value` and `before-integer-write`,
+so arithmetic side effects are not repeated after restore. A new local binding
+or `unset OPTIND` removes that initial integer attribute; leaving the local
+scope restores it. General `declare -i/+i` attributes remain part of the pending
+variable-attribute work.
+
+A successful flag clears `OPTARG` while retaining its binding and export state.
+For arrays, the cleared first element remains a null entry with its key intact;
+listings and snapshots retain that distinction. Expanding such an array uses an
+empty value for the null entry instead of reproducing Bash's native crash.
 
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
@@ -2036,7 +2072,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 127. It includes command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 128. It includes getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

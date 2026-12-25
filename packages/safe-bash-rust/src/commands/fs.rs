@@ -626,7 +626,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore") {
+            if inline.is_some() && !matches!(option, "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
@@ -766,7 +766,33 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         } else if option == "--quote-name" {
             quote_name = true;
         } else if option == "--classify" {
-            indicator = "classify";
+            let sel = inline.unwrap_or("always");
+            let mut modes = [
+                ("always", "always"),
+                ("yes", "always"),
+                ("force", "always"),
+                ("never", "never"),
+                ("no", "never"),
+                ("none", "never"),
+                ("auto", "auto"),
+                ("tty", "auto"),
+                ("if-tty", "auto"),
+            ]
+            .into_iter()
+            .filter(|(name, _)| name.starts_with(sel))
+            .map(|(_, mode)| mode);
+            let mode = modes.next();
+            if mode.is_none() || modes.any(|other| Some(other) != mode) {
+                let kind = if mode.is_none() { "invalid" } else { "ambiguous" };
+                return err_out(
+                    &format!("ls: {kind} argument '{sel}' for '--classify'\n"),
+                    2,
+                );
+            }
+            // Nonterminal auto/never modes leave any earlier indicator intact.
+            if mode == Some("always") {
+                indicator = "classify";
+            }
         } else if option == "--file-type" {
             indicator = "file-type";
         } else if option == "--inode" {

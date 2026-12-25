@@ -58,7 +58,7 @@ function document(definitions: string, properties: string, content: string, coun
 // Derived controls exercise inheritance and layout; only the fixtures above are
 // recorded WASM measurements. A single authored space already uses mark metrics.
 const defaults = `<w:docDefaults><w:rPrDefault><w:rPr>${courier}</w:rPr></w:rPrDefault></w:docDefaults>`;
-const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${courier}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${courier}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>`;
 for (const [name, definitions, properties, expected] of [
   ["document default font", defaults, "", courier],
   ["named style chain", styles, '<w:pStyle w:val="Child"/>', courier],

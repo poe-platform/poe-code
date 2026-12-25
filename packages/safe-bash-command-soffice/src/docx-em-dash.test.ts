@@ -25,7 +25,7 @@ it(`wraps at legal dash boundaries: ${sample.name} (${route})`, async () => {
     const tolerance = 0.001;
     assert.equal(glyph.unicode, target[0]);
     assert.equal(glyph.fontName.split("+").at(-1), target[1]);
-    assert.ok(Math.abs(glyph.matrix[4] - position[0]!) < tolerance);
+    assert.ok(Math.abs(glyph.matrix[4] - position[0]!) < tolerance, `glyph ${index} ${glyph.unicode}: ${glyph.matrix[4]} vs ${position[0]}`);
     assert.ok(Math.abs(glyph.baselineY - (792 - position[1]!)) < 0.001);
     assert.equal(glyph.fontSize, target[2]);
   });
@@ -53,7 +53,8 @@ it(`cleans up ${kind}-dash rendering after a storage failure`, async t => {
 });
 
 async function convert(name: string, route: string, failure?: "cancellation" | "output limit" | "storage") {
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(reference.find(sample => sample.name === name)!.xml)});
+  // These recorded advances use unkerned glyphs; keep that input explicit.
+  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(reference.find(sample => sample.name === name)!.xml.replaceAll("<w:rPr>", '<w:rPr><w:kern w:val="0"/>'))});
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   try {

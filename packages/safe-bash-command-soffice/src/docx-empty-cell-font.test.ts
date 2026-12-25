@@ -54,10 +54,10 @@ function authored(filled: boolean | string, inheritance: "mark" | "style" | "def
   const mark = inheritance === "mark" ? `<w:rPr>${font}</w:rPr>` : inheritance === "style" ? '<w:pStyle w:val="Child"/>' : "";
   const paragraph = `<w:p><w:pPr>${mark}${spacing}</w:pPr>${typeof filled === "string" ? filled : filled ? `<w:r><w:rPr>${font}</w:rPr><w:t>X</w:t></w:r>` : ""}</w:p>`;
   const cell = `<w:tc><w:tcPr><w:shd w:fill="CCFFFF"/><w:tcMar><w:top w:w="${padding * 20}"/><w:bottom w:w="${padding * 20}"/></w:tcMar></w:tcPr>${paragraph}</w:tc>`;
-  const styles = inheritance === "default" ? `<w:docDefaults><w:rPrDefault><w:rPr>${font}</w:rPr></w:rPrDefault></w:docDefaults>` : inheritance === "style" ? `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${font}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>` : "";
+  const styles = inheritance === "default" ? `<w:docDefaults><w:rPrDefault><w:rPr>${font}</w:rPr></w:rPrDefault></w:docDefaults>` : inheritance === "style" ? `<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${font}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>` : "";
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document ${ns}><w:body><w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr>${row}</w:trPr>${cell}</w:tr><w:tr><w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr><w:t>Next</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles ${ns}>${styles}</w:styles>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles ${ns}>${inheritance === "default" ? "" : '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'}${styles}</w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const) {
@@ -71,7 +71,8 @@ for (const route of ["command", "sync"] as const) {
   for (const inheritance of ["mark", "style", "default", "ordinary"] as const)
   for (const separator of ["<w:br/>", "<w:cr/><w:br/>"])
   it(`sizes break-only lines with ${inheritance} fonts: ${separator} (${route})`, async () => {
-    const font = inheritance === "ordinary" ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="22"/>' : '<w:rFonts w:ascii="Courier New"/><w:sz w:val="48"/>';
+    // A break is a run: its document default applies independently of the paragraph mark.
+    const font = inheritance === "ordinary" || inheritance === "mark" ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="22"/>' : '<w:rFonts w:ascii="Courier New"/><w:sz w:val="48"/>';
     const empty = await convert(authored(`<w:r>${separator}</w:r>`, inheritance), route);
     const filled = await convert(authored(`<w:r><w:rPr>${font}</w:rPr><w:t>X</w:t>${separator}<w:t>X</w:t></w:r>`, inheritance), route);
     assert.equal(empty.glyphs.map(g => g.unicode).join(""), "Next");

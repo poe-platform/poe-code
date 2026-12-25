@@ -8460,9 +8460,6 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             if bc.runtime_err.is_some() {
                 return BcVal::default();
             }
-            if bc.runtime_err.is_some() {
-                return BcVal::default();
-            }
         }
         if v.val < 0.0 && matches!(key.as_str(), "scale" | "ibase" | "obase") {
             let minimum = if key == "scale" { 0 } else { 2 };

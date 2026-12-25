@@ -35,9 +35,10 @@ function fixture(modes: string[], heights: number[]) {
 }
 function verify(output: Uint8Array, modes: string[], heights: number[]) {
   const parts = readZipArchiveEntries(output);
-  const nodes = [...elements(parseXml(decode(parts.get("content.xml"))))];
+  const content = [...elements(parseXml(decode(parts.get("content.xml"))))];
+  const nodes = [...content, ...elements(parseXml(decode(parts.get("styles.xml"))))];
   const style = (node: XmlElement) => nodes.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
-  const cells = nodes.filter(node => node.localName === "table-cell");
+  const cells = content.filter(node => node.localName === "table-cell");
   assert.equal(cells.length, modes.length * heights.length);
   for (const [index, cell] of cells.entries()) {
     const mode = modes[index % modes.length];
@@ -45,15 +46,28 @@ function verify(output: Uint8Array, modes: string[], heights: number[]) {
     const spans = [...elements(cell)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span"));
     // Recorded WASM 2.7.2: absent and explicit none rotate btLr glyphs in
     // opposite directions. Omitting every false value breaks the off controls.
-    assert.deepEqual(spans.flatMap(span => [...span.text].map(character => [character, attr(style(span).children[0]!, "text-combine")])), cases.flatMap(([text, , combine]) => [...text].map(character => [character, combine])));
+    assert.deepEqual(spans.flatMap(span => {
+      let combine: string | undefined;
+      const ancestors = [...elements(cell)].filter(node => node.localName === "span" && [...elements(node)].includes(span)).reverse();
+      for (const ancestor of ancestors) {
+        let definition: XmlElement | undefined = style(ancestor);
+        while (definition && combine === undefined) {
+          const properties = definition.children.find(node => node.localName === "text-properties");
+          if (properties) combine = attr(properties, "text-combine");
+          const parent = attr(definition, "parent-style-name");
+          definition = parent ? nodes.find(node => node.localName === "style" && attr(node, "name") === parent) : undefined;
+        }
+      }
+      return [...span.text].map(character => [character, combine]);
+    }), cases.flatMap(([text, , combine]) => [...text].map(character => [character, combine])));
     for (const span of spans) {
       const properties = style(span).children[0]!;
       assert.equal(attr(properties, "font-family"), "Arial");
       assert.equal(attr(properties, "font-size"), "12pt");
     }
   }
-  assert.deepEqual(nodes.filter(node => node.localName === "table-row-properties").map(node => attr(node, "row-height")), heights.map(height => `${height / 20}pt`));
-  assert.equal(nodes.filter(node => node.localName === "image").length, 0);
+  assert.deepEqual(content.filter(node => node.localName === "table-row-properties").map(node => attr(node, "row-height")), heights.map(height => `${height / 20}pt`));
+  assert.equal(content.filter(node => node.localName === "image").length, 0);
 }
 it("keeps absent, enabled and disabled combine distinct across editable cell writing modes", async () => {
   const input = fixture(directions, [800, 1600]), original = input.slice(), files = new Map([["/source.docx", input]]);

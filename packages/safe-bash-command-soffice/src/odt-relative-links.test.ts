@@ -60,19 +60,34 @@ it(`resolves recorded ODT PDF links in ${directory}${name}.odt`, async t => {
 
 for (const name of ["links-external", "links"])
 for (const directory of ["/", "/documents/project/", "/documents/Project #1%/"])
-it(`resolves synchronous ODT PDF external links in ${directory}${name}.odt`, async t => {
+it(`resolves synchronous ODT PDF links in ${directory}${name}.odt`, async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => {throw new Error("Must not fetch link targets");});
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-relative-links/${name}.odt`, import.meta.url)));
   const original = input.slice(), source = `${directory}${name}.odt`, files = new Map([[source, input]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "--outdir", "/output", source], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = files.get(`/output/${name}.pdf`)!, pdf = await PDFDocument.load(output);
-  const annotations = pdf.getPage(0).node.Annots();
-  const uris = Array.from({length: annotations?.size() ?? 0}, (_, index) => {
-    const action = annotations!.lookup(index, PDFDict).lookup(PDFName.of("A"), PDFDict);
-    assert.equal(action.get(PDFName.of("S")), PDFName.of("URI"));
-    return action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText();
-  });
+  const annotations = pdf.getPage(0).node.Annots()!;
+  const uris: string[] = [];
+  let internal = 0;
+  for (let index = 0; index < annotations.size(); index++) {
+    const annotation = annotations.lookup(index, PDFDict);
+    assert.equal(annotation.get(PDFName.of("Subtype")), PDFName.of("Link"));
+    const destination = annotation.lookupMaybe(PDFName.of("Dest"), PDFArray);
+    if (destination) {
+      // Native LibreOffice also preserves Summary as a direct page destination.
+      assert.equal(destination.get(0).toString(), pdf.getPage(0).ref.toString());
+      assert.equal(destination.get(1), PDFName.of("XYZ"));
+      assert.equal(destination.get(4).toString(), "0");
+      assert.equal(annotation.get(PDFName.of("A")), undefined);
+      internal++;
+    } else {
+      const action = annotation.lookup(PDFName.of("A"), PDFDict);
+      assert.equal(action.get(PDFName.of("S")), PDFName.of("URI"));
+      uris.push(action.lookup(PDFName.of("URI"), PDFString, PDFHexString).decodeText());
+    }
+  }
+  assert.equal(internal, 1, "retain the Summary bookmark destination");
   const base = `file://${directory.split("/").map(encodeURIComponent).join("/")}`;
   const packageBase = name === "links" ? `${base}links.odt/` : base;
   const parent = name === "links" ? base : directory === "/" ? "file:///" : "file:///documents/";

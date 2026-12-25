@@ -11627,8 +11627,11 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     let ms = env
         .get("SOURCE_DATE_EPOCH")
         .map_or_else(crate::vfs::now_ms, |s| super::js_number(s, 0.0) * 1000.0);
-    let date = (ms.abs() <= 8_640_000_000_000_000.0)
-        .then(|| civil_from_days((ms as i64).div_euclid(86_400_000)));
+    let date = (ms.abs() <= 8_640_000_000_000_000.0).then(|| {
+        let seconds = (ms as i64).div_euclid(1000);
+        let (offset, _) = parse_tz_spec(env.get("TZ").map(String::as_str), false, seconds);
+        civil_from_days((seconds + offset).div_euclid(86_400))
+    });
     let Some(year) = year.map(i64::from).or_else(|| date.map(|(y, _, _)| y)) else {
         return err_out("cal: calendar span exceeds year range 1..9999\n", 1);
     };

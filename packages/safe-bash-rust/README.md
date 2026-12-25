@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `apply_patch` processes repeated file paths in patch order, including add-then-update, delete-and-recreate, and move-then-update. Later operations use earlier staged contents, and all hunks are validated before files change. Normalized paths share staged state; distinct paths that alias the same backing file remain rejected. Publication retains filesystem identity guards, and an I/O failure can leave earlier completed operations in place.
+
 Native `wdiff -p old.txt new.txt` (or `--printer`) underlines deletions and bolds insertions using byte overstrikes. `-l` / `--less-mode` also overstrikes internal whitespace except newlines; both preserve leading/trailing whitespace and explicit change markers.
 
 Native `wdiff -i old.txt new.txt` (or `--ignore-case`) compares words ignoring ASCII case, preserves original output bytes, and returns 0 for case-only changes. Non-ASCII bytes remain case-sensitive.

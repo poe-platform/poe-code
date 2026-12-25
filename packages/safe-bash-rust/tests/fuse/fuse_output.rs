@@ -2654,6 +2654,26 @@ fn buffered_outputs_keep_truncation_and_payload_private_through_views() {
 }
 
 #[test]
+fn apply_patch_repeated_paths_support_ordinary_publication() {
+    use safe_bash_rust::{BackendMode, ExecOptions, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    let storage = MemoryVfs::new();
+    let fs = Arc::new(PartialFs::new(&storage));
+    let mut shell = Shell::new(fs, ShellOptions {
+        mode: BackendMode::NativeOnly,
+        ..Default::default()
+    });
+    let result = shell.exec_with_options("apply_patch", ExecOptions {
+        stdin: Some("*** Begin Patch\n*** Add File: a\n+first\n*** Update File: a\n@@\n-first\n+second\n*** Delete File: a\n*** Add File: a\n+third\n*** Update File: a\n@@\n-third\n+fourth\n*** End Patch\n".into()),
+        ..Default::default()
+    }).unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert!(!result.used_typescript_bridge);
+    assert_eq!(shell.exec("cat /a").unwrap().stdout, "fourth\n");
+}
+
+#[test]
 fn apply_patch_ordinary_writes_preserve_aliases_modes_and_live_readers() {
     use safe_bash_rust::{BackendMode, Shell, ShellOptions};
     use std::sync::Arc;

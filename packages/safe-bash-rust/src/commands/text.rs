@@ -7847,7 +7847,11 @@ impl<'a> PatchPublications<'a> {
                 let parent = value.target.parent;
                 let name = value.target.name.clone();
                 let previous = value.target.entry.as_ref().map(|entry| entry.ino);
-                let expected = value.target.expected_revision()?;
+                let expected = if value.ordinary_write {
+                    None
+                } else {
+                    value.target.expected_revision()?
+                };
                 budget.tick_fs_op()?;
                 let published = if let Some(bytes) = bytes {
                     let atomic = self
@@ -7998,7 +8002,7 @@ impl<'a> PatchPublications<'a> {
                         Some(entry)
                     }
                 } else {
-                    if expected.is_none() {
+                    if previous.is_none() {
                         return Err(format!("ENOENT: missing target: {path}"));
                     }
                     run_fuse_future(self.fs.unlink(
@@ -8017,6 +8021,9 @@ impl<'a> PatchPublications<'a> {
                 for value in self.targets.values_mut() {
                     if value.target.parent == parent && value.target.name == name {
                         value.target.entry = published.clone();
+                        if published.is_none() {
+                            value.ordinary_write = false;
+                        }
                     }
                     if published.is_none() {
                         value.target.ancestors.retain(|binding| {
@@ -9634,11 +9641,14 @@ fn cmd_apply_patch(
     }
 
     let mut paths = BTreeMap::new();
-    for (i, f) in parsed_files.iter().enumerate() {
-        for path in std::iter::once(&f.path).chain(f.destination.iter()) {
-            if paths.insert(path.clone(), i + 1).is_some() {
-                return err_out("apply_patch: duplicate or conflicting patch paths\n", 2);
-            }
+    for f in &parsed_files {
+        if f.destination.as_ref() == Some(&f.path) {
+            return err_out("apply_patch: duplicate or conflicting patch paths\n", 2);
+        }
+        for (path, label) in std::iter::once((&f.path, &f.label))
+            .chain(f.destination.iter().zip(f.destination_label.iter()))
+        {
+            paths.entry(path.clone()).or_insert(label);
         }
     }
     for path in paths.keys() {
@@ -9664,47 +9674,39 @@ fn cmd_apply_patch(
     }
     let mut identities = Vec::new();
     let mut unreadable = None;
-    let mut staged_ops = Vec::new();
+    let mut staged_ops: Vec<(String, Option<Vec<u8>>, usize)> = Vec::new();
+    let mut staged_paths: BTreeMap<String, usize> = BTreeMap::new();
     let mut summary_lines: Vec<String> = Vec::new();
     let operation = crate::vfs::fuse::FuseOptions {
         cancel: Some(&budget.cancel_token),
         ..Default::default()
     };
 
-    for f in &parsed_files {
-        for (path, label) in std::iter::once((&f.path, &f.label))
-            .chain(f.destination.iter().zip(f.destination_label.iter()))
-        {
-            if let Some(entry) = publications.targets[path].target.entry.as_ref() {
-                let stat = &entry.stat.metadata;
-                if stat.kind != crate::vfs::VfsEntryKind::File || (stat.mode & 0o170000) == 0o020000 {
-                    return err_out(
-                        &format!("apply_patch: target is not a regular file: {label}\n"),
-                        1,
-                    );
-                }
-                for &ino in &identities {
-                    match fs.same_inode(entry.ino, ino, &operation) {
-                        Ok(Some(true)) => {
-                            return err_out(
-                                "apply_patch: patch operations refer to the same backing entry\n",
-                                1,
-                            );
-                        }
-                        Ok(_) => (),
-                        Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
+    for (path, label) in &paths {
+        if let Some(entry) = publications.targets[path].target.entry.as_ref() {
+            let stat = &entry.stat.metadata;
+            if stat.kind != crate::vfs::VfsEntryKind::File || (stat.mode & 0o170000) == 0o020000 {
+                return err_out(
+                    &format!("apply_patch: target is not a regular file: {label}\n"),
+                    1,
+                );
+            }
+            for &ino in &identities {
+                match fs.same_inode(entry.ino, ino, &operation) {
+                    Ok(Some(true)) => {
+                        return err_out(
+                            "apply_patch: patch operations refer to the same backing entry\n",
+                            1,
+                        );
                     }
-                }
-                identities.push(entry.ino);
-                if stat.mode & 0o400 == 0 && unreadable.is_none() {
-                    unreadable = Some(path);
+                    Ok(_) => (),
+                    Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
                 }
             }
-        }
-        if publications.targets[&f.path].target.entry.is_none()
-            && !matches!(f.kind, ApplyPatchFileKind::Add)
-        {
-            return err_out(&format!("apply_patch: missing target: {}\n", f.label), 1);
+            identities.push(entry.ino);
+            if stat.mode & 0o400 == 0 && unreadable.is_none() {
+                unreadable = Some(path);
+            }
         }
     }
     for f in &parsed_files {
@@ -9733,7 +9735,15 @@ fn cmd_apply_patch(
         return err_out(&format!("apply_patch: permission denied: {path}\n"), 1);
     }
 
-    for f in parsed_files {
+    for (i, f) in parsed_files.iter().enumerate() {
+        let exists = staged_paths.get(&f.path).map_or_else(
+            || publications.targets[&f.path].target.entry.is_some(),
+            |&index| staged_ops[index].1.is_some(),
+        );
+        if !exists && !matches!(f.kind, ApplyPatchFileKind::Add) {
+            return err_out(&format!("apply_patch: missing target: {}\n", f.label), 1);
+        }
+        let start = staged_ops.len();
         match f.kind {
             ApplyPatchFileKind::Add => {
                 let payload = if f.added.is_empty() {
@@ -9741,30 +9751,36 @@ fn cmd_apply_patch(
                 } else {
                     format!("{}\n", f.added.join("\n"))
                 };
-                staged_ops.push((f.path, Some(payload.into_bytes())));
+                staged_ops.push((f.path.clone(), Some(payload.into_bytes()), i + 1));
                 summary_lines.push(format!("A {}", f.label));
             }
             ApplyPatchFileKind::Delete => {
-                staged_ops.push((f.path, None));
+                staged_ops.push((f.path.clone(), None, i + 1));
                 summary_lines.push(format!("D {}", f.label));
             }
             ApplyPatchFileKind::Update => {
-                let orig_bytes = match super::read_observed_file(
-                    fs,
-                    budget,
-                    publications.targets[&f.path].target.entry.as_ref().unwrap(),
-                    &operation,
-                ) {
-                    Ok(b) => b,
-                    Err(e) => return err_out(&format!("apply_patch: {e}\n"), 1),
+                let original;
+                let orig_bytes = if let Some(&index) = staged_paths.get(&f.path) {
+                    staged_ops[index].1.as_deref().unwrap()
+                } else {
+                    original = match super::read_observed_file(
+                        fs,
+                        budget,
+                        publications.targets[&f.path].target.entry.as_ref().unwrap(),
+                        &operation,
+                    ) {
+                        Ok(b) => b,
+                        Err(e) => return err_out(&format!("apply_patch: {e}\n"), 1),
+                    };
+                    &original
                 };
                 let updated_bytes = if f.hunks.is_empty() {
-                    orig_bytes
+                    orig_bytes.to_vec()
                 } else {
                     if orig_bytes.contains(&0) {
                         return err_out("apply_patch: NUL bytes are unsupported\n", 1);
                     }
-                    let orig = match std::str::from_utf8(&orig_bytes) {
+                    let orig = match std::str::from_utf8(orig_bytes) {
                         Ok(s) => s,
                         Err(_) => return err_out("apply_patch: invalid UTF-8\n", 1),
                     };
@@ -9906,24 +9922,27 @@ fn cmd_apply_patch(
                     }
                     out_str.into_bytes()
                 };
-                if let Some(dest) = f.destination {
-                    staged_ops.push((dest, Some(updated_bytes)));
-                    staged_ops.push((f.path, None));
+                if let Some(dest) = &f.destination {
+                    staged_ops.push((dest.clone(), Some(updated_bytes), i + 1));
+                    staged_ops.push((f.path.clone(), None, i + 1));
                     summary_lines.push(format!(
                         "M {}",
                         f.destination_label.as_deref().unwrap_or(&f.label)
                     ));
                 } else {
-                    staged_ops.push((f.path, Some(updated_bytes)));
+                    staged_ops.push((f.path.clone(), Some(updated_bytes), i + 1));
                     summary_lines.push(format!("M {}", f.label));
                 }
             }
         }
+        for (index, (path, _, _)) in staged_ops.iter().enumerate().skip(start) {
+            staged_paths.insert(path.clone(), index);
+        }
     }
 
-    for (path, data) in staged_ops {
-        let ordinal = paths[&path];
-        let unchanged = if let (Some(bytes), Some(entry)) = (
+    for (path, data, ordinal) in staged_ops {
+        let unchanged = if !publications.targets[&path].ordinary_write
+            && let (Some(bytes), Some(entry)) = (
             data.as_deref(),
             publications.targets[&path].target.entry.as_ref(),
         ) {

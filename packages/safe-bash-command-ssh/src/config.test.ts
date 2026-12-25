@@ -117,6 +117,27 @@ test("ssh -Q mac matches the recorded OpenSSH inventory without changing default
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/config")), config);
 });
 
+test("ssh -Q sig matches recorded OpenSSH signature names including WebAuthn", async () => {
+  const {run, fs} = await setup({"/config": "Host *\n User alice\n"});
+  const before = await readFuseFile(fs, "/config");
+  const directory = await readFuseDirectory(fs, "/");
+  // Recorded OpenSSH 9.6 output; OpenSSH 9.8 retains the WebAuthn identifier.
+  const stdout = "ssh-ed25519\nsk-ssh-ed25519@openssh.com\necdsa-sha2-nistp256\necdsa-sha2-nistp384\necdsa-sha2-nistp521\nsk-ecdsa-sha2-nistp256@openssh.com\nwebauthn-sk-ecdsa-sha2-nistp256@openssh.com\nssh-dss\nssh-rsa\nrsa-sha2-256\nrsa-sha2-512\n";
+  assert.deepEqual(await run(["-Q", "sig"]), {exitCode: 0, stdout, stderr: ""});
+  assert.equal(evalSyncSsh(["-Qsig"]), stdout);
+  assert.equal((await run(["-Q", "CASignatureAlgorithms"])).stdout, stdout);
+  const keys = await run(["-Q", "key-plain"]);
+  assert.equal(keys.exitCode, 0, keys.stderr);
+  assert.ok(!keys.stdout.includes("webauthn-"), "WebAuthn is a signature name, not a public-key name");
+  await assert.rejects(run(["-Q", "sig"], {}, AbortSignal.abort()));
+  const bounded = await setup({}, 32);
+  assert.deepEqual(await bounded.run(["-Q", "sig"]), {
+    exitCode: 255, stdout: "", stderr: "ssh: output exceeds maximum buffered size of 32 bytes\n",
+  });
+  assert.deepEqual(await readFuseFile(fs, "/config"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), directory);
+});
+
 test("ssh rejects malformed, unknown and unsafe config instead of ignoring it", async () => {
   const {run} = await setup({"/config": "Host *\n Match exec touch /escaped\n User alice\n"});
   for (const option of ["UnknownOption=yes", "User", 'User="unterminated', "BatchMode=maybe", "ConnectTimeout=-1", "User=alice bob"]) {

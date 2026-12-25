@@ -143,7 +143,7 @@ export function setSshOption(config: SshConfig, key: string, values: string[]): 
 // OpenSSH's software/security-key names, independent of host crypto providers.
 const plainKeys = ["ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-dss", "ssh-rsa"];
 const certificates = plainKeys.map(key => key.split("@")[0] + "-cert-v01@openssh.com");
-const signatures = [...plainKeys, "rsa-sha2-256", "rsa-sha2-512"];
+const signatures = [...plainKeys.flatMap(key => key === "sk-ecdsa-sha2-nistp256@openssh.com" ? [key, "webauthn-sk-ecdsa-sha2-nistp256@openssh.com"] : [key]), "rsa-sha2-256", "rsa-sha2-512"];
 const queries: Record<string, readonly string[]> = {
   cipher: ["3des-cbc", "aes128-cbc", "aes192-cbc", "aes256-cbc", "aes128-ctr", "aes192-ctr", "aes256-ctr", "aes128-gcm@openssh.com", "aes256-gcm@openssh.com", "chacha20-poly1305@openssh.com"],
   "cipher-auth": ["aes128-gcm@openssh.com", "aes256-gcm@openssh.com", "chacha20-poly1305@openssh.com"],

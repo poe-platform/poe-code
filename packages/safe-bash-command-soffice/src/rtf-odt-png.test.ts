@@ -115,7 +115,7 @@ it(`preserves PNG exclusions and atomic route status: ${sample.name} ${route}`, 
         const image = frame.children.find(n => n.name === "draw:image")!, bytes = parts.get(attr(image, "xlink:href")!)!;
         assert.ok(sample.rtf.includes(Buffer.from(bytes).toString("hex")), "exact authored PNG resource");
       }
-    } else if (sample.name !== "png-body-plus-jpeg" || result.exitCode !== 0) assert.equal(hash(output), sample.name === "rtf-picture-jpeg-pdf-paragraph" && result.exitCode === 0 ? "cf7fae9894dec411a05c42d5cfaf6d76eb1e7aca85673a861b12d19e5820846d" : before.sha256, "no-target outputs and rejected destinations are byte-exact");
+    } else if (sample.name !== "png-body-plus-jpeg" || result.exitCode !== 0) assert.equal(hash(output), before.sha256, "no-target outputs and rejected destinations are byte-exact");
     else {
       const parts = readZipArchiveEntries(output), actual = inspect(decode(parts.get("content.xml")!), decode(parts.get("styles.xml")!));
       assert.equal(actual.frames.length, 1, "only eligible ordinary body PNG admitted in mixed input");

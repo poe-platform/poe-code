@@ -135,9 +135,13 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
                     b'+' | b'?' => {
                         return Err("unsupported BRE: leading escaped repetition operator");
                     }
+                    b'b' => RxAtom::WordBoundary(false),
+                    b'B' => RxAtom::WordBoundary(true),
+                    b'<' => RxAtom::WordStart,
+                    b'>' => RxAtom::WordEnd,
                     b'`' => RxAtom::Begin,
                     b'\'' => RxAtom::End,
-                    b'a'..=b'z' | b'A'..=b'Z' | b'0' | b'<' | b'>' => {
+                    b'a'..=b'z' | b'A'..=b'Z' | b'0' => {
                         return Err("unsupported BRE: alphabetic, word or buffer escape");
                     }
                     b => RxAtom::Char(char::from(b)),

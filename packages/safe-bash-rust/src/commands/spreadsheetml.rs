@@ -1,4 +1,4 @@
-use super::{WorkbookSheet, XmlElement, XmlNode, eval_ss_formula_cell_str, format_ss_number, xml, xlsx_idx_to_col_ref};
+use super::{WorkbookSheet, XmlElement, XmlNode, eval_ss_formula_cell_str, format_ss_number, xml, xlsx, xlsx_idx_to_col_ref};
 
 pub(super) const NAMESPACE: &str = "urn:schemas-microsoft-com:office:spreadsheet";
 const INVALID: &str = "ssconvert: invalid SpreadsheetML workbook\n";
@@ -35,6 +35,13 @@ fn index(value: Option<&str>, next: usize) -> Result<usize, &'static str> {
 fn spend(remaining: &mut usize, bytes: usize) -> Result<(), &'static str> {
     *remaining = remaining.checked_sub(bytes).ok_or(LIMIT)?;
     Ok(())
+}
+
+fn span(value: Option<&str>, start: usize, maximum: usize) -> Result<usize, &'static str> {
+    let extra = value.unwrap_or("0").parse::<usize>().map_err(|_| INVALID)?;
+    let size = extra.checked_add(1).ok_or(LIMIT)?;
+    if size > maximum - start { return Err(LIMIT); }
+    Ok(size)
 }
 
 fn axis(input: &str, current: usize, maximum: usize) -> Option<(usize, &str)> {
@@ -94,6 +101,7 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
         let name = attr(worksheet, &[root], "Name").ok_or(INVALID)?;
         spend(&mut remaining, std::mem::size_of::<WorkbookSheet>().saturating_add(name.len()))?;
         let mut sheet = WorkbookSheet { typed: None, name: name.into(), delimited: false, rows: Vec::new(), empty_text_cells: Vec::new() };
+        let mut merges = Vec::new();
         let mut formulas = Vec::new();
         let mut next_row = 0;
         for table in elements(worksheet).filter(|el| named(el, &[root, worksheet], "Table")) {
@@ -108,9 +116,15 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                     let parents = [root, worksheet, table, row];
                     let c = index(attr(cell, &parents, "Index"), next_column)?;
                     if c >= 16_384 { return Err(LIMIT.into()); }
+                    let width = span(attr(cell, &parents, "MergeAcross"), c, 16_384)?;
+                    let height = span(attr(cell, &parents, "MergeDown"), r, 1_048_576)?;
+                    if width > 1 || height > 1 {
+                        spend(&mut remaining, std::mem::size_of::<[usize; 4]>())?;
+                        merges.push([r, c, width, height]);
+                    }
                     spend(&mut remaining, (c + 1 - sheet.rows[r].len()).saturating_mul(std::mem::size_of::<String>()))?;
                     sheet.rows[r].resize_with(c + 1, String::new);
-                    next_column = c + 1;
+                    next_column = c + width;
                     if let Some(data) = elements(cell).find(|el| named(el, &[root, worksheet, table, row, cell], "Data")) {
                         let mut value = String::new();
                         let mut pending = vec![data.children.iter()];
@@ -161,6 +175,24 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                 }
             }
         }
+        // Use the existing structured workbook model so all merge-aware exporters
+        // receive the same ranges. Account for its cells before cloning the values.
+        spend(&mut remaining, std::mem::size_of::<xlsx::Sheet<String>>().saturating_add(name.len()))?;
+        for value in sheet.rows.iter().flatten().filter(|value| !value.is_empty()) {
+            spend(&mut remaining, 256usize.saturating_add(value.len()))?;
+        }
+        spend(&mut remaining, sheet.empty_text_cells.len().saturating_mul(256))?;
+        let mut typed = xlsx::typed_sheets(std::slice::from_ref(&sheet)).ok_or(LIMIT)?.pop().ok_or(INVALID)?;
+        for &coordinate in &sheet.empty_text_cells {
+            if !sheet.rows[coordinate.0][coordinate.1].is_empty() { continue; }
+            typed.cells.insert(coordinate, xlsx::TypedCell {
+                value: Some(xlsx::Value::Text(String::new())), formula: None,
+                openformula: None, formula_display: None, format: None,
+                value_format: None, style: None, rich_text: None,
+            });
+        }
+        typed.merges = merges;
+        sheet.typed = Some(typed);
         sheets.push(sheet);
     }
     if sheets.is_empty() { return Err(INVALID.into()); }
@@ -196,5 +228,15 @@ mod tests {
         assert_eq!(read(xml.as_bytes(), 1024, false).err().unwrap(), LIMIT);
         assert_eq!(read(xml.replace(NAMESPACE, "foreign").as_bytes(), 4096, false).err().unwrap(), INVALID);
         assert!(read(&xml.as_bytes()[..xml.len()-3], 4096, false).is_err());
+    }
+
+    #[test]
+    fn merge_coverage_stays_sparse_and_checks_both_axis_bounds() {
+        let xml = format!(r#"<Workbook xmlns="{NAMESPACE}" xmlns:s="{NAMESPACE}"><Worksheet s:Name="S"><Table><Row><Cell s:MergeAcross="16383" s:MergeDown="1048575"><Data>Wide</Data></Cell></Row></Table></Worksheet></Workbook>"#);
+        let sheets = read(xml.as_bytes(), 4096, false).unwrap();
+        assert_eq!(sheets[0].rows, [vec!["Wide"]]);
+        assert_eq!(sheets[0].typed.as_ref().unwrap().merges, [[0, 0, 16_384, 1_048_576]]);
+        assert_eq!(read(xml.replace("16383", "16384").as_bytes(), 4096, false).err().unwrap(), LIMIT);
+        assert_eq!(read(xml.replace("1048575", "1048576").as_bytes(), 4096, false).err().unwrap(), LIMIT);
     }
 }

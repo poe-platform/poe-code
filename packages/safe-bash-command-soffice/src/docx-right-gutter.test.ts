@@ -116,8 +116,9 @@ it(`keeps right gutter rendering bounded and atomic on ${failure}`, async t => {
 });
 
 for (const route of ["sync", "bytes", "file", "soffice"] as const) for (const count of [1, 2, 3]) for (const delta of [-0.05, 0])
+// Multiple columns admit one physical twip; the single-column body keeps its 11pt bound.
 it(`checks the usable-width boundary with a right gutter in ${count} columns at ${delta}pt (${route})`, async () => {
-  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("I")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:gutter="${Math.round((432 - (count - 1) * 36 - count * ((count === 1 ? 11 : 18) + delta)) * 20)}"/><w:cols w:num="${count}" w:space="720"/><w:rtlGutter/></w:sectPr></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("I")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:gutter="${Math.round((432 - (count - 1) * 36 - count * ((count === 1 ? 11 : 0.05) + delta)) * 20)}"/><w:cols w:num="${count}" w:space="720"/><w:rtlGutter/></w:sectPr></w:body></w:document>`)});
   await convert(input, route, delta < 0);
 });
 

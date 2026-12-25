@@ -1,4 +1,5 @@
 mod magick_alpha_remove;
+mod magick_blur;
 mod magick_border;
 mod magick_chop;
 mod magick_composite;

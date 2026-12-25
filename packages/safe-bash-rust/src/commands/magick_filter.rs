@@ -71,8 +71,7 @@ fn convolve<const C: usize>(
 
 impl Raster {
     // SVG uses transparent samples outside the filter surface, premultiplied
-    // channels and independent X/Y deviations. ImageMagick retains its own
-    // kernel/edge conventions; both operations share the sliding convolution.
+    // channels and independent X/Y deviations.
     pub(super) fn svg_blur(
         &mut self,
         sigma: [f64; 2],
@@ -176,7 +175,119 @@ impl Raster {
         }
     }
 
-    pub(super) fn blur(&mut self, sigma: f64, alpha: bool) {
+    pub(super) fn blur(
+        &mut self,
+        radius: f64,
+        sigma: f64,
+        alpha: bool,
+        budget: &crate::ExecutionBudget,
+    ) -> Result<(), &'static str> {
+        let sigma = sigma.abs();
+        if sigma <= 1e-12 || self.pixels.is_empty() {
+            return Ok(());
+        }
+        let gaussian = |x: f64| (-0.5 * (x / sigma).powi(2)).exp();
+        let half = if radius > 1e-12 {
+            (if radius >= 1. {
+                radius.floor()
+            } else {
+                radius.ceil()
+            }) as usize
+        } else {
+            let mut sum = 1. + 2. * gaussian(1.);
+            (2..5000)
+                .find(|&i| {
+                    let edge = gaussian(i as f64);
+                    sum += 2. * edge;
+                    edge / sum < 1. / 65535.
+                })
+                .map_or(5000, |i| i - 1)
+        };
+        if half >= 5000 {
+            return Err("blur radius exceeds work budget");
+        }
+        let width = 2 * half + 1;
+        let bytes = self
+            .pixels
+            .len()
+            .saturating_mul(size_of::<[f32; 4]>())
+            .saturating_add(width * size_of::<f64>());
+        if bytes > budget.limits.max_input_bytes {
+            return Err("image exceeds memory budget");
+        }
+        if self.pixels.len().saturating_mul(width).saturating_mul(8)
+            > budget.limits.max_input_bytes.saturating_mul(64)
+        {
+            return Err("image exceeds work budget");
+        }
+        let allocation = budget.alloc_guard.scope();
+        allocation
+            .reserve(bytes)
+            .map_err(|_| "image exceeds memory budget")?;
+        // ImageMagick's rank-three blur averages three Gaussian samples per
+        // weight. Its automatic radius uses the Q16 normalized tail cutoff.
+        let mut weights: Vec<f64> = (0..width)
+            .map(|i| {
+                let x = i as f64 - half as f64;
+                (-1..=1).map(|sub| gaussian(x + f64::from(sub) / 3.)).sum()
+            })
+            .collect();
+        let total = weights.iter().sum::<f64>();
+        for weight in &mut weights {
+            *weight /= total;
+        }
+        let mut horizontal = vec![[0f32; 4]; self.pixels.len()];
+        for vertical in [false, true] {
+            let (len, stride) = if vertical {
+                (self.height, self.width)
+            } else {
+                (self.width, 1)
+            };
+            for i in 0..self.pixels.len() {
+                if i % 256 == 0 {
+                    budget
+                        .check_cancelled()
+                        .map_err(|_| "blur cancelled or timed out")?;
+                }
+                let coordinate = if vertical {
+                    i / self.width
+                } else {
+                    i % self.width
+                };
+                let start = i - coordinate * stride;
+                let mut sum = [0.; 4];
+                for (k, &weight) in weights.iter().enumerate() {
+                    let source =
+                        start + (coordinate + k).saturating_sub(half).min(len - 1) * stride;
+                    let pixel = if vertical {
+                        horizontal[source].map(f64::from)
+                    } else {
+                        self.pixels[source].map(|v| f64::from(v) * 257.)
+                    };
+                    let opacity = if alpha { pixel[3] / 65535. } else { 1. };
+                    for c in 0..3 {
+                        sum[c] += weight * opacity * pixel[c];
+                    }
+                    sum[3] += weight * opacity * 65535.;
+                }
+                let opacity = sum[3] / 65535.;
+                for value in &mut sum[..3] {
+                    *value /= opacity.max(1e-12);
+                }
+                // Q16-HDRI stores straight float quantum samples between passes.
+                let pixel = sum.map(|v| v as f32);
+                if vertical {
+                    self.pixels[i] =
+                        pixel.map(|v| (f64::from(v) / 257.).round().clamp(0., 255.) as u8);
+                } else {
+                    horizontal[i] = pixel;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn integer_blur(&mut self, sigma: f64, alpha: bool) {
         let exp = |i: i32| (-f64::from(i * i) / (2. * sigma * sigma)).exp();
         let mut weights: Vec<i32> = (0..5000)
             .take_while(|&i| exp(i) >= 0.2)
@@ -281,7 +392,7 @@ impl Raster {
             return;
         }
         let mut blurred = self.clone();
-        blurred.blur(sigma, alpha);
+        blurred.integer_blur(sigma, alpha);
         for (pixel, blurred) in self.pixels.iter_mut().zip(blurred.pixels) {
             for c in 0..3 {
                 let difference = f64::from(pixel[c]) - f64::from(blurred[c]);

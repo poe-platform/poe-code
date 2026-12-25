@@ -183,7 +183,7 @@ impl Raster {
         self.height = height;
         self.pixels = pixels;
         self.alpha = true;
-        self.blur(sigma, true);
+        self.integer_blur(sigma, true);
         Ok(())
     }
 

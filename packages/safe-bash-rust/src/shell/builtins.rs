@@ -316,6 +316,30 @@ pub fn try_run_builtin(
 
 pub(super) const WATCH_STACK_CWD: &str = "\0watch_stack_cwd";
 
+fn directory_diagnostic(fragments: &[&str], maximum: usize) -> String {
+    let bytes = fragments
+        .iter()
+        .fold(0usize, |bytes, part| bytes.saturating_add(part.len()));
+    let suffix = if bytes > maximum {
+        &" [truncated]"[..maximum.min(12)]
+    } else {
+        ""
+    };
+    let mut remaining = maximum - suffix.len();
+    let mut diagnostic = String::new();
+    for fragment in fragments {
+        let end = fragment.floor_char_boundary(fragment.len().min(remaining));
+        diagnostic.push_str(&fragment[..end]);
+        remaining -= end;
+        if end < fragment.len() {
+            break;
+        }
+    }
+    diagnostic.push_str(suffix);
+    diagnostic.push('\n');
+    diagnostic
+}
+
 fn builtin_cd(
     invoked: &str,
     args: &[String],
@@ -526,7 +550,10 @@ fn builtin_cd(
             Err(reason) => {
                 return BuiltinOutcome {
                     stdout: String::new(),
-                    stderr: format!("{invoked}: {target}: {reason}\n"),
+                    stderr: directory_diagnostic(
+                        &[invoked, ": ", &target, ": ", reason],
+                        budget.limits.max_directory_diagnostic_bytes,
+                    ),
                     exit_code: 1,
                 };
             }

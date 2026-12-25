@@ -20,6 +20,8 @@ pub struct ShellLimits {
     pub max_memory_bytes: usize,
     pub max_redirects: usize,
     pub max_pathname_components: usize,
+    /// Maximum UTF-8 bytes in a directory lookup diagnostic, excluding shell framing.
+    pub max_directory_diagnostic_bytes: usize,
     pub max_input_bytes: usize,
     pub max_parse_units: usize,
     /// Maximum parser tokens per PDF reader, including nested objects and object streams.
@@ -61,6 +63,7 @@ impl Default for ShellLimits {
             max_memory_bytes: 64 * 1024 * 1024,
             max_redirects: 64,
             max_pathname_components: 256,
+            max_directory_diagnostic_bytes: usize::MAX,
             max_input_bytes: 16 * 1024 * 1024,
             max_parse_units: 100_000,
             max_pdf_parser_tokens: 1_000_000,

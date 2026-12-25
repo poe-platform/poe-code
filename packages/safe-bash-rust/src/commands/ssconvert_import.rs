@@ -12,6 +12,7 @@ pub(in super::super) fn select(
         Some("Gnumeric_XmlIO:sax") => return Ok("Gnumeric_XmlIO:sax"),
         Some("Gnumeric_sylk:sylk") => return Ok("Gnumeric_sylk:sylk"),
         Some("Gnumeric_dif:dif") => return Ok("Gnumeric_dif:dif"),
+        Some("Gnumeric_xbase:xbase") => return Ok("Gnumeric_xbase:xbase"),
         Some("Gnumeric_stf:stf_csvtab") => return Ok("Gnumeric_stf:stf_csvtab"),
         Some("Gnumeric_stf:stf_assistant") => {
             return Err("E This importer can only be used with a GUI.\n".into());
@@ -20,6 +21,9 @@ pub(in super::super) fn select(
     }
     if kind.is_none() && filename.to_ascii_lowercase().ends_with(".dif") {
         return Ok("Gnumeric_dif:dif");
+    }
+    if kind.is_none() && filename.to_ascii_lowercase().ends_with(".dbf") {
+        return Ok("Gnumeric_xbase:xbase");
     }
     if kind.is_none() && bytes.starts_with(b"ID;") {
         let lower = filename.to_ascii_lowercase();

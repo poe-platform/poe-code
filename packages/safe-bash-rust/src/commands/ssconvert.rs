@@ -20,6 +20,8 @@ pub(super) mod sylk_write;
 pub(super) mod text;
 #[path = "ssconvert_updates.rs"]
 pub(super) mod updates;
+#[path = "ssconvert_xbase.rs"]
+pub(super) mod xbase;
 
 pub(super) struct Workbook {
     pub sheets: Vec<WorkbookSheet>,

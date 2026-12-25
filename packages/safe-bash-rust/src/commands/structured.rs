@@ -42760,7 +42760,10 @@ fn load_workbook_from_file(
             source: None,
         });
     }
-    let (mut typed, mut properties, source) = if importer == "Gnumeric_dif:dif" {
+    let (mut typed, mut properties, source) = if importer == "Gnumeric_xbase:xbase" {
+        let (sheet, book) = ssconvert::xbase::read(&bytes, budget, diagnostics)?;
+        (vec![sheet], book, None)
+    } else if importer == "Gnumeric_dif:dif" {
         let (sheet, book) = ssconvert::dif::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (vec![sheet], book, None)
     } else if importer == "Gnumeric_sylk:sylk" {
@@ -43435,6 +43438,7 @@ fn cmd_ssconvert(
                 | "Gnumeric_stf:stf_assistant"
                 | "Gnumeric_dif:dif"
                 | "Gnumeric_sylk:sylk"
+                | "Gnumeric_xbase:xbase"
         )
     {
         return err_out(

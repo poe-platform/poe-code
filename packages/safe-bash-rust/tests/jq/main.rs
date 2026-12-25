@@ -16,6 +16,7 @@ mod jq_inline_flags;
 mod jq_iso_week;
 mod jq_join_nulls;
 mod jq_labels;
+mod jq_length;
 mod jq_loop_budget;
 mod jq_loops;
 mod jq_map_object;

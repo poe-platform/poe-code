@@ -1673,7 +1673,16 @@ export class Interpreter {
     }
     if (name === "length") {
       if (input === null) yield 0;
-      else if (isNumber(input)) yield Math.abs(numberValue(input));
+      else if (input instanceof Decimal) {
+        if (input.negative) {
+          const pending = budget.tickSync(Math.ceil(input.text.length / 32));
+          if (pending) await pending;
+          const text = input.text === "null" ? "null" : input.text.slice(1);
+          budget.text(text);
+          yield new Decimal(input.digits, input.exponent, false, text, Math.abs(input.double));
+        } else yield input;
+      }
+      else if (typeof input === "number") yield Math.abs(input);
       else if (typeof input === "string") {
         { const _p = budget.tickSync(input.length); if (_p) await _p; }
         let length = 0;

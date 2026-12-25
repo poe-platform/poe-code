@@ -2607,6 +2607,22 @@ fn try_eval_jq_builtin(
             return Ok(Some(out));
         }
         "length" => {
+            if let JVal::Number(n, Some(literal)) = input
+                && let NumberText::Literal(text) = literal.as_ref()
+            {
+                let value = if let Some(unsigned) = text.strip_prefix('-') {
+                    if unsigned.len() > vars.max_value_bytes {
+                        return Err(JqFault::Limit("maxValueBytes"));
+                    }
+                    JVal::Number(
+                        n.abs(),
+                        Some(std::sync::Arc::new(NumberText::Literal(unsigned.into()))),
+                    )
+                } else {
+                    input.clone()
+                };
+                return Ok(Some(vec![value]));
+            }
             let len = jq_length(input)?;
             return Ok(Some(vec![JVal::Number(len, None)]));
         }

@@ -10,6 +10,8 @@ pub(super) mod biff7;
 pub(super) mod decoding;
 #[path = "ssconvert_dif.rs"]
 pub(super) mod dif;
+#[path = "ssconvert_dsf.rs"]
+pub(super) mod dsf;
 #[path = "ssconvert_gnumeric.rs"]
 pub(super) mod gnumeric;
 #[path = "ssconvert_gnumeric_read.rs"]
@@ -331,6 +333,7 @@ pub(super) fn extension(kind: &str) -> Option<&'static str> {
         "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2" => Some("xlsx"),
         "Gnumeric_Excel:excel_biff7" => Some("xls"),
         "Gnumeric_Excel:excel_biff8" => Some("xls"),
+        "Gnumeric_Excel:excel_dsf" => Some("xls"),
         "Gnumeric_OpenCalc:openoffice" | "Gnumeric_OpenCalc:odf" => Some("ods"),
         "Gnumeric_dif:dif" => Some("dif"),
         "Gnumeric_sylk:sylk" => Some("slk"),

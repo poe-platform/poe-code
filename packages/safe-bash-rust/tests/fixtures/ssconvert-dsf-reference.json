@@ -1,0 +1,40 @@
+{
+  "reference": "Gnumeric 1.12.56 (Ubuntu 1.12.56-2build5); not executed against 1.12.61",
+  "cases": [
+    {
+      "name": "numbers",
+      "input": "<?xml version=\"1.0\"?><Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Sheet1\"><Table><Row><Cell><Data ss:Type=\"Number\">42.5</Data></Cell><Cell><Data ss:Type=\"Number\">-2</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "exit_code": 0,
+      "csv": "42.5,-2\n",
+      "values": [
+        42.5,
+        -2
+      ]
+    },
+    {
+      "name": "strings",
+      "input": "<?xml version=\"1.0\"?><Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Sheet1\"><Table><Row><Cell><Data ss:Type=\"String\">Café &amp; tea</Data></Cell><Cell><Data ss:Type=\"String\">001</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "exit_code": 0,
+      "csv": "\"Café & tea\",001\n",
+      "values": [
+        "Café & tea",
+        "001"
+      ]
+    },
+    {
+      "name": "formula",
+      "input": "<?xml version=\"1.0\"?><Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Sheet1\"><Table><Row><Cell><Data ss:Type=\"Number\">7</Data></Cell><Cell ss:Formula=\"=RC[-1]*6\"><Data ss:Type=\"Number\">42</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "exit_code": 0,
+      "csv": "7,42\n",
+      "values": [
+        7,
+        42
+      ]
+    },
+    {
+      "name": "malformed",
+      "input": "<Workbook><Worksheet>",
+      "exit_code": 1
+    }
+  ]
+}

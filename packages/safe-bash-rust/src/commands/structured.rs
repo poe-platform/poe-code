@@ -42990,7 +42990,9 @@ fn write_workbook_to_file(
     } else {
         &workbook.sheets
     };
-    if exporter == "Gnumeric_Excel:excel_biff8" {
+    if exporter == "Gnumeric_Excel:excel_dsf" {
+        publish(&ssconvert::dsf::write(workbook, budget)?)
+    } else if exporter == "Gnumeric_Excel:excel_biff8" {
         publish(&ssconvert::biff8::write(workbook, budget)?)
     } else if matches!(exporter, "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2") {
         let bytes = xlsx::write_cells(

@@ -7,6 +7,35 @@ const BUFFER: usize = 65536;
 const INVALID: &str =
     "bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes";
 
+fn contains_literal(
+    line: &[u8],
+    patterns: &[String],
+    budget: &ExecutionBudget,
+) -> Result<bool, String> {
+    for pattern in patterns {
+        budget.tick_iteration()?;
+        let needle = pattern.as_bytes();
+        if needle.is_empty() {
+            return Ok(true);
+        }
+        if needle.len() > line.len() {
+            continue;
+        }
+        // Overlap windows so a literal crossing a work checkpoint still matches.
+        // Charge every searched buffer, including the overlap for long patterns.
+        for start in (0..=line.len() - needle.len()).step_by(BUFFER) {
+            let end = line.len().min(start + BUFFER + needle.len() - 1);
+            for _ in (start..end).step_by(BUFFER) {
+                budget.tick_iteration()?;
+            }
+            if find_binary_literal(&line[start..end], needle).is_some() {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 struct Output<'a, 'b> {
     bytes: Vec<u8>,
     write: &'a mut CommandWriter<'b>,
@@ -81,6 +110,7 @@ impl Records<'_> {
         &mut self,
         cfg: &GrepConfig,
         rx: &ZeroRegex,
+        fixed_patterns: Option<&[String]>,
         budget: &ExecutionBudget,
         rows: &[Cow<[u8]>],
         end: bool,
@@ -126,8 +156,12 @@ impl Records<'_> {
             let memory = budget.alloc_guard.scope();
             let mut error = String::new();
             let found = self.count < limit
-                && rx
-                    .scan_bounded(
+                && if let Some(patterns) = fixed_patterns.filter(|_| !extract) {
+                    // Admit the record without allocating the regex VM's decoded copy.
+                    memory.reserve(line.len())?;
+                    contains_literal(line, patterns, budget)?
+                } else {
+                    rx.scan_bounded(
                         line,
                         false,
                         |bytes| {
@@ -145,7 +179,7 @@ impl Records<'_> {
                         },
                     )
                     .ok_or(error)?
-                    != cfg.invert;
+                } != cfg.invert;
             if found {
                 self.count += 1;
                 *selected = true;
@@ -230,6 +264,7 @@ impl Records<'_> {
 
 pub(super) fn run(
     rx: ZeroRegex,
+    fixed_patterns: Option<&[String]>,
     targets: Vec<String>,
     mut stdin: CommandInput,
     cwd: &str,
@@ -397,6 +432,7 @@ pub(super) fn run(
                     match records.batch(
                         cfg,
                         &rx,
+                        fixed_patterns,
                         budget,
                         &batch,
                         next.is_none(),
@@ -462,6 +498,7 @@ pub(super) fn run(
                 .batch(
                     cfg,
                     &rx,
+                    fixed_patterns,
                     budget,
                     &[Cow::Owned(pending)],
                     true,

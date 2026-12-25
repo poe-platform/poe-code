@@ -5953,6 +5953,13 @@ fn cmd_grep(
     } else {
         grep_stream::run(
             rx,
+            (fixed_strings
+                && !ignore_case
+                && !word_regexp
+                && !line_regexp
+                && patterns.len() > 1
+                && patterns.iter().all(|p| p.is_ascii()))
+            .then_some(patterns.as_slice()),
             targets,
             stdin,
             cwd,

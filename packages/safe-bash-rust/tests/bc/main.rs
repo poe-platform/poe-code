@@ -4,6 +4,7 @@ mod bc_array_parameters;
 mod bc_array_subscripts;
 mod bc_assignment_expressions;
 mod bc_bessel_negative_order;
+mod bc_bessel_precision;
 mod bc_comparison;
 mod bc_cosine_precision;
 mod bc_decimal_addition;

@@ -20,6 +20,7 @@ mod jq_loop_budget;
 mod jq_loops;
 mod jq_map_object;
 mod jq_nested_binding;
+mod jq_negation;
 mod jq_pick_first;
 mod jq_substitution_flags;
 mod jq_toboolean;

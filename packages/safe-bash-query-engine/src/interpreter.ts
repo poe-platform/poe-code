@@ -627,7 +627,13 @@ export class Interpreter {
       case "unary":
         for await (const value of this.run(ast.operand, input)) {
           if (!isNumber(value)) throw new JqError("negation requires a number");
-          yield -numberValue(value);
+          if (value instanceof Decimal) {
+            const pending = this.budget.tickSync(Math.ceil(value.text.length / 32));
+            if (pending) await pending;
+            const text = value.text === "null" ? "null" : value.negative ? value.text.slice(1) : `-${value.text}`;
+            this.budget.text(text);
+            yield new Decimal(value.digits, value.exponent, !value.negative, text, -value.double);
+          } else yield -value;
         }
         return;
       case "optional":

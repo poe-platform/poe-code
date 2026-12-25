@@ -353,7 +353,20 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
     }
     if let Some(inner) = s.strip_prefix('-') {
         return visit_jq(inner, input, vars, &mut |v| match v {
-            JVal::Number(n, _) => emit(JVal::Number(-n, None)),
+            JVal::Number(n, text) => {
+                let text = if let Some(super::NumberText::Literal(text)) = text.as_deref() {
+                    let unsigned = text.strip_prefix('-');
+                    let length = unsigned.map_or(text.len() + 1, str::len);
+                    if length > vars.max_value_bytes {
+                        return Err(JqFault::Limit("maxValueBytes"));
+                    }
+                    let text = unsigned.map_or_else(|| format!("-{text}"), str::to_owned);
+                    Some(std::sync::Arc::new(super::NumberText::Literal(text.into_boxed_str())))
+                } else {
+                    None
+                };
+                emit(JVal::Number(-n, text))
+            }
             _ => Err("negation requires a number".into()),
         });
     }

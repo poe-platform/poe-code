@@ -4201,7 +4201,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
                 if (!trackedGlyphs) endnotePaintLoss = 0;
-                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined, fractionalBodyHeight ? deviceSize : undefined);
+                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, paintFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined, fractionalBodyHeight ? deviceSize : undefined);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
                   // Retain the decoded tail's font selection even when it is empty.
@@ -4507,7 +4507,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x + (paintFamily !== active?.fontFamily ? layoutLoss + odtDecorationLoss : 0), firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x, fractionalBodyHeight ? deviceSize : undefined);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, paintFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x, fractionalBodyHeight ? deviceSize : undefined);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;

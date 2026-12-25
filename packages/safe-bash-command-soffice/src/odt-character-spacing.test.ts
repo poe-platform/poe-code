@@ -62,7 +62,7 @@ for (const sample of route === "sync" ? samples.filter(sample => sample.family =
       const advance = glyph.matrix[4] - glyphs[0]!.matrix[4];
       const expected = enabled ? sample.advances[index]!
         : original.matrix[4] - lines[0]![0]!.matrix[4];
-      assert.ok(Math.abs(advance - expected) < 0.07, `${lineIndex}:${index}: ${advance} versus ${expected}`);
+      assert.ok(Math.abs(advance - expected) < (route === "command" ? 0.0001 : 0.07), `${lineIndex}:${index}: ${advance} versus ${expected}`);
     }
   }
 });

@@ -79,7 +79,8 @@
     "safe-bash-command-awk": "npm:@poe-platform/safe-bash-command-awk@0.0.2",
     "safe-bash-command-docx": "npm:@poe-platform/safe-bash-command-docx@0.0.23",
     "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.17",
-    "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.17"
+    "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.17",
+    "sharp": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz"
   },
   "repository": {
     "type": "git",

@@ -10,7 +10,7 @@ use mcp_protocol_rust::cooperate::{block_on, yield_now};
 use terminal_png_rust::jpeg::ZIGZAG;
 
 const BAD: &str = "Malformed or unsupported JPEG (8-bit Huffman baseline JPEG required)";
-const HELP: &str = "Usage: jpegtran -copy (all | none) -rotate 90 (-trim | -perfect) -outfile OUTPUT INPUT\nRotate baseline JPEG coefficients 90 degrees clockwise without pixel re-encoding.\n-trim removes incomplete bottom MCU rows; -perfect rejects them.\n-copy all preserves APP/COM metadata, including Orientation and thumbnails unchanged.\n-copy none retains only Adobe color interpretation.\n";
+const HELP: &str = "Usage: jpegtran -copy (all | none) -rotate 90 (-trim | -perfect) -outfile OUTPUT INPUT\nRotate baseline JPEG coefficients 90 degrees clockwise without pixel re-encoding.\n-trim removes incomplete bottom MCU rows; -perfect rejects them.\n-copy all preserves APP/COM metadata, including Orientation and thumbnails unchanged.\n-copy none retains only JFIF and Adobe color interpretation.\n";
 
 pub(super) fn execute(
     args: &[String],
@@ -256,6 +256,9 @@ async fn rotate_jpeg(
             0xe0..=0xef | 0xfe => {
                 if copy {
                     out.segment(marker, payload)?;
+                } else if marker == 0xe0 && payload.len() >= 14 && payload.starts_with(b"JFIF\0") {
+                    // JFIF selects YCbCr even with RGB IDs; omit density and thumbnail.
+                    out.segment(marker, b"JFIF\0\x01\x01\x00\x00\x01\x00\x01\x00\x00")?;
                 } else if marker == 0xee && payload.len() >= 12 && payload.starts_with(b"Adobe") {
                     out.segment(marker, &payload[..12])?;
                 }

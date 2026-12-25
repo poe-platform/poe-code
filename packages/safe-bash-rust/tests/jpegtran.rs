@@ -5,6 +5,27 @@ use std::sync::Arc;
 const SOURCE: &[u8] = include_bytes!("../../safe-bash-command-jpegtran/src/fixtures/copy-none.jpg");
 
 #[test]
+fn jpegtran_copy_none_keeps_jfif_color_interpretation() {
+    let records: serde_json::Value = serde_json::from_str(include_str!(
+        "../../safe-bash-command-jpegtran/src/fixtures/color-interpretation.json"
+    ))
+    .unwrap();
+    use mcp_protocol_rust::formats::base64_decode;
+    for entry in records.as_array().unwrap() {
+        let source = base64_decode(entry["input"].as_str().unwrap()).unwrap();
+        let (result, bytes) = run(&source, "-copy none -rotate 90 -perfect");
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        let (result, all) = run(&source, "-copy all -rotate 90 -perfect");
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(metadata(&all), metadata(&source));
+        assert_eq!(coefficients(&bytes), coefficients(&all));
+        let image = terminal_png_rust::jpeg::decode(&bytes, 1 << 20).unwrap();
+        let expected = terminal_png_rust::jpeg::decode(&all, 1 << 20).unwrap();
+        assert_eq!(image.pixels, expected.pixels, "{}", entry["name"]);
+    }
+}
+
+#[test]
 fn jpegtran_rotates_in_native_only_mode() {
     let fs = Arc::new(MemoryVfs::new().fuse());
     run_fuse_future(write_fuse_file(
@@ -311,11 +332,9 @@ fn jpegtran_copy_none_preserves_color_interpretation_and_coefficients() {
         let (result, bytes) = run(input, "-copy none -rotate 90 -perfect");
         assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
         assert_eq!(coefficients(&bytes), coefficients(reference));
-        assert!(
-            metadata(&bytes)
-                .iter()
-                .all(|segment| segment[1] == 0xee && segment[4..].starts_with(b"Adobe"))
-        );
+        assert!(metadata(&bytes).iter().all(|segment| (segment[1] == 0xee
+            && segment[4..].starts_with(b"Adobe"))
+            || (segment[1] == 0xe0 && segment[4..].starts_with(b"JFIF\0"))));
     }
 }
 

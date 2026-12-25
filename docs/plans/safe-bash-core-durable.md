@@ -4161,3 +4161,19 @@ jobs; normal/long listing consumes their notification while jobs -p does not.
 Do not copy the -c profile's automatic cleanup into this interpreter. Native
 reference jobs.c and wait.def are retained only for ongoing job semantics work.
 The full package and 96-hour objective remain unfinished and active.
+
+Wait-publication recovery: local 52c283297c is verified on remote main as
+31650bcd242f6f8ba2288dfeb66d2f240e71fb7d. Isolated Node 26 Turbo checks passed
+all 1,978 tests, lint/types/build and four fresh-process recoveries. Owning CI
+51741986594 is still running; publication and installed-archive checks remain
+pending. The delivery checkout has been removed after push.
+
+Shopt option diagnostics are locally verified. Seven failing tests confirmed
+combined flags reported the entire argument, invalid UTF-8/Unicode flags lost
+the first original byte, and invalid-option usage was absent. The parser now
+reads flag bytes and emits the first offending byte plus usage, following the
+existing wait diagnostic convention (without the repeated builtin usage prefix).
+All 1,986 tests, lint/source/test typechecks and build passed. A ninth focused
+test also passes for restoration during two-byte piped diagnostic output with
+pipefail, preserving bytes and one reader invocation; lint/test typechecks were
+rerun after adding it. Awaiting isolated delivery of these 1,987 tests.

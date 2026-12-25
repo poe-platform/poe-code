@@ -1,4 +1,4 @@
-import { indexValue, joinValues, sliceValue, type Value } from './value.js';
+import { indexValue, joinValues, valueBytes, valueFromBytes, type Value } from './value.js';
 
 export const setOptionNames = ['allexport', 'braceexpand', 'errexit', 'noclobber', 'noglob', 'nounset', 'physical', 'pipefail'] as const;
 export const shoptNames = ['dotglob', 'execfail', 'failglob', 'globskipdots', 'globstar', 'inherit_errexit', 'nocaseglob', 'nocasematch', 'nullglob', 'varredir_close'] as const;
@@ -21,13 +21,15 @@ export function parseShopt(args: readonly Value[], work: (amount: number) => voi
     work(argument.length + 1);
     if (argument === '--') { index++; break; }
     if (indexValue(argument, '-') !== 0 || argument === '-') break;
-    for (const letter of sliceValue(argument, 1)) {
+    const bytes = valueBytes(argument);
+    for (let offset = 1; offset < bytes.length; offset++) {
+      const letter = valueFromBytes(bytes.subarray(offset, offset + 1));
       if (letter === 's') set = true;
       else if (letter === 'u') unset = true;
       else if (letter === 'q') quiet = true;
       else if (letter === 'p') reusable = true;
       else if (letter === 'o') setOptions = true;
-      else return { error: joinValues(['shopt: ', argument, ': invalid option\n']), status: 2 };
+      else return { error: joinValues(['shopt: -', letter, ': invalid option\nusage: shopt [-pqsu] [-o] [optname ...]\n']), status: 2 };
     }
   }
   if (set && unset) return { error: 'shopt: cannot set and unset shell options simultaneously\n', status: 1 };

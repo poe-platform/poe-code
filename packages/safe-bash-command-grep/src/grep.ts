@@ -828,7 +828,7 @@ inspect the resulting state before repeating the action.
             const needsSubjectCheck = (asciiDescriptor !== undefined || descriptor.unicode && binaryFiles.mode !== "text" && !binary) &&
               batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
             if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
-            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck) return (async () => {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck && !isOnlyMatching) return (async () => {
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
               for (let index = 0; index < batch.length; index++) {
                 if (await isBinarySubject(batch[index]!.bytes, subjectLedger, context.signal)) {
@@ -909,9 +909,18 @@ inspect the resulting state before repeating the action.
                     let end = -1;
                     for (const match of found) {
                       if (match.start === match.end || match.start < end) continue;
+                      const bytes = line.bytes.subarray(match.start, match.end);
+                      // Only the selected bytes reach stdout under -o.
+                      if (descriptor.unicode && binaryFiles.mode !== "text" && hasNulOrNonAscii(bytes, 0, bytes.length)) {
+                        subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+                        if (await isBinarySubject(bytes, subjectLedger, context.signal)) {
+                          if (binaryFiles.mode === "binary") await context.stderr.write(shellValueBytes(concatShellValues([`${context.command}: `, named, ": binary file matches\n"])));
+                          return false;
+                        }
+                      }
                       await writeOut(prefix(true, number, ":", byteOffset + match.start));
                       if (colorize && colors.ms) await writeOut(sgr(colors.ms));
-                      await writeOut(line.bytes.subarray(match.start, match.end));
+                      await writeOut(bytes);
                       if (colorize && colors.ms) await writeOut(reset);
                       await writeOut(delimiterBytes);
                       end = match.end;

@@ -85,3 +85,41 @@ for (const flags of [[], ["-I"]]) {
     });
   });
 }
+
+// Recorded GNU grep 3.11 output: invalid bytes outside -o matches are not printed.
+for (const [flags, expected] of [
+  [["-znbo"], Buffer.from("MTowOmhpdAAxOjU6aGl0AA==", "base64")],
+  [["-zFnbo"], Buffer.from("MTowOmhpdAAxOjU6aGl0AA==", "base64")],
+  [["-zInbo"], Buffer.from("MTowOmhpdAAxOjU6aGl0AA==", "base64")],
+  [["-nbo"], Buffer.from("1:0:hit\n2:5:hit\n")],
+] as const) test(`grep UTF-8 only-matching prints safe spans: ${flags.join(" ")}`, async () => {
+  for (const file of [[], ["a"]]) {
+    assert.deepEqual(await run([...flags, "hit", ...file], { LC_ALL: "C.UTF-8" }), {
+      exitCode: 0, stdout: expected, stderr: "",
+    });
+  }
+});
+
+test("grep UTF-8 only-matching retains NUL binary suppression", async () => {
+  const result = await run(["-nbo", "hit", "a"], { LC_ALL: "C.UTF-8" }, Buffer.from("hit\0hit\n"));
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout.length, 0);
+  assert.match(result.stderr, /binary file matches/);
+});
+
+test("grep UTF-8 suppresses a binary NUL-delimited whole record", async () => {
+  const result = await run(["-znb", "hit", "a"], { LC_ALL: "C.UTF-8" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout.length, 0);
+  assert.match(result.stderr, /binary file matches/);
+});
+
+for (const [flags, stdout, stderr] of [
+  ["-zFob", Buffer.alloc(0), "grep: (standard input): binary file matches\n"],
+  ["-zIFob", Buffer.alloc(0), ""],
+  ["-zaFob", Buffer.from([48, 58, 255, 0]), ""],
+] as const) test(`grep UTF-8 only-matching handles invalid matched bytes: ${flags}`, async () => {
+  assert.deepEqual(await run([flags, "-f", "a"], { LC_ALL: "C.UTF-8" }, Buffer.from([0xff])), {
+    exitCode: 0, stdout, stderr,
+  });
+});

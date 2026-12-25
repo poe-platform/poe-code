@@ -12894,7 +12894,7 @@ fn ssh_fingerprint_bubblebabble(blob: &[u8]) -> String {
     let consonants = b"bcdfghklmnprstvzx";
     let mut seed = 1usize;
     let mut result = String::from("x");
-    for pair in digest.chunks_exact(2) {
+    for pair in digest.as_chunks::<2>().0 {
         let a = pair[0] as usize;
         let b = pair[1] as usize;
         result.push(vowels[((a >> 6) + seed) % 6] as char);

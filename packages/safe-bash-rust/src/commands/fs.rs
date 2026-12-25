@@ -7187,6 +7187,10 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
             return Some(("Python script", "text/x-script.python"));
         }
     }
+    // file 5.45's make rule searches line-start all: targets in the first 100 lines.
+    if text.split('\n').take(100).any(|line| line.starts_with("all:")) {
+        return Some(("makefile script", "text/x-makefile"));
+    }
     let svg = if let Some(xml) = text.strip_prefix("<?xml") {
         xml.find("<svg").map(|offset| &xml[offset..])
     } else {

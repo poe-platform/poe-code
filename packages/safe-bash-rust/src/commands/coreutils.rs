@@ -5815,7 +5815,15 @@ fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
         return err_out("seq: invalid Zero increment value\n", 1);
     }
 
-    if let Some(ref f_raw) = fmt_str {
+    let format = fmt_str.as_deref().or_else(|| {
+        // Validated hex fractions and lowercase p exponents select GNU's %g
+        // default, including with -w. Plain hex integers retain fixed output.
+        operands
+            .iter()
+            .any(|operand| operand.contains(['x', 'X']) && operand.contains(['.', 'p']))
+            .then_some("%g")
+    });
+    if let Some(f_raw) = format {
         use safe_bash_command_numfmt::{add, binary, compare, multiply};
         use safe_bash_command_printf::{Float, format_float_value, parse_float};
         use std::cmp::Ordering;
@@ -5855,9 +5863,13 @@ fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
             return ok_out("");
         }
         let mut items = Vec::new();
+        let mut output_bytes = 0usize;
         // Match GNU's x86 long-double arithmetic, including rounding the
         // multiplication before addition. Exact decimal stepping differs here.
         for index in 0..=100_000 {
+            if let Err(error) = budget.check_cancelled() {
+                return err_out(&format!("seq: {error}\n"), 1);
+            }
             let current = if index == 0 {
                 first.clone()
             } else {
@@ -5888,6 +5900,17 @@ fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
                 if compare(&endpoint, &last) != Ordering::Equal {
                     break;
                 }
+            }
+            let size = rendered
+                .len()
+                .saturating_add(if items.is_empty() { 0 } else { sep.len() });
+            output_bytes = output_bytes.saturating_add(size);
+            if output_bytes.saturating_add(1) > budget.remaining_output_bytes() {
+                let error = budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                ));
+                return err_out(&format!("seq: {error}\n"), 1);
             }
             items.push(rendered);
             if outside {

@@ -11876,7 +11876,7 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
                 "--category-name" => show_cat = true,
                 "--keyword-name" => show_kw = true,
                 "--verbose" => verbose = true,
-                _ => return err_out(&format!("locale: unrecognized option '{a}'\n"), 1),
+                _ => return err_out(&format!("locale: unrecognized option '{a}'\n"), 64),
             }
             continue;
         }
@@ -11888,7 +11888,7 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
                     'c' => show_cat = true,
                     'k' => show_kw = true,
                     'v' => verbose = true,
-                    _ => return err_out(&format!("locale: invalid option -- '{ch}'\n"), 1),
+                    _ => return err_out(&format!("locale: invalid option -- '{ch}'\n"), 64),
                 }
             }
             continue;

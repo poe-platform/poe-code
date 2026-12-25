@@ -14,7 +14,7 @@ function document(kind: string, problem = "", pageSize = 'w:w="12240" w:h="15840
   const before = kind === 'before' ? '<w:pageBreakBefore/>' : kind.startsWith('false') ? `<w:pageBreakBefore w:val="${kind.slice(6)}"/>` : '';
   const body = kind === 'inline' ? `<w:p>${first}<w:r><w:br w:type="page"/><w:t>PAGE TWO</w:t></w:r>${drawing('blue')}</w:p>` : `<w:p>${first}${kind === 'break' ? '<w:r><w:br w:type="page"/></w:r>' : ''}</w:p><w:p><w:pPr>${before}</w:pPr>${second}</w:p>`;
   const entries: Record<string, Uint8Array> = {
-    'word/document.xml': encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body>${body}<w:sectPr><w:pgSz ${pageSize}/></w:sectPr></w:body></w:document>`),
+    'word/document.xml': encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body>${body}<w:sectPr><w:pgSz ${pageSize}/><w:pgMar w:left="1080" w:right="1080" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     'word/_rels/document.xml.rels': encode('<Relationships><Relationship Id="red" Target="media/red.png"/><Relationship Id="blue" Target="media/blue.png"/></Relationships>'),
     'word/media/red.png': encodePng({width:1,height:1,data:Uint8Array.of(255,0,0,255)}),
     'word/media/blue.png': encodePng({width:1,height:1,data:Uint8Array.of(0,0,255,255)})
@@ -101,8 +101,8 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
   });
   for (const [twips, expectedHeight, heightPages, widthPages] of [[15840, 792, 1, 2], [12240, 612, 2, 1]] as const)
   for (const layout of ['height', 'width'] as const) if (mode !== 'libreoffice') it(`uses DOCX ${layout} for automatic layout (${mode}, ${expectedHeight})`, async () => {
-    const body = Array.from({length: layout === 'height' ? 30 : 23}, (_, index) => `<w:p><w:r><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
-    const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="${twips === 15840 ? 12240 : 15840}" w:h="${twips}"/></w:sectPr></w:body></w:document>`)});
+    const body = Array.from({length: layout === 'height' ? 30 : 23}, (_, index) => `<w:p><w:pPr><w:spacing w:before="0" w:after="120"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
+    const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="${twips === 15840 ? 12240 : 15840}" w:h="${twips}"/><w:pgMar w:left="1080" w:right="1080" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
     const files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx', input);
     const args = ['--convert-to', 'pdf', '/doc.docx'];

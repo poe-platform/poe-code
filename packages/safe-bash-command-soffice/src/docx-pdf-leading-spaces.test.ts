@@ -7,7 +7,7 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeC
 
 const encode = (value: string) => new TextEncoder().encode(value);
 function source(text: string, font = "Arial", properties = "", runProperties = "", preserve = true, width = 12240) {
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>${runProperties}</w:rPr><w:t${preserve ? ' xml:space="preserve"' : ""}>${text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/><w:kern w:val="0"/>${runProperties}</w:rPr><w:t${preserve ? ' xml:space="preserve"' : ""}>${text}</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)});
 }
 async function convert(input: Uint8Array, sync = false) {
   const original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -34,9 +34,9 @@ for (const sync of [false, true]) {
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected);
     }
   });
-  it(`includes leading spaces in fitting but discards wrap separators (${sync ? "buffered" : "async"})`, async () => {
+  it(`includes leading spaces in fitting and preserves wrap separators (${sync ? "buffered" : "async"})`, async () => {
     const glyphs = await convert(source("  A B C", "Courier New", "", "", true, 4200), sync);
-    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "  AB C");
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "  A B C");
     const a = glyphs.find(glyph => glyph.unicode === "A")!, b = glyphs.find(glyph => glyph.unicode === "B")!;
     assert.ok(b.baselineY < a.baselineY);
     assert.ok(Math.abs(a.matrix[4] - 104.5) < 0.001);

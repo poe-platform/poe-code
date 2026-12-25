@@ -96,7 +96,7 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
     let mut closed = 0u16;
     while let Some((&byte, tail)) = pattern.split_first() {
         pattern = tail;
-        let atom = match byte {
+        let mut atom = match byte {
             b'^' if branches.last().unwrap().is_empty() => RxAtom::Begin,
             b'$' if matches!(pattern, [] | [b'\\', b'|' | b')', ..]) => RxAtom::End,
             b'.' => RxAtom::Any {
@@ -147,7 +147,8 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
         // the start of a branch or group; it does not repeat the anchor.
         let literal_after_begin = matches!(atom, RxAtom::Begin)
             && (pattern.starts_with(b"*") || pattern.starts_with(br"\{"));
-        let (min, max) = if repeated(pattern) && !literal_after_begin {
+        let (mut min, mut max) = (1, Some(1));
+        while repeated(pattern) && !literal_after_begin {
             let bounds = match pattern {
                 [b'*', rest @ ..] => {
                     pattern = rest;
@@ -188,13 +189,23 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
             if matches!(atom, RxAtom::Begin | RxAtom::End) {
                 return Err("unsupported BRE: repeated anchor");
             }
-            if repeated(pattern) {
-                return Err("unsupported BRE: stacked repetition operators");
+            // Each GNU BRE repetition applies to the preceding repeated unit.
+            // Keep the unit grouped: multiplying bounds would also admit gaps
+            // such as five characters for a\{2\}\{2,3\}.
+            if min != 1 || max != Some(1) {
+                atom = parsed.close_group(
+                    vec![vec![RxToken {
+                        atom,
+                        case: RxCase::Sensitive,
+                        min,
+                        max,
+                        lazy: false,
+                    }]],
+                    RxGroup::Plain,
+                );
             }
-            bounds
-        } else {
-            (1, Some(1))
-        };
+            (min, max) = bounds;
+        }
         branches.last_mut().unwrap().push(RxToken {
             atom,
             case: RxCase::Sensitive,

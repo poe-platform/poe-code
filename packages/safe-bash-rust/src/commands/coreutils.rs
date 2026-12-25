@@ -1,5 +1,6 @@
 pub(crate) mod cat;
 pub(super) mod fmt_quote;
+mod bc_sine;
 mod date_debug;
 mod date_output;
 #[cfg(test)]
@@ -8750,6 +8751,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                     first_val.scale,
                     bc.scale,
                 );
+            }
+            "s" if first_val.coefficient.is_some() => {
+                return bc_sine::sine(&first_val, bc.scale);
             }
             "s" | "c" | "a" | "l" | "e" | "j" => {
                 let rm = match fname {

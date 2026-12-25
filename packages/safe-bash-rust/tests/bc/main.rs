@@ -28,4 +28,5 @@ mod bc_remainder;
 mod bc_runtime_recovery;
 mod bc_settings_warnings;
 mod bc_square_root;
+mod bc_sine_precision;
 mod bc_unterminated_string;

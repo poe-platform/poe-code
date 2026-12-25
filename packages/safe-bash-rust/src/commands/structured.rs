@@ -10619,12 +10619,11 @@ fn normalize_csvkit_headers(raw_headers: &[String]) -> Vec<String> {
     out
 }
 
-#[allow(dead_code)]
-fn resolve_csv_col_indices(spec: &str, headers: &[String]) -> Vec<usize> {
-    resolve_csv_col_indices_opts(spec, headers, false)
-}
-
-fn resolve_csv_col_indices_opts(spec: &str, headers: &[String], zero_based: bool) -> Vec<usize> {
+fn resolve_csv_col_indices_opts(
+    spec: &str,
+    headers: &[String],
+    zero_based: bool,
+) -> Result<Vec<usize>, String> {
     resolve_csv_col_indices_ext(spec, headers, zero_based, false)
 }
 
@@ -10633,7 +10632,7 @@ fn resolve_csv_col_indices_ext(
     headers: &[String],
     zero_based: bool,
     is_exclude: bool,
-) -> Vec<usize> {
+) -> Result<Vec<usize>, String> {
     let base = if zero_based { 0isize } else { 1isize };
     let resolve_single = |token: &str| -> Option<usize> {
         if let Ok(n) = token.parse::<isize>() {
@@ -10693,9 +10692,14 @@ fn resolve_csv_col_indices_ext(
             }
         } else if let Some(idx) = resolve_single(p) {
             out.push(idx);
+        } else if !is_exclude && p.parse::<isize>().is_err() {
+            return Err(format!(
+                "ColumnIdentifierError: Column '{p}' is invalid. It is neither an integer nor a column name. Column names are: '{}'\n",
+                headers.join("', '")
+            ));
         }
     }
-    out
+    Ok(out)
 }
 
 fn resolve_csvkit_columns(
@@ -10703,17 +10707,17 @@ fn resolve_csvkit_columns(
     not_cols_spec: Option<&str>,
     headers: &[String],
     zero_based: bool,
-) -> Vec<usize> {
+) -> Result<Vec<usize>, String> {
     let mut selected: Vec<usize> = if let Some(spec) = cols_spec {
-        resolve_csv_col_indices_ext(spec, headers, zero_based, false)
+        resolve_csv_col_indices_ext(spec, headers, zero_based, false)?
     } else {
         (0..headers.len()).collect()
     };
     if let Some(not_spec) = not_cols_spec {
-        let excluded = resolve_csv_col_indices_ext(not_spec, headers, zero_based, true);
+        let excluded = resolve_csv_col_indices_ext(not_spec, headers, zero_based, true)?;
         selected.retain(|idx| !excluded.contains(idx));
     }
-    selected
+    Ok(selected)
 }
 
 fn decompress_gzip_if_needed(bytes: Vec<u8>, budget: &ExecutionBudget) -> Result<Vec<u8>, String> {
@@ -12064,17 +12068,23 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         return ok_out(&out);
     }
 
-    let selected = resolve_csvkit_columns(
-        cols_spec.as_deref(),
-        not_cols_spec.as_deref(),
-        &headers,
-        zero_based,
-    );
-
     let mut out = String::new();
     if add_bom {
         out.push('\u{feff}');
     }
+    let selected = match resolve_csvkit_columns(
+        cols_spec.as_deref(),
+        not_cols_spec.as_deref(),
+        &headers,
+        zero_based,
+    ) {
+        Ok(selected) => selected,
+        Err(error) => {
+            let mut result = err_out(&error, 1);
+            result.stdout = out;
+            return result;
+        }
+    };
     let mut header_row: Vec<String> = selected
         .iter()
         .map(|&idx| headers.get(idx).cloned().unwrap_or_default())
@@ -12210,10 +12220,11 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         rows[0].clone()
     };
     let (col_indices, use_any): (Vec<usize>, bool) = if let Some(ref spec) = cols_spec {
-        (
-            resolve_csv_col_indices_opts(spec, &data_headers, zero_based),
-            any_match,
-        )
+        let indices = match resolve_csv_col_indices_opts(spec, &data_headers, zero_based) {
+            Ok(indices) => indices,
+            Err(error) => return err_out(&error, 1),
+        };
+        (indices, any_match)
     } else {
         ((0..data_headers.len()).collect(), true)
     };
@@ -12529,7 +12540,10 @@ fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         );
     }
 
-    let indices = resolve_csvkit_columns(cols_spec.as_deref(), None, &headers, zero_based);
+    let indices = match resolve_csvkit_columns(cols_spec.as_deref(), None, &headers, zero_based) {
+        Ok(indices) => indices,
+        Err(error) => return err_out(&error, 1),
+    };
 
     struct ColStat {
         col_id: usize,
@@ -13176,6 +13190,7 @@ fn cmd_csvjson(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
     let resolve_one = |spec: &str| -> Option<usize> {
         resolve_csv_col_indices_opts(spec, &headers, zero_based)
+            .ok()?
             .into_iter()
             .next()
     };
@@ -21032,8 +21047,8 @@ fn cmd_csvjoin(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             .map(|(t_idx, name)| {
                 let hdr = &tables[t_idx].0;
                 resolve_csv_col_indices_opts(name, hdr, zero_based)
-                    .into_iter()
-                    .next()
+                    .ok()
+                    .and_then(|indices| indices.into_iter().next())
             })
             .collect()
     };
@@ -36594,7 +36609,10 @@ fn cmd_csvsort(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         (normalize_csvkit_headers(&rows[0]), rows[1..].to_vec())
     };
     let sort_indices: Vec<usize> = if let Some(ref spec) = cols_spec {
-        let v = resolve_csv_col_indices_opts(spec, &headers, zero_based);
+        let v = match resolve_csv_col_indices_opts(spec, &headers, zero_based) {
+            Ok(indices) => indices,
+            Err(error) => return err_out(&error, 1),
+        };
         if v.is_empty() {
             (0..headers.len()).collect()
         } else {

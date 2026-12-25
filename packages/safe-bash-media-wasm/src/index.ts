@@ -7,6 +7,7 @@ import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
 import { writeBytes } from 'safe-bash-contracts/io';
+import { yieldTurn } from 'safe-bash-contracts/yield';
 
 export { commandRuntimeIdentity };
 import type { MediaWasmLimits } from './options.js';
@@ -123,7 +124,11 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
           const length = requestArgs[0] as number;
           if (!Number.isSafeInteger(length) || length < 0 || length > 65536) throw new TypeError('Invalid media read');
           if (length === 0) return new Uint8Array();
+          let pulls = 0;
           while (offset === fragment.length) {
+            // Ready empty chunks consume no byte budget but must let host cancellation run.
+            if (pulls === 64) { await yieldTurn(signal); pulls = 0; }
+            pulls++;
             const next = await input.next();
             signal.throwIfAborted();
             if (next.done) return new Uint8Array();
@@ -201,7 +206,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
             let value: unknown, failure: { message: string; code?: string } | undefined;
             try { value = await dispatch(message); }
             catch (error) {
-              if (budgetFailed) return;
+              if (budgetFailed || signal.aborted) return;
               const code = (error as { code?: string }).code;
               failure = { message: String(error), ...(code === undefined ? {} : { code }) };
             }

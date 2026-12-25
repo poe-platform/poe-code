@@ -4,7 +4,8 @@ import { atomicWaitStates } from "../interp/atomic-wait-state.js";
 import { weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
 import { guestProxyStates, guestProxyRevokers } from "../interp/guest-proxy.js";
-import { mappedArgumentStates } from "../interp/arguments.js";
+import { mappedArgumentStates, unrestrictedArgumentObjects } from "../interp/arguments.js";
+import { ownSerializableSymbolKeys } from "./symbols.js";
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-call-state.js";
 import { getFunctionRealmPrototype } from "../interp/function-realm.js";
@@ -97,6 +98,7 @@ export type GuestHeapNode<T> =
   | {kind: "guest-source"; functionKind: Exclude<DynamicSource["kind"], "eval">; parameters: string; body: string}
   | {kind: "guest-script"; context: EvalSourceContext; body: string}
   | {kind: "mapped-arguments"; scope: T; parameters: Array<[string, string]>; state: GuestObjectState<T>; nativeIterator: boolean}
+  | {kind: "guest-arguments"; state: GuestObjectState<T>; nativeIterator: boolean; restrictedCallee: boolean}
   | {kind: "async-generator-driver"; generator: T; requests: Array<{method:"next"|"return"|"throw";value:T;resultPrototype?:T;capability:{promise:T;resolve:T;reject:T}}>;
       phase:"idle"|"waiting";suspension:"await"|"yield";awaitKind:"body"|"return";generation:number}
   | {kind: "async-generator-handler"; driver:T;owner:T;action:"fulfilled"|"rejected";generation:number;state:GuestObjectState<T>}
@@ -233,6 +235,24 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (mapped !== undefined) return {kind: "mapped-arguments", scope: encode(mapped.scope),
     parameters: [...mapped.parameters], nativeIterator: Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value === Array.prototype.values,
     state: captureObjectState(value, entry => encode(entry === Array.prototype.values ? undefined : entry))!};
+  if (isSandboxArguments(value) && (hasGuestObjectState(value) || hasExplicitSandboxPrototype(value) || privateElements.has(value)
+      || ownSerializableSymbolKeys(value).some(key => key !== Symbol.iterator)
+      || Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value !== Array.prototype.values)) {
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const nativeIterator = Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value === Array.prototype.values;
+    const restrictedCallee = !unrestrictedArgumentObjects.has(value);
+    // Native arguments intrinsics have explicit wire markers. All guest
+    // descriptors, including their order and accessor closures, stay intact.
+    if (nativeIterator) descriptors[Symbol.iterator] = {...descriptors[Symbol.iterator], value: undefined};
+    if (restrictedCallee) descriptors.callee = {value: undefined, configurable: false, enumerable: false, writable: false};
+    const properties = Object.defineProperties(Object.create(null), descriptors);
+    if (!Object.isExtensible(value)) Object.preventExtensions(properties);
+    return {kind: "guest-arguments", nativeIterator, restrictedCallee, state: {
+      properties: serializePropertyDescriptors(properties, encode),
+      ...(hasExplicitSandboxPrototype(value) ? {prototype: encode(getSandboxPrototype(value))} : {}),
+      ...(privateElements.has(value) ? {privateElements: capturePrivateElements(privateElements.get(value)!, encode)} : {})
+    }};
+  }
   const weakState = weakCollectionStates.get(value);
   if (weakState !== undefined) return {
     kind: "guest-weakcollection", collectionKind: weakState.kind,

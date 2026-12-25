@@ -28,7 +28,7 @@ import { createSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields, type
 let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean }> | undefined;
 
 const objectKinds = ["object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
-  "arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
+  "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
   "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
   "aggregate-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
   "pending-promise", "promise-reaction", "guest-function", "guest-class", "guest-generator", "mapped-arguments",
@@ -118,6 +118,26 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (!["normal", "async", "generator", "async-generator", "module"].includes(String(source.functionKind))
       || typeof source.parameters !== "string" || typeof source.body !== "string") throw new TypeError("Invalid dynamic source.");
     if (source.functionKind === "module" && source.parameters !== "") throw new TypeError("Module sources cannot have parameters.");
+    return true;
+  }
+  if (record(raw).kind === "guest-arguments") {
+    const node = record(raw);
+    fields(node, ["kind", "state", "nativeIterator", "restrictedCallee"]);
+    if (typeof node.nativeIterator !== "boolean" || typeof node.restrictedCallee !== "boolean")
+      throw new TypeError("Invalid arguments intrinsic flags.");
+    validateGuestHeapNode({kind: "guest-object", state: node.state}, heap, maxArrayLength);
+    const properties = array(record(record(node.state).properties).properties).map(array);
+    if (node.nativeIterator) {
+      const iterator = properties.find(([key]) => typeof key === "object" && key !== null
+        && record(heap[String(record(key).id)]).wellKnown === "iterator");
+      if (iterator === undefined || record(iterator[1]).kind !== "data" || !absent(record(iterator[1]).value))
+        throw new TypeError("Invalid native arguments iterator descriptor.");
+    }
+    if (node.restrictedCallee) {
+      const callee = record(properties.find(([key]) => key === "callee")?.[1]);
+      if (callee.kind !== "data" || !absent(callee.value) || callee.writable !== false || callee.enumerable !== false || callee.configurable !== false)
+        throw new TypeError("Invalid restricted arguments callee descriptor.");
+    }
     return true;
   }
   if (record(raw).kind === "mapped-arguments") {
@@ -418,7 +438,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(close, ["kind", "value", "index"]);
           integer(close.index);
           if (typeof close.value !== "string") reference(close.value,
-            ["array", "guest-array", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+            ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
         } else throw new TypeError("Invalid iterator close continuation.");
       }
     }
@@ -1363,7 +1383,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (typeof iterator.value === "string" && (iterator.index as number) > iterator.value.length)
                 throw new TypeError("Invalid string iterator cursor.");
               if (typeof iterator.value !== "string") {
-                const target = reference(iterator.value, ["array", "guest-array", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+                const target = reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
                 if (["guest-generator", "collection-iterator", "regexp-iterator"].includes(String(target.kind)) && iterator.index !== 0)
                   throw new TypeError("Invalid stateful iterator cursor.");
                 if ((target.kind === "map" && (iterator.index as number) > array(target.entries).length) ||

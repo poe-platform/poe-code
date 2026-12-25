@@ -24,7 +24,8 @@ import { createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationCon
 import { createBuiltinBindings } from "../interp/globals.js";
 import { listIntrinsicIdentities, resolveIntrinsicIdentity } from "../interp/intrinsics.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
-import { createMappedSandboxArguments, mappedArgumentStates } from "../interp/arguments.js";
+import { createMappedSandboxArguments, mappedArgumentStates, sandboxArgumentsBrand, unrestrictedArgumentObjects } from "../interp/arguments.js";
+import { markDescriptorObject } from "../interp/object-model.js";
 import type { DynamicSource } from "../parse/dynamic-source.js";
 import { functionStrictness } from "../parse/function-source.js";
 import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment } from "../modules/registry.js";
@@ -1110,6 +1111,27 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
       const mapping = mappedArgumentStates.get(args)!;
       for (const [key, name] of serialized.parameters) mapping.parameters.set(key, name);
+    });
+    return args as RuntimeSnapshotValue;
+  }
+
+  if (serialized.kind === "guest-arguments") {
+    const args = Object.defineProperty({}, sandboxArgumentsBrand, {value: true});
+    state.heapValueById.set(id, args as RuntimeSnapshotValue);
+    if (!serialized.restrictedCallee) unrestrictedArgumentObjects.add(args);
+    state.initializeIterators.push(() => {
+      const properties = Object.create(null);
+      restorePropertyDescriptors(properties, serialized.state.properties, (entry: SerializedSnapshotValue) => deserializeValue(entry, state));
+      const descriptors: Record<PropertyKey, PropertyDescriptor> = Object.getOwnPropertyDescriptors(properties);
+      if (serialized.nativeIterator) descriptors[Symbol.iterator] = {...descriptors[Symbol.iterator], value: Array.prototype.values};
+      if (serialized.restrictedCallee) descriptors.callee = Object.getOwnPropertyDescriptor(createSandboxArguments([]), "callee")!;
+      Object.defineProperties(args, descriptors);
+      markDescriptorObject(args);
+      if (serialized.state.prototype !== undefined)
+        setSandboxPrototype(args, deserializeValue(serialized.state.prototype, state) as object | null, state.budget);
+      if (serialized.state.privateElements !== undefined)
+        privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
+      if (!serialized.state.properties.extensible) Object.preventExtensions(args);
     });
     return args as RuntimeSnapshotValue;
   }

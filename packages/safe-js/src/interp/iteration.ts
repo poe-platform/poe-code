@@ -18,7 +18,8 @@ import { isSandboxCollectionIterator, nextCollectionIterator } from "./collectio
 import { isSandboxRegExpIterator } from "./regexp-iterator.js";
 import { nextObservableRegExpIterator, nextRegExpIterator } from "./methods/regexp-iterator.js";
 import { Budget, isFatalSandboxError } from "./budget.js";
-import { sandboxString } from "./string-coercion.js";
+import { sandboxNumber, sandboxString } from "./string-coercion.js";
+import { isSandboxArguments, type SandboxArguments } from "./arguments.js";
 import { awaitSandboxValue, awaitWithSignal } from "./cancel.js";
 import { HostCallResumabilityError } from "./host-call.js";
 import { suspendJob } from "./jobs.js";
@@ -75,7 +76,7 @@ export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget:
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be restored.");
   if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal);
   if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal), budget, signal, context);
-  if (Array.isArray(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
+  if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
     ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),
         snapshot.value.async ? { asyncProtocol: true as const } : {})
@@ -144,6 +145,8 @@ export async function getSandboxIteratorFromMethod(
   asyncProtocol = false,
   signal?: AbortSignal
 ): Promise<SandboxIterator> {
+  if (!asyncProtocol && isSandboxArguments(value) && typeof factory === "function" && factory === Array.prototype.values)
+    return arrayIterator(value, context, budget);
   if (!asyncProtocol && (isSandboxMap(value) || isSandboxSet(value)) &&
       typeof factory === "object" && factory !== null &&
       getIntrinsicIdentity(factory) === JSON.stringify(isSandboxMap(value)
@@ -501,14 +504,17 @@ export function getSandboxIterator(
   return syncIterator(iterator);
 }
 
-function arrayIterator(value: SandboxValue[], context: SandboxCallContext, budget?: Budget, initialIndex = 0): SandboxIterator {
+function arrayIterator(value: SandboxValue[] | SandboxArguments, context: SandboxCallContext, budget?: Budget, initialIndex = 0): SandboxIterator {
   let index = initialIndex;
   return {
     asynchronous: true,
     snapshotIndex: () => index,
     snapshot: () => ({ kind: "builtin", value, index }),
     next: async () => {
-      if (index >= value.length) return { done: true, value: undefined };
+      const length = Array.isArray(value) ? value.length
+        : await sandboxNumber(await context.getProperty!(value, "length"), budget ?? new Budget(), context);
+      if (index >= (Number.isNaN(length) ? 0 : Math.min(Math.max(Math.trunc(length), 0), Number.MAX_SAFE_INTEGER)))
+        return { done: true, value: undefined };
       budget?.visitNode();
       return { done: false, value: await context.getProperty!(value, index++) };
     }

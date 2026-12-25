@@ -7630,8 +7630,9 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
     }
     // Runtime errors discard the current input unit, including statements
     // after semicolons, and resume at the next top-level newline.
-    'input: for unit in split_bc_top_stmts(&no_comments, false) {
-        for stmt in split_bc_top_stmts(&unit, true) {
+    let (units, unfinished_block) = split_bc_top_stmts(&no_comments, false);
+    'input: for unit in units {
+        for stmt in split_bc_top_stmts(&unit, true).0 {
             let stmt = extract_bc_defines(&stmt, &mut bc);
             let output_start = bc.output.len();
             let flow = exec_bc_stmt(&stmt, &mut bc, 0);
@@ -7664,6 +7665,9 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
         bc.stderr
             .push_str(&format!("(standard_in) {line}: illegal character: \"\n"));
     }
+    if unfinished_block && !bc.halted {
+        bc.stderr.push_str("(standard_in) 1: syntax error\n");
+    }
     BuiltinOutcome {
         stdout: bc.output,
         stderr: bc.stderr,
@@ -7680,7 +7684,7 @@ enum BcFlow {
     Return(BcVal),
 }
 
-fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> Vec<String> {
+fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<String>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut pdepth = 0i32;
@@ -7739,12 +7743,15 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> Vec<String> {
             _ => cur.push(ch),
         }
     }
+    // An unfinished block is a parse error, even if its branch would not run.
+    // Keep completed statements, but never evaluate the incomplete tail.
+    let unfinished_block = bdepth > 0;
     let t = cur.trim();
     // An unfinished string cannot form an executable input unit.
-    if !in_quote && !t.is_empty() {
+    if !in_quote && !t.is_empty() && !unfinished_block {
         out.push(t.to_string());
     }
-    out
+    (out, unfinished_block)
 }
 
 fn resolve_bc_lvalue_key(lhs: &str, bc: &mut BcEnv, depth: usize) -> Result<String, String> {
@@ -7896,7 +7903,7 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
         return BcFlow::Return(v);
     }
     if s.starts_with('{') && s.ends_with('}') {
-        for st in split_bc_top_stmts(&s[1..s.len() - 1], true) {
+        for st in split_bc_top_stmts(&s[1..s.len() - 1], true).0 {
             let flow = exec_bc_stmt(&st, bc, depth + 1);
             if !matches!(flow, BcFlow::None) {
                 return flow;
@@ -8404,7 +8411,7 @@ fn eval_bc_func(
         return Some(BcVal::default());
     }
     let (params, body, is_void) = bc.funcs.get(fname)?.clone();
-    let stmts = split_bc_top_stmts(&body, true);
+    let (stmts, _) = split_bc_top_stmts(&body, true);
     let mut auto_names: Vec<String> = params.clone();
     for st in &stmts {
         if let Some(rest) = st.trim().strip_prefix("auto ") {

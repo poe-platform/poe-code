@@ -10,6 +10,7 @@ mod magick_extent;
 mod magick_gaussian_blur;
 mod magick_generated_allocation;
 mod magick_gif_transparency;
+mod magick_groups;
 mod magick_page;
 mod magick_pam;
 mod magick_perspective;

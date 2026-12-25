@@ -115,6 +115,8 @@ impl Modifier<'_> {
 
 #[derive(Clone, Copy)]
 pub(super) enum Step<'a> {
+    Open,
+    Close,
     Input(&'a str, (u32, u32), Kernel),
     Write(&'a str, f64, bool),
     Edit(&'a str, &'a str, usize),
@@ -140,6 +142,11 @@ pub(super) struct Scene {
 
 pub(super) struct Images {
     pub frames: Vec<Scene>,
+}
+
+struct Group {
+    stack: Vec<(Rc<Scene>, usize)>,
+    retained: usize,
 }
 
 pub(super) enum SceneName {
@@ -455,17 +462,62 @@ pub(super) fn evaluate(
     steps: &[(usize, Step)],
     end: usize,
     transform: impl Fn(&mut Raster, Range<usize>, bool) -> Result<(bool, bool), &'static str>,
-    limit: usize,
+    budget: &crate::ExecutionBudget,
     read_file: impl Fn(&str) -> Result<Vec<u8>, String>,
     snapshots: &mut Snapshots,
 ) -> Result<Option<Images>, String> {
-    // Defer each image's pixel operations until the next append. Later inputs
-    // don't see operations that occurred before they joined the stack.
+    // Finish pending operations at group boundaries, so suspended parents never
+    // see operations applied inside a child list.
     let mut stack: Vec<(Rc<Scene>, usize)> = Vec::new();
+    let mut parents: Vec<Group> = Vec::new();
+    let mut suspended = 0usize;
     let mut retained = 0usize;
     for (at, step) in steps {
+        budget.check_cancelled()?;
+        let limit = budget.limits.max_input_bytes.saturating_sub(suspended);
         let first = stack.len();
         match step {
+            Step::Open | Step::Close => {
+                retained = 0;
+                for (scene, start) in &mut stack {
+                    budget.check_cancelled()?;
+                    let scene = Rc::make_mut(scene);
+                    let (keep, alpha) =
+                        transform(&mut scene.image, *start..*at, scene.timing.is_some())?;
+                    scene.png_alpha = alpha;
+                    if !keep {
+                        scene.timing = None;
+                    }
+                    *start = *at;
+                    retained = retained
+                        .saturating_add(scene.image.pixel_bytes())
+                        .saturating_add(size_of::<Scene>() + size_of::<(Rc<Scene>, usize)>());
+                    if retained > limit {
+                        return Err("image exceeds memory budget".into());
+                    }
+                }
+                if matches!(step, Step::Open) {
+                    let reserved = retained.saturating_add(size_of::<Group>());
+                    if reserved > limit {
+                        return Err("image group exceeds memory budget".into());
+                    }
+                    suspended += reserved;
+                    parents.push(Group {
+                        stack: std::mem::take(&mut stack),
+                        retained,
+                    });
+                    retained = 0;
+                } else {
+                    let mut parent = parents.pop().ok_or("unbalanced parenthesis ')'")?;
+                    suspended -= parent.retained + size_of::<Group>();
+                    for (_, start) in &mut parent.stack {
+                        *start = *at;
+                    }
+                    parent.stack.append(&mut stack);
+                    stack = parent.stack;
+                    retained = retained.saturating_add(parent.retained);
+                }
+            }
             Step::Input(token, size, kernel) => {
                 let (spec, modifier, tiles) = tile_operand(token);
                 if spec.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("mpr:")) {
@@ -664,6 +716,35 @@ pub(super) fn evaluate(
                 }
                 for (path, bytes) in writes {
                     snapshots.stage(path, bytes, limit)?;
+                }
+            }
+            Step::Edit("+clone" | "-clone", spec, _) => {
+                // Within parentheses, clone reads the immediately enclosing list,
+                // even when the current group already contains images.
+                let source = parents.last().map_or(&stack, |parent| &parent.stack);
+                let selected = indices(spec, source.len(), limit, false)?;
+                if selected.is_empty() {
+                    return Err(format!("no such image '-clone': {spec}"));
+                }
+                for &index in &selected {
+                    let bytes = if parents.is_empty() {
+                        0
+                    } else {
+                        source[index].0.image.pixel_bytes().saturating_add(size_of::<Scene>())
+                    };
+                    retained = retained
+                        .saturating_add(bytes)
+                        .saturating_add(size_of::<(Rc<Scene>, usize)>());
+                    if retained > limit {
+                        return Err("image exceeds memory budget".into());
+                    }
+                }
+                for index in selected {
+                    if let Some(parent) = parents.last() {
+                        stack.push((parent.stack[index].0.clone(), *at));
+                    } else {
+                        stack.push(stack[index].clone());
+                    }
                 }
             }
             Step::Edit(op @ ("+swap" | "-swap"), spec, _) => {
@@ -980,9 +1061,14 @@ pub(super) fn evaluate(
             }
         }
     }
+    if !parents.is_empty() {
+        return Err("unbalanced parenthesis '(end of cli)'".into());
+    }
+    let limit = budget.limits.max_input_bytes;
     retained = 0;
     let mut frames = Vec::with_capacity(stack.len());
     for (scene, start) in stack {
+        budget.check_cancelled()?;
         let mut scene = Rc::unwrap_or_clone(scene);
         let im = &mut scene.image;
         let (keep, alpha) = transform(im, start..end, scene.timing.is_some())?;

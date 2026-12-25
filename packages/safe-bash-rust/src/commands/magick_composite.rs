@@ -249,7 +249,7 @@ pub(super) fn run(
         &steps,
         0,
         |_, _, gif| Ok((true, gif)),
-        budget.limits.max_input_bytes,
+        budget,
         |path| crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)),
         &mut Default::default(),
     ) {

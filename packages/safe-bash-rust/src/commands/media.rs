@@ -13898,6 +13898,7 @@ fn cmd_magick(
     let mut mogrify_path: Option<String> = None;
     let mut canvas = None;
     let mut has_pseudo_input = false;
+    let mut has_groups = false;
     let mut pos_files: Vec<String> = Vec::new();
     let mut unsupported_option = None;
     let mut i = 0usize;
@@ -13907,7 +13908,7 @@ fn cmd_magick(
         if i + 1 < args.len()
             && let Some(parsed) = Canvas::parse(base)
         {
-            if !is_mogrify && pos_files.is_empty() && !has_pseudo_input {
+            if !is_mogrify && pos_files.is_empty() && !has_pseudo_input && !has_groups {
                 ops.clear();
                 stack_steps.clear();
             }
@@ -13932,6 +13933,18 @@ fn cmd_magick(
             continue;
         }
         match args[i].as_str() {
+            "(" | ")" => {
+                has_groups = true;
+                stack_steps.push((
+                    ops.len(),
+                    if arg == "(" {
+                        magick_stack::Step::Open
+                    } else {
+                        magick_stack::Step::Close
+                    },
+                ));
+                i += 1;
+            }
             "-set" | "+set" => {
                 let count = if arg == "-set" { 2 } else { 1 };
                 if i + count >= args.len() - usize::from(!is_mogrify) {
@@ -14691,7 +14704,7 @@ fn cmd_magick(
                 i += 1;
             }
             a if a == "-" || !a.starts_with('-') && !a.starts_with('+') => {
-                if !is_mogrify && pos_files.is_empty() && !has_pseudo_input {
+                if !is_mogrify && pos_files.is_empty() && !has_pseudo_input && !has_groups {
                     ops.clear();
                     stack_steps.clear();
                 }
@@ -15058,7 +15071,7 @@ fn cmd_magick(
                 steps,
                 ops.len(),
                 transform,
-                limit,
+                budget,
                 read_input,
                 &mut snapshots,
             ) {
@@ -15574,7 +15587,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
                     im.resize(&spec, kernel, limit)?;
                     Ok((false, false))
                 },
-                limit,
+                budget,
                 |_| crate::commands::collect_operand(fs, budget, &full),
                 &mut Default::default(),
             ) {

@@ -1,5 +1,8 @@
 use super::png_pixels::Raster;
 
+#[path = "video_filter/eq.rs"]
+mod eq;
+
 #[path = "video_filter/lutrgb.rs"]
 mod lutrgb;
 
@@ -14,6 +17,10 @@ pub(super) struct Filter<'a> {
 
 impl<'a> Filter<'a> {
     pub fn apply_frame(&self, mut frame: super::y4m::Frame, limit: usize) -> Result<super::y4m::Frame, String> {
+        if self.name == "eq" {
+            eq::apply(self.raw, &mut frame, limit)?;
+            return Ok(frame);
+        }
         // Temporal selection and no-op filters must not round-trip decoded
         // YUV through clipped RGB values.
         if !matches!(self.name, "hflip" | "vflip" | "negate" | "lutrgb" | "format" | "transpose" | "rotate" | "crop" | "pad" | "drawbox" | "drawtext" | "subtitles" | "scale")

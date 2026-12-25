@@ -7,7 +7,7 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 async function fixture(count = 1, password = "", stream = true) {
   const original = PdfDocument.create(); const page = original.addPage(); const root = original.cos.resolveDict(original.cos.rootRef)!;
-  const action = (text: string, stream = false) => original.cos.allocateObject(cosDict({ S: cosName("JavaScript"), JS: stream ? original.cos.allocateObject(cosStream(new TextEncoder().encode(text))) : cosString(text) }));
+  const action = (text: string, stream = false) => original.cos.allocateObject(cosDict({ S: cosName("JavaScript"), JS: stream ? original.cos.allocateObject(cosStream(cosString(text).bytes)) : cosString(text) }));
   const open = action("open()"); const next = action("next()");dictSet(original.cos.resolveDict(open)!,"Next",cosArray([next,open]));dictSet(root,"OpenAction",open);
   const names = [cosString("duplicate"),open];for(let i=0;i<count;i++)names.push(cosString(`named${i}`),action("🙂".repeat(100)+i,stream));
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(names)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({JavaScript:tree}));
@@ -41,10 +41,10 @@ it("cancels an active script payload when the document closes",async()=>{
 });
 it.each([32,4096])("keeps %i generated script chunks under consumer backpressure",async chunks=>{
   const f=await fixture();let pulls=0,closed=false;
-  vi.spyOn(f.document.objects,"decodeStream").mockImplementation(async function*(){try{for(let i=0;i<chunks;i++){pulls++;yield new Uint8Array(64).fill(i%251);}}finally{closed=true;}});
+  vi.spyOn(f.document.objects,"decodeStream").mockImplementation(async function*(){try{for(let i=0;i<chunks;i++){pulls++;yield new Uint8Array(64).fill(128);}}finally{closed=true;}});
   const scripts=f.document.javaScripts();await scripts.next();await scripts.next();const script=(await scripts.next()).value!;expect(pulls).toBe(0);
-  let count=0;for await(const bytes of script.contents()){expect(bytes.length).toBe(64);expect(bytes[0]).toBe(count%251);expect(pulls).toBe(++count);await Promise.resolve();expect(pulls).toBe(count);}
-  expect(count).toBe(chunks);expect(closed).toBe(true);await scripts.return();await f.close();
+  let count=0;for await(const bytes of script.contents()){expect(bytes.length).toBeLessThanOrEqual(64);expect(new TextDecoder("utf-8",{fatal:true}).decode(bytes)).toBe("•".repeat(bytes.length/3));count+=bytes.length;expect(pulls*192-count).toBeLessThanOrEqual(192);const before=pulls;await Promise.resolve();expect(pulls).toBe(before);}
+  expect(count).toBe(chunks*192);expect(closed).toBe(true);await scripts.return();await f.close();
 });
 it("yields to timers while consuming generated script payloads",async()=>{
   const f=await fixture();vi.spyOn(f.document.objects,"decodeStream").mockImplementation(async function*(){for(let i=0;i<10000;i++)yield new Uint8Array(1);});
@@ -67,4 +67,17 @@ it.each([{ firstPage: 0 }, { firstPage: 2, lastPage: 1 }, { lastPage: NaN }])("r
   const f = await fixture();
   await expect(f.document.javaScripts(selection).next()).rejects.toThrow("page range");
   await f.close();
+});
+
+it("closes the decoded stream immediately when a script consumer stops", async () => {
+  const f = await fixture(); let pulls = 0, closed = false;
+  vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* () {
+    try { while (true) { pulls++; yield new Uint8Array(64).fill(128); } }
+    finally { closed = true; }
+  });
+  const scripts = f.document.javaScripts(); await scripts.next(); await scripts.next();
+  const payload = (await scripts.next()).value!.contents();
+  await payload.next(); await payload.return();
+  expect(pulls).toBe(1); expect(closed).toBe(true);
+  await scripts.return(); await f.close();
 });

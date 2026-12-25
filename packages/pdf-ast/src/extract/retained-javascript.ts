@@ -1,3 +1,4 @@
+import { PdfStringDecoder } from "../pdf-string-decoder.js";
 import { decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -65,12 +66,18 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
       if (script?.value.kind === "string" || (script?.stream && script.reference)) {
         yield { name: label, async *contents() {
           options.signal?.throwIfAborted();
-          if (script.stream && script.reference) {
-            for await (const bytes of document.objects.decodeStream(script.reference.objectNumber, script.reference.generationNumber)) {
-              await checkpoint(); yield bytes;
-            }
-          } else if (script.value.kind === "string") {
-            const text = decodePdfString(script.value), encoder = new TextEncoder();
+          const texts = async function* () {
+            if (script.stream && script.reference) {
+              const decoder = new PdfStringDecoder();
+              for await (const bytes of document.objects.decodeStream(script.reference.objectNumber, script.reference.generationNumber)) {
+                await checkpoint();
+                yield* decoder.push(bytes);
+              }
+              yield* decoder.finish();
+            } else if (script.value.kind === "string") yield decodePdfString(script.value);
+          };
+          const encoder = new TextEncoder();
+          for await (const text of texts()) {
             for (let at = 0; at < text.length;) {
               await checkpoint();
               let end = Math.min(text.length, at + Math.floor(chunkBytes / 3));

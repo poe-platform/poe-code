@@ -2,8 +2,9 @@
 
 Query CSV, JSON and Parquet, join local datasets, and keep a DuckDB database in
 your supplied SafeFS filesystem. The official DuckDB-Wasm 1.33.1-dev57.0 package
-provides the real DuckDB 1.5.4 engine; matching Parquet and JSON extensions are
-included for offline use.
+provides the real DuckDB 1.5.4 engine; matching Parquet, JSON and ICU extensions
+are included and loaded for offline use. ICU provides current date/time functions,
+named timezones (`SET TimeZone='America/New_York'`) and collations (`COLLATE de`).
 
 | Command | Use |
 | --- | --- |
@@ -43,6 +44,8 @@ DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
 in both delimited output and JSON strings.
 Timestamps use calendar text with their exact fractional seconds, including
 nanoseconds; timezone-aware timestamps include their UTC offset.
+The upstream Arrow bridge exports typed TIMESTAMPTZ results in UTC. Cast them
+to VARCHAR in SQL to display the session's `TimeZone` instead.
 TIME values use time-of-day text with exact fractional seconds; TIMETZ values
 also preserve their original UTC offset, including in nested values.
 Intervals retain their year/month, day and exact time components as text,
@@ -59,7 +62,7 @@ Cancellation can leave partial files, so use an application transaction or a
 separate output path when partial output is unsuitable.
 
 Each invocation runs in a disposable worker on Node.js, Bun or browsers.
-Instrumented native loops in the engine and both extensions check cancellation,
+Instrumented native loops in the engine and all extensions check cancellation,
 caller execution budgets and deadlines. Options accept these `limits`:
 
 | Limit | Default |

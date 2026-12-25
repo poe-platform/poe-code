@@ -226,8 +226,9 @@ export async function createMedia(options) {
       db.open({ path, accessMode: readonly ? 2 : 3, maximumThreads: 1, useDirectIO: true, allowUnsignedExtensions: true, arrowLosslessConversion: true });
       connection = db.connect();
       // Instrumented extension bytes differ from the signed upstream payload. The
-      // dynamic linker accepts only the two build-time hash-verified modules.
-      connection.query("SET autoinstall_known_extensions=false; SET autoload_known_extensions=false; LOAD '/.media-runtime/parquet.duckdb_extension.wasm'; LOAD '/.media-runtime/json.duckdb_extension.wasm';");
+      // dynamic linker accepts only the build-time hash-verified modules.
+      connection.query("SET autoinstall_known_extensions=false; SET autoload_known_extensions=false;");
+      for (const name of extensions.keys()) connection.query(`LOAD '/.media-runtime/${name}';`);
       const string = value => value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item) : String(value);
       const field = value => {
         const text = string(value);

@@ -211,7 +211,7 @@ test('formats quoted CSV and nested exact JSON values and rejects unbundled exte
     const json = await run(fs, ['-json', '-c', "select {'values': [1.25::decimal(10,2),-0.01::decimal(10,2)]} as nested"]);
     assert.equal(json.exitCode, 0, json.stderr);
     assert.deepEqual(JSON.parse(json.stdout), [{ nested: { values: ['1.25', '-0.01'] } }]);
-    for (const sql of ["LOAD httpfs", "select * from read_csv('/files/*.csv')"]) {
+    for (const sql of ["LOAD httpfs", "INSTALL httpfs; LOAD httpfs", "INSTALL httpfs FROM 'https://example.com/extensions'; LOAD httpfs", "select * from read_csv('/files/*.csv')"]) {
       const rejected = await run(fs, ['-c', sql]);
       assert.equal(rejected.exitCode, 1);
       assert.match(rejected.stderr, /packaged DuckDB extensions|globs are unavailable/);

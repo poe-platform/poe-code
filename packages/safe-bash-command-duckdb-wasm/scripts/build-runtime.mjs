@@ -85,6 +85,7 @@ try {
   const extensionPins = {
     parquet: '4845705bbd69fc9ad52878d96a505c73cae4a6c509822079cc2413e5eb437f95',
     json: '993b19f7929cc305b2529c548f2842e8e7a5b112d1c88f31c84798b51901ca16',
+    icu: 'ecdbbb29331f72103b8eb227db5792f186b191a4f7a359db8dda9919b0a736de',
   };
   for (const [name, sha256] of Object.entries(extensionPins)) {
     const url = `https://extensions.duckdb.org/v1.5.4/wasm_eh/${name}.duckdb_extension.wasm`;
@@ -110,7 +111,8 @@ try {
   });
   await writeFile('dist/runtime/duckdb.cjs', result.outputFiles[0].text + '\nvar createMedia = DuckdbCommand.createMedia;\n');
   await writeFile('dist/runtime/SOURCE.json', JSON.stringify({ package: '@duckdb/duckdb-wasm', version: '1.33.1-dev57.0', sha256: pins, extensions: { version: 'v1.5.4', platform: 'wasm_eh', sha256: extensionPins } }, null, 2) + '\n');
-  const notices = [await readFile('licenses/DUCKDB.txt', 'utf8')];
+  const notices = [await readFile('licenses/DUCKDB.txt', 'utf8'),
+    'https://raw.githubusercontent.com/duckdb/duckdb/08e34c447bae34eaee3723cac61f2878b6bdf787/extension/icu/third_party/icu/LICENSE\n\n' + await readFile('licenses/ICU.txt', 'utf8')];
   const seen = new Set();
   for (const input of Object.keys(result.metafile.inputs)) {
     let directory = dirname(resolve(input));

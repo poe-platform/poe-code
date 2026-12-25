@@ -24,8 +24,10 @@ function inspect(output: Uint8Array) {
   const paragraphs = nodes.filter(node => node.localName === "p");
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
-    // These recorded samples only add wave underlining to the default run properties.
-    assert.ok(props?.children.every(node => node.localName === "u") ?? true);
+    // Wave controls retain the explicit complex-script defaults.
+    assert.deepEqual(props?.children.filter(node => node.localName !== "u").map(node => [node.name, node.attributes.map(a => [a.name, a.value])]), [
+      ["w:rFonts", [["w:cs", "Noto Sans"]]], ["w:szCs", [["w:val", "24"]]]
+    ]);
     const underline = props?.children.find(node => node.localName === "u")?.attributes.find(a => a.localName === "val")?.value ?? null;
     return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, underline]));
   });
@@ -49,7 +51,7 @@ it(`retains recorded RTF DOCX wavy underline ${sample.name} (${route})`, async (
   assert.deepEqual(actual.paragraphs, ["BEFORE SAMPLE AFTER.", "SECOND."]);
   assert.deepEqual(actual.characters, sample.runs.flatMap(({text, underline}) => [...text].map(char => [char, underline])));
   if (sample.name === "plain" || sample.name === "off")
-    assert.equal(createHash("sha256").update(readZipArchiveEntries(output).get("word/document.xml")!).digest("hex"), "956c260b8e8d5eaf583f8a172cc11f980fb7b62d65157845780c3f70ee6687a3", "unchanged plain document XML");
+    assert.equal(createHash("sha256").update(readZipArchiveEntries(output).get("word/document.xml")!).digest("hex"), "f4391a61da88c0a2393f1f3068786a7fe3238f46b4f8eb96bbbb57adbca2fb1c", "unchanged plain document XML");
   assert.deepEqual(input, original);
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });

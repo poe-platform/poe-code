@@ -102,7 +102,10 @@ for (const route of ["file", "sync"] as const) it(`decodes legacy bullet Unicode
   assert.deepEqual(paragraphs.map(p => p.label), ["•", "·", undefined]);
   assert.deepEqual(paragraphs.map(p => p.font), ["Times New Roman", "Calibri", undefined]);
   const body = parseXml(decode(readZipArchiveEntries(output).get("word/document.xml")));
-  assert.ok([...elements(body)].filter(n => n.name === "w:rFonts").every(n => attr(n, "w:ascii") === "Calibri"));
+  for (const font of [...elements(body)].filter(n => n.name === "w:rFonts")) {
+    assert.equal(attr(font, "w:ascii") ?? "Calibri", "Calibri");
+    assert.equal(attr(font, "w:cs"), "Noto Sans");
+  }
 });
 
 for (const route of ["file", "sync"] as const) it(`keeps legacy bullets, decimal counters and modern lists independent (${route})`, async () => {

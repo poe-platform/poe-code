@@ -23,7 +23,7 @@ test("published SSHSIG signs every file inside command substitution", async () =
       assert.ok((await readFuseFile(fs, `/${file}.sig`)).length > 0);
       const verified = await shell.exec(`cat /${file} | ssh-keygen -Y check-novalidate -n file -s /${file}.sig`);
       assert.equal(verified.exitCode, 0, verified.stderr);
-      assert.ok(verified.stdout.startsWith('Good "file" signature'));
+      assert.ok(verified.stdout.startsWith('Good "file" signature with ED25519 key SHA256:'), verified.stdout);
     }
     const missingNamespace = await shell.exec("out=$(ssh-keygen -Y sign -f /key /first); status=$?; printf '%s:%s' \"$status\" \"$out\"");
     assert.equal(missingNamespace.stdout, "1:");

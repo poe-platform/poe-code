@@ -1,0 +1,36 @@
+{
+  "reference": "FFmpeg/FFprobe 6.1.1-3ubuntu5; sine=frequency=440:sample_rate=44100:duration=0.025, -threads 1 -c:a aac -f latm; ffprobe -f loas -show_streams -show_packets -of json",
+  "sha256": "2bf0fb048bb3231133d418a79f7ca237b2603e1a48b77245f0e492c0783967ea",
+  "input": "VuEKIAASCB/n+B7wEAJjC7MZsYFxmYlxiYGQABMFYt1Kg5E1K8evH711xLaqS1S0qSZJ3B0ICDCrl4u410lrXtLzHg3bHndXyeKWwZnyXzzprpHm7m3cWwcpcR19qm2rZsqnaqz7qrEcKxuKuNm0GzY2xYm5WW5Zzr2Jx2NxVxs1xnqzHRr81fmr81jn1s+tqWepY6NfmtM1fmr8+tn1s+tn1U+vzWGaw02dFnRWorUUqbGZjMxmY0VqK1FaixpsZmMzGJjRZ0VqK1FjRYzMZmMSUSU8U8USUS+F8l8kokp4p4p4ol8l8l8l94p4p4p4ol8l+KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKLgBW4Sb/kgCzTWybaKtVGSQTdmPA+f6f+zq2Fxer/xf/o49tSCan8e/+QvVyYMV6MPHluIqJkQxSGrmShNI4uwSCgnu2e0w7ixjlYMg2FswHrSnKbFATcdWcpsUybjrDYZ5q2dO3QNajWynyeGGLOZeHbjhhjhMZGWOEzgwMDXXcJCQkGBgZ3cJCQkGHMu7hJxoGZBs3tdwkJyX5+ZIbIzEcxniWW4JGUcgGBhyIyRgBGQ2i432jqMAIIJUYuA7eAPXvMMViQB/+/+M/A+1c/DLMPrn2/tvI7OF0vGD7P9s9n5rVqbD2j8v888b4P4pobeDxtXcB/X8L6P6f4nY5xhOjpAei+R9/5PB7fk61wkD3nj9V5vD6ji6UaWOV0AGhr1GnheUTGVgA4ABW4AeCgIxA2jgA",
+  "streams": [
+    {
+      "codec_name": "aac_latm",
+      "sample_rate": "44100",
+      "channels": 1,
+      "time_base": "1/28224000"
+    }
+  ],
+  "packets": [
+    {
+      "codec_type": "audio",
+      "stream_index": 0,
+      "size": "269",
+      "pos": "0",
+      "flags": "K__"
+    },
+    {
+      "codec_type": "audio",
+      "stream_index": 0,
+      "size": "297",
+      "pos": "269",
+      "flags": "K__"
+    },
+    {
+      "codec_type": "audio",
+      "stream_index": 0,
+      "size": "10",
+      "pos": "566",
+      "flags": "K__"
+    }
+  ]
+}

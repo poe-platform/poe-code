@@ -15,7 +15,12 @@ export function latmAst(): MediaAstPlugin {
       const doc = parseLoas(bytes, { ...options, decodeAudio: false });
       const result = buildProbeResultFromDoc(doc, bytes.length,
         options?.filename ?? "input.latm", { ...options, formatName: "loas", formatLongName: "LOAS AudioSyncStream" });
+      // Raw demux reads parse 1024 bytes before decoding their packets.
+      // Timing is learned after the read completing the first packet.
+      const timed = bytes.length > Math.ceil(doc.tracks[0]!.samples[0]!.size / 1024) * 1024;
       return { ...result,
+        packets: timed ? result.packets : result.packets?.map(({ codec_type, stream_index, size, pos, flags }) =>
+          ({ codec_type, stream_index, size, pos, flags })),
         packetData: new Map(doc.tracks[0]!.samples.map(sample => [`${sample.offset}:${sample.size}`, sample.data])),
         // Raw LOAS declares no track ID, language, frame count or default stream.
         streams: result.streams.map(stream => ({ ...stream,

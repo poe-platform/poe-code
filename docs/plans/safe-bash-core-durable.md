@@ -5749,3 +5749,13 @@ Independent installation/full checks are next. The package remains unhooked;
 this adds readonly behavior and does not establish full Bash compatibility.
 Root CI 51808992376 and 51809913496 failed; 51809454493 and the corresponding
 recent Pages runs were cancelled. Repository-wide success is not claimed.
+
+
+The initial readonly commit 27dd3904d2 passed an independently installed checkout
+(build/lint, all 3,585 tests, ten actual process restarts). A further signal probe
+then reproduced a retained-prefix write bypass: after before-declaration, a trap
+protecting x could still be overwritten by x=new export x or x=new declare -x x.
+Five new recovery cases cover both failures and three non-publishing controls.
+The fix extends the existing readonly checks to retained prefix publication;
+this follow-up will be delivered with the initial implementation. Snapshot format
+remains 134.

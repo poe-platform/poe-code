@@ -170,3 +170,23 @@ test('readonly array keys and scalar values preserve raw bytes through rejected 
     assert.deepEqual(state.variables.a.elements, [[[254], [253]]]); assert.deepEqual(state.readonlyVariables, ['x', 'a']);
   } finally { await fs.destroy(); }
 });
+
+for (const command of ['export x', 'declare -x x', 'export -n x', 'declare x', 'readonly x']) test('retained prefix publication cannot replace a newly protected binding: ' + command, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  const source = "x=old; trap 'readonly x' USR1; x=new " + command + '; rejected=$?; final=$x';
+  const publishes = command === 'export x' || command === 'declare -x x';
+  let execution = new DurableExecution(source, { fs, commands }), delivered = false;
+  try {
+    for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (!delivered && event.kind === 'before-declaration') { delivered = true; execution.deliverSignal('USR1'); }
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    }
+    assert.ok(delivered); assert.equal(execution.executionState, 'finished');
+    const state = JSON.parse(execution.snapshot());
+    assert.equal(state.variables.x, 'old'); assert.equal(state.variables.final, 'old');
+    assert.equal(state.variables.rejected, publishes ? '1' : '0');
+    assert.deepEqual(state.readonlyVariables, ['x']);
+    assert.equal(new TextDecoder().decode(execution.result.stderr).includes('readonly variable'), publishes);
+  } finally { await fs.destroy(); }
+});

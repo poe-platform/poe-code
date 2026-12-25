@@ -1386,7 +1386,7 @@ export class DurableExecution {
             const name = equals === -1 ? argument : sliceValue(argument, 0, append ? equals - 1 : equals);
             if (typeof name !== 'string' || !identifier(name)) {
               await this.#diagnostic(joinValues(['export: ', name, ': not a valid identifier\n'])); frame.status = 1;
-            } else if (equals !== -1 && state.readonlyVariables.includes(name)) {
+            } else if ((equals !== -1 || !frame.remove && Object.hasOwn(frame.assignments, name)) && state.readonlyVariables.includes(name)) {
               await this.#diagnostic(`${name}: readonly variable\n`); frame.status = 1;
             } else {
               const temporary = Object.hasOwn(frame.assignments, name);
@@ -1580,7 +1580,7 @@ export class DurableExecution {
           } else {
             const variables = frame.global ? this.#globalVariables() : !frame.local && Object.hasOwn(frame.assignments, name) ? frame.assignments : state.variables;
             const bound = Object.hasOwn(variables, name);
-            if (this.#readonlyAttribute(name, frame.global) && (frame.local ? !state.frames.some(entry => 'locals' in entry && entry.locals[name]?.declared) || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name) : equals !== -1 || builtin !== 'readonly' && frame.readonlyUnset)) {
+            if (this.#readonlyAttribute(name, frame.global) && (frame.local ? !state.frames.some(entry => 'locals' in entry && entry.locals[name]?.declared) || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name) : equals !== -1 || builtin !== 'readonly' && frame.readonlyUnset || !frame.global && frame.exportSet && Object.hasOwn(frame.assignments, name))) {
               await this.#diagnostic(`${builtin}: ${name}: readonly variable\n`); frame.status = 1; frame.index++; frame.phase = 'next'; continue;
             }
             if (frame.local && !frame.integer) {

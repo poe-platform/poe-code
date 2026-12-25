@@ -50,12 +50,14 @@ test('only the final writer causes EOF and the final reader causes broken pipe',
   assert.deepEqual(writePipe(pipe, Uint8Array.of(1, 2), 0), { kind: 'written', count: 2 });
   pipe = JSON.parse(JSON.stringify(pipe)); validatePipe(pipe, 4);
   releasePipe(pipe, 'read');
-  assert.equal(pipe.bytes.length, 0);
+  assert.deepEqual(pipe.bytes, [1, 2]);
+  validatePipe(JSON.parse(JSON.stringify(pipe)), 4);
   assert.deepEqual(writePipe(pipe, Uint8Array.of(3), 0), { kind: 'broken' });
   assert.deepEqual(writePipe(pipe, new Uint8Array(), 0), { kind: 'written', count: 0 });
   assert.throws(() => retainPipe(pipe, 'read'), /closed/i);
   assert.throws(() => releasePipe(pipe, 'read'), /closed/i);
   releasePipe(pipe, 'write');
+  assert.equal(pipe.bytes.length, 0);
   assert.throws(() => releasePipe(pipe, 'write'), /closed/i);
 });
 
@@ -65,7 +67,7 @@ test('pipe checkpoints reject invalid cursors, bytes, endpoints and raised capac
     null, {}, { ...pipe, capacity: 5 }, { ...pipe, capacity: 0 }, { ...pipe, capacity: 1.5 },
     { ...pipe, position: -1 }, { ...pipe, position: 2 }, { ...pipe, position: 0.5 },
     { ...pipe, bytes: [256] }, { ...pipe, bytes: [1.5] }, { ...pipe, bytes: [1, 2, 3, 4, 5] },
-    { ...pipe, readers: -1 }, { ...pipe, writers: 1.5 }, { ...pipe, readers: 0 },
+    { ...pipe, readers: -1 }, { ...pipe, writers: 1.5 }, { ...pipe, readers: 0, writers: 0 },
   ]) assert.throws(() => validatePipe(invalid, 4), /pipe/i);
   assert.throws(() => createPipe(0), /capacity/i);
   assert.throws(() => createPipe(Infinity), /capacity/i);

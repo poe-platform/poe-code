@@ -5,6 +5,7 @@ import { CommandRegistry, DurableExecution } from './index.js';
 import type { Description, Snapshot } from './machine.js';
 
 const fixtures: [string, string][] = [
+  ['exec {rw}<> <(:); wait "$!"; emit x >&"$rw"; exec {w}>/dev/fd/$rw; exec {rw}<&-; exec {r}</dev/fd/$w; exec {w}>&-; read -N1 -u"$r" value; exec {r}<&-; declare -p value', 'declare -- value="x"\n'],
   ['exec {rw}<> <(:); wait "$!"; : | { emit x >&"$rw"; read -N1 -u"$rw" value; declare -p value; }; exec {rw}<&-', 'declare -- value="x"\n'],
   ['f(){ exec {rw}<> <(:); wait "$!"; return 7; }; f; status=$?; emit x >&"$rw"; read -N1 -u"$rw" value; exec {rw}<&-; declare -p status value', 'declare -- status="7"\ndeclare -- value="x"\n'],
   ['(exec {rw}<> <(:); wait "$!"; exit 7); status=$?; declare -p status', 'declare -- status="7"\n'],

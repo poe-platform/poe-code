@@ -102,7 +102,10 @@ test('a pending descriptor read recovers explicitly without invoking either comm
     for (const task of [state, ...Object.values(state.tasks)]) for (const frame of task.frames) {
       if (frame.kind !== 'simple' || !frame.invocation?.started) continue;
       const reader = frame.args[0] === 'readfd';
-      if (reader) assert.deepEqual(frame.invocation.checkpoint.requests, [{ id: 0, kind: 'read', fd: 3, size: 1 }]);
+      if (reader) {
+        assert.deepEqual(frame.invocation.checkpoint.requests, [{ id: 1, kind: 'read', handle: 0, size: 1 }]);
+        assert.deepEqual(frame.invocation.checkpoint.handles, [{ id: 0, fd: 3, mode: 'r' }]);
+      }
       recoveries.set(frame.invocation.id, async (context, pending) => {
         for (const request of pending) {
           const bytes = await request.result;

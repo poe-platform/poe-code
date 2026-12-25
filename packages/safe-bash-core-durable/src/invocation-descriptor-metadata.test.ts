@@ -13,6 +13,7 @@ for (const source of [
   'inspect 3< <(:) 4<&3',
   'inspect 3> >(:) 4>&3',
   'inspect 3<> <(:) 4<&3',
+  'exec {r}< <(:); wait "$!"; exec {w}>/dev/fd/$r; inspect 3<&"$r" 4>&"$w"; exec {r}<&-; exec {w}>&-',
 ]) test('command filesystem aliases share descriptor identity across restore: ' + source, async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0;
   await writeFuseFile(fs, '/input', Uint8Array.of(65));

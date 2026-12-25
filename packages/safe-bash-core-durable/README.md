@@ -1638,6 +1638,36 @@ finish queued writes or receive queued reads, then continue the command through
 the supplied context. Partial writes resume at their saved offsets and retain
 their existing budget charge.
 
+Pipe files opened through a command's filesystem have independent reader/writer
+ownership. Opens and closes emit `before-command-open`, `after-command-open`,
+`before-command-close` and `after-command-close`, alongside the existing read/write
+events. A pipe can be opened for either direction or both, regardless of the
+direction of the inherited descriptor. Closing the last writer produces EOF;
+closing the last reader gives writers `EPIPE`. Unread bytes remain available if
+a reader is reopened while a writer still holds the pipe.
+
+The continuation's third argument contains previously opened pipe handles. Each
+has an `id`, original `fd`, `mode` (`r`, `w` or `rw`), and `read(size, signal?)`,
+`write(bytes, signal?)`, and `close()` methods. A pending open's `result` resolves
+to its handle. A pending close's `result` confirms its release. Use the supplied
+handles to continue existing operations; opening the descriptor path again
+acquires another handle. A zero-size read returns an empty byte array; a read at
+EOF returns `null`.
+
+```text
+before-command-open → acquire pipe ownership → after-command-open
+                                ↓ snapshot / restore
+                     continuation receives saved handle
+                                ↓
+before-command-close → release pipe ownership → after-command-close
+```
+
+Open handles share `maxPendingOperations` with queued I/O. Closing uses the
+handle's existing reservation, so a full budget still permits cleanup. Remaining
+handles close when the continuation finishes; termination releases them without
+starting a deferred continuation. Read/write requests retain their handle IDs,
+and close waits for operations already queued on that handle.
+
 ```ts
 import type { InvocationContinuation } from "@poe-platform/safe-bash-core-durable";
 
@@ -2321,7 +2351,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 144. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 145. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

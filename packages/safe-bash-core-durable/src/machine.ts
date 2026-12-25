@@ -30,7 +30,7 @@ import { advanceGlob, finishGlobDescent, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
-import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
+import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
 import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 import { mapfileOptions, type MapfileOptions } from './mapfile.js';
 
@@ -167,7 +167,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 144;
+  version: 145;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -314,8 +314,8 @@ type FrameBoundary = (
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" | "stop" | "continue" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: 'before-pipe-close'; sequence: number; offset: number; descriptor: string }
-  | { kind: 'before-command-read' | 'before-command-write'; sequence: number; offset: number; invocation: string; request: number }
-  | { kind: 'after-command-read' | 'after-command-write'; sequence: number; offset: number; invocation: string; request: number }
+  | { kind: 'before-command-read' | 'before-command-write' | 'before-command-open' | 'before-command-close'; sequence: number; offset: number; invocation: string; request: number }
+  | { kind: 'after-command-read' | 'after-command-write' | 'after-command-open' | 'after-command-close'; sequence: number; offset: number; invocation: string; request: number }
   | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
   | { kind: 'before-job-resume'; sequence: number; offset: number; job: string }
@@ -400,7 +400,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 144, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 145, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -460,7 +460,7 @@ export class DurableExecution {
       if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`Invocation is busy: ${frame.invocation.id}`);
       const checkpoint = binding.invocation.checkpoint();
       const previous = frame.invocation.checkpoint;
-      execution.#state.pendingOperations += checkpoint.requests.length - previous.requests.length;
+      execution.#state.pendingOperations += checkpoint.requests.filter(request => request.kind !== 'close').length - previous.requests.filter(request => request.kind !== 'close').length;
       execution.#state.pendingBytes += checkpoint.requests.reduce((sum, request) => sum + (request.kind === 'write' ? request.bytes.length : 0), 0)
         - previous.requests.reduce((sum, request) => sum + (request.kind === 'write' ? request.bytes.length : 0), 0);
       frame.invocation.checkpoint = checkpoint;
@@ -4909,7 +4909,7 @@ export class DurableExecution {
               if (change.backup !== null) delete fds[String(change.backup)];
             }
             frame.phase = 'invoke';
-            frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
+            frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [], handles: [] }, announced: [],
               context: { cwd: state.cwd, umask: state.umask, env: Object.fromEntries(Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1]))), fds } };
             return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
           }
@@ -6380,13 +6380,17 @@ export class DurableExecution {
   async #cancelInvocation(frame: Extract<Frame, { kind: 'simple' }>): Promise<void> {
     const pending = frame.invocation!;
     if (this.#recoveries.delete(pending.id)) {
+      for (const handle of pending.checkpoint.handles) {
+        this.#releaseCommandHandle(handle, pending.context.fds); this.#state.pendingOperations--;
+      }
       for (const request of pending.checkpoint.requests) {
-        this.#state.pendingOperations--;
+        if (request.kind !== 'close') this.#state.pendingOperations--;
         if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
       }
     } else if (pending.started) {
       const binding = this.invocations.get(pending.id)!;
       binding.controller.abort(new Error('Command interrupted'));
+      for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); }
       finally { this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding); }
     }
@@ -6398,8 +6402,9 @@ export class DurableExecution {
     const id = pending.id, controller = new AbortController(), saved = pending.context;
     if (!pending.started && (frame.exec || !hostedBuiltinNames.has(valueString(frame.args[0]!)))) this.#cleanupJobs();
     // Saved pending IO is already counted. Construction reserves those same requests again.
+    if (recovery) this.#state.pendingOperations -= pending.checkpoint.handles.length;
     if (recovery) for (const request of pending.checkpoint.requests) {
-      this.#state.pendingOperations--;
+      if (request.kind !== 'close') this.#state.pendingOperations--;
       if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
     }
     if (frame.exec) {
@@ -6416,11 +6421,12 @@ export class DurableExecution {
     const devices = createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => Object.keys(saved.fds).map(Number),
       get: fd => {
-        const id = saved.fds[String(fd)], key = id ?? fd;
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+        const id = saved.fds[String(fd)];
+        const description = id === undefined ? undefined : host.#state.descriptions[id];
+        const key = description?.kind === 'pipe' ? description.pipe : id ?? fd;
         const existing = descriptorSources.get(key);
         if (existing) return existing;
-        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-        const description = id === undefined ? undefined : host.#state.descriptions[id];
         let source: FuseDescriptorSource;
         if (!description || description.kind === 'file') {
           const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
@@ -6459,18 +6465,21 @@ export class DurableExecution {
             open: async options => {
               if (options?.synchronization) throw new FsError('ENOTSUP');
               const access = options?.access ?? 'read';
-              if (access !== 'write' && !readable || access !== 'read' && !writable) throw new FsError('EACCES');
+              if (description.kind !== 'pipe' && (access !== 'write' && !readable || access !== 'read' && !writable)) throw new FsError('EACCES');
+              const handle = description.kind === 'pipe' ? await invocation!.openDescriptor(fd, access === 'read' ? 'r' : access === 'write' ? 'w' : 'rw', options?.signal) : undefined;
               return {
                 getattr: async () => attr, fileInfo: async () => ({ seekable: false }),
                 probeRead: async () => {
-                  if (!readable) throw new FsError('EBADF');
+                  if (access === 'write') throw new FsError('EBADF');
                   if (description.kind !== 'pipe') return 'ready';
                   const pipe = DurableExecution.#invocationHosts.get(invocation!)!.#state.pipes[description.pipe]!;
                   return pipe.bytes.length > pipe.position || pipe.writers === 0 ? 'ready' : 'blocked';
                 },
-                read: async (_offset, size, options) => await invocation!.readDescriptor(fd, size, options?.signal) ?? new Uint8Array(),
-                ...(writable ? { write: async (_offset: bigint, bytes: Uint8Array, options?: { signal?: AbortSignal }) => { await invocation!.writeDescriptor(fd, bytes, options?.signal); return bytes.length; } } : {}),
-                release: async () => {},
+                read: async (_offset, size, options) => await (handle ? handle.read(size, options?.signal) : invocation!.readDescriptor(fd, size, options?.signal)) ?? new Uint8Array(),
+                ...(access !== 'read' ? { write: async (_offset: bigint, bytes: Uint8Array, options?: { signal?: AbortSignal }) => {
+                  if (handle) await handle.write(bytes, options?.signal); else await invocation!.writeDescriptor(fd, bytes, options?.signal); return bytes.length;
+                } } : {}),
+                release: async () => { if (handle) await handle.close(); },
               };
             },
           };
@@ -6488,9 +6497,9 @@ export class DurableExecution {
       checkBudget: () => {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
-      } }, async (context, requests) => {
+      } }, async (context, requests, handles) => {
       let failure: { reason: unknown } | undefined;
-      try { return await (recovery ?? definition.execute)(context, requests); }
+      try { return await (recovery ?? definition.execute)(context, requests, handles); }
       catch (reason) { failure = { reason }; throw reason; }
       finally {
         try { await fs.destroy(); }
@@ -6514,6 +6523,15 @@ export class DurableExecution {
     frame.phase = 'invoke';
     frame.invocation = { id, started: true, checkpoint: invocation.checkpoint(), announced: pending.announced, context: saved };
     this.#recoveries.delete(id);
+  }
+
+  #releaseCommandHandle(handle: InvocationHandleState, fds: Record<string, string>): void {
+    const description = this.#state.descriptions[fds[String(handle.fd)]!];
+    if (description?.kind !== 'pipe') throw new Error('Invalid command pipe handle');
+    const pipe = this.#state.pipes[description.pipe]!;
+    if (handle.mode !== 'w') releasePipe(pipe, 'read');
+    if (handle.mode !== 'r') releasePipe(pipe, 'write');
+    this.#notify();
   }
 
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
@@ -6563,16 +6581,34 @@ export class DurableExecution {
     }
     const blocked = new Set<string>();
     for (const request of invocation.requests) {
-      const id = binding.fds[String(request.kind === 'read' ? request.fd ?? 0 : request.fd)];
+      if (request.kind === 'close' && invocation.requests.some(other => (other.kind === 'read' || other.kind === 'write') && other.handle === request.handle)) continue;
+      const handle = 'handle' in request && request.handle !== undefined ? invocation.handles.find(handle => handle.id === request.handle) : undefined;
+      const inherited = binding.fds[String(handle?.fd ?? (request.kind === 'close' ? -1 : request.fd ?? 0))];
+      const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+      const id = description?.kind === 'pipe' && (request.kind === 'read' || request.kind === 'write')
+        ? description.pipe + (request.kind === 'read' ? ':r' : ':w') : inherited;
       if (id !== undefined && blocked.has(id)) continue;
       if (!pending.announced.includes(request.id)) {
         pending.announced.push(request.id); pending.checkpoint = invocation.checkpoint();
-        return { kind: request.kind === 'read' ? 'before-command-read' : 'before-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
+        return { kind: `before-command-${request.kind}`, sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
       }
       invocation.begin(request.id);
       try {
-        if (request.kind === 'read') {
-          let bytes: Uint8Array | null = null;
+        if (description?.kind === 'pipe' && (request.kind === 'read' && (handle?.mode ?? description.mode) === 'w' ||
+          request.kind === 'write' && (handle?.mode ?? description.mode) === 'r')) throw new FsError('EBADF');
+        if (request.kind === 'open') {
+          if (description?.kind !== 'pipe') throw new FsError('EBADF');
+          const pipe = this.#state.pipes[description.pipe]!;
+          if (request.mode !== 'w' && pipe.readers === Number.MAX_SAFE_INTEGER || request.mode !== 'r' && pipe.writers === Number.MAX_SAFE_INTEGER) throw new RangeError('Pipe endpoint count exceeded');
+          if (request.mode !== 'w') pipe.readers++;
+          if (request.mode !== 'r') pipe.writers++;
+          invocation.settle(request.id, { ok: true, value: null }); this.#notify();
+        } else if (request.kind === 'close') {
+          if (!handle) throw new FsError('EBADF');
+          this.#releaseCommandHandle(handle, binding.fds);
+          invocation.settle(request.id, { ok: true, value: null });
+        } else if (request.kind === 'read') {
+          let bytes: Uint8Array | null = request.size === 0 ? new Uint8Array() : null;
           const consumed = request.size === 0 ? 0 : await this.#input(id, (input, start, end) => {
             end = Math.min(end, start + (request.size ?? 65536));
             bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start;
@@ -6618,7 +6654,7 @@ export class DurableExecution {
       if (failure) throw failure.reason;
       pending.announced = pending.announced.filter(id => id !== request.id);
       pending.checkpoint = invocation.checkpoint();
-      return { kind: request.kind === 'read' ? 'after-command-read' : 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
+      return { kind: `after-command-${request.kind}`, sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
     }
     pending.checkpoint = invocation.checkpoint();
   }
@@ -6729,6 +6765,7 @@ export class DurableExecution {
     const errors = [reason];
     for (const [id, binding] of this.invocations) if (DurableExecution.#owners.get(binding) === this.#owner) {
       binding.controller.abort(reason);
+      for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); } catch (cleanup) { errors.push(cleanup); }
       this.invocations.delete(id); DurableExecution.#owners.delete(binding);
     }

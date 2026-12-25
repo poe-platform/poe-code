@@ -19,7 +19,7 @@ export function validatePipe(value: unknown, maximum: number): asserts value is 
     !pipe.bytes.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255) ||
     !Number.isSafeInteger(pipe.position) || pipe.position! < 0 || (pipe.bytes.length === 0 ? pipe.position !== 0 : pipe.position! >= pipe.bytes.length) ||
     !Number.isSafeInteger(pipe.readers) || pipe.readers! < 0 || !Number.isSafeInteger(pipe.writers) || pipe.writers! < 0 ||
-    pipe.readers === 0 && pipe.bytes.length !== 0) throw new TypeError('Invalid pipe snapshot');
+    pipe.readers === 0 && pipe.writers === 0 && pipe.bytes.length !== 0) throw new TypeError('Invalid pipe snapshot');
 }
 
 export function retainPipe(pipe: Pipe, endpoint: 'read' | 'write'): void {
@@ -33,7 +33,7 @@ export function releasePipe(pipe: Pipe, endpoint: 'read' | 'write'): void {
   const key = endpoint === 'read' ? 'readers' : 'writers';
   if (pipe[key] === 0) throw new Error('Pipe endpoint is closed');
   pipe[key]--;
-  if (pipe.readers === 0) { pipe.bytes = []; pipe.position = 0; }
+  if (pipe.readers === 0 && pipe.writers === 0) { pipe.bytes = []; pipe.position = 0; }
 }
 
 export function readPipe(pipe: Pipe, size: number): { kind: 'read'; bytes: Uint8Array } | { kind: 'blocked' | 'eof' } {

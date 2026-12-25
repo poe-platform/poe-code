@@ -83,7 +83,7 @@ test('cancelling an active descriptor write retires its remaining bytes without 
     invocation.defer(request.id); await invocation.finished;
     assert.equal(retained, 0); assert.equal(invocation.failure, undefined);
     assert.deepEqual(invocation.result, { exitCode: 0 });
-    assert.deepEqual(invocation.checkpoint(), { issued: 1, completed: 1, requests: [] });
+    assert.deepEqual(invocation.checkpoint(), { issued: 1, completed: 1, requests: [], handles: [] });
   } finally { controller.abort(); await fs.destroy(); }
 });
 
@@ -120,7 +120,7 @@ test('queued byte admission fails before copying or performing any output', asyn
 test('explicit continuation resumes saved IO offsets and receives pending read results', async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   let retained = 0;
-  const checkpoint = { issued: 7, completed: 5, requests: [
+  const checkpoint = { issued: 7, completed: 5, handles: [], requests: [
     { id: 5, kind: 'write' as const, fd: 1 as const, bytes: [10, 20, 30], offset: 2, charged: true },
     { id: 6, kind: 'read' as const },
   ] };
@@ -147,6 +147,6 @@ test('explicit continuation resumes saved IO offsets and receives pending read r
     next.offset = 1;
     command.settle(next.id, { ok: true, value: null }); await command.finished;
     assert.deepEqual(command.result, { exitCode: 9 }); assert.equal(retained, 0);
-    assert.deepEqual(command.checkpoint(), { issued: 8, completed: 8, requests: [] });
+    assert.deepEqual(command.checkpoint(), { issued: 8, completed: 8, requests: [], handles: [] });
   } finally { controller.abort(); await fs.destroy(); }
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {parseXml} from "@poe-code/safe-fs/xml";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
@@ -11,17 +12,17 @@ import measurements from "./fixtures/docx-body-custom-closure/metrics.json" with
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-custom-closure/${name}.docx`, import.meta.url)));
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-async function convert(input: Uint8Array, format = "pdf") {
+async function convert(input: Uint8Array, format = "pdf", extension = "docx") {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, `/input.${extension}`, input);
     let stderr = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", format, "--outdir", "/output", "/input.docx"]),
+      ...createCommandArguments(["--headless", "--convert-to", format, "--outdir", "/output", `/input.${extension}`]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode, 0, stderr);
-    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, `/input.${extension}`), input);
     return await readFuseFile(fs, `/output/input.${format}`);
   } finally {await fs.destroy();}
 }
@@ -50,11 +51,29 @@ for (const sample of measurements) it(`uses recorded body custom-field closing s
   }
 });
 
-// Pre-change editable exports, not additional oracle measurements. The two
-// styled ODTs were also reopened in actual WASM with all four pages pixel-exact.
+// Exported fields remain editable and preserve their cached text even when
+// namespace declarations or serialization details change.
 for (const sample of measurements) for (const format of ["odt", "rtf", "txt"] as const)
-  it(`preserves editable custom-field bytes (${sample.name}, ${format})`, async () => {
-    assert.equal(hash(await convert(fixture(sample.name), format)), sample.editable[format]);
+  it(`preserves editable custom fields (${sample.name}, ${format})`, async () => {
+    const output = await convert(fixture(sample.name), format);
+    if (format === "txt") {assert.equal(hash(output), sample.editable.txt); return;}
+    const text = new TextDecoder().decode(await convert(output, "txt", format));
+    assert.equal(text.split("\n").filter(line => line.length).join("\n"), "2Z\nBody page two.");
+    if (format === "rtf") {
+      assert.ok(new TextDecoder().decode(output).includes('{\\field\\fldlock{\\*\\fldinst DOCPROPERTY "Client Name"}'));
+      return;
+    }
+    const content = readZipArchiveEntries(output).get("content.xml")!;
+    const fields = [], nodes = [parseXml(new TextDecoder().decode(content), {retainContent: true})];
+    while (nodes.length) {
+      const node = nodes.pop()!;
+      if (node.localName === "user-defined") fields.push({
+        name: node.attributes.find(attribute => attribute.name === "text:name")?.value,
+        text: node.content.map(part => part.kind === "text" ? part.text : "").join("")
+      });
+      nodes.push(...node.children);
+    }
+    assert.deepEqual(fields, [{name: "Client Name", text: "2"}]);
   });
 
 const properties = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/>';

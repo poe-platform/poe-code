@@ -5304,110 +5304,6 @@ fn translate_search_pattern(source: &str, extended: bool) -> (String, usize) {
     (out, group_headers)
 }
 
-fn grep_literal_stdin(
-    pattern: &str,
-    mut stdin: CommandInput,
-    write: &mut CommandWriter,
-) -> BuiltinOutcome {
-    let anchored = pattern.strip_prefix('^');
-    let mut result = ok_out("");
-    let mut selected = false;
-    let mut staged = Vec::new();
-    let mut pending = Vec::new();
-    let mut invalid = false;
-    let mut writable = true;
-    let mut flush = |bytes: &mut Vec<u8>, out: &mut BuiltinOutcome| {
-        let ok = bytes.is_empty() || write(1, &bytes_to_stream_string(bytes), out);
-        bytes.clear();
-        ok
-    };
-    let mut scan = |chunk: &[u8], pending: &mut Vec<u8>, tail: bool| {
-        let mut rows = 0;
-        let mut bytes = 0;
-        let mut lines = chunk.split_inclusive(|&b| b == b'\n').peekable();
-        while let Some(part) = lines.next() {
-            let line = if let Some(line) = part.strip_suffix(b"\n") {
-                line
-            } else if tail {
-                part
-            } else {
-                pending.extend_from_slice(part);
-                break;
-            };
-            let line = if pending.is_empty() {
-                line
-            } else {
-                pending.extend_from_slice(line);
-                pending.as_slice()
-            };
-            let Ok(text) = std::str::from_utf8(line) else {
-                invalid = true;
-                break;
-            };
-            if line.contains(&0) {
-                invalid = true;
-                break;
-            }
-            if anchored.map_or_else(
-                || text.contains(pattern),
-                |literal| text.starts_with(literal),
-            ) {
-                selected = true;
-                if staged.len() + line.len() + 1 > 65536 && !flush(&mut staged, &mut result) {
-                    return false;
-                }
-                if line.len() >= 65536 {
-                    staged.extend_from_slice(line);
-                    if !flush(&mut staged, &mut result) {
-                        return false;
-                    }
-                    staged.push(b'\n');
-                    if !flush(&mut staged, &mut result) {
-                        return false;
-                    }
-                } else {
-                    staged.extend_from_slice(line);
-                    staged.push(b'\n');
-                }
-            }
-            bytes += line.len();
-            rows += 1;
-            pending.clear();
-            // A full matcher batch can flush before the end of the producer chunk.
-            if rows == 128
-                || bytes >= 65536
-                || lines
-                    .peek()
-                    .is_some_and(|p| p.ends_with(b"\n") && bytes + p.len() - 1 > 65536)
-            {
-                if staged.len() >= 8192 && !flush(&mut staged, &mut result) {
-                    return false;
-                }
-                rows = 0;
-                bytes = 0;
-            }
-        }
-        flush(&mut staged, &mut result) && !invalid
-    };
-    let read = stdin.read_stdin(|chunk| {
-        writable = scan(chunk, &mut pending, false);
-        writable
-    });
-    if writable && read.is_ok() && !pending.is_empty() {
-        scan(&pending, &mut Vec::new(), true);
-    }
-    if result.exit_code != 0 {
-        result.exit_code = 2;
-    } else if let Err(error) = read {
-        if write(2, &format!("grep: {error}\n"), &mut result) {
-            result.exit_code = 2;
-        }
-    } else {
-        result.exit_code = i32::from(!selected);
-    }
-    result
-}
-
 fn cmd_grep(
     invoked_as: &str,
     args: &[String],
@@ -5424,24 +5320,6 @@ fn cmd_grep(
         .map(String::as_str)
         .unwrap_or("C.UTF-8");
     let byte_locale = matches!(locale, "C" | "POSIX");
-    let ascii_pattern = invoked_as == "grep"
-        && args.len() <= 2
-        && args.first().is_some_and(|p| {
-            !p.is_empty()
-                && p.len() <= 64
-                && !p.starts_with('-')
-                && p.strip_prefix('^')
-                    .unwrap_or(p)
-                    .bytes()
-                    .all(|b| (32..=126).contains(&b) && !br"$()*+.?[\]^{|}".contains(&b))
-        });
-    let literal = ascii_pattern
-        && !byte_locale
-        && args[0] != "^"
-        && args.get(1).is_none_or(|f| f == "-" || !f.starts_with('-'));
-    if literal && args.get(1).is_none_or(|f| f == "-") {
-        return grep_literal_stdin(&args[0], stdin, write);
-    }
     let mut line_buffered = false;
     let mut ignore_case = false;
     let mut invert = false;
@@ -6029,12 +5907,9 @@ fn cmd_grep(
         }
     }
     let cfg = GrepConfig {
-        // Production's single-pattern ASCII shortcut checks every input line.
         grep_input: if byte_locale {
             GrepInput::CLocale
-        } else if literal {
-            GrepInput::PlainLiteral
-        } else if ascii_pattern && !text || bounded_ere && !use_vm {
+        } else if bounded_ere && !use_vm {
             GrepInput::Bounded(invoked_as)
         } else {
             GrepInput::Bytes
@@ -6054,7 +5929,7 @@ fn cmd_grep(
         before_ctx,
         after_ctx,
         context,
-        binary: if (byte_locale || invoked_as == "zgrep" || count_only) && binary_files == "binary" {
+        binary: if binary_files == "binary" {
             RgBinary::Binary
         } else {
             RgBinary::Auto
@@ -6066,13 +5941,7 @@ fn cmd_grep(
         replace: None,
         multiline: false,
         show_column: false,
-        ignore_binary: binary_files == "without-match"
-            || !byte_locale
-                && invoked_as != "zgrep"
-                && binary_files == "binary"
-                && !count_only
-                && !fixed_strings
-                && !literal,
+        ignore_binary: binary_files == "without-match",
         count_matches: false,
         include_zero: true,
         trim: false,
@@ -6097,28 +5966,24 @@ fn cmd_grep(
         max_columns: None,
         stats: false,
     };
-    if literal {
-        run_grep_engine(rx, targets, stdin, cwd, fs, budget, cfg, write)
-    } else {
-        grep_stream::run(
-            rx,
-            (fixed_strings
-                && !ignore_case
-                && !word_regexp
-                && !line_regexp
-                && patterns.len() > 1
-                && patterns.iter().all(|p| p.is_ascii()))
-            .then_some(patterns.as_slice()),
-            targets,
-            stdin,
-            cwd,
-            fs,
-            budget,
-            &cfg,
-            line_buffered,
-            write,
-        )
-    }
+    grep_stream::run(
+        rx,
+        (fixed_strings
+            && !ignore_case
+            && !word_regexp
+            && !line_regexp
+            && patterns.len() > 1
+            && patterns.iter().all(|p| p.is_ascii()))
+        .then_some(patterns.as_slice()),
+        targets,
+        stdin,
+        cwd,
+        fs,
+        budget,
+        &cfg,
+        line_buffered,
+        write,
+    )
 }
 
 fn cmd_rg(
@@ -7179,7 +7044,6 @@ enum RgBinary {
 enum GrepInput<'a> {
     Bytes,
     CLocale,
-    PlainLiteral,
     Bounded(&'a str),
 }
 
@@ -8117,16 +7981,10 @@ fn run_grep_engine(
             }
             SearchInput::File(ref label, ref path, explicit) => {
                 let bytes = if let SearchFiles::Grep(files) = &cfg.files {
-                    let fast = matches!(cfg.grep_input, GrepInput::PlainLiteral);
-                    let op = if fast && path != "/dev" && !path.starts_with("/dev/") {
-                        "readFile"
-                    } else {
-                        "readStream"
-                    };
                     if cfg.max_count == Some(0) {
                         Vec::new()
                     } else {
-                        let read = read_search_file(fs, budget, path, op);
+                        let read = read_search_file(fs, budget, path, "readStream");
                         match read {
                             Ok(bytes) => bytes,
                             Err(e) => {
@@ -8330,11 +8188,6 @@ fn run_grep_engine(
             let mut batch_rx = &rx;
             for (idx, line) in lines.iter().enumerate() {
                 if idx >= print_end || limit == 0 {
-                    break;
-                }
-                if matches!(cfg.grep_input, GrepInput::PlainLiteral)
-                    && (line.contains(&0) || std::str::from_utf8(line).is_err())
-                {
                     break;
                 }
                 if binary_records
@@ -13112,8 +12965,8 @@ mod tests {
             ("grep -e -1 <<< -C1", 1, "", ""),
             ("grep -A -23 a <<< a", 2, "", "grep: -23: invalid context length argument\n"),
             ("grep -m0 x ''", 1, "", ""),
-            ("printf 'a\\ninvalid\\0\\n' | grep a", 0, "a\n", ""),
-            ("printf 'a\\ninvalid\\0\\n' | grep -n a", 1, "", ""),
+            ("printf 'a\\ninvalid\\0\\n' | grep a", 0, "", "grep: (standard input): binary file matches\n"),
+            ("printf 'a\\ninvalid\\0\\n' | grep -n a", 0, "", "grep: (standard input): binary file matches\n"),
             ("printf 'é\\nxé\\n' | grep é", 0, "é\nxé\n", ""),
             ("printf 'aaa\\n' | grep -Eo 'a++'", 0, "aaa\n", ""),
             ("printf 'a\\n' | grep -Ex '(a?)++'", 2, "", "grep: unsupported ERE profile at 9: nullable captured repetition\n"),
@@ -13424,7 +13277,7 @@ mod tests {
             for split in 1..bytes.len() {
                 for (cmd, expected) in [
                     ("grep -aq needle", hit),
-                    ("grep -q needle", hit_before_binary),
+                    ("grep -q needle", hit),
                     ("grep -Iq needle", hit_before_binary),
                 ] {
                     let r = shell

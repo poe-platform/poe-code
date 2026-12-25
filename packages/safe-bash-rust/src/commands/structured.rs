@@ -3099,20 +3099,24 @@ fn try_eval_jq_builtin(
             if let JVal::Array(arr) = input {
                 let s: String = arr
                     .iter()
-                    .filter_map(|v| match v {
-                        JVal::Number(n, _) => {
+                    .map(|v| match v {
+                        JVal::Number(n, _) if !n.is_nan() => {
                             let point = n.trunc();
-                            Some(if (0.0..=0x10ffff as f64).contains(&point) {
+                            Ok(if (0.0..=0x10ffff as f64).contains(&point) {
                                 char::from_u32(point as u32).unwrap_or(char::REPLACEMENT_CHARACTER)
                             } else {
                                 char::REPLACEMENT_CHARACTER
                             })
                         }
-                        _ => None,
+                        _ => Err(JqFault::from(format!(
+                            "{} can't be imploded, unicode codepoint needs to be numeric",
+                            jq_generator::describe(v)
+                        ))),
                     })
-                    .collect();
+                    .collect::<Result<_, _>>()?;
                 return Ok(Some(vec![JVal::Str(s)]));
             }
+            return Err("implode input must be an array".into());
         }
         "todate" | "todateiso8601" => {
             if let JVal::Number(n, _) = input {

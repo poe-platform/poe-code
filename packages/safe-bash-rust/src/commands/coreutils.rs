@@ -8604,130 +8604,152 @@ fn cmd_numfmt(
             i += 1;
             continue;
         }
-        if a == "--help" {
+        let usage = |message: String| {
+            err_out(
+                &format!("numfmt: {message}\nTry 'numfmt --help' for more information.\n"),
+                1,
+            )
+        };
+        let (option, attached) = if let Some(rest) = a.strip_prefix("--") {
+            let (name, attached) = rest
+                .split_once('=')
+                .map_or((rest, None), |(name, value)| (name, Some(value)));
+            let options = [
+                "debug",
+                "delimiter",
+                "field",
+                "format",
+                "from",
+                "from-unit",
+                "grouping",
+                "header",
+                "invalid",
+                "padding",
+                "round",
+                "suffix",
+                "to",
+                "to-unit",
+                "unit-separator",
+                "zero-terminated",
+                "-debug",
+                "help",
+                "version",
+            ];
+            let option = if let Some(exact) = options.iter().find(|&&option| option == name) {
+                *exact
+            } else {
+                let mut matches = options
+                    .iter()
+                    .copied()
+                    .filter(|option| !name.is_empty() && option.starts_with(name));
+                let Some(option) = matches.next() else {
+                    return usage(format!("unrecognized option '{a}'"));
+                };
+                if matches.next().is_some() {
+                    let possibilities = options
+                        .iter()
+                        .filter(|option| option.starts_with(name))
+                        .map(|option| format!("'--{option}'"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    return usage(format!(
+                        "option '{a}' is ambiguous; possibilities: {possibilities}"
+                    ));
+                }
+                option
+            };
+            (option, attached)
+        } else if a == "-z" {
+            ("zero-terminated", None)
+        } else if a == "-d" {
+            ("delimiter", None)
+        } else if let Some(value) = a.strip_prefix("-d") {
+            ("delimiter", Some(value))
+        } else {
+            let ch = a.chars().nth(1).unwrap_or('?');
+            return usage(format!("invalid option -- '{ch}'"));
+        };
+        let value = if matches!(
+            option,
+            "debug" | "-debug" | "grouping" | "zero-terminated" | "help" | "version"
+        ) {
+            if attached.is_some() {
+                return usage(format!("option '--{option}' doesn't allow an argument"));
+            }
+            ""
+        } else if option == "header" {
+            attached.unwrap_or("1")
+        } else if let Some(value) = attached {
+            value
+        } else if i + 1 < args.len() {
+            i += 1;
+            args[i].as_str()
+        } else {
+            return usage(if a == "-d" {
+                "option requires an argument -- 'd'".to_owned()
+            } else {
+                format!("option '--{option}' requires an argument")
+            });
+        };
+        if option == "help" {
             return ok_out(
                 "Usage: numfmt [OPTION]... [NUMBER]...\nReformat NUMBER(s), or the numbers from standard input if none are specified.\n\nMandatory arguments to long options are mandatory for short options too.\n      --debug          print warnings about invalid input\n  -d, --delimiter=X    use X instead of whitespace for field delimiter\n      --field=FIELDS   replace the numbers in these input fields (default=1)\n                         see FIELDS below\n      --format=FORMAT  use printf style floating-point FORMAT;\n                         see FORMAT below for details\n      --from=UNIT      auto-scale input numbers to UNITs; default is 'none';\n                         see UNIT below\n      --from-unit=N    specify the input unit size (instead of the default 1)\n      --grouping       use locale-defined grouping of digits, e.g. 1,000,000\n                         (which means it has no effect in the C/POSIX locale)\n      --header[=N]     print (without converting) the first N header lines;\n                         N defaults to 1 if not specified\n      --invalid=MODE   failure mode for invalid numbers: MODE can be:\n                         abort (default), fail, warn, ignore\n      --padding=N      pad the output to N characters; positive N will\n                         right-align; negative N will left-align;\n                         padding is ignored if the output is wider than N;\n                         the default is to automatically pad if a whitespace\n                         is found\n      --round=METHOD   use METHOD for rounding when scaling; METHOD can be:\n                         up, down, from-zero (default), towards-zero, nearest\n      --suffix=SUFFIX  add SUFFIX to output numbers, and accept optional\n                         SUFFIX in input numbers\n      --unit-separator=SEP  insert SEP between number and unit on output,\n                         and accept optional SEP in input numbers\n      --to=UNIT        auto-scale output numbers to UNITs; see UNIT below\n      --to-unit=N      the output unit size (instead of the default 1)\n  -z, --zero-terminated    line delimiter is NUL, not newline\n      --help     display this help and exit\n      --version  output version information and exit\n\nUNIT options:\n  none       no auto-scaling is done; suffixes will trigger an error\n  auto       accept optional single/two letter suffix:\n               1K = 1000,\n               1Ki = 1024,\n               1M = 1000000,\n               1Mi = 1048576,\n  si         accept optional single letter suffix:\n               1K = 1000,\n               1M = 1000000,\n               ...\n  iec        accept optional single letter suffix:\n               1K = 1024,\n               1M = 1048576,\n               ...\n  iec-i      accept optional two-letter suffix:\n               1Ki = 1024,\n               1Mi = 1048576,\n               ...\n\nFIELDS supports cut(1) style field ranges:\n  N    N'th field, counted from 1\n  N-   from N'th field, to end of line\n  N-M  from N'th to M'th field (inclusive)\n  -M   from first to M'th field (inclusive)\n  -    all fields\nMultiple fields/ranges can be separated with commas\n\nFORMAT must be suitable for printing one floating-point argument '%f'.\nOptional quote (%'f) will enable --grouping (if supported by current locale).\nOptional width value (%10f) will pad output. Optional zero (%010f) width\nwill zero pad the number. Optional negative values (%-10f) will left align.\nOptional precision (%.1f) will override the input determined precision.\n\nExit status is 0 if all input numbers were successfully converted.\nBy default, numfmt will stop at the first conversion error with exit status 2.\nWith --invalid='fail' a warning is printed for each conversion error\nand the exit status is 2.  With --invalid='warn' each conversion error is\ndiagnosed, but the exit status is 0.  With --invalid='ignore' conversion\nerrors are not diagnosed and the exit status is 0.\n\nExamples:\n  $ numfmt --to=si 1000\n            -> \"1.0K\"\n  $ numfmt --to=iec 2048\n           -> \"2.0K\"\n  $ numfmt --to=iec-i 4096\n           -> \"4.0Ki\"\n  $ echo 1K | numfmt --from=si\n           -> \"1000\"\n  $ echo 1K | numfmt --from=iec\n           -> \"1024\"\n  $ df -B1 | numfmt --header --field 2-4 --to=si\n  $ ls -l  | numfmt --header --field 5 --to=iec\n  $ ls -lh | numfmt --header --field 5 --from=iec --padding=10\n  $ ls -lh | numfmt --header --field 5 --from=iec --format %10f\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport numfmt translation bugs to <https://translationproject.org/team/>\nFull documentation at: <https://www.gnu.org/software/coreutils/numfmt>\nor available locally via: info '(coreutils) numfmt invocation'\n",
             );
         }
-        if a == "--version" {
+        if option == "version" {
             return ok_out("numfmt (virtual-bash)\n");
         }
-        if a == "-z" || a == "--zero-terminated" {
-            zero_terminated = true;
-        } else if a == "--grouping" {
-            grouping = true;
-        } else if a == "--debug" || a == "---debug" {
-            debug = true;
-        } else if let Some(v) = a.strip_prefix("--to=") {
-            to_mode = v.to_string();
-        } else if a == "--to" && i + 1 < args.len() {
-            i += 1;
-            to_mode = args[i].clone();
-        } else if let Some(v) = a.strip_prefix("--from=") {
-            from_mode = v.to_string();
-        } else if a == "--from" && i + 1 < args.len() {
-            i += 1;
-            from_mode = args[i].clone();
-        } else if let Some(v) = a.strip_prefix("--from-unit=") {
-            match parse_unit_arg(v) {
-                Ok(u) => from_unit = u,
+        match option {
+            "zero-terminated" => zero_terminated = true,
+            "grouping" => grouping = true,
+            "debug" | "-debug" => debug = true,
+            "to" => to_mode = value.to_owned(),
+            "from" => from_mode = value.to_owned(),
+            "from-unit" | "to-unit" => match parse_unit_arg(value) {
+                Ok(unit) if option == "from-unit" => from_unit = unit,
+                Ok(unit) => to_unit = unit,
                 Err(msg) => return err_out(&msg, 1),
+            },
+            "suffix" => suffix = value.to_owned(),
+            "unit-separator" => unit_sep = Some(value.to_owned()),
+            "round" => round_mode = value.to_owned(),
+            "invalid" => invalid_mode = value.to_owned(),
+            "format" => format_spec = Some(value.to_owned()),
+            "padding" => {
+                let Some(width) =
+                    safe_bash_command_numfmt::padding_width(&stream_string_to_bytes(value))
+                else {
+                    return err_out(
+                        &format!(
+                            "numfmt: invalid padding value {}\n",
+                            fmt_quote::quote(value, false, unicode)
+                        ),
+                        1,
+                    );
+                };
+                padding = Some(width);
             }
-        } else if a == "--from-unit" && i + 1 < args.len() {
-            i += 1;
-            match parse_unit_arg(&args[i]) {
-                Ok(u) => from_unit = u,
-                Err(msg) => return err_out(&msg, 1),
+            "header" => {
+                let Some(count) =
+                    safe_bash_command_numfmt::header_count(&stream_string_to_bytes(value))
+                else {
+                    return err_out(
+                        &format!(
+                            "numfmt: invalid header value {}\n",
+                            fmt_quote::quote(value, false, unicode)
+                        ),
+                        1,
+                    );
+                };
+                header_lines = count;
             }
-        } else if let Some(v) = a.strip_prefix("--to-unit=") {
-            match parse_unit_arg(v) {
-                Ok(u) => to_unit = u,
-                Err(msg) => return err_out(&msg, 1),
+            "field" => {
+                if let Err(msg) = parse_fields(value, &mut field_ranges) {
+                    return err_out(&msg, 1);
+                }
             }
-        } else if a == "--to-unit" && i + 1 < args.len() {
-            i += 1;
-            match parse_unit_arg(&args[i]) {
-                Ok(u) => to_unit = u,
-                Err(msg) => return err_out(&msg, 1),
-            }
-        } else if let Some(v) = a.strip_prefix("--suffix=") {
-            suffix = v.to_string();
-        } else if a == "--suffix" && i + 1 < args.len() {
-            i += 1;
-            suffix = args[i].clone();
-        } else if let Some(v) = a.strip_prefix("--unit-separator=") {
-            unit_sep = Some(v.to_string());
-        } else if a == "--unit-separator" && i + 1 < args.len() {
-            i += 1;
-            unit_sep = Some(args[i].clone());
-        } else if let Some(v) = a.strip_prefix("--round=") {
-            round_mode = v.to_string();
-        } else if a == "--round" && i + 1 < args.len() {
-            i += 1;
-            round_mode = args[i].clone();
-        } else if let Some(v) = a.strip_prefix("--invalid=") {
-            invalid_mode = v.to_string();
-        } else if a == "--invalid" && i + 1 < args.len() {
-            i += 1;
-            invalid_mode = args[i].clone();
-        } else if let Some(v) = a.strip_prefix("--format=") {
-            format_spec = Some(v.to_string());
-        } else if a == "--format" && i + 1 < args.len() {
-            i += 1;
-            format_spec = Some(args[i].clone());
-        } else if a.starts_with("--padding=") || (a == "--padding" && i + 1 < args.len()) {
-            let value = if let Some(value) = a.strip_prefix("--padding=") {
-                value
-            } else {
-                i += 1;
-                &args[i]
-            };
-            let Some(width) = safe_bash_command_numfmt::padding_width(&stream_string_to_bytes(value)) else {
-                return err_out(&format!("numfmt: invalid padding value {}\n", fmt_quote::quote(value, false, unicode)), 1);
-            };
-            padding = Some(width);
-        } else if a == "--header" {
-            header_lines = 1;
-        } else if let Some(value) = a.strip_prefix("--header=") {
-            let Some(count) = safe_bash_command_numfmt::header_count(&stream_string_to_bytes(value)) else {
-                return err_out(&format!("numfmt: invalid header value {}\n", fmt_quote::quote(value, false, unicode)), 1);
-            };
-            header_lines = count;
-        } else if let Some(v) = a.strip_prefix("--field=") {
-            if let Err(msg) = parse_fields(v, &mut field_ranges) {
-                return err_out(&msg, 1);
-            }
-        } else if a == "--field" && i + 1 < args.len() {
-            i += 1;
-            if let Err(msg) = parse_fields(&args[i], &mut field_ranges) {
-                return err_out(&msg, 1);
-            }
-        } else if let Some(v) = a.strip_prefix("--delimiter=") {
-            delimiter = Some(v.to_string());
-        } else if a == "--delimiter" && i + 1 < args.len() {
-            i += 1;
-            delimiter = Some(args[i].clone());
-        } else if a == "-d" && i + 1 < args.len() {
-            i += 1;
-            delimiter = Some(args[i].clone());
-        } else if let Some(v) = a.strip_prefix("-d") {
-            delimiter = Some(v.to_string());
-        } else {
-            if a.starts_with("--") {
-                return err_out(
-                    &format!(
-                        "numfmt: unrecognized option '{a}'\nTry 'numfmt --help' for more information.\n"
-                    ),
-                    1,
-                );
-            }
-            let ch = a.chars().nth(1).unwrap_or('?');
-            return err_out(
-                &format!(
-                    "numfmt: invalid option -- '{ch}'\nTry 'numfmt --help' for more information.\n"
-                ),
-                1,
-            );
+            "delimiter" => delimiter = Some(value.to_owned()),
+            _ => unreachable!("resolved numfmt option"),
         }
         if delimiter
             .as_deref()

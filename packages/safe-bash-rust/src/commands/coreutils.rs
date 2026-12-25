@@ -22796,9 +22796,6 @@ fn cmd_join(
                     v.push(bytes[start..offset].to_vec());
                 }
             }
-            if separator == 0 && !v.is_empty() && is_blank(*bytes.last().unwrap()) {
-                v.push(Vec::new());
-            }
             v
         };
         let key = row_fields

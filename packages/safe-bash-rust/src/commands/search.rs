@@ -5815,11 +5815,11 @@ fn cmd_grep(
         );
     }
     let mut max_count = match count_arg {
+        Some("-1") | None => None,
         Some(value) => match number(value) {
             Some(n) => Some(n),
             None => return error(format!("invalid number '{value}'")),
         },
-        None => None,
     };
     // GNU grep skips input for a sole inverted empty pattern, except with -L.
     if raw_patterns.len() == 1

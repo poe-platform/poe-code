@@ -5965,6 +5965,7 @@ fn cmd_grep(
         include_zero: true,
         trim: false,
         heading: false,
+        rg_color: false,
         crlf: false,
         context_separator,
         initial_tab,
@@ -6057,6 +6058,7 @@ fn cmd_rg(
     let mut include_zero = false;
     let mut trim = false;
     let mut heading = false;
+    let mut rg_color = false;
     let mut crlf = false;
     let mut line_number = false;
     let mut show_column = false;
@@ -6324,13 +6326,14 @@ fn cmd_rg(
                 }
                 "--color" if i + 1 < args.len() => {
                     i += 1;
-                    if args[i] != "never" {
+                    if !matches!(args[i].as_str(), "never" | "auto" | "always" | "ansi") {
                         return BuiltinOutcome {
                             stdout: String::new(),
-                            stderr: "rg: only --color=never is supported\n".to_string(),
+                            stderr: "rg: invalid color mode\n".to_string(),
                             exit_code: 2,
                         };
                     }
+                    rg_color = matches!(args[i].as_str(), "always" | "ansi");
                 }
                 "--file" if i + 1 < args.len() => {
                     i += 1;
@@ -6429,13 +6432,14 @@ fn cmd_rg(
                             };
                         }
                     } else if let Some(clr) = a.strip_prefix("--color=") {
-                        if clr != "never" {
+                        if !matches!(clr, "never" | "auto" | "always" | "ansi") {
                             return BuiltinOutcome {
                                 stdout: String::new(),
-                                stderr: "rg: only --color=never is supported\n".to_string(),
+                                stderr: "rg: invalid color mode\n".to_string(),
                                 exit_code: 2,
                             };
                         }
+                        rg_color = matches!(clr, "always" | "ansi");
                     } else if let Some(r) = a.strip_prefix("--replace=") {
                         replace = Some(r.to_string());
                     } else if let Some(p) = a.strip_prefix("--regexp=") {
@@ -6677,7 +6681,7 @@ fn cmd_rg(
 
     if help_requested {
         return ok_out(
-            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n      --max-columns-preview Show the start of omitted long lines\n      --no-max-columns-preview Disable long-line previews\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n      --vimgrep           Print each match with filename, line and column\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=never       Disable color\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase selection supports Unicode simple case folding.\nWord selection (-w, \\w, \\b) supports Unicode letters, marks and numbers.\nExtended regex syntax requires a configured executor.\n",
+            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n      --max-columns-preview Show the start of omitted long lines\n      --no-max-columns-preview Disable long-line previews\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n      --vimgrep           Print each match with filename, line and column\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=WHEN        never/auto (plain), always/ansi (ANSI highlighting)\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase selection supports Unicode simple case folding.\nWord selection (-w, \\w, \\b) supports Unicode letters, marks and numbers.\nExtended regex syntax requires a configured executor.\n",
         );
     }
     if let Some(vmode) = version_mode {
@@ -6835,6 +6839,7 @@ fn cmd_rg(
                 SearchInput::File(label, _, _) => label,
             };
             found = true;
+            let label = rg_style(&label, "\x1b[35m", rg_color);
             if quiet || !out.put(&format!("{label}{}", if null_delim { '\0' } else { '\n' })) {
                 break;
             }
@@ -7061,6 +7066,7 @@ fn cmd_rg(
             include_zero,
             trim,
             heading: heading && !vimgrep,
+            rg_color,
             crlf,
             context_separator,
             initial_tab: false,
@@ -7119,6 +7125,7 @@ struct GrepConfig<'a> {
     include_zero: bool,
     trim: bool,
     heading: bool,
+    rg_color: bool,
     crlf: bool,
     context_separator: Option<String>,
     initial_tab: bool,
@@ -7607,24 +7614,53 @@ fn match_spans(
     spans
 }
 
+fn rg_style<'a>(text: &'a str, style: &str, color: bool) -> std::borrow::Cow<'a, str> {
+    if color {
+        format!("\x1b[0m{style}{text}\x1b[0m").into()
+    } else {
+        text.into()
+    }
+}
+
 fn emit_search_text(
     cfg: &GrepConfig,
     out: &mut String,
     chunk: &[u8],
+    spans: &[(usize, usize)],
     selected: bool,
     count: usize,
     ending: usize,
     has_replacement: bool,
     rec_term: char,
 ) {
-    let chunk = if cfg.trim {
-        let start = chunk
+    let start = if cfg.trim {
+        chunk
             .iter()
             .position(|b| *b != b' ' && !(9..=13).contains(b))
-            .unwrap_or(chunk.len());
-        &chunk[start..]
+            .unwrap_or(chunk.len())
     } else {
-        chunk
+        0
+    };
+    let chunk = &chunk[start..];
+    let emit = |out: &mut String, chunk: &[u8]| {
+        let mut cursor = 0;
+        if cfg.rg_color {
+            for &(s, e) in spans {
+                let s = s.saturating_sub(start).min(chunk.len());
+                let e = e.saturating_sub(start).min(chunk.len());
+                if s >= e {
+                    continue;
+                }
+                out.push_str(&bytes_to_stream_string(&chunk[cursor..s]));
+                out.push_str(&rg_style(
+                    &bytes_to_stream_string(&chunk[s..e]),
+                    "\x1b[1m\x1b[31m",
+                    true,
+                ));
+                cursor = e;
+            }
+        }
+        out.push_str(&bytes_to_stream_string(&chunk[cursor..]));
     };
     let piece = selected && cfg.only_matching && !cfg.invert;
     let max_columns = cfg.max_columns.unwrap_or(0);
@@ -7641,9 +7677,9 @@ fn emit_search_text(
             while end < chunk.len() && chunk[end] & 0xc0 == 0x80 {
                 end += 1;
             }
-            out.push_str(&bytes_to_stream_string(&chunk[..end]));
+            emit(out, &chunk[..end]);
             out.push_str(" [... omitted end of long line]");
-        } else if has_replacement && selected {
+        } else if (has_replacement || cfg.rg_color) && selected {
             out.push_str(&format!(
                 "[Omitted long line with {} matches]",
                 if piece { 1 } else { count }
@@ -7654,7 +7690,7 @@ fn emit_search_text(
             out.push_str("[Omitted long context line]");
         }
     } else {
-        out.push_str(&bytes_to_stream_string(chunk));
+        emit(out, chunk);
     }
     if cfg.crlf && !cfg.null_data && (piece || omitted || ending == 0) {
         out.push('\r');
@@ -7687,19 +7723,32 @@ fn render_search_record(
             continue;
         }
         if let Some(f) = filename {
-            out.push_str(f);
+            out.push_str(&rg_style(f, "\x1b[35m", cfg.rg_color));
             out.push(if cfg.null_delim { '\0' } else { sep });
         }
         if cfg.line_number {
-            out.push_str(&format!("{}{sep}", number));
+            out.push_str(&format!(
+                "{}{sep}",
+                rg_style(&number.to_string(), "\x1b[32m", cfg.rg_color)
+            ));
         }
         if cfg.show_column
             && let Some((start, _)) = matched.or_else(|| spans.first().copied())
         {
-            out.push_str(&format!("{}{sep}", start + 1));
+            out.push_str(&format!(
+                "{}{sep}",
+                rg_style(&(start + 1).to_string(), "", cfg.rg_color)
+            ));
         }
         if cfg.byte_offset {
-            out.push_str(&format!("{}{sep}", base + piece.map_or(0, |p| p.0)));
+            out.push_str(&format!(
+                "{}{sep}",
+                rg_style(
+                    &(base + piece.map_or(0, |p| p.0)).to_string(),
+                    "",
+                    cfg.rg_color
+                )
+            ));
         }
         if cfg.initial_tab && (filename.is_some() || cfg.line_number || cfg.byte_offset) {
             out.push('\t');
@@ -7715,10 +7764,29 @@ fn render_search_record(
         } else {
             line
         };
+        let mut replaced_spans = Vec::new();
+        let highlight = if piece.is_some() {
+            &[(0, text.len())][..]
+        } else if cfg.rg_color && has_replacement && selected {
+            let (mut previous, mut offset) = (0, 0);
+            for &(s, e) in spans {
+                offset += s - previous;
+                let end = offset + replacements[&(base + s)].len();
+                replaced_spans.push((offset, end));
+                offset = end;
+                previous = e;
+            }
+            &replaced_spans
+        } else if cfg.vimgrep && matched.is_some() {
+            &spans[i..i + 1]
+        } else {
+            spans
+        };
         emit_search_text(
             cfg,
             out,
             text,
+            highlight,
             selected,
             spans.len(),
             ending,
@@ -8519,7 +8587,7 @@ fn run_grep_engine(
             if (matched_count > 0) == cfg.files_with_matches
                 && let Some(f) = fname
             {
-                out.push_str(f);
+                out.push_str(&rg_style(f, "\x1b[35m", cfg.rg_color));
                 out.push(file_sep);
                 if !finish_piece(&mut out, &mut stream) {
                     break;
@@ -8542,7 +8610,10 @@ fn run_grep_engine(
             if show_filename {
                 if let Some(f) = fname {
                     let fsep = if cfg.null_delim { '\0' } else { ':' };
-                    out.push_str(&format!("{f}{fsep}{count_val}{count_end}"));
+                    out.push_str(&format!(
+                        "{}{fsep}{count_val}{count_end}",
+                        rg_style(f, "\x1b[35m", cfg.rg_color)
+                    ));
                     if !finish_piece(&mut out, &mut stream) {
                         break;
                     }
@@ -8572,7 +8643,7 @@ fn run_grep_engine(
                             return false;
                         }
                     }
-                    out.push_str(label);
+                    out.push_str(&rg_style(label, "\x1b[35m", cfg.rg_color));
                     out.push(if cfg.null_delim { '\0' } else { '\n' });
                     if !finish_piece(out, stream) {
                         return false;
@@ -8599,11 +8670,17 @@ fn run_grep_engine(
             };
         let line_show_filename = show_filename && !use_heading;
 
-        let emit_text = |out: &mut String, chunk: &[u8], selected, count: usize, ending| {
+        let emit_text = |out: &mut String,
+                         chunk: &[u8],
+                         highlight: &[(usize, usize)],
+                         selected,
+                         count: usize,
+                         ending| {
             emit_search_text(
                 &cfg,
                 out,
                 chunk,
+                highlight,
                 selected,
                 count,
                 ending,
@@ -8650,29 +8727,43 @@ fn run_grep_engine(
                 }
                 let base = line_offsets[idx];
                 let sep = if selected { ':' } else { '-' };
-                let mut emit = |chunk: &[u8], line, column, byte, ending: usize| {
+                let mut emit = |chunk: &[u8],
+                                highlight: &[(usize, usize)],
+                                line: usize,
+                                column: usize,
+                                byte: usize,
+                                ending: usize| {
                     if line_show_filename && let Some(f) = fname {
-                        out.push_str(f);
+                        out.push_str(&rg_style(f, "\x1b[35m", cfg.rg_color));
                         out.push(if cfg.null_delim { '\0' } else { sep });
                     }
                     if cfg.line_number {
-                        out.push_str(&format!("{line}{sep}"));
+                        out.push_str(&format!(
+                            "{}{sep}",
+                            rg_style(&line.to_string(), "\x1b[32m", cfg.rg_color)
+                        ));
                     }
                     if cfg.show_column && selected {
-                        out.push_str(&format!("{column}{sep}"));
+                        out.push_str(&format!(
+                            "{}{sep}",
+                            rg_style(&column.to_string(), "", cfg.rg_color)
+                        ));
                     }
                     if cfg.byte_offset {
-                        out.push_str(&format!("{byte}{sep}"));
+                        out.push_str(&format!(
+                            "{}{sep}",
+                            rg_style(&byte.to_string(), "", cfg.rg_color)
+                        ));
                     }
                     if cfg.initial_tab && (line_show_filename || cfg.line_number || cfg.byte_offset)
                     {
                         out.push('\t');
                     }
-                    emit_text(&mut out, chunk, selected, spans.len(), ending);
+                    emit_text(&mut out, chunk, highlight, selected, spans.len(), ending);
                     finish_piece(&mut out, &mut stream)
                 };
                 if !selected {
-                    if !emit(lines[idx], idx + 1, 0, base, 1) {
+                    if !emit(lines[idx], &[], idx + 1, 0, base, 1) {
                         break 'inputs;
                     }
                 } else if cfg.only_matching {
@@ -8691,6 +8782,7 @@ fn run_grep_engine(
                             if !text.is_empty()
                                 && !emit(
                                     text,
+                                    &[(0, text.len())],
                                     number,
                                     expanded_offset + 1,
                                     base + expanded_offset,
@@ -8712,9 +8804,20 @@ fn run_grep_engine(
                         .collect();
                     let rendered =
                         apply_rg_line_replace(&content[base..end], base, &relative, &replacements);
+                    let mut highlight = Vec::new();
+                    if cfg.rg_color {
+                        let (mut previous, mut offset) = (0, 0);
+                        for &(s, e) in &relative {
+                            offset += s - previous;
+                            let end = offset + replacements[&(base + s)].len();
+                            highlight.push((offset, end));
+                            offset = end;
+                            previous = e;
+                        }
+                    }
                     let column = relative[0].0 + 1;
                     let mut byte = base;
-                    if rendered.is_empty() && !emit(b"", idx + 1, column, base, 0) {
+                    if rendered.is_empty() && !emit(b"", &[], idx + 1, column, base, 0) {
                         break 'inputs;
                     }
                     for (i, chunk) in rendered
@@ -8722,7 +8825,23 @@ fn run_grep_engine(
                         .enumerate()
                     {
                         let text = chunk.strip_suffix(&[rec_term as u8]).unwrap_or(chunk);
-                        if !emit(text, idx + 1 + i, column, byte, chunk.len() - text.len()) {
+                        let offset = byte - base;
+                        let line_highlight: Vec<_> = highlight
+                            .iter()
+                            .filter_map(|&(s, e)| {
+                                let s = s.saturating_sub(offset).min(text.len());
+                                let e = e.saturating_sub(offset).min(text.len());
+                                (s < e).then_some((s, e))
+                            })
+                            .collect();
+                        if !emit(
+                            text,
+                            &line_highlight,
+                            idx + 1 + i,
+                            column,
+                            byte,
+                            chunk.len() - text.len(),
+                        ) {
                             break 'inputs;
                         }
                         byte += chunk.len();
@@ -8755,23 +8874,32 @@ fn run_grep_engine(
                     if line_show_filename {
                         if let Some(f) = fname {
                             let fsep = if cfg.null_delim { '\0' } else { ':' };
-                            out.push_str(&format!("{f}{fsep}"));
+                            out.push_str(&format!(
+                                "{}{fsep}",
+                                rg_style(f, "\x1b[35m", cfg.rg_color)
+                            ));
                         }
                     }
                     if cfg.line_number {
-                        out.push_str(&format!("{}:", number + chunk_idx));
+                        out.push_str(&format!(
+                            "{}:",
+                            rg_style(&(number + chunk_idx).to_string(), "\x1b[32m", cfg.rg_color)
+                        ));
                     }
                     if cfg.show_column {
-                        out.push_str(&format!("{}:", s - line_start + 1));
+                        out.push_str(&format!(
+                            "{}:",
+                            rg_style(&(s - line_start + 1).to_string(), "", cfg.rg_color)
+                        ));
                     }
                     if cfg.byte_offset {
-                        out.push_str(&format!("{s}:"));
+                        out.push_str(&format!("{}:", rg_style(&s.to_string(), "", cfg.rg_color)));
                     }
                     if cfg.initial_tab && (line_show_filename || cfg.line_number || cfg.byte_offset)
                     {
                         out.push('\t');
                     }
-                    emit_text(&mut out, chunk, true, 1, 0);
+                    emit_text(&mut out, chunk, &[(0, chunk.len())], true, 1, 0);
                     if !finish_piece(&mut out, &mut stream) {
                         break 'inputs;
                     }

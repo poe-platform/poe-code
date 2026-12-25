@@ -323,7 +323,8 @@ pub(super) fn lines(
                             return false;
                         }
                         if !out.put(&format!(
-                            "{label}{}",
+                            "{}{}",
+                            rg_style(&label, "\x1b[35m", cfg.rg_color),
                             if cfg.null_delim { '\0' } else { '\n' }
                         )) {
                             return false;
@@ -671,7 +672,8 @@ pub(super) fn lines(
         } else if !cfg.quiet {
             if (cfg.files_with_matches || cfg.files_without_match) && select_file {
                 out.put(&format!(
-                    "{label}{}",
+                    "{}{}",
+                    rg_style(&label, "\x1b[35m", cfg.rg_color),
                     if cfg.null_delim { '\0' } else { '\n' }
                 ));
             } else if cfg.count_only && (matched || cfg.include_zero) && !skipped {
@@ -682,7 +684,11 @@ pub(super) fn lines(
                 };
                 let amount = amount + bulk_count;
                 let prefix = if filename {
-                    format!("{label}{}", if cfg.null_delim { '\0' } else { ':' })
+                    format!(
+                        "{}{}",
+                        rg_style(&label, "\x1b[35m", cfg.rg_color),
+                        if cfg.null_delim { '\0' } else { ':' }
+                    )
                 } else {
                     String::new()
                 };

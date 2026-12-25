@@ -63,9 +63,12 @@ for (const route of ["command", "sync"]) for (const [name, properties, mixed] of
 ] as const) it(`preserves the ${name} isolated pattern origin boundary (${route})`, async () => {
   const page = await convert(document("dotted", "isolated", properties, mixed), route);
   assert.ok(page.paths.length > 0);
+  // Native shadow painting retains the unshadowed foreground's local origin.
+  if (name === "shadow") assert.deepEqual(page.paths, (await convert(document("dotted", "isolated"), route)).paths);
   for (const path of page.paths) {
     if (name === "rotation" && route === "command") assert.deepEqual(path.strokeMatrix?.slice(0, 4), [0, 1, -1, 0]);
     else if (name === "kerning" && route === "sync") assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 80.501367, 708.35]);
+    else if (name === "shadow") assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 80.5, 708.35]);
     else assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 0, 0]);
   }
 });

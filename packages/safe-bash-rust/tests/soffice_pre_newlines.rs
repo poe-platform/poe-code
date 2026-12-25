@@ -130,6 +130,8 @@ fn pre_docx_paragraphs_match_recorded_libreoffice() {
                 Node::Element(el) => {
                     if el.tag == "w:p" {
                         paragraphs.push(String::new());
+                    } else if el.tag == "w:br" {
+                        paragraphs.last_mut().unwrap().push('\n');
                     }
                     pending.extend(el.children.iter().rev());
                 }

@@ -694,7 +694,17 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
             Block::PageBreak => page_break = true,
             Block::Text(t, _) => {
                 paragraph(&mut xml, heading, &mut page_break);
-                write!(xml, "<w:r><w:t>{}</w:t></w:r></w:p>", escape(t)).ok()?;
+                xml.push_str("<w:r>");
+                for (index, line) in t.split('\n').enumerate() {
+                    if index > 0 {
+                        xml.push_str("<w:br/>");
+                    }
+                    write!(xml, "<w:t>{}</w:t>", escape(line)).ok()?;
+                    if xml.len() > limit {
+                        return None;
+                    }
+                }
+                xml.push_str("</w:r></w:p>");
             }
             Block::Preformatted(t) => {
                 for line in t.split('\n') {

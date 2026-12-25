@@ -5574,45 +5574,70 @@ fn cmd_grep(
                 let (name, value) = arg[2..]
                     .split_once('=')
                     .map_or((&arg[2..], None), |(n, v)| (n, Some(v)));
-                let key = match name {
-                    "ignore-case" => "i",
-                    "invert-match" => "v",
-                    "count" => "c",
-                    "line-number" => "n",
-                    "byte-offset" => "b",
-                    "null" => "Z",
-                    "null-data" => "z",
-                    "files-with-matches" => "l",
-                    "files-without-match" => "L",
-                    "only-matching" => "o",
-                    "word-regexp" => "w",
-                    "line-regexp" => "x",
-                    "fixed-strings" => "F",
-                    "extended-regexp" => "E",
-                    "perl-regexp" => "P",
-                    "basic-regexp" => "G",
-                    "recursive" => "r",
-                    "dereference-recursive" => "R",
-                    "quiet" | "silent" => "q",
-                    "no-messages" => "s",
-                    "text" => "a",
-                    "no-filename" => "h",
-                    "with-filename" => "H",
-                    "initial-tab" => "T",
-                    "directories" => "d",
-                    "devices" => "D",
-                    "file" => "f",
-                    "regexp" => "e",
-                    "max-count" => "m",
-                    "after-context" => "A",
-                    "before-context" => "B",
-                    "context" => "C",
-                    "colour" => "color",
-                    name if !name.is_empty() && "version".starts_with(name) => "V",
-                    "help" | "binary" | "line-buffered" | "no-group-separator"
-                    | "no-ignore-case" | "group-separator" | "label" | "exclude-from"
-                    | "exclude-dir" | "include" | "exclude" | "binary-files" | "color" => name,
-                    _ => return error(format!("unrecognized option '{arg}'")),
+                let options = [
+                    ("ignore-case", "i"),
+                    ("invert-match", "v"),
+                    ("count", "c"),
+                    ("line-number", "n"),
+                    ("byte-offset", "b"),
+                    ("null", "Z"),
+                    ("null-data", "z"),
+                    ("files-with-matches", "l"),
+                    ("files-without-match", "L"),
+                    ("only-matching", "o"),
+                    ("word-regexp", "w"),
+                    ("line-regexp", "x"),
+                    ("fixed-strings", "F"),
+                    ("extended-regexp", "E"),
+                    ("perl-regexp", "P"),
+                    ("basic-regexp", "G"),
+                    ("recursive", "r"),
+                    ("dereference-recursive", "R"),
+                    ("quiet", "q"),
+                    ("silent", "q"),
+                    ("no-messages", "s"),
+                    ("text", "a"),
+                    ("no-filename", "h"),
+                    ("with-filename", "H"),
+                    ("initial-tab", "T"),
+                    ("directories", "d"),
+                    ("devices", "D"),
+                    ("file", "f"),
+                    ("regexp", "e"),
+                    ("max-count", "m"),
+                    ("after-context", "A"),
+                    ("before-context", "B"),
+                    ("context", "C"),
+                    ("colour", "color"),
+                    ("version", "V"),
+                    ("help", "help"),
+                    ("binary", "binary"),
+                    ("line-buffered", "line-buffered"),
+                    ("no-group-separator", "no-group-separator"),
+                    ("no-ignore-case", "no-ignore-case"),
+                    ("group-separator", "group-separator"),
+                    ("label", "label"),
+                    ("exclude-from", "exclude-from"),
+                    ("exclude-dir", "exclude-dir"),
+                    ("include", "include"),
+                    ("exclude", "exclude"),
+                    ("binary-files", "binary-files"),
+                    ("color", "color"),
+                ];
+                let key = if let Some((_, key)) = options.iter().find(|(option, _)| *option == name)
+                {
+                    *key
+                } else {
+                    let mut matches = options
+                        .iter()
+                        .filter(|(option, _)| !name.is_empty() && option.starts_with(name))
+                        .map(|(_, key)| *key);
+                    match matches.next() {
+                        // GNU accepts shared prefixes of equivalent aliases (color/colour).
+                        Some(key) if matches.all(|other| other == key) => key,
+                        None => return error(format!("unrecognized option '{arg}'")),
+                        _ => return error(format!("option '{arg}' is ambiguous")),
+                    }
                 };
                 rest = "";
                 (key, value)

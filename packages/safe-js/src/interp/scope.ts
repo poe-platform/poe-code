@@ -66,6 +66,7 @@ type ScopeOptions = {
 };
 
 export type ScopeFrame = {
+  moduleId?: string;
   simpleCatchParameter?: string;
   globalEnvironment?: boolean;
   globalVarNames?: string[];
@@ -286,6 +287,7 @@ export class Scope {
 
   retainedValues(): InterpreterValue[] {
     const values = this.parent?.retainedValues() ?? [];
+    if (this.moduleId !== undefined) values.push(this.moduleId);
     if (this.#globalVarNames !== undefined) values.push(this.#globalVarNameValues ??= [...this.#globalVarNames]);
     if (this.moduleEnvironment !== undefined) values.push(...Object.values(this.moduleEnvironment.namespaces));
     if (this.resourceState !== undefined) values.push(this.resourceState);
@@ -387,6 +389,7 @@ export class Scope {
             }
             imports.add(target);
           }
+          if (current.moduleId !== undefined) append(current.moduleId);
           if (current.#globalVarNames !== undefined) append(current.#globalVarNameValues ??= [...current.#globalVarNames]);
           if (current.withEnvironment && current.objectEnvironment !== undefined) append(current.objectEnvironment);
           if (current.moduleEnvironment !== undefined) {
@@ -763,6 +766,7 @@ export class Scope {
     }
     return {
       parent: this.parent,
+      ...(this.moduleId === undefined ? {} : {moduleId: this.moduleId}),
       ...(this.options.simpleCatchParameter === undefined ? {} : {simpleCatchParameter: this.options.simpleCatchParameter}),
       ...(this.moduleEnvironment === undefined || this.moduleEnvironment.available.length === 0 ? {} : {moduleEnvironment: this.moduleEnvironment}),
       ...(this.objectEnvironment === undefined ? {} : this.withEnvironment
@@ -827,6 +831,7 @@ export class Scope {
     const restored = new Map(frame.restoredBindings ?? []);
     if (restored.size !== (frame.restoredBindings?.length ?? 0)) throw new TypeError("Duplicate restored binding.");
     this.importMeta = frame.importMeta;
+    this.moduleId = frame.moduleId;
     this.moduleEnvironment = frame.moduleEnvironment;
     if (frame.withObject !== undefined && (frame.objectEnvironment !== undefined ||
       frame.parent === undefined || frame.functionBoundary || frame.globalEnvironment === true))

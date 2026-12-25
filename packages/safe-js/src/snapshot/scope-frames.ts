@@ -74,8 +74,10 @@ export function hydrateGuestScopes(
       }
     }
     const resourceState = frame.resourceState === undefined ? undefined : decode(frame.resourceState);
+    if (frame.moduleId !== undefined) budget.allocateString(frame.moduleId);
     scope.hydrateFrame({
       parent: parent === undefined ? undefined : scopes.get(parent),
+      ...(frame.moduleId === undefined ? {} : {moduleId: frame.moduleId}),
       importMeta: decode(frame.importMeta),
       functionBoundary: frame.functionBoundary,
       simpleCatchParameter: frame.simpleCatchParameter,

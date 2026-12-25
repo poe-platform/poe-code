@@ -1504,7 +1504,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (Object.hasOwn(environment, "construction")) reference(environment.construction, ["construction-environment"]);
     }
   } else {
-    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
+    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "moduleId", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
+    if (node.moduleId !== undefined && typeof node.moduleId !== "string") throw new TypeError("Invalid module identity.");
     if (node.simpleCatchParameter !== undefined) {
       const bindings = array(node.bindings);
       const cells = array(node.cells);

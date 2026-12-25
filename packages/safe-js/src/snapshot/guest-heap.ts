@@ -189,6 +189,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-function"; astNodeId: number; scope: T; name?: string; realm?: number; state: GuestObjectState<T>; dynamicSource?: T;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true } }
   | { kind: "scope-frame"; parent: T; importMeta: T; functionBoundary: boolean; chargeData: boolean;
+      moduleId?: string;
       simpleCatchParameter?: string;
       globalEnvironment?: boolean;
       globalVarNames?: string[];
@@ -592,6 +593,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const frame = value.captureFrame();
     return {
       kind: "scope-frame", parent: encode(frame.parent), importMeta: encode(frame.importMeta),
+      ...(frame.moduleId === undefined ? {} : {moduleId: frame.moduleId}),
       functionBoundary: frame.functionBoundary, chargeData: frame.chargeData,
       ...(frame.simpleCatchParameter === undefined ? {} : {simpleCatchParameter: frame.simpleCatchParameter}),
       ...(frame.globalEnvironment === true ? {globalEnvironment: true} : {}),

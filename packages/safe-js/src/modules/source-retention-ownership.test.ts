@@ -108,10 +108,12 @@ it("keeps foreign scope iterables fresh and ordered in the complete snapshot", a
       *[Symbol.iterator]() { yield `scope-${++reads}`; }
     })) as unknown as Scope["retainedDataRoots"];
     expect([...test.collect()!]).toEqual([
-      entry.id, entry.source, "scope-1", expect.anything(), second.id, second.source, "scope-2", expect.anything()
+      entry.id, entry.source, "scope-1", entry.id, expect.anything(),
+      second.id, second.source, "scope-2", second.id, expect.anything()
     ]);
     expect([...test.collect()!]).toEqual([
-      entry.id, entry.source, "scope-3", expect.anything(), second.id, second.source, "scope-4", expect.anything()
+      entry.id, entry.source, "scope-3", entry.id, expect.anything(),
+      second.id, second.source, "scope-4", second.id, expect.anything()
     ]);
   } finally { test.close(); }
 });

@@ -21,8 +21,10 @@ pub(super) fn index_value<'a>(base: &'a JVal, index: &JVal) -> Result<&'a JVal, 
         (JVal::Null, JVal::Str(_)) => Ok(&JVal::Null),
         (JVal::Null, JVal::Number(n, _)) if n.is_finite() => Ok(&JVal::Null),
         _ => {
-            let detail = if matches!(index,JVal::Str(k) if k.len()<30) {
-                format!(" {}", index.to_json_string(true, false, 0))
+            let detail = if matches!(index, JVal::Number(n, _) if !n.is_nan())
+                || matches!(index, JVal::Str(k) if k.len() < 30)
+            {
+                format!(" ({})", index.to_json_string(true, false, 0))
             } else {
                 String::new()
             };

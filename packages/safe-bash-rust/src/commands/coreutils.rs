@@ -24575,7 +24575,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24769,6 +24769,9 @@ fn cmd_iconv(
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
             "UTF16BE" | "UTF-16BE" => Ok("UTF16BE"),
+            "UTF32" | "UTF-32" => Ok("UTF32"),
+            "UTF32LE" | "UTF-32LE" => Ok("UTF32LE"),
+            "UTF32BE" | "UTF-32BE" => Ok("UTF32BE"),
             _ => Err(err_out(&format!("iconv: unsupported encoding: {raw}\n"), 1)),
         }
     };
@@ -24852,6 +24855,15 @@ fn cmd_iconv(
                 } else {
                     false
                 }
+            }
+            "UTF32" | "UTF32LE" | "UTF32BE" => {
+                let bytes = if to_enc == "UTF32BE" {
+                    cp.to_be_bytes()
+                } else {
+                    cp.to_le_bytes()
+                };
+                out.extend_from_slice(&bytes);
+                true
             }
             "UTF16" | "UTF16LE" | "UTF16BE" => {
                 let big = to_enc == "UTF16BE";
@@ -24967,7 +24979,15 @@ fn cmd_iconv(
 
         let mut offset = 0usize;
         let mut started = false;
-        let mut big = from_norm == "UTF16BE";
+        let mut big = matches!(from_norm, "UTF16BE" | "UTF32BE");
+        if from_norm == "UTF32" {
+            if raw_in.starts_with(&[0, 0, 0xfe, 0xff]) {
+                big = true;
+                offset = 4;
+            } else if raw_in.starts_with(&[0xff, 0xfe, 0, 0]) {
+                offset = 4;
+            }
+        }
         if from_norm == "UTF16" && raw_in.len() >= 2 {
             if raw_in[0] == 0xfe && raw_in[1] == 0xff {
                 big = true;
@@ -25019,6 +25039,28 @@ fn cmd_iconv(
                         Ok((1, u32::from(unit[0])))
                     } else {
                         Err((1, false))
+                    }
+                }
+                "UTF32" | "UTF32LE" | "UTF32BE" => {
+                    if raw_in.len() - offset < 4 {
+                        Err((0, true))
+                    } else {
+                        let bytes = [
+                            first,
+                            raw_in[offset + 1],
+                            raw_in[offset + 2],
+                            raw_in[offset + 3],
+                        ];
+                        let cp = if big {
+                            u32::from_be_bytes(bytes)
+                        } else {
+                            u32::from_le_bytes(bytes)
+                        };
+                        if char::from_u32(cp).is_some() {
+                            Ok((4, cp))
+                        } else {
+                            Err((4, false))
+                        }
                     }
                 }
                 "UTF8" => {
@@ -25107,6 +25149,11 @@ fn cmd_iconv(
 
             match decoded {
                 Ok((step, cp)) => {
+                    if !started && to_norm == "UTF32"
+                        && let Err(error) = append_output(&mut out_bytes, &[0xff, 0xfe, 0, 0])
+                    {
+                        return err_out(&error, 1);
+                    }
                     if !started && to_norm == "UTF16"
                         && let Err(error) = append_output(&mut out_bytes, &[0xff, 0xfe])
                     {

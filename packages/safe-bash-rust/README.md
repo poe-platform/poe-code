@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `iconv -f UTF-8 -t UTF-32 input` converts UTF-32 text in either direction. `UTF-32` writes a little endian byte order mark and reads either byte order; `UTF-32LE` and `UTF-32BE` select an explicit byte order without adding or consuming a mark. Invalid Unicode scalars and incomplete four-byte units fail with a nonzero status, preserving the converted prefix.
+
 Native `iconv -f CP1251 -t UTF-8 input` converts Windows-1251 text; reverse `-f` and `-t` to encode it. `WINDOWS-1251` is an alias. Undefined input bytes and characters outside the target encoding fail with status 1, preserving the converted prefix. Binary output and virtual files obey the caller's execution limits.
 
 Native `iconv -f UTF-8 -t CP1252 input` converts Windows-1252 text in either direction; `WINDOWS-1252` is an alias. Undefined bytes and unrepresentable characters return a nonzero status and retain the converted prefix. Binary bytes remain intact in virtual files and pipelines.

@@ -37,7 +37,7 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
-PNG output removes EXIF, XMP, ICC and text metadata by default. Call `.keepMetadata()` to retain it, or `.withMetadata({ orientation, density })` to retain metadata with updated values.
+PNG output removes EXIF, XMP, ICC and text metadata by default. Call `.keepExif()`, `.keepXmp()` or `.keepIccProfile()` to retain those independently, `.keepMetadata()` to retain all metadata, or `.withMetadata({ orientation, density })` to retain metadata with updated values.
 
 Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local image detail; 1 uses a single quantizer.
 Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.

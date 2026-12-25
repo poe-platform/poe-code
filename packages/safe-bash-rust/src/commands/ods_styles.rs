@@ -205,6 +205,93 @@ pub(super) fn cell(style: Option<&Style>, number: bool, name: &str, extended: bo
     out
 }
 
+pub(super) fn headers<'a>(
+    xlsx: Option<&[super::super::xml::Node]>,
+    records: impl Iterator<Item = &'a super::super::xml::Element> + Clone,
+    work: &mut usize,
+) -> Result<String, String> {
+    use super::super::ssconvert::gnumeric_read::{attr, children};
+    use crate::commands::archive::office::{xlsx_string, xml_elements, xml_text};
+    let failure = "ssconvert: ODS output exceeds byte limit\n";
+    let mut output = String::new();
+    for (name, imported) in [("header", "Header"), ("footer", "Footer")] {
+        let mut sections = [String::new(), String::new(), String::new()];
+        if let Some(raw) = xlsx {
+            if let Some(node) = xml_elements(raw, "headerFooter").first().and_then(|node| {
+                xml_elements(
+                    &node.children,
+                    if name == "header" {
+                        "oddHeader"
+                    } else {
+                        "oddFooter"
+                    },
+                )
+                .into_iter()
+                .next()
+            }) {
+                let value = xml_text(node);
+                *work = work.checked_sub(value.len()).ok_or(failure)?;
+                let value = xlsx_string::decode(&value);
+                let mut section = 0;
+                let mut chars = value.chars().peekable();
+                while let Some(c) = chars.next() {
+                    if c == '&' {
+                        match chars.peek() {
+                            Some('L') => {
+                                section = 0;
+                                chars.next();
+                                continue;
+                            }
+                            Some('C') => {
+                                section = 1;
+                                chars.next();
+                                continue;
+                            }
+                            Some('R') => {
+                                section = 2;
+                                chars.next();
+                                continue;
+                            }
+                            Some('&') => {
+                                chars.next();
+                            }
+                            _ => {}
+                        }
+                    }
+                    sections[section].push(c);
+                }
+            }
+        } else {
+            for record in records.clone() {
+                for node in children(record, imported) {
+                    for (section, key) in sections.iter_mut().zip(["Left", "Middle", "Right"]) {
+                        let value = attr(node, key).unwrap_or("");
+                        *work = work.checked_sub(value.len()).ok_or(failure)?;
+                        *section = value.into();
+                    }
+                }
+            }
+        }
+        if sections.iter().all(String::is_empty) {
+            continue;
+        }
+        write!(output, "<style:{name}>").unwrap();
+        for (region, value) in ["left", "center", "right"].into_iter().zip(sections) {
+            if value.is_empty() {
+                continue;
+            }
+            let content = format!(
+                "<style:region-{region}><text:p>{}</text:p></style:region-{region}>",
+                super::text(&value)
+            );
+            *work = work.checked_sub(content.len()).ok_or(failure)?;
+            output.push_str(&content);
+        }
+        write!(output, "</style:{name}>").unwrap();
+    }
+    Ok(output)
+}
+
 pub(super) fn print<'a>(
     print: Option<&Print>,
     records: impl Iterator<Item = &'a super::super::xml::Element>,

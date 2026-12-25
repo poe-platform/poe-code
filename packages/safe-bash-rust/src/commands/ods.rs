@@ -267,7 +267,8 @@ pub(super) fn write(
             .chain(
                 node.into_iter()
                     .flat_map(|n| super::ssconvert::gnumeric_read::children(n, "PrintInformation")),
-            );
+            )
+            .collect::<Vec<_>>();
         let layout = definitions.register(
             "layouts",
             "style:page-layout",
@@ -277,7 +278,7 @@ pub(super) fn write(
                 r#"<style:page-layout-properties style:print="charts drawings objects"{}/>"#,
                 styles::print(
                     sheet.typed.as_ref().map(|s| &s.print),
-                    print_records,
+                    print_records.iter().copied(),
                     extended
                 )
             ),
@@ -287,7 +288,13 @@ pub(super) fn write(
             "style:master-page",
             &format!("mp{index}"),
             &format!(r#" style:page-layout-name="{}""#, escaped(&layout)),
-            "",
+            &styles::headers(
+                xlsx_source
+                    .and_then(|source| source.sheets.get(index))
+                    .map(Vec::as_slice),
+                print_records.iter().copied(),
+                &mut work,
+            )?,
         );
         let table_style = definitions.register(
             "content",

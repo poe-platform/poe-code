@@ -38,7 +38,7 @@ import { createOdfXml, odfObject, odfAttributes, odfChildren, odfNamespaces, odf
 import { encryptOdfParts, odfEncryptionProfiles, type OdfEncryptionProfile } from "./odf-encrypted-write.js";
 import { exportOptionPairs } from "@poe-code/spreadsheet-engine/cli/export-options";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting/cell-text";
-import { createOdfStyles, odfPrintProperties } from "./odf-write-styles.js";
+import { createOdfStyles, odfPrintProperties, odfPrintHeaders } from "./odf-write-styles.js";
 import { createOdfStyleDefinitions } from "./odf-style-definitions.js";
 import { odfWriterFunctionNames } from "./odf-function-names.js";
 import { writeOdfRegion } from "./odf-write-regions.js";
@@ -1323,9 +1323,10 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       xml.charge();
       const view = odfObject(sheet.view?.gnumeric) ?? {}, properties = odfChildren(sheet.view?.odf).find(n => odfObject(n)?.name === "table-properties");
       const originalProperties = odfAttributes(properties, odfNamespaces.gnm);
-      const print = odfPrintProperties((sheet.unsupportedRecords ?? []).filter(r => r.kind === "PrintInformation").flatMap(r => r.data ? [r.data] : []), xml, extended);
+      const printRecords = (sheet.unsupportedRecords ?? []).filter(r => r.kind === "PrintInformation").flatMap(r => r.data ? [r.data] : []);
+      const print = odfPrintProperties(printRecords, xml, extended);
       const layoutName = await definitions.register("stylesAutomatic", "style:page-layout", "pl" + index, {}, e("style:page-layout-properties", print));
-      const masterName = await definitions.register("masters", "style:master-page", "mp" + index, { "style:page-layout-name": layoutName });
+      const masterName = await definitions.register("masters", "style:master-page", "mp" + index, { "style:page-layout-name": layoutName }, odfPrintHeaders(printRecords, xml));
       const sheetStyle = await definitions.register("contentAutomatic", "style:style", "ta" + index,
         { "style:family": "table", "style:master-page-name": masterName }, e("style:table-properties", {
         "table:display": sheet.visibility && sheet.visibility !== "visible" ? "false" : "true", "style:writing-mode": Number(view.RTL_Layout ?? 0) ? "rl-tb" : "lr-tb",

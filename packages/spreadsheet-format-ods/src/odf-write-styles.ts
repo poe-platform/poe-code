@@ -275,3 +275,19 @@ export function odfPrintProperties(records: readonly ImportedValue[], xml: Retur
   }
   return properties;
 }
+
+export function odfPrintHeaders(records: readonly ImportedValue[], xml: ReturnType<typeof createOdfXml>) {
+  const headers = new Map<string, string>();
+  for (const source of records) for (const node of odfChildren(source)) {
+    xml.charge(); const name = odfObject(node)?.name;
+    if (name !== "Header" && name !== "Footer") continue;
+    const attributes = odfAttributes(node);
+    let regions = "";
+    for (const [section, region] of [["Left", "left"], ["Middle", "center"], ["Right", "right"]] as const) {
+      const value = attributes[section];
+      if (value) regions += xml.element("style:region-" + region, {}, xml.element("text:p", {}, xml.text(value)));
+    }
+    headers.set(name, regions ? xml.element("style:" + name.toLowerCase(), {}, regions) : "");
+  }
+  return (headers.get("Header") ?? "") + (headers.get("Footer") ?? "");
+}

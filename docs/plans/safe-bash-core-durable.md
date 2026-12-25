@@ -5981,3 +5981,20 @@ An additional interruption regression then found that a failed-redirection marke
 masked TERM delivered during file cleanup (reported 1 instead of 143). Unwinding
 now clears that pending failure before restoring the parent. The focused test
 passes with the file released; final isolated checks will cover all 3,965 cases.
+
+
+Subshell redirect delivery is verified on remote main as ae49c9b91b85c8fd9584a2178bace00c67e9dd69
+(local 9d92d2af57). The final isolated build/lint/test run passed all 3,965
+cases without cache, followed by nine fresh-process recovery checks. Owning CI
+51825076515 succeeded and published 0.0.190 (snapshot format 137).
+Downloaded source revision and SHA-512 matched; all 59 files were permitted
+runtime/metadata contents. The independent installation passed 83 tests plus
+seven background and nine subshell redirect process restarts. Raw byte redirect
+substitutions also matched uninterrupted and every-boundary runs, with one
+effect and no parent-variable leak. Integrity:
+sha512-C6BsA72fNZ4iVat0LULULPMLdsoXDQXzXt/gH9GM/+j1KlqWA2M7TeFinhXNzPiFm8z/O8HcYIq00kRgcejXYg==
+The delivery worktree and installed consumer were removed. Root CI 51823685950
+failed; latest root CI 51825076545 remains in progress. No repository-wide
+success or full Bash compatibility is claimed. No consumer pins changed.
+The 96-hour implementation/testing goal remains active through at least
+2026-12-28 04:51:24 UTC.

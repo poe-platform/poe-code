@@ -13,6 +13,7 @@ fn run_at(fs: &dyn FuseFileSystem, predicate: &str, operand: &str) -> BuiltinOut
         budget: &budget,
         follow_mode: FindFollowMode::Never,
         reference_ms: 1_700_000_000_000,
+        timezone: None,
         max_depth: None,
         min_depth: 0,
         depth_first: false,
@@ -20,6 +21,7 @@ fn run_at(fs: &dyn FuseFileSystem, predicate: &str, operand: &str) -> BuiltinOut
         explicit_action: false,
         deletes: false,
         prunes: false,
+        extended_regex: false,
         exec_batches: Vec::new(),
     };
     let pred = match parser.parse_list() {

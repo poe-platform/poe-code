@@ -1090,7 +1090,7 @@ export class RustWasmBash extends WasmShell {
       options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, this.#lifetime.signal]) : this.#lifetime.signal };
     }
     const externalFs = filesystem != null && (this.#hostRoot != null || filesystem !== this.fs);
-    if (externalFs && this.companionFactory && !this._companion) {
+    if (externalFs && this.companionFactory && !this.forceNative && !this._companion) {
       // The call has its own filesystem. It neither needs the default
       // filesystem's history nor transfers ownership of subsequent calls.
       return this.#getCompanion().shell.exec(script, options);

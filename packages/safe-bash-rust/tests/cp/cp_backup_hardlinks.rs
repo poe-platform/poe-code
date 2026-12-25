@@ -6,7 +6,7 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions, VfsEntryKind};
 use std::sync::Arc;
 
 #[test]
-fn cp_backup_copies_distinct_hard_links_and_keeps_same_binding_guards() {
+fn cp_backup_copies_distinct_hard_links_and_honors_force_same_file_exception() {
     for profile in ["memory", "mount", "overlay"] {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let upper = Arc::new(MemoryVfs::new().fuse());
@@ -73,13 +73,80 @@ fn cp_backup_copies_distinct_hard_links_and_keeps_same_binding_guards() {
                 );
             }
         }
+        for (setup, command, backup) in [
+            ("", "cp -fb a a", "/a~"),
+            ("", "cp -fb a ./a", "/a~"),
+            ("ln -s . via", "cp -fb a via/a", "/a~"),
+            ("", "cp -f --backup=numbered a a", "/a.~1~"),
+            (
+                "printf OLD > a.~1~",
+                "cp -f --backup=existing a a",
+                "/a.~2~",
+            ),
+            ("", "cp -f -S .bak a a", "/a.bak"),
+            ("printf OLD > a~; chmod 640 a~", "cp -fb a a", "/a~"),
+        ] {
+            for payload in [b"PAYLOAD".as_slice(), b"a\0b\n", b""] {
+                run_fuse_future(write_fuse_file(
+                    fs.as_ref(),
+                    b"/a",
+                    payload,
+                    &Default::default(),
+                ))
+                .unwrap();
+                let result = shell
+                    .exec(&format!("chmod 640 a; ln a peer; {setup}"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{result:?}");
+                let before = stat_fuse_path(fs.as_ref(), b"/a", &Default::default()).unwrap();
+                let result = shell.exec(command).unwrap();
+                assert_eq!(result.exit_code, 0, "{profile} {command}: {result:?}");
+                assert!(result.stdout.is_empty() && result.stderr.is_empty());
+                assert!(!result.used_typescript_bridge);
+                for path in ["/a", "/peer", backup] {
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            fs.as_ref(),
+                            path.as_bytes(),
+                            &Default::default(),
+                        ))
+                        .unwrap(),
+                        payload
+                    );
+                    let after =
+                        stat_fuse_path(fs.as_ref(), path.as_bytes(), &Default::default()).unwrap();
+                    assert_eq!(after.metadata.kind, VfsEntryKind::File);
+                    assert_eq!(after.metadata.mode & 0o777, 0o640);
+                    if path == backup {
+                        assert_ne!(after.metadata.identity, before.metadata.identity);
+                        assert_eq!(after.metadata.nlink, Some(1));
+                    } else {
+                        assert_eq!(after.metadata.identity, before.metadata.identity);
+                        assert_eq!(after.revision, before.revision);
+                        assert_eq!(after.metadata.nlink, Some(2));
+                        assert_eq!(after.mtime_ns, before.mtime_ns);
+                    }
+                }
+                assert_eq!(
+                    shell
+                        .exec("rm -f a peer a~ a.~1~ a.~2~ a.bak via")
+                        .unwrap()
+                        .exit_code,
+                    0
+                );
+            }
+        }
         for (setup, command) in [
+            ("", "cp a a"),
+            ("", "cp -f a a"),
             ("ln a b", "cp a b"),
             ("", "cp -b a a"),
             ("", "cp --backup=numbered a ./a"),
             ("ln -s . via", "cp -b a via/a"),
             ("ln a b; ln a b~", "cp -b a b"),
             ("ln a b; ln a b~", "cp -b b~ b"),
+            ("ln a a~", "cp -fb a a"),
+            ("ln -s a a~", "cp -fb a a"),
         ] {
             assert_eq!(shell.exec("printf PAYLOAD > a").unwrap().exit_code, 0);
             assert_eq!(shell.exec(setup).unwrap().exit_code, 0);

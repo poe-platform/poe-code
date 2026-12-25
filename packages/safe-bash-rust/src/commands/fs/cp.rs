@@ -715,8 +715,32 @@ fn copy_entry<'a>(
         .then(|| target.entry.as_ref())
         .flatten();
     if let Some(old) = existing {
+        if settings.force
+            && let Some((mode, suffix)) = &settings.backup
+            && link_entry.stat.metadata.kind == VfsEntryKind::File
+            && direct_entry.is_some_and(|entry| entry.stat.metadata.kind == VfsEntryKind::File)
+            && same_binding(fs, &source, &direct, controls)?
+        {
+            // GNU's force-backup exception copies to the backup name, leaving
+            // the original directory entry and inode untouched.
+            let (path, _) = backup_path(dst, *mode, suffix, fs, budget)?;
+            let backup_display = format!("{}{}", display.1, &path[dst.len()..]);
+            let backup = settings.backup.take();
+            let result = copy_entry(
+                src,
+                &path,
+                (display.0, &backup_display),
+                fs,
+                settings,
+                pass,
+                ancestors,
+                budget,
+            );
+            settings.backup = backup;
+            return result;
+        }
         // Backing up a distinct regular-file name retains the shared inode and
-        // publishes a new destination. The same directory entry is never safe.
+        // publishes a new destination. The same entry requires the exception above.
         if !different(fs, input.ino, old.ino, controls)?
             && (settings.backup.is_none()
                 || link_entry.stat.metadata.kind != VfsEntryKind::File

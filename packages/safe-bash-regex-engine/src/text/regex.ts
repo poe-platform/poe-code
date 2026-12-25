@@ -1808,21 +1808,9 @@ export class Pattern {
               }
               if (matches) enqueue(position + end - begin, thread.pc + 1, thread.start, thread.captures);
             } else if (instruction.kind === "match") {
-              let preferred = bestStart === undefined || thread.start < bestStart || thread.start === bestStart && position > bestEnd!;
-              // Awk keeps the first alternative for equal whole-match spans.
+              // Sed and awk keep the first alternative for equal whole-match spans.
               // The ordered threads already preserve alternation and greediness.
-              if (this.dialect !== "awk" && thread.start === bestStart && position === bestEnd) for (let index = 1; index <= this.groupCount; index++) {
-                const compared = work();
-                if (compared) await compared;
-                const begin = thread.captures[index * 2];
-                const end = thread.captures[index * 2 + 1];
-                const priorBegin = bestCaptures[index * 2];
-                const priorEnd = bestCaptures[index * 2 + 1];
-                const length = begin === undefined || end === undefined ? -1 : end - begin;
-                const priorLength = priorBegin === undefined || priorEnd === undefined ? -1 : priorEnd - priorBegin;
-                if (length !== priorLength) { preferred = length > priorLength; break; }
-              }
-              if (preferred) {
+              if (bestStart === undefined || thread.start < bestStart || thread.start === bestStart && position > bestEnd!) {
                 const retained = 32 + thread.captures.length * 8;
                 storage.reserve(retained);
                 bestStart = thread.start;

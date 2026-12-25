@@ -6,8 +6,12 @@ import { Pattern } from "./text/regex.js";
 
 for (const [dialect, groups] of [
   ["awk", ["aa", "a", "a"]],
-  ["sed", ["aa", "aa", ""]],
+  ["sed", ["aa", "a", "a"]],
   ["jq", ["aa", "a", "a"]],
+  ["jq-utf16", ["aa", "a", "a"]],
+  ["rust", ["aa", "a", "a"]],
+  ["rust-regex", ["aa", "a", "a"]],
+  ["yq", ["aa", "a", "a"]],
 ] as const) test(`${dialect} keeps its capture precedence`, async () => {
   const budget = new Budget({ signal: new AbortController().signal } as CommandContext, {});
   const match = await new Pattern("(a|aa)(a?)", true, false, dialect).find("aa", budget);

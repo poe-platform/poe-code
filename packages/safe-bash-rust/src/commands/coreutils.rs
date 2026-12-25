@@ -2990,7 +2990,7 @@ fn cmd_uniq(
         } else {
             let s_off = skip_chars.min(sub.len());
             let e_off = match max_chars {
-                Some(w) => (s_off + w).min(sub.len()),
+                Some(w) => s_off.saturating_add(w).min(sub.len()),
                 None => sub.len(),
             };
             sub[s_off..e_off].to_vec()

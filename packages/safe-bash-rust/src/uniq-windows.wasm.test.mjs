@@ -10,6 +10,12 @@ const cases = [
   ["invalid bytes", "-s 1 -w 1", Buffer.from([97,255,10,98,254,10]), Buffer.from([97,255,10,98,254,10])],
   ["NUL records", "-z -w 1", Buffer.from("😀a\0😁a\0"), Buffer.from("😀a\0")],
   ["zero width", "-w 0", Buffer.from("a\nb\n"), Buffer.from("a\n")],
+  ["maximum width without skip", "-w 4294967295", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\nyaa\nzbb\n")],
+  ["adjacent width after skip", "-s 1 -w 4294967294", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\nzbb\n")],
+  ["maximum width after skip", "-s 1 -w 4294967295", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\nzbb\n")],
+  ["maximum width past record", "-s 9 -w 4294967295", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\n")],
+  ["zero width after skip", "-s 1 -w 0", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\n")],
+  ["zero width past record", "-s 9 -w 0", Buffer.from("xaa\nyaa\nzbb\n"), Buffer.from("xaa\n")],
 ];
 const locales = [
   ["C", "LC_ALL=C", false],

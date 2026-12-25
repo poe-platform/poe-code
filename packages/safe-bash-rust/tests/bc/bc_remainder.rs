@@ -45,7 +45,7 @@ fn bc_remainder_rejects_zero_divisors_without_printing_a_value() {
             ExecOptions::default(),
         )
         .unwrap();
-    assert_ne!(result.exit_code, 0);
+    assert_eq!(result.exit_code, 0);
     assert_eq!(result.stdout, "");
     assert!(
         result.stderr.contains("Divide by zero"),

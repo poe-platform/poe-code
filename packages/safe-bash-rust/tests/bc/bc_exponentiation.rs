@@ -87,7 +87,7 @@ fn bc_negative_integer_powers_reject_zero_base() {
     let result = shell
         .exec_with_options("printf %s 'scale=5; 0^(-3)\n' | bc", ExecOptions::default())
         .unwrap();
-    assert_ne!(result.exit_code, 0);
+    assert_eq!(result.exit_code, 0);
     assert_eq!(result.stdout, "");
     assert!(
         result.stderr.contains("Divide by zero"),

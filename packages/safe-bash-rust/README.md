@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `gpg --import secret.asc` imports unprotected OpenPGP secret keys into the private virtual keyring. `gpg --decrypt message.gpg` uses a matching Curve25519 key to decrypt AES OCB or integrity-protected SEIPD messages, including compressed payloads. Binary and armored inputs are supported. Authentication completes before plaintext is written, and filesystem permissions and input, output, and decompression limits apply.
+
 Native `gpg --verify message.asc` verifies cleartext signed messages without a separate data file. It removes dash escaping, normalizes line endings, and ignores trailing spaces and tabs while checking the embedded text signature. Altered text and malformed framing fail verification; virtual filesystem permissions and execution limits still apply.
 
 Native `gpg --verify message.gpg` verifies attached binary or text signatures, including ZIP and ZLIB compressed messages, without a separate data file. Input and decompression limits apply; malformed packets, altered payloads, and extra data operands are rejected.

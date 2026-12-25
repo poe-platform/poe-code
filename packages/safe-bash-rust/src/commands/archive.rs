@@ -11757,6 +11757,7 @@ struct GpgKey {
     seed: String,
     public: String,
     certificate: String,
+    encryption_secret: String,
 }
 
 impl GpgKey {
@@ -11989,6 +11990,7 @@ pub(super) fn cmd_gpg(
                     seed: field("seedHex").unwrap_or_default(),
                     public: field("pubHex").ok_or_else(invalid)?,
                     certificate: field("certHex").unwrap_or_default(),
+                    encryption_secret: field("encryptionSecretHex").unwrap_or_default(),
                 })
             })
             .collect()
@@ -12013,6 +12015,9 @@ pub(super) fn cmd_gpg(
                     }
                     if !k.certificate.is_empty() {
                         fields.push(field("certHex", &k.certificate));
+                    }
+                    if !k.encryption_secret.is_empty() {
+                        fields.push(field("encryptionSecretHex", &k.encryption_secret));
                     }
                     Value::Object(fields)
                 })
@@ -12111,6 +12116,7 @@ pub(super) fn cmd_gpg(
             seed: openssl_hex_encode(&seed),
             public: openssl_hex_encode(&pub_b),
             certificate: openssl_hex_encode(&cert),
+            encryption_secret: String::new(),
         };
         keys.push(entry.clone());
         save_keyring(&keys, &keys[..keys.len() - 1])?;
@@ -12256,38 +12262,76 @@ pub(super) fn cmd_gpg(
             let b64: String = full_str
                 .lines()
                 .map(|l| l.trim())
-                .filter(|l| !l.is_empty() && !l.starts_with("-----") && !l.starts_with('='))
+                .filter(|l| !l.is_empty() && !l.starts_with("-----") && !l.starts_with('=') && !l.contains(':'))
                 .collect();
             base64_decode(&b64).unwrap_or_default()
         } else {
             raw_in
         };
-        if env_bytes.len() < 8 + 16 + 12 + 16 || &env_bytes[..8] != b"PGPSYM1\0" {
-            return err_out("gpg: decryption failed: Bad session key\n", 2);
-        }
-        let salt = &env_bytes[8..24];
-        let cipher_and_tag = &env_bytes[36..];
-        let cipher_len = cipher_and_tag.len() - 16;
-        let cipher = &cipher_and_tag[..cipher_len];
-        let tag = &cipher_and_tag[cipher_len..];
-        let mut key = pbkdf2_hmac("sha256", secret.as_bytes(), salt, 10000, 32);
-        let aes = Aes::new(&key).unwrap();
-        let nonce: &[u8; 12] = env_bytes[24..36].try_into().unwrap();
-        let mut plain = cipher.to_vec();
-        if !aes.decrypt_gcm(&mut plain, nonce, tag.try_into().unwrap()) {
-            // Read files produced by the former native CTR/HMAC encoder, which
-            // always used this exact salt and nonce. New files use AES-GCM.
-            let legacy = salt == b"0123456789abcdef"
-                && nonce == b"123456789012"
-                && bool::from(tag.ct_eq(&openssl_hmac("sha256", &key, cipher)[..16]));
-            if !legacy {
-                key.fill(0);
+        let plain = if env_bytes.starts_with(b"PGPSYM1\0") {
+            if env_bytes.len() < 8 + 16 + 12 + 16 {
                 return err_out("gpg: decryption failed: Bad session key\n", 2);
             }
-            let mut counter = *b"1234567890123456";
-            aes.xor_ctr(&mut plain, &mut counter);
+            let salt = &env_bytes[8..24];
+            let cipher_and_tag = &env_bytes[36..];
+            let cipher_len = cipher_and_tag.len() - 16;
+            let cipher = &cipher_and_tag[..cipher_len];
+            let tag = &cipher_and_tag[cipher_len..];
+            let mut key = pbkdf2_hmac("sha256", secret.as_bytes(), salt, 10000, 32);
+            let aes = Aes::new(&key).unwrap();
+            let nonce: &[u8; 12] = env_bytes[24..36].try_into().unwrap();
+            let mut plain = cipher.to_vec();
+            if !aes.decrypt_gcm(&mut plain, nonce, tag.try_into().unwrap()) {
+                // Read files produced by the former native CTR/HMAC encoder, which
+                // always used this exact salt and nonce. New files use AES-GCM.
+                let legacy = salt == b"0123456789abcdef"
+                    && nonce == b"123456789012"
+                    && bool::from(tag.ct_eq(&openssl_hmac("sha256", &key, cipher)[..16]));
+                if !legacy {
+                    key.fill(0);
+                    return err_out("gpg: decryption failed: Bad session key\n", 2);
+                }
+                let mut counter = *b"1234567890123456";
+                aes.xor_ctr(&mut plain, &mut counter);
+            }
+            key.fill(0);
+            plain
+        } else {
+            let keys = match load_keyring() {
+                Ok(keys) => keys,
+                Err(error) => return err_out(&format!("gpg: {error}\n"), 2),
+            };
+            let mut plaintext = None;
+            for key in keys {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("gpg: {error}\n"), 2);
+                }
+                if key.encryption_secret.is_empty() {
+                    continue;
+                }
+                let Ok(mut secret) = openssl_hex_decode(&key.encryption_secret) else {
+                    continue;
+                };
+                plaintext = match (key.certificate(), secret.as_slice().try_into()) {
+                    (Ok(cert), Ok(scalar)) => openpgp::encryption::decrypt(
+                        &cert.bytes, scalar, &env_bytes,
+                        budget.limits.max_input_bytes.min(budget.remaining_output_bytes()),
+                    ),
+                    _ => None,
+                };
+                secret.fill(0);
+                if plaintext.is_some() {
+                    break;
+                }
+            }
+            let Some(plain) = plaintext else {
+                return err_out("gpg: decryption failed: No matching secret key, invalid message, or buffer limit exceeded\n", 2);
+            };
+            plain
+        };
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("gpg: {error}\n"), 2);
         }
-        key.fill(0);
         if let Some(ref to) = out_file
             && to != "-"
         {
@@ -12451,7 +12495,8 @@ pub(super) fn cmd_gpg(
         } else {
             crate::vfs::stream_string_to_bytes(stdin)
         };
-        let bytes = if input.starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----") {
+        let bytes = if input.starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
+            || input.starts_with(b"-----BEGIN PGP PRIVATE KEY BLOCK-----") {
             let txt = String::from_utf8_lossy(&input);
             let b64: String = txt
                 .lines()
@@ -12465,6 +12510,15 @@ pub(super) fn cmd_gpg(
         } else {
             input
         };
+        let secret = if bytes.first().is_some_and(|b| *b == 0xc5 || b & 0xfc == 0x94) {
+            let Some(secret) = openpgp::import_secret(&bytes) else {
+                return err_out("gpg: invalid or unsupported secret key\n", 2);
+            };
+            Some(secret)
+        } else {
+            None
+        };
+        let bytes = secret.as_ref().map_or(bytes.as_slice(), |key| key.certificate.as_slice());
         let mut existing = match load_keyring() {
             Ok(k) => k,
             Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
@@ -12479,7 +12533,7 @@ pub(super) fn cmd_gpg(
                 let Ok(cert) = key.certificate() else {
                     continue;
                 };
-                if let Some(merged) = openpgp::merge_certificates(&cert.bytes, &bytes) {
+                if let Some(merged) = openpgp::merge_certificates(&cert.bytes, bytes) {
                     key.certificate = openssl_hex_encode(&merged);
                     updated = true;
                 }
@@ -12493,18 +12547,19 @@ pub(super) fn cmd_gpg(
             return err_out("gpg: revocation certificate imported\n", 0);
         }
         let imported = if bytes.first() == Some(&b'[') {
-            match parse_keyring_bytes(&bytes) {
+            match parse_keyring_bytes(bytes) {
                 Ok(mut keys) => {
                     for k in &mut keys {
                         k.seed.clear();
                         k.certificate.clear();
+                        k.encryption_secret.clear();
                     }
                     keys
                 }
                 Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
             }
         } else {
-            let mut rest = &bytes[..];
+            let mut rest = bytes;
             let mut keys = Vec::new();
             while !rest.is_empty() {
                 let Some(cert) = openpgp::read_certificate(&mut rest) else {
@@ -12515,7 +12570,8 @@ pub(super) fn cmd_gpg(
                     id: openssl_hex_encode(&cert.fingerprint[12..]).to_uppercase(),
                     public: openssl_hex_encode(&cert.public),
                     certificate: openssl_hex_encode(&cert.bytes),
-                    seed: String::new(),
+                    seed: secret.as_ref().map(|key| openssl_hex_encode(&key.seed)).unwrap_or_default(),
+                    encryption_secret: secret.as_ref().map(|key| openssl_hex_encode(&key.encryption_secret)).unwrap_or_default(),
                 });
             }
             if keys.is_empty() {
@@ -12535,6 +12591,12 @@ pub(super) fn cmd_gpg(
                         return err_out("gpg: invalid certificate update\n", 2);
                     };
                     key.certificate = openssl_hex_encode(&merged);
+                }
+                if !entry.seed.is_empty() {
+                    key.seed = entry.seed;
+                }
+                if !entry.encryption_secret.is_empty() {
+                    key.encryption_secret = entry.encryption_secret;
                 }
             } else {
                 existing.push(entry);

@@ -467,14 +467,22 @@ impl<'a> Cursor<'a> {
     }
     fn primitive_value(&mut self, closing: Option<u16>) -> Result<Value, Error> {
         let begin = self.pos;
+        let mut comment = None;
         while let Some(ch) = self.ch() {
-            if ch == 35
-                || (closing.is_none() && matches!(ch, 10 | 13))
+            if (closing.is_none() && matches!(ch, 10 | 13 | 35))
                 || (closing.is_some() && (ch == 44 || Some(ch) == closing))
             {
                 break;
             }
-            self.pos += 1;
+            if ch == 35 {
+                comment.get_or_insert(self.pos);
+                // Find a delimiter outside comments before validating the primitive.
+                while self.ch().is_some_and(|ch| ch != 10) {
+                    self.pos += 1;
+                }
+            } else {
+                self.pos += 1;
+            }
         }
         if closing.is_some() && self.ch().is_none() {
             return Err(Error::new(
@@ -483,6 +491,7 @@ impl<'a> Cursor<'a> {
                 "cannot find end of structure",
             ));
         }
+        self.pos = comment.unwrap_or(self.pos);
         let mut end = self.pos;
         while end > begin && crate::jsonc::trim_space(self.source[end - 1]) {
             end -= 1;

@@ -553,7 +553,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut ignore_backups = false;
     let mut dir_only = false;
     let mut recursive = false;
-    let mut sort_mode = "name";
+    let mut sort_mode = "default";
     let mut reverse = false;
     let mut long = false;
     let mut show_owner = true;
@@ -561,7 +561,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut inode = false;
     let mut follow = false;
     let mut human = false;
-    let mut time_key = "mtime";
+    let mut time_key = "default";
     let mut indicator = "none";
     let mut quote_name = false;
     let mut ended = false;
@@ -743,8 +743,12 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         targets.push(".".to_string());
     }
 
-    if sort_mode == "name" && time_key != "mtime" && !long {
-        sort_mode = "time";
+    if sort_mode == "default" {
+        sort_mode = if time_key != "default" && !long {
+            "time"
+        } else {
+            "name"
+        };
     }
     struct Entry {
         name: String,

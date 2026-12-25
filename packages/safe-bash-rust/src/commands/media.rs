@@ -6281,7 +6281,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
         let clip = if gif {
             media_probe::Clip::gif(&raw_bytes,records,budget.limits.max_input_bytes)
         } else if still {
-            media_probe::Clip::still(&raw_bytes, budget.limits.max_input_bytes)
+            media_probe::Clip::still(&raw_bytes, explicit_format == Some("image2"), budget.limits.max_input_bytes)
         } else if container == "aac" {
             Ok(media_probe::Clip::adts(&raw_bytes, records))
         } else { media_probe::Clip::y4m(&raw_bytes, records, budget.limits.max_input_bytes) };

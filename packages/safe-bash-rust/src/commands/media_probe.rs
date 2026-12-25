@@ -12,7 +12,7 @@ pub(super) struct Clip {
 }
 
 enum VideoPackets {
-    Fixed(u64),
+    Still { size: u64, sequence: bool },
     Y4m { size: u64, offsets: Vec<usize> },
     Gif(Vec<(u64, usize)>), // cumulative duration and end offset of each packet
 }
@@ -60,14 +60,14 @@ impl Clip {
             ticks: stream.frame_rate.1.into(),
         })
     }
-    pub(super) fn still(input: &[u8], limit: usize) -> Result<Self, &'static str> {
+    pub(super) fn still(input: &[u8], sequence: bool, limit: usize) -> Result<Self, &'static str> {
         let (width, height, tag) = super::frame_output::still_info(input, limit)?;
         Ok(Self {
             track: Track::Video {
                 tag,
                 width: width as u32,
                 height: height as u32,
-                packets: VideoPackets::Fixed(input.len() as u64),
+                packets: VideoPackets::Still { size: input.len() as u64, sequence },
             },
             timescale: 25,
             ticks: 1,
@@ -514,9 +514,9 @@ impl Clip {
                 ..
             } => (default_pts, self.ticks, *size, offsets[i] as u64),
             Track::Video {
-                packets: VideoPackets::Fixed(frame_size),
+                packets: VideoPackets::Still { size, .. },
                 ..
-            } => (default_pts, self.ticks, *frame_size, i as u64 * frame_size),
+            } => (default_pts, self.ticks, *size, 0),
         };
         let key = i == 0
             || !matches!(
@@ -539,6 +539,10 @@ impl Clip {
             },
             frame,
         );
+        if matches!(self.track, Track::Video { packets: VideoPackets::Still { sequence: true, .. }, .. }) {
+            // image2 sequences have no packet byte position, unlike pipe inputs.
+            row.retain(|(key, _)| *key != "pos");
+        }
         if matches!(self.track, Track::Video { packets: VideoPackets::Y4m { .. }, .. }) {
             for (key, value) in &mut row {
                 match *key {

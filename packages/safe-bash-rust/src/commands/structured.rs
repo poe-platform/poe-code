@@ -2946,7 +2946,7 @@ fn try_eval_jq_builtin(
         "infinite" => return Ok(Some(vec![JVal::Number(f64::INFINITY, None)])),
         "trim" | "ltrim" | "rtrim" => {
             let JVal::Str(st) = input else {
-                return Err(format!("{s} requires a string").into());
+                return Err("trim input must be a string".into());
             };
             let res = match s {
                 "trim" => st.trim(),

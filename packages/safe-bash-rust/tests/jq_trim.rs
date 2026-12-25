@@ -33,3 +33,34 @@ fn trim_matches_jq_unicode_whitespace_without_the_typescript_bridge() {
         assert!(!result.used_typescript_bridge, "{input}");
     }
 }
+
+#[test]
+fn trim_family_matches_recorded_jq_errors_and_string_results() {
+    // Recorded jq 1.8.2 expectations, including jq.test:1575.
+    for input in ["123", "null", "false", "[]", "{}", r#""  hello  ""#] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..ShellOptions::default()
+            },
+        );
+        let result = shell
+            .exec_with_options(
+                &format!(
+                    "jq -c 'try trim catch ., try ltrim catch ., try rtrim catch .' <<<'{input}'"
+                ),
+                ExecOptions::default(),
+            )
+            .unwrap();
+        let expected = if input.starts_with('"') {
+            "\"hello\"\n\"hello  \"\n\"  hello\"\n".to_string()
+        } else {
+            "\"trim input must be a string\"\n".repeat(3)
+        };
+        assert_eq!(result.exit_code, 0, "{input}: {}", result.stderr);
+        assert_eq!(result.stdout, expected, "{input}");
+        assert_eq!(result.stderr, "", "{input}");
+        assert!(!result.used_typescript_bridge, "{input}");
+    }
+}

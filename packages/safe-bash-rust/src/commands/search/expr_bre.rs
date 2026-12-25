@@ -154,7 +154,7 @@ pub(in crate::commands) fn expr_match(
                         referenced |= 1 << id;
                         RxAtom::Backref(id)
                     }
-                    b'+' | b'?' | b'{' => {
+                    b'+' | b'?' => {
                         return Err("unsupported BRE: leading escaped repetition operator");
                     }
                     b'a'..=b'z' | b'A'..=b'Z' | b'0' | b'<' | b'>' | 0x60 | 0x27 => {
@@ -165,7 +165,10 @@ pub(in crate::commands) fn expr_match(
             }
             b => RxAtom::Char(char::from(b)),
         };
-        let (min, max) = if repeated(pattern) {
+        // Without a preceding repeatable atom, GNU BRE treats \{ as literal text.
+        let (min, max) = if repeated(pattern)
+            && !(matches!(atom, RxAtom::Begin) && pattern.starts_with(br"\{"))
+        {
             let bounds = match pattern {
                 [b'*', rest @ ..] => {
                     pattern = rest;

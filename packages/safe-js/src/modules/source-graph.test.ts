@@ -60,6 +60,30 @@ it("waits for top-level await before evaluating importers", async () => {
   expect(namespace.result).toBe(7);
 });
 
+it.each([
+  "throw 'foo'",
+  "await 0;throw 'foo'",
+  "import 'dependency'",
+  "import 'cycle';throw 'foo'"
+].flatMap(source => [["bad", "a", "b"], ["a", "bad", "b"], ["a", "b", "bad"]]
+  .map(order => ({source, order}))))("keeps concurrent module failures separate: $source / $order", async ({source, order}) => {
+  const budget = new Budget();
+  const lease = budget.acquireCompileOwner();
+  const compilation = new CompileScope(lease.owner);
+  const sources: Record<string, string> = {a: "export const x=42", b: "export const x=39", bad: source,
+    dependency: "await 0;throw 'foo'", cycle: "import 'bad'"};
+  const graph = new SourceModuleGraph({scope: new Scope(), budget, compilation,
+    modules: createModuleEnvironment(undefined, {budget, compileOwner: lease.owner}),
+    resolver: id => ({id, source: sources[id]!})});
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const results = await Promise.allSettled(order.map(id => graph.import(id, "entry")));
+      expect(results).toMatchObject(order.map(id => id === "bad" ? {status: "rejected", reason: "foo"}
+        : {status: "fulfilled", value: {x: id === "a" ? 42 : 39}}));
+    }
+  } finally {graph.close(); compilation.dispose(); lease.release();}
+});
+
 it("preserves namespace identity across aliases and dynamic imports", async () => {
   const {namespace} = await fixture({entry:"import * as first from 'dep'; const second=await import('dep'); export const same=first===second",
     dep:"export let x=1"});

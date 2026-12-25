@@ -448,17 +448,19 @@ export class SourceModuleGraph {
   }
 
   private async evaluate(record: RecordEntry): Promise<void> {
-    try {
-      await this.jobs.run(() => this.start(record));
-      await (record.cycleRoot ?? record).evaluation;
-    } catch (reason) {
-      for (const pending of this.evaluationStack.splice(0)) {
-        pending.onStack=false;
-        pending.cycleRoot=record;
-        pending.failure ??= {reason};
+    await this.jobs.run(async () => {
+      try {
+        await this.start(record);
+      } catch (reason) {
+        for (const pending of this.evaluationStack.splice(0)) {
+          pending.onStack=false;
+          pending.cycleRoot=record;
+          pending.failure ??= {reason};
+        }
+        throw reason;
       }
-      throw reason;
-    }
+    });
+    await (record.cycleRoot ?? record).evaluation;
   }
 
   private start(record: RecordEntry, ancestors = new Set<RecordEntry>()): Promise<void> {

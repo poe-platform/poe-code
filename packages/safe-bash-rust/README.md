@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `ls -m` and `ls --format=commas` join names with commas and wrap at `-w`/`--width` (default: `COLUMNS` or 80). Width zero disables wrapping. Commas remain attached to the preceding name, and a name wider than the limit stays intact. Wrapping measures the rendered names, including quoting and classification indicators; native control escaping and printable Unicode names remain unchanged. Recursive listings start a fresh comma layout for each directory, with filesystem and output budgets still enforced.
+
 Native `ls -lL`, `ls -nL`, and `ls -LR` keep readable entries when a child cannot be inspected. Errors return status 1 while listing continues through sibling directories; unavailable metadata is shown as `?`. Filesystem permissions and execution budgets still apply.
 
 Native `ls` preserves printable Unicode and literal backslashes in captured names. Use `--zero` for literal names with NUL-separated records, `-N` for fully literal names, `-Q` for C quotes, or `-b` for backslash escapes. `--quoting-style` and `QUOTING_STYLE` select literal, C, escape, shell, shell-escape, and locale styles. Command-line options override the environment and apply from left to right.

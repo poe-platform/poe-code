@@ -561,11 +561,10 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     let mut recursive = false;
     let mut sort_mode = "default";
     let mut reverse = false;
-    let mut long = false;
-    let mut columns = false;
+    let mut layout = "single-column";
+    let mut tabsize = 8usize;
     let mut width = env.get("COLUMNS").and_then(|value| value.parse::<usize>().ok())
-        .filter(|&value| value > 0).unwrap_or(80);
-    let mut tabsize = 8;
+        .filter(|width| *width > 0).unwrap_or(80);
     let mut show_owner = true;
     let mut show_group = true;
     let mut show_author = false;
@@ -644,14 +643,14 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify" | "--width" | "--tabsize" | "--quoting-style") {
+            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify" | "--width" | "--tabsize" | "--quoting-style" | "--format") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
         } else {
             (a.as_str(), None)
         };
-        if matches!(option, "--width" | "--tabsize") {
+        if matches!(option, "--tabsize" | "--width" | "--format") {
             let value = if let Some(value) = inline {
                 value
             } else {
@@ -661,10 +660,23 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 };
                 value
             };
-            match value.parse::<usize>() {
-                Ok(value) if option == "--width" => width = value,
-                Ok(value) => tabsize = value,
-                Err(_) => return err_out(&format!("ls: invalid {}: '{value}'\n", if option == "--width" { "line width" } else { "tab size" }), 2),
+            if option != "--format" {
+                let kind = if option == "--width" { "line width" } else { "tab size" };
+                let size = match value.parse::<usize>() {
+                    Ok(size) => size,
+                    Err(_) => return err_out(&format!("ls: invalid {kind}: '{value}'\n"), 2),
+                };
+                if option == "--width" { width = size; } else { tabsize = size; }
+            } else {
+                let mut formats = ["across", "commas", "horizontal", "long", "single-column", "verbose", "vertical"]
+                    .into_iter().filter(|format| format.starts_with(value));
+                layout = match (formats.next(), formats.next()) {
+                    (Some("vertical"), None) => "vertical",
+                    (Some("commas"), None) => "commas",
+                    (Some("long" | "verbose"), None) => "long",
+                    (Some("single-column"), None) => "single-column",
+                    _ => return err_out(&format!("ls: unsupported format '{value}'\n"), 2),
+                };
             }
             i += 1;
             continue;
@@ -816,8 +828,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             };
             ignore_patterns.push(pattern);
         } else if option == "--full-time" {
-            long = true;
-            columns = false;
+            layout = "long";
             time_style = "full-iso";
         } else if option == "--all" {
             show_all = true;
@@ -834,6 +845,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         } else if option == "--reverse" {
             reverse = true;
         } else if option == "--zero" {
+            if layout != "long" { layout = "single-column"; }
             zero = true;
             quoting_style = Some("literal");
             hide_controls = Some(false);
@@ -923,23 +935,6 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                         break;
                     }
                     'd' => dir_only = true,
-                    'w' | 'T' => {
-                        let value = if flags.as_str().is_empty() {
-                            i += 1;
-                            let Some(value) = args.get(i) else {
-                                return err_out(&format!("ls: option requires an argument -- '{ch}'\n"), 2);
-                            };
-                            value.as_str()
-                        } else {
-                            flags.as_str()
-                        };
-                        match value.parse::<usize>() {
-                            Ok(value) if ch == 'w' => width = value,
-                            Ok(value) => tabsize = value,
-                            Err(_) => return err_out(&format!("ls: invalid {}: '{value}'\n", if ch == 'w' { "line width" } else { "tab size" }), 2),
-                        }
-                        break;
-                    }
                     'R' => recursive = true,
                     't' => sort_mode = "time",
                     'S' => sort_mode = "size",
@@ -953,12 +948,31 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     'b' => quoting_style = Some("escape"),
                     'N' => quoting_style = Some("literal"),
                     'q' => hide_controls = Some(true),
-                    'l' | 'n' => { long = true; columns = false; }
-                    'g' => { long = true; columns = false; show_owner = false; }
-                    'o' => { long = true; columns = false; show_group = false; }
+                    'l' | 'n' => { layout = "long"; }
+                    'g' => { layout = "long"; show_owner = false; }
+                    'o' => { layout = "long"; show_group = false; }
                     'i' => inode = true,
-                    '1' => columns = false,
-                    'C' => { columns = true; long = false; }
+                    '1' => { if layout != "long" { layout = "single-column"; } }
+                    'C' => layout = "vertical",
+                    'm' => layout = "commas",
+                    'w' | 'T' => {
+                        let value = if flags.as_str().is_empty() {
+                            i += 1;
+                            let Some(value) = args.get(i) else {
+                                return err_out(&format!("ls: option requires an argument -- '{ch}'\n"), 2);
+                            };
+                            value.as_str()
+                        } else {
+                            flags.as_str()
+                        };
+                        let kind = if ch == 'w' { "line width" } else { "tab size" };
+                        let size = match value.parse::<usize>() {
+                            Ok(size) => size,
+                            Err(_) => return err_out(&format!("ls: invalid {kind}: '{value}'\n"), 2),
+                        };
+                        if ch == 'w' { width = size; } else { tabsize = size; }
+                        break;
+                    }
                     'h' => size_format = DuFormat::Human(1024),
                     'L' => dereference = "all",
                     'H' => dereference = "operands",
@@ -978,7 +992,8 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         targets.push(".".to_string());
     }
 
-    columns &= !zero;
+    if zero && layout == "vertical" { layout = "single-column"; }
+    let long = layout == "long";
     let mut time_formats = ("%b %e %_5Y", "%b %e %H:%M");
     if long {
         let locale = ["LC_ALL", "LC_TIME", "LANG"].into_iter()
@@ -1155,7 +1170,8 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         }
     };
     let now = crate::vfs::now_ms();
-    let render = |entry: &Entry, out: &mut String, size_width: usize| -> Result<(), String> {
+    let row_memory = budget.alloc_guard.scope();
+    let render = |entry: &Entry, out: &mut String, column: &mut Option<usize>, names: &mut Vec<String>, last: bool, size_width: usize| -> Result<(), String> {
         use std::fmt::Write;
         let mut row = String::new();
         if inode {
@@ -1213,22 +1229,37 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         } else {
             row.push_str(suffix(entry.mode));
         }
-        out.push_str(&row);
-        out.push(if zero { '\0' } else { '\n' });
-        Ok(())
-    };
-    let render_columns = |entries: &[Entry], out: &mut String| -> Result<(), String> {
-        let memory = budget.alloc_guard.scope();
-        let mut names = Vec::new();
-        for entry in entries {
-            budget.check_cancelled()?;
-            memory.reserve(entry.name.len().saturating_mul(4).saturating_add(128))?;
-            let mut name = String::new();
-            render(entry, &mut name, 0)?;
-            name.pop(); // The column renderer supplies row separators.
-            names.push(name);
+        let terminator = if zero { '\0' } else { '\n' };
+        if layout == "vertical" {
+            row_memory.reserve(row.capacity().saturating_add(2 * std::mem::size_of::<String>()))
+                .map_err(|e| budget.record_exceeded(e))?;
+            names.push(row);
+            if last {
+                ls_columns::render(names, width, tabsize, unicode, out, budget)?;
+            }
+        } else if layout == "commas" {
+            if !last { row.push(','); }
+            let cells: usize = row.chars()
+                .map(|ch| super::coreutils::fold_char_width(ch as u32)).sum();
+            if let Some(used) = column {
+                // GNU reserves a comma cell even for the final name.
+                let needed = cells.saturating_add(usize::from(last));
+                if width != 0 && used.saturating_add(1).saturating_add(needed) > width {
+                    out.push(terminator);
+                    *used = 0;
+                } else {
+                    out.push(' ');
+                    *used = used.saturating_add(1);
+                }
+            }
+            *column = Some(column.unwrap_or(0).saturating_add(cells));
+            out.push_str(&row);
+            if last { out.push(terminator); }
+        } else {
+            out.push_str(&row);
+            out.push(terminator);
         }
-        ls_columns::render(&names, width, tabsize, unicode, out, budget)
+        Ok(())
     };
     let mut files = Vec::new();
     let mut dirs = Vec::new();
@@ -1249,16 +1280,13 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     }
     order(&mut files, false);
     order(&mut dirs, false);
-    if columns {
-        if let Err(e) = render_columns(&files, &mut out) {
+    let mut column = None;
+    let file_count = files.len();
+    let file_size_width = size_width(&files);
+    let mut names = Vec::new();
+    for (index, e) in files.into_iter().enumerate() {
+        if let Err(e) = render(&e, &mut out, &mut column, &mut names, index + 1 == file_count, file_size_width) {
             error(e, 1);
-        }
-    } else {
-        let file_size_width = size_width(&files);
-        for e in files {
-            if let Err(e) = render(&e, &mut out, file_size_width) {
-                error(e, 1);
-            }
         }
     }
     let needs_stat = long || inode || matches!(sort_mode, "size" | "time");
@@ -1354,15 +1382,13 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     children.push(Entry { name, path, mode, stat: None, time: 0.0 });
                 }
                 order(&mut children, true);
-                if columns {
-                    render_columns(&children, &mut out)?;
-                } else {
-                    let child_size_width = size_width(&children);
-                    for child in &children {
-                        if let Err(e) = render(child, &mut out, child_size_width) {
-                            budget.check_cancelled()?;
-                            error(e, 1);
-                        }
+                let child_size_width = size_width(&children);
+                let mut column = None;
+                let mut names = Vec::new();
+                for (index, child) in children.iter().enumerate() {
+                    if let Err(e) = render(child, &mut out, &mut column, &mut names, index + 1 == children.len(), child_size_width) {
+                        budget.check_cancelled()?;
+                        error(e, 1);
                     }
                 }
                 if recursive {
@@ -7585,7 +7611,7 @@ mod tests {
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new().fuse();
-        for ch in "sxmk".chars() {
+        for ch in "sxk".chars() {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",

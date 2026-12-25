@@ -10593,6 +10593,17 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
             Err(error) => recovery.failure(&error),
         };
     }
+    if show_js {
+        let mut out = String::new();
+        let last = if last_p.is_none() { page_count } else { lp };
+        return match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
+            Ok(mut source) => match source.javascript(fp, last, Some(&mut out), encoding, budget) {
+                Some(_) => recovery.outcome(&out),
+                None => recovery.failure("Unable to inspect PDF JavaScript within resource limits"),
+            },
+            Err(error) => recovery.failure(error),
+        };
+    }
     if show_struct {
         return match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery))
             .ok()
@@ -10721,7 +10732,15 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
     out.push_str(&format!("{:<17}no\n", "UserProperties:"));
     out.push_str(&format!("{:<17}no\n", "Suspects:"));
     out.push_str(&format!("{:<17}none\n", "Form:"));
-    out.push_str(&format!("{:<17}no\n", "JavaScript:"));
+    let javascript = match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
+        Ok(mut source) => match source.javascript(1, page_count, None, encoding, budget) {
+            Some(found) => found,
+            None => return recovery.failure("Unable to inspect PDF JavaScript within resource limits"),
+        },
+        Err(error) if is_legacy_pdf(&b) && !matches!(error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT | pdf_reader::TOKEN_LIMIT) => false,
+        Err(error) => return recovery.failure(error),
+    };
+    out.push_str(&format!("{:<17}{}\n", "JavaScript:", if javascript { "yes" } else { "no" }));
     out.push_str(&format!("{:<17}{page_count}\n", "Pages:"));
     out.push_str(&format!(
         "{:<17}{}\n",
@@ -10805,7 +10824,6 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         if doc.linearized { "yes" } else { "no" }
     ));
     out.push_str(&format!("{:<17}{}\n", "PDF version:", doc.version));
-    let _ = show_js;
     recovery.outcome(&out)
 }
 

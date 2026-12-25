@@ -11194,12 +11194,13 @@ fn cmd_wdiff(
             }
             "--help" => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n",
                 );
             }
             "--no-deleted" => "1",
             "--no-inserted" => "2",
             "--no-common" => "3",
+            "--auto-pager" => "a",
             _ => &arg[1..],
         };
         for flag in flags.bytes() {
@@ -11207,6 +11208,8 @@ fn cmd_wdiff(
                 b'1' => no_deleted = true,
                 b'2' => no_inserted = true,
                 b'3' => no_common = true,
+                // Output is captured, so auto-pager has no effect.
+                b'a' => {}
                 _ => return err_out(&format!("wdiff: invalid option: {arg}\n"), 2),
             }
         }

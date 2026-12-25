@@ -17438,7 +17438,14 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             }
         } else if exiftool_png::candidate(data) {
             insert("FileTypeExtension", "png".into());
-            exiftool_png::inspect(data, budget, &png_memory, store)?;
+            exiftool_png::inspect(data, budget, &png_memory, |k, v, raw| {
+                let value = if bin_mode || numeric || value_conv_tags.contains(k) {
+                    v
+                } else {
+                    exiftool_jpeg::print_value(k, v)
+                };
+                store(k, value, raw);
+            })?;
         } else {
             let im = read_image_meta(data, &full);
             let ext = if im.fmt == "JPEG" {

@@ -29,6 +29,7 @@ pub(super) fn writable(key: &str) -> bool {
             | "Comment"
             | "Copyright"
             | "ModifyDate"
+            | "Orientation"
     )
 }
 
@@ -59,16 +60,17 @@ pub(super) fn language_key(key: &str, language: &str) -> String {
     format!("{key}-{language}")
 }
 
-fn scan(
-    bytes: &[u8],
+fn scan<'a>(
+    bytes: &'a [u8],
     strip: bool,
     budget: &crate::ExecutionBudget,
     memory: &crate::budget::alloc::AllocationScope,
-    mut visit: impl FnMut(&[u8], Option<(String, String, Option<&[u8]>)>),
+    mut visit: impl FnMut(&'a [u8], Option<(String, String, Option<&'a [u8]>)>),
 ) -> Result<(), String> {
     let mut text_bytes = 0usize;
     let mut rest = bytes.strip_prefix(SIGNATURE).ok_or("Not a PNG file")?;
     let (mut first, mut idat, mut ended) = (true, false, false);
+    let mut exif = false;
     while !rest.is_empty() {
         budget.tick_loop()?;
         if ended {
@@ -130,7 +132,17 @@ fn scan(
                 None
             }
             _ if strip && metadata(kind) => None,
-            b"eXIf" => return Err("PNG eXIf metadata not yet supported".into()),
+            b"eXIf" => {
+                if exif {
+                    return Err("Multiple PNG eXIf chunks not yet supported".into());
+                }
+                if size > 65527 {
+                    return Err("EXIF segment too large".into());
+                }
+                memory.reserve(size.saturating_mul(24))?;
+                exif = true;
+                None
+            }
             b"tIME" => {
                 let [hi, lo, m, d, h, min, s] = *data else {
                     return Err("Invalid PNG tIME length".into());
@@ -259,6 +271,7 @@ pub(super) fn inspect(
     memory: &crate::budget::alloc::AllocationScope,
     mut insert: impl FnMut(&str, String, Option<&[u8]>),
 ) -> Result<(), String> {
+    let mut error = None;
     scan(bytes, false, budget, memory, |chunk, tag| {
         if &chunk[4..8] == b"IHDR" {
             let w = u32::from_be_bytes(chunk[8..12].try_into().unwrap());
@@ -278,7 +291,14 @@ pub(super) fn inspect(
         if let Some((k, v, binary)) = tag {
             insert(&k, v, binary);
         }
-    })
+        if &chunk[4..8] == b"eXIf" {
+            error = super::exiftool_jpeg::inspect_tiff(&chunk[8..chunk.len() - 4], |k, v, _| {
+                insert(k, v, None);
+            })
+            .err();
+        }
+    })?;
+    error.map_or(Ok(()), |e| Err(e.into()))
 }
 
 fn timestamp(value: &str) -> Option<[u8; 7]> {
@@ -379,8 +399,13 @@ pub(super) fn edit(
     let mut kept = SIGNATURE.to_vec();
     let mut insertion = None;
     let mut unknown = false;
+    let mut exif = None;
+    let mut orientation = None;
     let memory = budget.alloc_guard.scope();
     scan(bytes, all, budget, &memory, |chunk, tag| {
+        if error.is_some() {
+            return;
+        }
         let kind = &chunk[4..8];
         if all {
             if metadata(kind) {
@@ -408,7 +433,28 @@ pub(super) fn edit(
         if kind == b"IDAT" {
             insertion.get_or_insert(kept.len());
         }
+        if kind == b"eXIf" {
+            let data = &chunk[8..chunk.len() - 4];
+            if let Err(e) = super::exiftool_jpeg::inspect_tiff(data, |k, v, _| {
+                if k == "Orientation" {
+                    orientation = Some(v);
+                }
+            }) {
+                error = Some(e.into());
+                return;
+            }
+            exif = Some(data);
+            if let Some(op) = ops.iter().find(|op| op.key == "Orientation")
+                && (op.set.is_some()
+                    || orientation
+                        .as_deref()
+                        .is_some_and(|v| op.remove.contains(v)))
+            {
+                return;
+            }
+        }
         if let Some((key, value, _)) = tag
+            && key != "Orientation"
             && (key == "ModifyDate") == (kind == b"tIME")
             && let Some(op) = ops.iter_mut().find(|o| o.key == key)
         {
@@ -429,28 +475,49 @@ pub(super) fn edit(
     let mut added = Vec::new();
     let limit = budget.limits.max_output_bytes;
     for op in ops {
-        let Some(v) = op.set.filter(|v| !v.is_empty() && !op.remove.contains(v)) else {
-            continue;
-        };
-        let (kind, data, count) = if op.key == "ModifyDate" {
+        let (kind, data, count) = if op.key == "Orientation" {
+            let value = if let Some(v) = op.set {
+                if op.remove.contains(v) { "" } else { v }
+            } else if orientation
+                .as_deref()
+                .is_some_and(|v| op.remove.contains(v))
+            {
+                ""
+            } else {
+                continue;
+            };
+            if exif.is_none() && value.is_empty() {
+                continue;
+            }
             (
-                b"tIME",
-                timestamp(v)
-                    .ok_or("PNG timestamp syntax/range not yet supported")?
-                    .to_vec(),
+                b"eXIf",
+                super::exiftool_jpeg::edit_tiff(exif, &[(op.key.into(), value.into())], budget)?,
                 1,
             )
         } else {
-            let mut data = op.key.as_bytes().to_vec();
-            let kind = if v.is_ascii() {
-                data.push(0);
-                b"tEXt"
-            } else {
-                data.extend_from_slice(&[0; 5]);
-                b"iTXt"
+            let Some(v) = op.set.filter(|v| !v.is_empty() && !op.remove.contains(v)) else {
+                continue;
             };
-            data.extend_from_slice(v.as_bytes());
-            (kind, data, op.count.max(1))
+            if op.key == "ModifyDate" {
+                (
+                    b"tIME",
+                    timestamp(v)
+                        .ok_or("PNG timestamp syntax/range not yet supported")?
+                        .to_vec(),
+                    1,
+                )
+            } else {
+                let mut data = op.key.as_bytes().to_vec();
+                let kind = if v.is_ascii() {
+                    data.push(0);
+                    b"tEXt"
+                } else {
+                    data.extend_from_slice(&[0; 5]);
+                    b"iTXt"
+                };
+                data.extend_from_slice(v.as_bytes());
+                (kind, data, op.count.max(1))
+            }
         };
         let size = data.len() + 12;
         if size.saturating_mul(count) > limit.saturating_sub(kept.len()).saturating_sub(added.len())
@@ -468,6 +535,7 @@ pub(super) fn edit(
             added.extend_from_within(start..start + size);
         }
     }
+    budget.check_cancelled()?;
     kept.splice(at..at, added);
     Ok(kept)
 }

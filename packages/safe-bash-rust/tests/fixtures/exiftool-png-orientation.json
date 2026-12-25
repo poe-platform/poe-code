@@ -1,0 +1,51 @@
+{
+  "reference": "ExifTool 13.59, commit 2200871d9cef988051d2a99d67df3bda6cbb30a8, archive SHA256 e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5",
+  "cases": [
+    {
+      "byte_order": "II",
+      "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAAFnRFWHRBcnRpc3QAUmV0YWluZWQgQXJ0aXN0JOs6KgAAABR0RVh0VGl0bGUAUmV0YWluZWQgVGl0bGVMwwTmAAAAkGVYSWZJSSoACAAAAAQAEgEDAAEAAAABAAAAOwECABAAAAA+AAAAEwIDAAEAAAABAAAAJYgEAAEAAABOAAAAAAAAAFJldGFpbmVkIEFydGlzdAADAAAAAQAEAAAAAgMAAAEAAgACAAAATgAAAAIABQADAAAAeAAAAAAAAAAMAAAAAQAAAB4AAAABAAAAAAAAAAEAAADJCR04AAAAJUlEQVQ4jWNgGGjACGP8Z2D4T0AhIzZxJkpdMGrAYDBgFAwGAAAyUwIQeDrDHgAAAABJRU5ErkJggg==",
+      "write_stdout": "    1 image files updated\n",
+      "reads": [
+        {
+          "flags": "-n -s3 -Orientation",
+          "stdout": "6\n"
+        },
+        {
+          "flags": "-s3 -Orientation",
+          "stdout": "Rotate 90 CW\n"
+        },
+        {
+          "flags": "-b -Orientation",
+          "stdout": "6"
+        },
+        {
+          "flags": "-s3 -Orientation#",
+          "stdout": "6\n"
+        }
+      ]
+    },
+    {
+      "byte_order": "MM",
+      "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAAFnRFWHRBcnRpc3QAUmV0YWluZWQgQXJ0aXN0JOs6KgAAABR0RVh0VGl0bGUAUmV0YWluZWQgVGl0bGVMwwTmAAAAkGVYSWZNTQAqAAAACAAEARIAAwAAAAEAAQAAATsAAgAAABAAAAA+AhMAAwAAAAEAAQAAiCUABAAAAAEAAABOAAAAAFJldGFpbmVkIEFydGlzdAAAAwAAAAEAAAAEAgMAAAABAAIAAAACTgAAAAACAAUAAAADAAAAeAAAAAAAAAAMAAAAAQAAAB4AAAABAAAAAAAAAAHnbbDuAAAAJUlEQVQ4jWNgGGjACGP8Z2D4T0AhIzZxJkpdMGrAYDBgFAwGAAAyUwIQeDrDHgAAAABJRU5ErkJggg==",
+      "write_stdout": "    1 image files updated\n",
+      "reads": [
+        {
+          "flags": "-n -s3 -Orientation",
+          "stdout": "6\n"
+        },
+        {
+          "flags": "-s3 -Orientation",
+          "stdout": "Rotate 90 CW\n"
+        },
+        {
+          "flags": "-b -Orientation",
+          "stdout": "6"
+        },
+        {
+          "flags": "-s3 -Orientation#",
+          "stdout": "6\n"
+        }
+      ]
+    }
+  ]
+}

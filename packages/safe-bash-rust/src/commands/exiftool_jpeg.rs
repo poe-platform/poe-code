@@ -300,27 +300,32 @@ pub(super) fn inspect(
         if !part.exif(bytes) {
             continue;
         }
-        let t = Tiff::new(&bytes[part.payload + 6..part.end])?;
-        let (root, _) = t.directory(t.long(4)? as usize)?;
-        let sub = t.sub(&root)?;
-        for (entries, group, is_sub) in [
-            (root, "IFD0", false),
-            (
-                if sub == 0 {
-                    BTreeMap::new()
-                } else {
-                    t.directory(sub)?.0
-                },
-                "ExifIFD",
-                true,
-            ),
-        ] {
-            for &(id, name, child) in TAGS {
-                if child == is_sub
-                    && let Some(&e) = entries.get(&id)
-                {
-                    store(name, t.text(e)?, group);
-                }
+        inspect_tiff(&bytes[part.payload + 6..part.end], &mut store)?;
+    }
+    Ok(())
+}
+
+pub(super) fn inspect_tiff(bytes: &[u8], mut store: impl FnMut(&str, String, &str)) -> Result<()> {
+    let t = Tiff::new(bytes)?;
+    let (root, _) = t.directory(t.long(4)? as usize)?;
+    let sub = t.sub(&root)?;
+    for (entries, group, is_sub) in [
+        (root, "IFD0", false),
+        (
+            if sub == 0 {
+                BTreeMap::new()
+            } else {
+                t.directory(sub)?.0
+            },
+            "ExifIFD",
+            true,
+        ),
+    ] {
+        for &(id, name, child) in TAGS {
+            if child == is_sub
+                && let Some(&e) = entries.get(&id)
+            {
+                store(name, t.text(e)?, group);
             }
         }
     }
@@ -529,6 +534,143 @@ fn append_directory(
     Ok(offset)
 }
 
+pub(super) fn edit_tiff(
+    base: Option<&[u8]>,
+    updates: &[(String, String)],
+    budget: &crate::ExecutionBudget,
+) -> std::result::Result<Vec<u8>, String> {
+    let base = base.unwrap_or(b"II\x2a\0\x08\0\0\0\0\0\0\0\0\0");
+    if base.len() > 65527 {
+        return Err("EXIF segment too large".into());
+    }
+    budget.check_cancelled()?;
+    let memory = budget.alloc_guard.scope();
+    // Bound the directory maps, retained values, masks and replacement buffer.
+    memory.reserve(base.len().saturating_mul(24).saturating_add(1024))?;
+    let t = Tiff::new(base)?;
+    let root_offset = t.long(4)? as usize;
+    let (root, next) = t.directory(root_offset)?;
+    let sub_offset = t.sub(&root)?;
+    let (sub, sub_next) = if sub_offset == 0 {
+        (BTreeMap::new(), 0)
+    } else {
+        t.directory(sub_offset)?
+    };
+    let mut root_updates = BTreeMap::new();
+    let mut sub_updates = BTreeMap::new();
+    for (name, value) in updates {
+        budget.tick_loop()?;
+        memory.reserve(value.len().saturating_mul(4).saturating_add(128))?;
+        let (id, child) =
+            tag(name).ok_or_else(|| format!("EXIF tag write not yet supported: {name}"))?;
+        let encoded = encode(id, value, t.little)?;
+        if child {
+            sub_updates.insert(id, encoded);
+        } else {
+            root_updates.insert(id, encoded);
+        }
+    }
+    // Rebuild known values and directories; trim only their contiguous
+    // tail. Opaque metadata and all its offsets remain untouched.
+    let mut reclaim = vec![false; base.len()];
+    let mut protected = vec![false; base.len()];
+    for (offset, entries, changes, child) in [
+        (root_offset, &root, &mut root_updates, false),
+        (sub_offset, &sub, &mut sub_updates, true),
+    ] {
+        if offset == 0 {
+            continue;
+        }
+        reclaim[offset..offset + 6 + entries.len() * 12].fill(true);
+        for (&id, &e) in entries {
+            budget.tick_loop()?;
+            let (start, raw) = t.value(e)?;
+            if TAGS.iter().any(|&(i, _, c)| i == id && c == child) {
+                if !changes.contains_key(&id) {
+                    changes.insert(
+                        id,
+                        Some(Value {
+                            kind: t.short(e + 2)?,
+                            count: t.long(e + 4)?,
+                            bytes: raw.to_vec(),
+                        }),
+                    );
+                }
+                if raw.len() > 4 {
+                    reclaim[start..start + raw.len()].fill(true);
+                    if raw.len() % 2 != 0 && base.get(start + raw.len()) == Some(&0) {
+                        reclaim[start + raw.len()] = true;
+                    }
+                }
+            } else if raw.len() > 4 {
+                protected[start..start + raw.len()].fill(true);
+            }
+        }
+    }
+    // Protect linked directories (GPS, interoperability, thumbnails) and
+    // their values even when they overlap the directories being rebuilt.
+    let mut pending = vec![next as usize, sub_next as usize];
+    for entries in [&root, &sub] {
+        for (&id, &e) in entries {
+            budget.tick_loop()?;
+            if matches!(id, 0x8825 | 0xa005 | 0x014a) && matches!(t.short(e + 2)?, 4 | 13) {
+                let (start, raw) = t.value(e)?;
+                for p in (start..start + raw.len()).step_by(4) {
+                    budget.tick_loop()?;
+                    memory.reserve(std::mem::size_of::<usize>())?;
+                    pending.push(t.long(p)? as usize);
+                }
+            }
+        }
+    }
+    let mut visited = BTreeSet::new();
+    while let Some(offset) = pending.pop() {
+        budget.tick_loop()?;
+        if offset == 0 || !visited.insert(offset) {
+            continue;
+        }
+        memory.reserve(64)?;
+        let (entries, next) = t.directory(offset)?;
+        protected[offset..offset + 6 + entries.len() * 12].fill(true);
+        pending.push(next as usize);
+        for (&id, &e) in &entries {
+            budget.tick_loop()?;
+            let (start, raw) = t.value(e)?;
+            protected[start..start + raw.len()].fill(true);
+            if matches!(id, 0x8769 | 0x8825 | 0xa005 | 0x014a) && matches!(t.short(e + 2)?, 4 | 13)
+            {
+                for p in (start..start + raw.len()).step_by(4) {
+                    budget.tick_loop()?;
+                    memory.reserve(std::mem::size_of::<usize>())?;
+                    pending.push(t.long(p)? as usize);
+                }
+            }
+        }
+    }
+    let mut end = base.len();
+    while end > 8 && reclaim[end - 1] && !protected[end - 1] {
+        end -= 1;
+    }
+    let mut bytes = base[..end].to_vec();
+    if sub_offset != 0 || !sub_updates.is_empty() {
+        let at = append_directory(&mut bytes, &t, &sub, sub_next, &sub_updates)?;
+        let mut pointer = vec![0; 4];
+        put_long(&mut pointer, 0, at as u32, t.little);
+        root_updates.insert(
+            0x8769,
+            Some(Value {
+                kind: 4,
+                count: 1,
+                bytes: pointer,
+            }),
+        );
+    }
+    let at = append_directory(&mut bytes, &t, &root, next, &root_updates)?;
+    put_long(&mut bytes, 4, at as u32, t.little);
+    budget.check_cancelled()?;
+    Ok(bytes)
+}
+
 pub(super) fn edit(
     input: &[u8],
     updates: &[(String, String)],
@@ -546,22 +688,6 @@ pub(super) fn edit(
     let mut comment = None;
     let mut title = None;
     if !all {
-        let base = exif
-            .first()
-            .map_or(b"II\x2a\0\x08\0\0\0\0\0\0\0\0\0".as_slice(), |p| {
-                &input[p.payload + 6..p.end]
-            });
-        let t = Tiff::new(base)?;
-        let root_offset = t.long(4)? as usize;
-        let (root, next) = t.directory(root_offset)?;
-        let sub_offset = t.sub(&root)?;
-        let (sub, sub_next) = if sub_offset == 0 {
-            (BTreeMap::new(), 0)
-        } else {
-            t.directory(sub_offset)?
-        };
-        let mut root_updates = BTreeMap::new();
-        let mut sub_updates = BTreeMap::new();
         for (name, value) in updates {
             if name.eq_ignore_ascii_case("Title") {
                 title = Some(value.as_str());
@@ -570,15 +696,8 @@ pub(super) fn edit(
                     return Err("JPEG comment too large".into());
                 }
                 comment = Some(value.as_bytes());
-            } else {
-                let (id, child) =
-                    tag(name).ok_or_else(|| format!("JPEG tag write not yet supported: {name}"))?;
-                let encoded = encode(id, value, t.little)?;
-                if child {
-                    sub_updates.insert(id, encoded);
-                } else {
-                    root_updates.insert(id, encoded);
-                }
+            } else if tag(name).is_none() {
+                return Err(format!("JPEG tag write not yet supported: {name}"));
             }
         }
         if let Some(value) = title {
@@ -606,95 +725,13 @@ pub(super) fn edit(
             }
         }
         if rewrite {
-            // Rebuild known values and directories; trim only their contiguous
-            // tail. Opaque metadata and all its offsets remain untouched.
-            let mut reclaim = vec![false; base.len()];
-            let mut protected = vec![false; base.len()];
-            for (offset, entries, changes, child) in [
-                (root_offset, &root, &mut root_updates, false),
-                (sub_offset, &sub, &mut sub_updates, true),
-            ] {
-                if offset == 0 {
-                    continue;
-                }
-                reclaim[offset..offset + 6 + entries.len() * 12].fill(true);
-                for (&id, &e) in entries {
-                    let (start, raw) = t.value(e)?;
-                    if TAGS.iter().any(|&(i, _, c)| i == id && c == child) {
-                        if !changes.contains_key(&id) {
-                            changes.insert(
-                                id,
-                                Some(Value {
-                                    kind: t.short(e + 2)?,
-                                    count: t.long(e + 4)?,
-                                    bytes: raw.to_vec(),
-                                }),
-                            );
-                        }
-                        if raw.len() > 4 {
-                            reclaim[start..start + raw.len()].fill(true);
-                            if raw.len() % 2 != 0 && base.get(start + raw.len()) == Some(&0) {
-                                reclaim[start + raw.len()] = true;
-                            }
-                        }
-                    } else if raw.len() > 4 {
-                        protected[start..start + raw.len()].fill(true);
-                    }
-                }
-            }
-            // Protect linked directories (GPS, interoperability, thumbnails) and
-            // their values even when they overlap the directories being rebuilt.
-            let mut pending = vec![next as usize, sub_next as usize];
-            for entries in [&root, &sub] {
-                for (&id, &e) in entries {
-                    if matches!(id, 0x8825 | 0xa005 | 0x014a) && matches!(t.short(e + 2)?, 4 | 13) {
-                        let (start, raw) = t.value(e)?;
-                        for p in (start..start + raw.len()).step_by(4) {
-                            pending.push(t.long(p)? as usize);
-                        }
-                    }
-                }
-            }
-            let mut visited = BTreeSet::new();
-            while let Some(offset) = pending.pop() {
-                if offset == 0 || !visited.insert(offset) {
-                    continue;
-                }
-                let (entries, next) = t.directory(offset)?;
-                protected[offset..offset + 6 + entries.len() * 12].fill(true);
-                pending.push(next as usize);
-                for (&id, &e) in &entries {
-                    let (start, raw) = t.value(e)?;
-                    protected[start..start + raw.len()].fill(true);
-                    if matches!(id, 0x8769 | 0x8825 | 0xa005 | 0x014a)
-                        && matches!(t.short(e + 2)?, 4 | 13)
-                    {
-                        for p in (start..start + raw.len()).step_by(4) {
-                            pending.push(t.long(p)? as usize);
-                        }
-                    }
-                }
-            }
-            let mut end = base.len();
-            while end > 8 && reclaim[end - 1] && !protected[end - 1] {
-                end -= 1;
-            }
-            let mut bytes = base[..end].to_vec();
-            if sub_offset != 0 || !sub_updates.is_empty() {
-                let at = append_directory(&mut bytes, &t, &sub, sub_next, &sub_updates)?;
-                let mut pointer = vec![0; 4];
-                put_long(&mut pointer, 0, at as u32, t.little);
-                root_updates.insert(
-                    0x8769,
-                    Some(Value {
-                        kind: 4,
-                        count: 1,
-                        bytes: pointer,
-                    }),
-                );
-            }
-            let at = append_directory(&mut bytes, &t, &root, next, &root_updates)?;
-            put_long(&mut bytes, 4, at as u32, t.little);
+            let base = exif.first().map(|p| &input[p.payload + 6..p.end]);
+            let tags = updates
+                .iter()
+                .filter(|(name, _)| tag(name).is_some())
+                .cloned()
+                .collect::<Vec<_>>();
+            let bytes = edit_tiff(base, &tags, budget)?;
             replacement.extend_from_slice(&[255, 225]);
             replacement.extend_from_slice(&((bytes.len() + 8) as u16).to_be_bytes());
             replacement.extend_from_slice(b"Exif\0\0");

@@ -4,5 +4,6 @@ mod exiftool_jpeg_rationals;
 mod exiftool_jpeg_whitespace;
 mod exiftool_jpeg_xmp;
 mod exiftool_size;
+mod exiftool_png_orientation;
 mod exiftool_png_language;
 mod exiftool_png_text;

@@ -18,6 +18,7 @@ export interface RustWasmBashOptions {
   readonly directories?: readonly string[];
   readonly files?: Readonly<Record<string, string | Uint8Array | RustWasmFileInit>>;
   readonly symlinks?: Readonly<Record<string, string>>;
+  /** Native execution rejects finite maxCpuMs; omit it or use Infinity for unrestricted CPU. */
   readonly limits?: Readonly<Record<string, number | undefined>> | object;
   readonly memoryFsOptions?: Readonly<{
     maxBytes?: number;
@@ -33,6 +34,7 @@ export interface RustWasmBashOptions {
   readonly ShellLimitError?: unknown;
 }
 
+/** Native execution rejects finite limits.maxCpuMs before running the script. */
 export type RustWasmExecOptions = Omit<ShellExecOptions, "fs"> & { readonly fs?: FuseFileSystem };
 
 export interface RustWasmExecResult {

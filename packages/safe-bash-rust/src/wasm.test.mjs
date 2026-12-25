@@ -69,6 +69,7 @@ import "./qpdf-json-trailers.wasm.test.mjs";
 import "./qpdf-encryption-preservation.wasm.test.mjs";
 import "./qpdf-print-permissions.wasm.test.mjs";
 import "./memory-limits.wasm.test.mjs";
+import "./cpu-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";
 import "./truncate-sizes.wasm.test.mjs";

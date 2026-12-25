@@ -735,13 +735,16 @@ class WasmShell {
     }
     const entries = Object.entries(limits);
     for (const [k, v] of entries) {
-      if (v === undefined || k === "maxMemoryBytes" && v === Infinity) continue;
+      const unlimited = k === "maxMemoryBytes" || k === "maxCpuMs";
+      if (v === undefined || unlimited && v === Infinity) continue;
       if (!Number.isSafeInteger(v) || v < 0) {
-        throw new RangeError(`${k} must be a nonnegative safe integer${k === "maxMemoryBytes" ? " or Infinity" : ""}`);
+        throw new RangeError(`${k} must be a nonnegative safe integer${unlimited ? " or Infinity" : ""}`);
       }
+      // The native backend has no CPU checkpoints. Reject before applying any limits.
+      if (k === "maxCpuMs") throw new TypeError("Rust-WASM does not support finite maxCpuMs");
     }
     for (const [k, v] of entries) {
-      if (v !== undefined) {
+      if (v !== undefined && k !== "maxCpuMs") {
         const kb = this._allocBytes(encoder.encode(k));
         try {
           // Wasm32 cannot address more than 4 GiB. Saturate an unlimited or

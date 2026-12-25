@@ -1088,7 +1088,7 @@ impl ZeroRegex {
         } else {
             utf8.unwrap_or_else(|_| pattern.into()).into_owned()
         };
-        let branches = parse_rx_branches(&source, false, RxDialect::Sed { ignore_case, multiline })
+        let branches = parse_rx_branches(&source, false, RxDialect::Sed { ignore_case, multiline, bytewise })
             .map_err(|err| err.message)?;
         let mut rx = Self::from_branches([branches], ignore_case, false, false);
         if bytewise {
@@ -2246,7 +2246,7 @@ struct RxFlags {
 
 enum RxDialect<'a> {
     Auto,
-    Sed { ignore_case: bool, multiline: Option<char> },
+    Sed { ignore_case: bool, multiline: Option<char>, bytewise: bool },
     Csplit,
     SedExtended { ignore_case: bool },
     Awk,
@@ -2520,6 +2520,8 @@ fn parse_rx_branches(
     let csvgrep = matches!(dialect, RxDialect::Csvgrep);
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
     let sed_command = matches!(dialect, RxDialect::Sed { .. });
+    let sed_unicode = matches!(dialect, RxDialect::Sed { bytewise: false, .. });
+    let sed_icase = matches!(dialect, RxDialect::Sed { ignore_case: true, .. });
     let sed_multiline = match dialect {
         RxDialect::Sed { multiline, .. } => multiline,
         _ => None,
@@ -3051,7 +3053,24 @@ fn parse_rx_branches(
                                 ));
                                 parsed.cross_line = true;
                             } else if let Some(class) = posix_class_ranges(&name) {
-                                ranges.extend_from_slice(class);
+                                // C/POSIX remain byte classes; UTF-8 sed uses Unicode letters.
+                                let property = match name.as_str() {
+                                    "alpha" | "alnum" => Some("Alphabetic"),
+                                    "lower" => Some("Lowercase"),
+                                    "upper" => Some("Uppercase"),
+                                    _ => None,
+                                }.filter(|_| sed_unicode);
+                                if let Some(property) = property {
+                                    properties.extend(yq_class_ranges(
+                                        mdq_class::lookup(property, sed_icase).unwrap(),
+                                        false,
+                                    ));
+                                    if name == "alnum" {
+                                        ranges.push(('0', '9'));
+                                    }
+                                } else {
+                                    ranges.extend_from_slice(class);
+                                }
                             } else if rg {
                                 return Err(
                                     format!("invalid ERE character class [:{name}:]").into()
@@ -3201,8 +3220,8 @@ fn parse_rx_branches(
                         ranges.push((delimiter, delimiter));
                     }
                 }
-                if yq || unicode_rg && (mode.icase || !properties.is_empty()) {
-                    mdq_class::yq_bracket(ranges, properties, negate, mode.icase)
+                if yq || (unicode_rg || sed_unicode) && (mode.icase || !properties.is_empty()) {
+                    mdq_class::yq_bracket(ranges, properties, negate, mode.icase || sed_icase)
                 } else {
                     RxAtom::Class {
                         negate,

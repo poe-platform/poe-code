@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `LC_ALL=C.UTF-8 sed 's/[[:alpha:]]/X/g'` turns `éÅ中🙂` into `XXX🙂`. Letter classes `alpha`, `alnum`, `lower`, and `upper` recognize Unicode letters in substitutions and addresses; `C` and `POSIX` keep ASCII classes. The effective character locale follows nonempty `LC_ALL`, `LC_CTYPE`, then `LANG`.
+
 Native `LC_ALL=C sed 's/[[=a=]]/X/g'` replaces each `a`, as does `[[.a.]]`. These bracket elements support single ASCII characters, including punctuation; collating symbols also work as range endpoints. Multi-character symbols and locale-wide equivalence expansion are outside this profile.
 
 Native `awk` supports `asorti(a, b, "@ind_num_asc")` to sort array keys numerically, preserving original keys such as `"02"` and `"2"`. Omitted, empty, or `@ind_str_asc` ordering sorts keys as strings; other ordering modes and custom comparators are unsupported.

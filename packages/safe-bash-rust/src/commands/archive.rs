@@ -10593,10 +10593,12 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                         }
                         cur_bytes.push(code as u8);
                         char_count += 1;
+                        idx += width;
                     } else {
                         flush(&mut out_bytes, &mut cur_bytes, &mut char_count, start_off);
+                        // Retry one byte later so unaligned wide strings can start here.
+                        idx += 1;
                     }
-                    idx += width;
                 }
             }
             flush(&mut out_bytes, &mut cur_bytes, &mut char_count, start_off);

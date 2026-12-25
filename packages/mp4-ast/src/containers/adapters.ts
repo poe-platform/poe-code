@@ -2956,9 +2956,21 @@ function subviewerTiming(line: string): [number, number] | undefined {
   return [values[0]!, values[1]!];
 }
 
-function splitAdjacentSrtCues(block: string): string[] {
-  const lines = block.split("\n");
-  const cues: string[] = [];
+function splitAdjacentSrtCues(block: string, sourceOffset: number): { text: string; offset: number }[] {
+  const lines: string[] = [], offsets: number[] = [];
+  // Each character retains one input byte. Record positions before normalizing
+  // line endings or removing cue indices and blank dialogue lines.
+  for (let start = 0, cursor = 0; cursor <= block.length; cursor++) {
+    if (cursor < block.length && block[cursor] !== "\r" && block[cursor] !== "\n") continue;
+    const line = block.slice(start, cursor);
+    // SubRip demuxing stops before the entire line containing the first NUL.
+    if (line.includes("\0")) break;
+    lines.push(line);
+    offsets.push(sourceOffset + start);
+    if (block[cursor] === "\r" && block[cursor + 1] === "\n") cursor++;
+    start = cursor + 1;
+  }
+  const cues: { text: string; offset: number }[] = [];
   let start = 0;
   let hasTiming = false;
   for (let i = 0; i < lines.length; i++) {
@@ -2976,13 +2988,13 @@ function splitAdjacentSrtCues(block: string): string[] {
       const previous = lines[i - 1]!.trim();
       // A numeric line is an index only when immediately followed by timing.
       const end = previous.length > 0 && [...previous].every(char => char >= "0" && char <= "9") ? i - 1 : i;
-      cues.push(lines.slice(start, end).join("\n"));
+      cues.push({ text: lines.slice(start, end).join("\n"), offset: offsets[start]! });
     }
     // Forced demuxing skips preamble until a complete timestamp pair appears.
     start = i;
     hasTiming = true;
   }
-  if (hasTiming) cues.push(lines.slice(start).join("\n"));
+  if (hasTiming) cues.push({ text: lines.slice(start).join("\n"), offset: offsets[start]! });
   return cues;
 }
 
@@ -3019,22 +3031,21 @@ export function parseSubtitleDocument(
   // Keep SubRip packet bytes intact until the subtitle decoder runs. Demuxing
   // must not turn invalid UTF-8 into valid replacement characters.
   let text: string;
+  let sourceOffset = 0;
   if (format === "srt") {
     const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
     const payload = utf16 ? encodeUtf8(decodeSubRip(bytes))
       : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes;
-    text = Array.from(payload, byte => String.fromCharCode(byte)).join("").replaceAll("\r\n", "\n").replaceAll("\r", "\n");
-    // SubRip demuxing stops before the entire line containing the first NUL.
-    const nul = text.indexOf("\0");
-    if (nul >= 0) text = text.slice(0, text.lastIndexOf("\n", nul) + 1);
+    sourceOffset = utf16 ? 0 : bytes.byteLength - payload.byteLength;
+    text = Array.from(payload, byte => String.fromCharCode(byte)).join("");
   } else {
     text = decodeUtf8(bytes).replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
   }
   // Native WebVTT demuxing produces no cues when the header is missing.
   // SubRip dialogue continues across blank lines until the next timed cue.
   const blocks = format === "webvtt" ? text.startsWith("WEBVTT") ? webVttBlocks(bytes) : []
-    : (format === "srt" ? splitAdjacentSrtCues(text) : text.split(/\n[ \t\n]*\n/))
-      .map(text => ({ text, offset: undefined }));
+    : format === "srt" ? splitAdjacentSrtCues(text, sourceOffset)
+      : text.split(/\n[ \t\n]*\n/).map(text => ({ text, offset: undefined }));
   const samples: MediaSample[] = [];
   const seenCues = new Set<string>();
   let maxEndMs = 0;
@@ -3102,7 +3113,8 @@ export function parseSubtitleDocument(
     samples.push({
       data: payload,
       ...(position.x1 >= 0 ? { subtitlePosition: position } : {}),
-      ...(block.offset !== undefined ? { offset: block.offset, webvtt: {
+      ...(format === "srt" && block.offset !== undefined ? { packetOffset: block.offset } : {}),
+      ...(format === "webvtt" && block.offset !== undefined ? { offset: block.offset, webvtt: {
         identifier: arrowLineIdx > 0 ? lines[arrowLineIdx - 1]! : "",
         settings: (rightWithSettings ?? "").trimStart().slice(rightRaw.length).trimStart()
       } } : {}),

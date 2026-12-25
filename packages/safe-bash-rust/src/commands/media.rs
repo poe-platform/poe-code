@@ -18045,6 +18045,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 | "pad"
                 | "norm"
                 | "gain"
+                | "vol"
                 | "rate"
                 | "channels"
                 | "remix"
@@ -18197,12 +18198,12 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             buffers.push(PcmAudio { sample_rate, channels });
             continue;
         }
-        if raw_output {
+        {
             let info = match probe_wav_info(&data) {
                 Ok(info) => info,
                 Err(error) => return err_out(&format!("sox: {error}\n"), 1),
             };
-            if files.len() == 1
+            if raw_output && files.len() == 1
                 && index == args.len()
                 && inp_opts.is_empty()
                 && output.1.rate.is_none()
@@ -18267,8 +18268,9 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 return BuiltinOutcome { stdout, stderr: String::new(), exit_code: 0 };
             }
             // Admit both the decoded channels and their concatenated copy.
-            let working = info.samples.saturating_mul(info.channels).saturating_mul(16);
-            if let Err(error) = memory.reserve(working.saturating_add(data.len())) {
+            let working = info.samples.saturating_mul(info.channels).saturating_mul(24)
+                .saturating_add(info.channels.saturating_mul(size_of::<Vec<f64>>() * 2));
+            if let Err(error) = memory.reserve(working.saturating_add(data.capacity())) {
                 return err_out(&format!("sox: {error}\n"), 1);
             }
         }
@@ -18404,6 +18406,23 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     let mut out = vec![0.0f64; lead_n + ch.len() + trail_n];
                     out[lead_n..lead_n + ch.len()].copy_from_slice(ch);
                     *ch = out;
+                }
+            }
+            "vol" => {
+                ei += 1;
+                let gain = match sox_numeric(eff_args.get(ei).map(|s| s.as_str()), "vol gain") {
+                    Ok(value) => value,
+                    Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+                };
+                for channel in &mut pcm.channels {
+                    for chunk in channel.chunks_mut(1024) {
+                        if let Err(error) = budget.tick_loop() {
+                            return err_out(&format!("sox: {error}\n"), 1);
+                        }
+                        for sample in chunk {
+                            *sample = (*sample * gain).clamp(-1.0, 1.0);
+                        }
+                    }
                 }
             }
             "norm" | "gain" => {
@@ -18712,11 +18731,28 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 );
             }
         }
+        let frames = pcm.channels.first().map_or(0, Vec::len);
+        let data_length = frames.saturating_mul(pcm.channels.len()).saturating_mul((bits / 8) as usize);
+        let length = data_length.saturating_add(data_length % 2).saturating_add(if floating { 56 } else { 44 });
+        if length > budget.remaining_output_bytes() {
+            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 1);
+        }
+        // The encoder retains the sample bytes, growing RIFF body and final WAV.
+        // Binary stdout additionally retains its stream string until publication.
+        if let Err(error) = memory.reserve(length.saturating_mul(if output.0 == "-" { 8 } else { 4 })) {
+            return err_out(&format!("sox: {error}\n"), 1);
+        }
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("sox: {error}\n"), 1);
+        }
         match encode_wav_pcm(&pcm, bits, floating) {
             Ok(b) => b,
             Err(e) => return err_out(&format!("sox: {e}\n"), 1),
         }
     };
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("sox: {error}\n"), 1);
+    }
     let mut stdout = String::new();
     if output.0 == "-" {
         stdout = crate::vfs::bytes_to_stream_string(&output_bytes);

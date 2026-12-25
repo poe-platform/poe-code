@@ -68,48 +68,66 @@ fn chmod_selects_the_link_or_its_referent() {
 }
 
 #[test]
-fn recursive_no_dereference_changes_links_without_visiting_their_targets() {
-    let fs = Arc::new(MemoryVfs::new().fuse());
-    let mut shell = Shell::new(
-        fs.clone(),
-        ShellOptions {
-            mode: BackendMode::NativeOnly,
-            ..Default::default()
-        },
-    );
-    let setup = shell.exec("mkdir tree outside; touch outside/file tree/plain; chmod 755 outside; chmod 644 outside/file; ln -s outside link; ln -s ../outside tree/nested; ln -s absent tree/dangling").unwrap();
-    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
-    let result = shell.exec("chmod -Rh 700 link tree").unwrap();
-    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    assert!(!result.used_typescript_bridge);
-    for (path, mode) in [
-        ("/outside", 0o755),
-        ("/outside/file", 0o644),
-        ("/link", 0o700),
-        ("/tree", 0o700),
-        ("/tree/plain", 0o700),
-        ("/tree/nested", 0o700),
-        ("/tree/dangling", 0o700),
+fn recursive_no_dereference_preserves_directory_modes_while_honoring_traversal() {
+    for (flags, top, nested) in [
+        ("-Rh", true, false),
+        ("-RLh", true, true),
+        ("-RPh", false, false),
+        ("-RhL", true, true),
+        ("-RhP", false, false),
     ] {
-        assert_eq!(
-            stat_fuse_path(
-                fs.as_ref(),
-                path.as_bytes(),
-                &ResolveFusePathOptions {
-                    follow_final: false,
+        for operand in ["link", "tree"] {
+            let fs = Arc::new(MemoryVfs::new().fuse());
+            let mut shell = Shell::new(
+                fs.clone(),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
                     ..Default::default()
-                }
-            )
-            .unwrap()
-            .metadata
-            .mode
-                & 0o7777,
-            mode,
-            "{path}"
-        );
+                },
+            );
+            let setup = shell.exec("mkdir tree outside; touch outside/file tree/plain; chmod 755 tree outside; chmod 644 outside/file tree/plain; ln -s outside link; ln -s ../outside tree/nested; ln -s absent tree/dangling").unwrap();
+            assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+            let result = shell.exec(&format!("chmod {flags} 700 {operand}")).unwrap();
+            assert_eq!(
+                (result.exit_code, result.stderr.as_str()),
+                (0, ""),
+                "{flags} {operand}"
+            );
+            assert!(!result.used_typescript_bridge);
+            for (path, changed, original) in [
+                ("/outside", false, 0o755),
+                (
+                    "/outside/file",
+                    if operand == "link" { top } else { nested },
+                    0o644,
+                ),
+                ("/link", operand == "link", 0o777),
+                ("/tree", operand == "tree", 0o755),
+                ("/tree/plain", operand == "tree", 0o644),
+                ("/tree/nested", operand == "tree", 0o777),
+                ("/tree/dangling", operand == "tree", 0o777),
+            ] {
+                assert_eq!(
+                    stat_fuse_path(
+                        fs.as_ref(),
+                        path.as_bytes(),
+                        &ResolveFusePathOptions {
+                            follow_final: false,
+                            ..Default::default()
+                        }
+                    )
+                    .unwrap()
+                    .metadata
+                    .mode
+                        & 0o7777,
+                    if changed { 0o700 } else { original },
+                    "{flags} {operand}: {path}"
+                );
+            }
+            drop(shell);
+            run_fuse_future(fs.destroy()).unwrap();
+        }
     }
-    drop(shell);
-    run_fuse_future(fs.destroy()).unwrap();
 }
 
 // Model a backend such as Linux that refuses symlink mode mutations, plus

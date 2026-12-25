@@ -3059,6 +3059,7 @@ fn cmd_chmod(
 
     enum Step<'a> {
         Visit(ResolvedFusePath<'a>, String),
+        Traverse(ResolvedFusePath<'a>, String),
         Children {
             directory: ResolvedFusePath<'a>,
             display: String,
@@ -3113,9 +3114,10 @@ fn cmd_chmod(
             }
         }
         while let Some(step) = pending.pop() {
+            let traverse_only = matches!(&step, Step::Traverse(..));
             let visit = (|| -> Result<(), String> {
                 match step {
-                    Step::Visit(mut entry, display) => {
+                    Step::Visit(mut entry, display) | Step::Traverse(mut entry, display) => {
                         let directory = entry.entry.stat.metadata.kind == VfsEntryKind::Directory;
                         if recursive && preserve_root && directory && entry.entry.ino == fs.root() {
                             return combine_cleanup(Err(format!("EBUSY: refusing recursive mode changes at virtual root, chmod '{display}'")), entry.forget());
@@ -3125,17 +3127,16 @@ fn cmd_chmod(
                         }
                         let old = entry.entry.stat.metadata.mode & 0o7777;
                         let prepared = (|| {
-                            let new = match ref_mode {
-                                Some(mode) => mode,
-                                None => eval_chmod_mode_checked(&mode_str, old, directory, Some(umask_val))?.0,
+                            let new = if traverse_only {
+                                old
+                            } else {
+                                match ref_mode {
+                                    Some(mode) => mode,
+                                    None => eval_chmod_mode_checked(&mode_str, old, directory, Some(umask_val))?.0,
+                                }
                             };
                             let defer = recursive && directory && old & 0o777 & !new != 0;
-                            if !defer {
-                                match change(&entry, &display, old, new, &mut result) {
-                                    Err(error) if entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && error.starts_with("ENOTSUP:") => (),
-                                    outcome => outcome?,
-                                }
-                            }
+                            if !defer && !traverse_only { change(&entry, &display, old, new, &mut result)?; }
                             if !recursive || !directory { return Ok(None); }
                             let names = retained_directory_entries(fs, budget, &entry.entry)?;
                             Ok(Some((names, defer.then_some((old, new)))))
@@ -3144,6 +3145,19 @@ fn cmd_chmod(
                             Ok(Some((names, deferred))) => {
                                 ancestors.insert(entry.entry.ino);
                                 pending.push(Step::Children { directory: entry, display, names: names.into_iter(), deferred });
+                            }
+                            Ok(None) if recursive && no_dereference && entry.entry.stat.metadata.kind == VfsEntryKind::Symlink
+                                && (traversal == 'L' || traversal == 'H' && ancestors.is_empty()) => {
+                                entry.forget()?;
+                                // Traversal may visit a link's children without changing the target's mode.
+                                match resolve_operand(fs, budget, &absolute_operand(cwd, &display), true) {
+                                    Ok(followed) if followed.entry.stat.metadata.kind == VfsEntryKind::Directory => {
+                                        pending.push(Step::Traverse(followed, display));
+                                    }
+                                    Ok(mut followed) => followed.forget()?,
+                                    Err(error) if error.starts_with("ENOENT:") => (),
+                                    Err(error) => return Err(error),
+                                }
                             }
                             other => return combine_cleanup(other.map(|_| ()), entry.forget()),
                         }

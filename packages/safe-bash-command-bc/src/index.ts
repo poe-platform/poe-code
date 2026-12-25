@@ -589,6 +589,8 @@ class BcParser {
       this.extension("Last variable", token.line);
     } else if (token?.type === "comment" && this.standard) {
       this.extension("# comment", token.line);
+    } else if (token?.type === "number" && this.warn && /[G-Z]/u.test(token.raw!)) {
+      this.extension("Non-standard base in numeric constant", token.line);
     }
     return token;
   }

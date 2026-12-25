@@ -45,6 +45,50 @@ for (const [program, output, diagnostic] of [
   });
 }
 
+// GNU bc 1.07.1 output and diagnostic text, with one warning per constant
+// rather than GNU's repeated warning for each nonstandard digit.
+for (const [program, output, lines] of [
+  ["G\n4\n", "16\n4\n", [1]],
+  ["1G\n4\n", "19\n4\n", [1]],
+  ["G.G\n4\n", "9.9\n4\n", [1]],
+  ["GZ\nZ\n4\n", "99\n35\n4\n", [1, 2]],
+  ["if(0) G\n4\n", "4\n", [1]],
+  ["define f() {\nreturn(G)\n}\n4\n", "4\n", [2]],
+  ["define f() {\nreturn(G)\n}\nf()\nf()\n4\n", "16\n16\n4\n", [2]],
+] as const) {
+  test(`bc warns once per nonstandard numeric constant at parse time: ${JSON.stringify(program)}`, async () => {
+    for (const args of [[], ["-w"], ["--warn"]]) {
+      for (const chunkSize of [1, program.length]) {
+        const stdin = (async function* () {
+          for (let i = 0; i < program.length; i += chunkSize) {
+            yield new TextEncoder().encode(program.slice(i, i + chunkSize));
+          }
+        })();
+        assert.deepEqual(await evaluate(program, args, { stdin }), {
+          exitCode: 0, stdout: output,
+          stderr: args.length ? lines.map(line => `(standard_in) ${line}: (Warning) Non-standard base in numeric constant\n`).join("") : "",
+        });
+      }
+    }
+  });
+}
+
+test("bc standard mode still rejects nonstandard numeric constants when warnings are enabled", async () => {
+  for (const args of [["-s"], ["-sw"], ["--standard", "--warn"]]) {
+    assert.deepEqual(await evaluate("G\n4\n", args), {
+      exitCode: 0, stdout: "4\n", stderr: "(standard_in) 1: Error in numeric constant\n",
+    });
+  }
+});
+
+test("bc numeric warnings ignore standard digits, strings and comments", async () => {
+  for (const args of [[], ["-w"], ["--warn"], ["-s"], ["-sw"]]) {
+    assert.deepEqual(await evaluate('A\nF\n1.25\n"GZ"\n/* GZ */\n4\n', args), {
+      exitCode: 0, stdout: "10\n15\n1.25\nGZ4\n", stderr: "",
+    });
+  }
+});
+
 test("bc long options, combined flags and POSIXLY_CORRECT select standard mode over warnings", async () => {
   for (const [args, env] of [
     [["--standard"], {}], [["-ws"], {}], [["--warn"], { POSIXLY_CORRECT: "" }],

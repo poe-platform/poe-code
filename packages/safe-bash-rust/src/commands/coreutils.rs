@@ -11242,6 +11242,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     let is_ncal_default = cmd == "ncal";
     let mut ncal_mode = is_ncal_default;
     let mut easter = false;
+    let mut orthodox = false;
     let mut vertical_layout = is_ncal_default;
     let mut monday_first = false;
     let mut julian = false;
@@ -11295,7 +11296,7 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
         }
         if a == "--help" {
             return ok_out(
-                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (default)\n -m, --monday          Monday as first day of week (cal); -M also accepted\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n     --month <month>   show specified month (-m in ncal)\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
+                "Usage:\n cal [options] [[[day] month] year]\n\nDisplay a calendar, or some part of it.\n\nOptions:\n -1, --one             show only a single month (default)\n -3, --three           show three months spanning the date\n -n, --months <num>    show num months starting with date's month\n -S, --span            span the date when displaying multiple months\n -s, --sunday          Sunday as first day of week (default)\n -m, --monday          Monday as first day of week (cal); -M also accepted\n -b                    use oldstyle cal output for ncal\n -C                    switch to cal mode\n -N                    switch to ncal mode\n -j, --julian          use day-of-year (Julian) numbering\n -J                    use the Julian calendar\n -y, --year            show whole current year\n     --month <month>   show specified month (-m in ncal)\n -w, --week[=<num>]    show US or ISO-8601 week numbers\n -e                    show Western Easter (ncal)\n -o                    show Orthodox Easter (ncal)\n -h, --no-highlight    turn off highlighting of today\n     --help            display this help\n     --version         display version\n",
             );
         }
         if a == "--version" {
@@ -11447,11 +11448,12 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
                         monday_first = true;
                     }
                     'j' => julian = true,
-                    'e' => {
+                    'e' | 'o' => {
                         if !ncal_mode {
-                            return err_out("cal: -e requires ncal mode\n", 1);
+                            return err_out(&format!("cal: -{ch} requires ncal mode\n"), 1);
                         }
                         easter = true;
+                        orthodox |= ch == 'o';
                     }
                     'y' => whole_year = true,
                     'S' => {
@@ -11635,8 +11637,9 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             return err_out("cal: Easter year must be in 1..9999\n", 1);
         }
         // Meeus/Jones/Butcher computus. Before 1583, ncal uses Julian Easter.
+        orthodox |= year < 1583;
         let golden = year % 19;
-        let (paschal, weekday) = if year < 1583 {
+        let (paschal, weekday) = if orthodox {
             let paschal = (19 * golden + 15) % 30;
             let weekday = (2 * (year % 4) + 4 * (year % 7) - paschal + 34) % 7;
             (paschal, weekday)
@@ -11645,16 +11648,14 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
             let remainder = year % 100;
             let correction = (century + 8) / 25;
             let paschal =
-                (19 * golden + century - century / 4 - (century - correction + 1) / 3 + 15)
-                    % 30;
+                (19 * golden + century - century / 4 - (century - correction + 1) / 3 + 15) % 30;
             let weekday =
-                (32 + 2 * (century % 4) + 2 * (remainder / 4) - paschal - remainder % 4)
-                    % 7;
+                (32 + 2 * (century % 4) + 2 * (remainder / 4) - paschal - remainder % 4) % 7;
             let weekday = weekday - 7 * ((golden + 11 * paschal + 22 * weekday) / 451);
             (paschal, weekday)
         };
         let value = paschal + weekday + 114;
-        let offset = if year < 1583 && !julian_calendar {
+        let offset = if orthodox && !julian_calendar {
             year / 100 - year / 400 - 2
         } else {
             0

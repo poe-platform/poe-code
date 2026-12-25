@@ -6358,3 +6358,46 @@ rules. Do not rewrite that without reproducing a failure. Shell glob traversal,
 however, still resolves and enumerates only `this.#options.fs`; it does not see
 the shell descriptor overlay. Validate shell `/dev/fd/*`, `/dev/*`, directory
 predicates, byte paths and permission behavior before selecting the fix.
+
+## Command handle publication — 2026-12-25
+
+Local `55cd2ddd8b` adds scheduler-owned pipe handles and format 145. Open/close
+requests have pause boundaries; explicit continuations receive completed handles
+and pending-open results. Handle reservations survive restore and can be closed
+at a full operation budget. Signal interruption releases handles without starting
+deferred continuations. Concurrent reads and writes use separate pipe directions,
+including inherited duplex stdin/stdout. Snapshot validation rejects mismatched
+ownership, duplicate/unknown handles, wrong access and I/O issued after close.
+
+A native Linux pipe probe also established that unread data survives closing the
+last reader while a writer remains. The new regression initially lost `x`;
+buffers now survive that interval and are cleared when both directions close.
+The inherited-duplex regression initially deadlocked and now finishes normally.
+
+All 4,475 package tests, build, lint and source/test type checks passed, both
+locally and in the isolated delivery checkout with fresh published dependencies.
+Authentication recovered during this work. The 15 queued scoped commits were
+rebased and delivered to remote `main` at
+`4589f50feebd9e8c0272a7ad97c59ba88b626f86`; ancestry in subsequent remote main was
+verified. The delivery checkout was removed. This closes the earlier delivery
+queue through local `55cd2ddd8b`; none of these commits remain awaiting a push.
+
+Publisher 51847558462 succeeded and published **0.0.196** with that exact gitHead.
+Downloaded SHA-512:
+`00NPqKNH2IEGBf1U4wJ5qC7jbsP88yLPMrlgOal74stKhzFNIA8Q/Ct8KYBszViJD9iuDBaIgtoVDK23hkQDzw==`.
+The 63-member tarball contained only runtime/declarations, manifest, README and
+license. A clean consumer passed 229 public-package tests covering the queued
+function, descriptor, process, source and handle work. Seven background recovery
+cuts also passed. Six probes against the installed artifact passed **782 fresh
+process restarts**: handles 44, pipe reopening/buffer retention 226, streamed
+source 176, process substitutions 167, predicates 104 and metadata 65. Each
+preserved its effect counts, budgets and cleanup. Pages 51847558444 passed.
+Repository-wide CI 51847558453 was still running when this receipt was written;
+retain its live watch and inspect any failures against current remote code.
+
+The next validated core gap is shell descriptor-directory expansion. With a
+backing `/dev/fd/backing` entry, registered-command enumeration returns open
+descriptors plus `backing`, whereas shell `/dev/fd/*` expands only the backing
+entry. Evidence: `out/durable-descriptor-glob-gap.log`. Regular-descriptor versus
+backing-inode equality also remains unresolved. The new package stays unhooked;
+the full objective remains active through at least 2026-12-28 04:51:24 UTC.

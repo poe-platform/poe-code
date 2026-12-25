@@ -755,6 +755,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
         "maxFunctionDepth" => lim.max_function_depth = val,
         "maxExpansionFields" => lim.max_expansion_fields = val,
         "maxExpansionBytes" => lim.max_expansion_bytes = val,
+        "maxGlobstarEntries" => lim.max_globstar_entries = val,
         "maxMemoryBytes" => lim.max_memory_bytes = val,
         "maxRedirects" => lim.max_redirects = val,
         "maxPathnameComponents" => lim.max_pathname_components = val,

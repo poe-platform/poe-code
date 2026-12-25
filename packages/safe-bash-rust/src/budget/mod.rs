@@ -19,6 +19,7 @@ pub struct ShellLimits {
     pub max_function_depth: usize,
     pub max_expansion_fields: usize,
     pub max_expansion_bytes: usize,
+    pub max_globstar_entries: usize,
     pub max_memory_bytes: usize,
     pub max_redirects: usize,
     pub max_pathname_components: usize,
@@ -78,6 +79,7 @@ impl Default for ShellLimits {
             max_function_depth: 64,
             max_expansion_fields: 50_000,
             max_expansion_bytes: 8 * 1024 * 1024,
+            max_globstar_entries: usize::MAX,
             max_memory_bytes: 64 * 1024 * 1024,
             max_redirects: 64,
             max_pathname_components: 256,
@@ -186,6 +188,7 @@ pub struct ExecutionBudget {
     background_jobs: Arc<AtomicUsize>,
     output_bytes: Arc<AtomicUsize>,
     pipeline_bytes: Arc<AtomicUsize>,
+    globstar_entries: Arc<AtomicUsize>,
     source_bytes: Arc<AtomicUsize>,
     fs_ops: Arc<AtomicUsize>,
     recursion_depth: Arc<AtomicUsize>,
@@ -223,6 +226,7 @@ impl ExecutionBudget {
             background_jobs: Arc::new(AtomicUsize::new(0)),
             output_bytes: Arc::new(AtomicUsize::new(0)),
             pipeline_bytes: Arc::new(AtomicUsize::new(0)),
+            globstar_entries: Arc::new(AtomicUsize::new(0)),
             source_bytes: Arc::new(AtomicUsize::new(0)),
             fs_ops: Arc::new(AtomicUsize::new(0)),
             recursion_depth: Arc::new(AtomicUsize::new(0)),
@@ -400,6 +404,20 @@ impl ExecutionBudget {
                 "maxPipelineBytes",
                 self.limits.max_pipeline_bytes,
             )))
+    }
+
+    pub(crate) fn remaining_globstar_entries(&self) -> usize {
+        self.limits.max_globstar_entries
+            .saturating_sub(self.globstar_entries.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn add_globstar_entries(&self, count: usize) -> Result<(), String> {
+        self.globstar_entries
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |previous| {
+                previous.checked_add(count).filter(|&total| total <= self.limits.max_globstar_entries)
+            })
+            .map(|_| ())
+            .map_err(|_| self.record_exceeded("EFBIG: directory limit exceeded".into()))
     }
 
     pub fn add_source_bytes(&self, bytes: usize) -> Result<(), String> {

@@ -4442,6 +4442,7 @@ pub fn expand_globs_in_word_with_projection(
     let is_abs = pattern.starts_with('/');
     let trimmed = pattern.trim_start_matches('/').trim_end_matches('/');
     let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
+    let globstar = globstar && segments.contains(&"**");
     let root_dir = if is_abs { "/" } else { cwd };
     let root_prefix = if is_abs { "/" } else { "" };
 
@@ -4530,11 +4531,14 @@ fn expand_glob_segments(
         let dir = read_fuse_directory(fs, &stream_string_to_bytes(path), &FuseReadDirectoryOptions {
             resolution: budget.fuse_path_options(path)?,
             max_bytes: Some(budget.limits.max_expansion_bytes),
-            ..Default::default()
+            max_entries: globstar.then(|| budget.remaining_globstar_entries()),
         }).map_err(|error| {
             if ["ENOENT", "ENOTDIR", "EACCES"].iter().any(|code| error.starts_with(code)) { error }
             else { budget.record_exceeded(error) }
         })?;
+        if globstar {
+            budget.add_globstar_entries(dir.len())?;
+        }
         Ok(dir.into_iter().map(|entry| bytes_to_stream_string(&entry.name)).collect())
     };
     if globstar && seg == "**" {

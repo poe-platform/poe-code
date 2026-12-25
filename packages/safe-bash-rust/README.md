@@ -47,7 +47,7 @@ Native `gpg --verify message.asc` verifies cleartext signed messages without a s
 
 Native `gpg --verify message.gpg` verifies attached binary or text signatures, including ZIP and ZLIB compressed messages, without a separate data file. Input and decompression limits apply; malformed packets, altered payloads, and extra data operands are rejected.
 
-Native `gpg --verify signature payload` accepts LF, CRLF, or mixed line endings for detached text signatures. Binary signatures remain byte-exact, and detached verification preserves trailing whitespace and the final newline.
+Native `gpg --verify signature payload` accepts LF, CRLF, or mixed line endings for detached text signatures. Binary signatures remain byte-exact, and detached verification preserves trailing whitespace and the final newline. A signature file can contain multiple detached signatures: verification reports each result and succeeds only when every signature verifies.
 
 Native `gpg --import revocation.asc` merges a valid revocation certificate into its matching key in the virtual keyring. Subsequent signature verification reports `REVKEYSIG`; exporting or reimporting older public material preserves the revocation. Binary and armored certificates are supported, invalid or unrelated revocations are rejected, and keyring updates respect filesystem authorization and execution budgets.
 

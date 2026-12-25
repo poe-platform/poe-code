@@ -12653,6 +12653,20 @@ pub(super) fn cmd_gpg(
         if sig_raw.is_empty() {
             return err_out("gpg: verify signatures failed: Unknown system error\n", 2);
         }
+        let cleartext_data = if sig_raw.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----") {
+            if positionals.len() > 1 {
+                return err_out("gpg: not a detached signature\n", 2);
+            }
+            match gpg_cleartext::read(&sig_raw, budget) {
+                Ok((payload, signature)) => {
+                    sig_raw = signature.to_vec();
+                    Some(payload)
+                }
+                Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
+            }
+        } else {
+            None
+        };
         let mut pkt = if sig_raw.first().is_some_and(|b| b & 128 != 0) {
             sig_raw
         } else {
@@ -12705,29 +12719,44 @@ pub(super) fn cmd_gpg(
             Ok(k) => k,
             Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
         };
-        let mut result = verify_gpg_signature(
-            &pkt,
-            &keys,
-            &data_bytes,
-            matches!(status_fd.as_deref(), Some("1" | "2")),
-        );
+        let mut result = ok_out("");
+        let mut rest = pkt.as_slice();
+        let mut output_bytes = crate::vfs::stream_byte_len(&notice);
+        loop {
+            if let Err(e) = budget.check_cancelled() {
+                return err_out(&format!("gpg: {e}\n"), 2);
+            }
+            let signature = rest;
+            if openpgp::take_packet(&mut rest, 2).is_none() {
+                result.stderr.push_str("gpg: invalid signature packets\n");
+                result.exit_code = 2;
+                break;
+            }
+            let verified = verify_gpg_signature(
+                &signature[..signature.len() - rest.len()],
+                &keys,
+                &data_bytes,
+                matches!(status_fd.as_deref(), Some("1" | "2")),
+            );
+            output_bytes += crate::vfs::stream_byte_len(&verified.stdout)
+                + crate::vfs::stream_byte_len(&verified.stderr);
+            if output_bytes > budget.remaining_output_bytes() {
+                let error = budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                ));
+                return err_out(&format!("gpg: {error}\n"), 2);
+            }
+            result.stdout.push_str(&verified.stdout);
+            result.stderr.push_str(&verified.stderr);
+            result.exit_code = result.exit_code.max(verified.exit_code);
+            if rest.is_empty() {
+                break;
+            }
+        }
         if status_fd.as_deref() == Some("2") {
             result.stderr.insert_str(0, &std::mem::take(&mut result.stdout));
         }
-        let cleartext_data = if sig_raw.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----") {
-            if positionals.len() > 1 {
-                return err_out("gpg: not a detached signature\n", 2);
-            }
-            match gpg_cleartext::read(&sig_raw, budget) {
-                Ok((payload, signature)) => {
-                    sig_raw = signature.to_vec();
-                    Some(payload)
-                }
-                Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
-            }
-        } else {
-            None
-        };
         result.stderr.insert_str(0, &notice);
         return result;
     }

@@ -23,7 +23,8 @@ fn packet(out: &mut Vec<u8>, tag: u8, body: &[u8]) {
     out.extend_from_slice(body);
 }
 
-fn take_packet<'a>(rest: &mut &'a [u8], tag: u8) -> Option<&'a [u8]> {
+/// Consume one packet of the requested tag, leaving subsequent packets unread.
+pub fn take_packet<'a>(rest: &mut &'a [u8], tag: u8) -> Option<&'a [u8]> {
     let (&ctb, tail) = rest.split_first()?;
     let (len, tail) = if ctb == 0xc0 | tag {
         let (&first, tail) = tail.split_first()?;

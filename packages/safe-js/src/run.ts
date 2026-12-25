@@ -469,6 +469,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           capturePausedSnapshot = createFailureSnapshot;
           let checkpointGeneration = 0;
           const publishCheckpoint = (capture: () => RunSnapshot, frame?: SandboxPromise) => {
+            capturePausedSnapshot = capture;
             const generation = ++checkpointGeneration;
             let retry = false;
             const captureStable = () => {

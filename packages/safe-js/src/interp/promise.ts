@@ -44,6 +44,7 @@ type PromiseResolutionOptions = {
   onSynchronousPrefix?: (prefix: Promise<undefined>) => void;
 };
 
+let nextReactionOrder = 0;
 const promiseConstructors = new WeakSet<SandboxClosure>();
 const intrinsicPromiseThenMethods = new WeakSet<SandboxClosure>();
 const intrinsicPromiseConstructors = new WeakMap<Budget, SandboxClosure>();
@@ -122,7 +123,7 @@ export function attachPendingPromiseReaction(
   };
   observeSandboxPromise(source, true);
   const react = (handler: SandboxValue, value: SandboxValue, status: "fulfilled" | "rejected") => {
-    continuation.phase = "running";
+    continuation.queuedOrder = nextReactionOrder++;
     try {
       consumeSettledHostCall(source);
       if (iterator !== undefined && status === "fulfilled")
@@ -131,16 +132,20 @@ export function attachPendingPromiseReaction(
       const generatorContinuation = isSandboxClosure(handler) ? asyncGeneratorHandlers.get(handler) : undefined;
       if (isSandboxClosure(handler) && status === "rejected" && isFatalSandboxError(value) &&
           (asyncContinuation !== undefined || (generatorContinuation !== undefined && generatorContinuation.driver.generator.state !== "done"))) {
-        capability.fulfill(runPromiseJob(() => withFatalPromiseCleanup(() => handler.call([value], context))));
+        capability.fulfill(runPromiseJob(() => {
+          continuation.phase = "running";
+          return withFatalPromiseCleanup(() => handler.call([value], context));
+        }));
         return;
       }
       if (isSandboxClosure(handler) && asyncContinuation?.driver.generator?.state === "done") {
+        continuation.phase = "running";
         capability.fulfill(handler.call([value], context));
         return;
       }
       capability.fulfill(reactionCapability === undefined
-        ? runPromiseReaction(handler, value, status, budget, capability.promise, context, iterator?.close)
-        : runCapabilityReaction(handler, value, status, reactionCapability, budget, context));
+        ? runPromiseReaction(handler, value, status, budget, capability.promise, context, iterator?.close, continuation)
+        : runCapabilityReaction(handler, value, status, reactionCapability, budget, context, continuation));
     } catch (error) {
       capability.rejectNative(error);
     }
@@ -494,14 +499,14 @@ function getPromisePrototype(budget: Budget): SandboxObject {
                 : undefined;
               const completion = createSandboxPromise(target.promise.then(
                 value => attribution(() => {
-                  if (continuation !== undefined) continuation.phase = "running";
+                  if (continuation !== undefined) continuation.queuedOrder = nextReactionOrder++;
                   consumeSettledHostCall(target);
-                  return runCapabilityReaction(onFulfilled, value, "fulfilled", capability, budget, context);
+                  return runCapabilityReaction(onFulfilled, value, "fulfilled", capability, budget, context, continuation);
                 }),
                 (reason: SandboxValue) => attribution(() => {
-                  if (continuation !== undefined) continuation.phase = "running";
+                  if (continuation !== undefined) continuation.queuedOrder = nextReactionOrder++;
                   consumeSettledHostCall(target);
-                  return runCapabilityReaction(onRejected, reason, "rejected", capability, budget, context);
+                  return runCapabilityReaction(onRejected, reason, "rejected", capability, budget, context, continuation);
                 })
               ));
               if (continuation !== undefined) trackPromiseContinuation(completion, continuation);
@@ -515,14 +520,14 @@ function getPromisePrototype(budget: Budget): SandboxObject {
           const chained = createSandboxPromise(
             target.promise.then(
               (value) => attribution(() => {
-                continuation.phase = "running";
+                continuation.queuedOrder = nextReactionOrder++;
                 consumeSettledHostCall(target);
-                return runPromiseReaction(onFulfilled, value, "fulfilled", budget, chained, context);
+                return runPromiseReaction(onFulfilled, value, "fulfilled", budget, chained, context, undefined, continuation);
               }),
               (reason: SandboxValue) => attribution(() => {
-                continuation.phase = "running";
+                continuation.queuedOrder = nextReactionOrder++;
                 consumeSettledHostCall(target);
-                return runPromiseReaction(onRejected, reason, "rejected", budget, chained, context);
+                return runPromiseReaction(onRejected, reason, "rejected", budget, chained, context, undefined, continuation);
               })
             )
           );
@@ -1066,9 +1071,11 @@ function runCapabilityReaction(
   state: "fulfilled" | "rejected",
   capability: { resolve: SandboxClosure; reject: SandboxClosure },
   budget: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
 ): Promise<undefined> {
   return runPromiseJob(async () => {
+    if (continuation !== undefined) continuation.phase = "running";
     if (value instanceof SandboxError && (value.code === "budgetExceeded" || value.code === "reentry")) {
       throw value;
     }
@@ -1102,7 +1109,8 @@ function runPromiseReaction(
   budget: Budget,
   self?: SandboxPromise,
   context?: SandboxCallContext,
-  iteratorClose?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot
+  iteratorClose?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot,
+  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
 ): Promise<SandboxValue> {
   return new Promise<SandboxValue>((resolve, reject) => {
     if (
@@ -1131,11 +1139,12 @@ function runPromiseReaction(
       }
     };
     if (isSandboxClosure(handler)) {
-      callInPromiseJob(handler, [argument], undefined, { fulfilled, rejected }, context, budget).catch(
+      callInPromiseJob(handler, [argument], undefined, { fulfilled, rejected }, context, budget, continuation).catch(
         rejected
       );
     } else {
       runPromiseJob(async () => {
+        if (continuation !== undefined) continuation.phase = "running";
         if (state === "fulfilled") fulfilled(value);
         else {
           if (iteratorClose !== undefined) {
@@ -1160,9 +1169,11 @@ function callInPromiseJob(
     rejected: (reason: SandboxValue) => void;
   },
   context?: SandboxCallContext,
-  budget?: Budget
+  budget?: Budget,
+  continuation?: Extract<PromiseContinuation, {kind: "reaction"}>
 ): Promise<{ value: SandboxValue | Promise<SandboxValue> }> {
   return runPromiseJob(async () => {
+    if (continuation !== undefined) continuation.phase = "running";
     try {
       let result = guestProxyStates.has(handler)
         ? callGuestProxy(handler, args, budget ?? new Budget(), context, thisValue)

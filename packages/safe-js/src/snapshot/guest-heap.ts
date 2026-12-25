@@ -121,7 +121,7 @@ export type GuestHeapNode<T> =
   | { kind: "pending-promise"; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
-  | { kind: "promise-reaction"; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+  | { kind: "promise-reaction"; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
       iterator?: {done: boolean; close?: IteratorSnapshot<T>};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
@@ -430,6 +430,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     }
     if (continuation?.kind === "reaction" && continuation.phase === "waiting")
       return {kind: "promise-reaction", source: encode(continuation.source),
+        ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close
             ? continuation.iterator.close : continuation.iterator.close.snapshot?.() ?? {kind: "unsupported"}, encode)})}}),

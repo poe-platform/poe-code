@@ -198,7 +198,11 @@ it.each([
     const controller=new AbortController();
     let release!:()=>void;
     const pending=new Promise<void>(resolve=>{release=resolve;});
-    const execution=run(source,{snapshot,signal:controller.signal,bindings:{wait:declareHostOperation(()=>pending,"re-issue")}});
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => {entered=resolve;});
+    let waitCalls = 0;
+    const execution=run(source,{snapshot,signal:controller.signal,bindings:{wait:declareHostOperation(()=>{if (++waitCalls===2) entered();return pending;},"re-issue")}});
+    await waiting;
     const saved=await dump(execution);
     controller.abort(new Error("stop"));
     try{await expect(execution).resolves.toMatchObject({ok:true,returnValue:["caught","disposed"]});}
@@ -338,4 +342,80 @@ it.each(["async", "promise"])("captures a parked run while an external %s callba
   await expect(run(source,{snapshot:JSON.parse(checkpoint!),bindings:{
     withCb:declareHostOperation(async (cb:()=>Promise<number>)=>{expect(await cb()).toBe(1);},"re-issue")
   }})).resolves.toMatchObject({ok:true,returnValue:1});
+});
+
+it.each([
+  {kind: "await", tail: "return total+await wait();"},
+  {kind: "handler", tail: "return total+await wait().then(value=>value);"},
+  {kind: "passthrough", tail: "return total+await wait().then();"},
+  {kind: "species", tail: "class P extends Promise{};const p=wait();p.constructor={[Symbol.species]:P};return total+await p.then(value=>value);"}
+].flatMap(example => [false, true].flatMap(restored => [false, true].map(settled => ({...example, restored, settled})))))(
+  "keeps the $kind frame when paused (restored=$restored, settled=$settled)", async ({tail, restored, settled}) => {
+    const source = "let total=0;for(let i=0;i<200;i++)total+=i;"+tail;
+    let snapshot;
+    if (restored) {
+      let finish!: (value: number) => void;
+      const pending = new Promise<number>(resolve => {finish=resolve;});
+      const original = run(source, {bindings: {wait: declareHostOperation(() => pending, "re-issue")}});
+      try { snapshot = JSON.parse(await dump(original)); }
+      finally { finish(7); await original; }
+    }
+    let finish!: (value: number) => void;
+    const pending = new Promise<number>(resolve => {finish=resolve;});
+    const execution = run(source, {snapshot,
+      ...(restored ? {budget: new Budget({maxSteps: 200})} : {}),
+      bindings: {wait: declareHostOperation(() => pending, "re-issue")}});
+    let checkpoint;
+    try {
+      await dump(execution);
+      await execution.pause();
+      if (settled) {
+        finish(7);
+        await new Promise<void>(resolve => setImmediate(resolve));
+      }
+      checkpoint = JSON.parse(await dump(execution));
+      expect(checkpoint.execution).toMatchObject({kind: "ref", id: expect.any(Number)});
+      expect(execution.executionState).toBe("paused");
+    } finally {
+      finish(7);
+      if (execution.executionState === "paused") execution.resume();
+      await execution;
+    }
+    await expect(run(source, {snapshot: checkpoint, budget: new Budget({maxSteps: 200}),
+      bindings: {wait: declareHostOperation(() => Promise.resolve(7), "re-issue")}
+    })).resolves.toMatchObject({ok: true, returnValue: 19907});
+  }
+);
+
+
+it.each([false, true])("preserves queued reaction order after a paused checkpoint (reverse=%s)", async reverse => {
+  const source = `const log=[];const a=wait(0);const b=wait(1);
+    a.then(()=>log.push('a'));b.then(()=>log.push('b'));
+    await gate();await Promise.all([a,b]);return log`;
+  const finish: Array<() => void> = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {release=resolve;});
+  const execution = run(source, {bindings: {
+    wait: declareHostOperation((index: number) => new Promise<void>(resolve => {finish[index]=resolve;}), "re-issue"),
+    gate: declareHostOperation(() => gate, "re-issue")
+  }});
+  let snapshot;
+  try {
+    await dump(execution);
+    await execution.pause();
+    finish[reverse ? 1 : 0]();
+    finish[reverse ? 0 : 1]();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    snapshot = JSON.parse(await dump(execution));
+  } finally {
+    for (const resolve of finish) resolve();
+    release();
+    if (execution.executionState === "paused") execution.resume();
+  }
+  const expected = reverse ? ["b", "a"] : ["a", "b"];
+  await expect(execution).resolves.toMatchObject({returnValue: expected});
+  await expect(run(source, {snapshot, bindings: {
+    wait: declareHostOperation(() => Promise.resolve(), "re-issue"),
+    gate: declareHostOperation(() => Promise.resolve(), "re-issue")
+  }})).resolves.toMatchObject({returnValue: expected});
 });

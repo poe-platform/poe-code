@@ -243,7 +243,7 @@ type RestoreState = {
   moduleFunctions: ModuleEnvironment;
   thenableBridges: Map<number, ReturnType<typeof createThenableBridge>>;
   constructionEnvironments: Map<number, NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]>>;
-  promiseReactionRecords: Map<SandboxPromise, {source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
+  promiseReactionRecords: Map<SandboxPromise, {queuedOrder?: number; source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
     iterator?: Extract<PromiseContinuation, {kind: "reaction"}>["iterator"];
     aggregate?: SandboxPromise;
     reactionCapability?: Extract<PromiseContinuation, {kind: "reaction"}>["capability"]}>;
@@ -403,18 +403,20 @@ export function restore(
         if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
         if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
       }
-      for (const [source, reactions] of state.promiseReactionOrders) {
-        for (const reaction of reactions) {
-          const record = state.promiseReactionRecords.get(reaction);
-          if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
-          const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
-          if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, source);
-          attachPendingPromiseReaction(source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
-          if (record.aggregate !== undefined) linkPromiseAggregateProducer(reaction, record.aggregate);
-          state.promiseReactionRecords.delete(reaction);
-        }
-      }
+      const reactions = [...state.promiseReactionOrders].flatMap(([source, results]) => results.map(reaction => {
+        const record = state.promiseReactionRecords.get(reaction);
+        if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
+        state.promiseReactionRecords.delete(reaction);
+        return record;
+      }));
       if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
+      reactions.sort((left, right) => (left.queuedOrder ?? Infinity) - (right.queuedOrder ?? Infinity));
+      for (const record of reactions) {
+        const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
+        if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
+        attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
+        if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
+      }
     });
     for (const detach of state.detachBuffers) detach();
     reconcileCompiledValues(
@@ -1583,6 +1585,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const aggregate = serialized.aggregate === undefined ? undefined : deserializeValue(serialized.aggregate, state);
           if (aggregate !== undefined && !isSandboxPromise(aggregate)) throw new TypeError("Invalid promise aggregate result.");
           state.promiseReactionRecords.set(capability.promise, {source, capability,
+            ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
             ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
               ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,
                 entry => deserializeValue(entry, state) as SandboxValue)})}}),

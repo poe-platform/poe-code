@@ -441,7 +441,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
     if (Object.hasOwn(node, "iterator")) {
@@ -510,6 +510,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (reference(bridge.owner, ["pending-promise"]) !== node) throw new TypeError("Invalid promise adoption owner.");
     }
     if (node.kind === "promise-reaction") {
+      if (Object.hasOwn(node, "queuedOrder")) integer(node.queuedOrder);
       if (Object.hasOwn(node, "aggregate")) {
         const aggregate = reference(node.aggregate, ["pending-promise", "guest-promise", "promise-reaction"]);
         if (aggregate === node || !Array.isArray(aggregate.producers) || !aggregate.producers.some(entry => reference(entry, ["promise-reaction"]) === node))

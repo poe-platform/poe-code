@@ -7,7 +7,7 @@ import { reduceNoise } from "./noisered.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
-import { readFormat, reversePcm8, writeFormat } from "./formats.js";
+import { copyPcm16Wav, readFormat, reversePcm8, writeFormat } from "./formats.js";
 import { wavToRifx } from "./rifx.js";
 import { extendPcmWav } from "./wav-extensible.js";
 import { combineAudio, type CombineMode } from "./combine.js";
@@ -123,6 +123,24 @@ function* processAudioSteps(
     if (!Number.isSafeInteger(work) || work > (limits.maxWorkSamples ?? 128 * 1024 * 1024))
       throw new Error("Audio work limit exceeded");
   };
+  // An untouched PCM16 signal already has the exact signed little-endian raw
+  // representation. Keep every transformation and diagnostic on the DSP path.
+  const input = inputOptions[0] ?? {};
+  if (inputs.length === 1 && args.length === 0 && output.type === "raw" &&
+      [input, output].every(format => format.rate === undefined && format.channels === undefined &&
+        format.bits === undefined && format.encoding === undefined && format.endian === undefined &&
+        format.volume === undefined && !format.reverseBits && !format.reverseNibbles) &&
+      !options.progress && !options.guard && options.norm === undefined &&
+      (options.replayGain === undefined || options.replayGain === "off") &&
+      (options.combine === undefined || options.combine === "concatenate")) {
+    charge(0);
+    const bytes = copyPcm16Wav(inputs[0]!, input, limits.maxSamples,
+      limits.maxOutputBytes ?? 32 * 1024 * 1024, charge, memory);
+    if (bytes !== undefined) {
+      if ((limits.maxFiles ?? 64) < 1) throw new Error("Output file limit exceeded");
+      return { outputs: [bytes], outputClips: [0], profiles: [], stderr: "", exitCode: 0 };
+    }
+  }
   const mode = options.combine ?? "concatenate";
   const automaticVolume = inputOptions.some((input) => input.volume !== undefined)
     ? 1

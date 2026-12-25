@@ -6,6 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createSoxCommand } from "./index.js";
 
 it.each([
+  { name: "unchanged raw PCM", args: ["in.wav", "-t", "raw", "-"], stream: "stdout" },
   { name: "gnuplot report", args: ["--plot=gnuplot", "in.wav", "-n", "lowpass", "1000"], stream: "stdout" },
   { name: "tremolo audio", args: ["in.wav", "-t", "wav", "-", "tremolo", "2", "100"], stream: "stdout" },
   { name: "chorus audio", args: ["in.wav", "-t", "wav", "-", "chorus", ".5", ".5", "20", "0", "1", "0", "-s"], stream: "stdout" },

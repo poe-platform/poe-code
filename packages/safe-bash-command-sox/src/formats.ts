@@ -48,12 +48,11 @@ function formatId(options: FormatOptions): string | undefined {
   return prefix + bits + (bits === 8 ? "" : (options.endian ?? "le"));
 }
 
-export function readFormat(
+function readFormatHeader(
   data: Uint8Array,
   options: FormatOptions,
   maxSamples: number,
-  charge: (samples: number) => void,
-  memory = new AudioMemory()
+  memory: AudioMemory
 ) {
   if (options.type === "raw" && options.rate === undefined)
     throw new Error("Raw input requires a sample rate (-r)");
@@ -74,7 +73,7 @@ export function readFormat(
   const parseOptions = { budget, sampleRate: options.rate, channels: options.channels, ignoreLength: options.ignoreLength };
   // Container records and decoded metadata can have one entry per input byte.
   // Keep their bounded string/record storage with the input metadata.
-  memory.reserve(data.length * 32);
+  const releaseMetadata = memory.reserve(data.length * 32);
   const doc = format.parse(data, { ...parseOptions, decodeAudio: false });
   const track = doc.tracks.find((track) => track.type === "audio");
   const description = track?.codecDescriptions[0];
@@ -98,6 +97,74 @@ export function readFormat(
     ? track.samples.reduce((frames, sample) => frames + sample.duration, 0)
     : Math.round((track.duration * sampleRate) / track.timescale);
   bound(frames);
+  const codec = description.codecName;
+  const encoding = codec.startsWith("pcm_f")
+    ? "floating-point"
+    : codec.startsWith("pcm_u") && codec !== "pcm_mulaw"
+      ? "unsigned-integer"
+      : codec === "pcm_mulaw"
+        ? "mu-law"
+        : codec === "pcm_alaw"
+          ? "a-law"
+          : codec.startsWith("pcm_s")
+            ? "signed-integer"
+            : undefined;
+  if (options.type !== "raw" && options.encoding && options.encoding !== encoding)
+    throw new Error("Input encoding override disagrees with audio header");
+  if (options.channels !== undefined && options.channels !== channels)
+    throw new Error("Input channel override disagrees with audio header");
+  if (options.bits !== undefined && options.bits !== description.bitsPerSample)
+    throw new Error("Input precision override disagrees with audio header");
+  return { format, budget, parseOptions, doc, track, description, channels, sampleRate, frames, bound, encoding, codec, releaseMetadata };
+}
+
+export function copyPcm16Wav(
+  data: Uint8Array,
+  options: FormatOptions,
+  maxSamples: number,
+  maxOutputBytes: number,
+  charge: (samples: number) => void,
+  memory: AudioMemory
+): Uint8Array | undefined {
+  if (options.type !== undefined && options.type !== "wav") return;
+  if (!formats.find(format => format.id === "wav")!.detect(data)) return;
+  const input = readFormatHeader(data, options, maxSamples, memory);
+  if (input.codec !== "pcm_s16le" || input.description.bitsPerSample !== 16) {
+    input.releaseMetadata();
+    return;
+  }
+  charge(input.frames * input.channels);
+  // Packet durations exclude incomplete frames and respect declared WAV lengths.
+  // Copy only the parser's admitted PCM, never RIFF chunks, padding or trailing bytes.
+  let frames = 0;
+  for (const packet of input.track.samples) {
+    charge(0);
+    frames += packet.duration;
+  }
+  input.bound(frames);
+  const size = frames * input.channels * 2;
+  if (size > maxOutputBytes) throw new Error("Output byte limit exceeded");
+  charge(frames * input.channels);
+  const bytes = memory.allocate(size, () => new Uint8Array(size));
+  let offset = 0;
+  for (const packet of input.track.samples) {
+    charge(0);
+    const length = packet.duration * input.channels * 2;
+    bytes.set(packet.data.subarray(0, length), offset);
+    offset += length;
+  }
+  return bytes;
+}
+
+export function readFormat(
+  data: Uint8Array,
+  options: FormatOptions,
+  maxSamples: number,
+  charge: (samples: number) => void,
+  memory = new AudioMemory()
+) {
+  const { format, budget, parseOptions, doc, track, description, channels, sampleRate, frames, bound, encoding, codec } =
+    readFormatHeader(data, options, maxSamples, memory);
   charge(frames * channels);
   // Decode scratch includes the native sample representation and its copied
   // Float64 channels. Compressed codecs additionally retain block/filter state.
@@ -131,24 +198,6 @@ export function readFormat(
       .tracks.find((track) => track.type === "audio")?.decodedAudio;
   if (!audio) throw new Error("Unsupported audio encoding");
   bound(audio.channelData[0]!.length);
-  const codec = description.codecName;
-  const encoding = codec.startsWith("pcm_f")
-    ? "floating-point"
-    : codec.startsWith("pcm_u") && codec !== "pcm_mulaw"
-      ? "unsigned-integer"
-      : codec === "pcm_mulaw"
-        ? "mu-law"
-        : codec === "pcm_alaw"
-          ? "a-law"
-          : codec.startsWith("pcm_s")
-            ? "signed-integer"
-            : undefined;
-  if (options.type !== "raw" && options.encoding && options.encoding !== encoding)
-    throw new Error("Input encoding override disagrees with audio header");
-  if (options.channels !== undefined && options.channels !== channels)
-    throw new Error("Input channel override disagrees with audio header");
-  if (options.bits !== undefined && options.bits !== description.bitsPerSample)
-    throw new Error("Input precision override disagrees with audio header");
   // Retain encoded records: normalized tags merge repeats and split embedded LF.
   let comments: Uint8Array | undefined;
   if (format.id === "flac") {

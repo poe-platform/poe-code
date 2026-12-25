@@ -43,6 +43,39 @@ class LatexReader {
       return texError(this.context, "Unsupported syntax in literal resource/link target", "E_CAPABILITY");
     }).join("");
   }
+  code(tokens: readonly TexToken[], depth: number): string | undefined {
+    this.context.bound("depth", depth);
+    let text = "";
+    for (let i = 0; i < tokens.length; i++) {
+      this.context.checkpoint();
+      const token = tokens[i]!;
+      let value: string;
+      if (token.kind === "text" || token.kind === "space") value = token.text;
+      else if (token.kind === "comment") continue;
+      else if (token.kind === "group" || token.kind === "optional") {
+        const child = this.code(token.children, depth + 1);
+        if (child === undefined) return undefined;
+        value = token.kind === "optional" ? `[${child}]` : child;
+      } else if (token.kind === "command" && token.text.length === 1 && "{}$%&#_ ".includes(token.text)) value = token.text;
+      else if (token.kind === "command" && ["textbackslash", "textasciitilde", "textasciicircum"].includes(token.text)) value = unicode[token.text]!;
+      else if (token.kind === "command" && token.text === "char") {
+        const number = tokens[++i];
+        if (number?.kind !== "text" || number.text[0] !== '"' || number.text.length < 2 || number.text.length > 7) texError(this.context, "Expected hexadecimal literal after \\char");
+        let point = 0;
+        for (const digit of number.text.slice(1)) {
+          this.context.checkpoint();
+          const value = "0123456789abcdef".indexOf(digit.toLowerCase());
+          if (value < 0) texError(this.context, "Invalid hexadecimal literal after \\char");
+          point = point * 16 + value;
+        }
+        if (point > 0x10ffff || point >= 0xd800 && point <= 0xdfff || point < 32 || point === 127) texError(this.context, "Invalid literal code point after \\char");
+        value = String.fromCodePoint(point);
+      } else return undefined;
+      this.context.charge("retainedBytes", value.length * 2);
+      text += value;
+    }
+    return text;
+  }
   inlines(tokens: readonly TexToken[], depth = 0): Inline[] {
     this.context.bound("depth", depth);
     const out: Inline[] = [];
@@ -64,7 +97,12 @@ class LatexReader {
       else {
         const name = t.text;
         if (emphasis[name]) append(out, {t: emphasis[name], c: this.inlines(cursor.group().children, depth + 1)});
-        else if (name === "texttt") append(out, {t: "Code", c: [empty(), texSource(cursor.group().children)]});
+        else if (name === "texttt") {
+          const start = cursor.index;
+          const group = cursor.group();
+          const text = this.code(group.children, depth + 1);
+          append(out, text === undefined ? this.raw(t.raw + texSource(tokens.slice(start, cursor.index))) : {t: "Code", c: [empty(), text]});
+        }
         else if (unicode[name]) append(out, {t: "Str", c: unicode[name]});
         else if ("{}$%&#_".includes(name) && name.length === 1) append(out, {t: "Str", c: name});
         else if (name === " " || name === "," || name === ";" || name === ":") append(out, {t: "Space"});

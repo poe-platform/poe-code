@@ -9,7 +9,7 @@ const reserved = new Set([
   "documentclass", "title", "author", "date", "maketitle", "section", "subsection", "subsubsection", "chapter", "part", "paragraph", "subparagraph",
   "emph", "textit", "textbf", "texttt", "textsc", "underline", "item", "caption", "label", "ref", "eqref", "pageref", "href", "url", "includegraphics", "multicolumn", "hline", "par", "verb", "footnote",
   "LaTeX", "TeX", "ae", "AE", "oe", "OE", "aa", "AA", "o", "O", "ss", "l", "L", "textendash", "textemdash", "ldots", "dots", "textbackslash", "textasciitilde", "textasciicircum", "copyright", "pounds", "euro", "textless", "textgreater",
-  "c", "v", "u", "H", "r", "newline"
+  "c", "v", "u", "H", "r", "newline", "char"
 ]);
 function simpleName(name: string): boolean {return name.length > 0 && name.length <= 64 && [...name].every(c => c >= "a" && c <= "z" || c >= "A" && c <= "Z");}
 function includePath(name: string, base: string | undefined, context: AdapterContext): {id: string; identity: string} {
@@ -107,7 +107,13 @@ export async function expandTex(tokens: readonly TexToken[], context: AdapterCon
     while (cursor.index < tokens.length) {
       await context.cooperate();
       const token = tokens[cursor.index++]!;
-      if (token.kind === "command" && ["newcommand", "renewcommand", "providecommand"].includes(token.text)) {
+      if (token.kind === "command" && token.text === "texttt") {
+        // Code admits literal escapes only; never expand macros or acquire includes.
+        out.push(token);
+        const start = cursor.index;
+        cursor.group();
+        for (let i = start; i < cursor.index; i++) {await context.cooperate(); out.push(tokens[i]!);}
+      } else if (token.kind === "command" && ["newcommand", "renewcommand", "providecommand"].includes(token.text)) {
         const nameTokens = cursor.group().children;
         if (nameTokens.length !== 1 || nameTokens[0]?.kind !== "command" || !simpleName(nameTokens[0].text)) texError(context, "Macro name must be one simple control word");
         const name = nameTokens[0]!.text;

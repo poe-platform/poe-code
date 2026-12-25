@@ -3289,6 +3289,73 @@ fn sox_remix(
     })
 }
 
+fn sox_resample_quick(
+    pcm: PcmAudio,
+    target_rate: u32,
+    budget: &crate::ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
+) -> Result<PcmAudio, String> {
+    budget.check_cancelled()?;
+    if target_rate == pcm.sample_rate {
+        return Ok(pcm);
+    }
+    let frames = pcm.channels.first().map_or(0, Vec::len);
+    let factor = f64::from(pcm.sample_rate) / f64::from(target_rate);
+    // SoX divides by the stored factor before rounding its drained frame count.
+    let length = (frames as f64 / factor + 0.5) as usize;
+    let bytes = length
+        .checked_mul(pcm.channels.len())
+        .and_then(|samples| samples.checked_mul(size_of::<f64>()))
+        .and_then(|bytes| bytes.checked_add(pcm.channels.len() * size_of::<Vec<f64>>()))
+        .ok_or("Audio sample limit exceeded")?;
+    memory.reserve(bytes)?;
+
+    // Quick mode uses a rounded 32.32 clock and a cubic through -1, 0, 1, 2.
+    // The leading sample and the drained tail are zero padded.
+    let step = (factor * 4294967296.0 + 0.5) as u64;
+    let mut channels = Vec::with_capacity(pcm.channels.len());
+    for channel in &pcm.channels {
+        let mut output = Vec::with_capacity(length);
+        let mut position = 0u64;
+        for i in 0..length {
+            if i % 1024 == 0 {
+                budget.tick_loop()?;
+            }
+            let at = (position >> 32) as usize;
+            let x = f64::from(position as u32) / 4294967296.0;
+            let sample = |index: Option<usize>| {
+                let value = index.and_then(|j| channel.get(j)).copied().unwrap_or(0.0);
+                (value * 2147483648.0)
+                    .round()
+                    .clamp(f64::from(i32::MIN), f64::from(i32::MAX))
+            };
+            let previous = sample(at.checked_sub(1));
+            let current = sample(Some(at));
+            let next = sample(at.checked_add(1));
+            let after = sample(at.checked_add(2));
+            let b = 0.5 * (next + previous) - current;
+            let a = (1.0 / 6.0) * (after - next + previous - current - 4.0 * b);
+            let c = next - current - a - b;
+            // The native SoX sample boundary rounds to nearest-even signed Q31.
+            let value = (((a * x + b) * x + c) * x + current)
+                .round_ties_even()
+                .clamp(f64::from(i32::MIN), f64::from(i32::MAX));
+            output.push(value / 2147483648.0);
+            if i + 1 < length {
+                position = position
+                    .checked_add(step)
+                    .ok_or("Audio sample limit exceeded")?;
+            }
+        }
+        channels.push(output);
+    }
+    budget.check_cancelled()?;
+    Ok(PcmAudio {
+        sample_rate: target_rate,
+        channels,
+    })
+}
+
 fn sox_resample(
     pcm: PcmAudio,
     target_rate: u32,
@@ -18534,15 +18601,26 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             }
             "rate" => {
                 ei += 1;
+                let quick = eff_args.get(ei).map(String::as_str) == Some("-q");
+                if quick {
+                    ei += 1;
+                }
                 let r = match sox_numeric(eff_args.get(ei).map(|s| s.as_str()), "sample rate") {
-                    Ok(v) if v.fract() == 0.0 && v > 0.0 => v as u32,
+                    Ok(v) if v.fract() == 0.0 && v > 0.0 && v <= f64::from(u32::MAX) => v as u32,
                     Ok(_) => return err_out("sox: Invalid sample rate\n", 1),
                     Err(e) => return err_out(&format!("sox: {e}\n"), 1),
                 };
-                pcm = match sox_resample(pcm, r, budget, &memory) {
-                    Ok(pcm) => pcm,
-                    Err(error) => return err_out(&format!("sox: {error}\n"), 1),
-                };
+                if quick {
+                    pcm = match sox_resample_quick(pcm, r, budget, &memory) {
+                        Ok(pcm) => pcm,
+                        Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+                    };
+                } else {
+                    pcm = match sox_resample(pcm, r, budget, &memory) {
+                        Ok(pcm) => pcm,
+                        Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+                    };
+                }
             }
             "channels" => {
                 ei += 1;

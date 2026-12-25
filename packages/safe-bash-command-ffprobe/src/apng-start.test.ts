@@ -4,7 +4,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import fixtures from "../../mp4-ast/src/fixtures/apng-frame-count.json" with { type: "json" };
 
-// Recorded FFprobe 7.0.2: summary starts are unknown; the first packet starts at zero.
+// Recorded FFprobe 6.1.1: summary starts are unknown; packets use a 1/100000 clock.
 for (const { frames, inputHex } of fixtures) {
   it(`keeps APNG summary starts unknown for ${frames} frames in memory SafeFS`, async () => {
     const bytes = Buffer.from(inputHex, "hex");
@@ -28,7 +28,7 @@ for (const { frames, inputHex } of fixtures) {
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         const expected = { programs: [], stream_groups: [], streams: [{}], format: {},
-          packets: Array.from({ length: frames }, (_, index) => ({ pts: index * 40000, pts_time: (index / 25).toFixed(6) })) };
+          packets: Array.from({ length: frames }, (_, index) => ({ pts: index * 4000, pts_time: (index / 25).toFixed(6) })) };
         expect(JSON.parse(stdout)).toEqual(expected);
         expect(JSON.parse(evalSyncFfprobe(undefined, args, () => bytes)!)).toEqual(expected);
       }

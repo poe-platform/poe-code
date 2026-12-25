@@ -5750,12 +5750,15 @@ fn cmd_grep(
     if max_count == Some(0) && (invoked_as == "zgrep" || !files_without_match || quiet) {
         raw_patterns.clear();
     }
+    let bytewise_fixed = text
+        && fixed_strings
+        && raw_patterns.iter().any(|p| std::str::from_utf8(p).is_err());
     let mut patterns = Vec::with_capacity(raw_patterns.len());
-    for bytes in raw_patterns {
+    for bytes in &raw_patterns {
         // Decode valid UTF-8 consistently with the matcher in both input modes.
         // Explicit text mode still admits NUL and legacy non-UTF-8 patterns.
         let pat = if !text {
-            let Some(pat) = String::from_utf8(bytes)
+            let Some(pat) = std::str::from_utf8(bytes)
                 .ok()
                 .filter(|pat| !pat.contains('\0'))
             else {
@@ -5767,9 +5770,12 @@ fn cmd_grep(
                     exit_code: 2,
                 };
             };
-            pat
+            pat.to_owned()
+        } else if bytewise_fixed {
+            // Keep every pattern in the same byte alphabet, including mixed UTF-8.
+            bytes.iter().copied().map(char::from).collect()
         } else {
-            String::from_utf8(bytes)
+            String::from_utf8(bytes.clone())
                 .unwrap_or_else(|err| err.into_bytes().into_iter().map(char::from).collect())
         };
         patterns.push(pat);
@@ -5854,12 +5860,19 @@ fn cmd_grep(
         ignore_case,
         word_regexp && !line_regexp,
         line_regexp,
-        !use_vm && word_regexp && bounded_ere,
+        bytewise_fixed || !use_vm && word_regexp && bounded_ere,
     );
     if matcher == Some('P') {
         rx.budget = Some(budget.clone());
     }
-    if use_vm {
+    if bytewise_fixed {
+        rx.search = RxSearch::BytewiseLongest;
+        if rx.literal.is_some() {
+            // The literal fast path also needs the original bytes, not UTF-8
+            // encodings of the byte alphabet used by the regex VM.
+            rx.literal = raw_patterns.into_iter().next();
+        }
+    } else if use_vm {
         rx.search = RxSearch::Rg {
             empty_pattern: false,
             binary_text: text,

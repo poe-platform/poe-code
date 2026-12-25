@@ -6,9 +6,21 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn iconv_converts_latin2_and_neighboring_encodings_natively() {
-    // The first two byte pairs are recorded Debian glibc 2.42 iconv results.
+fn iconv_converts_single_byte_and_neighboring_encodings_natively() {
+    // CP1251 and Latin-2 byte pairs are recorded Debian glibc 2.42 iconv results.
     for (from, to, input, expected) in [
+        (
+            "UTF-8",
+            "CP1251",
+            b"\xd0\xaf".as_slice(),
+            b"\xdf".as_slice(),
+        ),
+        ("CP1251", "UTF-8", b"\xdf", b"\xd0\xaf"),
+        ("ASCII", "CP1251", b"A\0\n", b"A\0\n"),
+        ("CP1251", "ASCII", b"A\0\n", b"A\0\n"),
+        ("CP1251", "UTF-16LE", b"\xdf", b"\x2f\x04"),
+        ("UTF-16BE", "CP1251", b"\x04\x2f", b"\xdf"),
+        ("UTF-8", "CP1251", b"", b""),
         (
             "UTF-8",
             "ISO-8859-2",
@@ -61,8 +73,52 @@ fn iconv_converts_latin2_and_neighboring_encodings_natively() {
 }
 
 #[test]
-fn iconv_latin2_rejects_invalid_or_unrepresentable_input() {
+fn iconv_single_byte_rejects_invalid_or_unrepresentable_input() {
     for (from, to, input, expected, diagnostic) in [
+        (
+            "CP1251",
+            "UTF-8",
+            b"A\x98B".as_slice(),
+            b"A".as_slice(),
+            "illegal input sequence at position 1",
+        ),
+        ("CP1251", "UTF-8//IGNORE", b"A\x98B", b"AB", ""),
+        (
+            "UTF-8",
+            "CP1251",
+            b"A\xc2\x98B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "UTF-8",
+            "CP1251",
+            b"A\xffB",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "UTF-8",
+            "CP1251",
+            b"A\xd0",
+            b"A",
+            "incomplete character or shift sequence",
+        ),
+        (
+            "UTF-8",
+            "CP1251",
+            b"A\xf0\x9f\x98\x80B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        ("UTF-8", "CP1251//IGNORE", b"A\xf0\x9f\x98\x80B", b"AB", ""),
+        (
+            "CP1251",
+            "ASCII",
+            b"A\xdfB",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
         (
             "UTF-8",
             "ISO-8859-2",
@@ -217,7 +273,7 @@ fn iconv_latin2_maps_the_complete_byte_range_and_lists_its_aliases() {
 }
 
 #[test]
-fn iconv_latin2_respects_caller_limits_and_cancellation() {
+fn iconv_single_byte_respects_caller_limits_and_cancellation() {
     let fs = Arc::new(MemoryVfs::new().fuse());
     run_fuse_future(write_fuse_file(
         fs.as_ref(),
@@ -234,32 +290,36 @@ fn iconv_latin2_respects_caller_limits_and_cancellation() {
             ..Default::default()
         },
     );
-    let command = "iconv -f ISO-8859-2 -t UTF-8 input";
-    for (limits, diagnostic) in [
-        (
-            ShellLimits {
-                max_input_bytes: 32,
-                ..Default::default()
-            },
-            "maxInputBytes",
-        ),
-        (
-            ShellLimits {
-                max_output_bytes: 64,
-                ..Default::default()
-            },
-            "maxOutputBytes",
-        ),
+    for command in [
+        "iconv -f ISO-8859-2 -t UTF-8 input",
+        "iconv -f CP1251 -t UTF-8 input",
     ] {
-        shell.set_limits(limits);
-        let error = shell.exec(command).unwrap_err();
-        assert!(error.contains(diagnostic), "{error}");
+        for (limits, diagnostic) in [
+            (
+                ShellLimits {
+                    max_input_bytes: 32,
+                    ..Default::default()
+                },
+                "maxInputBytes",
+            ),
+            (
+                ShellLimits {
+                    max_output_bytes: 64,
+                    ..Default::default()
+                },
+                "maxOutputBytes",
+            ),
+        ] {
+            shell.set_limits(limits);
+            let error = shell.exec(command).unwrap_err();
+            assert!(error.contains(diagnostic), "{error}");
+        }
+        shell.set_limits(ShellLimits::default());
+        let token = CancellationToken::new();
+        token.cancel();
+        let error = shell
+            .exec_cancellable(command, ExecOptions::default(), token)
+            .unwrap_err();
+        assert!(error.contains("cancelled"), "{error}");
     }
-    shell.set_limits(ShellLimits::default());
-    let token = CancellationToken::new();
-    token.cancel();
-    let error = shell
-        .exec_cancellable(command, ExecOptions::default(), token)
-        .unwrap_err();
-    assert!(error.contains("cancelled"), "{error}");
 }

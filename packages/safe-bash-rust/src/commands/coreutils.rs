@@ -24575,7 +24575,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nISO-8859-1//\nISO-8859-2//\nISO8859-1//\nISO8859-2//\nLATIN-1//\nLATIN-2//\nLATIN1//\nLATIN2//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nISO-8859-1//\nISO-8859-2//\nISO8859-1//\nISO8859-2//\nLATIN-1//\nLATIN-2//\nLATIN1//\nLATIN2//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24759,6 +24759,7 @@ fn cmd_iconv(
             "ASCII" | "US-ASCII" | "ANSI_X3.4-1968" => Ok("ASCII"),
             "LATIN1" | "LATIN-1" | "ISO-8859-1" | "ISO8859-1" => Ok("LATIN1"),
             "LATIN2" | "LATIN-2" | "ISO-8859-2" | "ISO8859-2" => Ok("LATIN2"),
+            "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
@@ -24804,14 +24805,24 @@ fn cmd_iconv(
                     (0xe0000..=0xe007f).contains(&cp)
                 }
             }
-            "LATIN2" => {
+            "LATIN2" | "CP1251" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
+                // WHATWG maps the undefined CP1251 byte 98 to U+0098;
+                // iconv must reject it in both directions.
+                if to_enc == "CP1251" && cp == 0x98 {
+                    return false;
+                }
+                let encoding = if to_enc == "CP1251" {
+                    encoding_rs::WINDOWS_1251
+                } else {
+                    encoding_rs::ISO_8859_2
+                };
                 let mut utf8 = [0u8; 4];
                 let input = char::from_u32(cp).unwrap().encode_utf8(&mut utf8);
                 let mut byte = [0u8; 1];
-                let (result, _, written) = encoding_rs::ISO_8859_2
+                let (result, _, written) = encoding
                     .new_encoder()
                     .encode_from_utf8_without_replacement(input, &mut byte, true);
                 if result == encoding_rs::EncoderResult::InputEmpty {
@@ -24911,10 +24922,16 @@ fn cmd_iconv(
                     }
                 }
                 "LATIN1" => Ok((1, u32::from(first))),
-                "LATIN2" => {
-                    // Every byte maps to one BMP scalar, including the C1 controls.
+                "CP1251" if first == 0x98 => Err((1, false)),
+                "LATIN2" | "CP1251" => {
+                    // Each defined byte maps to one BMP scalar.
+                    let encoding = if from_norm == "CP1251" {
+                        encoding_rs::WINDOWS_1251
+                    } else {
+                        encoding_rs::ISO_8859_2
+                    };
                     let mut unit = [0u16; 1];
-                    let _ = encoding_rs::ISO_8859_2
+                    let _ = encoding
                         .new_decoder_without_bom_handling()
                         .decode_to_utf16_without_replacement(&[first], &mut unit, true);
                     Ok((1, u32::from(unit[0])))

@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `iconv -f CP1251 -t UTF-8 input` converts Windows-1251 text; reverse `-f` and `-t` to encode it. `WINDOWS-1251` is an alias. Undefined input bytes and characters outside the target encoding fail with status 1, preserving the converted prefix. Binary output and virtual files obey the caller's execution limits.
+
 Native `find tree -type f -fprint result` writes matching paths to a virtual file; `-fprint0` uses NUL separators. Destinations are created or truncated while parsing, even when no paths match. File output obeys execution budgets and leaves stdout available for explicit print actions.
 
 Native `find tree -printf '%p %n\n'` prints each path and its hard-link count from the supplied filesystem, preserving integer precision. If link-count metadata is unavailable, `%n` reports an error instead of inventing a count.

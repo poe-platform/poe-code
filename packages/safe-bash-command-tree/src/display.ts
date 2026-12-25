@@ -3,13 +3,15 @@ import type { Arguments } from "./arguments.js";
 import { escapedName, type WalkBudget } from "./io.js";
 import type { FuseStat } from "safe-bash-contracts";
 
-export function markup(value: string, budget: WalkBudget, ascii = false): string {
+export function markup(value: string, budget: WalkBudget, ascii = false, attribute = false): string {
   budget.outputText(value);
   let result = "";
   for (const character of value) {
     budget.step();
     const point = character.codePointAt(0)!;
     if ((point < 32 && ![9, 10, 13].includes(point)) || point === 0xfffe || point === 0xffff) result += ascii ? "&#65533;" : "�";
+    // Literal attribute whitespace is normalized to spaces by XML readers.
+    else if (attribute && (point === 9 || point === 10 || point === 13)) result += `&#${point};`;
     else if (ascii && point >= 127) result += `&#${point};`;
     else result += character === "&" ? "&amp;" : character === "<" ? "&lt;" : character === ">" ? "&gt;" : character === '"' ? "&quot;" : character;
     budget.checkOutput(result.length);

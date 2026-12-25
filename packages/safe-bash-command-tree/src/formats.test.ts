@@ -203,6 +203,59 @@ test("XML attributes encode Unicode under ASCII and preserve names without marku
   assert.ok(utf8.stdout.includes('name="café&amp;&quot;&lt;&gt;"'));
 });
 
+// Character references preserve attribute whitespace under XML 1.0 normalization.
+// These attribute values round-trip through Python ElementTree; native tree loses it.
+for (const charset of ["ASCII", "UTF-8"]) for (const format of ["-X", "-Xi"]) {
+  test(`XML preserves filename and target whitespace (${charset}, ${format})`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const names = [
+      ["a\tb", "a&#9;b"], ["a\nb", "a&#10;b"], ["a\rb", "a&#13;b"], ["a b", "a b"],
+      ['café&"<>', charset === "ASCII" ? "caf&#233;&amp;&quot;&lt;&gt;" : "café&amp;&quot;&lt;&gt;"],
+      ["entity&#9;", "entity&amp;#9;"],
+    ];
+    for (const [name] of names) {
+      await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
+      await symlinkFusePath(fs, name!, `/work/link-${name}`);
+    }
+    await writeFuseFile(fs, "/work/.info", Buffer.from("*\n\tfirst\tcolumn\n\tsecond line\n"));
+    const result = await run([format, `--charset=${charset}`, "--info", "--noreport", "work"], { fs });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const attributes = [...result.stdout.matchAll(/<(?:file|link) name="([^"]*)" info="([^"]*)"(?: target="([^"]*)")?>/g)]
+      .map(([, name, info, target]) => ({ name, info, ...(target === undefined ? {} : { target }) }));
+    assert.deepEqual(attributes, [
+      ...names.map(([, name]) => ({ name, info: "first&#9;column&#10;second line" })),
+      ...names.map(([, name]) => ({ name: `link-${name}`, info: "first&#9;column&#10;second line", target: name })),
+    ]);
+    if (charset === "ASCII") assert.ok([...result.bytes].every(byte => byte < 128));
+
+    const json = await run(["-Ji", `--charset=${charset}`, "--noreport", "work"], { fs });
+    assert.equal(json.exitCode, 0, json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout)[0].contents, [
+      ...names.map(([name]) => ({ type: "file", name })),
+      ...names.map(([name]) => ({ type: "link", name: `link-${name}`, target: name })),
+    ]);
+  });
+}
+
+test("XML whitespace escaping preserves text, HTML labels and invalid XML character handling", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const name = "a\tb\nc\rd";
+  await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
+  const text = await run(["-Ni", "--noreport", "work"], { fs });
+  assert.equal(text.stdout, `work\n${name}\n`);
+  const html = await run(["-H", "/", "--nolinks", "--noreport", "work"], { fs });
+  assert.ok(html.stdout.includes(`${name}<br>`));
+  await writeFuseFile(fs, "/work/control\x01\ufffe\uffff", new Uint8Array());
+  for (const charset of ["ASCII", "UTF-8"]) {
+    const xml = await run(["-Xi", `--charset=${charset}`, "--noreport", "work"], { fs });
+    assert.equal(xml.exitCode, 0, xml.stderr);
+    assert.ok(xml.stdout.includes(`name="control${charset === "ASCII" ? "&#65533;".repeat(3) : "���"}"`));
+  }
+});
+
 // tree 2.2.1 json_printfile/json_error place directory errors inside contents.
 test("JSON directory read errors are contents entries and preserve diagnostics", async () => {
   const fs = await fixture();

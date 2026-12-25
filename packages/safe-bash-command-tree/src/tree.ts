@@ -350,7 +350,7 @@ class Walker {
     } else if (this.args.format === "xml") {
       const ascii = this.args.charset === "ASCII";
       const tag = type(entry) === "symlink" ? "link" : type(entry) ?? "unknown";
-      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(nameText(name, this.budget), this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${depth === 0 || entry.target === undefined ? "" : ` target="${markup(nameText(entry.target, this.budget), this.budget, ascii)}"`}>`);
+      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(nameText(name, this.budget), this.budget, ascii, true)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget, false, true)}"`}${depth === 0 || entry.target === undefined ? "" : ` target="${markup(nameText(entry.target, this.budget), this.budget, ascii, true)}"`}>`);
       if (annotation ?? entry.limited) await this.write(`<error>${markup((annotation ?? entry.limited)!, this.budget, ascii)}</error>`);
       if (children.length) {
         await this.write("\n");

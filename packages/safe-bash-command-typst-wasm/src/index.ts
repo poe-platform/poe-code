@@ -204,7 +204,8 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
         if (context.signal.aborted) throw context.signal.reason;
         if (budgetFailed) throw budgetFailure;
         if (outputFailed) throw outputFailure;
-        await writeBytes(context.stderr, encoder.encode(`typst: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+        const failure = signal.aborted ? signal.reason : error;
+        await writeBytes(context.stderr, encoder.encode(`typst: ${failure instanceof Error ? failure.message : String(failure)}\n`), context.signal);
         return { exitCode: 1 };
       } finally { clearTimeout(timer); clearInterval(budgetTimer); signal.removeEventListener('abort', abort); await close(); }
     } finally { releaseImageMemory?.(); releaseMemory?.(); }

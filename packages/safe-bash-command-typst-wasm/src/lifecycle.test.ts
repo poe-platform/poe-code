@@ -115,3 +115,26 @@ test('compiles WASM inside the disposable worker', async () => {
     assert.equal(compile.mock.callCount(), 0);
   } finally { compile.mock.restore(); await fs.destroy(); }
 });
+
+
+test('reports the deadline when it cancels an asset read',
+  { skip: process.versions.bun ? 'Bun cannot synchronize mocked builtin ESM exports' : false }, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const read = mock.method(promises, 'readFile', async (_url: unknown, options?: { signal?: AbortSignal }) => {
+    await new Promise<void>((_resolve, reject) => {
+      const abort = () => reject(new DOMException('The operation was aborted', 'AbortError'));
+      if (options!.signal!.aborted) abort();
+      else options!.signal!.addEventListener('abort', abort, { once: true });
+    });
+    return new Uint8Array();
+  });
+  syncBuiltinESMExports();
+  try {
+    let stderr = '';
+    const result = await createTypstCommand({ limits: { timeoutMs: 10 } }).execute(context(fs, {
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    }));
+    assert.equal(result.exitCode, 1);
+    assert.equal(stderr, 'typst: Typst execution deadline exceeded\n');
+  } finally { read.mock.restore(); syncBuiltinESMExports(); await fs.destroy(); }
+});

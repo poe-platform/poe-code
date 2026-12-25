@@ -541,6 +541,9 @@ pub fn execute_git_cli_with_input(
             {
                 return CliResult::err(1, format!("error: {}\n", e.message));
             }
+            let quiet = sub_args.iter().take_while(|arg| **arg != "--")
+                .any(|arg| matches!(*arg, "-q" | "--quiet"));
+            let mut stdout = String::new();
             for path in selected {
                 if let Err(e) = remove(fs, &gitdir, &path) {
                     return CliResult::err(128, format!("fatal: {}\n", e.message));
@@ -548,8 +551,11 @@ pub fn execute_git_cli_with_input(
                 if !cached {
                     let _ = fs.unlink(&join(&[&repo_root, &path]));
                 }
+                if !quiet {
+                    stdout.push_str(&format!("rm '{path}'\n"));
+                }
             }
-            CliResult::ok("")
+            CliResult::ok(stdout)
         }
         "reset" => {
             let separator = sub_args.iter().position(|a| *a == "--");

@@ -29,6 +29,7 @@ fn cached_removal_refuses_to_discard_unique_staged_content() {
         let head = fs.read("/repo/.git/HEAD").unwrap();
         let result = execute_git_cli(&fs, "/repo", &["rm", "--cached", "b", "a"]);
         assert_eq!(result.exit_code, 1, "{result:?}");
+        assert_eq!(result.stdout, "");
         assert_eq!(result.stderr, "error: the following file has staged content different from both the\nfile and the HEAD:\n    a\n(use -f to force removal)\n");
         assert!(result.stderr.contains("a"));
         assert_eq!(fs.read("/repo/.git/index").unwrap(), index);

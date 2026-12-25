@@ -2,7 +2,7 @@ import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import "../shell/sync-extra-evaluators.js";
 import { compareByteArrays, encodeBytes, indexOfBytes } from "../byte-encoding.js";
 import { PublicDiagnostic } from "../diagnostics.js";
-import { createBufferedOutput, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
+import { createBufferedOutput, FsError, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
 import { RETURN_EXIT_ONE, RETURN_EXIT_ZERO, assertInputRequirements, bufferLimit, codeOf, define, diagnostic, encoder, input, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { inputRequirements, textOutputRequirements } from "./portable-requirements.js";
@@ -254,7 +254,19 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
           }
         }
       }
-      const parsed = options(args, "b:c:f:d:nsz", long);
+      const argumentValues = getCommandArguments(context);
+      let separator: Uint8Array = Uint8Array.of(9);
+      let outputDelimiter: Uint8Array | undefined;
+      const parsed = options(args, "b:c:f:d:nsz", long, false, undefined, (key, index, offset) => {
+        if (key !== "d" && key !== "output-delimiter") return;
+        // Long-option normalization expands abbreviations; slice the original
+        // ASCII option prefix so the delimiter retains its original bytes.
+        if (offset > 0 && args[index]!.startsWith("--")) offset = context.args[index]!.indexOf("=") + 1;
+        const bytes = argumentValues.bytes(index)!.subarray(offset);
+        const delimiter = bytes.length === 0 ? Uint8Array.of(0) : bytes;
+        if (key === "d") separator = delimiter;
+        else outputDelimiter = delimiter;
+      });
       const listCount = ["b", "c", "f"].reduce((count, mode) => count + (parsed.values.get(mode)?.length ?? 0), 0);
       if (listCount > 1) throw new PublicDiagnostic("only one list may be specified");
       await assertInputRequirements(context, parsed.operands);
@@ -269,10 +281,8 @@ async function executeCutGeneral(context: CommandContext): Promise<{ exitCode: n
       const complement = parsed.flags.has("complement");
       const delimiter = value(parsed, "d") ?? "\t";
       if (delimiter.length !== 0 && delimiter.length !== (delimiter.codePointAt(0)! > 0xffff ? 2 : 1)) throw new UsageError("delimiter must be a single character");
-      const outputDelimiter = value(parsed, "output-delimiter");
       const recordDelimiter = parsed.flags.has("z") ? 0 : 10;
-      const separator = delimiter.length === 0 ? Uint8Array.of(0) : encodeBytes(encoder.encode(delimiter));
-      const outputDelimiterBytes = outputDelimiter === undefined ? separator : outputDelimiter.length === 0 ? Uint8Array.of(0) : encoder.encode(outputDelimiter);
+      const outputDelimiterBytes = outputDelimiter ?? separator;
       const writer = new CutOutput(context, work);
       let exitCode = 0;
       for (const name of parsed.operands.length ? parsed.operands : ["-"]) {

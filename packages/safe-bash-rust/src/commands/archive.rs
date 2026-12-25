@@ -20,6 +20,8 @@ mod gpg_digest;
 mod gpg_cleartext;
 #[path = "archive/hexdump_color.rs"]
 mod hexdump_color;
+#[path = "archive/strings_response.rs"]
+mod strings_response;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
 mod ssh_pkcs8;
@@ -10215,6 +10217,16 @@ fn strings_minimum_length(value: &str) -> Option<usize> {
 }
 
 fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    let expanded;
+    let args = if args.iter().any(|arg| arg.starts_with('@') && arg.len() > 1) {
+        expanded = match strings_response::expand(args, cwd, fs, budget) {
+            Ok(args) => args,
+            Err(error) => return err_out(&format!("strings: {error}\n"), 1),
+        };
+        expanded.as_slice()
+    } else {
+        args
+    };
     let mut min_len = 4usize;
     let mut legacy_min_len = None;
     let mut radix_str: Option<String> = None;

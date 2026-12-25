@@ -33,6 +33,8 @@ pub struct ShellLimits {
     pub max_cd_path_components: usize,
     /// Maximum UTF-8 bytes in a directory lookup diagnostic, excluding shell framing.
     pub max_directory_diagnostic_bytes: usize,
+    /// Maximum UTF-8 path bytes retained in the directory stack, excluding cwd.
+    pub max_directory_stack_bytes: usize,
     /// Maximum saved directories, excluding the current working directory.
     pub max_directory_stack_entries: usize,
     /// Maximum UTF-8 bytes per dirs, pushd, or popd display.
@@ -88,6 +90,7 @@ impl Default for ShellLimits {
             max_cd_path_bytes: usize::MAX,
             max_cd_path_components: usize::MAX,
             max_directory_diagnostic_bytes: usize::MAX,
+            max_directory_stack_bytes: usize::MAX,
             max_directory_stack_entries: usize::MAX,
             max_directory_stack_output_bytes: usize::MAX,
             max_input_bytes: 16 * 1024 * 1024,

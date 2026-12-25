@@ -833,6 +833,14 @@ fn builtin_directory_stack(
         };
     }
 
+    let tail_bytes = tail.iter().try_fold(0usize, |bytes, path| bytes.checked_add(path.len()));
+    let fits_bytes = |removed: usize, added: usize| {
+        tail_bytes
+            .and_then(|bytes| bytes.checked_sub(removed))
+            .and_then(|bytes| bytes.checked_add(added))
+            .is_some_and(|bytes| bytes <= budget.limits.max_directory_stack_bytes)
+    };
+
     if cmd == "pushd" {
         if let Some(sel) = selected {
             if sel < 0 || sel > count {
@@ -841,6 +849,10 @@ fn builtin_directory_stack(
             let index = sel as usize;
             let mut out = String::new();
             if !(no_cd && index == 0) {
+                let (removed, added) = if index == 0 { (0, 0) } else { (tail[index - 1].len(), cwd.len()) };
+                if !fits_bytes(removed, added) {
+                    return fail("directory stack byte limit exceeded", 1);
+                }
                 let old_cwd = cwd.clone();
                 let total = tail.len() + 1;
                 let at = |full_idx: usize| -> String {
@@ -894,9 +906,12 @@ fn builtin_directory_stack(
             if tail.len() >= budget.limits.max_directory_stack_entries {
                 return fail("directory stack entry limit exceeded", 1);
             }
-            let saved = if no_cd { tgt.clone() } else { cwd.clone() };
+            let saved = if no_cd { &tgt } else { &*cwd };
+            if !fits_bytes(0, saved.len()) {
+                return fail("directory stack byte limit exceeded", 1);
+            }
             let mut next_tail = Vec::with_capacity(tail.len() + 1);
-            next_tail.push(saved);
+            next_tail.push(saved.clone());
             next_tail.extend(tail);
             let mut out = String::new();
             if !no_cd {
@@ -929,6 +944,9 @@ fn builtin_directory_stack(
         } else if !no_cd {
             if tail.is_empty() {
                 return fail("no other directory", 1);
+            }
+            if !fits_bytes(tail[0].len(), cwd.len()) {
+                return fail("directory stack byte limit exceeded", 1);
             }
             let old_cwd = cwd.clone();
             let top = tail[0].clone();
@@ -977,6 +995,9 @@ fn builtin_directory_stack(
     }
     let index = sel as usize;
     let removed = index.saturating_sub(1);
+    if !fits_bytes(tail[removed].len(), 0) {
+        return fail("directory stack byte limit exceeded", 1);
+    }
     let top = tail[0].clone();
     let mut next_tail = tail;
     next_tail.remove(removed);

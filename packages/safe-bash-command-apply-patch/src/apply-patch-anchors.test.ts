@@ -24,6 +24,7 @@ for (const bytes of [new Uint8Array(), new TextEncoder().encode("first\r\nsecond
     const fs = await fixture({ "old.txt": bytes });
     const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: "*** Begin Patch\n*** Update File: old.txt\n*** Move to: nested/new.txt\n*** End Patch\n" });
     assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "Success. Updated the following files:\nM nested/new.txt\n");
     assert.deepEqual(await readFuseFile(fs, "/work/nested/new.txt"), bytes);
     await assert.rejects(readFuseFile(fs, "/work/old.txt"), { code: "ENOENT" });
   });

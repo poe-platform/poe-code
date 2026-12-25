@@ -43,7 +43,7 @@ test("apply_patch trims directive ends while preserving update context and inser
   const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin:
     "*** Begin Patch \t\n  *** Delete File: /work/gone \t\n  *** Update File: /work/f \t\n*** Move to: /work/moved \t\n@@ anchor \t\n-old\n+  new  \n*** End of File \t\n*** Add File: /work/added \t\n+kept\n  *** End Patch" });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "Success. Updated the following files:\nA /work/added\nM /work/f\nD /work/gone\n");
+  assert.equal(result.stdout, "Success. Updated the following files:\nA /work/added\nM /work/moved\nD /work/gone\n");
   assert.equal(result.stderr, "");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/moved")), "anchor\n  new  \n");
   await assert.rejects(readFuseFile(fs, "/work/gone"));

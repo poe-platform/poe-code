@@ -49,17 +49,17 @@ for (const input of [
   assert.equal((await readFuseDirectory(fs, "/work")).length, 1);
 });
 
-for (const available of [true, false]) test(`move summary accounts for source path bytes before mutation: ${available}`, async t => {
-  const fs = await fixture({ "é-source": "old\n" });
+for (const available of [true, false]) test(`move summary accounts for destination path bytes before mutation: ${available}`, async t => {
+  const fs = await fixture({ x: "old\n" });
   t.after(() => fs.destroy());
-  const stdout = "Success. Updated the following files:\nM é-source\n";
+  const stdout = "Success. Updated the following files:\nM ./é-destination\n";
   const result = await run("apply_patch", [], { fs,
     commands: createApplyPatchCommands({ limits: { maxOutputBytes: Buffer.byteLength(stdout) - (available ? 0 : 1) } }),
-    stdin: "*** Begin Patch\n*** Update File: é-source\n*** Move to: x\n@@\n-old\n+new\n*** End Patch\n" });
+    stdin: "*** Begin Patch\n*** Update File: x\n*** Move to: ./é-destination\n@@\n-old\n+new\n*** End Patch\n" });
   assert.equal(result.exitCode, available ? 0 : 1, result.stderr);
   assert.equal(result.stdout, available ? stdout : "");
-  assert.equal(Buffer.from(await readFuseFile(fs, available ? "/work/x" : "/work/é-source")).toString(), available ? "new\n" : "old\n");
-  await assert.rejects(readFuseFile(fs, available ? "/work/é-source" : "/work/x"), { code: "ENOENT" });
+  assert.equal(Buffer.from(await readFuseFile(fs, available ? "/work/é-destination" : "/work/x")).toString(), available ? "new\n" : "old\n");
+  await assert.rejects(readFuseFile(fs, available ? "/work/x" : "/work/é-destination"), { code: "ENOENT" });
   if (available) assert.equal(result.stderr, "");
   else assert.ok(result.stderr.includes("limit exceeded"), result.stderr);
 });

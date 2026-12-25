@@ -363,7 +363,7 @@ class Invocation {
         this.documents.add(metadata);
         const files = await parseDocument(input, work, metadata);
         const header = "Success. Updated the following files:\n";
-        const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.label}\n`;
+        const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.destinationLabel ?? file.label}\n`;
         summaryBytes = header.length;
         for (const file of files) summaryBytes += await work.utf8(summaryLine(file), work.limits.maxOutputBytes - summaryBytes);
         if (summaryBytes > work.limits.maxOutputBytes) throw new PatchError("maxOutputBytes limit exceeded");

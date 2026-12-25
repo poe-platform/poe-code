@@ -1822,19 +1822,7 @@ pub fn expand_parameter_expr(
         if iv_var.is_empty() {
             return Err(format!("{expr}: bad substitution"));
         }
-        let target_name = if env.contains_key(&format!("\0nameref__{iv_var}")) {
-            resolve_nameref_base(iv_var, env).to_string()
-        } else {
-            expand_parameter_expr(iv_var, env, last_exit, pos_args)?
-        };
-        if !is_valid_indirect_target(&target_name) {
-            let bad = if target_name.is_empty() {
-                iv_var
-            } else {
-                &target_name
-            };
-            return Err(format!("{bad}: invalid variable name"));
-        }
+        let target_name = resolve_indirect_target(iv_var, env, last_exit, pos_args)?;
         return expand_parameter_expr(&format!("{target_name}{iv_tail}"), env, last_exit, pos_args);
     }
 
@@ -2473,7 +2461,60 @@ pub fn expand_parameter_expr(
     Ok(lookup_var(expr, env, last_exit, pos_args))
 }
 
+fn resolve_indirect_target(
+    var: &str,
+    env: &mut BTreeMap<String, String>,
+    last_exit: i32,
+    pos_args: &[String],
+) -> Result<String, String> {
+    let target = if env.contains_key(&format!("\0nameref__{var}")) {
+        resolve_nameref_base(var, env).to_string()
+    } else {
+        expand_parameter_expr(var, env, last_exit, pos_args)?
+    };
+    if !is_valid_indirect_target(&target) {
+        let bad = if target.is_empty() { var } else { &target };
+        return Err(format!("{bad}: invalid variable name"));
+    }
+    Ok(target)
+}
+
 pub fn expand_double_quoted_at_expr(
+    expr: &str,
+    env: &mut BTreeMap<String, String>,
+    last_exit: i32,
+    pos_args: &[String],
+) -> Result<Option<Vec<String>>, String> {
+    if let Some(var) = expr.strip_prefix('!')
+        && !var.is_empty()
+        && find_var_name_end(var) == var.len()
+        && !var.ends_with("[@]")
+        && !var.ends_with("[*]")
+        && !env.contains_key(&format!("\0nameref__{var}"))
+        && !var.contains("$(")
+        && !var.contains('`')
+    {
+        let target = resolve_indirect_target(var, env, last_exit, pos_args)?;
+        if let Some(items) = expand_double_quoted_array_expr(&target, env, pos_args) {
+            return Ok(Some(items));
+        }
+        // Resolve scalar targets here too, so looking up the reference is never repeated.
+        let previous = env.insert("\0in_dquote".to_string(), "1".to_string());
+        let value = expand_parameter_expr(&target, env, last_exit, pos_args);
+        match previous {
+            Some(value) => {
+                env.insert("\0in_dquote".to_string(), value);
+            }
+            None => {
+                env.remove("\0in_dquote");
+            }
+        }
+        return value.map(|value| Some(vec![value]));
+    }
+    Ok(expand_double_quoted_array_expr(expr, env, pos_args))
+}
+
+fn expand_double_quoted_array_expr(
     expr: &str,
     env: &mut BTreeMap<String, String>,
     pos_args: &[String],

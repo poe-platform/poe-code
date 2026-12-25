@@ -13875,7 +13875,13 @@ impl<'a> EvalState<'a> {
                                 }
                                 Some('{') => {
                                     let expr = scan_nested_brace_sub(&chars, &mut end)?;
-                                    expand_double_quoted_at_expr(&expr, self.env, &self.pos_args)
+                                    expand_double_quoted_at_expr(
+                                        &expr,
+                                        self.env,
+                                        self.last_exit,
+                                        &self.pos_args,
+                                    )
+                                    .map_err(EvalError::Syntax)?
                                 }
                                 _ => None,
                             };

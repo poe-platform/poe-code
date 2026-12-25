@@ -207,6 +207,7 @@ struct CopySettings<'a> {
     hard_link: bool,
     attributes_only: bool,
     recursive: bool,
+    parents: bool,
     no_clobber: bool,
     update_only: bool,
     archive: bool,
@@ -663,6 +664,19 @@ fn copy_entry<'a>(
     let directory = st.kind == VfsEntryKind::Directory;
     if directory && !settings.recursive {
         return Err(format!("EISDIR: omitting directory (use -R) '{src}'"));
+    }
+    if settings.parents && ancestors.is_empty() && matches!(pass, CopyPass::Publish(_)) {
+        let parent = crate::vfs::dirname_posix_path(dst);
+        run_fuse_future(mkdir_fuse_path(
+            fs,
+            &stream_string_to_bytes(&parent),
+            &FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options(&parent)?,
+                recursive: true,
+                mode: Some(0o777 & !settings.umask),
+            },
+        ))
+        .map_err(|e| copy_error(&e, "mkdir", &parent))?;
     }
     let prospective = match &pass {
         CopyPass::Admit { planned } => planned.clone(),
@@ -1260,6 +1274,8 @@ pub(super) fn cmd_cp(
                 settings.one_file_system = true;
             } else if a == "--recursive" {
                 settings.recursive = true;
+            } else if a == "--parents" {
+                settings.parents = true;
             } else if let Some(ctrl) = a.strip_prefix("--backup=") {
                 backup_control = Some(ctrl.to_string());
             } else if a == "--backup" {
@@ -1404,6 +1420,9 @@ pub(super) fn cmd_cp(
             Ok(stat) => stat.is_some_and(|s| s.metadata.kind == VfsEntryKind::Directory),
             Err(e) => return err_out(&format!("cp: {}\n", copy_error(&e, "stat", &dst_base)), 1),
         };
+    if settings.parents && !dst_is_dir {
+        return err_out("cp: with --parents, the destination must be a directory\n", 1);
+    }
     if (target_dir.is_some() || eff_operands.len() > 2) && !dst_is_dir {
         return err_out(&format!("cp: target '{dst_raw}' is not a directory\n"), 1);
     }
@@ -1431,7 +1450,11 @@ pub(super) fn cmd_cp(
         for operand in sources {
             let result = (|| {
                 let src = command_operand(cwd, operand)?;
-                let name = basename_posix_path(&src);
+                let name = if settings.parents {
+                    operand.trim_start_matches('/').to_owned()
+                } else {
+                    basename_posix_path(&src)
+                };
                 let (dst, display) = if dst_is_dir {
                     (
                         child_disp_path(&dst_base, &name),

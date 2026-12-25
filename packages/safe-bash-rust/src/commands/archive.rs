@@ -13703,6 +13703,43 @@ fn cmd_ssh_keygen(
     }
 
     if let Some(action) = y_action {
+        if action == "match-principals" {
+            let Some(file) = file_arg.as_deref().filter(|file| !file.is_empty()) else {
+                return err_out("ssh-keygen: allowed signers file is required for matching principals\n", 1);
+            };
+            let Some(identity) = signer_identity.as_deref().filter(|id| !id.is_empty()) else {
+                return err_out("ssh-keygen: signer identity is required for matching principals\n", 1);
+            };
+            let bytes = match read_ssh_file(&resolve_ssh_path(cwd, file)) {
+                Ok(bytes) => bytes,
+                Err(error) => return err_out(&format!("ssh-keygen: {error}\n"), 1),
+            };
+            let mut output = String::new();
+            for line in String::from_utf8_lossy(&bytes).lines() {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&format!("ssh-keygen: {error}\n"), 1);
+                }
+                let Some((principals, _, _)) = parse_allowed_signer_line(line) else {
+                    continue;
+                };
+                if ssh_matches_patterns(identity.as_bytes(), principals.as_bytes()) {
+                    if principals.len().saturating_add(1) > budget.remaining_output_bytes().saturating_sub(output.len()) {
+                        let error = budget.record_exceeded(crate::ShellLimits::limit_error(
+                            "maxOutputBytes", budget.limits.max_output_bytes,
+                        ));
+                        return err_out(&format!("ssh-keygen: {error}\n"), 1);
+                    }
+                    output.push_str(&principals);
+                    output.push('\n');
+                }
+            }
+            return if output.is_empty() {
+                err_out("No principal matched.\n", 1)
+            } else {
+                ok_out(&output)
+            };
+        }
+
         if action == "sign" {
             if !matches!(signature_hash, "sha256" | "sha512") {
                 return err_out(&format!("ssh-keygen: unsupported SSHSIG hash algorithm: {signature_hash}\n"), 1);
@@ -13867,6 +13904,7 @@ fn cmd_ssh_keygen(
                 String::from_utf8_lossy(sig_ns)
             ));
         }
+        return err_out(&format!("ssh-keygen: unsupported operation for -Y: \"{action}\"\n"), 1);
     }
 
     if derive_pub {

@@ -51,7 +51,7 @@ Use `ssh-keygen -e -m RFC4716 -f key.pub` to export an Ed25519 public key in SSH
 
 Use `ssh-keygen -r example.test -f key.pub` to print SHA-1 and SHA-256 DNS SSHFP records for an Ed25519 public or unencrypted private key. It reads through the supplied filesystem, leaves the key unchanged, and makes no DNS requests.
 
-Use `ssh-keygen -Y sign -f key -n file -O hashalg=sha256` to sign standard input with an unencrypted Ed25519 private key. SSHSIG signing also accepts `hashalg=sha512`, the default. A file operand writes its signature to `<file>.sig`; key and message reads and signature writes obey the supplied filesystem's permissions and shell budgets.
+Use `ssh-keygen -Y sign -f key -n file -O hashalg=sha256` to sign standard input with an unencrypted Ed25519 private key. SSHSIG signing also accepts `hashalg=sha512`, the default. A file operand writes its signature to `<file>.sig`; key and message reads and signature writes obey the supplied filesystem's permissions and shell budgets. Use `ssh-keygen -Y match-principals -I alice -f allowed_signers` to print matching principal lists from Ed25519 allowed-signer entries, including wildcard and negated patterns, without changing files. Unknown `-Y` actions fail before key generation.
 
 Native `ssh-keygen -y -f key` extracts public keys from OpenSSH Ed25519, RSA, and ECDSA P-256/P-384/P-521 private keys. Supply `-P passphrase` for encrypted keys; bcrypt work is limited to 64 rounds. Key records are validated before output, and the private key and any existing `.pub` file remain unchanged. Input, memory, output, and cancellation budgets still apply.
 

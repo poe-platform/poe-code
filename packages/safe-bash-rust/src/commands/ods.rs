@@ -336,46 +336,42 @@ pub(super) fn write(
                     super::xlsx_idx_to_col_ref(name.position.2 as usize),
                     name.position.1 + 1
                 );
-                if gnumeric.is_some() || name.expression.contains(".quoted:") {
-                    let mut parsed = crate::commands::archive::office_ods::formula::convert(
-                        true,
-                        &name
-                            .openformula
-                            .clone()
-                            .unwrap_or_else(|| format!("={}", name.expression)),
-                        false,
-                        remaining,
-                        true,
+                let mut parsed = crate::commands::archive::office_ods::formula::convert(
+                    true,
+                    &name
+                        .openformula
+                        .clone()
+                        .unwrap_or_else(|| format!("={}", name.expression)),
+                    false,
+                    remaining,
+                    true,
+                )
+                .map_err(str::to_owned)?
+                .ok_or(limit_error)?;
+                parsed
+                    .output_labels(
+                        &label_sheets,
+                        book,
+                        (
+                            name.position.0,
+                            name.position.1 as usize,
+                            name.position.2 as usize,
+                        ),
+                        &mut remaining,
                     )
+                    .map_err(str::to_owned)?;
+                let value = parsed
+                    .open_document(&mut remaining)
                     .map_err(str::to_owned)?
                     .ok_or(limit_error)?;
-                    parsed
-                        .output_labels(
-                            &label_sheets,
-                            book,
-                            (
-                                name.position.0,
-                                name.position.1 as usize,
-                                name.position.2 as usize,
-                            ),
-                            &mut remaining,
-                        )
-                        .map_err(str::to_owned)?;
-                    let value = parsed
-                        .open_document(&mut remaining)
-                        .map_err(str::to_owned)?
+                if parsed.named_range().is_some() {
+                    let range = value
+                        .strip_prefix("of:=[")
+                        .and_then(|v| v.strip_suffix(']'))
                         .ok_or(limit_error)?;
-                    if parsed.named_range().is_some() {
-                        let range = value
-                            .strip_prefix("of:=[")
-                            .and_then(|v| v.strip_suffix(']'))
-                            .ok_or(limit_error)?;
-                        write!(names, r#"<table:named-range table:name="{}" table:cell-range-address="{}" table:base-cell-address="{}"/>"#, escaped(&name.name), escaped(range), escaped(&base)).unwrap();
-                    } else {
-                        write!(names, r#"<table:named-expression table:name="{}" table:expression="{}" table:base-cell-address="{}"/>"#, escaped(&name.name), escaped(&value), escaped(&base)).unwrap();
-                    }
+                    write!(names, r#"<table:named-range table:name="{}" table:cell-range-address="{}" table:base-cell-address="{}"/>"#, escaped(&name.name), escaped(range), escaped(&base)).unwrap();
                 } else {
-                    write!(names, r#"<table:named-expression table:name="{}" table:expression="{}" table:base-cell-address="{}"/>"#, escaped(&name.name), formula(&name.expression), escaped(&base)).unwrap();
+                    write!(names, r#"<table:named-expression table:name="{}" table:expression="{}" table:base-cell-address="{}"/>"#, escaped(&name.name), escaped(&value), escaped(&base)).unwrap();
                 }
             }
         }

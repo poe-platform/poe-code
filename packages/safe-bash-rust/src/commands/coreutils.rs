@@ -24013,7 +24013,7 @@ fn cmd_dos2unix(
                 }
                 idx += 1;
             } else if b == b'\r' && body.get(idx + 1) == Some(&b'\n') {
-                let count = if double_nl { 2 } else { 1 };
+                let count = if double_nl && !to_dos { 2 } else { 1 };
                 for _ in 0..count {
                     if to_dos {
                         put_byte(&mut out, b'\r');

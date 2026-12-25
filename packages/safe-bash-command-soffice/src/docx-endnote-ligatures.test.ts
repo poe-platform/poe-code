@@ -40,7 +40,7 @@ async function convert(input: Uint8Array) {
 }
 
 // Recorded LibreOffice WASM 24.8.8, Matbee converter 2.7.2. Compare source
-// clusters, labels and baselines; fractional horizontal paint residuals remain.
+// clusters, labels, baselines and the qualified ordinary-note origin.
 for (const expected of reference) it(`retained endnote ligatures: ${expected.id}`, async () => {
   const pdf = await convert(document(literal, expected.family, expected.size, expected.kern ?? undefined, expected.spacing));
   assert.equal(pdf.pageCount, 1);
@@ -54,9 +54,9 @@ for (const expected of reference) it(`retained endnote ligatures: ${expected.id}
   assert.ok([label, ...note].every(g => Math.abs(792 - g.baselineY - expected.noteY) < 0.0001));
   assert.ok(note.every(g => g.fontName === (expected.family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === expected.size));
   if (expected.family === "Calibri" && !expected.spacing) {
-    // The note's generated-label origin retains its separate residual; only
-    // relative glyph paint shares the ordinary body reference.
-    assert.ok(Math.abs(note[0]!.matrix[4] - 74.6244140625) < 0.000001);
+    // Fresh native conversions at 11, 12 and 24pt place the first note glyph
+    // at 74.6pt, with the same advances as the ordinary body reference.
+    assert.ok(Math.abs(note[0]!.matrix[4] - 74.6) < 0.000001);
     const positions = bodyReference.find(row => row.family === expected.family && row.size === expected.size
       && row.mode === (expected.kern === 0 ? "kern-off" : "default"))!.x;
     for (const [i, glyph] of note.entries()) assert.ok(Math.abs(glyph.matrix[4] - note[0]!.matrix[4] - (positions[i]! - positions[0]!)) < 0.0001);

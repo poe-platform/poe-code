@@ -35,7 +35,7 @@ it("keeps inherited formatting and source bytes with unused styles without scala
       assert.equal(pdf.pageCount, 1);
       assert.equal(pdf.extractText(), "Inherited");
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-      assert.ok(glyphs.every(glyph => glyph.fontSize === 15 && glyph.fontName === "Helvetica-Bold"));
+      assert.ok(glyphs.every(glyph => glyph.fontSize === 15 && glyph.fontName === "Carlito-Bold"));
       images.push(pdf.getPage(0).renderToPng());
       assert.ok(visits > 0 && reads < visits * 2, "style passes must not traverse four scalar fields per token");
     } finally {

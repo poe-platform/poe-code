@@ -50,6 +50,11 @@ ASF, MXF, NUT, AIFF, and Ogg. MPEG-TS preserves AC-3 syncframes and private PES;
 `serializeMpegTs(document, { mpegtsSystemB: true })` selects DVB AC-3 signaling.
 Set `mpegtsTransportStreamId` to change the PAT and SDT transport ID together;
 the service and original network IDs remain unchanged.
+Ogg Vorbis parsing and packet probes expose individual audio packets, their starting
+page offsets, overlap timing, and final discard padding. Codec headers remain in
+the track configuration for decoding and stream copy. Simultaneous Vorbis streams
+are supported; chained Vorbis streams are rejected when requesting packet records.
+Metadata-only probes do not decode audio packets.
 Set `mpegtsOriginalNetworkId: 513` to select the SDT original network ID (default: 65281).
 WAV input supports RIFF, RIFX, RF64, BW64,
 and Sony Wave64; RF64 and BW64 use `ds64` sizes for bounded retained and streaming

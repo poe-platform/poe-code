@@ -131,24 +131,46 @@ export function serializeOgg(doc: MediaDocument, options: SerializeMediaOptions 
     const headers: Uint8Array[] = [], bodies: Uint8Array[] = [];
     for (const [index, track] of doc.tracks.entries()) {
       const description = track.codecDescriptions[0];
-      if (description?.codecName !== "opus" || !description.extraData) throw new Error("Ogg stream copy requires Opus packets");
+      const vorbis = description?.codecName === "vorbis";
+      if ((!vorbis && description?.codecName !== "opus") || !description?.extraData) throw new Error("Ogg stream copy requires Opus or Vorbis packets");
+      let head = description.extraData, setup: Uint8Array | undefined;
+      if (vorbis) {
+        if (head[0] !== 2) throw new Error("Invalid Vorbis header lacing");
+        let offset = 1;
+        const lengths: number[] = [];
+        for (let index = 0; index < 2; index++) {
+          let length = 0, lace: number;
+          do {
+            if (offset >= head.length) throw new Error("Truncated Vorbis header lacing");
+            lace = head[offset++]!; length += lace;
+          } while (lace === 255);
+          lengths.push(length);
+        }
+        const setupOffset = offset + lengths[0]! + lengths[1]!;
+        if (setupOffset >= head.length) throw new Error("Truncated Vorbis headers");
+        setup = head.subarray(setupOffset);
+        head = head.subarray(offset, offset + lengths[0]!);
+      }
       const serial = index + serialOffset;
-      headers.push(page([description.extraData], 0, 2, 0, serial));
+      headers.push(page([head], 0, 2, 0, serial));
       const comments = Object.entries(track.metadata ?? doc.metadata).map(([key, value]) => new TextEncoder().encode(`${key}=${value}`));
-      const tags = new Uint8Array(16 + comments.reduce((size, comment) => size + 4 + comment.length, 0));
-      tags.set(new TextEncoder().encode("OpusTags"));
+      const prefix = vorbis ? new Uint8Array([3, 118, 111, 114, 98, 105, 115]) : new TextEncoder().encode("OpusTags");
+      const tags = new Uint8Array(prefix.length + 8 + Number(vorbis) + comments.reduce((size, comment) => size + 4 + comment.length, 0));
+      tags.set(prefix);
       const view = new DataView(tags.buffer);
-      view.setUint32(12, comments.length, true);
-      let offset = 16;
+      view.setUint32(prefix.length + 4, comments.length, true);
+      let offset = prefix.length + 8;
       for (const comment of comments) {
         view.setUint32(offset, comment.length, true); tags.set(comment, offset + 4); offset += 4 + comment.length;
       }
-      headers.push(page([tags], 1, 0, 0, serial));
+      if (vorbis) tags[offset] = 1;
+      headers.push(page(setup ? [tags, setup] : [tags], 1, 0, 0, serial));
       let granule = 0;
       bodies.push(...audioPages(track.samples.map(sample => {
-        granule += opusPacketDuration(sample.data) - Math.round((sample.discardPaddingNs ?? 0) * 48000 / 1e9);
+        granule = vorbis ? sample.pts + sample.duration
+          : granule + opusPacketDuration(sample.data) - Math.round((sample.discardPaddingNs ?? 0) * 48000 / 1e9);
         return { data: sample.data, granule };
-      }), 2, 48000, options.pageDuration, serial));
+      }), 2, track.timescale, options.pageDuration, serial));
     }
     // All identification pages must precede the remaining headers and audio.
     return concatBytes([...headers.filter((_, index) => index % 2 === 0), ...headers.filter((_, index) => index % 2 === 1), ...bodies]);

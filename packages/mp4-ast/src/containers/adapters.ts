@@ -44,7 +44,7 @@ import { decodeMsWav, encodeMsWav, msBlockFrames, msCoefficients } from "./wav-m
 import { decodeImaWav, encodeImaWav, imaBlockFrames } from "./wav-ima.js";
 import { readMp3Frames, readMp3SourceFrames, readMp3StreamFrames, writeMp3Frames, type Mp3Frame } from "./mp3-frames.js";
 import { decodeMp3Track, encodeMp3 } from "../mp3.js";
-import { decodeVorbisTrack } from "../vorbis.js";
+import { decodeVorbisTrack, demuxOggVorbis } from "../vorbis.js";
 import { decodeAacTrack } from "../aac.js";
 import { wavInfoTags, isWave64Signature, wave64Guid, readWavHeader, readWavSourceHeader, readWavStreamHeader, type WavHeader } from "./wav-header.js";
 import { parseAudio, parseId3, probeId3Source, readId3Picture, id3HeaderSize, mpegFrame, flacFormatTags, writeAudioMetadata, encodeId3, type AudioPicture, type AudioStream } from "@poe-code/audio-ast";
@@ -2251,14 +2251,28 @@ export function oggAst(): MediaAstPlugin {
       if (!stream) throw new Error("Ogg input contains no audio stream");
       const doc = { ...oggDocument(stream, bytes.byteLength, bytes),
         duration: Math.round(parsed.duration * stream.sampleRate), durationSeconds: parsed.duration,
-        metadata: stream.tags ?? parsed.tags };
-      return stream.codec === "opus" ? demuxOggOpus(bytes, { ...doc,
+        metadata: stream.tags ?? parsed.tags,
         tracks: parsed.streams.map((stream, index) => ({ ...oggDocument(stream, bytes.length).tracks[0]!,
           id: index + 1, metadata: stream.tags }))
-      }, options.decodeAudio !== false) : doc;
+      };
+      return stream.codec === "opus" ? demuxOggOpus(bytes, doc, options.decodeAudio !== false) : demuxOggVorbis(bytes, doc);
     },
     serialize: serializeOgg,
     probe(bytes, options) {
+      if (!options?.showPackets && !options?.showFrames && !extractOggFlac(bytes)) {
+        const parsed = parseAudio(bytes);
+        if (parsed.streams.every(stream => stream.codec === "vorbis")) {
+          const stream = parsed.streams[0]!;
+          const doc = { ...oggDocument(stream, bytes.length),
+            duration: Math.round(parsed.duration * stream.sampleRate), durationSeconds: parsed.duration,
+            metadata: stream.tags ?? parsed.tags,
+            tracks: parsed.streams.map((stream, index) => ({ ...oggDocument(stream, bytes.length).tracks[0]!,
+              id: index + 1, metadata: stream.tags })) };
+          return buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.ogg", {
+            ...options, formatName: "ogg", formatLongName: "Ogg"
+          });
+        }
+      }
       const doc = this.parse(bytes, { ...options, decodeAudio: false });
       return buildProbeResultFromDoc(doc, bytes.byteLength, options?.filename ?? "input.ogg", {
         ...options,

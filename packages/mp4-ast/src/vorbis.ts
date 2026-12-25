@@ -1,10 +1,16 @@
 import { readOgg } from "@poe-code/audio-ast";
 import { decodeAudio } from "@poe-code/media-codecs";
 import { concatBytes } from "./binary.js";
-import type { MediaAudioData, MediaSample, MediaTrack } from "./types.js";
+import type { MediaAudioData, MediaDocument, MediaSample, MediaTrack } from "./types.js";
+
+type OggPacket = ReturnType<typeof readOgg>["packets"][number];
 
 function readVorbisTrack(track: MediaTrack) {
   const { packets } = readOgg(concatBytes(track.samples.map(sample => sample.data)));
+  return { packets, extra: vorbisExtraData(packets) };
+}
+
+function vorbisExtraData(packets: readonly OggPacket[]): Uint8Array {
   const [identification, comments, setup] = packets;
   if (!identification || !comments || !setup || identification.data[0] !== 1 ||
       comments.data[0] !== 3 || setup.data[0] !== 5 ||
@@ -17,12 +23,26 @@ function readVorbisTrack(track: MediaTrack) {
     while (length >= 255) { lacing.push(255); length -= 255; }
     lacing.push(length);
   }
-  const extra = concatBytes([Uint8Array.from(lacing), identification.data, comments.data, setup.data]);
-  return { packets, extra };
+  return concatBytes([Uint8Array.from(lacing), identification.data, comments.data, setup.data]);
 }
 
 /** Decode overlap windows before applying Ogg page granules and final padding. */
 export function* decodeVorbisFrames(track: MediaTrack) {
+  if (track.codecDescriptions[0]?.extraData) {
+    const { sampleRate, channels } = track.codecDescriptions[0];
+    let index = 1, count = 0;
+    for (const frame of decodeAudio("Vorbis", track.samples, track.codecDescriptions[0].extraData)) {
+      if (frame.sampleRate !== sampleRate || frame.channelData.length !== channels)
+        throw new Error("Vorbis decoded dimensions differ from sample description");
+      const sample = track.samples[index++]!;
+      const length = Math.min(sample.duration, frame.channelData[0]!.length);
+      count += length;
+      if (count * frame.channelData.length * 4 > 128 * 1024 * 1024) throw new Error("Vorbis PCM exceeds size limit");
+      if (length > 0) yield { sampleRate: frame.sampleRate, pts: sample.pts,
+        channelData: frame.channelData.map(channel => channel.subarray(0, length)) };
+    }
+    return;
+  }
   const { packets, extra } = readVorbisTrack(track);
   const { sampleRate, channels } = track.codecDescriptions[0]!;
   let count = 0;
@@ -74,9 +94,31 @@ export function decodeVorbisTrack(track: MediaTrack): MediaAudioData {
 
 /** Preserve compressed packets, using decoder overlap lengths for their timeline. */
 export function demuxVorbisTrack(track: MediaTrack): MediaTrack {
+  if (track.codecDescriptions[0]?.extraData) return track;
   const { packets, extra } = readVorbisTrack(track);
+  return demuxVorbisPackets(track, packets, extra);
+}
+
+/** Public Ogg records retain each simultaneous logical stream and its page offsets. */
+export function demuxOggVorbis(bytes: Uint8Array, doc: MediaDocument): MediaDocument {
+  const streams = new Map<number, OggPacket[]>();
+  let ended = false;
+  for (const packet of readOgg(bytes).packets) {
+    if (packet.bos) {
+      if (ended) throw new Error("Unsupported chained Ogg Vorbis streams");
+      streams.set(packet.serial, []);
+    }
+    streams.get(packet.serial)!.push(packet);
+    ended ||= packet.eos;
+  }
+  return { ...doc, tracks: Array.from(streams.values(), (packets, index) =>
+    demuxVorbisPackets(doc.tracks[index]!, packets, vorbisExtraData(packets))) };
+}
+
+function demuxVorbisPackets(track: MediaTrack, packets: readonly OggPacket[], extra: Uint8Array): MediaTrack {
   const audio = packets.slice(3);
   const samples: MediaSample[] = audio.map(packet => ({
+    ...(packet.offset === undefined ? {} : { offset: packet.offset }),
     data: packet.data, pts: 0, dts: 0, cts: 0, duration: 0,
     size: packet.data.length, isKeyframe: true, sampleDescriptionIndex: 1
   }));

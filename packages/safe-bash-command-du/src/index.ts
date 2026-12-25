@@ -79,7 +79,7 @@ export function evalSyncDu(
       else if (a === "--no-dereference") { /* default */ }
       else if (a === "--max-depth" || a.startsWith("--max-depth=")) {
         const val = a === "--max-depth" ? args[++i] : a.slice("--max-depth=".length);
-        if (!val || !/^\d+$/u.test(val)) return undefined;
+        if (!val || !/^[+-]?\d+$/u.test(val) || !Number.isSafeInteger(Number(val))) return undefined;
         maxDepth = Number(val);
       } else if (a === "--block-size" || a.startsWith("--block-size=")) {
         const val = a === "--block-size" ? args[++i] : a.slice("--block-size=".length);
@@ -111,7 +111,7 @@ export function evalSyncDu(
         else if (ch === "m") fmt = { unit: 1048576n, suffix: "" };
         else if (ch === "d") {
           const val = a.slice(j + 1) || args[++i];
-          if (!val || !/^\d+$/u.test(val)) return undefined;
+          if (!val || !/^[+-]?\d+$/u.test(val) || !Number.isSafeInteger(Number(val))) return undefined;
           maxDepth = Number(val);
           j = a.length;
         } else if (ch === "B") {

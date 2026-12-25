@@ -78,7 +78,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       return;
     }
     if (flag === "B" || flag === "block-size") { format = blockSize(value); return; }
-    if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new UsageError(`invalid maximum depth '${value}'`);
+    if (!/^[+-]?\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new UsageError(`invalid maximum depth '${value}'`);
     depth = Number(value);
   };
   const flagOption = (flag: string): void => {

@@ -14,6 +14,7 @@ import { createDeviceYield } from "./stream.js";
 const deviceOverlays = new WeakMap<FuseFileSystem, "all" | "null">();
 const deviceNames = ["null", "zero", "random", "urandom"] as const;
 const deviceMinors = { null: 3n, zero: 5n, random: 8n, urandom: 9n };
+const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 
 export interface FuseDescriptorSource {
   readonly identity: object;
@@ -299,15 +300,19 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
     if (!page || !Array.isArray(page.entries) || typeof page.eof !== "boolean" || page.entries.length > maximum
       || (maximum === 0 ? page.eof : !page.entries.length && !page.eof)) fail("EIO");
     let previous = offset;
+    const entries: FuseDirectoryEntry[] = [];
     for (const entry of page.entries) {
       if (entry === null || typeof entry !== "object") fail("EIO");
-      const { name, type, nextOffset } = entry;
-      if (!(name instanceof Uint8Array) || !name.length || name.includes(0) || name.includes(47) || named(name, ".") || named(name, "..")
+      const { name: suppliedName, type, nextOffset } = entry;
+      if (arrayType.call(suppliedName) !== "Uint8Array") fail("EIO");
+      const name = new Uint8Array(suppliedName);
+      if (!name.length || name.includes(0) || name.includes(47) || named(name, ".") || named(name, "..")
         || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(type)
         || typeof nextOffset !== "bigint" || nextOffset <= 0n || nextOffset > 0xffffffffffffffffn || nextOffset === previous) fail("EIO");
+      entries.push({ name, type, nextOffset });
       previous = nextOffset;
     }
-    return page;
+    return { entries, eof: page.eof };
   };
   const readDirectoryPage = async (held: DirectoryHandle, position: DirectoryPosition, maximum: number, options: FsOptions): Promise<{ page: FuseDirectoryPage; position: DirectoryPosition }> => {
     options.signal?.throwIfAborted();
@@ -390,7 +395,9 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
         cursor = { phase: "backing", offset: nextOffset, anchor, distance, power };
         if (!shadowed(held.node, name)) emit(name, type);
       }
-      if (page.eof) return { page: { entries, eof: true }, position: { ordinal, cursor } };
+      // Publish a successful lower page before another read can fail. Continue
+      // only when every name was shadowed and the caller has nothing to consume.
+      if (page.eof || entries.length) return { page: { entries, eof: page.eof }, position: { ordinal, cursor } };
     }
     return { page: { entries, eof: false }, position: { ordinal, cursor } };
   };

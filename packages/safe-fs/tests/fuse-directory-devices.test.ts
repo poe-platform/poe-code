@@ -198,6 +198,8 @@ it("snapshots page options and bytes while retaining full unsigned backing cooki
     scratch.fill(0);
     expect(reads).toBe(1);
     expect(text(page.entries.at(-1)!.name)).toBe("visible");
+    expect(page.eof).toBe(false);
+    expect(await core.readdir(entry.ino, dh, page.entries.at(-1)!.nextOffset, 10)).toEqual({ entries: [], eof: true });
     expect(vi.mocked(backing.readdir).mock.calls.some(([, , offset]) => offset === 0xffffffffffffffffn)).toBe(true);
 });
 it("does not replay a caller-requested failed directory release at destroy", async () => {

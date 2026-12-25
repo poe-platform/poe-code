@@ -1515,7 +1515,7 @@ fn cmd_touch(
     let mut only_atime = false;
     let mut only_mtime = false;
     let mut has_r = false;
-    let mut has_d = false;
+    let mut date = None;
     let mut has_t = false;
     let mut ref_file: Option<String> = None;
     let mut ref_mtime: Option<i128> = None;
@@ -1552,25 +1552,12 @@ fn cmd_touch(
             continue;
         }
         if (a == "-d" || a == "--date") && i + 1 < args.len() {
-            has_d = true;
-            let Some(ts) = parse_touch_date_checked(&args[i + 1], timezone) else {
-                return err_out(
-                    &format!("touch: unsupported or invalid date: {}\n", args[i + 1]),
-                    1,
-                );
-            };
-            ref_mtime = Some(ts);
-            ref_atime = Some(ts);
+            date = Some(args[i + 1].clone());
             i += 2;
             continue;
         }
         if let Some(ds) = a.strip_prefix("--date=") {
-            has_d = true;
-            let Some(ts) = parse_touch_date_checked(ds, timezone) else {
-                return err_out(&format!("touch: unsupported or invalid date: {ds}\n"), 1);
-            };
-            ref_mtime = Some(ts);
-            ref_atime = Some(ts);
+            date = Some(ds.to_string());
             i += 1;
             continue;
         }
@@ -1647,7 +1634,6 @@ fn cmd_touch(
                         break;
                     }
                     'd' => {
-                        has_d = true;
                         let rest: String = chars[j + 1..].iter().collect();
                         let val = if !rest.is_empty() {
                             rest
@@ -1657,14 +1643,7 @@ fn cmd_touch(
                         } else {
                             return err_out("touch: option requires an argument -- 'd'\n", 2);
                         };
-                        let Some(ts) = parse_touch_date_checked(&val, timezone) else {
-                            return err_out(
-                                &format!("touch: unsupported or invalid date: {val}\n"),
-                                1,
-                            );
-                        };
-                        ref_mtime = Some(ts);
-                        ref_atime = Some(ts);
+                        date = Some(val);
                         break;
                     }
                     't' => {
@@ -1698,7 +1677,7 @@ fn cmd_touch(
     if operands.is_empty() {
         return err_out("touch: missing operand\n", 2);
     }
-    if has_t && (has_d || has_r) {
+    if has_t && (date.is_some() || has_r) {
         return err_out("touch: cannot specify times from more than one source\n", 1);
     }
     if let Some(ref rf) = ref_file {
@@ -1709,15 +1688,24 @@ fn cmd_touch(
         let syscall = if follow { "stat" } else { "lstat" };
         match operand_stat(fs, budget, &rp, follow) {
             Ok(st) => {
-                if !has_d && !has_t {
-                    ref_mtime = st.mtime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.mtime_ms));
-                    ref_atime = st.atime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.atime_ms));
-                }
+                ref_mtime = st.mtime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.mtime_ms));
+                ref_atime = st.atime_ns.or_else(|| milliseconds_to_nanoseconds(st.metadata.atime_ms));
             }
             Err(e) => {
                 return err_out(&format!("touch: {}\n", copy_error(&e, syscall, &rp)), 1);
             }
         }
+    }
+    let now = milliseconds_to_nanoseconds(crate::vfs::now_ms());
+    if let Some(date) = date.as_deref() {
+        let parse = |base: Option<i128>| {
+            parse_touch_date_checked(date, timezone, if has_r { base? } else { now? })
+        };
+        let (Some(atime), Some(mtime)) = (parse(ref_atime), parse(ref_mtime)) else {
+            return err_out(&format!("touch: unsupported or invalid date: {date}\n"), 1);
+        };
+        ref_atime = Some(atime);
+        ref_mtime = Some(mtime);
     }
     let touch_a = !only_mtime || only_atime;
     let touch_m = !only_atime || only_mtime;
@@ -1738,7 +1726,6 @@ fn cmd_touch(
             }
         }
     }
-    let now = milliseconds_to_nanoseconds(crate::vfs::now_ms());
     let syscall = if follow { "stat" } else { "lstat" };
     let touch = |operand: &str| -> Result<(), String> {
         let path = command_operand(cwd, operand)?;
@@ -1770,7 +1757,7 @@ fn cmd_touch(
                     mode: Some(0o666 & !umask_val),
                     ..Default::default()
                 })).map_err(|error| copy_error(&error, "writeFile", &path))?;
-                let result = if file.creation == FuseCreation::Created && !has_r && !has_t && !has_d {
+                let result = if file.creation == FuseCreation::Created && !has_r && !has_t && date.is_none() {
                     Ok(())
                 } else {
                     apply(file.path.entry.ino, Some(file.fh))
@@ -1847,32 +1834,17 @@ fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
     Some(touch_local_to_epoch(secs, timezone).max(0) as u64 * 1000)
 }
 
-fn parse_touch_date_checked(s: &str, timezone: &str) -> Option<i128> {
+fn parse_touch_date_checked(s: &str, timezone: &str, base: i128) -> Option<i128> {
     let trimmed = s.trim();
-    if trimmed.starts_with('@') {
-        let (seconds, nanos) = super::coreutils::parse_epoch_ns(trimmed)?;
-        return Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos));
-    }
     if let Some(st) = parse_touch_stamp_checked(trimmed, timezone) {
         return Some(i128::from(st) * 1_000_000);
     }
-    let digits: Vec<u64> = trimmed
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|p| !p.is_empty())
-        .filter_map(|p| p.parse::<u64>().ok())
-        .collect();
-    if digits.len() >= 3 && digits[0] >= 1970 {
-        let y = digits[0] as i64;
-        let m = digits.get(1).copied().unwrap_or(1).clamp(1, 12) as i64;
-        let d = digits.get(2).copied().unwrap_or(1).clamp(1, 31) as i64;
-        let hh = digits.get(3).copied().unwrap_or(0).clamp(0, 23) as i64;
-        let mm = digits.get(4).copied().unwrap_or(0).clamp(0, 59) as i64;
-        let ss = digits.get(5).copied().unwrap_or(0).clamp(0, 59) as i64;
-        let days = civil_to_epoch_days(y, m, d);
-        let secs = days * 86400 + hh * 3600 + mm * 60 + ss;
-        return Some(i128::from(touch_local_to_epoch(secs, timezone).max(0)) * 1_000_000_000);
-    }
-    None
+    let base = (
+        i64::try_from(base.div_euclid(1_000_000_000)).ok()?,
+        base.rem_euclid(1_000_000_000) as u32,
+    );
+    let (seconds, nanos) = super::coreutils::parse_date_spec_full(trimmed, Some(timezone), base).ok()?;
+    Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos))
 }
 
 fn touch_local_to_epoch(wall: i64, timezone: &str) -> i64 {

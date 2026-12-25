@@ -268,7 +268,7 @@ describe("run snapshot checkpointing", () => {
     expect(warning).toHaveBeenCalledWith("Failed to write failure snapshot.", writeFailure);
   });
 
-  it("resolves dump() with the next yielded snapshot when requested mid-run", async () => {
+  it("captures the current suspension when dump() is requested after yielding", async () => {
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     let waitCalls = 0;
@@ -286,27 +286,19 @@ describe("run snapshot checkpointing", () => {
     await flushMicrotasks();
     expect(waitCalls).toBe(1);
 
-    const dumpPromise = dump(result);
-    const onDump = vi.fn();
-    void dumpPromise.then(onDump);
-
-    await flushMicrotasks();
-    expect(onDump).not.toHaveBeenCalled();
-
-    first.resolve("alpha");
-    await flushMicrotasks();
-
-    expect(waitCalls).toBe(2);
-    expect(onDump).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(onDump.mock.calls[0][0] as string)).toMatchObject({
+    const snapshot = JSON.parse(await dump(result));
+    expect(waitCalls).toBe(1);
+    expect(snapshot).toMatchObject({
+      execution: {kind: "ref", id: expect.any(Number)},
       bindings: {
-        wait: {
-          kind: "ref",
-          id: expect.any(Number)
-        }
+        wait: {kind: "ref", id: expect.any(Number)}
       },
       sourceHash: expect.any(String)
     });
+
+    first.resolve("alpha");
+    await flushMicrotasks();
+    expect(waitCalls).toBe(2);
 
     second.resolve("omega");
     await expect(result).resolves.toMatchObject({
@@ -315,7 +307,7 @@ describe("run snapshot checkpointing", () => {
     });
   });
 
-  it("waits for a later yield when dump() is requested again", async () => {
+  it("captures repeated requests at the current suspension and then advances", async () => {
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     const third = createDeferred<string>();
@@ -345,31 +337,25 @@ describe("run snapshot checkpointing", () => {
     await flushMicrotasks();
     expect(waitCalls).toBe(1);
 
-    const firstDump = dump(result);
+    const firstSnapshot = JSON.parse(await dump(result));
+    const repeatedSnapshot = JSON.parse(await dump(result));
+    expect(waitCalls).toBe(1);
+    expect(firstSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 1}}}]});
+    expect(repeatedSnapshot).toEqual(firstSnapshot);
+
     first.resolve("alpha");
-    const firstSnapshot = JSON.parse(await firstDump) as {
-      sourceHash: string;
-    };
-
-    expect(waitCalls).toBe(2);
-
-    const secondDump = dump(result);
-    const onSecondDump = vi.fn();
-    void secondDump.then(onSecondDump);
-
     await flushMicrotasks();
-    expect(onSecondDump).not.toHaveBeenCalled();
-
-    second.resolve("beta");
-    const secondSnapshot = JSON.parse(await secondDump) as {
-      sourceHash: string;
-    };
-
-    expect(waitCalls).toBe(3);
-    expect(firstSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 2}}}]});
-    expect(secondSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 3}}}]});
+    expect(waitCalls).toBe(2);
+    const secondSnapshot = JSON.parse(await dump(result));
+    expect(secondSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 2}}}]});
     expect(secondSnapshot.sourceHash).toBe(firstSnapshot.sourceHash);
 
+    second.resolve("beta");
+    await flushMicrotasks();
+    expect(waitCalls).toBe(3);
+    const thirdSnapshot = JSON.parse(await dump(result));
+    expect(thirdSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 3}}}]});
+    expect(thirdSnapshot.sourceHash).toBe(firstSnapshot.sourceHash);
 
     third.resolve("gamma");
     await expect(result).resolves.toMatchObject({

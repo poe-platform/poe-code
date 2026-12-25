@@ -405,13 +405,10 @@ fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 fn file_ext_key(name: &str) -> &str {
-    let base = basename_posix_path(name);
+    let base = name.trim_end_matches('/').rsplit('/').next().unwrap_or("");
     match base.rfind('.') {
-        Some(idx) if idx > 0 => {
-            let (_, after) = name.rsplit_once('.').unwrap_or(("", ""));
-            after
-        }
-        _ => "",
+        Some(idx) => &base[idx..],
+        None => "",
     }
 }
 

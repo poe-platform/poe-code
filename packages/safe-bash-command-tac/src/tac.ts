@@ -48,7 +48,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       session.check(inputBytes, limits.maxInputBytes, "input");
       session.context.inputBudget?.check(inputBytes);
     };
-    const literal = async (blocks: ByteSource, stored?: { range(start: number, end: number): ByteSource; size: number }): Promise<void> => {
+    const literal = async (blocks: ByteSource, remaining: bigint, stored?: { range(start: number, end: number): ByteSource; size: number }): Promise<void> => {
       const outChunkMax = Math.min(16384, limits.maxChunkBytes);
       const outBuf = new Uint8Array(outChunkMax);
       let outLen = 0;
@@ -102,6 +102,13 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
           }
           session.check(size - (before ? 0 : matched), limits.maxRecordBytes, "record");
         }
+        remaining -= BigInt(block.length);
+        // Admit completed records as a batch before the next snapshot window.
+        // reverseFile then flushes the session buffer before reading again.
+        if (!stored && remaining > 0n && outLen > 0) {
+          await session.output(outBuf.subarray(0, outLen));
+          outLen = 0;
+        }
       }
       session.check(size, limits.maxRecordBytes, "record");
       if (stored) {
@@ -115,7 +122,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
         if (limits.maxInputBytes !== Infinity && size > BigInt(limits.maxInputBytes - inputBytes)) {
           throw new FsError("EFBIG", { message: "stream-inspection input limit exceeded" });
         }
-        await literal(blocks);
+        await literal(blocks, size);
       }, charge)) return;
       const storage = new PagedStorage({ ...session.context, signal: session.signal });
       try {
@@ -179,7 +186,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
             position -= length;
             yield await storage.read(start + position, length);
           }
-        })(), { range, size });
+        })(), BigInt(size), { range, size });
       } finally { await storage.close(); }
     });
   });

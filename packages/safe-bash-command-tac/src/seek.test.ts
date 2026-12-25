@@ -53,6 +53,38 @@ for (const records of [10_000, 100_000]) {
   });
 }
 
+for (const size of [1_048_576, 8_388_608]) {
+  test(`tac emits a completed final record before scanning a long preceding record in a ${size}-byte file`, async () => {
+    const input = "START\n" + "x".repeat(size - 11) + "\nEND\n";
+    const { fs, reads, releases } = await measuredFile(input);
+    const writes: string[] = [];
+    const result = await run(fs, ["/input"], {}, { stdout: { async write(bytes) {
+      writes.push(new TextDecoder().decode(bytes));
+      throw new FsError("EPIPE");
+    } } });
+    assert.equal(result.exitCode, 141);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(reads, [{ offset: BigInt(size - 65_536), requested: 65_536, size: 65_536 }]);
+    assert.deepEqual(writes, ["END\n"]);
+    assert.equal(releases(), 1);
+  });
+}
+
+test("tac batches completed records within a reverse window before reading the next", async () => {
+  const { fs, reads, releases } = await measuredFile("x".repeat(131_072) + "\nfirst\nsecond\nthird\n");
+  const writes: string[] = [];
+  const result = await run(fs, ["/input"], {}, { stdout: { async write(bytes) {
+    writes.push(new TextDecoder().decode(bytes));
+    throw new FsError("EPIPE");
+  } } });
+  assert.equal(result.exitCode, 141);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(writes, ["third\nsecond\nfirst\n"]);
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0]!.size, 65_536);
+  assert.equal(releases(), 1);
+});
+
 // Compact recorded GNU tac results; small windows force separators and records
 // across read boundaries without invoking a native reference tool in tests.
 for (const [separator, input, after, before] of [

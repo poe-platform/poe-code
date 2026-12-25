@@ -40,7 +40,7 @@
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.15"
   },
   "devDependencies": {
-    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.80",
+    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.81",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.154",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.12",

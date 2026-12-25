@@ -13006,6 +13006,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("yesstr", "LC_MESSAGES", "", true),
         ("nostr", "LC_MESSAGES", "", true),
         ("messages-codeset", "LC_MESSAGES", messages_codeset, true),
+        (
+            "postal_fmt",
+            "LC_ADDRESS",
+            "%a%N%f%N%d%N%b%N%s %h %e %r%N%C-%z %T%N%c%N",
+            true,
+        ),
+        ("country_name", "LC_ADDRESS", "", true),
+        ("country_post", "LC_ADDRESS", "", true),
+        ("country_ab2", "LC_ADDRESS", "", true),
+        ("country_ab3", "LC_ADDRESS", "", true),
+        ("country_car", "LC_ADDRESS", "", true),
+        ("country_num", "LC_ADDRESS", "0", false),
+        ("country_isbn", "LC_ADDRESS", "", true),
+        ("lang_name", "LC_ADDRESS", "", true),
+        ("lang_ab", "LC_ADDRESS", "", true),
+        ("lang_term", "LC_ADDRESS", "", true),
+        ("lang_lib", "LC_ADDRESS", "", true),
+        ("address-codeset", "LC_ADDRESS", "ANSI_X3.4-1968", true),
         ("tel_int_fmt", "LC_TELEPHONE", "+%c %a %l", true),
         ("tel_dom_fmt", "LC_TELEPHONE", "", true),
         ("int_select", "LC_TELEPHONE", "", true),
@@ -13159,6 +13177,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TIME profile: '{time_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded glibc 2.39 C/POSIX address profile is qualified.
+    let (address_locale, _) = effective_for_cat("LC_ADDRESS");
+    if !matches!(address_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_ADDRESS"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_ADDRESS")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_ADDRESS profile: '{address_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

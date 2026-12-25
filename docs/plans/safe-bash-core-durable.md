@@ -5789,3 +5789,26 @@ arithmetic/read/loop writes, local/global bindings, declaration/listing/unset,
 readonly interactions and nounset. Plain for-loop assignment to a nameref changes
 its target; declare -nr protects the reference itself, whereas readonly r and
 declare -r r protect its target. No nameref source edits exist yet.
+
+
+Listing correction 601d609b826 passed independently installed build/lint and all
+3,618 tests. After a concurrent-main rejection, the isolated checkout rebased
+with identical tested package/workflow inputs and delivered as
+0e623c0734cb51e32f1bd19b0d52226ecf6ddb43. Remote ancestry was verified and the
+checkout removed. Owning CI 51813667463 succeeded and published 0.0.186 (format
+134). Downloaded gitHead and SHA-512 matched; 591 installed tests, seven background
+process restarts and ten readonly-variable process restarts passed. Integrity:
+sha512-deuIy2Kph2cWnmvBt8MV5AiQh5WWpRItuNLdXojIfnR8w/j6iEVLbMVPtkNomNSeYU3PpDic5HBiSplU7KvCQw==.
+Pages 51813667536 was cancelled. Root CI 51812841021 has failed Markdown and
+package-boundary checks while other jobs are still running; 51813667580 is queued.
+No repository-wide success is claimed. The package stays unhooked and the
+96-hour goal stays active.
+
+The pending nameref corpus now contains 63 native cases, all revalidated as
+failing on the current core. The self-contained checkpoint-sweep test is prepared
+in out/durable-nameref.test.ts, with raw native evidence in
+out/durable-nameref-reference.json and the current failure run in
+out/durable-nameref-initial.log. Additional cases cover temporary command prefixes,
+vector array references, chain targets returned by ${!r}, read/mapfile array
+writes, [[ -R ]]/[[ -v ]], attribute transforms and local circular references.
+No nameref production or maintained-test source edits have started.

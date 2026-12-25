@@ -1,8 +1,8 @@
-import { compareCopyIdentity } from "./copy-identity.js";
+import { compareCopyIdentity, compareObservedEntries } from "./copy-identity.js";
 import { scopeFuseFileSystem, resolveFusePath, resolveFuseParent, readFuseDirectory, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { yieldTurn } from "../contracts/yield.js";
-import { dirname, FsError, isPathWithin, joinPath, type CommandContext, type FuseEntry, type FuseInode, type FuseStat } from "../contracts/index.js";
+import { basename, dirname, FsError, isPathWithin, joinPath, type CommandContext, type FuseEntry, type FuseInode, type FuseStat } from "../contracts/index.js";
 import { codeOf, diagnostic } from "./internal.js";
 import { prepareMoveStaging, stageMoveReplacement, type MoveStagingPlan } from "./move-staging.js";
 
@@ -32,6 +32,25 @@ function unchanged(before: FuseStat, after: FuseStat, content: boolean): boolean
     && before.mtimeNs === after.mtimeNs && before.mode === after.mode && before.uid === after.uid && before.gid === after.gid);
 }
 
+export async function symlinkAliasesMoveTarget(context: CommandContext, source: string, target: string,
+  from: FuseStat, to: FuseStat | undefined): Promise<boolean> {
+  if (from.type !== "symlink" || !to || to.type === "symlink") return false;
+  try {
+    const options = { signal: context.signal };
+    const referent = await realpathFusePath(context.fs, source, options);
+    const destination = await realpathFusePath(context.fs, target, { ...options, followFinal: false });
+    // Distinct hard-link names remain movable; only replacing the referent's
+    // directory entry would make the source link point to itself.
+    return referent === destination || basename(referent) === basename(destination)
+      && await compareObservedEntries(context.fs, dirname(referent), context.fs, dirname(destination), options) === "same";
+  } catch (error) {
+    context.signal.throwIfAborted();
+    // A dangling or looping link is still movable as a directory entry.
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(codeOf(error) ?? "")) return false;
+    throw error;
+  }
+}
+
 export async function moveAcrossDevices(original: CommandContext, source: string, target: string, noClobber: boolean,
   budget: MoveBudget, update = false): Promise<boolean | "skipped"> {
   const fs = scopeFuseFileSystem(original.fs, () => {}, original.signal);
@@ -56,6 +75,7 @@ export async function moveAcrossDevices(original: CommandContext, source: string
     const sourceEntry = await resolveFusePath(fs, source, options);
     const targetEntry = await optional(target);
     if (noClobber && targetEntry || source === target || await compareCopyIdentity(fs, sourceEntry, targetEntry, options) === "same") return false;
+    if (await symlinkAliasesMoveTarget(context, source, target, sourceEntry.attr, targetEntry?.attr)) return false;
     if (update && targetEntry && sourceEntry.attr.type !== "directory" && targetEntry.attr.type !== "directory"
       && sourceEntry.attr.mtimeNs !== undefined && targetEntry.attr.mtimeNs !== undefined
       && sourceEntry.attr.mtimeNs <= targetEntry.attr.mtimeNs) return "skipped";

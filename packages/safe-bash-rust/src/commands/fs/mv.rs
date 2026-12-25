@@ -13,6 +13,29 @@ struct MoveNode {
     destination: Option<FuseEntry>,
 }
 
+fn symlink_aliases_target(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    source: &FuseEntry,
+    target: &FusePublicationTarget<'_>,
+) -> Result<bool, String> {
+    if source.stat.metadata.kind != VfsEntryKind::Symlink
+        || !target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != VfsEntryKind::Symlink)
+    {
+        return Ok(false);
+    }
+    // Compare directory entries, since a distinct hard-link name can safely
+    // be replaced while the symlink's referent remains available.
+    match with_publication_target(fs, budget, path, true, |referent, controls| {
+        same_binding(fs, referent, target, controls)
+    }) {
+        Err(error) if error.starts_with("ENOENT:")
+            || error.starts_with("ENOTDIR:") || error.starts_with("ELOOP:") => Ok(false),
+        result => result,
+    }
+}
+
 fn move_item_path(root: &str, tree: &[MoveNode], mut index: usize) -> String {
     if index == 0 {
         return root.to_owned();
@@ -97,6 +120,9 @@ fn move_across_devices(
         ..Default::default()
     };
     let source = from.entry.as_ref().ok_or("ENOENT: move source is absent")?;
+    if existing.is_some() && symlink_aliases_target(fs, budget, src, source, to)? {
+        return Err(format!("{} and {} are the same file", shell_quoted_operand(src), shell_quoted_operand(dst)));
+    }
     let owner = fs.getattr(to.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
     if !owner.atomic_publication
         || !fs
@@ -894,6 +920,8 @@ pub(super) fn cmd_mv(
                         let same = fs.same_inode(source.ino, existing.ino, controls)?;
                         let same_name = same_binding(fs, from, to, controls)?;
                         if same_name
+                            || backup_mode == BackupMode::None
+                                && symlink_aliases_target(fs, budget, source_path, source, to)?
                             || same == Some(true)
                                 && (backup_mode == BackupMode::None
                                     || source.stat.metadata.kind == VfsEntryKind::Directory)
@@ -1104,5 +1132,41 @@ pub(super) fn cmd_mv(
         stdout,
         stderr,
         exit_code: if declined { 1 } else { code },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BackendMode, MemoryVfs, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    #[test]
+    fn cross_device_move_rejects_symlink_referents_before_publication() {
+        for (source, referent) in [("link", "target"), ("sub/link", "../target"), ("link", "/target")] {
+            let memory = MemoryVfs::new();
+            let fs = memory.fuse();
+            let mut shell = Shell::new(Arc::new(memory.fuse()), ShellOptions {
+                cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+            });
+            let setup = shell.exec(&format!("mkdir sub; printf PAYLOAD > target; ln target keep; ln -s {referent} {source}")).unwrap();
+            assert_eq!(setup.exit_code, 0, "{setup:?}");
+            let budget = ExecutionBudget::default();
+            let source = format!("/{source}");
+            let before = operand_stat(&fs, &budget, "/target", false).unwrap();
+            let moved = with_publication_target(&fs, &budget, &source, false, |from, _| {
+                with_publication_target(&fs, &budget, "/target", false, |to, _| {
+                    move_across_devices(&fs, &budget, &source, "/target", from, to, to.entry.as_ref())
+                })
+            });
+            assert_eq!(moved.unwrap_err(), format!("'{source}' and '/target' are the same file"));
+            let after = operand_stat(&fs, &budget, "/target", false).unwrap();
+            assert_eq!(after.metadata.kind, VfsEntryKind::File);
+            assert_eq!(after.metadata.nlink, before.metadata.nlink);
+            assert_eq!(after.revision, before.revision);
+            let after = shell.exec(&format!("cat target keep; readlink {source}")).unwrap();
+            assert_eq!(after.exit_code, 0, "{after:?}");
+            assert_eq!(after.stdout, format!("PAYLOADPAYLOAD{referent}\n"));
+        }
     }
 }

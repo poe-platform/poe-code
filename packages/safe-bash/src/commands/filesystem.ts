@@ -17,7 +17,7 @@ import { streamPath } from "./stream-input.js";
 
 import { escapeText, quoteShellOperand } from "../escaping.js";
 import { compareObservedEntries } from "./copy-identity.js";
-import { MoveBudget, moveAcrossDevices } from "./move.js";
+import { MoveBudget, moveAcrossDevices, symlinkAliasesMoveTarget } from "./move.js";
 import { admitFilesystemModes, filesystemCommandRequirements } from "./filesystem-requirements.js";
 import { createDirectoryReader, type DirectoryReader } from "./directory-admission.js";
 import { PublicDiagnostic } from "../diagnostics.js";
@@ -172,6 +172,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         if (source === target) throw sameFile(operand, source);
         const identity = await entryIdentity(source, target, from, to);
         if (identity === "same" && (backupMode === "none" || from.type === "directory" || !await distinctEntries(source, target))) throw sameFile(operand, source);
+        if (backupMode === "none" && await symlinkAliasesMoveTarget(context, source, target, from, to)) throw sameFile(operand, source);
         return identity;
       };
       const shouldSkip = async (source: string, target: string, operand: string): Promise<boolean> => {
@@ -250,7 +251,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               {
                 if (plain) {
                   const to = await maybeStat(context, target, false);
-                  if (to && (source === target || await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: false, signal: context.signal }) === "same")) throw sameFile(operand, source);
+                  if (to) await checkPair(source, target, await statFusePath(context.fs, source, { followFinal: false, signal: context.signal }), to, operand);
                 }
                 await renameFusePath(context.fs, source, target, { signal: context.signal, ...(parsed.flags.has("n") ? { noReplace: true } : {}) });
               }

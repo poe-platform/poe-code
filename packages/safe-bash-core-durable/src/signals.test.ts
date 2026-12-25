@@ -93,10 +93,10 @@ test("signals wait for opaque commands and handlers preserve the completed comma
   const finish = Promise.withResolvers<void>();
   const calls: string[] = [];
   const commands = new CommandRegistry([
-    { name: "wait", execute: async () => { entered.resolve(); await finish.promise; calls.push("command"); return { exitCode: 7 }; } },
+    { name: "gate", execute: async () => { entered.resolve(); await finish.promise; calls.push("command"); return { exitCode: 7 }; } },
     { name: "record", execute: context => { calls.push(context.args.join("|")); return { exitCode: 0 }; } },
   ]);
-  const execution = new DurableExecution(`trap 'record handler "$?"' TERM; wait; record "$?"`, { commands, fs });
+  const execution = new DurableExecution(`trap 'record handler "$?"' TERM; gate; record "$?"`, { commands, fs });
   try {
     const completed = execution.run();
     await entered.promise;
@@ -114,10 +114,10 @@ test('default termination is not blocked behind a caught signal waiting for a ho
   const ready = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
   let handled = 0;
   const commands = new CommandRegistry([
-    { name: 'wait', execute: async () => { ready.resolve(); await finish.promise; return { exitCode: 0 }; } },
+    { name: 'gate', execute: async () => { ready.resolve(); await finish.promise; return { exitCode: 0 }; } },
     { name: 'handled', execute: () => { handled++; return { exitCode: 0 }; } },
   ]);
-  const execution = new DurableExecution('trap handled USR1; wait', { commands, fs, signal: controller.signal });
+  const execution = new DurableExecution('trap handled USR1; gate', { commands, fs, signal: controller.signal });
   const running = execution.run(); void running.catch(() => {});
   try {
     await ready.promise;

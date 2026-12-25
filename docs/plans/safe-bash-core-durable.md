@@ -3999,3 +3999,58 @@ All currently implemented ordinary shopt flags except inherit_errexit were teste
 and retain their changes after function return. Keep that distinction when expanding
 localOptionNames. Full shell compatibility, background jobs/process substitution,
 remaining builtins/attributes/options, and the 96-hour objective remain unfinished.
+
+Inherited-errexit delivery verified: local 457ecc128d became remote main
+ee025c4ad5eeca05cd4aafb15bee1c5b1fd0e0fa. Isolated Node 26 Turbo checks passed
+all 1,839 tests, lint/types/build; five fresh-process checks passed. Owning CI
+51734696296 succeeded and published 0.0.129. Downloaded archive: 45 files,
+exact gitHead, sha512-1/ZM/6/B2B+POFcaT+rrfsazS8vLJ9kvT8zQRgwmoyMaZeT7kF3mh+2PxPeCHGqObuW5ynVae3lWUULUd3DEuQ==.
+All 28 installed public-import tests and five fresh-process checks passed.
+Consumed delivery checkout and inherited-errexit archive/consumer/evidence removed.
+
+Background jobs are the active implementation. Thirteen recorded native fixtures
+failed before changes (parser rejects &, wait absent). The local work in progress
+adds explicit background-start/background AST frames, environment-owned job
+receipts, inherited $!, empty async stdin, cooperative scheduler tasks and wait
+operand progress. Foreground pipeline joins must retain pipes inherited by async
+descendants. This increment is not delivered or considered complete; it needs
+full recovery validation, controlled streaming/lifecycle tests, all wait options
+and job selectors, capture EOF handling, and regression checks before delivery.
+
+Background execution and wait are locally verified, awaiting isolated delivery.
+Snapshot format 101 adds explicit background-start/background frames, per-shell
+job receipts and lastBackground, shared task admission, retained pipeline owners,
+and captured-output lifetime tracking. The scheduler drains async descendants
+before public settlement while preserving foreground exit status, and accepts
+host signals for live descendants after foreground completion. Command substitution
+waits for actual inherited capture writers; redirected descendants can outlive it.
+Whole-list redirections release replaced endpoints; temporary redirections inside
+async AND/OR lists restore them for subsequent commands. Sequential buffering is
+not used: two-byte pipe tests cover nested descendants and early-reader EPIPE.
+
+wait supports numeric operands, repeated retained status, bare all-child waits,
+-n with operand filters, -f, -p scalar/array destinations, job numbers, current/
+previous job, command prefixes and substring selectors, and ambiguous diagnostics.
+Caught signals interrupt pending waits with 128+signal without consuming the job.
+Array -p destinations are evaluated only on publication; native comparisons proved
+that clearing the variable name does not evaluate/unset an array element. Their
+assignment diagnostic retains the waited status. Completed numeric receipts and
+listed job selectors have separate lifetimes; maxJobs bounds retained receipts.
+Source-bound job records and wait publication validation reject foreign ownership
+and results for unfinished children before transferring live capabilities.
+
+Native comparisons also established that direct async negation ignores its final
+inversion while retaining conditional errexit suppression, including explicit exit/
+return. Direct async function EXIT handlers retain function locals and redirections;
+normal completion of multi-command async AND/OR lists does not run EXIT, whereas
+explicit exits still do. Function rendering now shares its AST formatter with job
+selector spelling; existing function formatting fixtures remain unchanged.
+
+All 1,928 tests, lint/source/test typechecks, build and diff checks pass. Eighty-nine
+focused background/wait tests include recorded native fixtures and recovery cases.
+Seven actual fresh-process checks pass before fork, after creation, before invocation,
+before pending output, after completed command, before wait and after foreground
+exit while a child remains active. Evidence helper: out/durable-background-fresh.mjs.
+No background increment is committed/pushed/published yet. Full shell compatibility,
+process substitution, jobs/kill/job-control builtins and remaining options/attributes
+remain ongoing; this is not completion of the package or 96-hour objective.

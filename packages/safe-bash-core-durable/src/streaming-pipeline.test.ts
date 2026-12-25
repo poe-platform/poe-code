@@ -76,11 +76,11 @@ test('a redirected writer closes its unused pipe before the host command waits f
   const fs = createMemoryFuseFileSystem();
   const eof = Promise.withResolvers<void>();
   const commands = new CommandRegistry([
-    { name: 'wait', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
+    { name: 'gate', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
     { name: 'drain', execute: async context => { for await (const bytes of context.stdin) assert.fail(`Redirected writer leaked ${bytes.length} bytes into the pipe`); eof.resolve(); return { exitCode: 0 }; } },
   ]);
   try {
-    const execution = new DurableExecution('wait >/file | drain', { commands, fs });
+    const execution = new DurableExecution('gate >/file | drain', { commands, fs });
     await execution.run();
     assert.equal(execution.result.exitCode, 0);
     assert.equal(execution.files.size, 0);

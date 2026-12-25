@@ -58,7 +58,7 @@ test("retains assignments, quoted expansion, exit status and conditional-list po
 test("rejects unsupported syntax before any command can run", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["record <| /out", "record &", "select x in a; do record; done"]) {
+  for (const source of ["record <| /out", "select x in a; do record; done"]) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), /unsupported/i, source);
   }
 });
@@ -66,8 +66,8 @@ test("rejects unsupported syntax before any command can run", () => {
 test("rejects simultaneous scheduler steps and snapshots only after the current boundary", async () => {
   const fs = createMemoryFuseFileSystem();
   const deferred = Promise.withResolvers<{ exitCode: number }>();
-  const commands = new CommandRegistry([{ name: "wait", execute: () => deferred.promise }]);
-  const execution = new DurableExecution("wait", { commands, fs });
+  const commands = new CommandRegistry([{ name: "gate", execute: () => deferred.promise }]);
+  const execution = new DurableExecution("gate", { commands, fs });
   await execution.step();
   await execution.step();
   const pending = execution.step();
@@ -75,7 +75,7 @@ test("rejects simultaneous scheduler steps and snapshots only after the current 
   await assert.rejects(execution.step(), /running/i);
   assert.equal((await pending).kind, "before-invocation");
   assert.equal((await execution.step()).kind, "command-started");
-  const restored = DurableExecution.restore("wait", execution.snapshot(), { invocations: execution.invocations, commands, fs });
+  const restored = DurableExecution.restore("gate", execution.snapshot(), { invocations: execution.invocations, commands, fs });
   deferred.resolve({ exitCode: 4 });
   await restored.run();
   assert.equal(restored.result.exitCode, 4);

@@ -239,10 +239,10 @@ test('exec help returns its option status and retains redirections even when std
   } finally { await fs.destroy(); }
 });
 
-for (const body of ['{ exec >file; wait; }', '{ exec wait >file; }', '{ { exec wait >file; } 3>&-; }']) test('permanent exec redirects release unused pipes before their downstream reader waits: ' + body, async () => {
+for (const body of ['{ exec >file; gate; }', '{ exec gate >file; }', '{ { exec gate >file; } 3>&-; }']) test('permanent exec redirects release unused pipes before their downstream reader waits: ' + body, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), eof = Promise.withResolvers<void>();
   const commands = new CommandRegistry([
-    { name: 'wait', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
+    { name: 'gate', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
     { name: 'drain', execute: async context => { for await (const bytes of context.stdin) assert.fail(`Unexpected pipe output: ${bytes.length}`); eof.resolve(); return { exitCode: 0 }; } },
   ]);
   const source = body + ' | drain';
@@ -254,7 +254,7 @@ for (const body of ['{ exec >file; wait; }', '{ exec wait >file; }', '{ { exec w
       if (event.kind === 'before-invocation') {
         const state = JSON.parse(execution.snapshot()) as Snapshot;
         const frame = Object.values(state.tasks).flatMap(task => task.frames).find(frame => frame.kind === 'simple' && frame.invocation?.id === event.invocation);
-        if (frame?.kind === 'simple' && frame.args[frame.exec?.index ?? 0] === 'wait') {
+        if (frame?.kind === 'simple' && frame.args[frame.exec?.index ?? 0] === 'gate') {
           assert.equal(Object.values(state.pipes)[0]!.writers, 0); checked = true;
         }
       }
@@ -268,10 +268,10 @@ test('replacement closes pipe aliases held only by outer temporary redirection b
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), eof = Promise.withResolvers<void>();
   let waiting = false;
   const commands = new CommandRegistry([
-    { name: 'wait', execute: async () => { waiting = true; await eof.promise; return { exitCode: 0 }; } },
+    { name: 'gate', execute: async () => { waiting = true; await eof.promise; return { exitCode: 0 }; } },
     { name: 'drain', execute: async context => { for await (const bytes of context.stdin) assert.fail(`Unexpected pipe output: ${bytes.length}`); eof.resolve(); return { exitCode: 0 }; } },
   ]);
-  const source = '{ { exec wait >file; } >second; } | drain';
+  const source = '{ { exec gate >file; } >second; } | drain';
   let execution = new DurableExecution(source, { fs, commands, signal: controller.signal });
   try {
     let checked = false;

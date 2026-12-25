@@ -2,7 +2,9 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatFunction(name: string | null, body: number, program: Script[], work: (amount: number) => void): Value {
+export function formatShell(target: { name: string | null; body: number } | { script: number; list: number }, program: Script[], work: (amount: number) => void): Value {
+  const name = 'name' in target ? target.name : undefined;
+  const job = name === undefined;
   const output: Value[] = [];
   let first = name === null;
   let documents: Extract<Redirection, { document: Value }>[] = [];
@@ -32,6 +34,7 @@ export function formatFunction(name: string | null, body: number, program: Scrip
   };
   const word = (value: Word): void => { spelling(value.spelling ?? [value.plain ?? "''"]); };
   const newline = (indent: string, blank = true): void => {
+    if (job && documents.length === 0) { if (output.at(-1)?.at(-1) !== ' ') put(' '); return; }
     if (first) { first = false; put(' '); return; }
     put('\n');
     for (const document of documents) { put(document.document); put(document.delimiter); put('\n'); }
@@ -51,7 +54,8 @@ export function formatFunction(name: string | null, body: number, program: Scrip
         }
         command(list.commands[entry]!, indent);
       }
-      if (!documents.length && (terminate || index < lists.length - 1 && (!separators || !list.newline))) put(';');
+      if (list.background) put(' &');
+      else if (!documents.length && (terminate || index < lists.length - 1 && (!separators || !list.newline))) put(';');
     }
   }
   function command(value: Command, indent: string): void {
@@ -79,7 +83,7 @@ export function formatFunction(name: string | null, body: number, program: Scrip
         };
         put('[[ '); condition(value.root, 0); put(' ]]'); break;
       }
-      case 'group': put('{ '); newline(nested); script(value.body, nested); newline(indent); put('}'); break;
+      case 'group': put('{ '); newline(nested); script(value.body, nested, job); newline(indent); put('}'); break;
       case 'subshell': put('( '); script(value.body, indent); put(' )'); break;
       case 'pipeline':
         value.stages.forEach((stage, index) => {
@@ -152,8 +156,17 @@ export function formatFunction(name: string | null, body: number, program: Scrip
     if (value.kind === 'group') command(value, indent);
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
   }
-  if (name === null) put('() '); else { put(name + ' () '); newline(''); }
-  definition(program[body]!.functionBody!, '');
-  if (name !== null || documents.length) newline('', name !== null);
+  if ('body' in target) {
+    if (name === null) put('() '); else { put(name + ' () '); newline(''); }
+    definition(program[target.body]!.functionBody!, '');
+    if (name !== null || documents.length) newline('', name !== null);
+  } else {
+    const list = program[target.script]!.lists[target.list]!;
+    list.commands.forEach((entry, index) => {
+      if (index) put(' ' + list.operators[index - 1] + ' ');
+      command(entry, '');
+    });
+    if (documents.length) newline('', false);
+  }
   return joinValues(output);
 }

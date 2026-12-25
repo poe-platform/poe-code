@@ -37,6 +37,7 @@ here-document delimiter remains literal and never runs a command.
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
+| Background jobs | `&`, `$!`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
@@ -1132,6 +1133,38 @@ stage status wins. `!` applies once to that result. Closing the last reader
 rejects producer writes with EPIPE; an uncaught EPIPE gives that stage status
 141. This supports `yes | head -1` without retaining the producer's entire output.
 
+`&` starts an entire AND/OR list as a cooperative child with isolated shell state.
+`before-background` pauses before creation; `background-started` identifies the
+new task, and `$!` retains its logical identifier. Default child stdin is empty;
+explicit input redirections replace it. Child jobs inherit the visible `$!`,
+while each shell can wait only for its own children.
+
+`wait` joins all owned children and returns zero. Numeric operands return the
+last selected child's status, retaining completed numeric receipts for repeated
+waits. `-n` selects a not-yet-waited child, optionally restricted by operands;
+`-p name` clears a scalar destination before waiting and records the selected
+identifier on completion. Array destinations evaluate their subscript once,
+when publishing the result. `-f` is accepted; these cooperative jobs have no
+terminal stopped state. `%number`, `%%`, `%+`, `%-`, `%prefix` and `%?substring`
+select jobs, and ambiguous names diagnose without choosing one. `before-wait`
+marks wait preparation, selection and result publication. A caught signal
+interrupts a pending wait with `128 + signal`, preserving the child's receipt
+for a later wait.
+
+Child completion and resource retirement are separate. A child can finish while
+its descendants continue through inherited pipes and files. Execution drains
+those descendants before `run()` settles, retaining the foreground exit status.
+Command substitution waits for its inherited capture writers; children writing
+elsewhere can continue after that capture reaches EOF. This also preserves early
+reader closure for background `yes | head -1` pipelines.
+
+```text
+parent AST ── fork ──► child AST ── completion receipt ──► wait resumes
+     │                    │
+     │                    └── descendant AST ── releases inherited descriptors
+     └────────────────────────────────────────► execution settles
+```
+
 A pipeline selects its pipefail setting before the first `pipeline-stage-enter`
 event and saves the choice in its frame. A later signal-handler change affects
 future pipelines, while the active pipeline retains its selected rule. The frame
@@ -1142,7 +1175,8 @@ The completed pipeline result participates in `&&`, `||`, conditions and errexit
 
 `maxPipelineBytes` defaults to 1 MiB per pipe. Consumed bytes are reclaimed;
 small writes remain atomic and larger writes retain their partial progress.
-`maxTasks` defaults to 128 active stages. Queued command and shell writes share
+`maxTasks` defaults to 128 active child tasks. `maxJobs` defaults to 4096 retained
+completion receipts per shell; bare `wait` releases that shell's receipts. Queued command and shell writes share
 `maxPendingBytes` (16 MiB) and `maxPendingOperations` (4096). `maxInputBytes`
 counts reads and `maxOutputBytes` counts admitted writes, including intermediate
 stages. Restoring can tighten these ceilings but cannot raise them.
@@ -1539,18 +1573,18 @@ character split across reads stays intact. Restoring a sourced script uses its
 captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
-This experimental core rejects background jobs
+This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `wait`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-Process and job parameters such as `$$` and `$!` are unsupported and reject during
-parsing; this interpreter does not create host processes or background jobs.
+Host process parameters such as `$$` remain unsupported and reject during
+parsing; this interpreter schedules cooperative child tasks without creating host processes.
 
 `set -C` or `set -o noclobber` protects existing regular output files. New files
 use exclusive creation, including when another writer creates the target while

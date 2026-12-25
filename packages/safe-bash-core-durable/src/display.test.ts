@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parse } from './parse.js';
-import { formatFunction } from './display.js';
+import { formatShell } from './display.js';
 import { valueBytes } from './value.js';
 
 test('function definitions print all supported compound commands with reusable native layout', () => {
@@ -39,7 +39,7 @@ test('function definitions print all supported compound commands with reusable n
   for (const [source, output] of fixtures) {
     const program = parse('f() { ' + source + '; }'), definition = program[0]!.lists[0]!.commands[0]!;
     assert.equal(definition.kind, 'function'); if (definition.kind !== 'function') throw new Error('Expected function');
-    const rendered = formatFunction('f', definition.body, program, () => {});
+    const rendered = formatShell({ name: 'f', body: definition.body }, program, () => {});
     assert.equal(rendered, 'f () \n{ \n' + output + '\n}\n', source);
     assert.doesNotThrow(() => parse(rendered));
   }
@@ -63,12 +63,12 @@ test('function output retains body wrappers, redirects, document boundaries and 
   for (const [source, output] of fixtures) {
     const program = parse(source!), definition = program[0]!.lists[0]!.commands[0]!;
     if (definition.kind !== 'function') throw new Error('Expected function');
-    const rendered = formatFunction('f', definition.body, program, () => {});
+    const rendered = formatShell({ name: 'f', body: definition.body }, program, () => {});
     assert.equal(rendered, output, source); assert.doesNotThrow(() => parse(rendered));
   }
   const source = Array.from(Buffer.concat([Buffer.from("f() { echo '"), Buffer.of(255), Buffer.from("'; }")]));
   const program = parse(source), definition = program[0]!.lists[0]!.commands[0]!;
   if (definition.kind !== 'function') throw new Error('Expected function');
-  assert.deepEqual(valueBytes(formatFunction('f', definition.body, program, () => {})), Uint8Array.from(Buffer.concat([Buffer.from("f () \n{ \n    echo '"), Buffer.of(255), Buffer.from("'\n}\n")])));
-  assert.throws(() => formatFunction('f', definition.body, program, () => { throw new Error('Budget exceeded'); }), /Budget exceeded/);
+  assert.deepEqual(valueBytes(formatShell({ name: 'f', body: definition.body }, program, () => {})), Uint8Array.from(Buffer.concat([Buffer.from("f () \n{ \n    echo '"), Buffer.of(255), Buffer.from("'\n}\n")])));
+  assert.throws(() => formatShell({ name: 'f', body: definition.body }, program, () => { throw new Error('Budget exceeded'); }), /Budget exceeded/);
 });

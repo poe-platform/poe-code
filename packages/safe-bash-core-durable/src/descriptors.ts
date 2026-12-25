@@ -8,7 +8,7 @@ export function descriptorReferences(state: Snapshot): Set<string> {
     table(task.fds);
     for (const frame of task.frames) {
       if (frame.kind === 'redirect') table(frame.saved);
-      else if ((frame.kind === 'subshell' || frame.kind === 'substitution' || frame.kind === 'pipeline') && frame.saved) table(frame.saved.fds);
+      else if ((frame.kind === 'subshell' || frame.kind === 'substitution' || frame.kind === 'pipeline' || frame.kind === 'background') && frame.saved) table(frame.saved.fds);
       else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.fds); table(frame.cleanup.saved); }
       else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
     }

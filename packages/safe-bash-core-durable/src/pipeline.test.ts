@@ -171,7 +171,7 @@ test("pipeline syntax validation rejects incomplete stages and unsupported pipe 
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   try {
-    for (const source of ['a |', '| a', 'a |& & b', 'a | ! b', 'a | b &']) {
+    for (const source of ['a |', '| a', 'a |& & b', 'a | ! b']) {
       assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
     }
   } finally { await fs.destroy(); }

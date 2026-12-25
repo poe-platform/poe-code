@@ -280,8 +280,8 @@ test("an in-flight command prevents descriptor handoff and cancellation closes i
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const controller = new AbortController();
-  const commands = new CommandRegistry([{ name: "wait", execute: async () => { started.resolve(); await finish.promise; return { exitCode: 0 }; } }]);
-  const source = 'wait > /out';
+  const commands = new CommandRegistry([{ name: "gate", execute: async () => { started.resolve(); await finish.promise; return { exitCode: 0 }; } }]);
+  const source = 'gate > /out';
   const execution = new DurableExecution(source, { commands, fs, files, signal: controller.signal });
   try {
     for (let count = 0; count < 10; count++) if ((await execution.step()).kind === "after-redirection") break;

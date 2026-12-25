@@ -7,13 +7,13 @@ import type { Snapshot } from './machine.js';
 
 test('whole-stage redirections close replaced pipes before compound bodies wait for EOF', async () => {
   // Recorded Bash behavior: whole-stage redirects close the pipe; inner temporary redirects retain it.
-  for (const stage of ['{ wait; :; }', '( wait; : )', 'if :; then wait; fi', 'for value in once; do wait; done', 'f']) {
+  for (const stage of ['{ gate; :; }', '( gate; : )', 'if :; then gate; fi', 'for value in once; do gate; done', 'f']) {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController(), eof = Promise.withResolvers<void>();
     const commands = new CommandRegistry([
-      { name: 'wait', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
+      { name: 'gate', execute: async () => { await eof.promise; return { exitCode: 0 }; } },
       { name: 'drain', execute: async context => { for await (const bytes of context.stdin) assert.fail(`Unexpected ${bytes.length} pipe bytes`); eof.resolve(); return { exitCode: 0 }; } },
     ]);
-    const source = `f() { wait; :; }; ${stage} >/file | drain`;
+    const source = `f() { gate; :; }; ${stage} >/file | drain`;
     let execution = new DurableExecution(source, { commands, fs, signal: controller.signal });
     try {
       let checked = false;
@@ -22,7 +22,7 @@ test('whole-stage redirections close replaced pipes before compound bodies wait 
         if (event.kind === 'before-invocation') {
           const state = JSON.parse(execution.snapshot()) as Snapshot;
           const frame = Object.values(state.tasks).flatMap(task => task.frames).find(frame => frame.kind === 'simple' && frame.invocation?.id === event.invocation);
-          if (frame?.kind === 'simple' && frame.args[0] === 'wait') {
+          if (frame?.kind === 'simple' && frame.args[0] === 'gate') {
             assert.equal(Object.values(state.pipes)[0]!.writers, 0, stage); checked = true;
           }
         }

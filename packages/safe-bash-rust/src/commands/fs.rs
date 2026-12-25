@@ -121,7 +121,7 @@ pub(super) fn try_run_fs_with_input(
         },
         "cp" => cp::cmd_cp(args, stdin, cwd, env, fs, budget),
         "mv" => cmd_mv(args, stdin, cwd, env, fs, budget),
-        "touch" => cmd_touch(args, cwd, env, fs, budget),
+        "touch" => cmd_touch(args, cwd, env, fs, budget, crate::vfs::now_ms()),
         "ln" => cmd_ln(args, stdin, cwd, env, fs, budget),
         "readlink" => cmd_readlink(args, cwd, env, fs, budget),
         "realpath" => cmd_realpath(args, cwd, fs, budget),
@@ -1982,12 +1982,16 @@ pub(super) fn shell_quoted_operand(path: &str) -> String {
 mod mv;
 use mv::cmd_mv;
 
+#[cfg(test)]
+mod touch_clock_tests;
+
 fn cmd_touch(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
+    now_ms: f64,
 ) -> BuiltinOutcome {
     let timezone = env.get("TZ").map(String::as_str).unwrap_or("UTC");
     let mut no_create = false;
@@ -2122,7 +2126,7 @@ fn cmd_touch(
                         } else {
                             return err_out("touch: option requires an argument -- 't'\n", 2);
                         };
-                        let Some(ts) = parse_touch_stamp_checked(&val, timezone) else {
+                        let Some(ts) = parse_touch_stamp_checked(&val, timezone, (now_ms / 1000.0).floor() as i64) else {
                             return err_out(&format!("touch: invalid date format '{val}'\n"), 1);
                         };
                         ref_mtime = Some(ts);
@@ -2161,7 +2165,7 @@ fn cmd_touch(
             }
         }
     }
-    let now = milliseconds_to_nanoseconds(crate::vfs::now_ms());
+    let now = milliseconds_to_nanoseconds(now_ms);
     if let Some(date) = date.as_deref() {
         let parse = |base: Option<i128>| {
             parse_touch_date_checked(date, timezone, if has_r { base? } else { now? })
@@ -2252,7 +2256,7 @@ fn civil_to_epoch_days(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<i128> {
+fn parse_touch_stamp_checked(s: &str, timezone: &str, now: i64) -> Option<i128> {
     let (main_part, sec_frac) = match s.split_once('.') {
         Some((m, f)) => {
             if f.len() != 2 || !f.chars().all(|c| c.is_ascii_digit()) {
@@ -2274,7 +2278,9 @@ fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<i128> {
         let year = if yy >= 69 { 1900 + yy } else { 2000 + yy };
         (year, &main_part[2..])
     } else {
-        (1970, main_part)
+        let offset = super::coreutils::parse_tz_spec(Some(timezone), false, now).0;
+        let year = epoch_days_to_civil((now + offset).div_euclid(86400)).0;
+        (year, main_part)
     };
     let m = rest[0..2].parse::<i64>().ok()?;
     let d = rest[2..4].parse::<i64>().ok()?;
@@ -2303,13 +2309,13 @@ fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<i128> {
 
 fn parse_touch_date_checked(s: &str, timezone: &str, base: i128) -> Option<i128> {
     let trimmed = s.trim();
-    if let Some(st) = parse_touch_stamp_checked(trimmed, timezone) {
-        return Some(st);
-    }
     let base = (
         i64::try_from(base.div_euclid(1_000_000_000)).ok()?,
         base.rem_euclid(1_000_000_000) as u32,
     );
+    if let Some(st) = parse_touch_stamp_checked(trimmed, timezone, base.0) {
+        return Some(st);
+    }
     let (seconds, nanos) = super::coreutils::parse_date_spec_full(trimmed, Some(timezone), base).ok()?;
     Some(i128::from(seconds) * 1_000_000_000 + i128::from(nanos))
 }
@@ -7851,6 +7857,7 @@ mod tests {
             &BTreeMap::new(),
             &first,
             &ExecutionBudget::default(),
+            crate::vfs::now_ms(),
         );
         assert_eq!(touched.exit_code, 0, "{}", touched.stderr);
         let listing = |fs: &dyn FuseFileSystem, path| {

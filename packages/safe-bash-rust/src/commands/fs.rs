@@ -7538,9 +7538,10 @@ fn cmd_file(
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
     let mut has_list = false;
+    let mut action = None;
     let mut options = true;
     let mut i = 0usize;
-    while i < args.len() {
+    'options: while i < args.len() {
         let a = &args[i];
         if options && a == "--" {
             options = false;
@@ -7617,18 +7618,22 @@ fn cmd_file(
                 "--mime-encoding" => fmt.mime_encoding = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
-                    return ok_out(
+                    action = Some(
                         "Usage: file [-bEinhL0v] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
+                    break 'options;
                 }
-                "-v" | "--version" => return ok_out("file (virtual-bash-file-v1)\n"),
+                "-v" | "--version" => {
+                    action = Some("file (virtual-bash-file-v1)\n");
+                    break 'options;
+                }
                 _ => return err_out(&format!("file: unsupported option '{flag}'\n"), 2),
             }
         }
         i += 1;
     }
 
-    if names.is_empty() && !has_list {
+    if names.is_empty() && !has_list && action.is_none() {
         return err_out("file: missing file operand (use '-' for stdin)\n", 2);
     }
 
@@ -7669,6 +7674,10 @@ fn cmd_file(
             write(2, &format!("file: {list}: {error}\n"), &mut out);
             return out;
         }
+    }
+    if let Some(message) = action {
+        write(1, message, &mut out);
+        return out;
     }
     fmt.padding = names
         .iter()

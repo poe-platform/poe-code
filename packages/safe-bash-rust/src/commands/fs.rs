@@ -7548,12 +7548,31 @@ fn cmd_tree(
         } else if a == "--dirsfirst" || a == "--filesfirst" {
             dirs_first = Some(a == "--dirsfirst");
             i += 1;
-        } else if let Some(s) = a.strip_prefix("--sort=") {
-            sort_mode = s.to_string();
+        } else if a == "--sort" || a.starts_with("--sort=") {
+            let value = if let Some(value) = a.strip_prefix("--sort=") {
+                Some(value)
+            } else {
+                i += 1;
+                args.get(i).map(String::as_str)
+            };
+            let Some(value) = value.filter(|value| !value.is_empty()) else {
+                return err_out(&format!("tree: Missing argument to {a}\n"), 1);
+            };
+            if value.eq_ignore_ascii_case("ctime") {
+                return err_out("tree: unsupported sort mode: ctime\n", 2);
+            }
+            let Some(mode) = ["name", "version", "size", "mtime", "none"]
+                .into_iter()
+                .find(|mode| mode.eq_ignore_ascii_case(value))
+            else {
+                return BuiltinOutcome {
+                    stdout: "name,version,size,mtime,ctime,none\n".to_string(),
+                    stderr: format!("tree: Sort type '{value}' not valid, should be one of: "),
+                    exit_code: 1,
+                };
+            };
+            sort_mode = mode.to_string();
             i += 1;
-        } else if a == "--sort" && i + 1 < args.len() {
-            sort_mode = args[i + 1].clone();
-            i += 2;
         } else if let Some(fl) = a.strip_prefix("--filelimit=") {
             filelimit = fl.parse().ok();
             i += 1;

@@ -59,6 +59,19 @@ it("meters scope allocation work", () => {
   expect(() => allocateGuestScopes(new Map([[1, frame()], [2, frame(1)]]), new Budget({ maxSteps: 1 }))).toThrow("steps: 2 > 1");
 });
 
+it.each([
+  [{dataSize: 999}, "dataSize"],
+  [{maxSteps: 10}, "steps"]
+] as const)("meters restored module referrers with %o", (limits, kind) => {
+  const root = frame();
+  root.moduleId = "x".repeat(1000);
+  const frames = new Map([[1, root]]);
+  const budget = new Budget(limits);
+  const scopes = allocateGuestScopes(frames, budget);
+  expect(() => hydrateGuestScopes(frames, scopes, () => undefined, budget))
+    .toThrow(expect.objectContaining({code: "budgetExceeded", budget: kind}));
+});
+
 it("rejects missing scope parents before decoding data", () => {
   expect(() => allocateGuestScopes(new Map([[1, frame(2)]]), new Budget())).toThrow("Missing scope frame");
 });

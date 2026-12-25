@@ -74,7 +74,11 @@ export function hydrateGuestScopes(
       }
     }
     const resourceState = frame.resourceState === undefined ? undefined : decode(frame.resourceState);
-    if (frame.moduleId !== undefined) budget.allocateString(frame.moduleId);
+    if (frame.moduleId !== undefined) {
+      budget.allocateString(frame.moduleId);
+      budget.visitNode(frame.moduleId.length);
+      budget.chargeDataUsage(frame.moduleId.length);
+    }
     scope.hydrateFrame({
       parent: parent === undefined ? undefined : scopes.get(parent),
       ...(frame.moduleId === undefined ? {} : {moduleId: frame.moduleId}),

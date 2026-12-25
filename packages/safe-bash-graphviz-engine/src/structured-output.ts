@@ -381,7 +381,15 @@ export function structuredOutput(
   const x = (value: number) => value - origin.x;
   const y = (value: number) => (invertY ? value : height - value) - origin.y;
   const point = (p: { x: number; y: number }) => `${format(x(p.x))},${format(y(p.y))}`;
-  const svg = parseXml(renderSvg(graph));
+  // XDOT 1.2 has no gradient paint operation; keep its first-color fallback.
+  const drawingGraph = formatName === "xdot1.2" ? {
+    ...graph,
+    nodes: graph.nodes.map(node => node.attributes.fillcolor?.includes(":") ? {
+      ...node,
+      attributes: { ...node.attributes, fillcolor: node.attributes.fillcolor.split(":", 1)[0]!.split(";", 1)[0]! }
+    } : node)
+  } : graph;
+  const svg = parseXml(renderSvg(drawingGraph));
   const elements = svg.children.find(
     (element) => attribute(element, "class") === "graph"
   )!.children;

@@ -37,7 +37,7 @@ function inspect(xml: string, stylesXml: string) {
     for (const child of node.children) visit(child, insideTable);
   };
   visit(nodes.find(n => n.name === "office:text")!);
-  return {paragraphs, sections: nodes.filter(n => n.name === "text:section")};
+  return {paragraphs, sections: nodes.filter(n => n.name === "text:section"), fonts: new Map(nodes.filter(n => n.name === "style:font-face").map(n => [attr(n, "style:name"), attr(n, "svg:font-family")]))};
 }
 const font = (p: Record<string, string>) => ({family: p["fo:font-family"], size: p["fo:font-size"], weight: p["fo:font-weight"] ?? "normal", style: p["fo:font-style"] ?? "normal"});
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -65,6 +65,11 @@ it(`retains only qualified real ODT body PARs and marker styles: ${sample.id}`, 
   // These older outputs predate explicit CTL defaults. Keep the original
   // comparison for every other property and verify the added defaults here.
   for (const paragraph of remaining) for (const properties of [paragraph.marker, ...paragraph.characters.map(c => c.properties)]) {
+    if (properties["style:font-name"] !== undefined) {
+      assert.ok(actual.fonts.has(properties["style:font-name"]), "physical font reference is declared");
+      if (properties["fo:font-family"] !== undefined) assert.equal(actual.fonts.get(properties["style:font-name"]), properties["fo:font-family"], "physical font reference preserves the authored family");
+      delete properties["style:font-name"];
+    }
     for (const [name, value] of [["style:font-family-complex", "Noto Sans"], ["style:font-size-complex", "12pt"], ["style:font-style-complex", "normal"]]) {
       if (properties[name!] === undefined) continue;
       assert.equal(properties[name!], value);

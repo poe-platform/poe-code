@@ -33,6 +33,21 @@ for (const entry of cases) test(entry.name, async () => {
   } finally { await fs.destroy(); }
 });
 
+test("a later independent context conflict prevents earlier edits from publishing", async () => {
+  // Recorded Codex 0.177.4 leaves a=new after this failure. Safe Bash deliberately
+  // preflights independent operations together and retains both original files.
+  const fs = await fixture({ a: "old\n", b: "present\n" });
+  try {
+    const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(),
+      stdin: "*** Begin Patch\n*** Update File: a\n@@\n-old\n+new\n*** Update File: b\n@@\n-absent\n+new\n*** End Patch\n" });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /expected context not found: b/u);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/a")).toString(), "old\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/b")).toString(), "present\n");
+  } finally { await fs.destroy(); }
+});
+
 for (const target of ["source", "target"]) test(`replacement move retains the ${target} revision guard`, async () => {
   const memory = await fixture({ source: "old\n", target: "replace me\n" });
   const { writeFuseFile } = await import("@poe-code/safe-fs/runtime-core");

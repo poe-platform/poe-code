@@ -1600,10 +1600,13 @@ fn parse_sed_cmd(
             let code = if code_str.is_empty() {
                 None
             } else {
-                match code_str.parse::<i32>() {
-                    Ok(v) if (0..=255).contains(&v) => Some(v),
-                    _ => return Err("sed: invalid quit status\n".to_string()),
+                if !code_str.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err("sed: invalid quit status\n".to_string());
                 }
+                let status = code_str.bytes().fold(0i32, |status, b| {
+                    status.wrapping_mul(10).wrapping_add(i32::from(b - b'0'))
+                });
+                (status != -1).then_some(status)
             };
             if first == 'q' {
                 SedOp::Quit(code)
@@ -2778,7 +2781,7 @@ fn run_sed_on_inputs<'a>(
                     continue;
                 }
                 SedFlow::Quit(code, silent) => {
-                    quit = Some(code.unwrap_or(0));
+                    quit = Some(code.unwrap_or(0) & 255);
                     if silent {
                         return Ok(quit);
                     }

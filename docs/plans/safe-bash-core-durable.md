@@ -4319,3 +4319,46 @@ preserves one execution. Awaiting isolated delivery/publication. Native inherite
 wait behavior remains a separate concrete correction; the foreign listing does
 not yet participate in wait. Stage-level long reporting and terminal control
 also remain unfinished. The 96-hour goal remains active; consumers stay unhooked.
+
+Inherited-listing delivery verified: local 0c2451cefe became remote main
+b05ad411591508d1f742bca8452d814cbb004fef (verified as an ancestor after concurrent
+main advances). Isolated Node 26 Turbo build/lint/tests passed all 2,068 tests
+and four fresh-process recoveries. Owning CI 51748392037 succeeded and published
+0.0.138. Downloaded archive: 49 files, exact gitHead,
+sha512-cr86OTQqciaRC4R2mrgqKUxK5tGAzWXWyLeq2i2liP3PFK2vye8f1vuBz5uBdGuq5Nf5MKcbNKEbmw0LbKWLNg==.
+All 19 installed public-import tests, seven background fresh-process checks and
+four inherited-listing fresh-process checks passed. Delivery worktree removed.
+
+Inherited wait outcomes are locally verified. Twelve of thirteen initial native
+stdin/script cases failed before implementation. Format 106 records local
+wait-job/wait-all observations on inherited listings and distinguishes copied
+wait results from owned receipts. Ordinary inherited running waits expose -1;
+selector waits mark the private job table done, numeric waits retain the running
+listing, and next/all waits handle owned children before recording local zero
+outcomes. Known copied completions retain their recorded status. The real parent
+receipt is never consumed or overwritten. Functions, loops, eval, return and EXIT
+traps preserve the internal -1; leaving a substitution normalizes it to 255.
+Publication to scalar/array -p targets survives snapshots and a signal handler
+consuming the private listing. Snapshot validation rejects forged observations,
+source identity, status, receipt ownership and negative finished status.
+
+All 2,090 tests, source/test typechecks, lint, build and diff checks pass, with
+22 new tests. Four fresh-process checks cover pending -p publication, published
+negative status, pending capture output and pending parent output. Invocation
+reconciliation preserves one background execution and two printf effects.
+Awaiting isolated delivery/publication; full scope and the 96-hour goal remain
+active and unfinished.
+
+Concrete remaining discrepancies found during native investigation:
+- With an older completed job and a newer running job, a command substitution
+  can lose the older % selector while retaining its numeric receipt; see
+  out/durable-inherited-wait-known-selectors-native.json. The new inherited-wait
+  completed-receipt fixture deliberately uses the latest completed job, whose
+  native status 7 is retained (out/durable-inherited-wait-known-last-native.json).
+- Native current/previous job markers are not always the last two visible jobs,
+  especially after synthetic inherited completion and when an older job remains
+  running. Existing + / - calculation needs explicit state and native fixtures.
+- Missing raw-byte % selectors appear to take the generic invalid-PID diagnostic
+  branch; validate with a failing byte test before changing it.
+- Long pipeline stage reporting and terminal stop/continue control remain open.
+Native evidence is retained in out/durable-inherited-wait-*-native.json.

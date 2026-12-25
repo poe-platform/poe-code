@@ -1170,7 +1170,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 105
+job without losing the selected result during restore. Checkpoint format 106
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including logical task identifiers, `-p`
@@ -1193,9 +1193,19 @@ its previously observed state. Explicit subshells and compound pipeline stages
 start with an empty job listing. Restore validates each inherited record against
 its enclosing shell's source and job identity. Copied listings do not move the
 parent's wait receipts into the substitution.
-Long listings currently describe one durable background task per row; native
-inherited-job wait behavior, stage-level process reporting and terminal job
-control remain unfinished.
+Inside a substitution, waiting for an inherited running identifier or job
+selector reports Bash's internal `-1` status without consuming the parent's
+receipt. A selector wait updates the private listing; a numeric wait retains
+its previous state. `wait -n` first handles owned children, then records a local
+zero-status observation when no owned children remain. `-p` publishes the
+selected identifier even for the internal `-1` outcome, including array targets.
+These outcomes survive signal handlers and restoration. Leaving the substitution
+converts an internal `-1` to exit status `255`; the parent still receives its real
+child's eventual status. Copied completions already known at entry retain their
+recorded status.
+Long listings currently describe one durable background task per row; further
+job-table cleanup and current/previous marker cases, stage-level process reporting
+and terminal job control remain unfinished.
 
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains

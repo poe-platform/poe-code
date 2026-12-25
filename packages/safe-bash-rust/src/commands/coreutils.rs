@@ -11970,6 +11970,15 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         // These values are never emitted: numeric queries reject this profile below.
         _ => ("", "", "", ""),
     };
+    // Virtual glibc 2.39 monetary profiles, independent of the host locale
+    // database and LC_CTYPE. Do not apply C values to an unknown locale.
+    let (monetary_loc, _) = effective_for_cat("LC_MONETARY");
+    let monetary_codeset = match monetary_loc.as_str() {
+        "C" | "POSIX" => Some("ANSI_X3.4-1968"),
+        "C.utf8" | "C.UTF-8" | "UTF-8" | "en_US.utf8" | "en_US.UTF-8" => Some("UTF-8"),
+        _ => None,
+    };
+    let monetary_us = matches!(monetary_loc.as_str(), "en_US.utf8" | "en_US.UTF-8");
     let kw_db: &[(&str, &str, &str, bool)] = &[
         ("charmap", "LC_CTYPE", cmap, true),
         ("codeset", "LC_CTYPE", cmap, true),
@@ -12043,8 +12052,52 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             "Jan;Feb;Mar;Apr;May;Jun;Jul;Aug;Sep;Oct;Nov;Dec",
             true,
         ),
-        ("int_curr_symbol", "LC_MONETARY", "", true),
-        ("currency_symbol", "LC_MONETARY", "", true),
+        ("int_curr_symbol", "LC_MONETARY", if monetary_us { "USD " } else { "" }, true),
+        ("currency_symbol", "LC_MONETARY", if monetary_us { "$" } else { "" }, true),
+        ("mon_decimal_point", "LC_MONETARY", if monetary_us { "." } else { "" }, true),
+        ("mon_thousands_sep", "LC_MONETARY", if monetary_us { "," } else { "" }, true),
+        ("mon_grouping", "LC_MONETARY", if monetary_us { "3" } else { "-1" }, false),
+        ("positive_sign", "LC_MONETARY", "", true),
+        ("negative_sign", "LC_MONETARY", if monetary_us { "-" } else { "" }, true),
+        ("int_frac_digits", "LC_MONETARY", if monetary_us { "2" } else { "-1" }, false),
+        ("frac_digits", "LC_MONETARY", if monetary_us { "2" } else { "-1" }, false),
+        ("p_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("p_sep_by_space", "LC_MONETARY", if monetary_us { "0" } else { "-1" }, false),
+        ("n_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("n_sep_by_space", "LC_MONETARY", if monetary_us { "0" } else { "-1" }, false),
+        ("p_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("n_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("crncystr", "LC_MONETARY", if monetary_us { "-$" } else { "-" }, true),
+        ("int_p_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("int_p_sep_by_space", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("int_n_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("int_n_sep_by_space", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("int_p_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("int_n_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_curr_symbol", "LC_MONETARY", if monetary_us { "USD " } else { "" }, true),
+        ("duo_currency_symbol", "LC_MONETARY", if monetary_us { "$" } else { "" }, true),
+        ("duo_int_frac_digits", "LC_MONETARY", if monetary_us { "2" } else { "-1" }, false),
+        ("duo_frac_digits", "LC_MONETARY", if monetary_us { "2" } else { "-1" }, false),
+        ("duo_p_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_p_sep_by_space", "LC_MONETARY", if monetary_us { "0" } else { "-1" }, false),
+        ("duo_n_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_n_sep_by_space", "LC_MONETARY", if monetary_us { "0" } else { "-1" }, false),
+        ("duo_int_p_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_p_sep_by_space", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_n_cs_precedes", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_n_sep_by_space", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_p_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_n_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_p_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("duo_int_n_sign_posn", "LC_MONETARY", if monetary_us { "1" } else { "-1" }, false),
+        ("uno_valid_from", "LC_MONETARY", "10101", false),
+        ("uno_valid_to", "LC_MONETARY", "99991231", false),
+        ("duo_valid_from", "LC_MONETARY", "10101", false),
+        ("duo_valid_to", "LC_MONETARY", "99991231", false),
+        ("conversion_rate", "LC_MONETARY", "1;1", false),
+        ("monetary-decimal-point-wc", "LC_MONETARY", if monetary_us { "46" } else { "0" }, false),
+        ("monetary-thousands-sep-wc", "LC_MONETARY", if monetary_us { "44" } else { "0" }, false),
+        ("monetary-codeset", "LC_MONETARY", monetary_codeset.unwrap_or(""), true),
     ];
 
     // LC_TIME is the recorded glibc 2.39 C/POSIX profile, including its metadata.
@@ -12104,6 +12157,14 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             err_buf.push_str(&format!(
                 "locale: unsupported LC_NUMERIC locale '{numeric_loc}'\n"
             ));
+            exit_code = 1;
+            continue;
+        }
+        if monetary_codeset.is_none()
+            && (name == "LC_MONETARY"
+                || kw_db.iter().any(|&(kw, cat, _, _)| kw == name && cat == "LC_MONETARY"))
+        {
+            err_buf.push_str(&format!("locale: unsupported LC_MONETARY locale '{monetary_loc}'\n"));
             exit_code = 1;
             continue;
         }

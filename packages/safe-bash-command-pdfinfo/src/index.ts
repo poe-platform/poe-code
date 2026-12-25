@@ -479,7 +479,7 @@ function collectJavaScriptActions(cos: ParsedCosDocument, firstPage = 1, lastPag
       } else if (jsVal?.kind === "stream") {
         actions.push({
           name: label,
-          js: new TextDecoder().decode(cos.decodeStream(jsVal))
+          js: decodePdfString({ kind: "string", bytes: cos.decodeStream(jsVal) })
         });
       }
     }

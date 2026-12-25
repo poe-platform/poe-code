@@ -2676,11 +2676,21 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
             format!("{}/{op}", cwd.trim_end_matches('/'))
         }
     };
+    let resolve_relative = |operand: &str| -> Result<String, String> {
+        let resolved = canonicalize_realpath_operand(
+            &raw_for(operand), mode, no_symlinks, logical, fs, budget,
+        )?;
+        if mode == 'e'
+            && operand_stat(fs, budget, &resolved, true)?.metadata.kind != VfsEntryKind::Directory
+        {
+            return Err(format!("{operand}: Not a directory"));
+        }
+        Ok(resolved)
+    };
     let base_operand = rel_base.as_deref();
     let to_operand = rel_to.as_deref().or(base_operand);
     let base_resolved = match base_operand {
-        Some(b) => match canonicalize_realpath_operand(&raw_for(b), mode, no_symlinks, logical, fs, budget)
-        {
+        Some(b) => match resolve_relative(b) {
             Ok(r) => Some(r),
             Err(msg) => {
                 return BuiltinOutcome {
@@ -2697,8 +2707,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
         None => None,
     };
     let to_resolved = match to_operand {
-        Some(t) => match canonicalize_realpath_operand(&raw_for(t), mode, no_symlinks, logical, fs, budget)
-        {
+        Some(t) => match resolve_relative(t) {
             Ok(r) => Some(r),
             Err(msg) => {
                 return BuiltinOutcome {

@@ -18816,7 +18816,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                             1.0
                         });
                         let c_out = curve(if trail > 0 {
-                            (((length - 1 - idx) as f64) / (trail as f64)).min(1.0)
+                            (((length - idx) as f64) / (trail as f64)).min(1.0)
                         } else {
                             1.0
                         });

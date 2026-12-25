@@ -41,7 +41,11 @@ fn fold_nul_width_preserves_files_across_fuse_profiles() {
                 mode: BackendMode::NativeOnly,
             },
         );
+        // The current GNU 9.10/shared profile gives C-locale NUL zero columns.
+        // GNU 9.7 counted it as one; byte and character modes still count it.
         for (input, width, spaces, columns, bytes) in [
+            ("A\0BC\n", "2", false, "A\0B\nC\n", "A\0\nBC\n"),
+            ("\0\0\0\0", "2", false, "\0\0\0\0", "\0\0\n\0\0"),
             ("ab\0cd", "4", false, "ab\0cd", "ab\0c\nd"),
             (
                 "\0\0\0\0abcdefgh\n",
@@ -59,13 +63,15 @@ fn fold_nul_width_preserves_files_across_fuse_profiles() {
                 "ab \n\0cdef\ngh\n",
             ),
         ] {
-            for (locale, byte_mode, expected) in [
-                ("C.UTF-8", false, columns),
-                ("C.UTF-8", true, bytes),
-                ("C", false, bytes),
+            for (locale, mode, expected) in [
+                ("C.UTF-8", "", columns),
+                ("C.UTF-8", "-b", bytes),
+                ("C.UTF-8", "-c", bytes),
+                ("C", "", columns),
+                ("C", "-b", bytes),
+                ("C", "-c", bytes),
             ] {
                 let options = format!("{} -w {width}", if spaces { "-s" } else { "" });
-                let byte_option = if byte_mode { "-b" } else { "" };
                 let escaped = input.replace('\0', "\\000").replace('\n', "\\n");
                 let setup = shell.exec(&format!("printf '{escaped}' >input")).unwrap();
                 assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
@@ -73,7 +79,7 @@ fn fold_nul_width_preserves_files_across_fuse_profiles() {
                     stat_fuse_path(fs.as_ref(), b"/work/input", &Default::default()).unwrap();
                 let result = shell
                     .exec(&format!(
-                        "LC_ALL={locale} fold {byte_option} {options} input >report"
+                        "LC_ALL={locale} fold {mode} {options} input >report"
                     ))
                     .unwrap();
                 assert_eq!(
@@ -93,7 +99,7 @@ fn fold_nul_width_preserves_files_across_fuse_profiles() {
                         run_fuse_future(read_fuse_file(fs.as_ref(), path, &Default::default()))
                             .unwrap(),
                         contents.as_bytes(),
-                        "{profile} {locale} {byte_option} {options} {input:?}"
+                        "{profile} {locale} {mode} {options} {input:?}"
                     );
                     let after = stat_fuse_path(fs.as_ref(), path, &Default::default()).unwrap();
                     assert_eq!(

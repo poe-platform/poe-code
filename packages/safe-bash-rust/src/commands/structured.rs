@@ -28692,7 +28692,7 @@ fn exec_sql_update(
                 )?;
             }
             if !target.is_rtree { apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?; }
-            sqlite_rtree::normalize(&target, &mut new_r, &tname, tables.budget)?;
+            sqlite_rtree::normalize(&target, &mut new_r[..t_cols.len()], &tname, tables.budget)?;
             updated_pairs.push((r_idx, old_r, new_r));
         }
     }

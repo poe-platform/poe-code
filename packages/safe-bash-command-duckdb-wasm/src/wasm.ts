@@ -65,7 +65,7 @@ export function interruptDuckdbLoops(bytes: Uint8Array): Uint8Array<ArrayBuffer>
   if (offset !== imports.end || check < 0) unsupported();
   // The pinned Arrow C++ bridge drops map key/value field metadata on import.
   // Capture the C schema first, using the same host predicate and no new imports.
-  let importSchema = -1;
+  let importSchema = -1, importRecordBatch = -1;
   const exports = sections.find(section => section.id === 7);
   if (!extension && exports) {
     offset = exports.begin;
@@ -73,6 +73,7 @@ export function interruptDuckdbLoops(bytes: Uint8Array): Uint8Array<ArrayBuffer>
     for (let index = 0; index < count; index++) {
       const field = name(), kind = bytes[offset++], fn = uint();
       if (kind === 0 && field === '_ZN5arrow12ImportSchemaEP11ArrowSchema') importSchema = fn;
+      if (kind === 0 && field === '_ZN5arrow17ImportRecordBatchEP10ArrowArrayNSt3__210shared_ptrINS_6SchemaEEE') importRecordBatch = fn;
     }
   }
   let globals = sections.find(section => section.id === 6);
@@ -104,6 +105,11 @@ export function interruptDuckdbLoops(bytes: Uint8Array): Uint8Array<ArrayBuffer>
       // ImportSchema's arguments are the C++ return slot and ArrowSchema*.
       // ~pointer distinguishes this callback from feature probes and -1 checks.
       parts.push(join([[0x20, 1, 0x41, 0x7f, 0x73, 0x10], encode(check), [0x1a]]));
+    }
+    if (fn + functionsImported === importRecordBatch) {
+      // ArrowArray pointers are aligned; tag bit 0 distinguishes batches from
+      // schema callbacks while retaining the same imported host predicate.
+      parts.push(join([[0x20, 1, 0x41, 1, 0x72, 0x41, 0x7f, 0x73, 0x10], encode(check), [0x1a]]));
     }
     let copied = offset;
     while (offset < end) {

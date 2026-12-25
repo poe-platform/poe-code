@@ -19,7 +19,7 @@ Interactive dot commands, extension loading and networking are unavailable.
 `;
 
 export async function createMedia(options) {
-  let db, arrowMetadata;
+  let db, arrowMetadata, arrowDictionaries;
   const handles = new Map();
   const empty = new Uint8Array();
   const fail = (mod, error) => {
@@ -45,6 +45,30 @@ export async function createMedia(options) {
       // checks cancellation and caller budgets without changing output.
       if (feature === -1) { if (db?.mod) mod.FS.write(mod.FS.getStream(1), empty, 0, 0); return 0; }
       if (feature < -1) {
+        if (~feature & 1) {
+          // Upstream serializes record batches without their enum dictionaries.
+          // Copy only the UTF-8 labels from the Arrow C array before import
+          // releases it. Rows continue through the bounded IPC batch stream.
+          const memory = new DataView(mod.HEAPU8.buffer), dictionaries = [];
+          const collect = pointer => {
+            const dictionary = memory.getUint32(pointer + 48, true);
+            if (dictionary) {
+              const count = memory.getUint32(dictionary, true), offset = memory.getUint32(dictionary + 16, true);
+              const buffers = memory.getUint32(dictionary + 40, true);
+              const offsets = memory.getUint32(buffers + 4, true), values = memory.getUint32(buffers + 8, true);
+              dictionaries.push(Array.from({ length: count }, (_, index) => {
+                const start = memory.getUint32(offsets + (offset + index) * 4, true);
+                const end = memory.getUint32(offsets + (offset + index + 1) * 4, true);
+                return text(mod, values + start, end - start);
+              }));
+            }
+            const count = memory.getUint32(pointer + 32, true), children = memory.getUint32(pointer + 44, true);
+            for (let index = 0; index < count; index++) collect(memory.getUint32(children + index * 4, true));
+          };
+          collect(~feature & ~1);
+          arrowDictionaries = dictionaries;
+          return 0;
+        }
         // Read the standard Arrow C schema ABI before upstream ImportSchema
         // discards map entry metadata. Only schema metadata is retained, never rows.
         const memory = new DataView(mod.HEAPU8.buffer);
@@ -214,6 +238,7 @@ export async function createMedia(options) {
       const value = (data, row, field) => {
         if (!data.getValid(row)) return null;
         const { type } = data;
+        if (DataType.isDictionary(type)) return arrowDictionaries[type.id][data.values[row]];
         let extension = arrowTypes.get(field);
         if (extension === undefined) {
           extension = field.metadata.get('ARROW:extension:name') ?? '';

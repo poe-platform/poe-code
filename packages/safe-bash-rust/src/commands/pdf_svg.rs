@@ -562,7 +562,7 @@ pub(in crate::commands::archive) fn render_svg(
                 let transfers=if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feComponentTransfer")) {
                     Some(transfer::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
-                let blur=if transfers.is_none() {Some(filter::Blur::read(&attrs,&children,bbox)?)} else {None};
+                let effect=if transfers.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};
                 // Align the offscreen image to half CSS pixels, retaining the
                 // exact filter region as a clip before and after filtering.
                 let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,
@@ -581,7 +581,7 @@ pub(in crate::commands::archive) fn render_svg(
                 let mut raster=super::super::png_pixels::Raster::from(
                     terminal_png_rust::png::decode(&png,limit).map_err(str::to_owned)?);
                 if let Some(transfers)=transfers {transfer::apply(&transfers,&mut raster,b,region,work)?;}
-                if let Some(blur)=blur {blur.apply(&mut raster,work)?;}
+                if let Some(effect)=effect {effect.apply(&mut raster,[b[0],b[1]],work)?;}
                 let index=images.len();
                 images.push(super::pdf_image::Image::from_raster(raster));
                 ops.push("q".into());

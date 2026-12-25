@@ -12,6 +12,7 @@ mod rsvg_opacity;
 mod rsvg_offset;
 mod rsvg_patterns;
 mod rsvg_rasters;
+mod rsvg_saturate;
 mod rsvg_spans;
 mod rsvg_styles;
 mod rsvg_text;

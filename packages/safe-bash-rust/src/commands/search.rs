@@ -8962,6 +8962,46 @@ fn validate_find_regex(pattern: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn parse_find_printf_field(
+    chars: &[char],
+    i: &mut usize,
+) -> Result<(char, usize, Option<usize>, bool), String> {
+    *i += 1;
+    let start = *i;
+    let left = chars.get(*i) == Some(&'-');
+    *i += usize::from(left);
+    let number = |i: &mut usize| -> Result<usize, String> {
+        let mut value = 0usize;
+        while let Some(digit) = chars.get(*i).filter(|c| c.is_ascii_digit()) {
+            value = value
+                .checked_mul(10)
+                .and_then(|n| n.checked_add(*digit as usize - '0' as usize))
+                .ok_or_else(|| "printf field width or precision is too large".to_string())?;
+            *i += 1;
+        }
+        Ok(value)
+    };
+    let width = number(i)?;
+    let precision = if chars.get(*i) == Some(&'.') {
+        *i += 1;
+        Some(number(i)?)
+    } else {
+        None
+    };
+    let directive = *chars
+        .get(*i)
+        .ok_or_else(|| "incomplete format directive in -printf".to_string())?;
+    if !matches!(
+        directive,
+        '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' | 'l' | 'Y'
+    ) || (*i != start && !matches!(directive, 'p' | 'f' | 'h' | 'P' | 'H' | 'l'))
+    {
+        return Err("unsupported printf format directive or modifier".to_string());
+    }
+    *i += 1;
+    Ok((directive, width, precision, left))
+}
+
 fn validate_find_printf(fmt: &str) -> Result<(), String> {
     let chars: Vec<char> = fmt.chars().collect();
     let mut i = 0usize;
@@ -8987,17 +9027,7 @@ fn validate_find_printf(fmt: &str) -> Result<(), String> {
                 }
             }
         } else if chars[i] == '%' {
-            if i + 1 >= chars.len() {
-                return Err("incomplete format directive in -printf".to_string());
-            }
-            match chars[i + 1] {
-                '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' | 'l' | 'Y' => {
-                    i += 2;
-                }
-                _ => {
-                    return Err("unsupported printf format directive or modifier".to_string());
-                }
-            }
+            parse_find_printf_field(&chars, &mut i)?;
         } else {
             i += 1;
         }
@@ -9049,9 +9079,13 @@ fn render_find_printf(
     let type_ch = find_type_char(st);
 
     let mut out = String::new();
+    let memory = budget.alloc_guard.scope();
+    let mut output_bytes = 0usize;
     let chars: Vec<char> = fmt.chars().collect();
     let mut i = 0usize;
     while i < chars.len() {
+        budget.tick_loop()?;
+        let start = out.len();
         if chars[i] == '\\' && i + 1 < chars.len() {
             match chars[i + 1] {
                 'a' => {
@@ -9104,7 +9138,8 @@ fn render_find_printf(
                 }
             }
         } else if chars[i] == '%' && i + 1 < chars.len() {
-            match chars[i + 1] {
+            let (directive, width, precision, left) = parse_find_printf_field(&chars, &mut i)?;
+            match directive {
                 '%' => out.push('%'),
                 'p' => out.push_str(disp_path),
                 'f' => out.push_str(&base),
@@ -9149,11 +9184,46 @@ fn render_find_printf(
                     out.push(other);
                 }
             }
-            i += 2;
+            let field_bytes = stream_byte_len(&out[start..]);
+            let length = precision.unwrap_or(field_bytes).min(field_bytes);
+            let padding = width.saturating_sub(length);
+            if length.max(width) > budget.remaining_output_bytes().saturating_sub(output_bytes) {
+                return Err(budget.record_exceeded(ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
+            // Precision can split UTF-8: retain the exact bytes in the shell's
+            // stream representation. Admit padding before allocating it.
+            if padding > 0 {
+                // String growth can retain up to twice the requested padding.
+                memory
+                    .reserve(padding.saturating_mul(2))
+                    .map_err(|error| budget.record_exceeded(error))?;
+            }
+            if length < field_bytes || (!left && padding > 0) {
+                let field = stream_string_to_bytes(&out[start..]);
+                out.truncate(start);
+                if !left {
+                    out.extend(std::iter::repeat_n(' ', padding));
+                }
+                out.push_str(&bytes_to_stream_string(&field[..length]));
+            }
+            if left {
+                out.extend(std::iter::repeat_n(' ', padding));
+            }
         } else {
             out.push(chars[i]);
             i += 1;
         }
+        let added = stream_byte_len(&out[start..]);
+        if added > budget.remaining_output_bytes().saturating_sub(output_bytes) {
+            return Err(budget.record_exceeded(ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
+        output_bytes += added;
     }
     Ok(out)
 }

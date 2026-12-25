@@ -12,7 +12,7 @@ import {
 } from "../contracts/index.js";
 import { codeOf, define, diagnostic, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
 import { getCommandArguments } from "../contracts/command.js";
-import { shellValueText, type ShellValue } from "../contracts/value.js";
+import { concatShellValues, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { streamPath } from "./stream-input.js";
 
 import { escapeText, quoteShellOperand } from "../escaping.js";
@@ -423,11 +423,14 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       return { exitCode };
     }),
     define("ln", async context => {
+      const commandArgs = getCommandArguments(context);
+      const operands: ShellValue[] = [];
+      let targetDirectory: ShellValue | undefined;
       let ended = false;
       let optionValue = false;
       let logical = false;
       let interactive = false;
-      const args = context.args.map(argument => {
+      const args = commandArgs.args.map(argument => {
         if (optionValue) { optionValue = false; return argument; }
         if (argument === "--") ended = true;
         if (!ended) {
@@ -450,56 +453,100 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         }
         return !ended && argument === "--backup" ? `--backup=${context.env.VERSION_CONTROL || "existing"}` : argument;
       });
-      const parsed = options(args, "srifnTvbLPS:t:", { symbolic: "s", relative: "r", interactive: "i", force: "f", "no-dereference": "n", "no-target-directory": "T", verbose: "v", logical: "L", physical: "P", backup: "backup:", suffix: "S", "target-directory": "t" });
+      const parsed = options(args, "srifnTvbLPS:t:", { symbolic: "s", relative: "r", interactive: "i", force: "f", "no-dereference": "n", "no-target-directory": "T", verbose: "v", logical: "L", physical: "P", backup: "backup:", suffix: "S", "target-directory": "t" }, false,
+        index => operands.push(commandArgs.values[index]!),
+        (key, index, offset) => {
+          if (key !== "t") return;
+          const argument = commandArgs.values[index]!;
+          targetDirectory = offset === 0 ? argument : typeof argument === "string" ? argument.slice(offset)
+            : shellValueFromBytes(shellValueBytes(argument).subarray(offset));
+        });
       if ((parsed.values.get("t")?.length ?? 0) > 1) throw new PublicDiagnostic("multiple target directories specified");
       if (parsed.flags.has("r") && !parsed.flags.has("s")) throw new UsageError("cannot do --relative without --symbolic");
-      const targetDirectory = value(parsed, "t");
       if (targetDirectory !== undefined && parsed.flags.has("T")) throw new UsageError("cannot combine --target-directory and --no-target-directory");
       const control = value(parsed, "backup") ?? (parsed.flags.has("b") || parsed.flags.has("S") ? context.env.VERSION_CONTROL || "existing" : "none");
       const backupMode = matchBackupMode(control);
       const backupSuffix = normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX);
       requireOperands(parsed.operands);
       if (parsed.flags.has("T")) requireOperands(parsed.operands, 2, 2);
-      const operands = targetDirectory !== undefined ? [...parsed.operands, targetDirectory] : parsed.operands.length === 1 ? [...parsed.operands, "."] : parsed.operands;
-      const target = pathOf(context, operands.at(-1)!);
-      const directory = !parsed.flags.has("T") && (await maybeStat(context, target, targetDirectory !== undefined || !parsed.flags.has("n")))?.type === "directory";
-      if (targetDirectory !== undefined && !directory) throw new FsError("ENOTDIR", { path: target });
-      if (operands.length > 2 && !directory) throw new FsError("ENOTDIR", { path: target });
+      if (targetDirectory !== undefined) operands.push(targetDirectory);
+      else if (operands.length === 1) operands.push(".");
+      const targetOperand = operands.pop()!;
+      const target = streamPath(context, targetOperand);
+      const targetText = pathOf(context, shellValueText(targetOperand));
+      const stat = async (path: string | BytePath, follow = true): Promise<FuseStat | undefined> => {
+        if (typeof path === "string") return maybeStat(context, path, follow);
+        try { return await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow }); }
+        catch (error) {
+          context.signal.throwIfAborted();
+          const code = codeOf(error);
+          if (code === "ENOENT" || (follow && (code === "ENOTDIR" || code === "ELOOP")
+            && await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).then(entry => entry.type === "symlink", () => false))) return undefined;
+          throw error;
+        }
+      };
+      const directory = !parsed.flags.has("T") && (await stat(target, targetDirectory !== undefined || !parsed.flags.has("n")))?.type === "directory";
+      if (targetDirectory !== undefined && !directory || operands.length > 1 && !directory) throw new FsError("ENOTDIR", { path: targetText });
       const symbolic = parsed.flags.has("s");
       needCapability(context, symbolic ? "symlink" : "link");
-      await preflightOperands(context, operands.slice(0, -1), async operand => {
-        const destination = directory ? joinPath(target, basename(operand)) : target;
-        const replacing = (interactive || parsed.flags.has("f") || backupMode !== "none") && await maybeStat(context, destination, false);
-        await admitFilesystemModes(context, "ln", replacing && backupMode !== "none" ? [symbolic ? "backup-symlink" : "backup"]
-          : [symbolic ? "symbolic" : "hard", ...replacing ? ["replace"] : []]);
-      });
       const answers = lines(readBytes(context.stdin, context.signal));
       let declined = false;
       try {
-        const result = await eachOperand(context, operands.slice(0, -1), async operand => {
-          const destination = directory ? joinPath(target, basename(operand)) : target;
-          const sourcePath = symbolic ? operand : pathOf(context, operand);
-          let source = !symbolic && logical ? await realpathFusePath(context.fs, sourcePath, { signal: context.signal }) : sourcePath;
+        const link = async (name: ShellValue, preflight: boolean): Promise<void> => {
+          const operand = shellValueText(name);
+          let destination = target;
+          const destinationText = directory ? joinPath(targetText, basename(operand)) : targetText;
+          if (directory) {
+            let leaf: ShellValue = basename(operand);
+            if (typeof name !== "string") {
+              const bytes = shellValueBytes(name);
+              let end = bytes.length;
+              while (end > 0 && bytes[end - 1] === 47) end--;
+              leaf = shellValueFromBytes(bytes.subarray(bytes.lastIndexOf(47, end - 1) + 1, end));
+            }
+            destination = streamPath(context, concatShellValues([targetOperand, "/", leaf]));
+          }
+          const existing = await stat(destination, false);
+          if (preflight) {
+            const replacing = existing && (interactive || parsed.flags.has("f") || backupMode !== "none");
+            await admitFilesystemModes(context, "ln", replacing && backupMode !== "none" ? [symbolic ? "backup-symlink" : "backup"]
+              : [symbolic ? "symbolic" : "hard", ...replacing ? ["replace"] : []]);
+            return;
+          }
+          let source = streamPath(context, name);
+          if (!symbolic && logical) {
+            const resolved = await resolveFusePath(context.fs, source, { signal: context.signal });
+            try { source = resolved.canonicalPath; }
+            finally { await resolved.forget(); }
+          }
           const linkTarget = parsed.flags.has("r")
             ? relativePath(
-              await canonicalizeReadlinkMissing(context, dirname(destination)),
+              await canonicalizeReadlinkMissing(context, dirname(destinationText)),
               await canonicalizeReadlinkMissing(context, operand.startsWith("/") ? operand : `${context.cwd}/${operand}`),
             ) || "." : operand;
-          if (!symbolic && source === destination) throw new FsError("EEXIST", { path: destination });
-          const existing = await maybeStat(context, destination, false);
+          if (!symbolic && source === destination) throw new FsError("EEXIST", { path: destinationText });
           let published = false;
           if (existing && (interactive || parsed.flags.has("f") || backupMode !== "none")) {
-            if (symbolic) source = pathOf(context, operand);
-            if (existing.type === "directory") throw new FsError("EISDIR", { path: destination });
+            if (existing.type === "directory") throw new FsError("EISDIR", { path: destinationText });
             if (!symbolic) {
-              const sourceStat = await statFusePath(context.fs, source, { followFinal: logical, signal: context.signal });
-              if (sourceStat.type === "directory") throw new FsError("EPERM", { path: source });
+              const from = await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
+              try {
+                if (from.attr.type === "directory") throw new FsError("EPERM", { path: pathOf(context, operand) });
+                const to = await resolveFusePath(context.fs, destination, { followFinal: false, signal: context.signal });
+                try {
+                  const left = from.canonicalPath.bytes(), right = to.canonicalPath.bytes();
+                  if (left.length === right.length && left.every((byte, index) => byte === right[index])) {
+                    throw new FsError("EEXIST", { path: destinationText, message: "source and destination are the same file" });
+                  }
+                } finally { await to.forget(); }
+              } finally { await from.forget(); }
+            } else {
+              const sourceEntry = joinPath(await canonicalizeReadlinkMissing(context, dirname(pathOf(context, operand))), basename(operand));
+              const targetEntry = joinPath(await realpathFusePath(context.fs, dirname(destinationText), { signal: context.signal }), basename(destinationText));
+              if (sourceEntry === targetEntry) throw new FsError("EEXIST", { path: destinationText, message: "source and destination are the same file" });
             }
-            const sourceEntry = joinPath(await canonicalizeReadlinkMissing(context, dirname(source)), basename(source));
-            const targetEntry = joinPath(await realpathFusePath(context.fs, dirname(destination), { signal: context.signal }), basename(destination));
-            if (sourceEntry === targetEntry) throw new FsError("EEXIST", { path: destination, message: "source and destination are the same file" });
             if (interactive) {
-              const displayTarget = directory ? childOperand(operands.at(-1)!, basename(operand)) : operands.at(-1)!;
+              const displayTarget = directory ? childOperand(shellValueText(targetOperand), basename(operand)) : shellValueText(targetOperand);
               await writeBytes(context.stderr, new TextEncoder().encode(`ln: replace '${escapeText(displayTarget, "display")}'? `), context.signal);
               const answer = await answers.next();
               const first = answer.done ? undefined : answer.value.bytes[0];
@@ -508,17 +555,17 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             if (backupMode !== "none") {
               const current = await resolveFusePath(context.fs, destination, { followFinal: false, signal: context.signal });
               try {
-                if (!existing.revision) throw new FsError("ENOTSUP", { path: destination });
+                if (!existing.revision) throw new FsError("ENOTSUP", { path: destinationText });
                 await context.fs.getattr(current.ino, undefined, { expected: existing.revision, signal: context.signal }).catch(error => {
                   context.signal.throwIfAborted();
-                  if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EAGAIN", { path: destination });
+                  if (error instanceof FsError && error.code === "EAGAIN") throw new FsError("EAGAIN", { path: destinationText });
                   throw error;
                 });
                 const from = symbolic ? undefined : await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
                 try {
-                  const plan = await prepareCopyBackup(context, destination, current, { mode: backupMode, suffix: backupSuffix }, readDirectory, from ? [from] : []);
+                  const plan = await prepareCopyBackup(context, destinationText, current, { mode: backupMode, suffix: backupSuffix }, readDirectory, from ? [from] : []);
                   if (plan.path === source || plan.path === destination) throw new FsError("EINVAL", { path: plan.path, message: "backup would overwrite source or destination" });
-                  if (symbolic ? !context.fs.publishSymlink : !context.fs.link) throw new FsError("ENOTSUP", { path: destination });
+                  if (symbolic ? !context.fs.publishSymlink : !context.fs.link) throw new FsError("ENOTSUP", { path: destinationText });
                   const entry = symbolic
                     ? await context.fs.publishSymlink!(plan.parent, plan.name, new TextEncoder().encode(linkTarget), { ...plan.options, expected: existing.revision })
                     : await context.fs.link!(from!.ino, plan.parent, plan.name, { ...plan.options, expected: existing.revision });
@@ -533,11 +580,23 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             else await linkFusePath(context.fs, source, destination, { signal: context.signal });
           }
           if (parsed.flags.has("v")) {
-            const displayTarget = directory ? childOperand(operands.at(-1)!, basename(operand)) : operands.at(-1)!;
+            const displayTarget = directory ? childOperand(shellValueText(targetOperand), basename(operand)) : shellValueText(targetOperand);
             await output(context, `'${escapeText(displayTarget, "display")}' ${symbolic ? "->" : "=>"} '${escapeText(linkTarget, "display")}'\n`);
           }
-        });
-        return { exitCode: declined ? 1 : result.exitCode };
+        };
+        let exitCode = 0;
+        for (const preflight of [true, false]) for (const operand of operands) {
+          context.signal.throwIfAborted();
+          try { await link(operand, preflight); }
+          catch (error) {
+            context.signal.throwIfAborted();
+            if (preflight) continue;
+            if (error instanceof FsError && error.code === "EPIPE") throw error;
+            await diagnostic(context, error);
+            exitCode = 1;
+          }
+        }
+        return { exitCode: declined ? 1 : exitCode };
       } finally { await answers.return(undefined); }
     }),
     createReadlinkCommand(),

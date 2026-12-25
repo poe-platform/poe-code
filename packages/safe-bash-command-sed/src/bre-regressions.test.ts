@@ -17,6 +17,16 @@ async function runSed(fixture: { args: string[]; stdin: string }, options: SedCo
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };
 }
 
+for (const args of [
+  ["s/\\(a\\|ab\\)\\(b*\\)/[\\1][\\2]/"],
+  ["-E", "s/(a|ab)(b*)/[\\1][\\2]/"],
+]) test(`sed preserves GNU capture precedence: ${args.join(" ")}`, async () => {
+  const result = await runSed({ args, stdin: "ab\nabb\nxab\nxabb\n" });
+  assert.equal(result.exitCode, 0, result.stderr.toString());
+  assert.equal(result.stdout.toString(), "[a][b]\n[a][bb]\nx[a][b]\nx[a][bb]\n");
+  assert.equal(result.stderr.length, 0);
+});
+
 for (const [program, input, expected] of [
   ["s/\\x3a/-/", "a:b\n", "a-b\n"],
   ["s/a/\\x41\\o102\\d067/", "a\n", "ABC\n"],

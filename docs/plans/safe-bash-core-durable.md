@@ -5115,3 +5115,34 @@ and live-input ownership remain open: a backend read still settles atomically
 before the next boundary. Build/lint/all 2,435 tests and six actual process
 restarts passed, covering pre-read expiry, timeout assignment, cached late bytes
 and completed reads. Isolated delivery and publication follow.
+
+Special-file deadline delivery verified: local d4920915e8 became remote main
+6f4e74c524a42595cc894bb3902358818277047c. Isolated build/lint/all 2,435 tests and
+six feature process restarts passed. CI 51781855255 succeeded, publishing 0.0.167.
+Downloaded gitHead and SHA-512 matched; eight installed timeout tests, seven
+background restarts and six timeout restarts passed. Delivery worktree removed.
+Integrity: sha512-ZZQWh3dOiaCqjUXZKPOTf5mdQH1uPkVwq44JRnjaBg8df2Vjpvv1AL5OcoPQ4aOW8jnXIouxP9iZHVm0ZsOb7g==.
+
+A failing device-read pause regression confirms that awaiting a backend read
+inside the AST scheduler prevents pause acknowledgement. Work in progress moves
+reads into retained operations with prepared/started/completed receipts, explicit
+fresh-host reconciliation and bounded reservations. This is not yet delivered.
+
+Pending file reads now carry operation IDs and prepared/started/completed
+receipts in descriptor state (format 124). Backend reads run as retained host
+capabilities; the scheduler keeps servicing signals, pause requests and sibling
+tasks. Completion is accepted at after-file-read, including an explicit EOF.
+Live transfers verify exact receipt identity; fresh hosts supply explicit
+fileReadRecoveries. Reconciliation may return already consumed bytes even after
+the original deadline expires. Same-descriptor writes wait and retain queued
+shell output. A fresh-host queued-write regression exposed deferred recovery
+not being started by a waiting write; the corrected path now activates it.
+
+Seventeen focused tests cover pause stability, pipeline progress, live transfer,
+prepared/started/completed recovery, EOF, expired deadlines, receipt validation,
+memory reservations, registered-command input, cancellation, KILL cleanup,
+queued diagnostics and invalid reconciliation. Six actual process restarts
+exercise each read phase, EOF and overdue device input with retained budgets.
+Build/lint/all 2,452 tests pass; isolated delivery follows. Non-input filesystem
+operations remain atomic between boundaries; terminal input/job control and
+the remaining Bash compatibility work are still open. The goal stays active.

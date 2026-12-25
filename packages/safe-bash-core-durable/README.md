@@ -1552,12 +1552,56 @@ microsecond precision, while wakeup scheduling follows the host's clock and time
 resolution. Hosts restoring on another machine must keep their clocks aligned.
 
 Special-file reads, including character devices, keep positive deadlines. The
-backend receives a cancellation signal when the deadline expires. Its read must
-settle before execution can reach the next pause boundary. A successful backend
+backend receives a cancellation signal when the deadline expires. A successful backend
 response arriving after the deadline stays in shared read-ahead for the next
 read; the timed-out read assigns only input accepted before expiration. Caller
 cancellation and unrelated backend failures still fail execution. The host must
 rebind retained device handles when restoring in another process.
+
+Filesystem reads yield `before-file-read`, `file-read-started` and
+`after-file-read`, each carrying a stable `operation` ID and retained file
+`binding` ID. Pending backend reads leave the scheduler free to pause, handle
+signals or advance other pipeline stages. The checkpoint records the requested
+position, maximum size, deadline and phase; a completed response, including EOF,
+is saved before a command consumes it. Completion while paused does not mutate
+the checkpoint. Continuing accepts it at the next boundary. Reads through the
+same descriptor share one operation and the resulting read-ahead.
+
+Live restoration transfers pending reads with the existing `files` map. A fresh
+process must supply `fileReadRecoveries` for every started operation. The core
+does not reopen files or automatically repeat uncertain reads. Each recovery
+receives the retained filesystem handle, a cancellation signal, and the saved
+request. It returns reconciled bytes, an empty byte array for EOF, or `null` for
+a timed-out read. The host may explicitly reissue a read when its own record
+establishes that doing so is safe.
+
+```ts
+const restored = DurableExecution.restore(source, checkpoint, {
+  commands, fs, files: recoveredFiles,
+  fileReadRecoveries: new Map([
+    [operationId, async (_context, request) => {
+      return await inputJournal.reconcile(request.id);
+    }],
+  ]),
+});
+```
+
+Recoveries run when input or a waiting write needs the operation, after snapshot and
+ownership validation. They may also replace a prepared read if a crash happened
+between starting the backend and saving the next checkpoint. A recovery for an
+expired deadline still runs with an aborted signal so it can return bytes that
+were already consumed externally; later reads retain those bytes. Missing,
+duplicate and mismatched live operations reject before ownership transfers.
+Completed responses need no recovery. The host must stop obsolete workers and
+preserve external input position consistently with its shell checkpoint.
+
+Each prepared read reserves one pending operation and its requested capacity
+(at most 65,536 bytes) under `maxPendingOperations` and `maxPendingBytes`.
+Consumption or descriptor closure releases the reservation. Writes to the same
+description wait for a started read to settle; shell writes retain their queued
+bytes across checkpoints. Closing a descriptor cancels its active read and waits
+for the backend to settle before releasing the handle. Filesystem operations
+other than these input reads still complete atomically between boundaries.
 
 `before-read` precedes each input step of at most 65,536 bytes;
 `before-read-assignment` retains the completed input and precedes each named

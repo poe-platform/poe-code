@@ -195,6 +195,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     try { validatePipe(pipe, Math.min(Number(value.limits.maxPipelineBytes), limits.maxPipelineBytes ?? Infinity)); } catch { return invalid(); }
   }
   descriptions = value.descriptions;
+  const fileReads = new Set<string>();
   for (const [id, description] of Object.entries(descriptions)) {
     if (!id || !record(description)) return invalid();
     if (description.kind === "capture") { if (!bytes(description.bytes)) return invalid(); }
@@ -210,12 +211,23 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !integer(description.cursor) || ((description.bytes as number[]).length === 0 ? description.cursor !== 0 : description.cursor >= (description.bytes as number[]).length) ||
         description.mode !== "r" && description.mode !== "rw" && (description.bytes as number[]).length !== 0 ||
         !(description.position === null && description.mode === "a" || typeof description.position === "string" && decimal(description.position) && BigInt(description.position) <= 9223372036854775807n && BigInt(description.position) >= BigInt(description.cursor))) return invalid();
+      if (description.read !== undefined) {
+        const read = description.read;
+        if (!record(read) || typeof read.id !== 'string' || !read.id.length || fileReads.has(read.id) ||
+          !['prepared', 'started', 'done'].includes(String(read.phase)) || read.position !== description.position ||
+          description.mode !== 'r' && description.mode !== 'rw' || (description.bytes as number[]).length !== 0 ||
+          !integer(read.size) || read.size === 0 || read.size > 65536 ||
+          read.deadline !== undefined && (typeof read.deadline !== 'number' || !Number.isFinite(read.deadline) || read.deadline < 0 || read.deadline > Number.MAX_SAFE_INTEGER) ||
+          Object.keys(read).some(key => !['id', 'position', 'size', 'phase', 'deadline', 'bytes'].includes(key)) ||
+          (read.phase === 'done' ? read.bytes === null ? read.deadline === undefined : !bytes(read.bytes) || (read.bytes as number[]).length > read.size : read.bytes !== undefined)) return invalid();
+        fileReads.add(read.id);
+      }
     } else if (id !== "stdin" && id !== "stdout" && id !== "stderr" || description.kind !== (id === "stdin" ? "empty" : id)) return invalid();
   }
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 123 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 124 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -242,6 +254,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const ownedInvocations = new Set<string>();
   const endpoints = new Map<string, number>();
   let pendingBytes = 0, pendingOperations = 0;
+  for (const description of Object.values(descriptions)) if (record(description) && description.kind === 'file' && record(description.read)) {
+    pendingBytes += Number(description.read.size); pendingOperations++;
+  }
   const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
   if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
   for (const [id, task] of [['0', root], ...taskEntries] as [string, unknown][]) {
@@ -257,9 +272,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     for (const write of task.writes) {
       if (!record(write) || typeof write.descriptor !== 'string') return invalid();
       const description = descriptions[write.descriptor];
-      if (!record(description) || description.kind !== 'pipe' || description.mode !== 'w' ||
+      if (!record(description) || (description.kind === 'file' ? !['w', 'a', 'rw'].includes(String(description.mode)) : description.kind !== 'pipe' || description.mode !== 'w') ||
         !shellValue(write.source) || !equalValues(write.source, source) && !sources.has(JSON.stringify(write.source)) ||
-        !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || typeof write.announced !== 'boolean') return invalid();
+        !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || description.kind === 'file' && write.offset !== 0 || typeof write.announced !== 'boolean') return invalid();
       pendingBytes += (write.bytes as number[]).length; pendingOperations++;
     }
     let scope = 0;

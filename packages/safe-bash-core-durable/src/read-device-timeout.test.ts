@@ -44,9 +44,10 @@ test('a blocked device read aborts at its saved deadline and leaves later input 
   try {
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read') break;
     execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, signal: t.signal });
-    const pending = execution.step(); for (let count = 0; count < 100; count++) await Promise.resolve();
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'file-read-started') break;
+    for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.equal(reads, 1); t.mock.timers.tick(1001);
-    assert.equal((await pending).kind, 'before-read-assignment');
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break;
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations, signal: t.signal });
     }
@@ -78,9 +79,10 @@ test('bytes returned after timeout stay in shared read-ahead while earlier parti
   let execution = new DurableExecution(source, { fs, commands, signal: t.signal, limits: { maxInputBytes: 9 } });
   try {
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read' && reads === 1) break;
-    const pending = execution.step(); for (let count = 0; count < 100; count++) await Promise.resolve();
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'file-read-started') break;
+    for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.equal(reads, 2); t.mock.timers.tick(1001);
-    assert.equal((await pending).kind, 'before-read-assignment');
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break;
     execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, signal: t.signal, limits: { maxInputBytes: 999 } });
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations, signal: t.signal });
@@ -134,10 +136,11 @@ test('long device deadlines rearm at the host timer ceiling instead of expiring 
   const commands = new CommandRegistry(), execution = new DurableExecution('read -t2147484 x </dev/fd/7', { fs, commands, signal: t.signal });
   try {
     for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read') break;
-    const pending = execution.step(); for (let count = 0; count < 100; count++) await Promise.resolve();
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'file-read-started') break;
+    for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.ok(signal); t.mock.timers.tick(2147483647); assert.equal(signal.aborted, false);
     t.mock.timers.tick(354); assert.equal(signal.aborted, true);
-    assert.equal((await pending).kind, 'before-read-assignment'); await execution.run(); assert.equal(execution.result.exitCode, 142);
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read-assignment') break; await execution.run(); assert.equal(execution.result.exitCode, 142);
   } finally { await fs.destroy(); }
 });
 
@@ -162,8 +165,8 @@ for (const failure of ['caller', 'backend', 'foreign-timeout'] as const) test('d
   const fs = createDeviceFuseFileSystem(backing, { keys: () => [7], get: fd => fd === 7 ? descriptor : undefined });
   const execution = new DurableExecution('read -t1 x </dev/fd/7', { fs, commands: new CommandRegistry(), signal: controller.signal });
   try {
-    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'before-read') break;
-    const pending = execution.step();
+    for (let count = 0; count < 100; count++) if ((await execution.step()).kind === 'file-read-started') break;
+    const pending = execution.run();
     const rejected = assert.rejects(pending, error => error === reason);
     for (let count = 0; count < 100; count++) await Promise.resolve();
     assert.ok(signal);

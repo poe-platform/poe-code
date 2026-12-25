@@ -25,6 +25,7 @@ import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, ty
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
+import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 
 // These standard shell builtins are supplied by the host command registry.
 const hostedBuiltinNames = new Set(['[', 'echo', 'false', 'printf', 'pwd', 'test', 'true']);
@@ -60,7 +61,7 @@ export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
   | { kind: "pipe"; pipe: string; mode: "r" | "w" }
-  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number };
+  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -74,6 +75,7 @@ export interface ExecutionOptions {
   files?: Map<string, FileBinding>;
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
+  fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
 }
 type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "jobControl" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
@@ -149,7 +151,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 123;
+  version: 124;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -238,6 +240,7 @@ type FrameBoundary = (
   | { kind: 'after-conditional-test'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-read-subscript'; sequence: number; offset: number; destination: Value }
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
+  | { kind: 'before-file-read' | 'file-read-started' | 'after-file-read'; sequence: number; binding: string; operation: string }
   | { kind: "before-directory-stack"; sequence: number; offset: number; name: "pushd" | "popd" | "dirs"; args: readonly Value[] }
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
@@ -297,6 +300,8 @@ export class DurableExecution {
   static readonly #owners = new WeakMap<FileBinding | InvocationBinding, { busy: boolean }>();
   static readonly #invocationHosts = new WeakMap<Invocation, DurableExecution>();
   static readonly #released = new WeakSet<FileBinding>();
+  static readonly #fileReads = new WeakMap<FileBinding, FileRead>();
+  static readonly #fileHosts = new WeakMap<FileBinding, DurableExecution>();
   readonly #owner = { busy: false };
   readonly #io = new Map<string, Promise<void>>();
   readonly files: Map<string, FileBinding>;
@@ -324,6 +329,7 @@ export class DurableExecution {
   #failure: { reason: unknown } | undefined;
   #transferred = false;
   readonly #recoveries = new Map<string, InvocationContinuation>();
+  readonly #fileReadRecoveries = new Map<string, FileReadRecovery>();
 
   constructor(input: string | Uint8Array, options: ExecutionOptions) {
     if (typeof input !== 'string' && !(input instanceof Uint8Array)) throw new TypeError('Invalid shell source');
@@ -347,7 +353,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 123, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 124, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -370,6 +376,14 @@ export class DurableExecution {
       if (!binding || binding.fs !== options.fs || typeof binding.file?.release !== "function") throw new Error(`Missing or incompatible file binding: ${id}`);
       if (DurableExecution.#released.has(binding)) throw new Error(`File binding was released: ${id}`);
       if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`File binding is busy: ${id}`);
+      const description = execution.#state.descriptions[id]! as Extract<Description, { kind: 'file' }>;
+      const read = DurableExecution.#fileReads.get(binding), pending = description.read;
+      const recovery = pending && options.fileReadRecoveries?.get(pending.id);
+      if (read && (!pending || pending.phase !== 'started' || !read.matches(pending))) throw new Error(`Incompatible file read: ${id}`);
+      if (recovery !== undefined) {
+        if (read || pending!.phase === 'done' || typeof recovery !== 'function') throw new Error(`Incompatible file read recovery: ${id}`);
+        execution.#fileReadRecoveries.set(pending!.id, recovery);
+      } else if (pending?.phase === 'started' && !read) throw new Error(`Missing file read recovery: ${pending.id}`);
       return binding;
     });
     const invocations: InvocationBinding[] = [];
@@ -398,7 +412,12 @@ export class DurableExecution {
       invocations.push(binding);
     }
     if (execution.#state.pendingOperations > execution.#state.limits.maxPendingOperations! || execution.#state.pendingBytes > execution.#state.limits.maxPendingBytes!) throw new Error('Pending command IO limit exceeded');
-    for (const binding of bindings) DurableExecution.#owners.set(binding, execution.#owner);
+    for (const binding of bindings) {
+      DurableExecution.#owners.set(binding, execution.#owner);
+      const previous = DurableExecution.#fileHosts.get(binding);
+      if (previous) previous.#transferred = true;
+      DurableExecution.#fileHosts.set(binding, execution);
+    }
     for (const binding of invocations) {
       const previous = DurableExecution.#invocationHosts.get(binding.invocation);
       if (previous) previous.#transferred = true;
@@ -511,6 +530,8 @@ export class DurableExecution {
     try {
       while (true) {
         this.#options.signal?.throwIfAborted();
+        const fileEvent = this.#finishFileRead();
+        if (fileEvent) return fileEvent;
         const generation = this.#wakeVersion;
         const ids = ['0', ...Object.keys(this.#state.tasks)];
         const previous = ids.indexOf(this.#state.cursor);
@@ -581,6 +602,12 @@ export class DurableExecution {
           return { kind: 'before-shell-write', sequence: ++this.#state.sequence, descriptor: write.descriptor };
         }
         const description = this.#state.descriptions[write.descriptor];
+        if (description?.kind === 'file' && description.mode !== 'r') {
+          if (description.read?.phase === 'started') return this.#fileReadRecoveries.has(description.read.id) ? this.#startFileRead(write.descriptor) : undefined;
+          await this.#writeFile(write.descriptor, Uint8Array.from(write.bytes));
+          state.writes.shift(); this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--;
+          return { kind: 'after-shell-write', sequence: ++this.#state.sequence, descriptor: write.descriptor };
+        }
         if (description?.kind !== 'pipe' || description.mode !== 'w') throw new Error('Invalid shell write descriptor');
         const result = writePipe(this.#state.pipes[description.pipe]!, Uint8Array.from(write.bytes), write.offset);
         if (result.kind === 'blocked') return;
@@ -3472,7 +3499,7 @@ export class DurableExecution {
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
                 if (description.kind === 'file' && description.cursor === description.bytes.length) {
-                  ready = await this.#enqueue(id!, async () => {
+                  ready = description.read ? description.read.phase === 'done' && description.read.bytes !== null : await this.#enqueue(id!, async () => {
                     const { fs, file } = this.#file(id!);
                     if (fs.probeRead) {
                       try {
@@ -3498,6 +3525,7 @@ export class DurableExecution {
                 done = result.done;
                 return result.consumed;
               }, frame.deadline);
+              if (typeof consumed !== 'number') return consumed;
               if (consumed === -2) { frame.status = 142; done = true; }
               else if (consumed < 0) return;
               if (consumed === 0 && !done) { frame.status = frame.continuation > 0 && frame.count === frame.characters + 1 ? 0 : 1; done = true; }
@@ -5046,6 +5074,7 @@ export class DurableExecution {
         if (request.kind === 'read') {
           let bytes: Uint8Array | null = null;
           const consumed = await this.#input(0, (input, start, end) => { bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start; });
+          if (typeof consumed !== 'number') { invocation.defer(request.id); return consumed; }
           if (consumed < 0) { invocation.defer(request.id); if (id !== undefined) blocked.add(id); continue; }
           invocation.settle(request.id, { ok: true, value: bytes });
         } else {
@@ -5066,6 +5095,11 @@ export class DurableExecution {
               return { kind: 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
             }
           } else {
+            if (description?.kind === 'file' && description.read?.phase === 'started') {
+              invocation.defer(request.id);
+              if (this.#fileReadRecoveries.has(description.read.id)) return this.#startFileRead(id!);
+              blocked.add(id!); continue;
+            }
             await this.#write(request.fd === 1 ? 'stdout' : 'stderr', Uint8Array.from(request.bytes));
             request.charged = true; request.offset = request.bytes.length;
           }
@@ -5157,11 +5191,21 @@ export class DurableExecution {
 
   async #release(id: string): Promise<void> {
     const binding = this.#file(id);
+    const read = DurableExecution.#fileReads.get(binding);
+    const cancelled = new Error('File read closed');
+    if (read) { read.controller.abort(cancelled); await read.finished; }
+    const description = this.#state.descriptions[id];
+    if (description?.kind === 'file' && description.read) {
+      this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--;
+      this.#fileReadRecoveries.delete(description.read.id);
+    }
+    DurableExecution.#fileReads.delete(binding); DurableExecution.#fileHosts.delete(binding);
     this.files.delete(id);
     delete this.#state.descriptions[id];
     DurableExecution.#released.add(binding);
     DurableExecution.#owners.delete(binding);
     await binding.file.release();
+    if (read?.failure && read.failure.reason !== cancelled && read.failure.reason !== this.#failure?.reason) throw read.failure.reason;
   }
 
   async #fail(reason: unknown): Promise<unknown> {
@@ -5171,6 +5215,7 @@ export class DurableExecution {
       binding.controller.abort(reason);
       this.invocations.delete(id); DurableExecution.#owners.delete(binding);
     }
+    for (const binding of this.files.values()) if (DurableExecution.#owners.get(binding) === this.#owner) DurableExecution.#fileReads.get(binding)?.controller.abort(reason);
     await Promise.all(this.#io.values());
     const errors = [reason];
     for (const [id, description] of Object.entries(this.#state.descriptions)) {
@@ -5220,7 +5265,38 @@ export class DurableExecution {
     }
   }
 
-  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number> {
+  #startFileRead(id: string): FrameBoundary {
+    const binding = this.#file(id), description = this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>;
+    const pending = description.read!;
+    const recovery = this.#fileReadRecoveries.get(pending.id);
+    if (pending.phase === 'started' && !recovery) throw new Error(`Missing file read recovery: ${pending.id}`);
+    const { fs, file } = binding;
+    DurableExecution.#fileHosts.set(binding, this);
+    const read = new FileRead(pending, signal => {
+      if (recovery) return recovery({ fs, file, signal }, { id: pending.id, position: pending.position, size: pending.size, ...(pending.deadline === undefined ? {} : { deadline: pending.deadline }) });
+      signal.throwIfAborted();
+      return fs.read(file.ino, file.fh, BigInt(pending.position), pending.size, { signal });
+    }, () => { const host = DurableExecution.#fileHosts.get(binding); if (host) host.#notify(); });
+    DurableExecution.#fileReads.set(binding, read);
+    pending.phase = 'started'; this.#fileReadRecoveries.delete(pending.id);
+    return { kind: 'file-read-started', sequence: ++this.#state.sequence, binding: id, operation: pending.id };
+  }
+
+  #finishFileRead(): FrameBoundary | undefined {
+    for (const [id, description] of Object.entries(this.#state.descriptions)) {
+      if (description.kind !== 'file' || description.read?.phase !== 'started') continue;
+      const binding = this.#file(id), read = DurableExecution.#fileReads.get(binding);
+      if (!read) continue; // Input or a waiting write starts a deferred recovery.
+      if (read.failure) throw read.failure.reason;
+      if (read.result === undefined) continue;
+      description.read = { ...description.read, phase: 'done', bytes: read.result === null ? null : Array.from(read.result) };
+      DurableExecution.#fileReads.delete(binding);
+      this.#eventSource = this.#state.source;
+      return { kind: 'after-file-read', sequence: ++this.#state.sequence, binding: id, operation: read.request.id };
+    }
+  }
+
+  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number | FrameBoundary> {
     const state = this.#task;
     this.#options.signal?.throwIfAborted();
     if (this.#failure) throw this.#failure.reason;
@@ -5229,6 +5305,27 @@ export class DurableExecution {
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
       description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
+    if (description.kind === 'file' && description.cursor === description.bytes.length) {
+      if (description.position === null) throw new FsError('EBADF');
+      const pending = description.read;
+      if (!pending) {
+        const size = Math.min(65536, (this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes) + 1);
+        this.#admitPending(size);
+        const operation = crypto.randomUUID();
+        description.read = { id: operation, position: description.position, size, phase: 'prepared', ...(deadline === undefined ? {} : { deadline }) };
+        return { kind: 'before-file-read', sequence: ++this.#state.sequence, binding: id!, operation };
+      }
+      if (pending.phase === 'done') {
+        delete description.read; this.#state.pendingBytes -= pending.size; this.#state.pendingOperations--;
+        if (pending.bytes === null) { this.#notify(); return deadline !== undefined && Date.now() >= deadline ? -2 : -1; }
+        if (pending.bytes.length === 0) return 0;
+        description.bytes = pending.bytes; description.cursor = 0;
+      } else {
+        const binding = this.#file(id!);
+        if (DurableExecution.#fileReads.has(binding)) return -1;
+        return this.#startFileRead(id!);
+      }
+    }
     return this.#enqueue(id!, async () => {
       if (deadline !== undefined && Date.now() >= deadline) return -2;
       const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
@@ -5242,30 +5339,6 @@ export class DurableExecution {
       let start: number;
       if (description.kind === "file") {
         if (description.position === null) throw new FsError("EBADF");
-        if (description.cursor === description.bytes.length) {
-          const { fs, file } = this.#file(id!);
-          const controller = deadline === undefined ? undefined : new AbortController();
-          const signal = controller ? this.#options.signal ? AbortSignal.any([controller.signal, this.#options.signal]) : controller.signal : this.#options.signal;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const expire = (): void => {
-            const remaining = deadline! - Date.now();
-            if (remaining <= 0) controller!.abort(new DOMException('Read deadline exceeded', 'TimeoutError'));
-            else timer = setTimeout(expire, Math.min(2147483647, remaining));
-          };
-          let bytes: Uint8Array;
-          try {
-            if (controller) expire();
-            bytes = await fs.read(file.ino, file.fh, BigInt(description.position), Math.min(65536, remaining + 1), signal ? { signal } : {});
-          } catch (reason) {
-            if (controller?.signal.aborted && reason === controller.signal.reason && !this.#options.signal?.aborted) return -2;
-            throw reason;
-          } finally { if (timer !== undefined) clearTimeout(timer); }
-          if (bytes.length > Math.min(65536, remaining + 1)) throw new FsError("EIO");
-          description.bytes = Array.from(bytes);
-          description.cursor = 0;
-          this.#options.signal?.throwIfAborted();
-          if (deadline !== undefined && Date.now() >= deadline) return -2;
-        }
         start = description.cursor;
       } else start = description.position;
       const end = Math.min(description.bytes.length, start + Math.min(65536, remaining + 1));
@@ -5314,36 +5387,46 @@ export class DurableExecution {
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input") throw new FsError("EBADF");
     if (description.kind === "file") {
       if (description.mode === "r") throw new FsError("EBADF");
-      return this.#enqueue(id!, async () => {
-        const { fs, file } = this.#file(id!);
-        let written = 0;
-        while (written < bytes.length) {
-          this.#options.signal?.throwIfAborted();
-          const options = this.#options.signal ? { signal: this.#options.signal } : {};
-          let count: number;
-          if (description.mode === "a") {
-            if (!fs.append) throw new FsError("ENOTSUP");
-            const result = await fs.append(file.ino, file.fh, bytes.subarray(written), options);
-            count = result.count;
-            description.position = result.position === undefined ? null : String(result.position);
-          } else {
-            if (!fs.write || description.position === null) throw new FsError("ENOTSUP");
-            count = await fs.write(file.ino, file.fh, BigInt(description.position), bytes.subarray(written), options);
-            if (Number.isSafeInteger(count) && count > 0) description.position = String(BigInt(description.position) + BigInt(count));
-          }
-          if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
-          description.bytes = []; description.cursor = 0;
-          written += count;
-        }
-      });
+      if (description.read?.phase !== 'started') return this.#writeFile(id!, bytes);
     }
-    if (description.kind === "pipe") {
-      if (description.mode !== "w") throw new FsError("EBADF");
+    if (description.kind === "pipe" || description.kind === 'file') {
+      if (description.kind === 'pipe' && description.mode !== "w") throw new FsError("EBADF");
       this.#admitPending(bytes.length);
       state.writes.push({ descriptor: id!, bytes: Array.from(bytes), offset: 0, announced: false, source: this.#eventSource });
       this.#notify(); return;
     }
     const output = description.kind === "capture" ? description.bytes : this.#state[description.kind];
     for (const byte of bytes) output.push(byte);
+  }
+
+  async #writeFile(id: string, bytes: Uint8Array): Promise<void> {
+    const description = this.#state.descriptions[id] as Extract<Description, { kind: 'file' }>;
+    if (description.read) {
+      if (description.read.phase === 'started') throw new Error('File read is still pending');
+      this.#state.pendingBytes -= description.read.size; this.#state.pendingOperations--;
+      this.#fileReadRecoveries.delete(description.read.id); delete description.read;
+    }
+    return this.#enqueue(id, async () => {
+      const { fs, file } = this.#file(id!);
+      let written = 0;
+      while (written < bytes.length) {
+        this.#options.signal?.throwIfAborted();
+        const options = this.#options.signal ? { signal: this.#options.signal } : {};
+        let count: number;
+        if (description.mode === "a") {
+          if (!fs.append) throw new FsError("ENOTSUP");
+          const result = await fs.append(file.ino, file.fh, bytes.subarray(written), options);
+          count = result.count;
+          description.position = result.position === undefined ? null : String(result.position);
+        } else {
+          if (!fs.write || description.position === null) throw new FsError("ENOTSUP");
+          count = await fs.write(file.ino, file.fh, BigInt(description.position), bytes.subarray(written), options);
+          if (Number.isSafeInteger(count) && count > 0) description.position = String(BigInt(description.position) + BigInt(count));
+        }
+        if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
+        description.bytes = []; description.cursor = 0;
+        written += count;
+      }
+    });
   }
 }

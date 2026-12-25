@@ -221,16 +221,12 @@ test("read pauses during backend input and resumes assignments without rereading
   try {
     for (let count = 0; count < 30; count++) if ((await execution.step()).kind === 'before-read') break;
     assert.equal(reads, 0);
-    const pending = execution.step();
-    await Promise.race([started.promise, pending.then(() => { throw new Error('missing read'); })]);
-    let paused = false;
-    const acknowledgement = execution.pause().then(() => { paused = true; });
-    assert.throws(() => execution.snapshot(), /running/i);
-    await Promise.resolve();
-    assert.equal(paused, false);
+    assert.equal((await execution.step()).kind, 'before-file-read');
+    assert.equal((await execution.step()).kind, 'file-read-started');
+    await started.promise;
+    await execution.pause();
+    assert.doesNotThrow(() => execution.snapshot());
     finish.resolve();
-    assert.equal((await pending).kind, 'before-read-assignment');
-    await acknowledgement;
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.variables.first, undefined);
     const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
@@ -332,7 +328,7 @@ test("read handles NUL delimiters, zero counts, EOF escapes and arbitrary bytes"
     await writeFuseFile(fs, '/invalid', Uint8Array.from([224, 128, 128, 10]));
     const invalid = new DurableExecution('read x </invalid', { commands, fs });
     for (let count = 0; count < 20; count++) if ((await invalid.step()).kind === 'before-read') break;
-    assert.equal((await invalid.step()).kind, 'before-read-assignment');
+    for (let count = 0; count < 20; count++) if ((await invalid.step()).kind === 'before-read-assignment') break;
     await invalid.run();
     assert.deepEqual(JSON.parse(invalid.snapshot()).variables.x, [224, 128, 128]);
   } finally { await fs.destroy(); }

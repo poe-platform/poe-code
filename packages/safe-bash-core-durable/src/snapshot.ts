@@ -1,3 +1,4 @@
+import { parseExec } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
 import { parseShopt } from './shopt.js';
 import { expandedElement } from './declaration.js';
@@ -67,7 +68,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     strings(value.directoryStack) && value.directoryStack.every(path => !path.includes("\0")) &&
     values(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds) &&
-    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.braceexpand === "boolean" && typeof value.nocasematch === "boolean" && typeof value.nullglob === "boolean" && typeof value.dotglob === "boolean" && typeof value.nocaseglob === "boolean" && typeof value.globskipdots === "boolean" && typeof value.failglob === "boolean" && typeof value.globstar === "boolean" && typeof value.noclobber === "boolean" && typeof value.varredir_close === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && traps(value.traps) && (value.inheritedTraps === null || traps(value.inheritedTraps));
+    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.braceexpand === "boolean" && typeof value.nocasematch === "boolean" && typeof value.nullglob === "boolean" && typeof value.dotglob === "boolean" && typeof value.nocaseglob === "boolean" && typeof value.globskipdots === "boolean" && typeof value.failglob === "boolean" && typeof value.globstar === "boolean" && typeof value.noclobber === "boolean" && typeof value.varredir_close === "boolean" && typeof value.execfail === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && traps(value.traps) && (value.inheritedTraps === null || traps(value.inheritedTraps));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || variable(previous.value)) && typeof previous.exported === "boolean" && (previous.declared === undefined || previous.declared === true));
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
@@ -182,7 +183,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 93 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 94 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -221,7 +222,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     let scope = 0;
     if (id !== '0') {
       if (Object.keys(task).some(key => !['variables', 'globalWrites', 'exported', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
-        'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
+        'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'execfail', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
       if (!decimal(id) || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
         !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();
       scope = task.scope;
@@ -1175,12 +1176,24 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             frame.phase === "assign" && frame.index === frame.values.length || frame.phase === "body" && frame.index === 0) return invalid();
         } else {
           if (frame.kind !== "simple" || command.kind !== "simple" ||
-            !["arguments", "assignments", "dispatch", "invoke", "complete"].includes(String(frame.phase)) || !values(frame.args) || !variables(frame.assignments) ||
+            !["arguments", "assignments", "dispatch", "execute", "invoke", "complete"].includes(String(frame.phase)) || !values(frame.args) || !variables(frame.assignments) ||
             !integer(frame.word) || frame.word > command.words.length ||
             frame.substitutionStatus !== null && (!integer(frame.substitutionStatus) || frame.substitutionStatus > 255)) return invalid();
+          if (frame.phase === 'execute' && frame.args[0] !== 'exec') return invalid();
+          if (frame.close !== undefined && (frame.phase !== 'execute' && !(frame.phase === 'invoke' && record(frame.exec) && record(frame.invocation) && frame.invocation.started === false) ||
+            id === '0' || typeof frame.close !== 'string' || !strings(task.endpoints) || !task.endpoints.includes(frame.close) ||
+            frame.phase === 'execute' && Object.values(task.fds as object).includes(frame.close))) return invalid();
+          let invoked = 0;
+          if (frame.exec !== undefined) {
+            if (frame.args[0] !== 'exec' || frame.phase !== 'invoke' || !record(frame.exec) || !traps(frame.exec.traps) || typeof frame.exec.exitTrapFired !== 'boolean') return invalid();
+            const options = parseExec(frame.args, () => {});
+            if ('error' in options || options.index === frame.args.length || options.index !== frame.exec.index || options.clear !== frame.exec.clear ||
+              !shellValue(frame.exec.argv0) || !equalValues(options.argv0!, frame.exec.argv0)) return invalid();
+            invoked = options.index;
+          }
           if (frame.phase === 'invoke') {
             const invocation = frame.invocation;
-            if (typeof frame.args[0] !== 'string' || !record(invocation) || typeof invocation.id !== 'string' || invocation.id.length !== 36 ||
+            if (typeof frame.args[invoked] !== 'string' || !record(invocation) || typeof invocation.id !== 'string' || invocation.id.length !== 36 ||
               invocation.id.split('-').map(part => part.length).join(',') !== '8,4,4,4,12' ||
               [...invocation.id].some(character => character !== '-' && !'0123456789abcdef'.includes(character)) ||
               ownedInvocations.has(invocation.id) || !record(invocation.checkpoint) || !Array.isArray(invocation.announced) ||
@@ -1188,7 +1201,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             ownedInvocations.add(invocation.id);
             const context = invocation.context;
             if (!record(context) || typeof context.cwd !== 'string' || !context.cwd.startsWith('/') || context.cwd.includes('\0') ||
-              !record(context.env) || !Object.values(context.env).every(shellValue) || !fds(context.fds)) return invalid();
+              !record(context.env) || !Object.values(context.env).every(shellValue) || !fds(context.fds) ||
+              frame.close !== undefined && Object.values(context.fds).includes(String(frame.close))) return invalid();
             const receipt = invocation.checkpoint;
             if (!integer(receipt.issued) || !integer(receipt.completed) || !Array.isArray(receipt.requests) || receipt.issued - receipt.completed !== receipt.requests.length) return invalid();
             if (typeof invocation.started !== 'boolean' || !invocation.started && (receipt.issued !== 0 || invocation.announced.length !== 0)) return invalid();

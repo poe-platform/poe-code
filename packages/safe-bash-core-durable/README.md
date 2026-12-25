@@ -1500,7 +1500,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects background jobs
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
@@ -1574,7 +1574,35 @@ open → bind variable → command finishes → aliases keep the file alive
                                         before-close → release
 ```
 
-The current checkpoint format is version 93. It includes named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+`exec` keeps its redirections in the current shell. With a command, it replaces
+the current shell or pipeline stage through the supplied command registry,
+bypassing shell functions and builtins for that command. `before-exec` pauses
+before committing redirections; the existing invocation boundaries then cover
+launch and command I/O. Successful replacement skips subsequent commands and
+EXIT traps. Pauses retain the replacement intent, arguments, environment and
+file bindings.
+
+```bash
+exec {output}>report
+emit first >&"$output"
+exec {output}>&-
+exec -c -a worker process input
+```
+
+`-c` clears the command environment, `-a` selects `CommandContext.argv0`, and
+`-l` prepends a dash to that argument. The command lookup name stays unchanged.
+The command context's `argv0` interface requires UTF-8. Option errors and an
+`exec` without a command keep the applied redirections.
+
+A missing command name runs EXIT on failure. A failed executable launch exits
+without EXIT; returning status 126 or 127 from a launched program also ends the
+replacement. `shopt -s execfail` lets the parent shell continue after lookup or
+launch failure, restoring its traps. Subshells and pipeline stages still exit.
+A host command reports failure to launch with `CommandResult.launchFailure`.
+Temporary backup descriptors are excluded from replacement I/O, so redirected
+stages release unused pipes and downstream readers can receive EOF.
+
+The current checkpoint format is version 94. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

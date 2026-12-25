@@ -1,7 +1,7 @@
 import { indexValue, joinValues, sliceValue, type Value } from './value.js';
 
 export const setOptionNames = ['braceexpand', 'errexit', 'noclobber', 'noglob', 'nounset', 'pipefail'] as const;
-export const shoptNames = ['dotglob', 'failglob', 'globskipdots', 'globstar', 'nocaseglob', 'nocasematch', 'nullglob', 'varredir_close'] as const;
+export const shoptNames = ['dotglob', 'execfail', 'failglob', 'globskipdots', 'globstar', 'nocaseglob', 'nocasematch', 'nullglob', 'varredir_close'] as const;
 export type ShellOption = typeof setOptionNames[number] | typeof shoptNames[number];
 export interface ShoptOptions {
   names: Value[];

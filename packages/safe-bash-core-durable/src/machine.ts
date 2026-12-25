@@ -1,3 +1,4 @@
+import { parseExec, type ExecOptions } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
@@ -65,7 +66,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -124,10 +125,12 @@ export type Frame =
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | "failglob" | null;
       reference?: number; cleanup?: { phase: 'unwind' | 'trap'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[] } }
-  | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
+  | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "execute" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
+      close?: string;
+      exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 93;
+  version: 94;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -149,6 +152,7 @@ export interface Snapshot {
   globstar: boolean;
   noclobber: boolean;
   varredir_close: boolean;
+  execfail: boolean;
   retained: string[];
   closing: string | null;
   frames: Frame[];
@@ -208,6 +212,7 @@ type FrameBoundary = (
   | { kind: "before-case-pattern"; sequence: number; offset: number; clause: number; pattern: number; subject: Value }
   | { kind: "case-selected"; sequence: number; offset: number; clause: number }
   | { kind: "loop-initialize" | "loop-condition" | "loop-increment" | "loop-body"; sequence: number; offset: number; index: number }
+  | { kind: "before-exec"; sequence: number; offset: number; args: readonly Value[] }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly Value[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
@@ -302,7 +307,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 93, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 94, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -332,15 +337,15 @@ export class DurableExecution {
       const binding = execution.invocations.get(frame.invocation.id);
       const recovery = options.recoveries?.get(frame.invocation.id);
       if (recovery !== undefined) {
-        if (binding || typeof recovery !== 'function' || !options.commands.get(valueString(frame.args[0]!))) throw new Error(`Incompatible invocation recovery: ${frame.invocation.id}`);
+        if (binding || typeof recovery !== 'function' || !options.commands.get(valueString(frame.args[frame.exec?.index ?? 0]!))) throw new Error(`Incompatible invocation recovery: ${frame.invocation.id}`);
         execution.#recoveries.set(frame.invocation.id, recovery);
         continue;
       }
       if (!frame.invocation.started) {
-        if (binding || !options.commands.get(valueString(frame.args[0]!))) throw new Error(`Incompatible prepared invocation: ${frame.invocation.id}`);
+        if (binding || !options.commands.get(valueString(frame.args[frame.exec?.index ?? 0]!))) throw new Error(`Incompatible prepared invocation: ${frame.invocation.id}`);
         continue;
       }
-      if (!binding || binding.fs !== options.fs || binding.command !== options.commands.get(valueString(frame.args[0]!)) ||
+      if (!binding || binding.fs !== options.fs || binding.command !== options.commands.get(valueString(frame.args[frame.exec?.index ?? 0]!)) ||
         !binding.invocation.matches(frame.invocation.checkpoint)) throw new Error(`Missing or incompatible invocation: ${frame.invocation.id}`);
       if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`Invocation is busy: ${frame.invocation.id}`);
       const checkpoint = binding.invocation.checkpoint();
@@ -2373,7 +2378,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2866,7 +2871,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -2997,10 +3002,55 @@ export class DurableExecution {
           return { kind: "before-dispatch", sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
         }
         if (frame.phase === "complete") { state.frames.pop(); continue; }
-        this.#admitCommand();
+        if (frame.phase !== 'execute') this.#admitCommand();
+        if (frame.phase === 'dispatch' && frame.args[0] === 'exec' && !Object.hasOwn(state.functions, 'exec')) {
+          frame.phase = 'execute';
+          return { kind: 'before-exec', sequence: ++this.#state.sequence, offset: command.offset, args: [...frame.args] };
+        }
+        if (frame.phase === 'execute') {
+          const task = this.#state.tasks[this.#taskId];
+          if (frame.close !== undefined) {
+            const description = this.#state.descriptions[frame.close];
+            if (!task || description?.kind !== 'pipe') throw new Error('Invalid exec pipe endpoint');
+            releasePipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+            task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
+          }
+          if (wrapper?.kind === 'redirect') {
+            const backups = new Set(state.frames.flatMap(entry => entry.kind === 'redirect' ? entry.undo.flatMap(change => change.backup === null ? [] : [change.backup]) : []));
+            for (const change of [...wrapper.undo].reverse()) {
+              if (change.backup === null) continue;
+              if (backups.has(change.fd)) {
+                const id = state.fds[String(change.backup)];
+                if (id === undefined) delete state.fds[String(change.fd)]; else state.fds[String(change.fd)] = id;
+              }
+              delete state.fds[String(change.backup)];
+            }
+            wrapper.undo = [];
+          }
+          const endpoint = task?.endpoints.find(id => !Object.values(state.fds).includes(id));
+          if (endpoint !== undefined) {
+            frame.close = endpoint;
+            return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor: endpoint };
+          }
+          const options = parseExec(frame.args, amount => this.#patternWork(amount));
+          if ('error' in options || options.index === frame.args.length) {
+            if ('error' in options) {
+              if (options.help) {
+                try { await this.#write('stdout', valueBytes(options.error)); }
+                catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+              } else await this.#diagnostic(options.error);
+            }
+            state.status = 'error' in options ? 2 : 0;
+            if (command.negate) state.status = Number(state.status === 0);
+            frame.phase = 'complete'; return this.#completed(frame);
+          }
+          frame.exec = { ...options, traps: state.traps, exitTrapFired: state.exitTrapFired };
+        }
         let exitCode = frame.args.length === 0 ? frame.substitutionStatus ?? 0 : 0;
         let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
-        if (frame.args.length === 0) for (const [name, value] of Object.entries(frame.assignments)) writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+        let invoke = false;
+        if (frame.exec) invoke = true;
+        else if (frame.args.length === 0) for (const [name, value] of Object.entries(frame.assignments)) writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
         else if (typeof frame.args[0] === 'string' && Object.hasOwn(state.functions, frame.args[0])) {
           const name = frame.args[0]!;
           state.frames[state.frames.length - 1] = { kind: "call", script: frame.script, list: frame.list, command: frame.command,
@@ -3147,12 +3197,21 @@ export class DurableExecution {
           if (typeof result === "number") exitCode = result;
           else { unwind = result; exitCode = result.status; }
         }
-        else {
-          const name = frame.args[0]!;
+        else invoke = true;
+        if (invoke) {
+          const name = frame.args[frame.exec?.index ?? 0]!;
           const definition = typeof name === 'string' ? this.#options.commands.get(name) : undefined;
           if (!definition) {
             await this.#diagnostic(joinValues([name, ': command not found\n']));
             exitCode = 127;
+            const target = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline');
+            if (frame.exec && (!state.execfail || target >= 0)) {
+              if (indexValue(name, '/') >= 0) state.exitTrapFired = true;
+              unwind = { kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'before', action: 'exit', status: 127, interrupt: null,
+              target };
+            }
+            delete frame.exec;
           } else {
             const id = crypto.randomUUID();
             const env: Record<string, Value> = {};
@@ -3160,9 +3219,13 @@ export class DurableExecution {
               const value = state.variables[key];
               if (Object.hasOwn(state.variables, key) && (typeof value === 'string' || Array.isArray(value))) Object.defineProperty(env, key, { value, enumerable: true, writable: true, configurable: true });
             }
+            const fds = { ...state.fds };
+            if (frame.exec) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
+              if (change.backup !== null) delete fds[String(change.backup)];
+            }
             frame.phase = 'invoke';
             frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
-              context: { cwd: state.cwd, env: Object.fromEntries(Object.entries({ ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1]))), fds: { ...state.fds } } };
+              context: { cwd: state.cwd, env: Object.fromEntries(Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1]))), fds } };
             return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
           }
         }
@@ -3574,7 +3637,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -4069,7 +4132,7 @@ export class DurableExecution {
       binding.controller.abort(new Error('Command interrupted'));
       this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding);
     }
-    delete frame.invocation; frame.phase = 'complete';
+    delete frame.invocation; delete frame.exec; delete frame.close; frame.phase = 'complete';
   }
 
   #startInvocation(frame: Extract<Frame, { kind: 'simple' }>, definition: CommandDefinition, recovery?: InvocationContinuation): void {
@@ -4080,13 +4143,18 @@ export class DurableExecution {
       this.#state.pendingOperations--;
       if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
     }
+    if (frame.exec) {
+      if (!pending.started) { frame.exec.traps = this.#task.traps; frame.exec.exitTrapFired = this.#task.exitTrapFired; }
+      this.#task.traps = Object.fromEntries(Object.entries(frame.exec.traps).filter(([, handler]) => handler.source === ''));
+      this.#task.exitTrapFired = true;
+    }
     // Construction may synchronously queue IO before this binding is installed.
     let invocation: Invocation | undefined = undefined;
-    const arguments_ = createCommandArguments(frame.args.slice(1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
+    const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
     const env: Record<string, string> = {};
     for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
-    invocation = new Invocation({ command: valueString(frame.args[0]!), args: arguments_.args, argumentValues: arguments_,
-      cwd: saved.cwd, env, fs: this.#options.fs, signal: controller.signal, capabilities: { invocationId: id },
+    invocation = new Invocation({ command: valueString(frame.args[frame.exec?.index ?? 0]!), args: arguments_.args, argumentValues: arguments_,
+      cwd: saved.cwd, env, ...(frame.exec ? { argv0: valueString(frame.exec.argv0!) } : {}), fs: this.#options.fs, signal: controller.signal, capabilities: { invocationId: id },
       checkBudget: () => {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
@@ -4112,11 +4180,23 @@ export class DurableExecution {
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
     this.#eventSource = this.#state.sources.findLast(entry => entry.script <= frame.script)?.source ?? this.#state.source;
     if (!frame.invocation!.started) {
-      this.#startInvocation(frame, this.#options.commands.get(valueString(frame.args[0]!))!, this.#recoveries.get(frame.invocation!.id));
+      const task = this.#state.tasks[this.#taskId];
+      if (frame.close !== undefined) {
+        const description = this.#state.descriptions[frame.close];
+        if (!task || description?.kind !== 'pipe') throw new Error('Invalid replacement pipe endpoint');
+        releasePipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+        task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
+      }
+      const endpoint = frame.exec ? task?.endpoints.find(id => !Object.values(frame.invocation!.context.fds).includes(id)) : undefined;
+      if (endpoint !== undefined) {
+        frame.close = endpoint;
+        return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset, descriptor: endpoint };
+      }
+      this.#startInvocation(frame, this.#options.commands.get(valueString(frame.args[frame.exec?.index ?? 0]!))!, this.#recoveries.get(frame.invocation!.id));
       return { kind: 'command-started', sequence: ++this.#state.sequence, offset, invocation: frame.invocation!.id };
     }
     const recovery = this.#recoveries.get(frame.invocation!.id);
-    if (recovery) this.#startInvocation(frame, this.#options.commands.get(valueString(frame.args[0]!))!, recovery);
+    if (recovery) this.#startInvocation(frame, this.#options.commands.get(valueString(frame.args[frame.exec?.index ?? 0]!))!, recovery);
     const pending = frame.invocation!;
     const binding = this.invocations.get(pending.id);
     if (!binding || binding.fs !== this.#options.fs || DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Missing or transferred invocation: ${pending.id}`);
@@ -4125,9 +4205,19 @@ export class DurableExecution {
     if (failure) throw failure.reason;
     if (invocation.result) {
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
-      this.#task.status = command.negate ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
+      const replacement = frame.exec;
+      const launchFailure = invocation.result.launchFailure === true;
+      const target = this.#task.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline');
+      const continues = launchFailure && this.#task.execfail && target < 0;
+      this.#task.status = command.negate && (!replacement || continues) ? Number(invocation.result.exitCode === 0) : invocation.result.exitCode;
+      if (replacement && continues) {
+        this.#task.traps = replacement.traps; this.#task.exitTrapFired = replacement.exitTrapFired;
+      }
       this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding);
-      frame.phase = 'complete'; delete frame.invocation;
+      frame.phase = 'complete'; delete frame.invocation; delete frame.exec;
+      if (replacement && !continues) this.#task.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
+        phase: 'before', action: 'exit', status: this.#task.status, interrupt: null,
+        target });
       return this.#completed(frame);
     }
     const blocked = new Set<string>();

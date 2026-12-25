@@ -3691,3 +3691,69 @@ All prior tests plus 81 recorded fixtures pass (1,456), and the six additional
 recovery tests pass separately. A pipeline backup-alias regression was caught by
 the maintained EOF tests and fixed before delivery. Snapshot format is now 93.
 Exec remains next; the 96-hour full-package goal is active.
+
+
+Named descriptors committed locally as a2f4e6afda and verified on remote main as
+c3f211a476ae165277536fca067b62d40901ef84. Fresh isolated Node 26.15.0 build,
+lint/typechecks and all 1,462 tests passed. Three fresh-process checks passed:
+before acquisition, after first write with host-rebound retained file resources,
+and final before-close cleanup. The isolated delivery checkout was removed.
+
+Owning CI 51722260740 succeeded and published 0.0.120. Downloaded archive has
+41 files (runtime/declarations/readme/license, no tests) and verified SHA-512
+Rancvwbj7rAS6VTLhlh6loLMttNDzC6K9avCdtkxUX4GP/zdj/iBTMqmUm4gAtCZjB3tvnZ1jTc9zzQMt13icg==.
+Registry gitHead matches the verified remote commit. A fresh installed consumer
+passed all 87 focused public-import tests and all three fresh-process checks.
+Consumed tarball, consumer, reference source copies and logs were removed.
+
+Next task is exec. Added src/exec.test.ts (uncommitted, intentionally red): 15
+recorded persistent-redirection/replacement fixtures, 14 failing against the
+current implementation. No exec implementation yet. Native options evidence is
+retained in out/durable-exec-options-native.json. -c clears exported and prefix
+environment, -a supports attached arguments and repeated last-wins selection,
+-l prepends a dash to selected argv0, -- ends option parsing, and lone - is an
+executable name. --help prints help, returns 2, and continues. Missing -a argument
+returns 2 and continues. All keep exec's already-applied redirections.
+
+Implementation notes for next slice: preserve outer temporary redirect undo;
+commit only the exec wrapper's redirections and close its temporary backup fd
+aliases. Existing global retained owners will then keep permanent file aliases
+alive. Functions called exec still take shell-function precedence; the command
+selected by exec must bypass shell functions/builtins and use CommandRegistry.
+Contracts has argv0 on CommandContext, and CommandResult.launchFailure is already
+preserved by Invocation. Distinguish launch failure from a successfully launched
+command returning 126/127; only the former triggers execfail/EXIT failure rules.
+Successful replacement skips EXIT traps and remaining shell frames; failed
+launch runs EXIT unless execfail allows continuation. Live/recovered invocation
+contexts and cleanup must retain the replacement intent and argv0 across pause.
+The full 96-hour objective remains active (ends 2026-12-28 04:51:24 UTC).
+
+
+Exec implementation (pending delivery) now keeps permanent redirects, handles
+-c/-l/-a and option errors, emits before-exec, and snapshots replacement intent
+with invocation arguments and launch-time traps. The invocation context omits
+all temporary redirection backup fd numbers. Closing unused pipe endpoints is
+checkpointable both when committing exec redirects and before replacement
+launch. Outer temporary undo and persistent named descriptors retain ownership.
+Snapshot format is 94. Original 15 recorded fixtures were red (14 failures)
+before implementation; added options, recovery, signals and lifecycle tests.
+
+A crucial native distinction was verified before finalizing cleanup: failed
+bare-name lookup runs EXIT; an executable launch attempt that fails skips EXIT
+unless execfail lets the parent shell continue. Direct pathname lookup failure
+is treated as a launch failure. Subshells/stages exit even with execfail; launch
+failure there skips EXIT, bare-name lookup failure runs it. This corrected an
+initial test assumption that every launchFailure should invoke EXIT. It also
+makes releasing close-on-exec pipe backups correct for the replacing stage.
+The nested-redirect EOF regression and the opposing bare-name-lookup EXIT access
+to the saved backup descriptor are both covered. Native evidence is temporarily
+in out/durable-exec-pipe-native.json and out/durable-exec-options-native.json.
+
+Live recovery tests cover before-exec with a replaced pathname, pending write
+reconciliation with argv0/environment and no replay, corrupt replacement state,
+latest traps after a prelaunch signal, terminated replacements, streaming
+produce/head, repeated permanent file closes, and precise command quotas.
+The Contracts argv0 interface accepts Unicode strings only; arbitrary-byte
+argv0 requires a future contract capability, not lossy conversion. Other byte
+arguments continue through CommandArguments. Full shell/background jobs and the
+96-hour objective remain active; no claim of completion.

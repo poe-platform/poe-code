@@ -764,6 +764,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
             sess.shell.set_binding("\0has_finite_input_quota", "1");
         }
         "maxParseUnits" => lim.max_parse_units = val,
+        "maxSyntaxDepth" => lim.max_syntax_depth = val,
         "maxPdfParserTokens" => lim.max_pdf_parser_tokens = val,
         "maxSourceBytes" => lim.max_source_bytes = val,
         "maxVfsBytes" | "maxBytes" => {

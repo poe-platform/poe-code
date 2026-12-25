@@ -95,8 +95,8 @@ use crate::shell::lexer::{DupOrigin, UNSUPPORTED_DOLLAR};
 use crate::shell::parser::{
     AndOrList, CaseTerminator, CommandNode, ListOp, Pipeline, Redirect, RedirectKind, Script,
     SimpleCommand, is_incomplete_shell_unit_with_extglob, parse_script,
-    parse_script_with_aliases_and_extglob, parse_script_with_extglob, validate_basic_syntax,
-    validate_basic_syntax_with_extglob,
+    parse_script_with_aliases_extglob_and_depth, parse_script_with_extglob_and_depth,
+    validate_basic_syntax,
 };
 use crate::vfs::{
     bytes_to_stream_string, resolve_posix_path, stream_byte_len, stream_string_to_bytes,
@@ -1717,7 +1717,13 @@ impl<'a> EvalState<'a> {
 
     fn parse_with_current_aliases(&self, text: &str, line_offset: usize) -> Result<Script, String> {
         let aliases = self.active_alias_map();
-        parse_script_with_aliases_and_extglob(text, &aliases, line_offset, self.extglob_enabled())
+        parse_script_with_aliases_extglob_and_depth(
+            text,
+            &aliases,
+            line_offset,
+            self.extglob_enabled(),
+            self.budget.limits.max_syntax_depth,
+        )
     }
 
     fn eval_script_units(
@@ -1733,9 +1739,11 @@ impl<'a> EvalState<'a> {
                 && (script_text.contains("LC_") || script_text.contains("LANG")));
         if !needs_unit_loop {
             let extglob = self.extglob_enabled();
-            match validate_basic_syntax_with_extglob(script_text, extglob)
-                .and_then(|()| parse_script_with_extglob(script_text, extglob))
-            {
+            match parse_script_with_extglob_and_depth(
+                script_text,
+                extglob,
+                self.budget.limits.max_syntax_depth,
+            ) {
                 Ok(ast) => {
                     let parse_units: usize = ast.lists.iter().map(|l| 1 + l.rest.len()).sum();
                     if parse_units > self.budget.limits.max_parse_units {
@@ -5322,7 +5330,11 @@ impl<'a> EvalState<'a> {
                 sub.fd_table.remove(&0);
                 sub.in_fd_aliases.remove(&0);
                 sub.default_input_fds.remove(&0);
-                if let Ok(ast) = parse_script_with_extglob(&sub_cmd, sub.extglob_enabled())
+                if let Ok(ast) = parse_script_with_extglob_and_depth(
+                    &sub_cmd,
+                    sub.extglob_enabled(),
+                    sub.budget.limits.max_syntax_depth,
+                )
                     && let Ok(sub_out) = sub.eval_script(&ast, &mut proc_stdin)
                 {
                     out.stdout.push_str(&sub_out.stdout);

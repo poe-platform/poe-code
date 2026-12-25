@@ -661,10 +661,18 @@ pub fn parse_script(input: &str) -> Result<Script, String> {
 }
 
 pub fn parse_script_with_extglob(input: &str, extglob: bool) -> Result<Script, String> {
+    parse_script_with_extglob_and_depth(input, extglob, usize::MAX)
+}
+
+pub(crate) fn parse_script_with_extglob_and_depth(
+    input: &str,
+    extglob: bool,
+    max_syntax_depth: usize,
+) -> Result<Script, String> {
     validate_basic_syntax_with_extglob(input, extglob)?;
     let tokens = tokenize_shell_with_extglob(input, extglob)?;
     let mut pos = 0usize;
-    parse_tokens(&tokens, &mut pos, &[])
+    parse_tokens(&tokens, &mut pos, &[], 0, max_syntax_depth)
 }
 
 pub fn parse_script_with_aliases(
@@ -681,6 +689,16 @@ pub fn parse_script_with_aliases_and_extglob(
     line_offset: usize,
     extglob: bool,
 ) -> Result<Script, String> {
+    parse_script_with_aliases_extglob_and_depth(input, aliases, line_offset, extglob, usize::MAX)
+}
+
+pub(crate) fn parse_script_with_aliases_extglob_and_depth(
+    input: &str,
+    aliases: &BTreeMap<String, String>,
+    line_offset: usize,
+    extglob: bool,
+    max_syntax_depth: usize,
+) -> Result<Script, String> {
     let raw_tokens = tokenize_shell_with_extglob(input, extglob)?;
     let expanded = expand_tokens_with_aliases_and_extglob(&raw_tokens, aliases, extglob)?;
     validate_tokens_syntax(&expanded)?;
@@ -690,7 +708,7 @@ pub fn parse_script_with_aliases_and_extglob(
     }
     tokens.extend(expanded);
     let mut pos = 0usize;
-    parse_tokens(&tokens, &mut pos, &[])
+    parse_tokens(&tokens, &mut pos, &[], 0, max_syntax_depth)
 }
 
 pub fn is_incomplete_shell_unit(chunk: &str, aliases: &BTreeMap<String, String>) -> bool {
@@ -881,7 +899,13 @@ fn token_display(tok: &Token) -> &str {
     }
 }
 
-fn parse_tokens(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<Script, String> {
+fn parse_tokens(
+    tokens: &[Token],
+    pos: &mut usize,
+    stops: &[&str],
+    depth: usize,
+    max_syntax_depth: usize,
+) -> Result<Script, String> {
     let mut lists = Vec::new();
     loop {
         skip_newlines(tokens, pos);
@@ -892,7 +916,7 @@ fn parse_tokens(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<Scr
             break;
         }
         let prev_pos = *pos;
-        let mut list = parse_and_or(tokens, pos, stops)?;
+        let mut list = parse_and_or(tokens, pos, stops, depth, max_syntax_depth)?;
         if matches!(tokens.get(*pos), Some(Token::Background)) {
             list.background = true;
             *pos += 1;
@@ -915,8 +939,14 @@ fn parse_tokens(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<Scr
     Ok(Script { lists })
 }
 
-fn parse_and_or(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<AndOrList, String> {
-    let first = parse_pipeline(tokens, pos, stops)?;
+fn parse_and_or(
+    tokens: &[Token],
+    pos: &mut usize,
+    stops: &[&str],
+    depth: usize,
+    max_syntax_depth: usize,
+) -> Result<AndOrList, String> {
+    let first = parse_pipeline(tokens, pos, stops, depth, max_syntax_depth)?;
     if first.commands.is_empty()
         && !first.negated
         && let Some(t @ (Token::AndIf | Token::OrIf)) = tokens.get(*pos)
@@ -934,7 +964,7 @@ fn parse_and_or(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<And
         while matches!(tokens.get(*pos), Some(Token::Newline)) {
             *pos += 1;
         }
-        let next = parse_pipeline(tokens, pos, stops)?;
+        let next = parse_pipeline(tokens, pos, stops, depth, max_syntax_depth)?;
         if next.commands.is_empty() && !next.negated {
             return match tokens.get(*pos) {
                 None => Err("Syntax error: unexpected end of file".to_string()),
@@ -950,7 +980,13 @@ fn parse_and_or(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<And
     })
 }
 
-fn parse_pipeline(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<Pipeline, String> {
+fn parse_pipeline(
+    tokens: &[Token],
+    pos: &mut usize,
+    stops: &[&str],
+    depth: usize,
+    max_syntax_depth: usize,
+) -> Result<Pipeline, String> {
     let mut negated = false;
     if let Some(Token::Word(w)) = tokens.get(*pos)
         && w == "!"
@@ -959,7 +995,7 @@ fn parse_pipeline(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<P
         *pos += 1;
     }
     let mut commands = Vec::new();
-    if let Some(cmd) = parse_command(tokens, pos, stops)? {
+    if let Some(cmd) = parse_command(tokens, pos, stops, depth, max_syntax_depth)? {
         commands.push(cmd);
     }
     if commands.is_empty() && matches!(tokens.get(*pos), Some(Token::Pipe)) {
@@ -970,7 +1006,7 @@ fn parse_pipeline(tokens: &[Token], pos: &mut usize, stops: &[&str]) -> Result<P
         while matches!(tokens.get(*pos), Some(Token::Newline)) {
             *pos += 1;
         }
-        if let Some(cmd) = parse_command(tokens, pos, stops)? {
+        if let Some(cmd) = parse_command(tokens, pos, stops, depth, max_syntax_depth)? {
             commands.push(cmd);
         } else {
             return match tokens.get(*pos) {
@@ -1166,10 +1202,18 @@ fn parse_command(
     tokens: &[Token],
     pos: &mut usize,
     stops: &[&str],
+    depth: usize,
+    max_syntax_depth: usize,
 ) -> Result<Option<CommandNode>, String> {
     if *pos >= tokens.len() || is_stop_word(tokens.get(*pos), stops) {
         return Ok(None);
     }
+
+    // Each command, including a compound command's body, adds one syntax level.
+    if depth >= max_syntax_depth {
+        return Err(format!("Syntax nesting exceeds {max_syntax_depth}"));
+    }
+    let depth = depth + 1;
 
     // Subshell (...) or arithmetic ((...))
     if matches!(tokens.get(*pos), Some(Token::LParen)) {
@@ -1190,7 +1234,7 @@ fn parse_command(
             }));
         }
         *pos += 1;
-        let body = parse_tokens(tokens, pos, &[])?;
+        let body = parse_tokens(tokens, pos, &[], depth, max_syntax_depth)?;
         if !matches!(tokens.get(*pos), Some(Token::RParen)) {
             return Err("Syntax error: expected `)`".to_string());
         }
@@ -1203,7 +1247,7 @@ fn parse_command(
         match kw.as_str() {
             "{" => {
                 *pos += 1;
-                let body = parse_tokens(tokens, pos, &["}"])?;
+                let body = parse_tokens(tokens, pos, &["}"], depth, max_syntax_depth)?;
                 if !is_stop_word(tokens.get(*pos), &["}"]) {
                     return Err("Syntax error: expected `}`".to_string());
                 }
@@ -1214,7 +1258,7 @@ fn parse_command(
             "if" => {
                 *pos += 1;
                 let mut branches = Vec::new();
-                let cond = parse_tokens(tokens, pos, &["then"])?;
+                let cond = parse_tokens(tokens, pos, &["then"], depth, max_syntax_depth)?;
                 if cond.lists.is_empty() {
                     return Err("Syntax error: unexpected `then`".to_string());
                 }
@@ -1222,7 +1266,13 @@ fn parse_command(
                     return Err("Syntax error: expected `then`".to_string());
                 }
                 *pos += 1;
-                let then_body = parse_tokens(tokens, pos, &["elif", "else", "fi"])?;
+                let then_body = parse_tokens(
+                    tokens,
+                    pos,
+                    &["elif", "else", "fi"],
+                    depth,
+                    max_syntax_depth,
+                )?;
                 if then_body.lists.is_empty() {
                     let unexpected = match tokens.get(*pos) {
                         Some(Token::Word(w)) => w.as_str(),
@@ -1234,7 +1284,7 @@ fn parse_command(
 
                 while is_stop_word(tokens.get(*pos), &["elif"]) {
                     *pos += 1;
-                    let econd = parse_tokens(tokens, pos, &["then"])?;
+                    let econd = parse_tokens(tokens, pos, &["then"], depth, max_syntax_depth)?;
                     if econd.lists.is_empty() {
                         return Err("Syntax error: unexpected `then`".to_string());
                     }
@@ -1242,7 +1292,13 @@ fn parse_command(
                         return Err("Syntax error: expected `then` after `elif`".to_string());
                     }
                     *pos += 1;
-                    let ebody = parse_tokens(tokens, pos, &["elif", "else", "fi"])?;
+                    let ebody = parse_tokens(
+                        tokens,
+                        pos,
+                        &["elif", "else", "fi"],
+                        depth,
+                        max_syntax_depth,
+                    )?;
                     if ebody.lists.is_empty() {
                         let unexpected = match tokens.get(*pos) {
                             Some(Token::Word(w)) => w.as_str(),
@@ -1255,7 +1311,7 @@ fn parse_command(
 
                 let else_branch = if is_stop_word(tokens.get(*pos), &["else"]) {
                     *pos += 1;
-                    let eb = parse_tokens(tokens, pos, &["fi"])?;
+                    let eb = parse_tokens(tokens, pos, &["fi"], depth, max_syntax_depth)?;
                     if eb.lists.is_empty() {
                         return Err("Syntax error: unexpected `fi`".to_string());
                     }
@@ -1315,7 +1371,7 @@ fn parse_command(
                         );
                     }
                     *pos += 1;
-                    let body = parse_tokens(tokens, pos, &["done"])?;
+                    let body = parse_tokens(tokens, pos, &["done"], depth, max_syntax_depth)?;
                     if !is_stop_word(tokens.get(*pos), &["done"]) {
                         return Err("Syntax error: expected `done`".to_string());
                     }
@@ -1360,7 +1416,7 @@ fn parse_command(
                     return Err(format!("Syntax error: expected `do` in {loop_kw} loop"));
                 }
                 *pos += 1;
-                let body = parse_tokens(tokens, pos, &["done"])?;
+                let body = parse_tokens(tokens, pos, &["done"], depth, max_syntax_depth)?;
                 if body.lists.is_empty() {
                     return Err("Syntax error: unexpected `done`".to_string());
                 }
@@ -1387,7 +1443,7 @@ fn parse_command(
             "while" | "until" => {
                 let until = kw == "until";
                 *pos += 1;
-                let cond = parse_tokens(tokens, pos, &["do"])?;
+                let cond = parse_tokens(tokens, pos, &["do"], depth, max_syntax_depth)?;
                 if cond.lists.is_empty() {
                     return Err("Syntax error: unexpected `do`".to_string());
                 }
@@ -1395,7 +1451,7 @@ fn parse_command(
                     return Err("Syntax error: expected `do` in while/until loop".to_string());
                 }
                 *pos += 1;
-                let body = parse_tokens(tokens, pos, &["done"])?;
+                let body = parse_tokens(tokens, pos, &["done"], depth, max_syntax_depth)?;
                 if body.lists.is_empty() {
                     return Err("Syntax error: unexpected `done`".to_string());
                 }
@@ -1515,7 +1571,8 @@ fn parse_command(
                         *pos += 1;
                     }
                     let mut arm_pos = 0usize;
-                    let arm_body = parse_tokens(&arm_tokens, &mut arm_pos, &[])?;
+                    let arm_body =
+                        parse_tokens(&arm_tokens, &mut arm_pos, &[], depth, max_syntax_depth)?;
                     arms.push((patterns, arm_body, term));
                 }
                 if is_stop_word(tokens.get(*pos), &["esac"]) {
@@ -1559,7 +1616,8 @@ fn parse_command(
         skip_newlines(tokens, pos);
         if is_stop_word(tokens.get(*pos), &["{"]) || matches!(tokens.get(*pos), Some(Token::LParen))
         {
-            let body = parse_command(tokens, pos, stops)?.expect("compound function body");
+            let body = parse_command(tokens, pos, stops, depth, max_syntax_depth)?
+                .expect("compound function body");
             return Ok(Some(CommandNode::FuncDef {
                 name: fn_name,
                 body: Box::new(body),

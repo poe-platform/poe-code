@@ -1,4 +1,5 @@
 import "./pipestatus.wasm.test.mjs";
+import "./syntax-depth.wasm.test.mjs";
 import "./force-native-fs.wasm.test.mjs";
 import "./cd-diagnostic.wasm.test.mjs";
 import "./cd-path-bytes.wasm.test.mjs";

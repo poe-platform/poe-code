@@ -27,6 +27,8 @@ pub struct ShellLimits {
     pub max_directory_diagnostic_bytes: usize,
     pub max_input_bytes: usize,
     pub max_parse_units: usize,
+    /// Maximum nested shell commands admitted by the parser.
+    pub max_syntax_depth: usize,
     /// Maximum parser tokens per PDF reader, including nested objects and object streams.
     pub max_pdf_parser_tokens: usize,
     pub max_source_bytes: usize,
@@ -71,6 +73,7 @@ impl Default for ShellLimits {
             max_directory_diagnostic_bytes: usize::MAX,
             max_input_bytes: 16 * 1024 * 1024,
             max_parse_units: 100_000,
+            max_syntax_depth: usize::MAX,
             max_pdf_parser_tokens: 1_000_000,
             max_source_bytes: 16 * 1024 * 1024,
         }

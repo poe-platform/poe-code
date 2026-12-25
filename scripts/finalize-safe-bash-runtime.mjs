@@ -125,8 +125,9 @@ export function finalizeBundledRuntime(directory) {
   }
   shareBundledFontData(directory);
   shareBundledPrintFontData(directory);
-  const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
-  if (fs.existsSync(python)) {
+  for (const runtime of ["@antonz/python-wasi/dist/python.wasm", "safe-bash-command-python/dist/vendor/python.wasm"]) {
+    const python = path.join(modules, runtime);
+    if (!fs.existsSync(python)) continue;
     const original = fs.readFileSync(python);
     const stripped = stripWasmDebug(original);
     if (stripped !== original) fs.writeFileSync(python, stripped);

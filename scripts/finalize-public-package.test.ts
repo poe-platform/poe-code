@@ -384,11 +384,11 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(vol.toJSON()).toEqual(expected);
   });
-  it("strips only debug sections from the Python runtime without changing its executable behavior", () => {
+  it.each(["@antonz/python-wasi/dist/python.wasm", "safe-bash-command-python/dist/vendor/python.wasm"])("strips only debug sections from %s without changing its executable behavior", target => {
     const root = "/package";
     const executable = Buffer.from("0061736d010000000105016000017f0302010007070103616e7300000a06010400412a0b", "hex");
     const original = Buffer.concat([executable, Buffer.from([0, 13, 11]), Buffer.from(".debug_infox")]);
-    const target = "dist/node_modules/@antonz/python-wasi/dist/python.wasm";
+    target = "dist/node_modules/" + target;
     vol.reset();
     vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }) });
     for (const filename of [target, "dist/other.wasm"]) {

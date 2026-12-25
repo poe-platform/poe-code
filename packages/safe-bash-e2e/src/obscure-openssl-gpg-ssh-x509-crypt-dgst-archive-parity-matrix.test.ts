@@ -449,7 +449,7 @@ describe("obscure openssl, gpg, ssh, ssh-keygen, x509, crypt, dgst, and archive 
         `);
         assert.equal(res.exitCode, 0, res.stderr);
         assert.match(res.stdout, /bob,\?lice@\*\.com,!\*@evil\.com/);
-        assert.match(res.stdout, /Good "git" signature for principal with ED25519 key SHA256:/);
+        assert.match(res.stdout, /Good "git" signature with ED25519 key SHA256:/);
         assert.match(res.stdout, /Good "git" signature for alice@example\.com with ED25519 key SHA256:/);
         assert.match(res.stdout, /NEG=1 NS=1/);
       },

@@ -22,5 +22,9 @@
       "valid": false,
       "armor": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgGX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWEAAAAEZmlsZQAAAAAAAAAHdW5rbm93bgAAAFMAAAALc3NoLWVkMjU1MTkAAABA732Gi6RRc8pWAVQrQL86ovuc+cteHkO4FJyu5nFVhUfSLa8OgGsVTGxNaBbGAVGTYId75ypVYaQ5SptiSgQiCA==\n-----END SSH SIGNATURE-----\n"
     }
-  ]
+  ],
+  "successOutput": {
+    "check-novalidate": "Good \"file\" signature with ED25519 key SHA256:1Lt0B6m58n9i5yp9hABit7qhCJ/7aR7kRxt8QRziO8k\n",
+    "verify": "Good \"file\" signature for alice with ED25519 key SHA256:1Lt0B6m58n9i5yp9hABit7qhCJ/7aR7kRxt8QRziO8k\n"
+  }
 }

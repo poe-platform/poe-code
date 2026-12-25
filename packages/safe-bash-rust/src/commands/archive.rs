@@ -13857,10 +13857,14 @@ fn cmd_ssh_keygen(
                 return err_out("Signature verification failed\n", 1);
             }
             let fp = ssh_fingerprint_sha256(pub_key);
+            let principal = if action == "verify" {
+                format!(" for {}", signer_identity.as_deref().unwrap_or(""))
+            } else {
+                String::new()
+            };
             return ok_out(&format!(
-                "Good \"{}\" signature for {} with ED25519 key {fp}\n",
-                String::from_utf8_lossy(sig_ns),
-                signer_identity.as_deref().unwrap_or("principal")
+                "Good \"{}\" signature{principal} with ED25519 key {fp}\n",
+                String::from_utf8_lossy(sig_ns)
             ));
         }
     }

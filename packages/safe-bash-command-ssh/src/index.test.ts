@@ -311,7 +311,7 @@ test("ssh-keygen bounds signing payloads and allowed signer files", async () => 
   await assert.rejects(readFuseFile(fs, "/large.sig"));
 });
 
-const signatures: {payload: string; publicKey: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+const signatures: {payload: string; publicKey: string; successOutput: Record<string, string>; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
 for (const vector of signatures.vectors) {
   test(`SSHSIG ${vector.valid ? "verifies" : "rejects"} the declared ${vector.algorithm} hash through Rust`, async t => {
     for (const method of ["verify", "importKey"] as const) {
@@ -320,15 +320,20 @@ for (const vector of signatures.vectors) {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/signature", new TextEncoder().encode(vector.armor));
     await writeFuseFile(fs, "/allowed", new TextEncoder().encode(`alice ${signatures.publicKey}\n`));
-    for (const mode of ["verify", "check-novalidate"]) {
+    for (const mode of ["check-novalidate", "verify"]) {
       const args = ["-Y", mode, "-n", "file", "-s", "/signature"];
       if (mode === "verify") args.push("-I", "alice", "-f", "/allowed");
       const result = await runCmd(createSshKeygenCommand(), fs, args, signatures.payload);
       assert.equal(result.exitCode, vector.valid ? 0 : 1, result.stderr);
-      if (vector.valid) assert.match(result.stdout, /Good "file" signature/);
+      if (vector.valid) assert.deepEqual(result, { exitCode: 0, stdout: signatures.successOutput[mode], stderr: "" });
       else assert.equal(result.stdout, "");
       assert.equal((await runCmd(createSshKeygenCommand(), fs, args, "tampered")).exitCode, 1);
+      if (vector.valid && mode === "check-novalidate") {
+        assert.deepEqual(await runCmd(createSshKeygenCommand(), fs, [...args, "-I", "unvalidated"], signatures.payload), result);
+      }
     }
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/signature")), vector.armor);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/allowed")), `alice ${signatures.publicKey}\n`);
   });
 }
 

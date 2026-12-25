@@ -611,7 +611,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
             sshKey({action: "verify", key: plainSignature, namespace, payload: Array.from(payload)});
             context.signal.throwIfAborted();
-            await writeText(context.stdout, `Good "${signature.namespace}" signature for ${signerIdentity ?? "principal"} with ${signature.algorithm} key ${signature.fingerprint}\n`);
+            await writeText(context.stdout, `Good "${signature.namespace}" signature${yAction === "verify" ? ` for ${signerIdentity}` : ""} with ${signature.algorithm} key ${signature.fingerprint}\n`);
             return { exitCode: 0 };
           }
           throw new PublicDiagnostic(`unsupported operation for -Y: "${yAction}"`);

@@ -1,11 +1,12 @@
 // gzip checks pattern sources in order, deferring regular files and regexes to grep.
 pub(super) fn information_option(
     args: &[String],
+    stop_at_operand: bool,
     mut pattern_file: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Option<&'static str>, String> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
-        if arg == "--" {
+        if arg == "--" || stop_at_operand && (!arg.starts_with('-') || arg == "-") {
             break;
         }
         if let Some(name) = arg.strip_prefix("--") {

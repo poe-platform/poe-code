@@ -5369,9 +5369,10 @@ fn cmd_grep(
         stderr: format!("{invoked_as}: {message}\n"),
         exit_code: 2,
     };
+    let stop_at_operand = env.contains_key("POSIXLY_CORRECT");
     let mut zgrep_stdin_patterns = None;
     let information_args = if invoked_as == "zgrep" {
-        match zgrep::information_option(args, |file| {
+        match zgrep::information_option(args, stop_at_operand, |file| {
             if file == "-" {
                 if zgrep_stdin_patterns.is_none() {
                     let mut bytes = Vec::new();
@@ -5434,6 +5435,10 @@ fn cmd_grep(
         }
         if !arg.starts_with('-') || arg == "-" {
             targets.push(arg.to_owned());
+            if stop_at_operand {
+                targets.extend(args_iter.map(str::to_owned));
+                break;
+            }
             continue;
         }
         if arg[1..].bytes().all(|b| b.is_ascii_digit()) {

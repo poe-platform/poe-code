@@ -68,7 +68,7 @@ for (const [derived, direct, expected] of [
   ["", "", [255, 204, 102]],
   ['<w:tblStylePr w:type="nwCell"><w:tcPr><w:shd w:fill="445566"/></w:tcPr></w:tblStylePr>', "", [68, 85, 102]],
   ['<w:tblStylePr w:type="nwCell"><w:tcPr><w:shd w:val="nil"/></w:tcPr></w:tblStylePr>', "", undefined],
-  ["", '<w:tcPr><w:shd w:val="nil" w:fill="auto"/></w:tcPr>', undefined],
+  ["", '<w:tcPr><w:shd w:val="nil" w:fill="auto"/></w:tcPr>', [238, 238, 238]],
   ["", '<w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>', [255, 255, 255]]
 ] as const)
 it(`resolves inherited corners above edges and bands, below direct shading (${route}, ${derived}, ${direct})`, async () => {

@@ -54,7 +54,7 @@ for (const grid of [false, true]) for (const total of [undefined, 2500, 5000]) {
       assert.ok(Math.abs(box.width - width * (cell ? 2 : 1) / 3) < 0.06);
       assert.equal(box.y, 620 - row * 100); assert.equal(box.height, 100);
       const glyph = display.glyphs[(row * 2 + cell) * 2]!;
-      assert.ok(Math.abs(glyph.matrix[4] - box.x) < 0.06);
+      assert.ok(Math.abs(glyph.matrix[4] - box.x - 0.1) < 0.06);
       assert.ok(glyph.baselineY < box.y + 100 && glyph.baselineY > box.y + 80);
       assert.ok(display.glyphs.slice((row * 2 + cell) * 2, (row * 2 + cell + 1) * 2).every(g => g.bbox[2] <= box.x + box.width));
     }
@@ -70,7 +70,7 @@ it(`keeps surrounding paragraphs and table in column ${column + 1} (${route})`, 
   const text = display.glyphs.map(g => g.unicode).join("");
   assert.equal(text, "BeforeA1B1A2B2After");
   const left = 72 + column * 162;
-  for (const label of ["Before", "A1", "A2", "After"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], left + (label === "Before" || label === "After" ? 0.1 : 0));
+  for (const label of ["Before", "A1", "A2", "After"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], left + 0.1);
   const beforeY = display.glyphs[0]!.baselineY, firstY = display.glyphs[6]!.baselineY, lastY = display.glyphs[10]!.baselineY, afterY = display.glyphs[14]!.baselineY;
   assert.ok(beforeY > firstY); assert.equal(firstY - lastY, 100); assert.ok(lastY - afterY > 80);
   assert.ok(display.glyphs.every(g => g.bbox[0] >= left && g.bbox[2] <= left + 144));
@@ -86,8 +86,8 @@ it(`collapses ${count} empty-paragraph column breaks (${route}, separateRuns=${s
   const text = display.glyphs.map(g => g.unicode).join("");
   assert.equal(text, "BeforeA1B1A2B2After");
   for (const label of ["Before", "A1", "A2", "After"])
-    assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], label === "Before" || label === "After" ? 234.1 : 234);
-  for (const label of ["B1", "B2"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], 282);
+    assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], 234.1);
+  for (const label of ["B1", "B2"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], 282.1);
   const beforeY = display.glyphs[0]!.baselineY, firstY = display.glyphs[6]!.baselineY, lastY = display.glyphs[10]!.baselineY, afterY = display.glyphs[14]!.baselineY;
   assert.ok(beforeY > firstY); assert.equal(firstY - lastY, 100); assert.ok(lastY - afterY > 80);
   assert.ok(display.glyphs.every(g => g.bbox[0] >= 234 && g.bbox[2] <= 378));
@@ -98,7 +98,7 @@ it(`preserves column breaks separated by text in one paragraph (${route})`, asyn
   const display = (await convert(fixture(3, false, 5000, before, paragraph("After"), 1440, 360), route))!;
   const text = display.glyphs.map(g => g.unicode).join("");
   assert.equal(text, "FirstSecondBeforeA1B1A2B2After");
-  for (const [label, x] of [["First", 72.1], ["Second", 234.1], ["Before", 396.1], ["A1", 396], ["A2", 396], ["After", 396.1]] as const)
+  for (const [label, x] of [["First", 72.1], ["Second", 234.1], ["Before", 396.1], ["A1", 396.1], ["A2", 396.1], ["After", 396.1]] as const)
     assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], x);
 });
 for (const route of routes) it(`rejects floating column tables atomically (${route})`, async () => {

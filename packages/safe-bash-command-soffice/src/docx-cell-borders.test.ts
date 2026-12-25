@@ -290,8 +290,12 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
     assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);
     assert.ok(page.glyphs.filter(g => g.unicode === "R").every(g => g.clipPaths?.length));
-    assert.ok(page.glyphs.slice(-5).every(g => !g.clipPaths?.length));
-    assert.equal(page.glyphs.slice(-5).map(g => g.unicode).join(""), "After");
+    const after = page.glyphs.slice(page.glyphs.findIndex(g => g.unicode === "A"));
+    assert.equal(after.map(g => g.unicode).join(""), "After");
+    for (const glyph of after) assert.deepEqual(glyph.clipPaths, [[
+      {kind: "move", x: 0, y: 0}, {kind: "line", x: 612, y: 0},
+      {kind: "line", x: 612, y: 792}, {kind: "line", x: 0, y: 792}, {kind: "close"}
+    ]], "text after the table has only the page clip");
   });
 
   if (mode === "sync" || mode === "soffice")
@@ -324,7 +328,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     const cell = (text: string, borders = "") => `<w:tc><w:tcPr><w:tcBorders>${borders}</w:tcBorders><w:shd w:fill="EEEEEE"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
     const red = (side: string, size = 16) => `<w:${side} w:val="single" w:sz="${size}" w:color="CC3300"/>`;
     const row = (cells: string) => `<w:tr><w:trPr><w:trHeight w:val="1000" w:hRule="exact"/></w:trPr>${cells}</w:tr>`;
-    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>${blue}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${row(cell("A") + cell("B", red("bottom")))}${row(cell("C", red("right")) + cell("D", red("left", 24) + '<w:top w:val="nil"/>' + red("bottom")))}${row(cell("E") + cell("F"))}${row(cell("G") + cell("H"))}</w:tbl></w:body></w:document>`)});
+    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>${blue}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${row(cell("A") + cell("B", red("bottom")))}${row(cell("C", red("right")) + cell("D", red("left", 24) + '<w:top w:val="nil"/>' + red("bottom")))}${row(cell("E") + cell("F"))}${row(cell("G") + cell("H"))}</w:tbl><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`)});
     const result = await convert(input);
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
@@ -343,10 +347,11 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     const vertical = redPaths[1]!.segments.slice(-2);
     assert.ok("x" in vertical[0]! && "x" in vertical[1]!);
     assert.equal(vertical[0]!.x, vertical[1]!.x);
-    assert.equal(vertical[0]!.x, 174.25);
+    // Two 120pt columns start at the 72pt default page margin.
+    assert.equal(vertical[0]!.x, 192.25);
     for (const path of [redPaths[0]!, redPaths[2]!]) {
       const start = path.segments.at(-2)!;
-      assert.ok("x" in start && start.x >= 172.75, "horizontal override stays in the last column");
+      assert.ok("x" in start && start.x >= 190.75, "horizontal override stays in the last column");
     }
   });
 

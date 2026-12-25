@@ -42,7 +42,7 @@ export function numericToken(token: string, budget: Budget): Numeric | undefined
   budget.step(Math.ceil(token.length / 32));
   const end = token.indexOf("\0");
   const text = end < 0 ? token : token.slice(0, end);
-  if (/^[+-]?s?nan[0-9]*$/iu.test(text)) return new Decimal("0", NaN, false, "null", NaN);
+  if (/^[+-]?s?nan$/iu.test(text)) return new Decimal("0", NaN, false, "null", NaN);
   if (/^[+-]?inf(?:inity)?$/iu.test(text)) {
     const negative = text[0] === "-";
     const value = negative ? -Infinity : Infinity;

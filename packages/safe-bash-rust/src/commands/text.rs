@@ -792,7 +792,7 @@ fn cmd_sed(
         quiet = true;
     }
     if in_place {
-        if files.is_empty() || files.iter().any(|f| f == "-") {
+        if files.is_empty() {
             return err_out("sed: in-place editing requires named files\n", 2);
         }
         if in_place_suffix.contains('/') || in_place_suffix.contains('\0') {

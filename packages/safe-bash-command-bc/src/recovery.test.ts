@@ -50,6 +50,29 @@ for (const [program, stdout, stderr] of [
   });
 }
 
+// GNU bc 1.07.1 records "4\n", status 0 and "Parameter number mismatch"
+// for the original extra-argument case; retain this interpreter's diagnostic.
+for (const [program, stdout, functionName] of [
+  ["define f(x){return(x)}\nf(1,2);9\n4\n", "4\n", "(main)"],
+  ["define f(x){return(x)}\n1;f();9\nf(3);4\n", "1\n3\n4\n", "(main)"],
+  ["define f(a[]) { return 0; }; f();9\n4\n", "4\n", "(main)"],
+  ["define f(a[]) { return 0; }; f(x[], y[]);9\n4\n", "4\n", "(main)"],
+  ["x=7\ndefine f(x){if(x) return f(x-1); return f();}\nf(2);x=9\nx\ndefine f(x){return(x)}\nf(3)\n", "7\n3\n", "f"],
+] as const) {
+  test(`bc recovers from user-function argument count errors: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program), {
+      exitCode: 0, stdout,
+      stderr: `bc: Runtime error (func=${functionName}): Function f argument count mismatch.\n`,
+    });
+  });
+}
+
+test("bc retains matching-arity calls and recursion", async () => {
+  assert.deepEqual(await evaluate("define f(x){if(x==0) return 0; return 1+f(x-1);}\nf(3);9\n4\n"), {
+    exitCode: 0, stdout: "3\n9\n4\n", stderr: "",
+  });
+});
+
 // Recorded GNU bc 1.07.1 zero-divisor cases, retaining division controls.
 for (const [operator, message] of [["%", "Modulo by zero"], ["/", "Divide by zero"]] as const) {
   for (const assignment of ["", "="]) {

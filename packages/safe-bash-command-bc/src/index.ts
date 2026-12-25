@@ -1362,7 +1362,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
           if (callStack.length >= limits.maxRecursionDepth) throw new Error(`bc function recursion depth exceeded (${limits.maxRecursionDepth})`);
           const frame = { name: expr.name, ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
-          if (args.length !== fn.params.length) throw new Error(`Function ${expr.name} argument count mismatch.`);
+          if (args.length !== fn.params.length) throw new ArithmeticError(`Function ${expr.name} argument count mismatch.`);
           for (let i = 0; i < fn.params.length; i++) {
             const param = fn.params[i]!;
             const arg = args[i]!;

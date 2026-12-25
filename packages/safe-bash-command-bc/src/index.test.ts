@@ -864,7 +864,7 @@ for (const [program, stdout] of [
   });
 }
 
-for (const program of ["define f(a[]) { return a[0]; }; f(1)", "define f(a) { return a; }; f(x[])", "x[]+1", "define f(a[]) { return 0; }; f()", "define f(a[]) { return 0; }; f(x[], y[])"]) {
+for (const program of ["define f(a[]) { return a[0]; }; f(1)", "define f(a) { return a; }; f(x[])", "x[]+1"]) {
   test(`bc rejects scalar and array type mismatches: ${program}`, async () => {
     const result = await evaluate(program);
     assert.equal(result.exitCode, 1);

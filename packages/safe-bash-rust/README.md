@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `LC_ALL=C sed 's/[[=a=]]/X/g'` replaces each `a`, as does `[[.a.]]`. These bracket elements support single ASCII characters, including punctuation; collating symbols also work as range endpoints. Multi-character symbols and locale-wide equivalence expansion are outside this profile.
+
 Native `awk` supports `asorti(a, b, "@ind_num_asc")` to sort array keys numerically, preserving original keys such as `"02"` and `"2"`. Omitted, empty, or `@ind_str_asc` ordering sorts keys as strings; other ordering modes and custom comparators are unsupported.
 
 Native `awk` supports content-based fields with `FPAT`: `awk 'BEGIN{FPAT="[0-9]+"}{print NF,$1,$2}'` reads `a12b345c` as `2 12 345`. Assigning `FS`, `FIELDWIDTHS`, or `FPAT` selects that splitting mode for subsequent records and assignments to `$0`. Pattern matching and retained fields obey work, memory, and field-count limits.

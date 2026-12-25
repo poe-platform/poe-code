@@ -2983,6 +2983,14 @@ fn parse_rx_branches(
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
+                    if sed_command && c == '[' && matches!(chars.get(*idx), Some('.' | '=')) {
+                        let value = super::text::sed_collating_char(
+                            chars[*idx],
+                            &mut chars[*idx + 1..].iter().copied(),
+                        )?;
+                        *idx += 4;
+                        return Ok(value);
+                    }
                     if c != '\\' {
                         return Ok(c);
                     }

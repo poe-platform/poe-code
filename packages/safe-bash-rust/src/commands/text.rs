@@ -1022,8 +1022,27 @@ fn check_sed_branches(
     Ok(())
 }
 
+pub(super) fn sed_collating_char(
+    kind: char,
+    chars: &mut impl Iterator<Item = char>,
+) -> Result<char, &'static str> {
+    // The admitted C-locale profile has single ASCII elements, no locale expansion.
+    let c = chars
+        .next()
+        .filter(char::is_ascii)
+        .ok_or("invalid collation character")?;
+    if chars.next() != Some(kind) || chars.next() != Some(']') {
+        return Err("invalid collation character");
+    }
+    Ok(c)
+}
+
 fn sed_bracket_char(chars: &mut std::str::Chars<'_>, shorthands: bool) -> Result<char, &'static str> {
     let c = chars.next().ok_or("unterminated bracket expression")?;
+    if c == '[' && let Some(kind @ ('.' | '=')) = chars.clone().next() {
+        chars.next();
+        return sed_collating_char(kind, chars);
+    }
     if c != '\\' {
         return Ok(c);
     }
@@ -1072,9 +1091,6 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
                     chars = tail.chars();
                     continue;
                 }
-                if rest.starts_with("[.") || rest.starts_with("[=") {
-                    return Err("collating and equivalence classes are not supported".into());
-                }
                 let shorthand = |s: &str| {
                     matches!(
                         s.as_bytes(),
@@ -1093,7 +1109,10 @@ pub(super) fn sed_pattern(source: &str, extended: bool, bracket_shorthands: bool
                     && !tail.is_empty()
                     && !tail.starts_with(']')
                 {
-                    if bracket_shorthands && shorthand(tail) {
+                    if rest.starts_with("[=")
+                        || tail.starts_with("[=")
+                        || bracket_shorthands && shorthand(tail)
+                    {
                         return Err("character class cannot be a range endpoint".into());
                     }
                     chars = tail.chars();

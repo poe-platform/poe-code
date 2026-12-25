@@ -13,7 +13,15 @@ fn scaled_rotated_scan_retains_geometry_pixels_and_fitted_text() {
     let input = include_bytes!("fixtures/crop-userunit.pdf");
     let result = recognize_pdf(
         input,
-        &Options::default(),
+        &Options {
+            // Retained visible text is hidden from redo OCR, so the scan's
+            // native resolution must fit without a 400-DPI text canvas.
+            limits: poe_tesseract::Limits {
+                max_pixels: 3_000_000,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
         &PdfOptions {
             redo_ocr: true,
             rotate_pages: true,

@@ -255,7 +255,10 @@ pub fn recognize_pdf(
         }
         let mut geometry = geometry(&doc, id)?;
         let unit = user_unit(&doc, id)?;
-        let dpi = page_dpi(&doc, id, unit)?.max(pdf_options.oversample).max(1);
+        // Redo hides retained visible text, so it must not raise the raster DPI.
+        let dpi = page_dpi(&doc, id, unit, !pdf_options.redo_ocr)?
+            .max(pdf_options.oversample)
+            .max(1);
         // The rasterizer uses physical DPI; the retained page uses PDF units.
         let scale = 72. / (f64::from(dpi) * unit);
         let pixel_width = ((geometry[2] - geometry[0]) / scale).ceil();
@@ -537,13 +540,14 @@ fn append_skipped(text: &mut String, first: u32, last: u32) {
     }
 }
 
-fn page_dpi(doc: &Document, id: ObjectId, unit: f64) -> Result<u32, String> {
+fn page_dpi(doc: &Document, id: ObjectId, unit: f64, render_text: bool) -> Result<u32, String> {
     fn scan(
         doc: &Document,
         data: &[u8],
         resources: &Dictionary,
         mut matrix: [f64; 6],
         depth: usize,
+        render_text: bool,
     ) -> Result<f64, String> {
         if depth > 64 {
             return Err("PDF resource depth limit exceeded".into());
@@ -638,12 +642,13 @@ fn page_dpi(doc: &Document, id: ObjectId, unit: f64) -> Result<u32, String> {
                                 local,
                                 multiply(matrix, transform),
                                 depth + 1,
+                                render_text,
                             )?);
                         }
                         _ => {}
                     }
                 }
-                "Tj" | "TJ" | "'" | "\"" if mode != 3 => maximum = maximum.max(400.),
+                "Tj" | "TJ" | "'" | "\"" if mode != 3 && render_text => maximum = maximum.max(400.),
                 "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" => {
                     maximum = maximum.max(400.)
                 }
@@ -663,6 +668,7 @@ fn page_dpi(doc: &Document, id: ObjectId, unit: f64) -> Result<u32, String> {
         &resources,
         [unit, 0., 0., unit, 0., 0.],
         0,
+        render_text,
     )?;
     Ok(if dpi > 0. { dpi.ceil() as u32 } else { 400 })
 }

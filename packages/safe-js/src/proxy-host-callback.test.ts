@@ -3,6 +3,7 @@ import { run } from "./run.js";
 import { createRealm } from "./realm.js";
 import { dump } from "./dump.js";
 import { restore } from "./restore.js";
+import { declareHostOperation } from "./interp/host-bridge.js";
 
 it.each([
   'return await host(new Proxy(x=>x+1,{get apply(){return (t,r,args)=>Reflect.apply(t,r,args)*3}}))',
@@ -48,4 +49,32 @@ it("restores a Proxy callback before its host invocation", async () => {
     expect(await run(source, { bindings, snapshot: restore(wire, { source }) }))
       .toMatchObject({ ok: true, returnValue: 10 });
   } finally { await completed; }
+});
+
+it("preserves a revoked callback rejection across repeated pending host checkpoints", async () => {
+  const source = "const r=Proxy.revocable(()=>0,{});r.revoke();return await host(r.proxy)";
+  let snapshot: ReturnType<typeof JSON.parse> | undefined;
+  for (let cycle = 0; cycle < 3; cycle++) {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => {release = resolve;});
+    let called!: () => void;
+    const observed = new Promise<void>(resolve => {called = resolve;});
+    const errors: unknown[] = [];
+    const execution = run(source, {snapshot, bindings: {
+      host: declareHostOperation(async (callback: () => Promise<unknown>) => {
+        const error = await callback().catch(error => error);
+        errors.push(error);
+        called();
+        await pending;
+        return error.name;
+      }, "re-issue")
+    }});
+    try {
+      await observed;
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toBeInstanceOf(TypeError);
+      snapshot = JSON.parse(await dump(execution));
+    } finally {release(); await execution;}
+    await expect(execution).resolves.toMatchObject({ok: true, returnValue: "TypeError"});
+  }
 });

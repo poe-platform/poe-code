@@ -44,7 +44,7 @@ import {
   typedArrayStorage,
   isNumericTypedArray
 } from "./typed-array.js";
-import { createSubsetErrorValue } from "./exceptions.js";
+import { coerceThrownValue, createSubsetErrorValue } from "./exceptions.js";
 import { bindOtelSpan, getBoundOtelSpan } from "../observability/otel.js";
 import {
   readRegisteredPendingHostCallPolicy,
@@ -988,7 +988,8 @@ function wrapSandboxClosureForHost(
             onSharedBuffer
           });
         }
-
+        if (index !== undefined && callbacks !== undefined && !isFatalBridgeError(error))
+          capture("rejected", coerceThrownValue(error, budget, stackFrames));
         throw error;
       }
 

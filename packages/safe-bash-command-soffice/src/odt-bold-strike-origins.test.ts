@@ -56,8 +56,7 @@ it(`matches recorded physical glyph origins at ODT ${width} strike boundaries ($
   for (const [index, glyph] of display.glyphs.entries()) {
     assert.equal(glyph.fontName, sample.font);
     assert.equal(glyph.fontSize, sample.size);
-    // The synchronous PDF writer serializes color components to six decimals.
-    assert.deepEqual(glyph.color, route === "sync" ? {r: 0.203922, g: 0.4, b: 0.639216} : {r: 52 / 255, g: 102 / 255, b: 163 / 255});
+    assert.deepEqual(glyph.color, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
     // An empty common style keeps the same physical portion edges as a
     // decorated one. Only the empty automatic style is a plain-text control.
     const expected = width === "none" && !named ? sample.plain : sample.x;

@@ -1346,7 +1346,8 @@
         "$TURBO_ROOT$/packages/lua-rust/**",
         "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
-        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs",
+        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/native.rs"
       ],
       "cache": false
     },
@@ -1394,7 +1395,9 @@
         "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
         "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json",
         "$TURBO_ROOT$/packages/safe-bash-command-wget/Cargo.toml",
-        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs"
+        "$TURBO_ROOT$/packages/safe-bash-command-wget/src/*.rs",
+        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/native.rs",
+        "$TURBO_ROOT$/packages/safe-bash-command-mupdf-wasm/src/fixtures/**"
       ],
       "cache": false,
       "dependsOn": [

@@ -23,6 +23,8 @@ await shell.exec('mutool clean -gg /report.pdf /clean.pdf');
 
 This is a standalone plugin. Register it explicitly; it is not part of Safe Bash's default commands. `replace: true` replaces an existing `mutool` registration. `createMupdfCommand()` creates a single command definition, and `createMupdfCommands()` returns the command list.
 
+The Rust shell also provides a native `mutool draw -N -q -F png -o rendered.png input.pdf` profile. It renders one PDF page at 72 DPI through the supplied SafeFS using the Rust PDF renderer, with ICC disabled. Append a positive page number to select a page from a multi-page PDF. This profile requires `-N`, `-F png`, and a literal output filename; other formats, subcommands, output templates, and page ranges require the upstream plugin. Native input, output, memory, parser work, filesystem quotas, and cancellation limits apply before atomic output publication.
+
 The packaged engine is built from MuPDF 1.28.6 with its bundled document codecs, fonts and color profiles. A small renderer checkpoint lets Bun interrupt CPU-heavy rendering. JavaScript execution (`mutool run` and PDF scripts), host networking, GUI and native crypto integrations are disabled. PDF processing and rendering stay inside the supplied filesystem.
 
 Node.js, Bun and browser Web Workers use the shared Safe Bash WASM worker runtime. Browsers require cross-origin isolation for `SharedArrayBuffer`. `preloadMupdfWasm()` loads the trusted packaged assets before the host restricts filesystem access.

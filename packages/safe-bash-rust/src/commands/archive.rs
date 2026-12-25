@@ -17,6 +17,8 @@ mod seven_zip;
 mod xxd;
 mod zip_stage;
 mod gpg_digest;
+#[path = "../../../safe-bash-command-mupdf-wasm/src/native.rs"]
+mod mutool;
 #[cfg(test)]
 #[path = "archive/zip_move_tests.rs"]
 mod zip_move_tests;
@@ -66,6 +68,7 @@ pub fn try_run_archive_command(
         ));
     }
     match cmd {
+        "mutool" => Some(mutool::execute(args, cwd, fs, budget)),
         "jpegtran" => Some(super::jpegtran::execute(args, cwd, fs, budget)),
         "base64" | "base32" | "basenc" => Some(run_base_cmd(
             cmd,

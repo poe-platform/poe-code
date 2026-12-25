@@ -934,7 +934,7 @@ pub(super) fn encode(w: usize, h: usize, pixels: &[[u8; 4]], format: &str, mode:
     let png = matches!(format,"PNG"|"RGBA"|"PNG1"|"PNG8");
     let rgb = format=="PNG" && pixels.iter().all(|p| p[3] == 255);
     let mut raw = match format {
-        "PNG" | "RGBA" | "PNG1" | "PNG8" => vec![],
+        "PNG" | "RGBA" | "PNG1" | "PNG8" => Vec::with_capacity(w.checked_mul(4)?.checked_add(1)?.checked_mul(h)?),
         "PBM" => format!("P4\n{w} {h}\n").into_bytes(),
         "PGM" => format!("P5\n{w} {h}\n255\n").into_bytes(),
         "PPM" => format!("P6\n{w} {h}\n255\n").into_bytes(),
@@ -1014,7 +1014,6 @@ fn postscript_page(w: usize, h: usize, pixels: &[[u8; 4]], dpi: [f64; 2], eps: b
 }
 
 pub(super) fn encode_png(w: usize, h: usize, depth: u8, color: u8, dpi: Option<[f64; 2]>, raw: &[u8]) -> Vec<u8> {
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut ihdr = [0; 13];
     ihdr[..4].copy_from_slice(&(w as u32).to_be_bytes());
     ihdr[4..8].copy_from_slice(&(h as u32).to_be_bytes());
@@ -1028,6 +1027,9 @@ pub(super) fn encode_png(w: usize, h: usize, depth: u8, color: u8, dpi: Option<[
         field
     });
     let compressed = crate::commands::codecs::zlib_compress(raw);
+    // Signature and IHDR/pHYs/IDAT/IEND framing occupy at most 78 bytes.
+    let mut out = Vec::with_capacity(compressed.len().saturating_add(78));
+    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
     for (tag, data) in [(b"IHDR", ihdr.as_slice())].into_iter()
         .chain(phys.as_ref().map(|bytes| (b"pHYs", bytes.as_slice())))
         .chain([(b"IDAT", compressed.as_slice()), (b"IEND", &[][..])]) {
@@ -1187,6 +1189,14 @@ impl PageSource<'_> {
             [(boxpt[0] * sx - left).min(w as f64), (boxpt[1] * sy - top).min(h as f64)]
         } else { [w as f64, h as f64] };
         let count = w.checked_mul(h)?;
+        // Admit the canvas and encoding peak before allocating pixels. PNG keeps
+        // raw rows, the deflater's growing output, and the final PNG together;
+        // its fixed window, hash chains, tokens and trees fit within two MiB.
+        let memory = self.objects.tokens.memory.clone();
+        let _raster_memory = match &memory {
+            Some(memory) => Some(memory.reserve_temporary(count.checked_mul(24)?.checked_add(2 * 1024 * 1024)?).ok()?),
+            None => None,
+        };
         let process = opt.overprint && opt.backend == RasterBackend::Splash;
         let mut group_bytes = count.checked_mul(if process { 8 } else { 4 })?;
         if group_bytes > opt.limit { return None; }
@@ -1659,8 +1669,13 @@ impl PageSource<'_> {
         }
         // Encoders need physical DPI, not pixels per PDF coordinate unit.
         let dpi = dpi.map(|v| v / user_unit);
+        let retain = |output: Option<Vec<u8>>| {
+            let output = output?;
+            self.objects.tokens.reserve(output.capacity())?;
+            Some(output)
+        };
         if let Some((compression, dither)) = opt.tiff {
-            return crate::commands::archive::tiff::encode(&pixels, w, dpi, if opt.transparent { "rgba" } else { opt.color }, compression, dither, opt.limit);
+            return retain(crate::commands::archive::tiff::encode(&pixels, w, dpi, if opt.transparent { "rgba" } else { opt.color }, compression, dither, opt.limit));
         }
         if let Some((quality, color, progressive, optimize)) = opt.jpeg {
             use crate::commands::archive::jpeg;
@@ -1670,13 +1685,13 @@ impl PageSource<'_> {
                     p[..3].fill(if opt.color == "mono" { if lum < 128 { 0 } else { 255 } } else { lum });
                 }
             }
-            return jpeg::encode(jpeg::Input::Page {
+            return retain(jpeg::encode(jpeg::Input::Page {
                 width: w, height: h, pixels: &pixels, quality, optimize,
                 dpi: dpi.map(|v| v as u16), color, progressive,
-            }, opt.limit).ok();
+            }, opt.limit).ok());
         }
         if matches!(opt.format, "PS" | "EPS") {
-            return postscript_page(w, h, &pixels, dpi, opt.format == "EPS", opt.paper, opt.limit);
+            return retain(postscript_page(w, h, &pixels, dpi, opt.format == "EPS", opt.paper, opt.limit));
         }
         let format = if opt.backend == RasterBackend::Cairo && opt.format == "PNG" && !opt.transparent {
             match opt.color {
@@ -1702,7 +1717,7 @@ impl PageSource<'_> {
                 p[..3].fill(if lum < threshold { 0 } else { 255 });
             }
         }
-        encode(w, h, &pixels, format, opt.color, (opt.format == "PNG").then_some(dpi))
+        retain(encode(w, h, &pixels, format, opt.color, (opt.format == "PNG").then_some(dpi)))
     }
 }
 

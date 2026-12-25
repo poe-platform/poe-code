@@ -550,6 +550,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "pdftotext",
     "pdftohtml",
     "pdftoppm",
+    "mutool",
     "pdftocairo",
     "pdfimages",
     "diffpdf",

@@ -1,4 +1,5 @@
 import "./seven-zip.wasm.test.mjs";
+import "./mutool.wasm.test.mjs";
 import "./wget.wasm.test.mjs";
 import "./duckdb.wasm.test.mjs";
 import "./curl.wasm.test.mjs";

@@ -383,10 +383,20 @@ impl super::png_pixels::Raster {
         });
     }
 
-    pub fn posterize(&mut self, levels: f64) {
+    pub fn posterize(&mut self, levels: f64, mut channels: [bool; 4]) {
         let max = levels - 1.;
         let step = 255. / max;
-        self.map_rgb(|v| ((v / 255. * max).round() * step).round() as u8);
+        let lut: [u8; 256] = std::array::from_fn(|v| {
+            ((v as f64 / 255. * max).round() * step).round() as u8
+        });
+        channels[3] &= self.alpha;
+        for pixel in &mut self.pixels {
+            for (value, selected) in pixel.iter_mut().zip(channels) {
+                if selected {
+                    *value = lut[usize::from(*value)];
+                }
+            }
+        }
     }
 
     pub fn gamma(&mut self, gamma: f64, mut channels: [bool; 4]) {

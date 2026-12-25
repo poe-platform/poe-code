@@ -13715,7 +13715,7 @@ fn cmd_magick(
         Histogram(magick_histogram::Adjustment<'a>),
         Sepia(f64),
         Solarize(f64, Option<[bool; 4]>),
-        Posterize(f64),
+        Posterize(f64, [bool; 4]),
         UniqueColors,
         Raise(Geometry, bool),
         Vignette([u8; 4]),
@@ -14373,7 +14373,14 @@ fn cmd_magick(
                         })
                     }
                     "-solarize" => PixelOp::Solarize(magick_fuzz(value), channels),
-                    _ => PixelOp::Posterize(js_number(value, 0.).round().clamp(2., 256.)),
+                    _ => PixelOp::Posterize(
+                        js_number(value, 0.).round().clamp(2., 256.),
+                        if arg == "-posterize" {
+                            channels.unwrap_or([true; 4])
+                        } else {
+                            [true, true, true, false]
+                        },
+                    ),
                 });
                 i += 1;
             }
@@ -14690,7 +14697,7 @@ fn cmd_magick(
                         image.width = image.pixels.len();
                         image.height = 1;
                     }
-                    PixelOp::Posterize(levels) => image.posterize(*levels),
+                    PixelOp::Posterize(levels, ch) => image.posterize(*levels, *ch),
                     PixelOp::Raise(g, raised) => image.raise(*g, *raised),
                     PixelOp::Vignette(bg) => image.vignette(*bg),
                     PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, budget.limits.max_input_bytes)?,
@@ -24157,16 +24164,6 @@ mod media_unit_tests {
                 "-solarize",
                 "50%",
                 "f93de3f701daa27cb2492edcbf14be8557e85f9e20690630e6a51bd2f48f9e3e",
-            ),
-            (
-                "-posterize",
-                "3",
-                "ef2ec718a4948e64591826872be0b7cc556ebba76e19f0b2ffff5e43a01a6306",
-            ),
-            (
-                "-posterize",
-                "bad",
-                "528de11924ff264a05c8aeeacc383cee9199fff93bc1eca0069af48f5f888c17",
             ),
             (
                 "-colors",

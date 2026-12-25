@@ -7,6 +7,7 @@ mod magick_gamma;
 mod magick_gray;
 mod magick_luminance;
 mod magick_modulate;
+mod magick_posterize;
 mod magick_remap;
 mod magick_separate;
 mod magick_sigmoidal_contrast;

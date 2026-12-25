@@ -24600,7 +24600,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nBIG-5//\nBIG5//\nBIGFIVE//\nCP1251//\nCP1252//\nCP936//\nCP950//\nCSBIG5//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nBIG-5//\nBIG5//\nBIGFIVE//\nCP1251//\nCP1252//\nCP936//\nCP950//\nCSBIG5//\nCSUNICODE11UTF7//\nCYRILLIC//\nGB18030//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24791,6 +24791,7 @@ fn cmd_iconv(
             "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "CP1252" | "WINDOWS-1252" => Ok("CP1252"),
             "CYRILLIC" | "ISO-8859-5" | "ISO8859-5" => Ok("ISO-8859-5"),
+            "GB18030" => Ok("GB18030"),
             "GBK" | "CP936" | "MS936" | "WINDOWS-936" => Ok("GBK"),
             "KOI8-R" => Ok("KOI8-R"),
             "ISO-8859-7" | "ISO8859-7" => Ok("ISO-8859-7"),
@@ -24930,8 +24931,13 @@ fn cmd_iconv(
                 out.push(byte);
                 true
             }
-            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" | "EUC-JP" | "GBK" => {
-                if (0xe0000..=0xe007f).contains(&cp) {
+            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" | "KOI8-R" | "EUC-JP" | "GB18030" | "GBK" => {
+                if to_enc != "GB18030" && (0xe0000..=0xe007f).contains(&cp) {
+                    return true;
+                }
+                // WHATWG excludes U+E5E5, but GB18030 retains its private-use mapping.
+                if to_enc == "GB18030" && cp == 0xe5e5 {
+                    out.extend_from_slice(&[0xa3, 0xa0]);
                     return true;
                 }
                 // WHATWG maps the undefined CP1251 byte 98 to U+0098;
@@ -25151,6 +25157,36 @@ fn cmd_iconv(
                 )),
                 "CP1251" if first == 0x98 => Err((1, false)),
                 "CP1252" if matches!(first, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d) => Err((1, false)),
+                "GB18030" => {
+                    let bytes = &raw_in[offset..];
+                    // Validate complete GB18030 units before using the web codec,
+                    // which also accepts the non-GB18030 single byte 80 as Euro.
+                    let count = match bytes {
+                        [0x00..=0x7f, ..] => Ok(1),
+                        [0x81..=0xfe]
+                        | [0x81..=0xfe, 0x30..=0x39]
+                        | [0x81..=0xfe, 0x30..=0x39, _] => Err((0, true)),
+                        [0x81..=0xfe, 0x40..=0x7e | 0x80..=0xfe, ..] => Ok(2),
+                        [0x81..=0xfe, 0x30..=0x39, 0x81..=0xfe, 0x30..=0x39, ..] => Ok(4),
+                        _ => Err((1, false)),
+                    };
+                    count.and_then(|count| {
+                        if bytes[..count] == [0xa3, 0xa0] {
+                            return Ok((count, 0xe5e5));
+                        }
+                        let mut utf8 = [0u8; 4];
+                        let (result, _, written) = encoding_rs::GB18030
+                            .new_decoder_without_bom_handling()
+                            .decode_to_utf8_without_replacement(&bytes[..count], &mut utf8, true);
+                        if result == encoding_rs::DecoderResult::InputEmpty {
+                            let cp = std::str::from_utf8(&utf8[..written])
+                                .unwrap().chars().next().unwrap();
+                            Ok((count, u32::from(cp)))
+                        } else {
+                            Err((1, false))
+                        }
+                    })
+                }
                 "GBK" => match first {
                     0..=0x7f => Ok((1, u32::from(first))),
                     0x80 => Ok((1, 0x20ac)),

@@ -5459,3 +5459,31 @@ passing. These root failures require separate current-source investigation.
 Final local build/lint and all 3,174 tests passed, followed by fourteen successful
 separate-process restarts against the rebuilt distribution. Isolated validation
 and delivery are next; this increment has not yet been published.
+
+Indirect references local 7609e05be9f were isolated, rebuilt/linted/tested afresh
+(3,174 tests and fourteen process restarts), then delivered as
+af3ffd80c51b1e125558322a25a77604b2582cc3 on remote main. The package and workflow
+sources matched the tested tree; the delivery checkout was removed. Owning CI
+51801031140 succeeded and published 0.0.178. Downloaded gitHead and SHA-512
+matched, and all 183 installed feature tests, seven background restarts and
+fourteen indirect-reference restarts passed. Integrity:
+sha512-YLECd4ckzqiz86IZXp/NJ702qh4fAFyoUXR4SA9jvWEuCkeyu+U+To7ggxgQBce/szhnXE3d9vsmxcImmqTPoA==.
+Root Package CI 51801031136 and Pages 51801031163 were still running when this
+receipt was written. They are monitored separately from the owning publication.
+
+The next investigation recorded 55 native readonly cases in
+out/durable-readonly-reference.json and out/durable-readonly-order-reference.json;
+51 observations differ from the current implementation. No readonly source
+implementation has been made yet. Plain assignments evaluate RHS/subscript
+effects before rejecting and exiting the scope; a temporary command prefix
+rejects before RHS expansion, then still executes its command. Declaration
+operands expand words but reject before integer evaluation. Local declarations
+cannot shadow an existing readonly binding. Other attributes, including scalar
+to array conversion without assignment, can still change. Arithmetic commands
+return a failure while arithmetic expansions exit; read stops at the first
+protected destination, keeping earlier assignments. Getopts rejects protected
+OPTIND/OPTARG writes but still advances its scan, whereas a protected destination
+returns status two. Function protection, unset, arrays, listings and scoped/global
+attributes also need coverage. Implement these as explicit saved failure phases,
+with signal tests around admission/publication, rather than a generic setter
+exception. The package remains unhooked and the 96-hour goal remains active.

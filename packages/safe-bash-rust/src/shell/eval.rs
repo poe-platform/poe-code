@@ -14895,8 +14895,11 @@ impl<'a> EvalState<'a> {
     fn retire_notified_jobs(&mut self) {
         let notified_pids: Vec<String> = self
             .env
-            .keys()
-            .filter_map(|k| k.strip_prefix("\0job_notified__").map(|s| s.to_string()))
+            .range::<str, _>((
+                std::ops::Bound::Included("\0job_notified__"),
+                std::ops::Bound::Unbounded,
+            ))
+            .map_while(|(k, _)| k.strip_prefix("\0job_notified__").map(|s| s.to_string()))
             .collect();
         for pid in notified_pids {
             if !self.env.contains_key(&format!("\0job_saved__{pid}")) {
@@ -18202,6 +18205,58 @@ mod tests {
     use crate::vfs::fuse::FuseAttributes;
     use crate::vfs::fuse_runtime::{run_fuse_future, setattr_fuse_path, stat_fuse_path};
     use super::*;
+
+    #[test]
+    fn notified_job_retirement_preserves_prefix_boundaries_and_saved_state() {
+        let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
+        let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
+        let custom = BTreeMap::new();
+        for pid in ["", "42", "λ"] {
+            for notified in [None, Some(""), Some("0"), Some("1")] {
+                for saved in [None, Some(""), Some("0"), Some("1")] {
+                    for active in [false, true] {
+                        let mut cwd = "/".to_owned();
+                        let mut env = BTreeMap::from([
+                            ("\0job_notified_".into(), "before".into()),
+                            ("\0job_notified_`".into(), "after".into()),
+                            ("job_notified__42".into(), "ordinary".into()),
+                            (format!("\0job_status__{pid}"), "17".into()),
+                        ]);
+                        for other_pid in ["100", "999"] {
+                            env.insert(format!("\0job_notified__{other_pid}"), "1".into());
+                            env.insert(format!("\0job_active__{other_pid}"), "1".into());
+                        }
+                        if let Some(value) = notified {
+                            env.insert(format!("\0job_notified__{pid}"), value.into());
+                        }
+                        if let Some(value) = saved {
+                            env.insert(format!("\0job_saved__{pid}"), value.into());
+                        }
+                        if active {
+                            env.insert(format!("\0job_active__{pid}"), "1".into());
+                        }
+                        let mut state = EvalState::new(
+                            &mut cwd, &mut env, &view, &budget, &custom, false,
+                        );
+                        let mut expected = state.env.clone();
+                        for other_pid in ["100", "999"] {
+                            expected.insert(format!("\0job_saved__{other_pid}"), "1".into());
+                            expected.remove(&format!("\0job_active__{other_pid}"));
+                        }
+                        if notified.is_some() && saved.is_none() {
+                            expected.insert(format!("\0job_saved__{pid}"), "1".into());
+                            expected.remove(&format!("\0job_active__{pid}"));
+                        }
+                        state.retire_notified_jobs();
+                        assert_eq!(*state.env, expected);
+                        state.retire_notified_jobs();
+                        assert_eq!(*state.env, expected);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn unit_brace_expansion_and_sequences() {

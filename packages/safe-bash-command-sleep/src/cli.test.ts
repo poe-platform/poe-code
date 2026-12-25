@@ -10,6 +10,8 @@ const hint = "Try 'sleep --help' for more information.\n";
 const cases: { args: string[]; stderr: string; exitCode?: number; env?: Record<string, string> }[] = [
  { args: [], stderr: "sleep: missing operand\n" + hint },
  { args: ["bad", "0", "worse"], stderr: "sleep: invalid time interval 'bad'\nsleep: invalid time interval 'worse'\n" + hint },
+ // Recorded GNU coreutils 9.7-3 C-locale output for NBSP-prefixed infinity.
+ { args: ["\u00a0inf", "bad"], stderr: "sleep: invalid time interval '\\302\\240inf'\nsleep: invalid time interval 'bad'\n" + hint },
  { args: ["inf", "--", "-1", "-0x1", "NaN"], stderr: "sleep: invalid time interval '-1'\nsleep: invalid time interval '-0x1'\nsleep: invalid time interval 'NaN'\n" + hint },
  { args: ["a'b", "a\nb"], stderr: "sleep: invalid time interval 'a\\'b'\nsleep: invalid time interval 'a\\nb'\n" + hint },
  { args: ["é", "a\\b"], stderr: "sleep: invalid time interval '\\303\\251'\nsleep: invalid time interval 'a\\\\b'\n" + hint },

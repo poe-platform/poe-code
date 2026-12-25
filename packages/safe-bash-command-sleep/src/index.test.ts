@@ -20,7 +20,7 @@ test("sleep help works through the standalone portable factory", async () => {
 
 // GNU coreutils 9.7 accepts positive infinity and overflowing durations and
 // waits until interrupted. A manual scheduler records that behavior instantly.
-for (const args of [["inf"], ["+Infinity"], ["INFd"], ["1e999999999999999999"], ["0x1p999999999999999999"], ["9007199254741"], ["9007199254740.991", ".001"]]) {
+for (const args of [["inf"], ["+Infinity"], ["INFd"], [" \t\n\r\v\f+Infinitys"], ["1e999999999999999999"], ["0x1p999999999999999999"], ["9007199254741"], ["9007199254740.991", ".001"]]) {
  test(`sleep ${args.join(" ")} waits in bounded cancellable chunks`, async () => {
   const controller = new AbortController();
   const reason = new Error("cancel long sleep");
@@ -89,6 +89,8 @@ for (const [args, expected] of [
  [["0x1p-1000000"], []],
  [["0.00001m"], [0.6000000000000001]],
  [["0.001"], [1]],
+ [[" \t\n\r\v\f0.001"], [1]],
+ [[" \t\n\r\v\f0x1p-12"], [0.244140625]],
  [["0"], []],
 ] as const) {
  test(`sleep preserves floating-point duration: ${args.join(" ")}`, async () => {

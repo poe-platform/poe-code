@@ -32,7 +32,7 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean, 
   const invalid: string[] = [];
   for (const value of arguments_) {
     checkBudget?.();
-    const infinity = value.trimStart();
+    const infinity = value.replace(/^[ \t\n\r\v\f]*/, "");
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
     if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
     const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value.replace(decimal, "."));

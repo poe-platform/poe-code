@@ -6,7 +6,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
 
-const samples = ["Alpha‑Beta", "Résumé: Łódź, İstanbul, naïve, €12.50.", "Отчёт: Привет мир.", "Αναφορά: Καλημέρα κόσμε."];
+const samples = ["😀", "Alpha‑Beta", "Résumé: Łódź, İstanbul, naïve, €12.50.", "Отчёт: Привет мир.", "Αναφορά: Καλημέρα κόσμε."];
 function document(text: string, properties = "") {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
@@ -57,7 +57,7 @@ test("Word PDF shapes supported Latin combining accents", async () => {
     assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), run.input);
   } finally { await run.fs.destroy(); }
 });
-for (const text of ["नमस्ते", "😀", "а\u0483", "\u200d", "\u0378", "\u9fff"])
+for (const text of ["नमस्ते", "а\u0483", "\u200d", "\u0378", "\u9fff"])
 test(`Word PDF refuses unsupported text without replacing source or destination: ${text}`, async () => {
   const run = await convert(text);
   assert.equal((await run.execute()).exitCode, 1);

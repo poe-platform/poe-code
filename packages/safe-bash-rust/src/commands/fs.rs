@@ -2589,53 +2589,63 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
         if a == "--" {
             ended = true;
             i += 1;
-        } else if let Some(r) = a.strip_prefix("--relative-to=") {
-            rel_to = Some(r.to_string());
-            i += 1;
-        } else if a == "--relative-to" {
-            if i + 1 >= args.len() {
-                return err_out("realpath: option '--relative-to' requires an argument\n", 2);
+        } else if a.starts_with("--") {
+            let (name, value) = a.split_once('=').map_or((a.as_str(), None), |(name, value)| (name, Some(value)));
+            let options = [
+                "--canonicalize", "--canonicalize-existing", "--canonicalize-missing",
+                "--relative-to", "--relative-base", "--strip", "--no-symlinks",
+                "--physical", "--logical", "--quiet", "--zero", "--help", "--version",
+            ];
+            let invalid = |message: String| err_out(
+                &format!("realpath: {message}\nTry 'realpath --help' for more information.\n"), 1,
+            );
+            let option = if options.contains(&name) {
+                name
+            } else {
+                let matches: Vec<_> = options.into_iter().filter(|option| option.starts_with(name)).collect();
+                match matches.as_slice() {
+                    [option] => *option,
+                    [] => return invalid(format!("unrecognized option '{a}'")),
+                    _ => return invalid(format!("option '{a}' is ambiguous; possibilities: '{}'", matches.join("' '"))),
+                }
+            };
+            if option == "--relative-to" || option == "--relative-base" {
+                let value = match value {
+                    Some(value) => value,
+                    None => {
+                        i += 1;
+                        let Some(value) = args.get(i) else {
+                            return invalid(format!("option '{option}' requires an argument"));
+                        };
+                        value
+                    }
+                };
+                if option == "--relative-to" {
+                    rel_to = Some(value.to_owned());
+                } else {
+                    rel_base = Some(value.to_owned());
+                }
+            } else {
+                if value.is_some() {
+                    return invalid(format!("option '{option}' doesn't allow an argument"));
+                }
+                match option {
+                    "--canonicalize" => mode = 'E',
+                    "--canonicalize-existing" => mode = 'e',
+                    "--canonicalize-missing" => mode = 'm',
+                    "--strip" | "--no-symlinks" => no_symlinks = true,
+                    "--physical" => { no_symlinks = false; logical = false; }
+                    "--logical" => logical = true,
+                    "--quiet" => quiet = true,
+                    "--zero" => zero = true,
+                    "--help" | "--version" => return crate::commands::coreutils::gnu_information_sync(
+                        "realpath", &[option.to_owned()], false,
+                    ).expect("realpath supports information options"),
+                    _ => unreachable!(),
+                }
             }
-            rel_to = Some(args[i + 1].clone());
-            i += 2;
-        } else if let Some(r) = a.strip_prefix("--relative-base=") {
-            rel_base = Some(r.to_string());
             i += 1;
-        } else if a == "--relative-base" {
-            if i + 1 >= args.len() {
-                return err_out(
-                    "realpath: option '--relative-base' requires an argument\n",
-                    2,
-                );
-            }
-            rel_base = Some(args[i + 1].clone());
-            i += 2;
-        } else if a == "--canonicalize" {
-            mode = 'E';
-            i += 1;
-        } else if a == "--canonicalize-existing" {
-            mode = 'e';
-            i += 1;
-        } else if a == "--canonicalize-missing" {
-            mode = 'm';
-            i += 1;
-        } else if a == "--strip" || a == "--no-symlinks" {
-            no_symlinks = true;
-            i += 1;
-        } else if a == "--physical" {
-            no_symlinks = false;
-            logical = false;
-            i += 1;
-        } else if a == "--logical" {
-            logical = true;
-            i += 1;
-        } else if a == "--quiet" {
-            quiet = true;
-            i += 1;
-        } else if a == "--zero" {
-            zero = true;
-            i += 1;
-        } else if a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
+        } else if a.starts_with('-') && a.len() > 1 {
             for ch in a[1..].chars() {
                 match ch {
                     'E' => mode = 'E',
@@ -2653,8 +2663,6 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
                 }
             }
             i += 1;
-        } else if a.starts_with("--") {
-            return err_out(&format!("realpath: unrecognized option '{a}'\n"), 2);
         } else {
             targets.push(a.clone());
             i += 1;

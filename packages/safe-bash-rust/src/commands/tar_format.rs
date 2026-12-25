@@ -115,18 +115,32 @@ fn header(
     h
 }
 
-pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, pax: bool) -> Result<(), String> {
+pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Result<(), String> {
+    let pax = matches!(format, "pax" | "posix");
+    let v7 = format == "v7";
     let mut records = String::new();
-    let names = split_name(&e.name).unwrap_or_else(|| {
+    let names = if v7 {
+        if e.name.len() > 100 || e.name.contains('\0') {
+            return Err("name does not fit V7 header".into());
+        }
+        Some((e.name.as_str(), ""))
+    } else {
+        split_name(&e.name)
+    }
+    .unwrap_or_else(|| {
         record(&mut records, "path", &e.name);
         ("PaxEntry", "")
     });
-    let link = if e.linkname.len() > 100 || !e.linkname.is_ascii() || e.linkname.contains('\0') {
-        record(&mut records, "linkpath", &e.linkname);
-        "PaxLink"
-    } else {
-        &e.linkname
-    };
+    let link =
+        if e.linkname.len() > 100 || !v7 && !e.linkname.is_ascii() || e.linkname.contains('\0') {
+            if v7 {
+                return Err("link does not fit V7 header".into());
+            }
+            record(&mut records, "linkpath", &e.linkname);
+            "PaxLink"
+        } else {
+            &e.linkname
+        };
     let mut owner = [e.uid, e.gid];
     for (id, key) in owner.iter_mut().zip(["uid", "gid"]) {
         if *id > 0o7777777 {
@@ -184,15 +198,17 @@ pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, pax: bool) -> Result
         out.extend_from_slice(records.as_bytes());
         out.resize(out.len().next_multiple_of(512), 0);
     }
-    out.extend_from_slice(&header(
-        names,
-        link,
-        e.typeflag,
-        e.mode,
-        owner,
-        mtime,
-        header_size,
-    ));
+    let mut block = header(names, link, e.typeflag, e.mode, owner, mtime, header_size);
+    if v7 {
+        block[257..].fill(0);
+        if e.typeflag == b'0' {
+            block[156] = 0;
+        }
+        block[148..156].fill(b' ');
+        let sum: u32 = block.iter().map(|&b| u32::from(b)).sum();
+        block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    }
+    out.extend_from_slice(&block);
     out.extend_from_slice(&e.content);
     out.resize(out.len().next_multiple_of(512), 0);
     Ok(())
@@ -414,14 +430,17 @@ pub(super) fn read_members(
             return Err("header checksum mismatch".into());
         }
         let posix = &block[257..265] == b"ustar\x0000";
-        if !posix && &block[257..265] != b"ustar  \0" {
+        let v7 = block[257..265].iter().all(|&b| b == 0);
+        if !posix && !v7 && &block[257..265] != b"ustar  \0" {
             return Err(
-                "unsupported archive format (expected USTAR, PAX, or GNU basic headers)".into(),
+                "unsupported archive format (expected V7, USTAR, PAX, or GNU basic headers)".into(),
             );
         }
         let mode = number(&block[100..108], false)?;
-        number(&block[329..337], false)?;
-        number(&block[337..345], false)?;
+        if !v7 {
+            number(&block[329..337], false)?;
+            number(&block[337..345], false)?;
+        }
         if mode > 0o7777 {
             return Err("invalid archive permission bits".into());
         }

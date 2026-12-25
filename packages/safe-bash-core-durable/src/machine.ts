@@ -1,6 +1,6 @@
 import { selectValue, selectMenu } from './select.js';
 import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
-import { scopeFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createDeviceFuseFileSystem, scopeFuseFileSystem, type FuseDescriptorSource } from '@poe-code/safe-fs/core';
 import { creationUmask } from 'safe-bash-contracts/runtime-control';
 import { builtinNames, hostedBuiltinNames, keywordNames, parseResolution, type LookupOptions } from './command-resolution.js';
 import { parseUmask } from './umask.js';
@@ -165,7 +165,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 139;
+  version: 140;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -393,7 +393,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 139, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 140, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -559,7 +559,10 @@ export class DurableExecution {
     if (this.#failure) throw new Error("Execution failed; external effects may be incomplete");
     if (this.#transferred) throw new Error('Execution was transferred');
     for (const task of [this.#state, ...Object.values(this.#state.tasks)]) for (const frame of task.frames) {
-      if (frame.kind === 'simple' && frame.invocation?.started && !this.#recoveries.has(frame.invocation.id)) frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
+      if (frame.kind === 'simple' && frame.invocation?.started && !this.#recoveries.has(frame.invocation.id)) {
+        frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
+        frame.invocation.announced = frame.invocation.announced.filter(id => frame.invocation!.checkpoint.requests.some(request => request.id === id));
+      }
     }
     return JSON.stringify(this.#state);
   }
@@ -1320,7 +1323,7 @@ export class DurableExecution {
             if (definition) {
               this.#patternWork(definition.source.length + 1);
               const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'EXIT' ? signal : 'SIG' + signal, '\n']);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic('trap: write error: bad file descriptor\n'); frame.status = 1;
@@ -1345,7 +1348,7 @@ export class DurableExecution {
             const output = action.reusable ? 'set ' + (state[action.name] ? '-o ' : '+o ') + action.name + '\n'
               : action.name.padEnd(15) + '\t' + (state[action.name] ? 'on' : 'off') + '\n';
             this.#patternWork(output.length);
-            try { await this.#write('stdout', valueBytes(output)); }
+            try { await this.#write(1, valueBytes(output)); }
             catch (reason) {
               if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
               frame.status = 1;
@@ -1388,7 +1391,7 @@ export class DurableExecution {
                   ? (options.setOptions ? 'set ' + (enabled ? '-o ' : '+o ') : 'shopt ' + (enabled ? '-s ' : '-u ')) + option + '\n'
                   : option.padEnd(15) + '\t' + (enabled ? 'on' : 'off') + '\n';
                 this.#patternWork(output.length);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) {
                   if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                   await this.#diagnostic('shopt: write error: bad file descriptor\n'); frame.status = 1;
@@ -1410,7 +1413,7 @@ export class DurableExecution {
             if (frame.names) {
               if (typeof name === 'string' && Object.hasOwn(state.functions, name) && state.exportedFunctions.includes(name)) {
                 const output = joinValues([formatShell({ name, body: state.functions[name]! }, this.#program, amount => this.#patternWork(amount)), state.readonlyFunctions.includes(name) ? 'declare -frx ' : 'declare -fx ', name, '\n']);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) {
                   if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                   await this.#diagnostic('export: write error: bad file descriptor\n'); frame.status = 1;
@@ -1426,7 +1429,7 @@ export class DurableExecution {
               const variables = { ...state.variables, ...frame.assignments };
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
               const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount), state.integers.includes(name), state.readonlyVariables.includes(name), state.namerefs.includes(name));
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic('export: write error: bad file descriptor\n'); frame.status = 1;
@@ -1500,7 +1503,7 @@ export class DurableExecution {
                   format === 'function-attributes' && (state.exportedFunctions.includes(name) || state.readonlyFunctions.includes(name)) ? 'declare -f' + (state.readonlyFunctions.includes(name) ? 'r' : '') + (state.exportedFunctions.includes(name) ? 'x' : '') + ' ' + name + '\n' : ''])
                 : format === 'function-name' ? joinValues([name, '\n']) : format === 'function-declaration' ? joinValues(['declare -f' + (state.readonlyFunctions.includes(name) ? 'r' : '') + (state.exportedFunctions.includes(name) ? 'x' : '') + ' ', name, '\n'])
                 : formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount), state.integers.includes(name) && !Object.hasOwn(frame.assignments, name), state.readonlyVariables.includes(name), state.namerefs.includes(name));
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic(`${builtin}: write error: bad file descriptor\n`); frame.status = 1;
@@ -3518,7 +3521,7 @@ export class DurableExecution {
           }
           if (frame.phase === "eof") {
             const id = state.fds['1'], description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (description && !['empty', 'document', 'input'].includes(description.kind) && !((description.kind === 'file' || description.kind === 'pipe') && description.mode === 'r')) await this.#write('stdout', new Uint8Array([10]));
+            if (description && !['empty', 'document', 'input'].includes(description.kind) && !((description.kind === 'file' || description.kind === 'pipe') && description.mode === 'r')) await this.#write(1, new Uint8Array([10]));
             frame.status = 1; frame.phase = "finish";
           }
           if (frame.phase !== "finish") throw new Error('Invalid select continuation');
@@ -3806,7 +3809,7 @@ export class DurableExecution {
                   formatShell(job, this.#program, amount => this.#patternWork(amount)),
                   foreground ? '' : ' &', cwd === state.cwd ? '' : '\t(wd: ' + display + ')', '\n']);
                 this.#patternWork(output.length + 1);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
                 return { kind: foreground ? 'before-foreground' : 'before-job-resume', sequence: ++this.#state.sequence, offset: command.offset, job: job.id };
               }
@@ -3859,7 +3862,7 @@ export class DurableExecution {
                 status.padEnd(24), formatShell(job, this.#program, amount => this.#patternWork(amount)), job.status === null && !job.stopped ? ' &\n' : '\n',
               ]);
               this.#patternWork(output.length + 1);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               if (options.format !== 'pid') job.notified = true;
             }
@@ -4111,7 +4114,7 @@ export class DurableExecution {
               else if (options.mode !== 'verbose') output = joinValues([name, '\n']);
               else if (kind === 'function') output = joinValues([name, ' is a function\n', formatShell({ name: name as string, body: state.functions[name as string]! }, this.#program, amount => this.#patternWork(amount))]);
               else output = joinValues([name, ' is ', kind === 'keyword' ? 'a shell keyword' : kind === 'builtin' ? 'a shell builtin' : name, '\n']);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 if (frame.args[0] === 'command') break;
@@ -4130,7 +4133,7 @@ export class DurableExecution {
           state.umask = result.mask;
           if (result.error !== null) await this.#diagnostic(result.error);
           if (result.output !== null) {
-            try { await this.#write('stdout', valueBytes(result.output)); }
+            try { await this.#write(1, valueBytes(result.output)); }
             catch (reason) {
               if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
               if (result.status !== 2) { await this.#diagnostic(`umask: write error: ${reason.message}\n`); result.status = 1; }
@@ -4456,7 +4459,7 @@ export class DurableExecution {
             const options = parseResolution(frame.args, amount => this.#patternWork(amount));
             if ('error' in options) {
               if (options.help) {
-                try { await this.#write('stdout', valueBytes(options.error)); }
+                try { await this.#write(1, valueBytes(options.error)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(options.error);
               if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
@@ -4517,7 +4520,7 @@ export class DurableExecution {
           if ('error' in options || options.index === frame.args.length) {
             if ('error' in options) {
               if (options.help) {
-                try { await this.#write('stdout', valueBytes(options.error)); }
+                try { await this.#write(1, valueBytes(options.error)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(options.error);
             }
@@ -4542,7 +4545,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'bg' || frame.args[0] === 'fg') {
           const name = frame.args[0], argument = frame.args[1], usage = name === 'bg' ? 'bg [job_spec ...]' : 'fg [job_spec]';
           if (argument === '--help') {
-            try { await this.#write('stdout', valueBytes(name + ': ' + usage + '\nResume jobs in the ' + (name === 'bg' ? 'background' : 'foreground') + '. With no operand, resume the current job.\n')); }
+            try { await this.#write(1, valueBytes(name + ': ' + usage + '\nResume jobs in the ' + (name === 'bg' ? 'background' : 'foreground') + '. With no operand, resume the current job.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           }
@@ -4614,7 +4617,7 @@ export class DurableExecution {
         }
         else if (frame.args[0] === 'let') {
           if (frame.args[1] === '--help') {
-            try { await this.#write('stdout', new TextEncoder().encode('let: let arg [arg ...]\nEvaluate arithmetic expressions in order. Return 1 when the last value is zero, otherwise 0.\n')); }
+            try { await this.#write(1, new TextEncoder().encode('let: let arg [arg ...]\nEvaluate arithmetic expressions in order. Return 1 when the last value is zero, otherwise 0.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           } else {
@@ -4630,7 +4633,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'getopts') {
           const offset = frame.args[1] === '--' ? 2 : 1;
           if (frame.args[1] === '--help') {
-            try { await this.#write('stdout', valueBytes('getopts: getopts optstring name [arg ...]\nParse options from positional parameters or explicit arguments.\n')); }
+            try { await this.#write(1, valueBytes('getopts: getopts optstring name [arg ...]\nParse options from positional parameters or explicit arguments.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           } else if (offset === 1 && frame.args[1] !== '-' && frame.args[1] !== undefined && indexValue(frame.args[1], '-') === 0) {
@@ -4652,7 +4655,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'mapfile' || frame.args[0] === 'readarray') {
           const options = mapfileOptions(frame.args, state.fds);
           if (options === 'help') {
-            await this.#write('stdout', new TextEncoder().encode(`${frame.args[0]}: ${frame.args[0]} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nRead input records into an indexed array.\n`)); exitCode = 2;
+            await this.#write(1, new TextEncoder().encode(`${frame.args[0]}: ${frame.args[0]} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nRead input records into an indexed array.\n`)); exitCode = 2;
           } else if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
           else {
             state.frames[state.frames.length - 1] = { ...options, kind: 'mapfile', script: frame.script, list: frame.list, command: frame.command,
@@ -4694,7 +4697,7 @@ export class DurableExecution {
             }
             if (invalid !== null) {
               if (invalid === '--help') {
-                try { await this.#write('stdout', valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
+                try { await this.#write(1, valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(joinValues(['readonly: ', invalid, ': invalid option\n']));
               state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame, false, [2]);
@@ -5916,7 +5919,7 @@ export class DurableExecution {
       const display = !full && home && home !== '/' && (path === home || path.startsWith(home + '/')) ? '~' + path.slice(home.length) : path;
       return (numbered ? String(index).padStart(2) + '  ' : '') + display;
     }).join(lines || numbered ? '\n' : ' ') + '\n';
-    try { await this.#write('stdout', new TextEncoder().encode(output)); }
+    try { await this.#write(1, new TextEncoder().encode(output)); }
     catch (reason) {
       if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
       await this.#diagnostic(`${name}: write error: ${reason.message}\n`); return 1;
@@ -5988,7 +5991,7 @@ export class DurableExecution {
         else { this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount)); this.#autoexport(name); }
       }
       if (operand === "-" || candidate.print) {
-        try { await this.#write("stdout", new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }
+        try { await this.#write(1, new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }
         catch (reason) {
           if (this.#failure || !(reason instanceof FsError) || reason.code !== "EBADF") throw reason;
           await this.#diagnostic(`${name}: write error: ${reason.message}\n`);
@@ -6151,7 +6154,69 @@ export class DurableExecution {
     const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
     const env: Record<string, string> = {};
     for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
-    const fs = scopeFuseFileSystem(this.#options.fs, () => {
+    const descriptorSources = new Map<number, FuseDescriptorSource>();
+    const devices = createDeviceFuseFileSystem(this.#options.fs, {
+      keys: () => Object.keys(saved.fds).map(Number),
+      get: fd => {
+        const existing = descriptorSources.get(fd);
+        if (existing) return existing;
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+        const id = saved.fds[String(fd)], description = id === undefined ? undefined : host.#state.descriptions[id];
+        if (!description) return;
+        let source: FuseDescriptorSource;
+        if (description.kind === 'file') {
+          const { fs, file } = host.#file(id!);
+          source = {
+            identity: {}, getattr: options => fs.getattr(file.ino, file.fh, options),
+            access: (mask, options) => fs.access(file.ino, mask, options),
+            open: async options => {
+              const fh = await fs.open(file.ino, options);
+              const opened: Awaited<ReturnType<FuseDescriptorSource['open']>> = {
+                getattr: options => fs.getattr(file.ino, fh, options),
+                read: (offset, size, options) => fs.read(file.ino, fh, offset, size, options),
+                release: options => fs.release(file.ino, fh, options),
+              };
+              if (fs.fileInfo) opened.fileInfo = options => fs.fileInfo!(file.ino, fh, options);
+              if (fs.seekEnd) opened.seekEnd = options => fs.seekEnd!(file.ino, fh, options);
+              if (fs.probeRead) opened.probeRead = options => fs.probeRead!(file.ino, fh, options);
+              if (fs.write) opened.write = (offset, bytes, options) => fs.write!(file.ino, fh, offset, bytes, options);
+              if (fs.append) opened.append = (bytes, options) => fs.append!(file.ino, fh, bytes, options);
+              if (fs.setattr) opened.setattr = (changes, options) => fs.setattr!(file.ino, changes, fh, options);
+              if (fs.flush) opened.flush = options => fs.flush!(file.ino, fh, options);
+              if (fs.fsync) opened.fsync = (dataOnly, options) => fs.fsync!(file.ino, fh, dataOnly, options);
+              return opened;
+            },
+          };
+        } else {
+          const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode === 'r';
+          const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode === 'w';
+          const attr = { type: 'fifo' as const, size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0) };
+          source = {
+            identity: {}, getattr: async () => attr,
+            access: async mask => { if (mask & 1 || mask & 4 && !readable || mask & 2 && !writable) throw new FsError('EACCES'); },
+            open: async options => {
+              if (options?.synchronization) throw new FsError('ENOTSUP');
+              const access = options?.access ?? 'read';
+              if (access !== 'write' && !readable || access !== 'read' && !writable) throw new FsError('EACCES');
+              return {
+                getattr: async () => attr, fileInfo: async () => ({ seekable: false }),
+                probeRead: async () => {
+                  if (!readable) throw new FsError('EBADF');
+                  if (description.kind !== 'pipe') return 'ready';
+                  const pipe = DurableExecution.#invocationHosts.get(invocation!)!.#state.pipes[description.pipe]!;
+                  return pipe.bytes.length > pipe.position || pipe.writers === 0 ? 'ready' : 'blocked';
+                },
+                read: async (_offset, size, options) => await invocation!.readDescriptor(fd, size, options?.signal) ?? new Uint8Array(),
+                ...(writable ? { write: async (_offset: bigint, bytes: Uint8Array, options?: { signal?: AbortSignal }) => { await invocation!.writeDescriptor(fd, bytes, options?.signal); return bytes.length; } } : {}),
+                release: async () => {},
+              };
+            },
+          };
+        }
+        descriptorSources.set(fd, source); return source;
+      },
+    });
+    const fs = scopeFuseFileSystem(devices, () => {
       const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
       host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
     }, controller.signal, { creationMask: saved.umask });
@@ -6236,7 +6301,7 @@ export class DurableExecution {
     }
     const blocked = new Set<string>();
     for (const request of invocation.requests) {
-      const id = binding.fds[String(request.kind === 'read' ? 0 : request.fd)];
+      const id = binding.fds[String(request.kind === 'read' ? request.fd ?? 0 : request.fd)];
       if (id !== undefined && blocked.has(id)) continue;
       if (!pending.announced.includes(request.id)) {
         pending.announced.push(request.id); pending.checkpoint = invocation.checkpoint();
@@ -6246,7 +6311,10 @@ export class DurableExecution {
       try {
         if (request.kind === 'read') {
           let bytes: Uint8Array | null = null;
-          const consumed = await this.#input(0, (input, start, end) => { bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start; });
+          const consumed = request.size === 0 ? 0 : await this.#input(id, (input, start, end) => {
+            end = Math.min(end, start + (request.size ?? 65536));
+            bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start;
+          });
           if (typeof consumed !== 'number') { invocation.defer(request.id); return consumed; }
           if (consumed < 0) { invocation.defer(request.id); if (id !== undefined) blocked.add(id); continue; }
           invocation.settle(request.id, { ok: true, value: bytes });
@@ -6273,7 +6341,7 @@ export class DurableExecution {
               if (this.#fileReadRecoveries.has(description.read.id)) return this.#startFileRead(id!);
               blocked.add(id!); continue;
             }
-            await this.#write(request.fd === 1 ? 'stdout' : 'stderr', Uint8Array.from(request.bytes));
+            await this.#write(id, Uint8Array.from(request.bytes));
             request.charged = true; request.offset = request.bytes.length;
           }
           invocation.settle(request.id, { ok: true, value: null });
@@ -6297,7 +6365,7 @@ export class DurableExecution {
     const id = this.#task.fds["2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
-    await this.#write("stderr", valueBytes(message));
+    await this.#write(2, valueBytes(message));
   }
 
   #file(id: string): FileBinding {
@@ -6470,11 +6538,11 @@ export class DurableExecution {
     }
   }
 
-  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number | FrameBoundary> {
+  async #input(fd: number | string | undefined, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number | FrameBoundary> {
     const state = this.#task;
     this.#options.signal?.throwIfAborted();
     if (this.#failure) throw this.#failure.reason;
-    const id = state.fds[String(fd)];
+    const id = typeof fd === 'number' ? state.fds[String(fd)] : fd;
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
@@ -6553,10 +6621,10 @@ export class DurableExecution {
     this.#state.outputBytes += length;
   }
 
-  async #write(stream: "stdout" | "stderr", bytes: Uint8Array): Promise<void> {
+  async #write(fd: number | string | undefined, bytes: Uint8Array): Promise<void> {
     const state = this.#task;
     this.#chargeOutput(bytes.length);
-    const id = state.fds[stream === "stdout" ? "1" : "2"];
+    const id = typeof fd === 'number' ? state.fds[String(fd)] : fd;
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input") throw new FsError("EBADF");
     if (description.kind === "file") {

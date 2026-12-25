@@ -1,7 +1,7 @@
 import { FsError, validateExitCode, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 
-export type IORequest = { id: number; kind: 'read' }
-  | { id: number; kind: 'write'; fd: 1 | 2; bytes: number[]; offset: number; charged: boolean };
+export type IORequest = { id: number; kind: 'read'; fd?: number; size?: number }
+  | { id: number; kind: 'write'; fd: number; bytes: number[]; offset: number; charged: boolean };
 export interface InvocationCheckpoint { issued: number; completed: number; requests: IORequest[] }
 export interface PendingInvocationIO { request: IORequest; result: Promise<Uint8Array | null | void> }
 export type InvocationContinuation = (context: CommandContext, pending: readonly PendingInvocationIO[]) => CommandResult | Promise<CommandResult>;
@@ -15,6 +15,8 @@ export class Invocation {
     resolve: (value: Uint8Array | null | void) => void;
     reject: (reason: unknown) => void;
     release: () => void;
+    removeAbort?: () => void;
+    cancelled?: { reason: unknown };
   }>();
   #finishExecution!: () => void;
   readonly finished = new Promise<void>(resolve => { this.#finishExecution = resolve; });
@@ -65,6 +67,16 @@ export class Invocation {
   get result(): CommandResult | undefined { return this.#requests.length || this.#failure ? undefined : this.#result; }
   get failure(): { reason: unknown } | undefined { return this.#failure; }
 
+  readDescriptor(fd: number, size: number, signal?: AbortSignal): Promise<Uint8Array | null> {
+    if (!Number.isSafeInteger(fd) || fd < 0 || !Number.isSafeInteger(size) || size < 0) return Promise.reject(new FsError('EINVAL'));
+    return this.#request({ kind: 'read', fd, size }, signal);
+  }
+
+  writeDescriptor(fd: number, bytes: Uint8Array, signal?: AbortSignal): Promise<void> {
+    if (!Number.isSafeInteger(fd) || fd < 0) return Promise.reject(new FsError('EINVAL'));
+    return this.#request({ kind: 'write', fd, bytes }, signal);
+  }
+
   checkpoint(): InvocationCheckpoint {
     if (this.#failure) throw new Error('Command invocation failed');
     return { issued: this.#issued, completed: this.#completed, requests: structuredClone(this.#requests) };
@@ -84,15 +96,18 @@ export class Invocation {
   defer(id: number): void {
     if (!this.#active.delete(id)) throw new Error('Command IO request is not active');
     if (this.#failure) this.settle(id, { ok: false, reason: this.#failure.reason });
+    else if (this.#waiting.get(id)?.cancelled) this.settle(id, { ok: false, reason: this.#waiting.get(id)!.cancelled!.reason });
   }
 
   settle(id: number, outcome: Outcome): void {
     const index = this.#requests.findIndex(request => request.id === id);
     const request = this.#requests[index], waiting = this.#waiting.get(id);
     if (!request || !waiting) throw new Error('Unknown command IO request');
+    if (waiting.cancelled) outcome = { ok: false, reason: waiting.cancelled.reason };
     if (outcome.ok && request.kind === 'write' && request.offset !== request.bytes.length) throw new Error('Incomplete command write');
     this.#active.delete(id);
     this.#requests.splice(index, 1); this.#waiting.delete(id); this.#completed++;
+    waiting.removeAbort?.();
     try { waiting.release(); }
     catch (reason) { waiting.reject(reason); this.#fail(reason); return; }
     if (outcome.ok) waiting.resolve(request.kind === 'read' ? outcome.value : undefined);
@@ -108,16 +123,17 @@ export class Invocation {
     }
   }
 
-  #request(operation: { kind: 'read' }): Promise<Uint8Array | null>;
-  #request(operation: { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<void>;
-  #request(operation: { kind: 'read' } | { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<Uint8Array | null | void> {
+  #request(operation: { kind: 'read'; fd?: number; size?: number }, signal?: AbortSignal): Promise<Uint8Array | null>;
+  #request(operation: { kind: 'write'; fd: number; bytes: Uint8Array }, signal?: AbortSignal): Promise<void>;
+  #request(operation: { kind: 'read'; fd?: number; size?: number } | { kind: 'write'; fd: number; bytes: Uint8Array }, signal?: AbortSignal): Promise<Uint8Array | null | void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const id = this.#issued;
     if (!this.#failure && !this.#closed) this.#issued++;
-    return this.#queue(operation.kind === 'read' ? { id, kind: 'read' }
-      : { id, kind: 'write', fd: operation.fd, bytes: operation.bytes, offset: 0, charged: false });
+    return this.#queue(operation.kind === 'read' ? { id, ...operation }
+      : { id, kind: 'write', fd: operation.fd, bytes: operation.bytes, offset: 0, charged: false }, signal);
   }
 
-  #queue(operation: IORequest | (Omit<Extract<IORequest, { kind: 'write' }>, 'bytes'> & { bytes: Uint8Array })): Promise<Uint8Array | null | void> {
+  #queue(operation: IORequest | (Omit<Extract<IORequest, { kind: 'write' }>, 'bytes'> & { bytes: Uint8Array }), signal?: AbortSignal): Promise<Uint8Array | null | void> {
     let resolve!: (value: Uint8Array | null | void) => void, reject!: (reason: unknown) => void;
     const promise = new Promise<Uint8Array | null | void>((done, failed) => { resolve = done; reject = failed; });
     // Retain the rejection for callers even when a handler neglects to await its IO.
@@ -130,9 +146,21 @@ export class Invocation {
     try {
       release = this.#reserve(operation.kind === 'write' ? operation.bytes.length : 0);
       const id = operation.id;
-      const request: IORequest = operation.kind === 'read' ? { id, kind: 'read' }
+      const request: IORequest = operation.kind === 'read' ? { ...operation }
         : { ...operation, bytes: Array.from(operation.bytes) };
       this.#requests.push(request); this.#waiting.set(id, { resolve, reject, release });
+      if (signal) {
+        const abort = (): void => {
+          const waiting = this.#waiting.get(id);
+          if (!waiting) return;
+          if (this.#active.has(id)) waiting.cancelled = { reason: signal.reason };
+          else this.settle(id, { ok: false, reason: signal.reason });
+          this.#wake();
+        };
+        this.#waiting.get(id)!.removeAbort = () => signal.removeEventListener('abort', abort);
+        signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
+      }
     } catch (reason) {
       try { release(); } catch (cleanup) { reason = new AggregateError([reason, cleanup], 'Command admission and cleanup failed'); }
       reject(reason); this.#fail(reason);
@@ -155,6 +183,7 @@ export class Invocation {
     const errors = [reason];
     for (const [id, waiting] of this.#waiting) {
       if (this.#active.has(id)) continue;
+      waiting.removeAbort?.();
       waiting.reject(reason);
       try { waiting.release(); } catch (cleanup) { errors.push(cleanup); }
       this.#waiting.delete(id);

@@ -259,7 +259,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 139 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 140 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1652,10 +1652,10 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               if (!record(request) || !integer(request.id) || request.id >= receipt.issued || ids.has(request.id)) return invalid();
               ids.add(request.id); pendingOperations++;
               if (request.kind === 'write') {
-                if (request.fd !== 1 && request.fd !== 2 || !bytes(request.bytes) || !integer(request.offset) || request.offset > (request.bytes as number[]).length ||
+                if (!integer(request.fd) || !bytes(request.bytes) || !integer(request.offset) || request.offset > (request.bytes as number[]).length ||
                   typeof request.charged !== 'boolean' || !request.charged && request.offset !== 0) return invalid();
                 pendingBytes += (request.bytes as number[]).length;
-              } else if (request.kind !== 'read') return invalid();
+              } else if (request.kind !== 'read' || (request.fd !== undefined || request.size !== undefined) && (!integer(request.fd) || !integer(request.size))) return invalid();
             }
             if (invocation.announced.some(id => !ids.has(id))) return invalid();
           } else if (frame.invocation !== undefined) return invalid();

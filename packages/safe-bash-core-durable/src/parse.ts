@@ -4,6 +4,7 @@ import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, s
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: 'bad-substitution'; source: Value; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
   | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k"; colon: boolean; quoted: boolean; word: Word };
@@ -118,7 +119,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
   offsets.push(offset);
-  const printed = new Map<number, { end: number; value: Value | { script: number } }>();
+  let printed = new Map<number, { end: number; value: Value | { script: number } }>();
+  let extracting = false;
   function spelling(start: number, end: number): (Value | { script: number })[] {
     const parts: (Value | { script: number })[] = [];
     let retained = start;
@@ -335,8 +337,29 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
+    if (expandedReference && parameterQuote === true && context === 'double' && !extracting && operandEnd === undefined) {
+      // First locate the operand using its original quoting. Only quotes in
+      // this operand are removed; existing nested expansions keep their syntax.
+      const saved = { source, position, offsets, printed, documents }, count = scripts.length;
+      const remove = new Set<number>();
+      let end = -1;
+      extracting = true; printed = new Map(); documents = [...documents];
+      try {
+        word(depth, caseWord, parameterQuote, here, arithmetic, context, new Set(decodedContinuations), expandedReference, remove);
+        end = saved.offsets.indexOf(offsets[position]!, saved.position);
+      } finally {
+        ({ source, position, offsets, printed, documents } = saved);
+        scripts.length = count; extracting = false;
+      }
+      if (end < position) syntax('Invalid parameter operand extent');
+      const body = source.slice(position, end), locations = offsets.slice(position, end);
+      source = body.filter((_, index) => !remove.has(locations[index]!));
+      offsets = [...locations.filter(location => !remove.has(location)), saved.offsets[end]!]; position = 0;
+      try { return word(depth, caseWord, parameterQuote, here, arithmetic, context, decodedContinuations, expandedReference, undefined, source.length); }
+      finally { source = saved.source; offsets = saved.offsets; position = end; }
+    }
     if (here) context = 'here';
     const start = position;
     const parts: WordPart[] = [];
@@ -365,7 +388,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (last?.kind === "text" && last.quoted === quoted) last.value += value;
       else parts.push({ kind: "text", value, quoted });
     }
-    while (position < source.length) {
+    function badParameter(begin: number): void {
+      const quoted = here || quote !== undefined || parameterQuote === true;
+      word(depth + 1, caseWord, quoted, false, false, quoted ? 'double' : undefined, decodedContinuations, expandedReference);
+      if (source[position] !== '}' && operandEnd === undefined) syntax('Unclosed parameter expansion');
+      if (source[position] === '}') position++;
+      parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(begin, position)), quoted });
+      if (quote === '"') quotedContent = true;
+    }
+    while (position < (operandEnd ?? source.length)) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
         if (character === '[') {
@@ -395,6 +426,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         continue;
       }
       if (!here && character === '"') {
+        strip?.add(offsets[position]!);
         position++;
         plain = false;
         if (quote === '"') { if (!quotedContent) text("", true); quote = undefined; }
@@ -411,6 +443,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (character === "\\") {
         const next = source[position + 1];
         if (next === undefined) syntax("Trailing escape");
+        if (quote === '"' && typeof next === 'string' && !'$`"\\\n'.includes(next)) strip?.add(offsets[position]!);
         if (next !== '\n') plain = false;
         if (here || arithmetic ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n" && !(arithmetic && next === '"')
           : (quote === '"') !== (parameterQuote === true) && next !== "$" && next !== "`" && next !== '"' && next !== "\\" && next !== "\n" && !(parameterQuote === true && next === "}")) {
@@ -530,7 +563,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             while (typeof source[position] === 'string' && "0123456789".includes(source[position] as string)) { name += source[position]; position = advance(position + 1); }
           } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["!", "?", "#", "@", "*"].includes(name) &&
-            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) unsupported("parameter expansion");
+            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) {
+            if (!expandedReference) unsupported('parameter expansion');
+            badParameter(dollar); continue;
+          }
           if (identifier(name) && source[position] === '[') {
             position++;
             if (source[position] === ']') syntax('Empty array subscript');
@@ -601,7 +637,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               continue;
             }
             if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
-              colon && (first === "#" || first === "%" || first === "^" || first === ",")) return unsupported("parameter expansion");
+              colon && (first === "#" || first === "%" || first === "^" || first === ",")) {
+              if (!expandedReference) unsupported('parameter expansion');
+              badParameter(dollar); continue;
+            }
             let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
             position = advance(position + 1);
             if ((operator === "#" || operator === "%" || operator === "^" || operator === ",") && source[position] === operator) { operator = operator === "#" ? "##" : operator === "%" ? "%%" : operator === "^" ? "^^" : ",,"; position = advance(position + 1); }
@@ -663,7 +702,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             text(character, false); position++; continue;
           }
         }
-        if (parameterQuote !== undefined && character === "}" || parameterQuote === 'replacement-pattern' && character === '/') break;
+        if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
@@ -1037,6 +1076,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             }
             if (stack.length) closing = cursor;
           }
+          if (reference && depth === 0 && source[cursor] === '[' && source.at(-2) === ']' && source.at(-1) === '=') closing = source.length - 1;
           closing = continued(closing);
           const append = source[closing] === '+';
           const equals = append ? continued(closing + 1) : closing;
@@ -1053,6 +1093,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position++; return index;
             };
             const first = source[cursor] === '[' ? subscript() : null;
+            if (reference && depth === 0 && first !== null && position !== closing) syntax('Invalid array reference');
             const label = joinValues(source.slice(start, equals));
             position = after;
             const compound = source[position] === '(';
@@ -1186,7 +1227,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
   variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {

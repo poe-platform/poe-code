@@ -854,6 +854,23 @@ and arithmetic operands inherit the reference context; command substitutions
 parse ordinary shell source. Checkpoints retain the parsing context alongside
 each dynamic source, including when identical text occurs in both contexts.
 Raw-byte keys remain literal across arithmetic evaluation and restore.
+
+Quoted fallback operands in runtime references use Bash's extraction rules:
+embedded double quotes are removed before the operand is parsed. Existing
+nested substitutions retain their quoting. For example, with `key=selected`,
+the runtime target `a["${missing:-$"key"}"]` selects `selected`. Original source
+positions remain attached to the resulting commands across restore.
+
+Malformed parameter names inside an expanded reference produce a
+`before-bad-substitution` boundary with the rejected `expression`, followed by
+a diagnostic and scope exit. Skipped fallback operands do not fail. Checkpoints
+retain an admitted failure through signals and EXIT-trap cleanup.
+
+```text
+original operand → extract quotes → build AST → expand selected branch
+                                                  │
+                                           snapshot / restore
+```
 Nameref declarations remain pending.
 
 `parameter-reference` follows `parameter-enter` and exposes the original `name`
@@ -2106,7 +2123,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 131. It includes source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 132. It includes extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

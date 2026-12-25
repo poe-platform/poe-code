@@ -236,7 +236,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 131 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 132 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -375,7 +375,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     if (record(evaluation) && evaluation.error === null && Array.isArray(evaluation.frames)) {
       const pending = evaluation.frames.at(-1);
-      if (record(pending) && (pending.phase === 'select' || pending.phase === 'write-select') && value.frames[index + 1]?.kind !== 'arithmetic-reference') return invalid();
+      if (record(pending) && (pending.phase === 'select' || pending.phase === 'write-select') && value.frames[index + 1]?.kind !== 'arithmetic-reference' &&
+        !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.interrupt === 'parameter' && value.frames[index + 1]?.reference !== undefined)) return invalid();
     }
     if (frame.integer !== undefined) {
       if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'declaration', 'export', 'getopts'].includes(String(frame.kind)) ||
@@ -421,7 +422,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         frame.arrayKind === 'indexed' && (frame.key === '@' || frame.key === '*' ? frame.key !== frame.expression : !number(frame.key))
         : frame.key !== null || frame.arrayKind !== null) return invalid();
       if ((frame.phase === 'expand' || frame.phase === 'subscript') && (frame.expression !== '' || frame.evaluation !== null) ||
-        frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word') return invalid();
+        frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word' && !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.reference === frame.reference)) return invalid();
       if (frame.evaluation !== null) {
         if (!['evaluate', 'write', 'error'].includes(String(frame.phase))) return invalid();
         checkArithmetic(frame.evaluation, frame.expression, frame.phase === 'write' ? 'finish' : String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
@@ -455,7 +456,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const parts = word.array.words[word.array.elements[0]!.value]!.parts;
       if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
       if (frame.phase !== 'evaluate' && frame.phase !== 'warning' && frame.phase !== 'error' && (frame.expression !== '' || frame.evaluation !== null) ||
-        frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word' ||
+        frame.phase === 'subscript' && value.frames[index + 1]?.kind !== 'word' && !(value.frames[index + 1]?.kind === 'unwind' && value.frames[index + 1]?.reference === frame.reference) ||
         frame.kind === 'indirect-reference' && (frame.phase === 'error' && frame.evaluation === null || frame.arrayKind === 'associative' && frame.evaluation !== null)) return invalid();
       if (frame.evaluation !== null) {
         if (frame.phase !== 'evaluate' && frame.phase !== 'warning' && frame.phase !== 'error') return invalid();
@@ -602,7 +603,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (retained.reduce((sum, text) => sum + valueBytes(text).byteLength, 0) > value.globBytes) return invalid();
       continue;
     }
-    if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic' || frame.kind === 'arithmetic-subscript' || frame.kind === "substitution" || frame.kind === "unbound") {
+    if (frame.kind === "word" || frame.kind === "parameter" || frame.kind === 'arithmetic' || frame.kind === 'arithmetic-subscript' || frame.kind === "substitution" || frame.kind === "unbound" || frame.kind === 'bad-substitution') {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (!parent || parent.script !== frame.script || parent.list !== frame.list || parent.command !== frame.command ||
         !command) return invalid();
@@ -847,6 +848,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (parent.kind !== "word" && parent.kind !== "parameter" && parent.kind !== 'arithmetic' && parent.kind !== 'arithmetic-subscript' || parent.kind !== 'word' && parent.phase !== "expand" && parent.phase !== "subscript") return invalid();
         const word = wordAt(wordCommand, parent.word as number, parent.redirect as boolean, parent.kind !== 'word' ? parent.path as number[] : [], parent.element as number | undefined, parent.variant as number | undefined);
         const part = word?.parts[parent.part as number];
+        if (frame.kind === 'bad-substitution') {
+          if (part?.kind !== 'bad-substitution' || !shellValue(frame.source) || !equalValues(frame.source, part.source) ||
+            !integer(frame.reference) || frame.reference !== parent.reference) return invalid();
+          continue;
+        }
         if (frame.kind === "unbound") {
           if (part?.kind !== "variable" && part?.kind !== "length" || frame.name !== (part.kind === 'variable' && part.value === '!' && !part.braced ? '$!' : part.value) ||
             part.kind === 'length' && part.value === '!' || ["?", "#", "@", "*"].includes(part.value)) return invalid();

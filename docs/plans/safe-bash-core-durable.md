@@ -5623,3 +5623,23 @@ error behavior, distinct from rejecting malformed target labels. Retain both
 reproductions when implementing the extraction pass. Readonly's 55 failing
 fixtures also remain pending. Published format 131 stays unchanged; the full
 96-hour goal is active and the package remains unhooked.
+
+
+The fallback extraction fix is now implemented and under verification. An
+isolated lexical pass finds the original operand boundary and removable quotes;
+AST construction then uses the extracted units with original source offsets.
+Genuine nested expansions retain their original syntax. Temporary parse state
+is discarded without executing anything, and the outer reference label remains
+unchanged. Seventy-three recorded Bash cases cover nested quotes, generated
+versus existing substitutions, invalid names across read/unset/indirect/
+arithmetic/wait, and skipped fallbacks. Explicit bad-substitution AST nodes
+carry fatal errors to evaluation instead of converting them to invalid target
+names. Their boundary and unwind frames survive restore and EXIT cleanup.
+Three initial recovery tests cover effects once, offsets, raw bytes, forged
+failure text and signals after error admission. All 3,336 tests, build/lint,
+and eight real process restarts passed. A fourth recovery test now checks that
+commands embedded in malformed parameter names never run; final focused checks
+and isolated verification follow. Snapshot format is 132, not yet published.
+
+Reference-release root CI 51805167116 failed; receipt Pages 51805942224
+succeeded. Receipt root CI 51805942408 remains monitored separately.

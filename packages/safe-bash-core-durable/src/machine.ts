@@ -143,6 +143,7 @@ export type Frame = (
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
+  | { kind: 'bad-substitution'; script: number; list: number; command: number; reference: number; source: Value }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
@@ -160,7 +161,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null } };
 export interface Snapshot {
-  version: 131;
+  version: 132;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -279,6 +280,7 @@ type FrameBoundary = (
   | { kind: "parameter-reference"; sequence: number; offset: number; name: string; target: Value | null }
   | { kind: "before-parameter-match" | "before-parameter-slice" | "before-parameter-transform"; sequence: number; offset: number; name: string }
   | { kind: "before-unbound-variable"; sequence: number; offset: number; name: string }
+  | { kind: 'before-bad-substitution'; sequence: number; offset: number; expression: Value }
   | { kind: "arithmetic-enter" | "arithmetic-leave"; sequence: number; offset: number }
   | { kind: "before-arithmetic"; sequence: number; offset: number; expression: Value }
   | { kind: 'before-arithmetic-reference'; sequence: number; offset: number; name: string; subscript: Value }
@@ -377,7 +379,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 131, integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 132, integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -793,7 +795,7 @@ export class DurableExecution {
             this.#state.retainedPipes.push(...pending.pipes);
           }
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
-            pending.kind !== 'read-target' && pending.kind !== 'descriptor-target' && pending.kind !== 'wait-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'indirect-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
+            pending.kind !== 'read-target' && pending.kind !== 'descriptor-target' && pending.kind !== 'wait-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'indirect-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'bad-substitution' && pending.kind !== 'glob'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && frame.action === 'discard' && pending.kind === 'script') {
             const lists = this.#program[pending.script]!.lists;
@@ -1990,14 +1992,15 @@ export class DurableExecution {
           state.frames.pop();
           continue;
         }
-        if (frame.kind === "unbound") {
-          await this.#diagnostic(`${frame.name}: unbound variable\n`);
+        if (frame.kind === "unbound" || frame.kind === 'bad-substitution') {
+          await this.#diagnostic(frame.kind === 'unbound' ? `${frame.name}: unbound variable\n` : joinValues([frame.source, ': bad substitution\n']));
           state.status = state.frames.at(-2)?.kind === 'parameter' && (state.frames.at(-2) as Extract<Frame, { kind: 'parameter' }>).indirect ? 127 : 1;
           const target = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") ||
             (entry.kind === "pipeline" || entry.kind === "background") || entry.kind === "trap" && entry.signal === "EXIT");
           if (state.frames.slice(target + 1).some(entry => entry.kind === 'eval' && entry.callback)) state.status = 127;
           state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
-            phase: "before", action: "exit", status: state.status, target, interrupt: "nounset" });
+            phase: "before", action: "exit", status: state.status, target, interrupt: frame.kind === 'unbound' ? 'nounset' : 'parameter',
+            ...(frame.kind === 'bad-substitution' ? { reference: frame.reference } : {}) });
           continue;
         }
         if (frame.kind === 'glob') {
@@ -2681,6 +2684,11 @@ export class DurableExecution {
               prefix: frame.prefix, mode: 'scalar', path: [...path, frame.part], phase: 'expand', part: 0,
               fields: [], patterns: [], value: '', pattern: '', present: false, whitespace: false });
             continue;
+          }
+          if (part.kind === 'bad-substitution') {
+            if (frame.reference === undefined) throw new Error('Invalid bad substitution source');
+            state.frames.push({ kind: 'bad-substitution', script: frame.script, list: frame.list, command: frame.command, reference: frame.reference, source: part.source });
+            return { kind: 'before-bad-substitution', sequence: ++this.#state.sequence, offset: command.offset, expression: part.source };
           }
           if (part.kind === 'arithmetic') {
             state.frames.push({ kind: 'arithmetic', script: frame.script, list: frame.list, command: frame.command, word: frame.word, redirect: frame.redirect,

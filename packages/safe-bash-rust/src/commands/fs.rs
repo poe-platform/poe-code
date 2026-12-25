@@ -7981,9 +7981,17 @@ fn file_record(
                         ("directory".to_string(), "inode/directory", "binary")
                     }
                     VfsEntryKind::Symlink => {
-                        let target = read_link_operand(fs, budget, &p).unwrap_or_default();
-                        let d = if describe && !target.is_empty() {
-                            format!("symbolic link to {target}")
+                        let target = read_link_operand(fs, budget, &p)?;
+                        let d = if describe && !fopts.apple && !fopts.extension && !target.is_empty() {
+                            let broken = match operand_stat(fs, budget, &p, true) {
+                                Ok(_) => "",
+                                Err(error) if error.starts_with("ENOENT:") => {
+                                    budget.check_cancelled()?;
+                                    "broken "
+                                }
+                                Err(error) => return Err(error),
+                            };
+                            format!("{broken}symbolic link to {target}")
                         } else {
                             "symbolic link".to_string()
                         };

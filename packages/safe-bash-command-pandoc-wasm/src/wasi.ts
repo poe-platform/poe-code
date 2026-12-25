@@ -101,12 +101,12 @@ class HostDirectory extends Fd {
   cookie = 0n;
   previous: wasi.Dirent | null = null;
   handle: number | undefined;
-  constructor(readonly call: PandocCall, readonly path: string, readonly preopen = false, readonly preopenName = path) { super(); }
+  constructor(readonly call: PandocCall, readonly path: string, readonly preopen = false) { super(); }
   resolve(path: string) {
     if (path.startsWith('/')) return path;
     return this.handle === undefined ? this.path + (this.path.endsWith('/') ? '' : '/') + path : { directory: this.handle, path };
   }
-  fd_prestat_get() { return { ret: this.preopen ? 0 : wasi.ERRNO_BADF, prestat: this.preopen ? wasi.Prestat.dir(this.preopenName) : null }; }
+  fd_prestat_get() { return { ret: this.preopen ? 0 : wasi.ERRNO_BADF, prestat: this.preopen ? wasi.Prestat.dir(this.path) : null }; }
   fd_fdstat_get() {
     const fdstat = new wasi.Fdstat(3, 0);
     fdstat.fs_rights_base = fdstat.fs_rights_inherited = (1n << 28n) - 1n;
@@ -173,13 +173,13 @@ class StandardStream extends Fd {
 }
 
 export function createPandocWasi(options: {
-  args: string[]; env: string[]; cwd: string;
+  args: string[]; env: string[];
   call: PandocCall; operations: number; openFiles: number;
 }): WASI {
   const { call } = options;
   const runtime = new WASI(options.args, options.env, [
     new StandardStream(call, 'stdin'), new StandardStream(call, 'stdout'), new StandardStream(call, 'stderr'),
-    new HostDirectory(call, '/', true), new HostDirectory(call, options.cwd, true, '.'),
+    new HostDirectory(call, '/', true),
   ], { debug: false });
   const view = () => new DataView(runtime.inst.exports.memory.buffer);
   const text = (pointer: number, length: number) => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(runtime.inst.exports.memory.buffer, pointer, length));

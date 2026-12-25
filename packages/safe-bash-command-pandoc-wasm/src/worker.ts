@@ -7,8 +7,10 @@ export async function run(start: {
 }, port: { postMessage(value: unknown): void; close(): void }): Promise<void> {
   const control = new Int32Array(start.shared, 0, 4), payload = new Uint8Array(start.shared, 16);
   try {
-    const runtime = createPandocWasi({ args: ['pandoc', ...start.args], cwd: start.cwd,
-      env: Object.entries(start.env).map(([name, value]) => `${name}=${value}`),
+    // GHC changes to PWD on startup. WASI libc treats a '.' preopen as '/',
+    // so use the virtual cwd here instead of aliasing it over the root preopen.
+    const runtime = createPandocWasi({ args: ['pandoc', ...start.args],
+      env: Object.entries({ ...start.env, PWD: start.cwd }).map(([name, value]) => `${name}=${value}`),
       operations: start.operations, openFiles: start.openFiles,
       call(op, ...args) {
         if (Atomics.load(control, 1)) throw new Error('Pandoc execution cancelled');

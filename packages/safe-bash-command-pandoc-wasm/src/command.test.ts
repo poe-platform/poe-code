@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { Shell } from '@poe-platform/safe-bash/shell';
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createPandocCommand, createPandocCommands, pandocCommands, type PandocCommandsOptions } from '../dist/index.js';
@@ -53,6 +54,55 @@ test('uses cwd, defaults, templates and binary documents entirely within supplie
     assert.equal(back.exitCode, 0, back.stderr);
     assert.match(back.stdout.toString(), /Hello Pandoc/);
   } finally { await fs.destroy(); }
+});
+
+test('resolves relative and absolute paths from the real shell cwd and PWD', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: '/workspace' });
+  shell.use(pandocCommands({ replace: true }));
+  try {
+    await mkdirFusePath(fs, '/workspace');
+    await mkdirFusePath(fs, '/workspace/nested');
+    await writeFuseFile(fs, '/workspace/input.md', new TextEncoder().encode('# Hello\n'));
+    await writeFuseFile(fs, '/input.md', new TextEncoder().encode('# Wrong root\n'));
+    for (const command of [
+      'pandoc -f markdown -t html input.md',
+      'pandoc -f markdown -t html /workspace/input.md',
+      'unset PWD; pandoc -f markdown -t html input.md',
+      'PWD=/ pandoc -f markdown -t html input.md',
+      'cd nested; pandoc -f markdown -t html ../input.md',
+      'cd /; pandoc -f markdown -t html /workspace/input.md',
+      'cd /; pandoc -f markdown -t html workspace/input.md',
+    ]) await t.test(command, async () => {
+      const result = await shell.exec(command);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      assert.equal(result.stdout, '<h1 id="hello">Hello</h1>\n');
+    });
+    const result = await shell.exec('pandoc -f markdown -t html input.md -o output.html');
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/workspace/output.html')), '<h1 id="hello">Hello</h1>\n');
+  } finally { await shell.dispose(); await fs.destroy(); }
+});
+
+test('non-root cwd keeps the supplied filesystem read-only', async () => {
+  const backing = createMemoryFuseFileSystem();
+  const fs = createReadOnlyFuseFileSystem(backing);
+  const shell = new Shell({ fs, cwd: '/workspace' });
+  shell.use(pandocCommands());
+  try {
+    await mkdirFusePath(backing, '/workspace');
+    await writeFuseFile(backing, '/workspace/input.md', new TextEncoder().encode('# Hello\n'));
+    const read = await shell.exec('pandoc -f markdown -t html input.md');
+    assert.equal(read.exitCode, 0, read.stderr);
+    assert.equal(read.stdout, '<h1 id="hello">Hello</h1>\n');
+    for (const output of ['input.md', '/workspace/input.md']) {
+      const result = await shell.exec(`pandoc -f markdown -t html input.md -o ${output}`);
+      assert.notEqual(result.exitCode, 0);
+      assert.ok(result.stderr.length > 0);
+    }
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, '/workspace/input.md')), '# Hello\n');
+  } finally { await shell.dispose(); await fs.destroy(); await backing.destroy(); }
 });
 
 test('fails for missing files, unknown options and unavailable subprocesses', async () => {

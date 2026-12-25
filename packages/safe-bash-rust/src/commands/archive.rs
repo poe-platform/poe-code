@@ -18,6 +18,8 @@ mod xxd;
 mod zip_stage;
 mod gpg_digest;
 mod gpg_cleartext;
+#[path = "archive/hexdump_color.rs"]
+mod hexdump_color;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
 mod ssh_pkcs8;
@@ -1487,6 +1489,9 @@ enum HexdumpFormatItem {
 
 #[derive(Clone)]
 struct HexdumpConversion {
+    prefix: String,
+    color: Option<String>,
+    colors: Vec<hexdump_color::Color>,
     code: String,
     flags: String,
     width: usize,
@@ -1581,9 +1586,6 @@ fn parse_hexdump_custom(text: &str) -> Result<HexdumpCustomFormat, String> {
                 at += 1;
                 literal.push('%');
             } else {
-                if !literal.is_empty() {
-                    parts.push(HexdumpPart::Literal(std::mem::take(&mut literal)));
-                }
                 let mut flags = String::new();
                 while at < bytes.len() && "#0- +".contains(bytes[at] as char) {
                     flags.push(bytes[at] as char);
@@ -1656,7 +1658,29 @@ fn parse_hexdump_custom(text: &str) -> Result<HexdumpCustomFormat, String> {
                 } else {
                     4
                 };
+                let color = if bytes[at..].starts_with(b"_L") {
+                    at += 2;
+                    if bytes.get(at) != Some(&b'[') {
+                        return Err(format!("bad format: {text}"));
+                    }
+                    at += 1;
+                    let start = at;
+                    while at < bytes.len() && !matches!(bytes[at], b']' | b'"') {
+                        at += 1;
+                    }
+                    if bytes.get(at) != Some(&b']') {
+                        return Err(format!("bad format: {text}"));
+                    }
+                    let color = text[start..at].to_string();
+                    at += 1;
+                    Some(color)
+                } else {
+                    None
+                };
                 parts.push(HexdumpPart::Conv(HexdumpConversion {
+                    prefix: std::mem::take(&mut literal),
+                    color,
+                    colors: Vec::new(),
                     code,
                     flags,
                     width,
@@ -1947,7 +1971,15 @@ fn format_hexdump_custom(
                         result.push_str(&lit[..end]);
                     }
                     HexdumpPart::Conv(conv) => {
+                        let sequence = hexdump_color::sequence(
+                            &conv.colors, block, pos, used, address, conv.bytes,
+                        );
+                        result.push_str(sequence);
+                        result.push_str(&conv.prefix);
                         result.push_str(&format_hexdump_conv(conv, block, pos, used, address));
+                        if !sequence.is_empty() {
+                            result.push_str("\x1b[0m");
+                        }
                         pos += conv.bytes;
                     }
                 }
@@ -2116,6 +2148,7 @@ fn cmd_hexdump(
     };
     let mut has_std = default_canonical;
     let mut no_squeeze = false;
+    let mut colors = false;
     let mut skip = 0usize;
     let mut max_len: Option<usize> = None;
     let mut files = Vec::new();
@@ -2151,6 +2184,7 @@ fn cmd_hexdump(
                 ("skip", "s"),
                 ("format", "e"),
                 ("format-file", "f"),
+                ("color", "L"),
             ];
             let flag = if let Some((_, flag)) = long_options.iter().find(|(name, _)| *name == option) {
                 *flag
@@ -2164,7 +2198,7 @@ fn cmd_hexdump(
                 }
                 *flag
             };
-            if value.is_some() && !matches!(flag, "n" | "s" | "e" | "f") {
+            if value.is_some() && !matches!(flag, "n" | "s" | "e" | "f" | "L") {
                 return err_out(
                     &format!("{name}: option '--{option}' does not take an argument\n"),
                     1,
@@ -2180,6 +2214,16 @@ fn cmd_hexdump(
             let flag = chars[c_idx];
             match flag {
                 'v' => no_squeeze = true,
+                'L' => {
+                    let rest: String = chars[c_idx + 1..].iter().collect();
+                    let mode = inline_value.unwrap_or(if rest.is_empty() { "auto" } else { &rest });
+                    colors = match mode {
+                        "always" => true,
+                        "auto" | "never" => false,
+                        _ => return err_out(&format!("{name}: unsupported color mode: {mode}\n"), 1),
+                    };
+                    break;
+                }
                 'C' | 'b' | 'c' | 'd' | 'o' | 'x' | 'X' => {
                     if default_canonical && flag == 'C' {
                         return err_out(
@@ -2271,6 +2315,24 @@ fn cmd_hexdump(
     if ordered.is_empty() {
         has_std = true;
         ordered.push(HexdumpFormatItem::Standard("default".to_string()));
+    }
+    if colors {
+        for item in &mut ordered {
+            if let HexdumpFormatItem::Custom(format) = item {
+                for unit in &mut format.units {
+                    for part in &mut unit.parts {
+                        if let HexdumpPart::Conv(conv) = part
+                            && let Some(color) = conv.color.take()
+                        {
+                            match hexdump_color::parse(&color, conv.bytes) {
+                                Ok(colors) => conv.colors = colors,
+                                Err(error) => return err_out(&format!("{name}: {error}\n"), 1),
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     if max_len == Some(0) {
         return ok_out("");
@@ -3213,6 +3275,7 @@ pub(super) fn cmd_od(
     let limit = budget.limits.max_input_bytes;
     let mut available = limit;
     let mut used_stdin = false;
+    let mut opened = skip == 0 && left == 0;
     let mut partial = Vec::new();
     let mut text = String::new();
     if files.is_empty() {
@@ -3226,7 +3289,7 @@ pub(super) fn cmd_od(
             continue;
         }
         let mut writable = true;
-        let read = input.read_operand(&file, cwd, fs, budget, false, |chunk| {
+        let mut consume = |chunk: &[u8]| {
             let Some(remaining) = available.checked_sub(chunk.len()) else {
                 budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
                 writable = false;
@@ -3285,7 +3348,23 @@ pub(super) fn cmd_od(
                 }
             }
             true
-        });
+        };
+        let read = if file == "-" {
+            opened = true;
+            input.read_stdin(consume)
+        } else {
+            super::coreutils::open_record_input(&file, cwd, fs, budget, false, 65536)
+                .and_then(|mut next| {
+                    opened = true;
+                    let mut chunk = Vec::new();
+                    loop {
+                        next(&mut chunk)?;
+                        if chunk.is_empty() || !consume(&chunk) {
+                            return Ok(());
+                        }
+                    }
+                })
+        };
         if !writable {
             return out;
         }
@@ -3307,6 +3386,7 @@ pub(super) fn cmd_od(
     } else if strings_min.is_none()
         && emit_rows(&partial, &mut offset, &mut out, write)
         && addr_radix != 'n'
+        && opened
     {
         write(1, &format!("{}\n", fmt_addr(offset)), &mut out);
     }

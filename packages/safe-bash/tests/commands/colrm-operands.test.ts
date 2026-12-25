@@ -9,6 +9,8 @@ test("bundled colrm accepts unsigned 64-bit columns and ignores extra operands",
   t.after(() => shell.dispose());
   for (const [command, expected] of [
     ["colrm 2 4 ignored", "aef\n"],
+    ["colrm ' 2'", "a\n"],
+    ["colrm '\t+2' '\n3'", "adef\n"],
     ["colrm 9007199254740992", "abcdef\n"],
     ["colrm 2 18446744073709551615", "a\n"],
   ] as const) {
@@ -17,8 +19,10 @@ test("bundled colrm accepts unsigned 64-bit columns and ignores extra operands",
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, "");
   }
-  const overflow = await shell.exec("colrm 18446744073709551616", { stdin: "abcdef\n" });
-  assert.equal(overflow.exitCode, 1);
-  assert.equal(overflow.stdout, "");
-  assert.ok(overflow.stderr.startsWith("colrm: "));
+  for (const operand of ["18446744073709551616", "2 "]) {
+    const invalid = await shell.exec(`colrm '${operand}'`, { stdin: "abcdef\n" });
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stdout, "");
+    assert.ok(invalid.stderr.startsWith("colrm: "));
+  }
 });

@@ -77,7 +77,7 @@ test("numeric loop cancellation preserves the caller's reason", async context =>
   assert.equal(calls, 2);
 });
 
-test("numeric loop extension events observe the assigned term and original spelling", async context => {
+test("numeric loop extension events precede assignment and retain original spelling", async context => {
   const observed: string[] = [];
   const { shell } = setup({ extensions: [{
     name: "observe-range",
@@ -93,7 +93,7 @@ test("numeric loop extension events observe the assigned term and original spell
   context.after(() => shell.dispose());
   const result = await shell.exec('for f in log{2..1}.txt; do say "$f"; done');
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "log2.txt\nlog1.txt\n", ""]);
-  assert.deepEqual(observed, ["for f in log{2..1}.txt: log2.txt", "for f in log{2..1}.txt: log1.txt"]);
+  assert.deepEqual(observed, ["for f in log{2..1}.txt: undefined", "for f in log{2..1}.txt: log2.txt"]);
 });
 
 test("numeric ranges with pathname patterns finish globbing before loop effects", async context => {

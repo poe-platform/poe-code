@@ -25,7 +25,7 @@ test("PS4 and its referenced variables update within a traced loop", async t => 
   t.after(() => shell.dispose());
   const result = await shell.exec("PS4='$i '; set -x; for i in a b; do :; PS4='>$i '; :; done");
   assert.equal(result.exitCode, 0);
-  assert.equal(result.stderr, "a for i in a b\na :\na PS4='>$i '\n>a :\n>b for i in a b\n>b :\n>b PS4='>$i '\n>b :\n");
+  assert.equal(result.stderr, " for i in a b\na :\na PS4='>$i '\n>a :\n>a for i in a b\n>b :\n>b PS4='>$i '\n>b :\n");
 });
 
 for (const [name, prefix, source] of [

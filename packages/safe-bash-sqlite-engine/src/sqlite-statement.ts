@@ -10,7 +10,8 @@ export interface SqliteStatement {columns():readonly string[];rows(bindings:read
 export async function withSqliteStatement<T>(module:SqliteBlobModule,options:{database:number;sql:string;single?:boolean;signal:AbortSignal;check():void},operation:(statement:SqliteStatement)=>Promise<T>):Promise<T>{
  const {database,sql,signal,check}=options;
  signal.throwIfAborted();check();
- const encoder=new TextEncoder(),decoder=new TextDecoder();
+ // SQLite value/name buffers contain text data, including any leading U+FEFF.
+ const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});
  if(sql.includes('\0')||sql.length>65536||encoder.encode(sql).length>65536)throw new RangeError('SQLite control exceeds byte budget or contains NUL');
  const prepare=module.cwrap('sqlite3_prepare_v2','number',['number','string','number','number','number'],{async:true}) as (db:number,sql:string,length:number,out:number,tail:number)=>Promise<number>;
  const step=module.cwrap('sqlite3_step','number',['number'],{async:true}) as (stmt:number)=>Promise<number>;

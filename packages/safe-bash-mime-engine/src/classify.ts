@@ -572,8 +572,6 @@ function textFormat(text: string, options: ClassificationOptions): readonly [str
   const source = sourceFormat(text);
   if (source) return source;
   const lower = text.toLowerCase();
-  const svg = text.startsWith("<?xml") ? text.indexOf("<svg", 5) : 0;
-  if (svg >= 0 && text.startsWith("<svg", svg) && " \t\r\n/>".includes(text[svg + 4] ?? "\0")) return ["SVG image", "image/svg+xml"];
   if (lower.startsWith("<?xml") && " \t\r\n".includes(lower[5] ?? "\0")) return ["XML document", "text/xml"];
   for (const marker of ["<!doctype html", "<html", "<head", "<title"]) {
     let offset = lower.indexOf(marker);
@@ -653,8 +651,16 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     const ansi = text.startsWith("\\ansi", 6) ? ", ANSI" : "";
     yield result(`Rich Text Format data, version ${text[5]}${ansi}`, "text/rtf", outputEncoding);
   }
+  let format: readonly [string, string] | undefined;
+  if (!options.exclude?.has("soft")) {
+    const header = text.slice(0, options.parameters?.regex);
+    const svg = header.startsWith("<?xml") ? header.indexOf("<svg", 5) : 0;
+    if (svg >= 0 && header.startsWith("<svg", svg) && " \t\r\n/>".includes(header[svg + 4] ?? "\0")) {
+      format = ["SVG image", "image/svg+xml"];
+    }
+  }
   if (options.exclude?.has("text") || options.exclude?.has("ascii")) {
-    yield { ...binary, encoding: outputEncoding };
+    yield format ? result(format[0], format[1], outputEncoding) : { ...binary, encoding: outputEncoding };
     return;
   }
   if (!options.exclude?.has("soft")) {
@@ -669,7 +675,7 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     : encoding === "ebcdic" ? `${[...text].some(character => character.charCodeAt(0) > 127) ? "International " : ""}EBCDIC text`
     : encoding === "utf-8" ? "Unicode text, UTF-8"
     : `Unicode text, ${encoding.startsWith("utf-32") ? "UTF-32" : "UTF-16"}, ${encoding.endsWith("le") ? "little" : "big"}-endian`;
-  const format = textFormat(text, options);
+  format ??= textFormat(text, options);
   let crlf = false, cr = false, lf = false, nel = false;
   for (let index = 0; index < text.length; index++) {
     if (text[index] === "\u0085") nel = true;

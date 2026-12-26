@@ -1,0 +1,98 @@
+[
+  {
+    "name": "plain",
+    "input": "{\"name\": \"alice\", \"count\": 12, \"enabled\": true}\n",
+    "stdout": "name    = alice\ncount   = 12\nenabled = true\n",
+    "readback": "{\"name\":\"alice\",\"count\":\"12\",\"enabled\":\"true\"}\n"
+  },
+  {
+    "name": "leading-space",
+    "input": "{\"name\": \" alice\"}\n",
+    "stdout": "name = \" alice\"\n",
+    "readback": "{\"name\":\" alice\"}\n"
+  },
+  {
+    "name": "trailing-space",
+    "input": "{\"name\": \"alice \"}\n",
+    "stdout": "name = \"alice \"\n",
+    "readback": "{\"name\":\"alice \"}\n"
+  },
+  {
+    "name": "tabs",
+    "input": "{\"name\": \"\\talice\\t\"}\n",
+    "stdout": "name = \"\talice\t\"\n",
+    "readback": "{\"name\":\"\\talice\\t\"}\n"
+  },
+  {
+    "name": "unicode-whitespace",
+    "input": "{\"name\": \"alice　\"}\n",
+    "stdout": "name = \"alice　\"\n",
+    "readback": "{\"name\":\"alice　\"}\n"
+  },
+  {
+    "name": "bom-control",
+    "input": "{\"name\": \"﻿alice﻿\"}\n",
+    "stdout": "name = ﻿alice﻿\n",
+    "readback": "{\"name\":\"﻿alice﻿\"}\n"
+  },
+  {
+    "name": "newline",
+    "input": "{\"message\": \"first\\nsecond\"}\n",
+    "stdout": "message = \"\"\"first\nsecond\"\"\"\n",
+    "readback": "{\"message\":\"first\\nsecond\"}\n"
+  },
+  {
+    "name": "backtick",
+    "input": "{\"message\": \"a`b\"}\n",
+    "stdout": "message = \"\"\"a`b\"\"\"\n",
+    "readback": "{\"message\":\"a`b\"}\n"
+  },
+  {
+    "name": "hash",
+    "input": "{\"name\": \"hello # note\"}\n",
+    "stdout": "name = `hello # note`\n",
+    "readback": "{\"name\":\"hello # note\"}\n"
+  },
+  {
+    "name": "semicolon",
+    "input": "{\"name\": \"hello ; note\"}\n",
+    "stdout": "name = `hello ; note`\n",
+    "readback": "{\"name\":\"hello ; note\"}\n"
+  },
+  {
+    "name": "quoting-precedence",
+    "input": "{\"multiline\": \" #first\\nsecond; \", \"tick\": \"a`#b\", \"comment\": \" a;b \"}\n",
+    "stdout": "multiline = \"\"\" #first\nsecond; \"\"\"\ntick      = \"\"\"a`#b\"\"\"\ncomment   = ` a;b `\n",
+    "readback": "{\"multiline\":\" #first\\nsecond; \",\"tick\":\"a`#b\",\"comment\":\" a;b \"}\n"
+  },
+  {
+    "name": "ordinary-quotes",
+    "input": "{\"double\": \"say \\\"hello\\\"\", \"single\": \"say 'hello'\", \"slash\": \"a\\\\nb\", \"empty\": \"\"}\n",
+    "stdout": "double = say \"hello\"\nsingle = say 'hello'\nslash  = a\\nb\nempty  = \n",
+    "readback": "{\"double\":\"say \\\"hello\\\"\",\"single\":\"say 'hello'\",\"slash\":\"a\\\\nb\",\"empty\":\"\"}\n"
+  },
+  {
+    "name": "delimiter-key-alignment",
+    "input": "{\"a=b\": \"value\", \"a:b\": \"value\", \"x\": \"ok\"}\n",
+    "stdout": "`a=b` = value\n`a:b` = value\nx     = ok\n",
+    "readback": "{\"a=b\":\"value\",\"a:b\":\"value\",\"x\":\"ok\"}\n"
+  },
+  {
+    "name": "quote-key-alignment",
+    "input": "{\"a\\\"b\": \"value\", \"a`b\": \"value\", \"x\": \"ok\"}\n",
+    "stdout": "`a\"b`     = value\n\"\"\"a`b\"\"\" = value\nx         = ok\n",
+    "readback": "{\"a\\\"b\":\"value\",\"a`b\":\"value\",\"x\":\"ok\"}\n"
+  },
+  {
+    "name": "unicode-key-alignment",
+    "input": "{\"é=🔑\": \"value\", \"x\": \"ok\"}\n",
+    "stdout": "`é=🔑` = value\nx         = ok\n",
+    "readback": "{\"é=🔑\":\"value\",\"x\":\"ok\"}\n"
+  },
+  {
+    "name": "section",
+    "input": "{\"control\": \"ok\", \"server\": {\"host:name\": \" example.test \", \"message\": \"first\\nsecond\", \"x\": \"ok\"}}\n",
+    "stdout": "control = ok\n\n[server]\n`host:name` = \" example.test \"\nmessage     = \"\"\"first\nsecond\"\"\"\nx           = ok\n",
+    "readback": "{\"control\":\"ok\",\"server\":{\"host:name\":\" example.test \",\"message\":\"first\\nsecond\",\"x\":\"ok\"}}\n"
+  }
+]

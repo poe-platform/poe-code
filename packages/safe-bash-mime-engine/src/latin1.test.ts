@@ -88,5 +88,5 @@ test("Unicode decoding and incomplete samples keep precedence over Latin-1", () 
   }
   assert.equal(classify(Uint8Array.of(0x61, 0xe9), true).encoding, "iso-8859-1");
   assert.equal(classify(Uint8Array.of(0x61, 0xe9), false).encoding, "utf-8");
-  assert.deepEqual(classify(Uint8Array.of(0xe9), false), binary);
+  assert.deepEqual(classify(Uint8Array.of(0xe9), false), { ...binary, description: "very short file (no magic)" });
 });

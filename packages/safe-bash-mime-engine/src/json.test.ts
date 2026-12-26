@@ -13,7 +13,7 @@ test("sniffing recognizes a complete JSON document beyond 512 bytes", () => {
 });
 
 test("complete JSON includes scalar values and preserves encoding", () => {
-  for (const text of ['"hello"', '"雪"', "0", "-12.5e+2", "true", "false", "null", " \ttrue\r\n"]) {
+  for (const text of ['"hello"', '"雪"', "0\n", "-12.5e+2", "true", "false", "null", " \ttrue\r\n"]) {
     const bytes = new TextEncoder().encode(text);
     assert.deepEqual(classify(bytes, true), {
       description: "JSON text data",

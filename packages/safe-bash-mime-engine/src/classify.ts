@@ -689,6 +689,7 @@ export function classify(bytes: Uint8Array, complete: boolean, options: Classifi
     bytes = bytes.subarray(0, options.parameters.bytes);
     complete = false;
   }
+  if (bytes.length === 1) return result("very short file (no magic)", "application/octet-stream");
   const matches: Classification[] = [];
   for (const match of classifications(bytes, complete, options)) {
     if (!options.keepGoing) return match;

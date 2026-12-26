@@ -2,6 +2,34 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classify } from "./classify.js";
 
+test("one-byte samples use the very short binary fallback", () => {
+  for (const complete of [false, true]) {
+    for (const options of [{}, { keepGoing: true }, { exclude: new Set(["soft"]) }]) {
+      for (let byte = 0; byte <= 255; byte++) {
+        assert.deepEqual(classify(Uint8Array.of(byte), complete, options), {
+          description: "very short file (no magic)",
+          mime: "application/octet-stream",
+          encoding: "binary",
+        });
+      }
+    }
+  }
+});
+
+test("very short fallback preserves empty files and multi-byte printable text", () => {
+  assert.equal(classify(new Uint8Array(), true).description, "empty");
+  assert.equal(classify(new Uint8Array(), false).description, "data");
+  for (const complete of [false, true]) {
+    assert.deepEqual(classify(Buffer.from("ab"), complete), {
+      description: "ASCII text, with no line terminators",
+      mime: "text/plain",
+      encoding: "us-ascii",
+    });
+  }
+  assert.equal(classify(Buffer.from("ab"), true, { parameters: { bytes: 1 } }).description, "very short file (no magic)");
+  assert.equal(classify(Buffer.from("ab"), true, { parameters: { encoding: 1 } }).description, "ASCII text, with no line terminators");
+});
+
 test("SVG recognition preserves text encoding and XML precedence", () => {
   for (const text of ['<svg/>', '<?xml version="1.0"?>\n<svg>雪</svg>']) {
     const result = classify(Buffer.from(text), true);

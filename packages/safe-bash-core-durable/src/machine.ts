@@ -1975,7 +1975,9 @@ export class DurableExecution {
             }
             if (!frame.integer && (frame.integerSet || frame.integerUnset) && (frame.local || frame.global || !Object.hasOwn(frame.assignments, name)))
               this.#setInteger(name, frame.integerSet && !frame.integerUnset, frame.global);
-            if (equals !== -1 && frame.global && isArrayVariable(current) && current.kind === 'indexed' &&
+            const globalReference = frame.global && isArrayVariable(current) && current.kind === 'indexed' && state.namerefs.includes(name) && readVariable(state.variables, name, amount => this.#patternWork(amount)) === name;
+            if (equals !== -1 && globalReference && !frame.integer) await this.#resolveNameref(name, state.variables, false, true);
+            if (equals !== -1 && frame.global && !globalReference && isArrayVariable(current) && current.kind === 'indexed' &&
               state.frames.some(entry => 'locals' in entry && Object.hasOwn(entry.locals, selectedName))) {
               const value = joinValues([append ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]);
               const visible = state.variables[name];

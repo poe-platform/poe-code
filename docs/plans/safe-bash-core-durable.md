@@ -7835,5 +7835,29 @@ external `printf -v`. The concrete sources and native results are temporarily
 in `out/durable-global-write-audit.json`; take these as the next validated tasks.
 Do not count these remaining cases as implemented.
 
+### Global nameref write delivery and indexed declarations
+
+Write fix **aba11d58cd** reached remote main as
+**d234e60658766c963dfc66fd274b2def26cbd2c8**. Scoped tree equality and remote
+ancestry were verified, and its delivery checkout was removed. Root
+**51905676474 passed**; publisher **51905676423** and Pages **51905676431**
+remain under observation.
+
+Four new recorded failures showed that scalar `declare -g` operands overwrote
+self-referencing local namerefs when the global destination was indexed.
+The fix uses the global destination for self-references and retains Bash's
+existing visible-local behavior for ordinary shadowing. Eight recorded tests
+cover assignment, append, integer conversion and readonly attributes with
+restore after every event. **5,140 package tests**, lint, both type checks and
+build passed. Four scenarios passed **222 fresh-process restarts**. Snapshot
+format remains **157**.
+
+The follow-up comparison now passes **258 of 288** native cases. Remaining
+failures are subscript arithmetic and host `printf -v`. Separate native records
+also show visible non-self namerefs require further `declare -g` handling;
+`out/durable-global-array-declaration-reference.json` retains those sources.
+Twelve arithmetic regressions are now recorded in the uncommitted
+`src/nameref-global-arithmetic.test.ts` and were run before the next fix.
+
 Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
 The 96-hour goal remains active; do not mark it complete.

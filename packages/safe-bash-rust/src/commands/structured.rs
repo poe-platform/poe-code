@@ -12101,11 +12101,18 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         i += 1;
     }
 
+    let mut out = String::new();
+    if add_bom {
+        out.push('\u{feff}');
+    }
+
     if list_names && no_header_row {
-        return err_out(
+        let mut result = err_out(
             "RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.\n",
             1,
         );
+        result.stdout = out;
+        return result;
     }
 
     let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
@@ -12134,11 +12141,7 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     .collect();
     if rows.is_empty() {
         if list_names {
-            return ok_out("");
-        }
-        let mut out = String::new();
-        if add_bom {
-            out.push('\u{feff}');
+            return ok_out(&out);
         }
         if line_numbers {
             out.push_str("line_number\n");
@@ -12171,17 +12174,12 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
 
     if list_names {
         let base = if zero_based { 0usize } else { 1usize };
-        let mut out = String::new();
         for (idx, h) in headers.iter().enumerate() {
             out.push_str(&format!("{:3}: {h}\n", idx + base));
         }
         return ok_out(&out);
     }
 
-    let mut out = String::new();
-    if add_bom {
-        out.push('\u{feff}');
-    }
     let selected = match resolve_csvkit_columns(
         cols_spec.as_deref(),
         not_cols_spec.as_deref(),
@@ -12301,11 +12299,18 @@ fn cmd_csvgrep(
         i += 1;
     }
 
+    let mut out = String::new();
+    if add_bom {
+        out.push('\u{feff}');
+    }
+
     if list_names && no_header_row {
-        return err_out(
+        let mut result = err_out(
             "RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.\n",
             1,
         );
+        result.stdout = out;
+        return result;
     }
 
     if let Err(error) = budget.check_cancelled() {
@@ -12367,11 +12372,10 @@ fn cmd_csvgrep(
     let first_row = match rows.next() {
         Some(Ok(row)) => row,
         Some(Err(error)) => return err_out(&error, 1),
-        None => return ok_out(""),
+        None => return ok_out(&out),
     };
     if list_names {
         let base = if zero_based { 0usize } else { 1usize };
-        let mut out = String::new();
         for (idx, (h, _)) in first_row.iter().enumerate() {
             out.push_str(&format!("{:3}: {h}\n", idx + base));
         }
@@ -12432,7 +12436,6 @@ fn cmd_csvgrep(
         Ok(rx) => rx,
         Err(error) => return err_out(&format!("csvgrep: {error}\n"), 1),
     };
-    let mut out = String::new();
     let append = |out: &mut String, text: &str| -> Result<(), String> {
         if text.len() > budget.limits.max_output_bytes.saturating_sub(out.len()) {
             return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
@@ -12444,9 +12447,6 @@ fn cmd_csvgrep(
         out.push_str(text);
         Ok(())
     };
-    if add_bom {
-        out.push('\u{feff}');
-    }
     if let Err(error) = append(&mut out, &format_csv_row(&out_headers, ',')) {
         return err_out(&error, 1);
     }

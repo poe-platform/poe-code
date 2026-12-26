@@ -105,10 +105,29 @@ function converted(text: string, toCase: string, separatedBy = ['caseChange', 'd
   if (toCase === 'lowerCase') return text.toLowerCase();
   if (toCase === 'upperCase') return text.toUpperCase();
   if (toCase === 'capitalize') return capitalize(text);
-  if (separatedBy.includes('caseChange')) text = text.replace(/([a-z\d])([A-Z])/g, '$1\0$2').replace(/([A-Z])([A-Z][a-z])/g, '$1\0$2');
   const separators: Record<string, string> = {dash: '-', dot: '.', slash: '/', space: ' ', underscore: '_'};
-  for (const separator of separatedBy) if (separators[separator]) text = text.replaceAll(separators[separator]!, '\0');
-  const words = text.split('\0').filter(Boolean);
+  const delimiters = separatedBy.map(separator => separators[separator]);
+  const caseChange = separatedBy.includes('caseChange');
+  const words: string[] = [];
+  let start = 0, offset = 0, previous = 0, nonLowercase = 0;
+  for (const char of text) {
+    if (delimiters.includes(char)) {
+      if (start < offset) words.push(text.slice(start, offset));
+      start = offset + char.length;
+      nonLowercase = 0;
+    } else if (caseChange) {
+      const lower = /\p{Lowercase}/u.test(char);
+      // Native counts uncased characters in runs too: foo2|Bar, but version2ID.
+      const boundary = nonLowercase === 0 && /\p{Uppercase}/u.test(char) ? offset
+        : nonLowercase >= 2 && lower ? previous : start;
+      if (start < boundary) words.push(text.slice(start, boundary));
+      start = boundary;
+      nonLowercase = lower ? 0 : nonLowercase + 1;
+    }
+    previous = offset;
+    offset += char.length;
+  }
+  if (start < text.length) words.push(text.slice(start));
   if (toCase === 'snakeCase' || toCase === 'kebabCase') return words.map(w => w.toLowerCase()).join(toCase === 'snakeCase' ? '_' : '-');
   return words.map((word, i) => i === 0 && toCase === 'camelCase' ? word.toLowerCase() : capitalize(word)).join('');
 }

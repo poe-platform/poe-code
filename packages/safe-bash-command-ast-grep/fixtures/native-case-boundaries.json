@@ -1,0 +1,18 @@
+{
+  "native": "ast-grep 0.45.3",
+  "inputs": ["éFoo", "fooÉBar", "ÉÉFoo", "𐐨Foo", "𐐀𐐀Foo", "version2ID", "foo2Bar", "ab12cd", "a1b", "HTTPServer", "foo_bar", "a.B/C-D E_F"],
+  "cases": [
+    {"name": "snakeCase-default", "toCase": "snakeCase", "expected": ["é_foo", "foo_é_bar", "éé_foo", "𐐨_foo", "𐐨𐐨_foo", "version2id", "foo2_bar", "ab1_2cd", "a1b", "http_server", "foo_bar", "a_b_c_d_e_f"]},
+    {"name": "snakeCase-caseChange", "toCase": "snakeCase", "separatedBy": ["caseChange"], "expected": ["é_foo", "foo_é_bar", "éé_foo", "𐐨_foo", "𐐨𐐨_foo", "version2id", "foo2_bar", "ab1_2cd", "a1b", "http_server", "foo_bar", "a.b/c-d e_f"]},
+    {"name": "snakeCase-underscore", "toCase": "snakeCase", "separatedBy": ["underscore"], "expected": ["éfoo", "fooébar", "ééfoo", "𐐨foo", "𐐨𐐨foo", "version2id", "foo2bar", "ab12cd", "a1b", "httpserver", "foo_bar", "a.b/c-d e_f"]},
+    {"name": "snakeCase-combined", "toCase": "snakeCase", "separatedBy": ["caseChange", "underscore"], "expected": ["é_foo", "foo_é_bar", "éé_foo", "𐐨_foo", "𐐨𐐨_foo", "version2id", "foo2_bar", "ab1_2cd", "a1b", "http_server", "foo_bar", "a.b/c-d e_f"]},
+    {"name": "kebabCase-default", "toCase": "kebabCase", "expected": ["é-foo", "foo-é-bar", "éé-foo", "𐐨-foo", "𐐨𐐨-foo", "version2id", "foo2-bar", "ab1-2cd", "a1b", "http-server", "foo-bar", "a-b-c-d-e-f"]},
+    {"name": "kebabCase-caseChange", "toCase": "kebabCase", "separatedBy": ["caseChange"], "expected": ["é-foo", "foo-é-bar", "éé-foo", "𐐨-foo", "𐐨𐐨-foo", "version2id", "foo2-bar", "ab1-2cd", "a1b", "http-server", "foo_bar", "a.b/c-d e_f"]},
+    {"name": "kebabCase-underscore", "toCase": "kebabCase", "separatedBy": ["underscore"], "expected": ["éfoo", "fooébar", "ééfoo", "𐐨foo", "𐐨𐐨foo", "version2id", "foo2bar", "ab12cd", "a1b", "httpserver", "foo-bar", "a.b/c-d e-f"]},
+    {"name": "kebabCase-combined", "toCase": "kebabCase", "separatedBy": ["caseChange", "underscore"], "expected": ["é-foo", "foo-é-bar", "éé-foo", "𐐨-foo", "𐐨𐐨-foo", "version2id", "foo2-bar", "ab1-2cd", "a1b", "http-server", "foo-bar", "a.b/c-d e-f"]},
+    {"name": "camelCase-default", "toCase": "camelCase", "expected": ["éFoo", "fooÉBar", "ééFoo", "𐐨Foo", "𐐨𐐨Foo", "version2id", "foo2Bar", "ab12cd", "a1b", "httpServer", "fooBar", "aBCDEF"]},
+    {"name": "camelCase-caseChange", "toCase": "camelCase", "separatedBy": ["caseChange"], "expected": ["éFoo", "fooÉBar", "ééFoo", "𐐨Foo", "𐐨𐐨Foo", "version2id", "foo2Bar", "ab12cd", "a1b", "httpServer", "foo_bar", "a.b/c-d e_f"]},
+    {"name": "camelCase-underscore", "toCase": "camelCase", "separatedBy": ["underscore"], "expected": ["éfoo", "fooébar", "ééfoo", "𐐨foo", "𐐨𐐨foo", "version2id", "foo2bar", "ab12cd", "a1b", "httpserver", "fooBar", "a.b/c-d eF"]},
+    {"name": "camelCase-combined", "toCase": "camelCase", "separatedBy": ["caseChange", "underscore"], "expected": ["éFoo", "fooÉBar", "ééFoo", "𐐨Foo", "𐐨𐐨Foo", "version2id", "foo2Bar", "ab12cd", "a1b", "httpServer", "fooBar", "a.b/c-d eF"]}
+  ]
+}

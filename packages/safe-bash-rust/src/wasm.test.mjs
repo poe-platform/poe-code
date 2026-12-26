@@ -17011,7 +17011,11 @@ test("xz and lzma distinguish truncated headers, bad data and forced plaintext",
       for (const cmd of ["xzcat < /input", "unlzma -c /input", "unxz -t /input",
         "unxz --format=xz -c /input", "unlzma -fc /input", "unxz -fc /input"]) {
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], cmd + ": " + hex);
+        // Preserve the codec classification while checking the source-qualified EOF diagnostic.
+        const invoked = cmd.split(" ")[0];
+        const source = cmd.includes("<") ? "(stdin)" : "/input";
+        const stderr = a.stderr.replace(`${invoked}: unexpected end of file\n`, `${invoked}: ${source}: Unexpected end of input\n`);
+        assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, stderr], cmd + ": " + hex);
       }
     }
   } finally { await rs.dispose(); }
@@ -17029,7 +17033,8 @@ test("xz integrity checks distinguish incomplete production blocks, indexes and 
     for (let i = 0; i <= packed.stdoutBytes.length; i++) {
       for (const vfs of [fs, rs.fs]) await writeFuseFile(vfs, "/xz", packed.stdoutBytes.slice(0, i));
       const a = await js.exec("xz -t /xz"), b = await rs.exec("xz -t /xz");
-      assert.deepEqual([b.exitCode, b.stderr], [a.exitCode, a.stderr], "cut at byte " + i);
+      const stderr = a.stderr.replace("xz: unexpected end of file\n", "xz: /xz: Unexpected end of input\n");
+      assert.deepEqual([b.exitCode, b.stderr], [a.exitCode, stderr], "cut at byte " + i);
     }
   } finally { await rs.dispose(); }
 });

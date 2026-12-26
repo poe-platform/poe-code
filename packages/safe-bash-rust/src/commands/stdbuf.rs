@@ -1,4 +1,6 @@
 use crate::shell::builtins::BuiltinOutcome;
+use safe_bash_byte_codec_engine::quote::{Style, quote};
+use std::collections::BTreeMap;
 
 fn valid_size(mode: &str) -> bool {
     let signed = mode.starts_with('+');
@@ -34,7 +36,10 @@ fn valid_size(mode: &str) -> bool {
         .is_some_and(|size| size <= u128::from(u64::MAX))
 }
 
-pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
+pub(super) fn command<'a>(
+    args: &'a [String],
+    env: &BTreeMap<String, String>,
+) -> Result<&'a [String], BuiltinOutcome> {
     let fail = |message: String, usage: bool| BuiltinOutcome {
         stdout: String::new(),
         stderr: if usage {
@@ -132,7 +137,21 @@ Exit status:
             return Err(fail("line buffering stdin is meaningless".into(), true));
         }
         if mode != "L" && !valid_size(mode) {
-            return Err(fail(format!("invalid mode '{mode}'"), false));
+            let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+                .into_iter()
+                .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+                .map_or("C", String::as_str)
+                .to_ascii_lowercase();
+            let quoted = if locale.contains("utf-8") || locale.contains("utf8") {
+                format!("'{mode}'")
+            } else {
+                quote(
+                    &crate::vfs::stream_string_to_bytes(mode),
+                    Style::Diagnostic,
+                    false,
+                )
+            };
+            return Err(fail(format!("invalid mode {quoted}"), false));
         }
         has_mode = true;
         offset += 1;

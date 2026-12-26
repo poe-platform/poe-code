@@ -4,7 +4,7 @@ import {
   type CommandDefinition, type VirtualShellPlugin,
 } from "safe-bash-contracts";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
+import { escapeText, quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 
 export interface StdbufLimits {
   readonly maxArgumentBytes: number;
@@ -15,8 +15,8 @@ export interface StdbufCommandsOptions {
   readonly limits?: Partial<StdbufLimits>;
 }
 
-function sizeError(mode: string): string | undefined {
-  const invalid = `invalid mode '${mode}'`;
+function sizeError(mode: string, unicode: boolean): string | undefined {
+  const invalid = `invalid mode '${unicode ? mode : escapeText(mode, "display").replaceAll("'", "\\'")}'`;
   const maxSize = 18446744073709551615n;
   let end = 0;
   const signed = mode[end] === "+";
@@ -121,7 +121,8 @@ Exit status:
         mode = mode.slice(start);
         if (mode.startsWith("L") && stream === "i") return fail("line buffering standard input is meaningless", true);
         if (mode !== "L") {
-          const error = sizeError(mode);
+          const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C";
+          const error = sizeError(mode, /utf-?8/i.test(locale));
           if (error !== undefined) return fail(error);
         }
         hasMode = true;

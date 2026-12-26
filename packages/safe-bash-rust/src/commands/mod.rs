@@ -1399,7 +1399,7 @@ where
     let fs: &dyn FuseFileSystem = &command_fs;
     let CommandInput { text: stdin, file } = input;
     if cmd == "stdbuf" {
-        return Ok(Some(match stdbuf::command(args) {
+        return Ok(Some(match stdbuf::command(args, env) {
             Ok(words) => exec_sub(words, stdin, cwd, env, ChildIo::Inherit { stderr_before: "" })
                 .unwrap_or_else(std::convert::identity),
             Err(out) => out,

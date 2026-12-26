@@ -102,11 +102,34 @@ for (const [option, message, trailer] of [
   ["-o😀", "invalid mode '😀'", ""],
   ["--😀", "unrecognized option '--😀'", tryHelp],
 ] as const) test(`preserves Unicode in diagnostics for ${option} without running a child`, async () => {
-  const result = await fixture([option, "echo", "hidden"]).run();
+  const result = await fixture([option, "echo", "hidden"], { env: { LC_ALL: "C.UTF-8" } }).run();
   assert.deepEqual(result, {
     exitCode: 125, stdout: "", stderr: `stdbuf: ${message}\n${trailer}`, invoked: false,
   });
 });
+
+// Recorded GNU coreutils 9.7 C-locale mode diagnostics.
+for (const [mode, escaped] of [["\u00a0L", "\\302\\240L"], ["\u20031", "\\342\\200\\2031"]] as const) {
+  for (const [env, display] of [
+    [{ LC_ALL: "C", LC_CTYPE: "C.UTF-8" }, escaped],
+    [{ LC_ALL: "POSIX" }, escaped],
+    [{ LC_ALL: "", LC_CTYPE: "C", LANG: "C.UTF-8" }, escaped],
+    [{}, escaped],
+    [{ LC_ALL: "C.UTF-8", LC_CTYPE: "C" }, mode],
+    [{ LC_ALL: "", LC_CTYPE: "C.utf8", LANG: "C" }, mode],
+    [{ LANG: "C.UTF-8" }, mode],
+  ] as const) test(`mode quoting for ${JSON.stringify(mode)} with ${JSON.stringify(env)}`, async () => {
+    for (const option of [["-o", mode], [`-o${mode}`], [`--output=${mode}`], ["-i", mode], [`--error=${mode}`]]) {
+      const result = await fixture([...option, "echo", "child"], {
+        env,
+        stdin: { [Symbol.asyncIterator]() { assert.fail("invalid modes must not read stdin"); } },
+      }).run();
+      assert.deepEqual(result, {
+        exitCode: 125, stdout: "", stderr: `stdbuf: invalid mode '${display}'\n`, invoked: false,
+      });
+    }
+  });
+}
 
 test("forwards owned byte arguments, streams, signal, and child status", async () => {
   const argumentValues = createCommandArguments(["-oL", "probe", shellValueFromBytes(Uint8Array.of(255, 254)), "--help", "a; echo injected"]);

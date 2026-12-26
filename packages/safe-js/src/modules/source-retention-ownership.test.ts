@@ -21,9 +21,10 @@ async function fixture() {
   const collect = register.mock.calls.find(([owner]) => owner === graph)![1]!;
   register.mockRestore();
   const close = () => { graph.close(); compilation.dispose(); lease.release(); };
-  try { await graph.evaluateSource(entry); }
+  let namespace;
+  try { namespace = await graph.evaluateSource(entry); }
   catch (error) { close(); throw error; }
-  return { budget, scope, graph, collect, close };
+  return { budget, scope, graph, collect, close, namespace };
 }
 
 function isRecord(value: unknown): boolean {
@@ -102,18 +103,18 @@ it("keeps foreign scope iterables fresh and ordered in the complete snapshot", a
   const test = await fixture();
   const second = { id: "second", source: "export const value = 8" };
   try {
-    await test.graph.evaluateSource(second);
+    const namespace = await test.graph.evaluateSource(second);
     let reads = 0;
     test.scope.retainedDataRoots = (() => ({
       *[Symbol.iterator]() { yield `scope-${++reads}`; }
     })) as unknown as Scope["retainedDataRoots"];
     expect([...test.collect()!]).toEqual([
-      entry.id, entry.source, "scope-1", entry.id, expect.anything(),
-      second.id, second.source, "scope-2", second.id, expect.anything()
+      entry.id, entry.source, undefined, test.namespace, "scope-1", entry.id, expect.anything(),
+      second.id, second.source, undefined, namespace, "scope-2", second.id, expect.anything()
     ]);
     expect([...test.collect()!]).toEqual([
-      entry.id, entry.source, "scope-3", entry.id, expect.anything(),
-      second.id, second.source, "scope-4", second.id, expect.anything()
+      entry.id, entry.source, undefined, test.namespace, "scope-3", entry.id, expect.anything(),
+      second.id, second.source, undefined, namespace, "scope-4", second.id, expect.anything()
     ]);
   } finally { test.close(); }
 });
@@ -144,7 +145,7 @@ it("honors a replacement scope reader's custom array iterator", async () => {
   let roots: unknown[];
   try { roots = [...test.collect()!]; }
   finally { reader.mockRestore(); test.close(); }
-  expect(roots).toEqual([entry.id, entry.source, "custom iteration"]);
+  expect(roots).toEqual([entry.id, entry.source, undefined, test.namespace, "custom iteration"]);
 });
 
 it("defers records added by a scope reader until the next collection", async () => {

@@ -96,6 +96,13 @@ export function characterCount(value: Uint8Array, budget: Budget, unicode: boole
   return count;
 }
 
+function characterKey(value: Uint8Array, offset: number, end: number): number {
+  // UTF-8 characters have at most four bytes; invalid bytes remain distinct singletons.
+  let key = value[offset]!;
+  while (++offset < end) key = key * 256 + value[offset]!;
+  return key;
+}
+
 export async function evaluateCall(operator: string, values: readonly Value[], budget: Budget, match: Matcher): Promise<Value> {
   const subject = bytes(values[0]!, budget);
   const unicode = utf8Profile(budget.context);
@@ -103,21 +110,26 @@ export async function evaluateCall(operator: string, values: readonly Value[], b
   if (operator === "length") return smallInteger(characterCount(subject, budget, unicode), budget);
   if (operator === "index") {
     const accept = bytes(values[1]!, budget);
+    if (!subject.length || !accept.length) return zeroValue;
+    const accepted = new Set<number>();
+    for (let offset = 0; offset < accept.length;) {
+      const end = nextCharacter(accept, offset, unicode);
+      budget.charge(1 + end - offset);
+      const key = characterKey(accept, offset, end);
+      if (!accepted.has(key)) {
+        budget.check((accepted.size + 1) * 8, budget.limits.maxStringBytes, "string allocation");
+        budget.charge(8);
+        accepted.add(key);
+      }
+      offset = end;
+      await budget.yield();
+    }
     let position = 0;
     for (let offset = 0; offset < subject.length;) {
       const end = nextCharacter(subject, offset, unicode);
+      budget.charge(1 + end - offset);
       position++;
-      for (let candidate = 0; candidate < accept.length;) {
-        const candidateEnd = nextCharacter(accept, candidate, unicode);
-        budget.charge(1 + end - offset);
-        if (end - offset === candidateEnd - candidate) {
-          let equal = true;
-          for (let byte = 0; byte < end - offset; byte++) if (subject[offset + byte] !== accept[candidate + byte]) equal = false;
-          if (equal) return smallInteger(position, budget);
-        }
-        candidate = candidateEnd;
-        await budget.yield();
-      }
+      if (accepted.has(characterKey(subject, offset, end))) return smallInteger(position, budget);
       offset = end;
       await budget.yield();
     }

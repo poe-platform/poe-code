@@ -8242,3 +8242,46 @@ Remaining validated work includes call-stack reporting and completed-job
 notification cleanup. The new shorthand uses the existing fg/bg cleanup behavior;
 its signal test checks recovery without claiming native notification timing.
 The 96-hour goal remains active.
+
+
+### Function-name stack (2026-12-26)
+
+Job shorthand local **3b496313675** reached remote main as
+**59ff7acfe1aa74f21a3a9dfe9b23e99dbf5eec56**. Publisher **51925046094** passed
+on retry after a registry-metadata read failure, publishing **0.0.237**; root
+**51925046109** passed. The downloaded artifact matched its source and SHA-512
+and passed **288 installed tests**, seven background-recovery scenarios and
+**265 fresh-process restarts**. Its temporary consumer was removed.
+
+Recorded Bash failures established missing `FUNCNAME` behavior. Function and
+source frames now push and remove names in a serializable special indexed array.
+The array retains raw bytes, removed elements and shell attributes. Removing the
+whole variable disables its special behavior; child tasks inherit independent
+copies. This is deliberately persisted state: rebuilding the array from active
+frames would undo valid element removals. Restore checks entries against their
+owning frames and rejects forged names, indices, markers, ownership and versions.
+Snapshot format is **169**.
+
+Assignments, read/printf/mapfile targets, arithmetic writes, parameter defaults,
+for/select bindings, local declarations and readonly attributes preserve Bash's
+distinct failure and status behavior. Temporary assignments cannot replace the
+stack. Declaration `+a`/`+A` handling was needed for the recorded special-variable
+cases and also covers ordinary scalar and array targets. Imported FUNCNAME is
+ignored, including its export attribute. Stack maintenance consumes the retained
+work budget.
+
+**178 recorded behavior tests** pass continuously and restored at every event.
+Six additional tests cover raw names, streamed source units with bounded pipes,
+function-leave signals, snapshot rejection, imported names and restored budgets.
+The full **6,258-test** package suite passed before adding the final budget test;
+that test also passed. Eleven scenarios passed **500 fresh-process restarts**,
+including pending streaming host commands and detached background stacks without
+repeated host execution. Lint, both typechecks and build passed on Node
+**26.15.0**. Delivery and downloaded-artifact verification follow.
+
+Next: source/line metadata, LINENO, BASH_SOURCE, BASH_LINENO and caller. The
+recorded multiline probes show call-site lines differ from expansion lines, and
+eval adds its caller's source position. Existing remaining work also includes
+completed-job notification cleanup and process identity parameters (`$$` is
+currently rejected). The 96-hour goal remains active through at least
+**2026-12-28 04:51:24 UTC**.

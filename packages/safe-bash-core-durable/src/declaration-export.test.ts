@@ -110,7 +110,7 @@ test('export-filtered declaration listings and explicit print operands never cha
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), [
       'declare -x b="two"', 'declare -- a="one"', 'declare -x b="two"',
-      'declare -- OPTERR="1"', 'declare -i OPTIND="1"', 'declare -a PIPESTATUS=([0]="0")', 'declare -- a="one"', 'declare -x b="two"', 'declare -x c="three"', 'declare -- d="four"', '',
+      'declare -a FUNCNAME\ndeclare -- OPTERR="1"', 'declare -i OPTIND="1"', 'declare -a PIPESTATUS=([0]="0")', 'declare -- a="one"', 'declare -x b="two"', 'declare -x c="three"', 'declare -- d="four"', '',
     ].join('\n'));
   } finally { await fs.destroy(); }
 });

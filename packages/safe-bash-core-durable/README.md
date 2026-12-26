@@ -367,6 +367,17 @@ Define functions with `name() { …; }`, `function name { …; }`, or `name() ( 
 events include the function `name` and call-site `offset`. Saved calls retain
 their selected body even when a later definition replaces the function.
 
+`FUNCNAME` contains the active function names, with the current call first.
+Sourced scripts add a `source` entry. Child tasks inherit their call stack, and
+snapshots retain raw name bytes and any entries removed by the script. Ordinary
+assignments leave this special array intact; unsetting the entire variable removes
+its special behavior. The next assignment then creates an ordinary variable.
+
+```text
+outer → inner → snapshot → restore → inner returns → outer
+        [inner, outer]              [outer]
+```
+
 Redirections attached to a definition, such as `save() { record "$1"; } >>"$log"`,
 expand and open on each call, after installing arguments and prefix assignments.
 Defining the function does not run its target substitutions or touch files.

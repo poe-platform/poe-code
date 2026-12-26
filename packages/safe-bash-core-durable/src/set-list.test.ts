@@ -25,7 +25,7 @@ test('bare set ignores temporary prefixes while function scopes retain their vis
     { source: 'x=one; set >&-', output: '', status: 1 },
     { source: 'x=outer; x=temporary y=temporary set; declare -p x', output: 'OPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\ndeclare -- x="outer"\n' },
     { source: 'x=temporary set; declare -p x', output: 'OPTERR=1\nOPTIND=1\n', status: 1 },
-    { source: 'f() { local x=local; unset -f f; x=temporary set; }; x=outer; f; set', output: 'OPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=local\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\n' },
+    { source: 'f() { local x=local; unset -f f; x=temporary set; }; x=outer; f; set', output: 'FUNCNAME=([0]="f")\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=local\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\n' },
     { source: 'x=outer; (x=child; set); set', output: 'OPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=child\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\n' },
     { source: 'x=outer; eval "x=temporary set"; set', output: 'OPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\nx=outer\n' },
   ];

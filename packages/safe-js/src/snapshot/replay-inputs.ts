@@ -8,6 +8,8 @@ import {
   isSandboxClosure,
   isSandboxMap,
   isSandboxSet,
+  isSandboxRegex,
+  getRegexProperties,
   isSandboxPromise,
   promiseProperties,
   type SandboxClosure,
@@ -24,6 +26,7 @@ import { readNativeMap, readNativeSet } from "../interp/native-collections.js";
 import { nativePromiseDataProperties } from "../interp/native-promise-properties.js";
 import type { HostCallJournal } from "../interp/host-call.js";
 import type { Budget } from "../interp/budget.js";
+import { getCollectionProperties } from "../interp/collection-properties.js";
 
 
 export type ReplayInputs = {
@@ -45,11 +48,14 @@ export function reconnectEntryInputPromises(args: readonly unknown[], journal: H
     const saved = journal.resolvePromise(`${record.id}/promise`);
     if (saved === undefined) continue;
     let value: unknown = args;
-    let promiseProperties = false;
+    let properties = false;
     for (const segment of path.slice(1)) {
       budget.visitNode();
       if (value === null || typeof value !== "object" || types.isProxy(value)) {value = undefined; break;}
-      if (typeof segment === "string" && (value instanceof Map || value instanceof Set)) {
+      if (segment === "properties" && !properties && (types.isPromise(value) || value instanceof Map || value instanceof Set || types.isRegExp(value))) {
+        properties = true; continue;
+      }
+      if (!properties && typeof segment === "string" && (value instanceof Map || value instanceof Set)) {
         const map = value instanceof Map;
         const [kind, ordinal] = map ? segment.split(":") : ["value", segment];
         const index = Number(ordinal);
@@ -63,8 +69,7 @@ export function reconnectEntryInputPromises(args: readonly unknown[], journal: H
         }
         continue;
       }
-      if (types.isPromise(value) && segment === "properties" && !promiseProperties) {promiseProperties = true; continue;}
-      promiseProperties = false;
+      properties = false;
       const key = typeof segment === "string" ? segment
         : segment !== null && typeof segment === "object" && Number.isSafeInteger(segment.symbol) && segment.symbol >= 0
           ? (types.isPromise(value) ? nativePromiseDataProperties(value).map(([key]) => key).filter(key => typeof key === "symbol")
@@ -159,6 +164,10 @@ export function prepareReplayInputs<T extends ReplayInputs | ModuleReplayInputs>
           const descriptor = Object.getOwnPropertyDescriptor(value, property[1]);
           value = descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
         }
+        continue;
+      }
+      if (key === "properties" && (isSandboxMap(value) || isSandboxSet(value) || isSandboxRegex(value))) {
+        value = isSandboxRegex(value) ? getRegexProperties(value) : getCollectionProperties(value);
         continue;
       }
       if (isSandboxMap(value)) {

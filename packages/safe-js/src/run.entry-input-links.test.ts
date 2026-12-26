@@ -1,7 +1,7 @@
 import {expect, it, vi} from "vitest";
 import {run, dump, declareHostOperation, admitNativePromiseProperties} from "./index.js";
 
-it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property", "properties-key"])(
+it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property", "properties-key", "map-property", "set-property", "regexp-property"])(
   "reconnects an entry Promise first imported by a module after restore (%s)", async kind => {
     const input = Object.assign(new Promise(() => {}), {tag: "host"});
     const key = Symbol("input");
@@ -15,6 +15,9 @@ it.each(["direct", "object", "array", "map", "set", "symbol", "promise-property"
       : kind === "set" ? [new Set([input]), "[...arg][0]"]
       : kind === "symbol" ? [{[key]: input}, "arg[Object.getOwnPropertySymbols(arg)[0]]"]
       : kind === "properties-key" ? [outer, "arg.properties"]
+      : kind === "map-property" ? [Object.assign(new Map(), {properties: input}), "arg.properties"]
+      : kind === "set-property" ? [Object.assign(new Set(), {"0": input}), 'arg["0"]']
+      : kind === "regexp-property" ? [Object.assign(/a/, {properties: input}), "arg.properties"]
       : [outer, "arg[Object.getOwnPropertySymbols(arg)[0]]"];
     let entered!: () => void;
     const ready = new Promise<void>(resolve => {entered = resolve;});

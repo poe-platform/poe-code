@@ -19,13 +19,13 @@ export function serializePropertyDescriptors<T>(target: object, encode: (value: 
   return runDataCopy(serializePropertyDescriptorsOperation(target, function* (value): DataCopyOperation<T> { return encode(value); }));
 }
 
-export function* serializePropertyDescriptorsOperation<T>(target: object, encode: (value: unknown) => DataCopyOperation<T>): DataCopyOperation<T, PropertyDescriptorData<T>> {
+export function* serializePropertyDescriptorsOperation<T>(target: object, encode: (value: unknown, key?: string | symbol) => DataCopyOperation<T>): DataCopyOperation<T, PropertyDescriptorData<T>> {
   const properties: PropertyDescriptorData<T>["properties"] = [];
   for (const key of Reflect.ownKeys(target).filter(key => typeof key !== "symbol" || !internalSymbols.has(key))) {
     const descriptor = Object.getOwnPropertyDescriptor(target, key)!;
     const flags = { enumerable: descriptor.enumerable === true, configurable: descriptor.configurable === true };
     properties.push([yield encode(key), "value" in descriptor
-      ? { kind: "data", ...flags, value: yield encode(descriptor.value), writable: descriptor.writable === true }
+      ? { kind: "data", ...flags, value: yield encode(descriptor.value, key), writable: descriptor.writable === true }
       : { kind: "accessor", ...flags, get: yield encode(accessorClosure(descriptor.get)), set: yield encode(accessorClosure(descriptor.set)) }]);
   }
   return {

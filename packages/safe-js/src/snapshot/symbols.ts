@@ -37,12 +37,12 @@ export function serializeSymbolProperties<T>(value: object, encode: (value: unkn
   return runDataCopy(serializeSymbolPropertiesOperation(value, function* (entry): DataCopyOperation<T> { return encode(entry); }));
 }
 
-export function* serializeSymbolPropertiesOperation<T>(value: object, encode: (value: unknown) => DataCopyOperation<T>): DataCopyOperation<T, Array<SerializedSymbolProperty<T>>> {
+export function* serializeSymbolPropertiesOperation<T>(value: object, encode: (value: unknown, key?: symbol) => DataCopyOperation<T>): DataCopyOperation<T, Array<SerializedSymbolProperty<T>>> {
   const properties: Array<SerializedSymbolProperty<T>> = [];
   for (const key of ownSerializableSymbolKeys(value)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
     if (!("value" in descriptor)) throw new TypeError("Symbol accessor properties cannot be serialized.");
-    properties.push([yield encode(key), { value: yield encode(descriptor.value), enumerable: descriptor.enumerable === true, writable: descriptor.writable === true, configurable: descriptor.configurable === true }]);
+    properties.push([yield encode(key), { value: yield encode(descriptor.value, key), enumerable: descriptor.enumerable === true, writable: descriptor.writable === true, configurable: descriptor.configurable === true }]);
   }
   return properties;
 }

@@ -1,6 +1,6 @@
 import { transformParameter } from './transform.js';
 import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
-import { isArrayVariable, orderedElements, nextRandom, type Variable } from './variable.js';
+import { isArrayVariable, orderedElements, sampleRandom, type Variable } from './variable.js';
 import { joinValues, sliceValue, valueBytes, equalValues, type Value } from './value.js';
 
 function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key' | 'single', work: (amount: number) => void): Value {
@@ -21,14 +21,14 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
 
 export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, random?: { seed: number; last: number }): Value {
   work(name.length + 1);
-  if (typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random' && format === 'assignment' && variable.value === '') return '';
-  if (typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random' && format === 'declaration') { integer = true; delete variable.integer; }
+  if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || variable.kind === 'srandom' && variable.value === undefined)) return '';
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom') && format === 'declaration') { integer = true; sampleRandom(variable, random); }
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
-    const value = typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random' ? format === 'assignment' ? variable.value : variable.value = nextRandom(random!) : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
+    const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
     const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
     return joinValues([prefix, '=', output, '\n']);
   }

@@ -23,7 +23,7 @@ import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
 import { EreLedger } from 'safe-bash-regex-engine/ere/limits';
 import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/errors';
 import { selectBrace } from './brace.js';
-import { isArrayVariable, nextRandom, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
+import { isArrayVariable, sampleRandom, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { ACCESS_MODES, compareFuseInodes, FsError, readFuseFile, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, compareValues, quoteLiteral, type Value } from './value.js';
@@ -193,7 +193,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 204;
+  version: 205;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -471,12 +471,13 @@ export class DurableExecution {
     variables.BASHPID = { kind: 'pid', value: '2', pid: '2' };
     variables.PPID = '1';
     variables.RANDOM = { kind: 'random', value: '' };
+    variables.SRANDOM = { kind: 'srandom' };
     variables.BASH_SUBSHELL = { kind: 'subshell', value: '0', level: 0 };
     const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 204, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 205, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1636,7 +1637,7 @@ export class DurableExecution {
               frame.status = 1; frame.index++; delete frame.target; continue;
             }
             const variable = state.variables[name];
-            if (state.readonlyVariables.includes(name)) { await this.#diagnostic(`unset: ${name}: ${isArrayVariable(variable) || variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? 'cannot unset: ' : ''}readonly variable\n`); frame.status = 1; frame.index++; delete frame.target; continue; }
+            if (state.readonlyVariables.includes(name)) { await this.#diagnostic(`unset: ${name}: ${isArrayVariable(variable) || variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? 'cannot unset: ' : ''}readonly variable\n`); frame.status = 1; frame.index++; delete frame.target; continue; }
             if (Object.hasOwn(frame.assignments, name) || !Object.hasOwn(state.variables, name)) { frame.index++; delete frame.target; continue; }
             const parsed = this.#program[reference]!.lists[0]!.commands[0]!;
             if (parsed.kind !== 'simple') throw new Error('Invalid unset reference');
@@ -1971,7 +1972,7 @@ export class DurableExecution {
               const temporary = Object.hasOwn(frame.assignments, name), current = state.variables[name];
               if (equals !== -1 || temporary && !frame.remove) {
                 const value = equals === -1 ? frame.assignments[name]! : this.#integerValue(frame, name, sliceValue(argument, equals + 1),
-                  append && (!temporary || frame.remove) ? current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random' ? current.value : readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task.random) ?? '' : undefined);
+                  append && (!temporary || frame.remove) ? current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom') ? current.value ?? '' : readVariable(state.variables, name, amount => this.#patternWork(amount), [], this.#task.random) ?? '' : undefined);
                 if (value === null) continue;
                 if (state.namerefs.includes(name) && frame.binding?.local === undefined && (typeof value === 'string' || Array.isArray(value)) && !identifier(value) && !this.#compileReference(value)) {
                   await this.#diagnostic(joinValues(['export: `', value, "': not a valid identifier\nexport: `': not a valid identifier\n"])); frame.status = 1; break exportOperand;
@@ -2090,7 +2091,7 @@ export class DurableExecution {
                   this.#patternWork(name.length + 1);
                   if (!identifier(name)) return false;
                   const value = variables[name]!;
-                  if (bare && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.kind === 'random' && value.value === '' || isArrayVariable(value) && value.unassigned)) return false;
+                  if (bare && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.kind === 'random' && value.value === '' || value.kind === 'srandom' && value.value === undefined || isArrayVariable(value) && value.unassigned)) return false;
                   return builtin === 'local' ? !Object.hasOwn(frame.assignments, name) && Object.hasOwn(locals, name) && locals[name]!.declared
                     : (!indexed || isArrayVariable(value) && value.kind === 'indexed') && (!associative || isArrayVariable(value) && value.kind === 'associative') &&
                       (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet && !frame.traceSet || frame.traceSet && state.tracedVariables.includes(name) || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && this.#integerAttribute(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
@@ -2258,13 +2259,13 @@ export class DurableExecution {
               if (target === name) await this.#diagnostic(`${builtin}: warning: ${name}: circular name reference\nwarning: ${name}: circular name reference\n`);
             }
             const current = variables[name];
-            if (!frame.integer && !frame.local && builtin !== 'readonly' && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') {
+            if (!frame.integer && !frame.local && builtin !== 'readonly' && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom')) {
               readVariable(variables, name, amount => this.#patternWork(amount), [], state.random);
               readVariable(variables, name, amount => this.#patternWork(amount), [], state.random);
             }
             if (!frame.integer && builtin !== 'readonly' && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'subshell') current.value = String(current.level);
-            if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') this.#setInteger(name, true, frame.global);
-            if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'shell-name' || current.kind === 'command' || current.kind === 'line' || current.kind === 'subshell' || current.kind === 'pid')) variables[name] = current.kind === 'pid' ? current.pid : current.kind === 'subshell' ? String(current.level) : current.kind === 'command' ? current.value = current.current : current.value;
+            if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom')) this.#setInteger(name, true, frame.global);
+            if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom' || current.kind === 'shell-name' || current.kind === 'command' || current.kind === 'line' || current.kind === 'subshell' || current.kind === 'pid')) variables[name] = current.kind === 'pid' ? current.pid : current.kind === 'subshell' ? String(current.level) : current.kind === 'command' ? current.value = current.current : current.value ?? '';
             if (isArrayVariable(current) && (current.kind === 'indexed' ? frame.indexedUnset : frame.associativeUnset)) {
               await this.#diagnostic(`${builtin}: ${name}: cannot destroy array variables in this way\n`);
               frame.status = 1; frame.index++; frame.phase = 'next'; continue;
@@ -2300,7 +2301,7 @@ export class DurableExecution {
               }
             }
             else if (equals !== -1) {
-              const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append ? current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random' ? current.value : readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task.random) ?? '' : undefined);
+              const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append ? current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom') ? current.value ?? '' : readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task.random) ?? '' : undefined);
               if (value === null) continue;
               if (!frame.namerefSet && this.#namerefAttribute(name, frame.global) && frame.binding?.local === undefined && !identifier(value) && !this.#compileReference(value)) {
                 await this.#diagnostic(joinValues([builtin, ': `', value, "': not a valid identifier\n"]));
@@ -2537,11 +2538,11 @@ export class DurableExecution {
               state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'declaration' }); continue;
             }
             if (parent.kind === 'declaration' && !parent.global && (parent.local || !Object.hasOwn(parent.assignments, name))) this.#declarationExport(parent, name);
-            if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random') {
+            if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom')) {
               delete previous.integer; this.#setInteger(name, true, global);
-              previous.value = nextRandom(state.random); previous.value = nextRandom(state.random);
+              sampleRandom(previous, state.random); sampleRandom(previous, state.random);
             }
-            if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'shell-name' || previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'subshell' || previous.kind === 'pid')) previous = previous.kind === 'pid' ? previous.pid : previous.kind === 'subshell' ? String(previous.level) : previous.kind === 'command' ? previous.value = previous.current : previous.value;
+            if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'shell-name' || previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'subshell' || previous.kind === 'pid')) previous = previous.kind === 'pid' ? previous.pid : previous.kind === 'subshell' ? String(previous.level) : previous.kind === 'command' ? previous.value = previous.current : previous.value ?? '';
             const buckets = kind === 'associative' ? isArrayVariable(previous) ? previous.buckets : previous !== undefined && frame.scope !== 'local' && !(parent.kind === 'declaration' && parent.local) ? 128 : undefined : undefined;
             if (array.compound && !append) Object.defineProperty(assignments, name, { value: { kind, elements: [], ...(buckets === undefined ? {} : { buckets }) }, enumerable: true, writable: true, configurable: true });
             else if (array.compound && append && !(typeof previous === 'string' || Array.isArray(previous)))
@@ -3233,7 +3234,7 @@ export class DurableExecution {
             const variableName = indirectVector ? parameter.name.slice(0, -3) : parameter.name;
             const variable = Object.hasOwn(variables, variableName) ? variables[variableName] : undefined;
             const vector = indirectVector !== null || arrayReference && (frame.arrayMode === '@' || frame.arrayMode === '*');
-            const dynamicRandom = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random' ? variable : undefined;
+            const dynamicRandom = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom') ? variable : undefined;
             const selecting = frame.phase === 'enter' || frame.phase === 'reference';
             if (dynamicRandom && arrayReference && selecting && !parameter.length) {
               // Bash resolves scalar array syntax before fetching its value; transforms resolve it twice.
@@ -3509,7 +3510,7 @@ export class DurableExecution {
                   return { kind: 'before-parameter-transform', sequence: ++this.#state.sequence, offset: command.offset, name };
                 }
                 const referenced = typeof frame.nameref === 'string' ? variables[frame.nameref] : undefined;
-                if (referenced !== undefined && typeof referenced === 'object' && !Array.isArray(referenced) && referenced.kind === 'random') readVariable(variables, frame.nameref as string, amount => this.#patternWork(amount), [], state.random);
+                if (referenced !== undefined && typeof referenced === 'object' && !Array.isArray(referenced) && (referenced.kind === 'random' || referenced.kind === 'srandom')) readVariable(variables, frame.nameref as string, amount => this.#patternWork(amount), [], state.random);
                 expand({ kind: 'value', value: frame.nameref, quoted: parameter.quoted }, variables, state.status, state.positional, frame.mode, frame, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task.random);
                 frame.phase = 'finish';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
@@ -3528,15 +3529,15 @@ export class DurableExecution {
                 frame.operands = names; frame.phase = 'removed';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
               }
-              const sampled = !arrayReference && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random' && !variable.unassigned
+              const sampled = !arrayReference && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom')
                 ? readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random) : undefined;
-              if (sampled !== undefined) {
+              if (!arrayReference && dynamicRandom) {
                 if (parameter.length) readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random);
-                operand = { kind: 'value', value: parameter.length ? String(sampled.length) : sampled };
+                operand = { kind: 'value', value: parameter.length ? String(sampled?.length ?? 0) : sampled ?? '' };
               }
               const set = !missingReference && (arrayReference && !vector ? selected !== undefined : name === "@" || name === "*" ? positionals.length > 0
                 : name === "!" ? state.lastBackground !== null : name === "?" || name === "#" || name === "-" || name === "$" ? true
-                  : identifier(name) ? sampled !== undefined || readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task.random) !== undefined : Number(name) <= positionals.length);
+                  : identifier(name) ? !arrayReference && dynamicRandom ? sampled !== undefined : readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task.random) !== undefined : Number(name) <= positionals.length);
               if (parameter.operator === '') {
                 if (!set && state.nounset && (missingReference || name !== '@' && name !== '*')) {
                   if (sourceParameter?.kind !== 'parameter') throw new Error('Invalid indirect source');
@@ -3553,7 +3554,7 @@ export class DurableExecution {
               const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
               const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
               if (transform || replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
-                if (sampled !== undefined) { readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random); readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random); }
+                if (!arrayReference && dynamicRandom) { readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random); readVariable(variables, variableName, amount => this.#patternWork(amount), [], state.random); }
                 if (!set && state.nounset && frame.indirect?.pass !== 2 && (missingReference || name !== "@" && name !== "*")) {
                   const diagnosticName = sourceParameter?.kind === 'parameter' ? (sourceParameter.indirect ? '!' : '') + sourceParameter.name : name;
                   frame.phase = "unbound";
@@ -3772,7 +3773,7 @@ export class DurableExecution {
               const local = frame.binding?.local === undefined ? undefined : state.frames[frame.binding.local];
               if (this.#readonlyAttribute(name, false, frame.binding?.local)) { await this.#readonlyExit(frame, name); continue; }
               const variables = Object.hasOwn(parent.assignments, name) ? parent.assignments : local && 'locals' in local ? { [name]: Object.hasOwn(state.globalWrites, name) ? state.globalWrites[name]!.value : local.locals[name]!.value ?? { kind: 'unset' as const } } : state.variables, current = variables[name];
-              if (!frame.integer && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') {
+              if (!frame.integer && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom')) {
                 if (parent.args.length > 0) readVariable(variables, name, amount => this.#patternWork(amount), [], state.random);
                 else if (name !== (append ? word.assignment!.slice(0, -1) : word.assignment!)) {
                   readVariable(variables, name, amount => this.#patternWork(amount), [], state.random);
@@ -3782,7 +3783,7 @@ export class DurableExecution {
               if (parent.args.length > 0 && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'command') current.value = current.current;
               const base = append && !frame.appendUnset ? frame.binding?.key !== undefined && frame.binding.key !== null
                 ? isArrayVariable(current) ? readElement(current, frame.binding.key, amount => this.#patternWork(amount)) ?? '' : ''
-                : current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random' ? current.value
+                : current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom') ? current.value ?? ''
                 : readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task.random) ?? '' : '';
               const value = this.#integerValue(frame, name, sliceValue(joinValues(frame.fields), word.assignment!.length + 1), append ? base : undefined);
               if (value === null) continue;
@@ -3820,7 +3821,7 @@ export class DurableExecution {
             return { kind: 'arithmetic-enter', sequence: ++this.#state.sequence, offset: command.offset };
           }
           const directVariable = part.kind === 'variable' || part.kind === 'length' ? variables[part.value] : undefined;
-          if ((part.kind === "variable" || part.kind === "length") && !state.namerefs.includes(part.value) && state.nounset && (identifier(part.value) ? !(directVariable !== undefined && typeof directVariable === 'object' && !Array.isArray(directVariable) && directVariable.kind === 'random' && !directVariable.unassigned) && readVariable(variables, part.value, amount => this.#patternWork(amount), [], this.#task.random) === undefined
+          if ((part.kind === "variable" || part.kind === "length") && !state.namerefs.includes(part.value) && state.nounset && (identifier(part.value) ? !(directVariable !== undefined && typeof directVariable === 'object' && !Array.isArray(directVariable) && (directVariable.kind === 'random' || directVariable.kind === 'srandom') && !directVariable.unassigned) && readVariable(variables, part.value, amount => this.#patternWork(amount), [], this.#task.random) === undefined
             : part.value === "!" ? part.kind !== "length" && state.lastBackground === null : !["?", "#", "@", "*", "-", "$"].includes(part.value) && Number(part.value) > state.positional.length)) {
             const name = part.kind === 'variable' && part.value === '!' && !part.braced ? '$!' : part.value;
             state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name });
@@ -3881,8 +3882,10 @@ export class DurableExecution {
             state.random = { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }; state.processId = String(this.#state.nextTask++);
             state.subshellLevel = (state.subshellLevel + 1) | 0;
             state.variables = { ...state.variables, ...(parent.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read' || owner.kind === 'printf' || owner.kind === 'let') ? { ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : {}) };
-            const random = state.variables.RANDOM;
-            if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && random.kind === 'random') state.variables.RANDOM = { ...random };
+            for (const name of ['RANDOM', 'SRANDOM']) {
+              const random = state.variables[name];
+              if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && (random.kind === 'random' || random.kind === 'srandom')) state.variables[name] = { ...random };
+            }
             state.globalWrites = structuredClone(state.globalWrites);
             state.exported = parent.prefix && (owner.kind === 'read' || owner.kind === 'printf' || owner.kind === 'let' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0)
               ? [...new Set([...state.exported, ...Object.keys(owner.assignments)])] : [...state.exported];
@@ -4790,8 +4793,10 @@ export class DurableExecution {
               scope?.kind === 'pipeline' && enclosing?.kind === 'pipeline' && enclosing.stages[scope.index] === frame.script && frame.list === 0 && frame.command === 0;
             if (!shared) { state.random = { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }; state.processId = String(this.#state.nextTask++); state.subshellLevel = (state.subshellLevel + 1) | 0; }
             state.variables = { ...state.variables };
-            const random = state.variables.RANDOM;
-            if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && random.kind === 'random') state.variables.RANDOM = { ...random };
+            for (const name of ['RANDOM', 'SRANDOM']) {
+              const random = state.variables[name];
+              if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && (random.kind === 'random' || random.kind === 'srandom')) state.variables[name] = { ...random };
+            }
             state.globalWrites = structuredClone(state.globalWrites);
             state.exported = [...state.exported];
             state.functions = state.functions.map(entry => ({ ...entry }));
@@ -6277,7 +6282,7 @@ export class DurableExecution {
             const env: Record<string, Value> = {};
             for (const key of state.exported) {
               const variable = state.variables[key];
-              const value = isArrayVariable(variable) || variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && ('unassigned' in variable && variable.unassigned || variable.kind === 'random' && variable.value === '') ? undefined : variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'command' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.exported ??= variable.value : variable.value : readVariable(state.variables, key, amount => this.#patternWork(amount), [], this.#task.random);
+              const value = isArrayVariable(variable) || variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && ('unassigned' in variable && variable.unassigned || variable.kind === 'random' && variable.value === '' || variable.kind === 'srandom' && variable.value === undefined) ? undefined : variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'command' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.exported ??= variable.value : variable.value : readVariable(state.variables, key, amount => this.#patternWork(amount), [], this.#task.random);
               if (value !== undefined) Object.defineProperty(env, key, { value, enumerable: true, writable: true, configurable: true });
             }
             const environment = Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1])).map(([name, value]) => ({ name: name as Value, value }));
@@ -6546,8 +6551,8 @@ export class DurableExecution {
       frame.kind === 'word' && frame.prefix && parent?.kind === 'simple' && parent.args.length > 0 ||
       'assignments' in frame && Object.hasOwn(frame.assignments, name) && !(frame.kind === 'printf' && frame.binding?.key !== null || frame.kind === 'printf' && frame.target && (indexValue(frame.target.name, '[') < 0 ? frame.target.name : sliceValue(frame.target.name, 0, indexValue(frame.target.name, '['))) === name) && !(frame.kind === 'declaration' && (frame.local || frame.global));
     const variable = (global ? this.#globalVariables() : this.#task.variables)[name];
-    if (!temporary && frame.binding?.key !== undefined && frame.binding.key !== null && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random') {
-      variable.value = nextRandom(this.#task.random); this.#setInteger(name, true, global);
+    if (!temporary && frame.binding?.key !== undefined && frame.binding.key !== null && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom')) {
+      sampleRandom(variable, this.#task.random); this.#setInteger(name, true, global);
     }
     if (!temporary && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'shell-name') return value;
     if (!temporary && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'subshell') return base === undefined ? value : joinValues([base, value]);
@@ -6561,14 +6566,14 @@ export class DurableExecution {
 
   #integerAttribute(name: string, global = false): boolean {
     const variable = (global ? this.#globalVariables() : this.#task.variables)[name];
-    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random') return variable.integer !== false;
+    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom')) return variable.integer !== false;
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     return owner && 'locals' in owner ? Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]!.integer : owner.locals[name]!.integer : this.#task.integers.includes(name);
   }
 
   #setInteger(name: string, integer: boolean, global = false): void {
     const current = (global ? this.#globalVariables() : this.#task.variables)[name];
-    if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') { if (integer) delete current.integer; else current.integer = false; }
+    if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom')) { if (integer) delete current.integer; else current.integer = false; }
     if (!integer && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'pid') return;
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     if (owner && 'locals' in owner) {
@@ -6723,8 +6728,8 @@ export class DurableExecution {
     const active = this.#task.frames.at(-1);
     const local = active?.kind === 'declaration' && active.visible?.name === name ? active.visible.local : active?.binding?.name === name ? active.binding.local : active?.kind === 'simple' ? active.assignmentTargets?.findLast(target => target.name === name)?.local : undefined;
     const previous = variables[name];
-    if (isArrayVariable(value) && previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random') {
-      previous.value = nextRandom(this.#task.random); previous.value = nextRandom(this.#task.random);
+    if (isArrayVariable(value) && previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom')) {
+      sampleRandom(previous, this.#task.random); sampleRandom(previous, this.#task.random);
       this.#setInteger(name, true, local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && active.scope === 'global');
     }
     if (variables === this.#task.variables && local !== undefined) {
@@ -6767,7 +6772,7 @@ export class DurableExecution {
       ...(name === 'OPTIND' ? { getopts: structuredClone(state.getopts) } : {}),
     }, enumerable: true, writable: true, configurable: true });
     const value = state.variables[name];
-    if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'shell-name' || value.kind === 'command' || value.kind === 'line' || value.kind === 'subshell' || value.kind === 'pid')) delete state.variables[name];
+    if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'shell-name' || value.kind === 'command' || value.kind === 'line' || value.kind === 'subshell' || value.kind === 'pid')) delete state.variables[name];
   }
 
   #localOptionScope(): Extract<Frame, { kind: 'call' | 'subshell' | 'substitution' | 'pipeline' | 'background' }> | undefined {
@@ -6800,14 +6805,16 @@ export class DurableExecution {
       }
     }
     for (const [name, saved] of Object.entries(state.globalWrites)) Object.defineProperty(variables, name, { value: saved.value, enumerable: true, writable: true, configurable: true });
-    const random = variables.RANDOM;
-    if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && random.kind === 'random' && !Object.hasOwn(state.globalWrites, 'RANDOM')) {
-      const owner = state.frames.find(frame => 'locals' in frame && Object.hasOwn(frame.locals, 'RANDOM'));
-      if (owner && 'locals' in owner) {
-        // A synchronous child shares inherited local frames, but owns its global writes.
-        const saved = owner.locals.RANDOM!;
-        state.globalWrites.RANDOM = { value: { ...random }, exported: saved.exported, integer: saved.integer, readonly: saved.readonly, traced: saved.traced, nameref: saved.nameref };
-        variables.RANDOM = state.globalWrites.RANDOM.value;
+    for (const name of ['RANDOM', 'SRANDOM']) {
+      const random = variables[name];
+      if (random !== undefined && typeof random === 'object' && !Array.isArray(random) && (random.kind === 'random' || random.kind === 'srandom') && !Object.hasOwn(state.globalWrites, name)) {
+        const owner = state.frames.find(frame => 'locals' in frame && Object.hasOwn(frame.locals, name));
+        if (owner && 'locals' in owner) {
+          // A synchronous child shares inherited local frames, but owns its global writes.
+          const saved = owner.locals[name]!;
+          state.globalWrites[name] = { value: { ...random }, exported: saved.exported, integer: saved.integer, readonly: saved.readonly, traced: saved.traced, nameref: saved.nameref };
+          variables[name] = state.globalWrites[name]!.value;
+        }
       }
     }
     const currentCommand = variables.BASH_COMMAND;
@@ -7918,9 +7925,9 @@ export class DurableExecution {
       }
       const current = state.variables[name];
       if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'command') current.value = current.current;
-      if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') {
+      if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'srandom')) {
         delete current.integer;
-        for (let count = 0; count < 4; count++) current.value = nextRandom(state.random);
+        for (let count = 0; count < 4; count++) sampleRandom(current, state.random);
       }
       this.#saveLocal(owner, name);
       if (!saved) {
@@ -8073,6 +8080,8 @@ export class DurableExecution {
         if (this.#function(name)?.readonly) { await this.#diagnostic(joinValues(['unset: ', name, ': cannot unset: readonly function\n'])); status = 1; continue; }
         state.functions = state.functions.filter(entry => !equalValues(entry.name, name));
       } else if (typeof name === 'string') {
+        const dynamic = state.variables[name];
+        if (dynamic !== undefined && typeof dynamic === 'object' && !Array.isArray(dynamic) && (dynamic.kind === 'random' || dynamic.kind === 'srandom')) sampleRandom(dynamic, state.random);
         if (name === 'BASH_ARGC' || name === 'BASH_ARGV' || name === 'BASH_SOURCE' || name === 'BASH_LINENO') { await this.#diagnostic(`unset: ${name}: cannot unset\n`); status = 1; continue; }
         if (state.readonlyVariables.includes(name)) { await this.#diagnostic(`unset: ${name}: cannot unset: readonly variable\n`); status = 1; continue; }
         for (let index = state.frames.length - 1; index >= 0; index--) {
@@ -8120,7 +8129,7 @@ export class DurableExecution {
         if (local?.declared) {
           const previous = state.variables[name];
           this.#writeVariable(state.variables, name, previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) &&
-            (previous.kind === 'pid' || previous.kind === 'random' || previous.kind === 'shell-name' || previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'subshell') ? { ...previous, unassigned: true } : { kind: 'unset' }, amount => this.#patternWork(amount));
+            (previous.kind === 'pid' || previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'shell-name' || previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'subshell') ? { ...previous, unassigned: true } : { kind: 'unset' }, amount => this.#patternWork(amount));
         } else delete state.variables[name];
         this.#setInteger(name, false); this.#setNameref(name, false); this.#setTraced(name, false);
         if (name === 'OPTIND') this.#syncGetopts();

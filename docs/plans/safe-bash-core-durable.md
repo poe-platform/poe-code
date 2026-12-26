@@ -9752,3 +9752,31 @@ read-array conversion, indexed assignments and printf destinations. All **245
 focused tests** and **12,341 full tests** pass, and build passes. Lint and both typechecks pass. The **12-case / 315-restart** fresh-process
 matrix passed with retained budgets and no final task/pipe resources. No new snapshot format
 is required; this corrects the existing format-204 transitions.
+
+
+RANDOM **0.0.280** completed all checks: root CI **51992149179**, publisher
+**51992149268** and Pages **51992149123** succeeded. The downloaded artifact
+matched its source revision and SHA-512, passed **708 installed tests**, seven
+background recovery scenarios, and **108 cases / 2,677 fresh-process restarts**.
+The temporary consumer was removed.
+
+The integer-attribute follow-up is local commit `90f8ec70eb6ff`, verified on
+remote main as `8586a53c0bd0261367e2166976ee885e120f86ed`. Root CI
+**51992746430**, publisher **51992746423**, and Pages **51992746365** succeeded.
+Downloaded **0.0.281** matched its revision/hash, passed **531 installed tests**,
+seven background recovery scenarios and **12 cases / 315 restarts**. That
+consumer was also removed. Receipts remain in `out/`.
+
+SRANDOM is now under implementation, using checkpoint format **205**. It draws
+unsigned 32-bit entropy from host crypto; assignments cache values without
+seeding it. Its ordinary assignment hook preserves automatic export, unlike
+RANDOM's seed hook. Shared dynamic lookup handling preserves cached values,
+integer restoration, byte-valued assignments, local shadows, hidden globals,
+and child-shell isolation. An unset inherited local still invokes its dynamic
+getter while retaining an unset value; native RANDOM probes also reproduced
+and now cover its previously missing lookup/attribute transitions.
+**389 focused tests** and **12,444 full-suite tests** passed. Eight additional
+raw-byte export and scalar/array/slice signal cases passed afterward; all **99
+SRANDOM tests** pass. Lint, both typechecks and build pass. The **61-case**
+fresh-process matrix is running. No Safe Bash consumer is connected. Continue through
+**2026-12-28 04:51:24 UTC**.

@@ -109,7 +109,13 @@ const cases = [
   {"source": "RANDOM=1 RANDOM+=2; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "17653|593", "stderr": "", "status": 0},
   {"source": "RANDOM=1; RANDOM=2 x=$RANDOM :; printf \"%s\" \"$RANDOM\"", "stdout": "10791", "stderr": "", "status": 0},
   {"source": "RANDOM=43073; printf \"%s|%s|%s\" \"$RANDOM\" \"$RANDOM\" \"$RANDOM\"", "stdout": "26689|21034|17446", "stderr": "", "status": 0},
-  {"source": "RANDOM=36586; printf \"%s|%s|%s\" \"$RANDOM\" \"$RANDOM\" \"$RANDOM\"", "stdout": "6549|402|15820", "stderr": "", "status": 0}
+  {"source": "RANDOM=36586; printf \"%s|%s|%s\" \"$RANDOM\" \"$RANDOM\" \"$RANDOM\"", "stdout": "6549|402|15820", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "18126|2269", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; : \"$RANDOM\"; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "2269|24347", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; : \"${RANDOM-unset}\"; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "2269|24347", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; : \"${RANDOM@a}\"; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "31152|29673", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; declare -p RANDOM; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "declare -i RANDOM\n2269|24347", "stderr": "", "status": 0},
+  {"source": "RANDOM=1; f() { local -I RANDOM; unset RANDOM; : \"${RANDOM[@]}\"; }; f; printf \"%s|%s\" \"$RANDOM\" \"$RANDOM\"", "stdout": "24347|31152", "stderr": "", "status": 0}
 ];
 for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`RANDOM ${index}, restore=${restore}`, async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);

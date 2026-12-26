@@ -1,7 +1,7 @@
 import { formatShell } from './display.js';
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
-import { nextRandom, readVariable, type Variables } from './variable.js';
+import { sampleRandom, readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
@@ -1772,7 +1772,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "process
           : readVariable(variables, part.value, work, [], random) ?? ""];
   if (part.kind === 'length') {
     const variable = variables[part.value];
-    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random') variable.value = nextRandom(random!);
+    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom')) sampleRandom(variable, random!);
   }
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
   let trailingSplit = false;

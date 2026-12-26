@@ -42,7 +42,7 @@ for (const { name, script, stdin, stdout } of [
     name: "callback recreates a detached destination",
     script: 'cb() { if [[ $1 = 1 ]]; then unset rows; rows=(new); fi; }; mapfile -t -C cb -c2 rows; args "${rows[@]}"',
     stdin: "a\nb\nc\nd\ne\n",
-    stdout: '["new"]',
+    stdout: '["new","b","c","d","e"]',
   },
   {
     name: "callback restores a shadowed destination",

@@ -3083,9 +3083,9 @@ export class DurableExecution {
             await this.#invalidName(frame); continue;
           }
           if (parameter && frame.kind === 'parameter' && frame.namerefLocal !== undefined) variables = { ...variables, [frame.nameref as string]: frame.namerefLocal };
-          if (parameter && frame.kind === 'parameter' && frame.nameref !== undefined && !parameter.indirect) {
+          if (parameter && frame.kind === 'parameter' && frame.nameref !== undefined) {
             if (typeof frame.nameref === 'string' && identifier(frame.nameref)) parameter = { ...parameter, name: frame.nameref };
-            else if (frame.nameref !== null && frame.target === undefined) {
+            else if (frame.nameref !== null && frame.target === undefined && (!parameter.indirect || !frame.namerefInvalid && !['', '-', '+', '=', '?'].includes(parameter.operator))) {
               if (parameter.length) parameter = { ...parameter, name: valueString(frame.nameref) };
               else { frame.target = frame.nameref; frame.phase = 'reference'; continue; }
             }
@@ -3246,9 +3246,10 @@ export class DurableExecution {
             if (frame.phase !== 'subscript') {
             const indirectVector = typeof frame.target === 'string' && (frame.target.endsWith('[@]') || frame.target.endsWith('[*]')) && identifier(frame.target.slice(0, -3)) ? frame.target.at(-2) as '@' | '*' : null;
             const arrayReference = frame.indirect !== undefined || indirectVector !== null || frame.key !== undefined && parameter.subscript !== undefined && frame.target === undefined;
-            const invalidIndirect = parameter.indirect && frame.namerefInvalid === true;
-            const variableName = invalidIndirect ? valueString(frame.nameref!) : indirectVector ? parameter.name.slice(0, -3) : parameter.name;
+            const indirectNameref = parameter.indirect && frame.nameref !== undefined && frame.nameref !== null;
+            const variableName = indirectNameref && frame.target === undefined ? valueString(frame.nameref!) : indirectVector ? parameter.name.slice(0, -3) : parameter.name;
             const variable = Object.hasOwn(variables, variableName) ? variables[variableName] : undefined;
+            const namerefOperand = indirectNameref && frame.target === undefined && (!isArrayVariable(variable) || variable.unassigned || ['', '-', '+', '=', '?'].includes(parameter.operator)) ? frame.nameref : undefined;
             const vector = indirectVector !== null || arrayReference && (frame.arrayMode === '@' || frame.arrayMode === '*');
             const dynamicRandom = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || (variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime')) ? variable : undefined;
             const selecting = frame.phase === 'enter' || frame.phase === 'reference';
@@ -3266,7 +3267,7 @@ export class DurableExecution {
             const selected = frame.indirect?.unreadable ? undefined : arrayReference && !vector ? isArrayVariable(variable)
               ? readElement(variable, selectedKey!, amount => this.#patternWork(amount)) : selectedKey === '0' || parameter.operator === ':' && (frame.key === '@' || frame.key === '*') ? dynamicRandom && !selecting ? dynamicRandom.unassigned ? undefined : dynamicRandom.value : readVariable(variables, parameter.name, amount => this.#patternWork(amount), [], this.#task) : undefined : undefined;
             if (vector) parameter = { ...parameter, name: indirectVector ?? parameter.subscript!.plain! };
-            let operand = invalidIndirect ? { kind: 'value' as const, value: frame.nameref! } : arrayReference ? vector ? { kind: 'vector' as const, value: parameter.name as '@' | '*', values: positionals }
+            let operand = namerefOperand !== undefined ? { kind: 'value' as const, value: namerefOperand! } : arrayReference ? vector ? { kind: 'vector' as const, value: parameter.name as '@' | '*', values: positionals }
               : { kind: 'value' as const, value: selected ?? '' } : parameter.name === '!' || parameter.name === '-' || parameter.name === '$' ? { kind: 'value' as const, value: parameter.name === '$' ? '2' : parameter.name === '-' ? optionFlags(state) : state.lastBackground ?? '' } : { kind: parameter.length ? 'length' as const : 'variable' as const, braced: true as const, value: parameter.name };
             if (arrayReference && parameter.length && frame.phase === 'enter') {
               if (!vector && state.nounset && (!isArrayVariable(variable) || variable.unassigned) && (!dynamicRandom || dynamicRandom.unassigned)) {
@@ -3381,7 +3382,7 @@ export class DurableExecution {
                 const separator = parameter.indirect ? ' ' : valueCharacters(ifs, unicode)[0] ?? (parameter.name === '@' ? ' ' : '');
                 const joined = positional && frame.operands!.length > 0 ? joinValues([frame.operands![0]!, ' ', joinValues(frame.operands!.slice(1), separator)]) : joinValues(frame.operands!);
                 this.#patternWork(joined.length + 1);
-                if (scalar || parameter.name === '*') {
+                if (scalar || parameter.name === '*' || indirectNameref) {
                   expand({ kind: 'value', value: joined, quoted: parameter.quoted }, variables, state.status, positionals, parent.mode, parent, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
                 } else if (!parameter.quoted && ifs.length > 0) {
                   expand({ kind: 'value', value: joined, quoted: false }, variables, state.status, positionals, parent.mode, parent, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
@@ -3399,6 +3400,22 @@ export class DurableExecution {
                   if (result.present) result.fields.push(result.value);
                   expand({ kind: 'vector', value: '@', values: result.fields, quoted: parameter.quoted }, variables, state.status, positionals, parent.mode, parent, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
                 }
+              } else if (indirectNameref && vector && !missingReference) {
+                const { name, quoted, operator } = parameter;
+                const ifs = readVariable(variables, 'IFS', amount => this.#patternWork(amount), implicitReferences, this.#task) ?? ' \t\n';
+                const assignment = parent.mode === 'assignment';
+                const separator = assignment && !quoted && name === '@' && ['/', '//', '/#', '/%'].includes(operator) ? ' '
+                  : valueCharacters(ifs, unicode)[0] ?? (name === '@' || !quoted && !assignment ? ' ' : '');
+                const values = frame.operands!.map(value => {
+                  if (!assignment && quoted && name === '@' && value === '' && frame.operands!.length > 1) return '\x7f';
+                  if (!quoted && ifs === '' && (!assignment || name === '@') && ['#', '##', '%', '%%'].includes(operator)) {
+                    this.#patternWork(value.length + 1);
+                    return joinValues(valueCharacters(value).map(character => character === ' ' || character === '\x01' || character === '\x7f' ? joinValues(['\x01', character]) : character));
+                  }
+                  return value;
+                });
+                const joined = joinValues(values, separator); this.#patternWork(joined.length + 1);
+                expand({ kind: 'value', value: joined, quoted: quoted }, variables, state.status, positionals, parent.mode, parent, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
               } else if (parameter.indirect && !missingReference && (parameter.name === '@' || parameter.name === '*') &&
                 [':', '#', '##', '%', '%%', '@Q', '@E', '@U', '@u', '@L', '@a', '@K', '@k'].includes(parameter.operator)) {
                 const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement' || parent.mode === 'regex';
@@ -3517,20 +3534,7 @@ export class DurableExecution {
             }
             if (frame.phase === "enter") {
               const { name } = parameter;
-              if (parameter.indirect && frame.nameref !== undefined && !frame.namerefInvalid) {
-                if (frame.nameref === null) { frame.target = null; frame.phase = 'reference'; continue; }
-                if (parameter.operator === '@invalid') {
-                  frame.operands = [frame.nameref]; frame.phase = 'transform'; frame.mode = 'pattern';
-                  frame.fields = []; frame.patterns = []; frame.pattern = ''; frame.value = ''; frame.present = false; frame.whitespace = false;
-                  delete frame.quotedEmpty; delete frame.regex;
-                  return { kind: 'before-parameter-transform', sequence: ++this.#state.sequence, offset: command.offset, name };
-                }
-                const referenced = typeof frame.nameref === 'string' ? variables[frame.nameref] : undefined;
-                if (referenced !== undefined && typeof referenced === 'object' && !Array.isArray(referenced) && (referenced.kind === 'random' || referenced.kind === 'srandom' || (referenced.kind === 'seconds' || referenced.kind === 'epoch-seconds' || referenced.kind === 'epoch-realtime'))) readVariable(variables, frame.nameref as string, amount => this.#patternWork(amount), [], state);
-                expand({ kind: 'value', value: frame.nameref, quoted: parameter.quoted }, variables, state.status, state.positional, frame.mode, frame, this.#task.argv0, amount => this.#patternWork(amount), [], implicitReferences, this.#task);
-                frame.phase = 'finish';
-                return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
-              }
+              if (parameter.indirect && frame.nameref === null) { frame.target = null; frame.phase = 'reference'; continue; }
               if (parameter.operator === '@' || parameter.operator === '*') {
                 const names: string[] = [];
                 for (const name of Object.keys(variables)) {
@@ -3547,11 +3551,11 @@ export class DurableExecution {
               }
               const sampled = !arrayReference && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || (variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime'))
                 ? readVariable(variables, variableName, amount => this.#patternWork(amount), [], state) : undefined;
-              if (!arrayReference && dynamicRandom) {
+              if (!arrayReference && dynamicRandom && namerefOperand === undefined) {
                 if (parameter.length) readVariable(variables, variableName, amount => this.#patternWork(amount), [], state);
                 operand = { kind: 'value', value: parameter.length ? String(sampled?.length ?? 0) : sampled ?? '' };
               }
-              const set = invalidIndirect || !missingReference && (arrayReference && !vector ? selected !== undefined : name === "@" || name === "*" ? positionals.length > 0
+              const set = namerefOperand !== undefined || !missingReference && (arrayReference && !vector ? selected !== undefined : name === "@" || name === "*" ? positionals.length > 0
                 : name === "!" ? state.lastBackground !== null : name === "?" || name === "#" || name === "-" || name === "$" ? true
                   : identifier(name) ? !arrayReference && dynamicRandom ? sampled !== undefined : readVariable(variables, name, amount => this.#patternWork(amount), [], this.#task) !== undefined : Number(name) <= positionals.length);
               if (parameter.operator === '') {
@@ -3570,7 +3574,7 @@ export class DurableExecution {
               const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
               const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
               if (transform || replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
-                if (!arrayReference && dynamicRandom) { readVariable(variables, variableName, amount => this.#patternWork(amount), [], state); readVariable(variables, variableName, amount => this.#patternWork(amount), [], state); }
+                if (!arrayReference && dynamicRandom && namerefOperand === undefined) { readVariable(variables, variableName, amount => this.#patternWork(amount), [], state); readVariable(variables, variableName, amount => this.#patternWork(amount), [], state); }
                 if (!set && state.nounset && frame.indirect?.pass !== 2 && (missingReference || name !== "@" && name !== "*")) {
                   const diagnosticName = sourceParameter?.kind === 'parameter' ? (sourceParameter.indirect ? '!' : '') + sourceParameter.name : name;
                   frame.phase = "unbound";
@@ -3601,7 +3605,7 @@ export class DurableExecution {
                     } else if (!arrayReference && (name === '@' || name === '*')) frame.operands = [...positionals];
                     else {
                       const value = sampled ?? (arrayReference ? vector ? readVariable(variables, variableName, amount => this.#patternWork(amount), [], this.#task) : selected : readVariable(variables, variableName, amount => this.#patternWork(amount), [], this.#task));
-                      frame.operands = value === undefined ? [] : [value];
+                      frame.operands = value === undefined ? [] : [namerefOperand ?? value];
                     }
                     this.#patternWork(frame.operands.reduce((size, value) => size + value.length + 1, 0));
                   }

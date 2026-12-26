@@ -9874,3 +9874,29 @@ seven background recovery scenarios, and **44 cases / 855 fresh-process
 restarts**, with four invocations and four explicit recoveries. Its temporary
 consumer was removed. The invalid-nameref change passes **12,793 package tests**,
 lint, both typechecks and build. Its 66-case source restart matrix is running.
+
+
+Invalid dynamic namerefs passed **66 cases / 1,561 fresh-process restarts**.
+Local commit `2ed2ad2c11b90` is verified on remote main as
+`bec91dec90d661c0097c66adf835989acc299431`. Root CI **51999291419** passed;
+publisher **51999291437** and Pages **51999291363** are running. Downloaded
+artifact verification remains pending.
+
+Indirect nameref operators are now under implementation. The first recorded
+171-case matrix failed **227 of 342 tests**. The runtime now routes selected
+nameref values through the existing operator frames, preserving scalar names,
+array element selections, declaration attributes and expansion boundaries.
+Native matrices additionally cover vector joins, empty elements, quoted and
+unquoted values, custom IFS, and assignment context. The **833 focused checks**
+pass, including handler mutation after operand selection. Full tests, lint,
+typechecks and build are running; the fresh-process runner contains 350 cases.
+No new snapshot fields are needed beyond format 208.
+
+
+Indirect nameref operators pass **13,493 full-suite tests**, lint, both
+typechecks and build. The 350-case source sweep is running in four partitions.
+A follow-up audit has recorded invalid dynamic nameref writes in
+`out/durable-dynamic-nameref-writes-native.json`; assignments should unwind,
+while read/printf/export/declaration/mapfile/getopts have builtin-specific
+diagnostics and continue. The current binding resolver still throws an
+internal error for those targets. Validate with failing tests before fixing.

@@ -104,6 +104,8 @@ struct Session {
 /// session's pins without destroying shared storage. Dropping the view alone
 /// leaves externally held cleanup leases live; call destroy to drain them.
 pub struct MemoryFuse {
+    #[cfg(test)]
+    pub(crate) storage_identity_lookups: std::sync::atomic::AtomicUsize,
     storage: MemoryVfs,
     scope: u64,
     closing: AtomicBool,
@@ -116,6 +118,8 @@ pub struct MemoryFuse {
 impl MemoryVfs {
     pub fn fuse(&self) -> MemoryFuse {
         let fs = MemoryFuse {
+            #[cfg(test)]
+            storage_identity_lookups: std::sync::atomic::AtomicUsize::new(0),
             storage: self.clone(),
             scope: next_fuse_scope(),
             closing: AtomicBool::new(false),
@@ -633,6 +637,8 @@ impl MemoryFuse {
 
 impl FuseFileSystem for MemoryFuse {
     fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        #[cfg(test)]
+        self.storage_identity_lookups.fetch_add(1, Ordering::Relaxed);
         let session = self.admit()?;
         options.check()?;
         let inode = self.inode(&session, ino)?;

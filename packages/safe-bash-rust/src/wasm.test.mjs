@@ -53,6 +53,7 @@ import "./video-memory.wasm.test.mjs";
 import "./background-execution.wasm.test.mjs";
 import "./conditional-profiles.wasm.test.mjs";
 import "./apply-patch-offsets.wasm.test.mjs";
+import "./apply-patch-identity.wasm.test.mjs";
 import "./apply-patch-trailing-empty.wasm.test.mjs";
 import "./apply-patch-endings.wasm.test.mjs";
 import "./pdf-font-embedding.wasm.test.mjs";

@@ -6,6 +6,8 @@ mod awk_source;
 mod awk_value;
 mod patch_ed;
 mod zcompare;
+#[cfg(test)]
+mod apply_patch_identity;
 use awk_value::Scalar;
 type StagedPatchWrites = Vec<(String, Option<Vec<u8>>, Option<u32>)>;
 use crate::commands::search::ZeroRegex;
@@ -10746,7 +10748,21 @@ fn cmd_apply_patch(
         };
         publications.targets.insert(path.clone(), value);
     }
-    let mut identities = Vec::new();
+    let identity_memory = budget.alloc_guard.scope();
+    let retained = publications.targets.values().filter(|value| value.target.entry.is_some()).count();
+    if retained != 0 {
+        // Cover hash buckets/control bytes and both inode vectors before allocating.
+        let bytes = retained.saturating_add(4).saturating_mul(
+            4 * (std::mem::size_of::<crate::vfs::fuse::FuseStorageIdentity>() + 1)
+                + 2 * std::mem::size_of::<crate::vfs::fuse::FuseInode>(),
+        );
+        if let Err(error) = identity_memory.reserve(bytes) {
+            return err_out(&format!("apply_patch: {}\n", budget.record_exceeded(error)), 1);
+        }
+    }
+    let mut storage_identities = std::collections::HashSet::with_capacity(retained);
+    let mut identities = Vec::with_capacity(retained);
+    let mut unknown_identities = Vec::with_capacity(retained);
     let mut unreadable = None;
     let mut staged_ops: Vec<(String, Option<Vec<u8>>, usize)> = Vec::new();
     let mut staged_paths: BTreeMap<String, usize> = BTreeMap::new();
@@ -10765,8 +10781,31 @@ fn cmd_apply_patch(
                     1,
                 );
             }
-            for &ino in &identities {
-                match fs.same_inode(entry.ino, ino, &operation) {
+            let identity = match operation.check()
+                .and_then(|()| fs.storage_identity(entry.ino, &operation))
+                .and_then(|identity| operation.check().map(|()| identity))
+            {
+                Ok(identity) => identity,
+                Err(error) => return err_out(&format!("apply_patch: {error}\n"), 1),
+            };
+            // Private proofs identify backing storage across retained views. Unknown
+            // providers still own every comparison involving one of their targets.
+            let comparisons = if let Some(identity) = identity {
+                if !storage_identities.insert(identity) {
+                    return err_out(
+                        "apply_patch: patch operations refer to the same backing entry\n",
+                        1,
+                    );
+                }
+                &unknown_identities
+            } else {
+                unknown_identities.push(entry.ino);
+                &identities
+            };
+            for &ino in comparisons {
+                match fs.same_inode(entry.ino, ino, &operation)
+                    .and_then(|same| operation.check().map(|()| same))
+                {
                     Ok(Some(true)) => {
                         return err_out(
                             "apply_patch: patch operations refer to the same backing entry\n",

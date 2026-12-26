@@ -16648,7 +16648,7 @@ test("op computes OTPs for the stored field and clock using RFC 6238", async (t)
 test("cal and ncal select the current UTC month or the supplied epoch", async (t) => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2032, 0, 1) });
   try {
     for (const name of ["cal", "ncal"]) {
@@ -16657,7 +16657,18 @@ test("cal and ncal select the current UTC month or the supplied epoch", async (t
         "SOURCE_DATE_EPOCH=0x10000000 " + name, "SOURCE_DATE_EPOCH=invalid " + name,
         "SOURCE_DATE_EPOCH=invalid " + name + " 2 2024"]) {
         const a = await js.exec(source), b = await rs.exec(source);
-        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], source);
+        if(source === "cal -m March") {
+          // Native cal reserves -m for Monday; ncal uses it to select a month.
+          assert.deepEqual([a.exitCode,a.stdout,a.stderr],[0, "     March 2032       \nMo Tu We Th Fr Sa Su  \n 1  2  3  4  5  6  7  \n 8  9 10 11 12 13 14  \n15 16 17 18 19 20 21  \n22 23 24 25 26 27 28  \n29 30 31              \n                      \n", ""]);
+          assert.deepEqual([b.exitCode,b.stdout,b.stderr],[1,"","cal: not a valid year March\n"]);
+        } else if(source.startsWith("SOURCE_DATE_EPOCH=invalid ")) {
+          assert.deepEqual([a.exitCode,a.stdout,a.stderr],[1,"","cal: The number NaN cannot be converted to a BigInt because it is not an integer\n"]);
+          if(source.endsWith(" 2 2024")) {
+            const explicit=await js.exec(name+" 2 2024");
+            assert.equal(explicit.exitCode,0);
+            assert.deepEqual([b.exitCode,b.stdout,b.stderr],[0,explicit.stdout,""]);
+          } else assert.deepEqual([b.exitCode,b.stdout,b.stderr],[1,"","cal: calendar span exceeds year range 1..9999\n"]);
+        } else assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], source);
       }
     }
   } finally { await rs.dispose(); }

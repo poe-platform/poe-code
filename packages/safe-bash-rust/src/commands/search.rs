@@ -2260,6 +2260,7 @@ struct RxFlags {
 
 enum RxDialect<'a> {
     Auto,
+    Tar,
     Sed { ignore_case: bool, multiline: Option<char>, bytewise: bool },
     Csplit { bytewise: bool },
     SedExtended { ignore_case: bool },
@@ -2612,7 +2613,7 @@ fn parse_rx_branches(
         groups: Vec::new(),
     };
     let normalized;
-    let source = if matches!(dialect, RxDialect::Auto | RxDialect::Sed { .. }) {
+    let source = if matches!(dialect, RxDialect::Auto | RxDialect::Tar | RxDialect::Sed { .. }) {
         normalized = normalize_bre_escapes(pat);
         &normalized
     } else {
@@ -3012,7 +3013,7 @@ fn parse_rx_branches(
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
-                    if (sed_command || matches!(dialect, RxDialect::Csplit { .. }))
+                    if (sed_command || matches!(dialect, RxDialect::Tar | RxDialect::Csplit { .. }))
                         && c == '['
                         && matches!(chars.get(*idx), Some('.' | '='))
                     {
@@ -5109,25 +5110,16 @@ pub fn replace_regex_in_text(
     global: bool,
     nth: Option<usize>,
 ) -> (String, bool) {
-    let (out, count) =
-        replace_regex_count_in_text(text, pat, replacement, ignore_case, global, nth);
-    (out, count > 0)
-}
-
-pub fn replace_regex_count_in_text(
-    text: &str,
-    pat: &str,
-    replacement: &str,
-    ignore_case: bool,
-    global: bool,
-    nth: Option<usize>,
-) -> (String, usize) {
-    ZeroRegex::new(vec![pat.to_string()], ignore_case, false, false, false).replace_count(
+    // Tar validates the expression before publishing any archive bytes.
+    let branches = parse_rx_branches(pat, false, RxDialect::Tar)
+        .expect("validated tar transform expression");
+    let (out, count) = ZeroRegex::from_branches([branches], ignore_case, false, false).replace_count(
         text,
         replacement,
         global,
         nth,
-    )
+    );
+    (out, count > 0)
 }
 
 fn apply_rg_line_replace(

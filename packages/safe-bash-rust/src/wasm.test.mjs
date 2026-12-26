@@ -14388,7 +14388,7 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(sedCommands({replace: true})).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const rs = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const name = "aa a+ a? a{2} a|b";
     for (const f of [fs, rs.fs]) await writeFuseFile(f, "/" + name, Buffer.from("x"));
@@ -14400,7 +14400,7 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
       ["(?:a)", String.raw`\1`, true, 2], [String.raw`\(a`, "x", false, 2],
       [")", "x", true, 2], ["[a", "x", false, 2],
       ["[z-a]", "x", false, 2], ["[[:missing:]]", "x", true, 2],
-      ["[[.a.]]", "x", false, 2], ["[[=a=]]", "x", true, 2],
+      ["[[.a.]]", "x", false, 0], ["[[=a=]]", "x", true, 0],
       [String.raw`[a-\d]`, "x", false, 2], [String.raw`[\w-z]`, "x", true, 2],
       [String.raw`[a-\n]`, "x", false, 2], ["[]a-]", "x", true, 0],
       ["[[:alpha:]0-9]", "x", false, 0],
@@ -14410,7 +14410,9 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
         "tar -cf archive --transform='s/" + pattern + "/" + replacement + "/g" + (extended ? "x" : "") + "' '" + name + "' && tar -tf archive",
       ]) {
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        const expectedStatus = pattern === String.raw`[a-\d]` && cmd.startsWith("echo ") ? 0 : status;
+        const expectedStatus = cmd.startsWith("echo ")
+          ? (pattern === String.raw`[a-\d]` ? 0 : status === 2 ? 1 : status)
+          : status;
         assert.equal(a.exitCode, expectedStatus, cmd + ": " + a.stderr);
         assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       }

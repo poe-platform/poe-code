@@ -14,6 +14,27 @@ fn shell() -> Shell {
 }
 
 #[test]
+fn sleep_bare_terminator_matches_recorded_reference() {
+    // Recorded GNU coreutils 9.7-3 result: status 0 and empty output for ["--"].
+    // Keep the original missing-argument refusal distinct; no native command in CI.
+    for (command, exit_code, stderr) in [
+        ("sleep --", 0, ""),
+        ("sleep", 1, "sleep: missing operand\n"),
+    ] {
+        let result = shell().exec(command).unwrap();
+        assert_eq!(result.exit_code, exit_code, "{command}");
+        assert_eq!(result.stdout, "", "{command}");
+        assert_eq!(result.stderr, stderr, "{command}");
+        assert_eq!(
+            safe_bash_rust::commands::virtual_clock_elapsed_ms(),
+            0.0,
+            "{command}"
+        );
+        assert!(!result.used_typescript_bridge, "{command}");
+    }
+}
+
+#[test]
 fn sleep_unbounded_prefix_diagnoses_only_invalid_operands() {
     // Recorded GNU coreutils 9.7-3 C-locale output. No native command in CI.
     for duration in ["+Infinity", "1e999"] {

@@ -27445,7 +27445,7 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         }
         operands.push(a.as_str());
     }
-    if operands.is_empty() {
+    if args.is_empty() {
         return err_out("sleep: missing operand\n", 1);
     }
 

@@ -47,6 +47,112 @@ fn shell() -> Shell {
 }
 
 #[test]
+fn fold_patterns_match_recorded_native_jq_results() {
+    // The first two expectations were recorded with jq 1.8.2; the neighboring
+    // stream, scope, and nested-pattern controls were also checked with jq 1.7.
+    for (input, filter, expected) in [
+        ("[[1],[2]]", "reduce .[] as [$x] (0; .+$x)", "3\n"),
+        (
+            r#"[{"x":1},{"x":2}]"#,
+            "[foreach .[] as {x:$x} (0; .+$x)]",
+            "[1,3]\n",
+        ),
+        ("[1,2]", "reduce .[] as $x (0; .+$x)", "3\n"),
+        ("[1,2]", "[foreach .[] as $x (0; .+$x)]", "[1,3]\n"),
+        (
+            "[[1],[2]]",
+            "[foreach .[] as [$x] (0; (.+$x,.+$x+10); (.,$x))]",
+            "[1,1,11,1,13,2,23,2]\n",
+        ),
+        (
+            "null",
+            "[reduce ([1],[2]) as [$x] ((0,10); .+$x)]",
+            "[3,13]\n",
+        ),
+        (
+            r#"[{"row":[1,2]},{"row":[3,4]}]"#,
+            "[foreach .[] as {$row:[$x,$y]} (0; .+$x+$y; [.,$row,$x,$y])]",
+            "[[3,[1,2],1,2],[10,[3,4],3,4]]\n",
+        ),
+        (
+            r#"[{"row":[1]}, {}, null]"#,
+            "[foreach .[] as {$row:[$x]} (0; .+1; [$row,$x])]",
+            "[[[1],1],[null,null],[null,null]]\n",
+        ),
+        (
+            r#"[[{"x":1}],[{"x":2}]]"#,
+            "reduce (.[] as $row | $row) as [{x:$x}] (0; .+$x)",
+            "3\n",
+        ),
+        (
+            r#"[{"(":1},{"(":2}]"#,
+            "reduce .[] as {\"(\":$x} (0; .+$x)",
+            "3\n",
+        ),
+        (
+            "[[1],[2]]",
+            "99 as $x | [foreach .[] as [$x] ($x; .+$x; [.,$x]),$x]",
+            "[[100,1],[102,2],99]\n",
+        ),
+        (
+            "[[1]]",
+            "[limit(1; foreach (.[],error(\"unused\")) as [$x] (0; .+$x; .))]",
+            "[1]\n",
+        ),
+        ("[[1],[2]]", "[foreach .[] as [$x] (0; empty; .)]", "[]\n"),
+        ("[[1],[2]]", "[reduce .[] as [$x] (0; empty)]", "[null]\n"),
+    ] {
+        let result = shell()
+            .exec_with_options(
+                &format!("jq -c '{filter}'"),
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, expected, ""),
+            "{filter}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn fold_patterns_report_binding_errors_and_keep_names_local() {
+    for filter in [
+        "reduce (1,2) as [$x] (0; .+$x)",
+        "foreach (1,2) as {x:$x} (0; .+$x)",
+    ] {
+        let result = shell().exec(&format!("jq -nc '{filter}'")).unwrap();
+        assert_eq!(result.exit_code, 5, "{filter}");
+        assert_eq!(result.stdout, "");
+        assert!(
+            result.stderr.contains("Cannot index number with "),
+            "{filter}: {}",
+            result.stderr
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+    for filter in [
+        "reduce ([1],[2]) as [$x] ($x; .+$x)",
+        "[foreach ({x:1},{x:2}) as {x:$x} (0; .+$x), $x]",
+    ] {
+        let result = shell().exec(&format!("jq -nc '{filter}'")).unwrap();
+        assert_eq!(result.exit_code, 3, "{filter}");
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("undefined variable $x"));
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn folds_do_not_copy_unused_payloads_for_each_item() {
     let mut shell = shell();
     for payload_size in [65536, 1048576] {
@@ -60,6 +166,8 @@ fn folds_do_not_copy_unused_payloads_for_each_item() {
             for fold in [
                 "reduce .rows[] as $x (0; . + $x.value)",
                 "last(foreach .rows[] as $x (0; . + $x.value; .))",
+                "reduce .rows[] as {value:$x} (0; . + $x)",
+                "last(foreach .rows[] as {value:$x} (0; . + $x; .))",
             ] {
                 let mut bytes = Vec::new();
                 for prefix in ["", ".unused as $unused | "] {
@@ -152,10 +260,15 @@ fn fold_bindings_preserve_lexical_scope_and_generators() {
 
 #[test]
 fn folds_keep_cancellation_and_shared_loop_limits() {
-    for fold in ["reduce", "foreach"] {
+    for (fold, binding) in [
+        ("reduce", "(1,2) as $x"),
+        ("foreach", "(1,2) as $x"),
+        ("reduce", "([1],[2]) as [$x]"),
+        ("foreach", "({x:1},{x:2}) as {x:$x}"),
+    ] {
         let mut shell = shell();
         let command =
-            format!("jq -nc '10 as $outer | {fold} (1,2) as $x (0; until(. == $x; . + 1))'");
+            format!("jq -nc '10 as $outer | {fold} {binding} (0; until(. == $x; . + 1))'");
         let token = CancellationToken::new();
         token.cancel();
         assert_eq!(

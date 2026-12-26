@@ -1055,21 +1055,40 @@ pub(super) fn fold(source: &str) -> Option<(&str, &str, &str)> {
         }
         if t.kind == Kind::Name && t.text == "as" {
             let mut tail = Lexer::new(&source[t.at + 2..]);
-            if tail.next().ok()?.text != "$" {
+            let pattern = tail.next().ok()?;
+            if !matches!(pattern.text, "$" | "[" | "{") {
                 continue;
             }
-            let variable = tail.next().ok()?;
-            if variable.kind != Kind::Name {
-                continue;
-            }
-            let open = tail.next().ok()?;
-            let body = &source[t.at + 2 + open.at..];
-            if open.text == "(" && super::is_matching_outer_delim(body, '(', ')') {
-                return Some((
-                    &source[start..t.at],
-                    variable.text,
-                    &body[1..body.len() - 1],
-                ));
+            let mut depth = usize::from(pattern.text != "$");
+            loop {
+                let token = tail.next().ok()?;
+                if token.kind == Kind::End {
+                    break;
+                }
+                if token.kind != Kind::Symbol {
+                    continue;
+                }
+                if token.text == "(" && depth == 0 {
+                    let body = &source[t.at + 2 + token.at..];
+                    if super::is_matching_outer_delim(body, '(', ')') {
+                        return Some((
+                            &source[start..t.at],
+                            source[t.at + 2 + pattern.at..t.at + 2 + token.at].trim(),
+                            &body[1..body.len() - 1],
+                        ));
+                    }
+                    break;
+                }
+                match token.text {
+                    "(" | "[" | "{" => depth += 1,
+                    ")" | "]" | "}" => {
+                        if depth == 0 {
+                            break;
+                        }
+                        depth -= 1;
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -1517,17 +1536,18 @@ impl<'a> Parser<'a, '_> {
                 "reduce" | "foreach" => {
                     self.expr(3, Some("as"))?;
                     self.expect("as")?;
-                    self.expect("$")?;
-                    let name = self.name("expected variable name")?;
+                    let mut names = Vec::new();
+                    self.pattern(&mut names, 0)?;
                     self.expect("(")?;
                     self.expr(0, None)?;
                     self.expect(";")?;
-                    self.variables.push(name);
+                    let mark = self.variables.len();
+                    self.variables.extend(names);
                     self.expr(0, None)?;
                     if tok.text == "foreach" && self.accept(";")? {
                         self.expr(0, None)?;
                     }
-                    self.variables.pop();
+                    self.variables.truncate(mark);
                     self.expect(")")?;
                 }
                 "." => {

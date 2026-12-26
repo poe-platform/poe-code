@@ -1,9 +1,9 @@
 //! Pull input only until the downstream filter stops requesting results.
 use super::jq_index::{index_value, indices, path_slice};
 use super::{
-    JVal, JqScope, collect_pattern_vars, eval_jq_atom, is_matching_outer_delim,
+    JVal, JqScope, bind_jq_pattern, collect_pattern_vars, eval_jq_atom, is_matching_outer_delim,
     parse_single_json_strict, split_jq_binary, split_jq_binary_right, split_jq_def_semi,
-    split_jq_top, try_bind_jq_pattern,
+    split_jq_top,
 };
 use std::ops::ControlFlow::{self, Break, Continue};
 
@@ -440,7 +440,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         };
     }
     if (s.starts_with("reduce") || s.starts_with("foreach"))
-        && let Some((source, variable, body)) = super::jq_parser::fold(s)
+        && let Some((source, pattern, body)) = super::jq_parser::fold(s)
         && let Some(stages) = split_jq_top(body, ';')
         && stages.len() >= 2
     {
@@ -453,7 +453,11 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             let mut bound = vars.clone();
             let flow = visit_jq(source, source_input, vars, &mut |item| {
                 remaining = remaining.checked_sub(1).ok_or(JqFault::Limit("maxSteps"))?;
-                bound.bindings.insert(variable.to_owned(), item);
+                if let Some(variable) = pattern.strip_prefix('$') {
+                    bound.bindings.insert(variable.trim().to_owned(), item);
+                } else {
+                    bind_jq_pattern(pattern, &item, &mut bound.bindings)?;
+                }
                 let previous = std::mem::replace(&mut acc, JVal::Null);
                 visit_jq(&stages[1], &previous, &bound, &mut |value| {
                     acc = value;
@@ -1625,7 +1629,7 @@ fn pipeline(stages: &[String], input: &JVal, vars: &JqScope<'_>, emit: &mut Emit
                 let mut last_error = None;
                 for alternative in pattern.split("?//") {
                     let mut bound = unbound.clone();
-                    if !try_bind_jq_pattern(alternative, &value, &mut bound.bindings) {
+                    if bind_jq_pattern(alternative, &value, &mut bound.bindings).is_err() {
                         continue;
                     }
                     match pipeline(tail, input, &bound, emit) {

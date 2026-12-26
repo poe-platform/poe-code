@@ -3919,16 +3919,13 @@ fn collect_pattern_vars(pat: &str, out: &mut Vec<String>) {
     }
 }
 
-fn try_bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>) -> bool {
+fn bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>) -> Result<(), String> {
     let p = pat.trim();
     if let Some(vname) = p.strip_prefix('$') {
         vars.insert(vname.trim().to_string(), val.clone());
-        return true;
+        return Ok(());
     }
     if p.starts_with('[') && p.ends_with(']') {
-        let JVal::Array(arr) = val else {
-            return false;
-        };
         let inner = p[1..p.len() - 1].trim();
         let elems = split_jq_top(inner, ',').unwrap_or_else(|| {
             if inner.is_empty() {
@@ -3938,17 +3935,12 @@ fn try_bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>)
             }
         });
         for (idx, ep) in elems.iter().enumerate() {
-            let sub_val = arr.get(idx).unwrap_or(&JVal::Null);
-            if !try_bind_jq_pattern(ep, sub_val, vars) {
-                return false;
-            }
+            let sub_val = jq_index::index_value(val, &JVal::Number(idx as f64, None))?;
+            bind_jq_pattern(ep, sub_val, vars)?;
         }
-        return true;
+        return Ok(());
     }
     if p.starts_with('{') && p.ends_with('}') {
-        let JVal::Object(obj) = val else {
-            return false;
-        };
         let inner = p[1..p.len() - 1].trim();
         let entries = split_jq_top(inner, ',').unwrap_or_else(|| {
             if inner.is_empty() {
@@ -3961,28 +3953,20 @@ fn try_bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>)
             let et = entry.trim();
             if let Some((k_raw, sub_pat)) = split_jq_binary(et, ":") {
                 let key = k_raw.trim().trim_start_matches('$').trim_matches('"');
-                if let Some((_, sub_val)) = obj.iter().find(|(ek, _)| ek == key) {
-                    if !try_bind_jq_pattern(&sub_pat, sub_val, vars) {
-                        return false;
-                    }
-                    if k_raw.trim().starts_with('$') {
-                        vars.insert(key.to_string(), sub_val.clone());
-                    }
-                } else {
-                    let _ = try_bind_jq_pattern(&sub_pat, &JVal::Null, vars);
+                let sub_val = jq_index::index_value(val, &JVal::Str(key.into()))?;
+                bind_jq_pattern(&sub_pat, sub_val, vars)?;
+                if k_raw.trim().starts_with('$') {
+                    vars.insert(key.to_string(), sub_val.clone());
                 }
             } else if let Some(vname) = et.strip_prefix('$') {
                 let key = vname.trim();
-                if let Some((_, sub_val)) = obj.iter().find(|(ek, _)| ek == key) {
-                    vars.insert(key.to_string(), sub_val.clone());
-                } else {
-                    vars.insert(key.to_string(), JVal::Null);
-                }
+                let sub_val = jq_index::index_value(val, &JVal::Str(key.into()))?;
+                vars.insert(key.to_string(), sub_val.clone());
             }
         }
-        return true;
+        return Ok(());
     }
-    false
+    Err("invalid binding pattern".into())
 }
 
 fn jval_contains(haystack: &JVal, needle: &JVal) -> bool {

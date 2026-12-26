@@ -17,6 +17,11 @@ export const thenableResolvers = new WeakMap<SandboxClosure, {
 export type PromiseCapabilityExecutorState = {resolve: SandboxValue; reject: SandboxValue};
 export const promiseCapabilityExecutors = new WeakMap<SandboxClosure, PromiseCapabilityExecutorState>();
 
+export type PromiseFinallyHandler =
+  | {kind: "callback"; action: "fulfilled" | "rejected"; callback: SandboxClosure; constructor: SandboxClosure; prototype: SandboxObject}
+  | {kind: "value"; action: "fulfilled" | "rejected"; value: SandboxValue};
+export const promiseFinallyHandlers = new WeakMap<SandboxClosure, PromiseFinallyHandler>();
+
 export type PromiseAggregateState = {
   method: "all" | "allSettled" | "race" | "any";
   capability: {promise: SandboxValue; resolve: SandboxClosure; reject: SandboxClosure};

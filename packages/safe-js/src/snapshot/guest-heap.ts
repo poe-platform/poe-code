@@ -62,7 +62,7 @@ import { promiseContinuations, promiseReactionResults, promiseProducers, promise
 import { observedSandboxPromises, unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
 import { thenableStates, thenableResolvers, thenableContinuations } from "../interp/promise-continuations.js";
 import { SnapshotNotReadyError } from "./not-ready.js";
-import { promiseCapabilityExecutors } from "../interp/promise-continuations.js";
+import { promiseFinallyHandlers, promiseCapabilityExecutors } from "../interp/promise-continuations.js";
 import { promiseAggregateStates, promiseAggregateEntries, promiseAggregateHandlers, type PromiseAggregateState } from "../interp/promise-continuations.js";
 import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { serializePropertyDescriptors, type PropertyDescriptorData } from "./property-descriptors.js";
@@ -118,6 +118,8 @@ export type GuestHeapNode<T> =
   | { kind: "promise-aggregate"; method: PromiseAggregateState["method"]; capability: {promise: T; resolve: T; reject: T}; values: T; remaining: number; size: number; iteration: "complete" | "abrupt" }
   | { kind: "aggregate-entry"; aggregate: T; index: number; called: boolean }
   | { kind: "aggregate-handler"; entry: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T> }
+  | { kind: "finally-handler"; action: "fulfilled" | "rejected"; handler:
+      {kind: "callback"; callback: T; constructor: T; prototype: T} | {kind: "value"; value: T}; state: GuestObjectState<T> }
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
@@ -350,6 +352,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   const aggregateHandler = isSandboxClosure(value) ? promiseAggregateHandlers.get(value) : undefined;
   if (aggregateHandler !== undefined)
     return {kind: "aggregate-handler", entry: encode(aggregateHandler.entry), action: aggregateHandler.action, state: captureObjectState(value, encode)!};
+  const finallyHandler = isSandboxClosure(value) ? promiseFinallyHandlers.get(value) : undefined;
+  if (finallyHandler !== undefined)
+    return {kind: "finally-handler", action: finallyHandler.action, handler: finallyHandler.kind === "value"
+      ? {kind: "value", value: encode(finallyHandler.value)}
+      : {kind: "callback", callback: encode(finallyHandler.callback), constructor: encode(finallyHandler.constructor), prototype: encode(finallyHandler.prototype)},
+      state: captureObjectState(value, encode)!};
   const thenable = thenableStates.get(value);
   if (thenable !== undefined) {
     if ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined))

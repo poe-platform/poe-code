@@ -28,6 +28,7 @@ async function selected(list: string, count: number, names: readonly string[], b
   };
   for (const value of list.split(",")) {
     { const s = budget.step(); if (s) await s; }
+    if (!value) continue;
     if (value === "-1") {
       // Earlier entries in a hide list are already hidden for this selector.
       // Reuse the cursor so each hidden suffix column is visited at most once.

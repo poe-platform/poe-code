@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { dump } from "./dump.js";
 import { createSandboxClosure } from "./interp/values.js";
@@ -142,12 +142,12 @@ describe("dump", () => {
     });
   });
 
-  it("excludes host references from dumped values", async () => {
+  it("rejects host closures without a durable capability", async () => {
     const source = "return task";
     const hostState = {
       secret: "do-not-dump"
     };
-    const dumped = await dump({
+    await expect(dump({
       snapshot: {
         sourceHash: hashSource(source),
         bindings: {
@@ -158,17 +158,7 @@ describe("dump", () => {
           leaked: () => hostState.secret
         }
       }
-    });
-    const snapshot = JSON.parse(dumped);
-
-    expect(snapshot.bindings).toEqual({
-      task: {
-        kind: "fn",
-        name: "task"
-      }
-    });
-    expect(dumped).not.toContain("call");
-    expect(dumped).not.toContain("do-not-dump");
+    })).rejects.toThrow("Cannot serialize host reference without a durable capability or promise continuation.");
   });
 
   it("does not invoke object accessors while excluding host state", async () => {
@@ -179,9 +169,10 @@ describe("dump", () => {
     const state: Record<string, unknown> = {
       visible: true
     };
+    const get = vi.fn(() => hostState.secret);
     Object.defineProperty(state, "leaked", {
       enumerable: true,
-      get: () => hostState.secret
+      get
     });
 
     const dumped = await dump({
@@ -194,9 +185,10 @@ describe("dump", () => {
     });
     const snapshot = JSON.parse(dumped);
 
-    expect(snapshot.bindings.state).toEqual({
-      visible: true
-    });
+    expect(restore(snapshot, {source})).toBe(snapshot);
+    expect(snapshot.bindings.state.kind).toBe("ref");
+    expect(snapshot.heap[snapshot.bindings.state.id]).toMatchObject({kind: "object", entries: {visible: true}});
+    expect(get).not.toHaveBeenCalled();
     expect(dumped).not.toContain("leaked");
     expect(dumped).not.toContain("do-not-dump");
   });
@@ -207,9 +199,10 @@ describe("dump", () => {
       secret: "do-not-dump"
     };
     const values: unknown[] = ["safe"];
+    const get = vi.fn(() => hostState.secret);
     Object.defineProperty(values, "1", {
       enumerable: true,
-      get: () => hostState.secret
+      get
     });
 
     const dumped = await dump({
@@ -222,7 +215,10 @@ describe("dump", () => {
     });
     const snapshot = JSON.parse(dumped);
 
-    expect(snapshot.bindings.values).toEqual(["safe", { kind: "undefined" }]);
+    expect(restore(snapshot, {source})).toBe(snapshot);
+    expect(snapshot.bindings.values.kind).toBe("ref");
+    expect(snapshot.heap[snapshot.bindings.values.id]).toEqual({kind: "array", items: ["safe", {kind: "undefined"}]});
+    expect(get).not.toHaveBeenCalled();
     expect(dumped).not.toContain("do-not-dump");
   });
 });

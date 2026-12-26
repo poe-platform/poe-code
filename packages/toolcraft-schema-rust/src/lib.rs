@@ -85,6 +85,7 @@ struct Node {
     resource_uri: Arc<str>,
     base_uri: Arc<str>,
     document: usize,
+    source_pointer: Vec<Vec<u16>>,
     validation_vocabulary: bool,
     pattern: Option<pattern::Pattern>,
     property_patterns: Vec<(Vec<u16>, pattern::Pattern)>,
@@ -92,6 +93,8 @@ struct Node {
 
 pub struct CompiledSchema {
     nodes: Vec<Node>,
+    // Each source document is shared across dialects and retained once for annotations.
+    documents: HashMap<usize, Arc<Value>>,
     dynamic_anchors: HashMap<usize, HashMap<Vec<u16>, usize>>,
 }
 

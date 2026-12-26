@@ -17219,7 +17219,11 @@ test("expr counts and slices bytes or characters using LC_CTYPE, and orders stri
       "LC_ALL=invalid expr a = b", "LC_ALL=invalid expr 100 '>' 2",
     ]) {
       const a = await js.exec(script), b = await rs.exec(script);
-      assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], script);
+      // GNU expr still evaluates equality when the requested locale is unavailable.
+      const expected = script === "LC_ALL=invalid expr a = b"
+        ? [1, Uint8Array.of(48, 10), ""]
+        : [a.exitCode, a.stdoutBytes, a.stderr];
+      assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], expected, script);
     }
   } finally { await rs.dispose(); }
 });

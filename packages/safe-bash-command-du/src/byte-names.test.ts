@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BytePath, createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, shellValueFromBytes } from "safe-bash-contracts";
 import { run, wrapped } from "./test-helpers.js";
 
 // The memory provider only accepts UTF-8; encode its storage keys while exposing
@@ -17,6 +18,97 @@ function byteNameFileSystem() {
       const page = await memory.readdir(...args);
       return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Buffer.from(Buffer.from(entry.name).toString(), "hex") })) };
     },
+  });
+}
+
+// Recorded GNU coreutils 9.10 results: distinct raw names must select distinct
+// files, including when a literal replacement-character neighbor exists.
+const operandFixtures = [
+  ["642f78ff", "raw-ff", "3609642f78ff00"],
+  ["642f78fe", "raw-fe!", "3709642f78fe00"],
+  ["642f78efbfbd", "replacement", "313109642f78efbfbd00"],
+  ["642f6173636969", "ascii", "3509642f617363696900"],
+  ["642fc3a9", "utf8", "3409642fc3a900"],
+] as const;
+
+for (const locale of ["C", "C.UTF-8"]) {
+  test(`du preserves recorded files0 byte names in ${locale}`, async t => {
+    const fs = byteNameFileSystem();
+    try {
+      await mkdirFusePath(fs, "/d");
+      for (const [hex, content] of operandFixtures) {
+        const path = new BytePath(Buffer.concat([Buffer.from("/"), Buffer.from(hex, "hex")]));
+        await writeFuseFile(fs, path, Buffer.from(content));
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, path)), Buffer.from(content));
+      }
+      // GNU coreutils 9.10 records, including ASCII, U+FFFD and UTF-8 controls.
+      const cases = [
+        ...operandFixtures.map(([hex, , expected]) => [hex + "00", expected]),
+        ["642f617363696900642f78ff00642fc3a900", "3509642f6173636969003609642f78ff003409642fc3a900"],
+        ["642f78ff", "3609642f78ff00"],
+      ];
+      for (const source of ["-", "list"]) {
+        for (const [input, expected] of cases) {
+          await t.test(`${source}/${input}`, async () => {
+            const bytes = Buffer.from(input!, "hex"), stdout: Uint8Array[] = [];
+            await writeFuseFile(fs, "/list", bytes);
+            const stdin = { async *[Symbol.asyncIterator]() {
+              assert.equal(source, "-", "file input must not read stdin");
+              for (const byte of bytes) yield Uint8Array.of(byte);
+            } };
+            const result = await run(["-0", "-b", `--files0-from=${source}`], {}, {
+              fs, stdin, env: { LC_ALL: locale },
+              stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+            });
+            assert.equal(result.exitCode, 0, result.stderr);
+            assert.equal(result.stderr, "");
+            assert.deepEqual(Buffer.concat(stdout), Buffer.from(expected!, "hex"));
+          });
+        }
+      }
+    } finally { await fs.destroy(); }
+  });
+
+  test(`du preserves recorded byte operand identity in ${locale}`, async t => {
+    const fs = byteNameFileSystem();
+    try {
+      await mkdirFusePath(fs, "/d");
+      for (const [hex, content] of operandFixtures) {
+        const path = new BytePath(Buffer.concat([Buffer.from("/"), Buffer.from(hex, "hex")]));
+        await writeFuseFile(fs, path, Buffer.from(content));
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, path)), Buffer.from(content));
+      }
+      for (const [hex, , expected] of operandFixtures) {
+        await t.test(hex, async () => {
+          const values = createCommandArguments(["-0", "-b", shellValueFromBytes(Buffer.from(hex, "hex"))]);
+          const stdout: Uint8Array[] = [];
+          const result = await run(values.args, {}, { fs, argumentValues: values, env: { LC_ALL: locale },
+            stdout: { async write(bytes) { stdout.push(bytes.slice()); } } });
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+          assert.deepEqual(Buffer.concat(stdout), Buffer.from(expected, "hex"));
+        });
+      }
+      await t.test("mixed options, absolute and relative operands", async () => {
+        const values = createCommandArguments([shellValueFromBytes(Buffer.from("78ff", "hex")), "-0", "-B", "1", "--apparent-size",
+          "--", shellValueFromBytes(Buffer.from("2f642f78fe", "hex")), "x�"]);
+        const stdout: Uint8Array[] = [];
+        const result = await run(values.args, {}, { fs, argumentValues: values, cwd: "/d/", env: { LC_ALL: locale },
+          stdout: { async write(bytes) { stdout.push(bytes.slice()); } } });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(Buffer.concat(stdout), Buffer.from("360978ff0037092f642f78fe0031310978efbfbd00", "hex"));
+      });
+      await t.test("exact raw path and argument byte limits", async () => {
+        const values = createCommandArguments(["-b0", shellValueFromBytes(Buffer.from("642f78ff", "hex"))]);
+        const stdout: Uint8Array[] = [];
+        const result = await run(values.args, { limits: { maxArgumentBytes: 7, maxPathBytes: 5, maxOutputBytes: 7 } },
+          { fs, argumentValues: values, stdout: { async write(bytes) { stdout.push(bytes.slice()); } } });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(Buffer.concat(stdout), Buffer.from("3609642f78ff00", "hex"));
+      });
+    } finally { await fs.destroy(); }
   });
 }
 

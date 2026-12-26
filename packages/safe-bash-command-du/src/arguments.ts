@@ -1,9 +1,10 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
+import { getCommandArguments, shellValueByteLength } from "safe-bash-contracts";
 import { blockSize, thresholdSize, UsageError, type Format } from "./format.js";
 import type { Budget } from "./budget.js";
 
 export interface Arguments {
-  readonly operands: readonly string[];
+  readonly operands: readonly Uint8Array[];
   readonly all: boolean;
   readonly summarize: boolean;
   readonly total: boolean;
@@ -27,15 +28,16 @@ export interface Arguments {
 export function parse(budget: Budget): Arguments | { readonly information: string } {
   const { args, env } = budget.context;
   budget.check(args.length, budget.limits.maxArguments, "argument count");
+  const values = getCommandArguments(budget.context);
   let bytes = 0;
-  for (const argument of args) {
+  for (const [index, argument] of args.entries()) {
     budget.check(argument.length, budget.limits.maxArgumentBytes - bytes, "argument bytes");
-    bytes += utf8ByteLength(argument);
+    bytes += shellValueByteLength(values.values[index]!);
     budget.check(bytes, budget.limits.maxArgumentBytes, "argument bytes");
     budget.step(argument.length + 1);
     if (argument.includes("\0")) throw new UsageError("NUL in argument");
   }
-  // Parsed references, option slices and bounded parser scratch; arguments stay borrowed.
+  // Operand bytes, option slices and bounded parser scratch.
   const memory = budget.memory(2048 + args.length * 32 + bytes * 4);
   for (const selected of new Set([env.LC_ALL || env.LC_NUMERIC || env.LANG, env.LC_ALL || env.LC_CTYPE || env.LANG, env.LC_ALL || env.LC_COLLATE || env.LANG])) {
     if (selected === undefined) continue;
@@ -45,7 +47,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     memory.reserve(selected.length * 8);
     budget.step(selected.length + 1);
   }
-  const operands: string[] = [];
+  const operands: Uint8Array[] = [];
   const exclusions: string[] = [], excludeFiles: string[] = [];
   let inodes = false, separate = false, oneFileSystem = false;
   let threshold = 0n;
@@ -107,7 +109,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     budget.active();
     const argument = args[index]!;
     if (options && argument === "--") { options = false; continue; }
-    if (!options || argument === "-" || !argument.startsWith("-")) { operands.push(argument); continue; }
+    if (!options || argument === "-" || !argument.startsWith("-")) { operands.push(values.bytes(index)!); continue; }
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
       let flag = argument.slice(2, equals < 0 ? undefined : equals);
@@ -177,7 +179,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       timeFormat = styles[matches[0] as keyof typeof styles];
     }
   }
-  if (operands.length === 0 && files0From === undefined) operands.push(".");
+  if (operands.length === 0 && files0From === undefined) operands.push(Uint8Array.of(46));
   for (const operand of operands) budget.text(operand);
   return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
 }

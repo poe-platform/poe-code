@@ -312,20 +312,23 @@ class Walker {
           chunks.push(item.value.slice());
         }
       } finally { await reader.return(undefined); }
-      this.budget.step(length + 1);
-      input.reserve(length * 3);
+      this.budget.step(length * 2 + 1);
+      // Operand views retain the combined input through traversal.
+      this.memory.reserve(length + 64);
       const bytes = concatBytes(chunks);
-      // Decoded names, split strings and the selected operand array remain live
-      // through traversal; raw input and decode scratch retire at the block end.
-      this.memory.reserve(length * 36 + 64);
-      const names = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).split("\0");
-      if (names.at(-1) === "") names.pop();
-      this.budget.check(names.length, this.budget.limits.maxArguments, "operand count");
-      const valid: string[] = [];
-      for (const name of names) {
+      let count = length && bytes[length - 1] !== 0 ? 1 : 0;
+      for (const byte of bytes) if (byte === 0) count++;
+      this.budget.check(count, this.budget.limits.maxArguments, "operand count");
+      this.memory.reserve(count * 96);
+      const valid: Uint8Array[] = [];
+      for (let start = 0; start < length;) {
+        const nul = bytes.indexOf(0, start);
+        const end = nul < 0 ? length : nul;
+        const name = bytes.subarray(start, end);
+        start = end + 1;
         this.budget.text(name);
-        if (!name || source === "-" && name === "-") {
-          await this.failure(new PublicDiagnostic(!name ? "invalid zero-length file name" : "'-' cannot name a file when reading names from standard input"));
+        if (!name.length || source === "-" && name.length === 1 && name[0] === 45) {
+          await this.failure(new PublicDiagnostic(!name.length ? "invalid zero-length file name" : "'-' cannot name a file when reading names from standard input"));
           total = { ...total, complete: false };
         } else valid.push(name);
       }
@@ -333,9 +336,14 @@ class Walker {
     }
     for (const operand of operands) {
       using ignoredMemory = this.budget.memory(128 + (context.cwd.length + operand.length + 1) * 8);
-      const path = pathOf(context, operand === "" ? "." : operand);
+      // Validate cwd as pathOf does, without decoding the operand's bytes.
+      pathOf(context, "/");
+      const path = operand[0] === 47 ? operand : concatBytes([
+        new TextEncoder().encode(context.cwd.replace(/\/$/u, "") + "/"),
+        operand.length ? operand : Uint8Array.of(46),
+      ]);
       this.budget.text(path);
-      const amount = await this.walk(new TextEncoder().encode(path), new TextEncoder().encode(operand), 0);
+      const amount = await this.walk(path, operand, 0);
       if (this.args.total) total = await this.add(total, amount);
     }
     if (this.args.total) await this.report(total, new TextEncoder().encode("total"));

@@ -16,6 +16,7 @@ import {
   CsvParser,
   generatedHeaders,
   formatCsvCell,
+  quoteCsvDiagnostic,
   selectColumns,
   serializeRow,
   type CsvDialect,
@@ -25,6 +26,22 @@ import {
 import { decimalDigit, parsePythonInteger } from "./integer.js";
 import { openCsvInput } from "./compressed-input.js";
 import { createMatcher, matchesRow, pythonRstrip, type MatchOptions } from "./match.js";
+const usage = "usage: csvgrep [-h] [-d DELIMITER] [-t] [-q QUOTECHAR] [-u {0,1,2,3,4,5}] [-b]\n" +
+  "               [-p ESCAPECHAR] [-z FIELD_SIZE_LIMIT] [-e ENCODING] [-S] [-H]\n" +
+  "               [-K SKIP_LINES] [-v] [-l] [--add-bom] [--zero] [-V] [-n]\n" +
+  "               [-c COLUMNS] [-m PATTERN] [-r REGEX] [-f MATCHFILE] [-i] [-a]\n" +
+  "               [FILE]\n";
+// Linux Python errno spellings, independent of the host's filesystem messages.
+const fileErrors: Readonly<Partial<Record<FsError["code"], string>>> = {
+  ENOENT: "[Errno 2] No such file or directory",
+  EACCES: "[Errno 13] Permission denied",
+  EPERM: "[Errno 1] Operation not permitted",
+  EISDIR: "[Errno 21] Is a directory",
+  ENOTDIR: "[Errno 20] Not a directory"
+};
+class CsvgrepArgumentError extends CsvError {
+  constructor(message: string) { super("ARGUMENT", message); }
+}
 const bytePrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const byteExtent = Object.getOwnPropertyDescriptor(bytePrototype, "byteLength")!.get!;
 const sharedEncoder = new TextEncoder();
@@ -391,8 +408,10 @@ export async function csvgrep(
         if (matchFile.attr.type === "directory") throw new FsError("EISDIR");
       } catch (error) {
         signal.throwIfAborted();
-        if (error instanceof FsError)
-          throw new CsvError("ARGUMENT", `argument -f/--file: ${error.message}`);
+        if (error instanceof FsError) {
+          const operand = quoteCsvDiagnostic(path, b);
+          throw new CsvgrepArgumentError(`argument -f/--file: can't open ${operand}: ${fileErrors[error.code] ?? error.code}: ${operand}`);
+        }
         throw error;
       }
     };
@@ -646,7 +665,9 @@ export async function csvgrep(
       await flushStdout();
       if (!(error instanceof CsvError) && !(error instanceof FsError)) throw error;
       const prefix = error instanceof CsvError && /^(ColumnIdentifierError|TypeError):/.test(error.message) ? "" : "error: ";
-      await write(`${prefix}${error.message}\n`, true);
+      await write(error instanceof CsvgrepArgumentError
+        ? `${usage}csvgrep: error: ${error.message}\n`
+        : `${prefix}${error.message}\n`, true);
       return {
         exitCode: error instanceof CsvError && error.code === "ARGUMENT" ? 2 : 1,
         accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 })

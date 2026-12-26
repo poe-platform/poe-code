@@ -66,7 +66,7 @@ test("a match-file error before help still opens the file first", async () => {
   const f = await fixture(["-f", "/missing", "--help"]);
   assert.equal((await csvgrep(f.context)).exitCode, 2);
   assert.equal(f.output(), "");
-  assert.match(f.error(), /argument -f\/--file:.*ENOENT/);
+  assert.match(f.error(), /argument -f\/--file:.*\[Errno 2\] No such file or directory/);
   assert.deepEqual(f.events, ["lookup"]);
 });
 

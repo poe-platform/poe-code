@@ -431,7 +431,7 @@ test("match-file Unicode rstrip exactness, missing losing file fails admission",
   const losing = await fixture(["-c", "x", "-r", "b", "-f", "missing"], base);
   assert.equal((await createCsvgrepCommand().execute(losing.context)).exitCode, 2);
   assert.equal(losing.text(), "");
-  assert.match(losing.error(), /ENOENT/);
+  assert.match(losing.error(), /\[Errno 2\] No such file or directory/);
   assert.equal(losing.reads(), 0);
 });
 test("an explicitly supplied empty match-file path cannot fall through to substring mode", async () => {
@@ -444,7 +444,7 @@ test("an explicitly supplied empty match-file path cannot fall through to substr
     );
     assert.equal(result.exitCode, 2);
     assert.equal(f.text(), "");
-    assert.match(f.error(), /ENOENT/);
+    assert.match(f.error(), /\[Errno 2\] No such file or directory/);
     assert.equal(f.closed(), 0);
   }
 });

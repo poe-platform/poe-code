@@ -1,9 +1,9 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
-import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
+import { FsError,getCommandArguments,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
-import { decodeBytes,encodeBytes,writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
+import { decodeBytes,encodeBytes,latin1Text,writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
 import { assertPathRequirements,requiredFileInput,sedRequirements } from "safe-bash-io-engine/commands/search/requirements";
 import { Budget,ProgramError,byteString,bytes,command,input,lineRecordBatches,readProgram,virtualPath,type LineRecordBatch,type RecordLine,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern as Pattern,trySubstitutePairSync,trySubstitutePairToBufferSync,trySubstituteSync } from "safe-bash-regex-engine/text/regex";
@@ -1257,7 +1257,7 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
       maxProgramInstructions === Infinity &&
       (context.args.length === 1 || (context.args.length === 2 && context.args[0] === "-e"))
     ) {
-      const rawProg = context.args[context.args.length - 1]!;
+      const rawProg = latin1Text(getCommandArguments(context).bytes(context.args.length - 1)!);
       const stdinRes = tryExecuteSimpleSedStdinSync(rawProg, context, options);
       if (stdinRes !== undefined) return stdinRes;
     }
@@ -1283,6 +1283,8 @@ async function executeSedGeneral(
     const budget = new Budget(context, options);
     const sources: string[] = [];
     const files: string[] = [];
+    const arguments_ = getCommandArguments(context);
+    let firstFileIndex = -1;
     let unbuffered = false;
     let debug = false;
     let sandbox = false;
@@ -1303,7 +1305,11 @@ async function executeSedGeneral(
     let ended = false;
     for (let index = 0; index < context.args.length; index++) {
       const argument = context.args[index]!;
-      if (ended || argument === "-" || !argument.startsWith("-")) { files.push(argument); continue; }
+      if (ended || argument === "-" || !argument.startsWith("-")) {
+        if (!files.length) firstFileIndex = index;
+        files.push(argument);
+        continue;
+      }
       if (argument === "--") { ended = true; continue; }
       if (argument === "--help" || argument === "--version") {
         await writeText(context.stdout, argument === "--version" ? "sed (Safe Bash) — GNU sed 4.9 compatible syntax\n" : `Usage: sed [OPTION]... {script} [input-file]...
@@ -1346,9 +1352,9 @@ Apply a sed program to standard input or virtual files.
         continue;
       }
       if (argument === "--expression" || argument.startsWith("--expression=")) {
-        const source = argument === "--expression" ? context.args[++index] : argument.slice("--expression=".length);
+        const source = argument === "--expression" ? arguments_.bytes(++index) : arguments_.bytes(index)!.subarray("--expression=".length);
         if (source === undefined) throw new ProgramError("--expression requires an argument");
-        sources.push(byteString(source));
+        sources.push(latin1Text(source));
         continue;
       }
       if (argument === "--file" || argument.startsWith("--file=")) {
@@ -1378,6 +1384,7 @@ Apply a sed program to standard input or virtual files.
           if (!inPlace && context.args[index + 1] === "") index++;
           position = argument.length;
         } else if (flag === "e" || flag === "f") {
+          const offset = position + 1 < argument.length ? position + 1 : 0;
           const source = argument.slice(position + 1) || context.args[++index];
           if (source === undefined) throw new ProgramError(`-${flag} requires an argument`);
           if (flag === "f") await assertPathRequirements(context, sedRequirements, ["script-file"], [source]);
@@ -1385,14 +1392,15 @@ Apply a sed program to standard input or virtual files.
             const program = await readProgram(context, source);
             programReleases.push(program.release);
             sources.push(program.text);
-          } else sources.push(byteString(source));
+          } else sources.push(latin1Text(arguments_.bytes(index)!.subarray(offset)));
           position = argument.length;
         } else throw new ProgramError(`unsupported option '-${flag}'`);
       }
     }
     if (!sources.length) {
       if (!files.length) throw new ProgramError("missing program");
-      sources.push(byteString(files.shift()!));
+      sources.push(latin1Text(arguments_.bytes(firstFileIndex)!));
+      files.shift();
     }
     if (sources[0]?.startsWith("#n")) quiet = true;
     if (sources.length > 1) {

@@ -2046,16 +2046,17 @@ export class DurableExecution {
           if (parent.kind !== 'simple' && parent.kind !== 'declaration' || !array || !word?.assignment) throw new Error('Invalid array assignment owner');
           const append = word.assignment.endsWith('+');
           let name = append ? word.assignment.slice(0, -1) : word.assignment;
+          const global = frame.scope === 'global' || parent.kind === 'declaration' && parent.global;
           const assignments = frame.scope === 'global' ? this.#globalVariables() : frame.scope ? state.variables : parent.kind === 'simple' ? parent.assignments : parent.pending;
           const variables = { ...state.variables, ...(parent.kind === 'declaration' && parent.global ? {} : parent.assignments), ...assignments };
-          if ((parent.kind === 'simple' ? parent.args.length === 0 || frame.scope === 'visible' || frame.scope === 'global' : !parent.local || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name)) && (state.namerefs.includes(name) || frame.binding)) {
-            const binding = await this.#binding(frame, name, variables);
+          if ((parent.kind === 'simple' ? parent.args.length === 0 || frame.scope === 'visible' || frame.scope === 'global' : !parent.local || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name)) && (this.#namerefAttribute(name, global) || frame.binding)) {
+            const binding = await this.#binding(frame, name, variables, global);
             if (binding === null) { await this.#invalidName(frame); continue; }
             if ('sequence' in binding) return binding;
             name = binding.name;
-            if (state.namerefs.includes(name) && binding.local === undefined) {
-              if (readVariable(state.variables, name, amount => this.#patternWork(amount)) === undefined) await this.#diagnostic(`warning: ${word.assignment}: removing nameref attribute\n`);
-              this.#setNameref(name, false);
+            if (this.#namerefAttribute(name, global) && binding.local === undefined) {
+              if (readVariable(variables, name, amount => this.#patternWork(amount)) === undefined) await this.#diagnostic(`warning: ${word.assignment}: removing nameref attribute\n`);
+              this.#setNameref(name, false, global);
             }
             if (parent.kind === 'simple' && frame.scope === undefined && !parent.assignmentTargets?.some(target => target.word === frame.word)) (parent.assignmentTargets ??= []).push({ word: frame.word, name, ...(frame.binding?.local !== undefined ? { local: frame.binding.local } : {}) });
           }
@@ -2554,8 +2555,8 @@ export class DurableExecution {
             !(frame.prefix && 'assignments' in owner && Object.hasOwn(owner.assignments, parameter.name))) {
             frame.nameref = await this.#resolveNameref(parameter.name, variables, false, true);
             if (typeof frame.nameref === 'string' && state.namerefs.includes(frame.nameref)) {
-              const name = frame.nameref, local = state.frames.findLast(entry => 'locals' in entry && Object.hasOwn(entry.locals, name));
-              if (local && 'locals' in local) frame.namerefLocal = structuredClone(local.locals[name]!.value ?? { kind: 'unset' });
+              const name = frame.nameref, local = state.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name));
+              if (local && 'locals' in local) frame.namerefLocal = structuredClone(Object.hasOwn(state.globalWrites, name) ? state.globalWrites[name]!.value : local.locals[name]!.value ?? { kind: 'unset' });
             }
             if (parameter.subscript && frame.nameref !== null && (typeof frame.nameref !== 'string' || !identifier(frame.nameref))) frame.nameref = null;
             return { kind: 'parameter-reference', sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name, target: frame.nameref };

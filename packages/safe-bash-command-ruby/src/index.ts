@@ -31,6 +31,9 @@ const defaults: RubyLimits = {
   operations: 1000000, openFiles: 128, directoryEntries: 10000,
 };
 const encoder = new TextEncoder();
+// This package owns one prepared artifact. Reuse its immutable module per memory
+// maximum; Bun's first worker teardown is expensive for each new compiled module.
+const modules = new Map<number, Promise<WebAssembly.Module>>();
 
 export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDefinition {
   const limits = { ...defaults, ...options.limits };
@@ -45,7 +48,6 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting Ruby library: ${name}`);
     libraries.set(name, loader);
   }
-  let module: Promise<WebAssembly.Module> | undefined;
   return { name: 'ruby', description: 'Run Ruby with virtual filesystem and shell I/O', async execute(context) {
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
@@ -116,7 +118,13 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           files.set(path, new Uint8Array(bytes));
         }
       }
-      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)));
+      let module = modules.get(limits.memoryBytes);
+      if (!module) {
+        module = readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url))
+          .then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)))
+          .catch(error => { modules.delete(limits.memoryBytes); throw error; });
+        modules.set(limits.memoryBytes, module);
+      }
       const compiled = await wait(module);
       signal.throwIfAborted();
       const metadata = new PythonStatTranslator(limits.operations);

@@ -1,3 +1,4 @@
+import "./pdffonts-appearances.wasm.test.mjs";
 import "./df-static-output.wasm.test.mjs";
 import "./output-cancellation.wasm.test.mjs";
 import "./jq-computed-binding.wasm.test.mjs";

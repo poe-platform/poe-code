@@ -263,26 +263,23 @@ impl PageSource<'_> {
             }
             if let Some(Value::Array(annots)) = table.field(&page, b"Annots") {
                 for a in annots {
-                    let Some(ap) = table
-                        .objects
-                        .resolve(&a)
-                        .and_then(|d| table.field(&d, b"AP"))
-                    else {
+                    let Some(annotation) = table.objects.resolve(&a) else {
                         continue;
                     };
-                    for k in [b"N", b"R", b"D"] {
-                        let Some(v) = ap.get(k) else {
-                            continue;
-                        };
-                        if let Some(stream) = table.stream_dict(v) {
-                            table.resources(stream.get(b"Resources"), 0)?;
-                        } else if let Some(Value::Dict(states)) = table.objects.resolve(v) {
-                            for (_, s) in states {
-                                if let Some(stream) = table.stream_dict(&s) {
-                                    table.resources(stream.get(b"Resources"), 0)?;
-                                }
-                            }
-                        }
+                    let Some(ap) = table.field(&annotation, b"AP") else {
+                        continue;
+                    };
+                    let Some(normal) = ap.get(b"N") else {
+                        continue;
+                    };
+                    let stream = table.stream_dict(normal).or_else(|| {
+                        let states = table.objects.resolve(normal)?;
+                        let state = table.field(&annotation, b"AS")?;
+                        let key = state.word()?.strip_prefix(b"/")?;
+                        table.stream_dict(states.get(key)?)
+                    });
+                    if let Some(stream) = stream {
+                        table.resources(stream.get(b"Resources"), 0)?;
                     }
                 }
             }

@@ -126,13 +126,13 @@ it.each([false,true])("preserves the import owner of a queued thenable job (prom
   } finally {await restored.close();await next;}
 });
 
-it.each(["async", "reaction"])("preserves a waiting import's completion owner after a detached %s resumes", async kind => {
+it.each(["async", "reaction", "adoption"])("preserves a waiting import's completion owner after a detached %s resumes", async kind => {
   let entered!:()=>void;
   let ready=new Promise<void>(resolve=>{entered=resolve});
   const sink={log:()=>entered(),error:vi.fn()};
   const sourceResolver=(id:string)=>({id,source:'console.log("owned start");await new Promise(()=>{});'});
   const source=`let release;const gate=new Promise(resolve=>{release=resolve;});
-    ${kind === "async" ? 'void (async()=>{await gate;await import("owned");})();' : 'void gate.then(()=>{void import("owned");});'}
+    ${kind === "async" ? 'void (async()=>{await gate;await import("owned");})();' : kind === "reaction" ? 'void gate.then(()=>{void import("owned");});' : 'void gate.then(()=>import("owned"));'}
     console.log("checkpoint");release();export const value=42;`;
   const original=createRealm({callbackScheduling:"after-prefix",sourceResolver,sink});
   const execution=original.evaluate(source,{sourceType:"module",filename:"entry"}).catch(error=>error);
@@ -158,7 +158,7 @@ it.each(["async", "reaction"])("preserves a waiting import's completion owner af
   } finally {await restored.close();await next;}
 });
 
-it.each(["async", "reaction"])("retains imports started by a suspended %s continuation in the entry group", async kind => {
+it.each(["async", "reaction", "adoption"])("retains imports started by a suspended %s continuation in the entry group", async kind => {
   let entered!:()=>void;
   const ready=new Promise<void>(resolve=>{entered=resolve});
   const events:string[]=[];
@@ -167,7 +167,7 @@ it.each(["async", "reaction"])("retains imports started by a suspended %s contin
     ? 'console.log("owned start");for(let i=0;i<20;i++)await Promise.resolve();console.log("owned done");'
     : 'export const value=1;'});
   const source=`let release;const gate=new Promise(resolve=>{release=resolve;});
-    ${kind === "async" ? 'void (async()=>{await gate;await import("owned");})();' : 'void gate.then(()=>{void import("owned");});'}
+    ${kind === "async" ? 'void (async()=>{await gate;await import("owned");})();' : kind === "reaction" ? 'void gate.then(()=>{void import("owned");});' : 'void gate.then(()=>import("owned"));'}
     console.log("checkpoint");release();await import("other");export const value=42;`;
   const original=createRealm({callbackScheduling:"after-prefix",sourceResolver,sink});
   const execution=original.evaluate(source,{sourceType:"module",filename:"entry"});

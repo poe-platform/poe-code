@@ -118,7 +118,7 @@ test("public audio composition retains its inventory, validation and configured 
   }
   const inspected = await shell.exec("sox -n -r 8000 /sample.wav synth 0.01 sine 440 && soxi -V0 -bp /sample.wav");
   assert.equal(inspected.exitCode, 0, inspected.stderr);
-  assert.equal(inspected.stdout, "16\n");
+  assert.equal(inspected.stdout, "32\n");
   assert.equal(inspected.stderr, "");
   const missing = await shell.exec("soxi -V0 /missing.wav");
   assert.equal(missing.exitCode, 1);

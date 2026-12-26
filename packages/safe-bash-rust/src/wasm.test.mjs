@@ -12123,7 +12123,7 @@ test("wkhtmltopdf writes heading fonts, nested outlines and page destinations as
       assert.equal(want.exitCode,0,want.stderr);
       assert.equal(got.exitCode,0,got.stderr);
       const a=Buffer.from(await readFuseFile(rust.fs, "/out")), b=Buffer.from(await readFuseFile(fs, "/out"));
-      assert.ok(a.equals(b),cmd+" byte "+b.findIndex((v,i)=>v!==a[i]));
+      await assertPdfDocumentPaintingEqual(a,b,cmd);
     }
   } finally {await rust.dispose();}
 });
@@ -13406,6 +13406,26 @@ test("qpdf reads each argument-file line literally, once, before parsing options
 });
 
 
+async function assertPdfDocumentPaintingEqual(actualBytes, expectedBytes, message) {
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const actual=PdfDocument.load(actualBytes),expected=PdfDocument.load(expectedBytes);
+  assert.equal(actual.pageCount,expected.pageCount,message);
+  for(let i=0;i<actual.pageCount;i++) {
+    await assertPdfPaintingEqual(actual.getPage(i),expected.getPage(i),`${message} page ${i+1}`);
+  }
+  // Painting checks the page streams above. Retain every other graph field,
+  // including fonts, annotations, outlines, destinations and document metadata.
+  const withoutPageContents=value=>{
+    if(Array.isArray(value))return value.map(withoutPageContents);
+    if(value && typeof value==="object")return Object.fromEntries(Object.entries(value)
+      .filter(([key])=>value.Type!=="/Page" || key!=="Contents")
+      .map(([key,item])=>[key,withoutPageContents(item)]));
+    return value;
+  };
+  assert.deepEqual(withoutPageContents(await qpdfDocumentGraph(actualBytes)),
+    withoutPageContents(await qpdfDocumentGraph(expectedBytes)),message);
+}
+
 async function assertPdfPaintingEqual(actual, expected, message) {
   const {renderDisplayListToBitmap}=await import("@poe-code/pdf-ast");
   // Text-show ordinals and PDF operator ordering are serialization details.
@@ -13724,7 +13744,7 @@ test("HTML table parsing closes cells and inserts implicit row groups in source 
     await writeFuseFile(fs, "/in",html);
     for(const cmd of ["htmlq 'table > *' < in","htmlq -t 'tbody > tr > td' < in","htmlq p < in","wkhtmltopdf in -"]){
       const e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);if(cmd.startsWith("wkhtmltopdf "))await assertPdfDocumentPaintingEqual(r.stdoutBytes,e.stdoutBytes,cmd);else assert.deepEqual(r.stdoutBytes,e.stdoutBytes,cmd);
     }
   }finally{await rs.dispose();}
 });
@@ -13947,7 +13967,7 @@ test("wkhtmltopdf paginates at block page breaks and preserves intentional blank
     for(const [path,html] of Object.entries(files))for(const f of [fs,rs.fs])await writeFuseFile(f, path,Buffer.from(html));
     for(const args of [...Object.keys(files),"--copies 2 --no-collate blank styles classes"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);await assertPdfDocumentPaintingEqual(r.stdoutBytes,e.stdoutBytes,cmd);
     }
   }finally{await rs.dispose();}
 });

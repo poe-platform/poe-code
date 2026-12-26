@@ -25,7 +25,7 @@ export const conditionalBinary = new Set(["=", "==", "!=", "<", ">", "=~", "-eq"
 
 // Literal strings and absolute file operands do not depend on cwd. Other
 // operands may evaluate substitutions, array indices or prompt transformations.
-export function isCwdIndependentConditional(expression: ConditionalExpression): boolean {
+export function isCwdIndependentConditional(expression: ConditionalExpression, checkedCwd: boolean): boolean {
   const pending = [expression];
   while (pending.length) {
     const node = pending.pop()!;
@@ -35,14 +35,14 @@ export function isCwdIndependentConditional(expression: ConditionalExpression): 
       if (!node.left.parts.every(part => part.kind === "text")
         || !node.right.parts.every(part => part.kind === "text")) return false;
       if (!["=", "==", "!=", "<", ">", "=~"].includes(node.operator)) {
-        if (!["-nt", "-ot", "-ef"].includes(node.operator)
+        if (!checkedCwd || !["-nt", "-ot", "-ef"].includes(node.operator)
           || node.left.parts[0]?.kind !== "text" || !node.left.parts[0].value.startsWith("/")
           || node.right.parts[0]?.kind !== "text" || !node.right.parts[0].value.startsWith("/")) return false;
       }
     } else {
       if (!node.operand.parts.every(part => part.kind === "text")) return false;
       if (node.kind === "unary" && node.operator !== "-n" && node.operator !== "-z") {
-        if (!["-e", "-a", "-f", "-d", "-s", "-L", "-h", "-r", "-w", "-x", "-b", "-c", "-p", "-S", "-O", "-G", "-N", "-u", "-g", "-k"].includes(node.operator)
+        if (!checkedCwd || !["-e", "-a", "-f", "-d", "-s", "-L", "-h", "-r", "-w", "-x", "-b", "-c", "-p", "-S", "-O", "-G", "-N", "-u", "-g", "-k"].includes(node.operator)
           || node.operand.parts[0]?.kind !== "text" || !node.operand.parts[0].value.startsWith("/")) return false;
       }
     }

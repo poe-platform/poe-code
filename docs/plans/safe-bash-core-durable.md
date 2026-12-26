@@ -7997,7 +7997,10 @@ artifact, and continue compatibility/recovery work within the active window.
 Printf implementation local **08a7197b61** reached remote main as
 **f78a5a9581fd19722072fd9dea023cbea128a019** with complete package/plan tree
 equality and ancestry verified. Its delivery checkout was removed. Publisher
-**51911337407**, root **51911337428**, and Pages **51911337321** are still running.
+**51911337407**, root **51911337428**, and Pages **51911337321** passed. Release
+**0.0.229** matched its source and SHA-512. Its downloaded artifact passed
+**293 tests**, seven background-recovery scenarios and **374 fresh-process
+restarts**. The temporary consumer was removed.
 
 Four new byte-preservation tests failed: `%n` passed its display-decoded name to
 the shell instead of the original operand. The core now retains the consumed
@@ -8011,3 +8014,46 @@ NUL truncation, byte counts, forged destinations and old-format rejection.
 scenarios passed **88 fresh-process restarts**, including a bounded streaming
 pipeline. Continue artifact verification for the prior printf implementation and
 this follow-up; the 96-hour goal remains active.
+
+
+### Resumable builtin availability (2026-12-26)
+
+Raw printf destinations local **9f46397ca5** reached remote main as
+**7962a6794f38a3f7f192616c78a57eed054d24b8**. Publisher **51911872509**,
+root **51911872617**, and Pages **51911872318** passed. Release **0.0.230**
+matched its source and SHA-512. The downloaded artifact passed **299 tests**,
+seven background-recovery scenarios, and **88 fresh-process restarts**.
+The temporary consumer was removed.
+
+Four initial failing tests established that `enable` was missing. The core now
+retains disabled builtin names in each environment, including subshell and
+substitution saves. Explicit `enable` frames pause before each mutation and
+listing row. Lookup, command modifiers, external fallbacks, job control,
+descriptor inheritance, and CHLD accounting respect enablement. Selected
+invocations retain their classification even when a trap changes enablement.
+Listings retain their selected rows through signals and bounded streaming writes;
+early reader exit releases the writer with SIGPIPE.
+
+Recorded native comparisons exposed declaration-specific interactions. Disabled
+declarations use ordinary argument expansion, including scalar and array
+operands; saved parsed input units retain their declaration availability.
+Dynamic source identities include that availability, and streamed source retains
+it while collecting incomplete input. Compound array operands parsed before a
+builtin is disabled keep their shell spelling and expand once. Literal spelling
+preserves the removal of backslash-newline continuations.
+
+Snapshot format is **162**. New validation covers disabled inventories, source
+parse settings, enable cursors/list rows, and invocation classification. Native
+shared-library loading remains unavailable; command capabilities come from the
+host registry. The package remains independent of the Safe Bash aggregate.
+
+**136 new tests** cover continuous and restore-after-every-event execution.
+**5,649 package tests** passed. Nine scenarios passed **425 fresh-process
+restarts**, including two-byte pipes, streamed source input, changed declaration
+syntax, trap-modified availability and external foreground jobs. A first ad-hoc
+external-printf recovery callback incorrectly discarded a formatter that had not
+yet queued output; the job-control scenario now supplies a command with an explicit
+recoverable write, so its recovery callback accounts for all pending work. Lint, both typechecks, and build passed. Delivery and downloaded-artifact
+verification follow.
+The 96-hour implementation/testing window remains active through at least
+**2026-12-28 04:51:24 UTC**.

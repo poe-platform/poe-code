@@ -62,7 +62,8 @@ function integer(value: string, budget: CsvBudget): number {
   budget.charge('work', value.length);
   // Convert decimal scalars directly; never normalize nondecimal numerals.
   let at = 0, end = value.length;
-  const whitespace = (c: string): boolean => ' \t\r\n\v\f'.includes(c);
+  // Python int accepts Unicode White_Space, excluding the BOM accepted by JS trim.
+  const whitespace = (c: string): boolean => /\p{White_Space}/u.test(c);
   while (at < end && whitespace(value[at]!)) at++;
   while (end > at && whitespace(value[end - 1]!)) end--;
   let sign = 1;

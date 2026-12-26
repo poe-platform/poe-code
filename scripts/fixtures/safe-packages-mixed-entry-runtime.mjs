@@ -346,6 +346,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
     let writeGetters = 0;
     let settled = false;
     let drained = false;
+    const cleanups = [];
     const iterator = {
       get next() {
         if (this !== iterator) throw new Error("Direct input next getter lost its receiver");
@@ -402,20 +403,28 @@ export async function verifyPrCommands(entry = defaultEntry) {
       command: name, args: diagnostic ? ["--unknown"] : name === "pr" ? ["-t"] : [],
       cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: createMemoryFuseFileSystem(),
       signal: caller.signal, stdin, stderr,
+      registerCleanup(cleanup) { cleanups.push(cleanup); },
       stdout: { async write() { throw new Error("Direct canceled command wrote stdout"); } },
     })).then(value => { settled = true; return { ok: true, value }; }, error => { settled = true; return { ok: false, error }; });
     try {
       if (phase === "next") {
-        await Promise.race([returnEntered, outcome.then(() => { throw new Error(`Direct ${name} did not retain input cleanup`); })]);
+        if (name === "pr") {
+          const result = await outcome;
+          if (result.ok || result.error !== false || cleanups.length === 0) throw new Error("Direct pr lost prompt cancellation or registered cleanup");
+          await returnEntered;
+        } else {
+          await Promise.race([returnEntered, outcome.then(() => { throw new Error(`Direct ${name} did not retain input cleanup`); })]);
+        }
         for (let turn = 0; turn < 2; turn++) await new Promise(resolve => setTimeout(resolve, 0));
-        if (settled || drained || returns !== 1) throw new Error(`Direct ${name} settled before retained input cleanup`);
+        if (settled !== (name === "pr") || drained || returns !== 1) throw new Error(`Direct ${name} lost retained input cleanup`);
         release();
       }
       const result = await outcome;
+      await Promise.all(cleanups.map(cleanup => cleanup()));
       if (result.ok || result.error !== false || factories !== (phase === "next" ? 1 : 0) || reads !== 0 || returns !== (phase === "next" ? 1 : 0) || writes !== 0 || writeGetters !== (phase === "write" ? 1 : 0) || drained !== (phase === "next")) {
         throw new Error(`Direct ${name} ${phase} getter admitted canceled work: ${JSON.stringify({ ok: result.ok, factories, reads, returns, writes, writeGetters, drained })}`);
       }
-    } finally { release(); await outcome; }
+    } finally { release(); await outcome; await Promise.all(cleanups.map(cleanup => cleanup())); }
   }
 }
 

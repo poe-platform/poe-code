@@ -14,8 +14,12 @@ fn locale_invalid_options_return_usage_status() {
     // Retain the native runtime's diagnostic bytes; no host commands in tests.
     for (args, stderr) in [
         (
-            "--not-an-option",
-            "locale: unrecognized option '--not-an-option'\n",
+            "--not-a-real-option",
+            "locale: unrecognized option '--not-a-real-option'\n",
+        ),
+        (
+            "--all-locales=yes",
+            "locale: unrecognized option '--all-locales=yes'\n",
         ),
         ("-z", "locale: invalid option -- 'z'\n"),
         ("-ckz", "locale: invalid option -- 'z'\n"),

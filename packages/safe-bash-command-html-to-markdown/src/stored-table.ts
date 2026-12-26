@@ -39,7 +39,9 @@ export async function storedTable(tree: StoredTree, budget: Budget, id: number):
         cursor = (await tree.read(columns)).last;
       }
       const entry = await tree.entry(cursor), column = await tree.read(entry.child);
-      await tree.patch(column.id, { rowspan: rowspan ?? (column.rowspan < 0 ? -1 : Math.max(0, column.rowspan - 1)), align: column.align || align });
+      const remaining = rowspan ?? (column.rowspan < 0 ? -1 : Math.max(0, column.rowspan - 1));
+      if (remaining !== column.rowspan) await tree.patch(column.id, { rowspan: remaining });
+      if (!column.align && align) await tree.patch(column.id, { align });
       await tree.append(expanded, cell);
       cursor = entry.next;
     };

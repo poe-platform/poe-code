@@ -71,6 +71,11 @@ export class StoredRenderer {
   }
 
   private async normalized(id: number): Promise<number> {
+    const original = await this.tree.read(id);
+    if (original.normalized) return original.normalized;
+    // Empty and single-text containers have no adjacent formatting to merge.
+    if (!original.first || original.first === original.last &&
+        (await this.tree.read((await this.tree.entry(original.first)).child)).tag === "text") return id;
     // Normalize, finalize, visit, append and resume-style jobs replace recursive
     // calls. Each job contains only node offsets; pending jobs use caller storage.
     const pending = this.tree.stack(4);
@@ -175,16 +180,29 @@ export class StoredRenderer {
 
   async children(id: number, maximum = this.budget.limits.maxOutputBytes - this.budget.output): Promise<number> {
     const pending = this.tree.stack(frameFields.length);
-    const push = (frame: Partial<RenderFrame>): Promise<void> => pending.push(...frameFields.map(key => frame[key] ?? 0));
+    // Keep the next task local. Only suspended parents need retained records.
+    let next: Partial<RenderFrame> | undefined;
+    const push = async (frame: Partial<RenderFrame>): Promise<void> => {
+      if (next) await pending.push(...frameFields.map(key => next![key] ?? 0));
+      next = frame;
+    };
+    const pop = async (): Promise<RenderFrame | undefined> => {
+      if (next) {
+        const frame = Object.fromEntries(frameFields.map(key => [key, next![key] ?? 0])) as RenderFrame;
+        next = undefined;
+        return frame;
+      }
+      const record = await pending.pop();
+      return record ? Object.fromEntries(frameFields.map((key, index) => [key, record[index]!])) as RenderFrame : undefined;
+    };
     const resume = async (frame: RenderFrame): Promise<StoredBuilder> => {
       const result = this.builder(frame.maximum); await result.restore(frame.result); return result;
     };
     const sibling = async (entry: number): Promise<StoredNode | undefined> => entry ? this.tree.read((await this.tree.entry(entry)).child) : undefined;
     let value = 0;
     await push({ kind: RenderTask.children, id, maximum });
-    for (let record = await pending.pop(); record; record = await pending.pop()) {
+    render: for (let frame = await pop(); frame; frame = await pop()) {
       await this.work();
-      const frame = Object.fromEntries(frameFields.map((key, index) => [key, record![index]!])) as RenderFrame;
       const { kind, maximum, singleLine } = frame;
       if (kind === RenderTask.children) {
         const normalized = await this.normalized(frame.id);
@@ -326,16 +344,26 @@ export class StoredRenderer {
         await push({ ...frame, kind: RenderTask.tableCell, entry: row ? (await this.tree.read(row)).first : 0, cells: 0, result: await result.snapshot() });
       } else if (kind === RenderTask.tableCell) {
         const result = await resume(frame);
-        if (!frame.entry) {
-          this.budget.add("cells", frame.width - frame.cells);
-          for (let index = frame.cells; index < frame.width; index++) if (index) await result.write(" | ");
-          await result.write(singleLine ? " | " : " |\n"); value = await result.snapshot(); continue;
+        while (frame.entry) {
+          await this.work();
+          const entry = await this.tree.entry(frame.entry), cell = await this.tree.read(entry.child);
+          frame.entry = entry.next;
+          if (cell.tag !== "td" && cell.tag !== "th") continue;
+          if (frame.cells++) await result.write(" | ");
+          const child = cell.first && cell.first === cell.last ? await sibling(cell.first) : undefined;
+          if (!cell.first || child?.tag === "text") {
+            // Plain cells need neither normalization records nor a suspended
+            // row builder. Text escaping already protects every pipe.
+            if (child) await result.append(await this.text.trim(await this.formatted(child, Math.min(maximum, this.budget.limits.maxTableCellBytes), 0, 0, true)));
+          } else {
+            await push({ ...frame, kind: RenderTask.tableCellDone, result: await result.snapshot() });
+            await push({ kind: RenderTask.children, id: cell.id, maximum: Math.min(maximum, this.budget.limits.maxTableCellBytes), singleLine: 1 });
+            continue render;
+          }
         }
-        const entry = await this.tree.entry(frame.entry), cell = await this.tree.read(entry.child);
-        if (cell.tag !== "td" && cell.tag !== "th") { await push({ ...frame, entry: entry.next }); continue; }
-        if (frame.cells) await result.write(" | ");
-        await push({ ...frame, kind: RenderTask.tableCellDone, entry: entry.next, cells: frame.cells + 1, result: await result.snapshot() });
-        await push({ kind: RenderTask.children, id: cell.id, maximum: Math.min(maximum, this.budget.limits.maxTableCellBytes), singleLine: 1 });
+        this.budget.add("cells", frame.width - frame.cells);
+        for (let index = frame.cells; index < frame.width; index++) if (index) await result.write(" | ");
+        await result.write(singleLine ? " | " : " |\n"); value = await result.snapshot();
       } else if (kind === RenderTask.tableCellDone) {
         const result = await resume(frame), content = await this.text.trim(value), escaped = this.builder(this.budget.limits.maxTableCellBytes);
         let backslashes = 0;

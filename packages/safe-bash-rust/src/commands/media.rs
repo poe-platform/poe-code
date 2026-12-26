@@ -3436,6 +3436,29 @@ fn sox_resample(
     })
 }
 
+fn probe_smp_rate(bytes: &[u8], limit: usize) -> Result<u32, String> {
+    if bytes.len() > limit {
+        return Err("input byte limit exceeded".into());
+    }
+    if bytes.len() < 116 || &bytes[18..22] != b"2.1 " {
+        return Err("Invalid or truncated SampleVision header".into());
+    }
+    // The 112-byte header and sample count precede mono PCM16 data.
+    // Seek directly to the fixed trailer; no sample decoding is needed.
+    let samples = u32::from_le_bytes(bytes[112..116].try_into().unwrap()) as usize;
+    let trailer = samples
+        .checked_mul(2)
+        .and_then(|offset| bytes[116..].get(offset..))
+        .and_then(|rest| rest.get(..215))
+        .ok_or("Truncated SampleVision trailer")?;
+    // Reserved word, eight 11-byte loops, eight 14-byte markers, MIDI note.
+    let rate = i32::from_le_bytes(trailer[203..207].try_into().unwrap());
+    if rate <= 0 {
+        return Err("Invalid SampleVision sample rate".into());
+    }
+    Ok(rate as u32)
+}
+
 fn run_audio_info(
     prefix: &str,
     args: &[String],
@@ -3482,6 +3505,18 @@ fn run_audio_info(
             };
             b
         };
+        if flag == Some('r') && data.starts_with(b"SOUND SAMPLE DATA ") {
+            let rate = match probe_smp_rate(
+                &data,
+                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+            ) {
+                Ok(rate) => rate,
+                Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
+            };
+            text.push_str(&rate.to_string());
+            text.push('\n');
+            continue;
+        }
         if flag == Some('r') && aiff::signature(&data) {
             let info = match aiff::Document::read(
                 &data,
@@ -6764,7 +6799,8 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
             _ => Ok(None),
         };
         let document = match document {Ok(document)=>document,Err(e)=>return err_out(&e,1)};
-        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, budget, infer_cells.then_some(&mut numeric_cells), target_ext) } {
+        let rtf_docx = input_ext == "rtf" && target_ext == "docx";
+        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() || rtf_docx { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, budget, infer_cells.then_some(&mut numeric_cells), target_ext) } {
             Ok(value) => value,
             Err(error) if error == office::SOURCE_LOAD_ERROR => {
                 stderr_msg.push_str(&error);
@@ -6774,7 +6810,13 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
         };
         let source = String::from_utf8_lossy(&bytes);
         let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
-        let Some(blocks) = slides.as_ref().map(|slides| office_pptx::blocks(slides)).or_else(|| document.as_ref().map(|blocks| office::plain_blocks(blocks)).or_else(|| office::blocks(source,input_ext,&paras,rows_opt.as_deref()))) else {
+        let rtf_blocks = if rtf_docx {
+            match super::structured::rtf_office_blocks(source, budget) {
+                Ok(blocks) => Some(blocks),
+                Err(error) => return err_out(&format!("Error: conversion failed: {error}\n"), 1),
+            }
+        } else { None };
+        let Some(blocks) = rtf_blocks.or_else(|| slides.as_ref().map(|slides| office_pptx::blocks(slides))).or_else(|| document.as_ref().map(|blocks| office::plain_blocks(blocks)).or_else(|| office::blocks(source,input_ext,&paras,rows_opt.as_deref()))) else {
             return err_out("Error: conversion failed: document exceeds nesting limit\n",1);
         };
         if matches!(target_ext.as_str(),"xlsx"|"csv") && matches!(input_ext,"html"|"htm") {
@@ -6814,7 +6856,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
                         office::Block::Text(value, heading) => office::DocumentBlock::Paragraph { text: text(value), heading, list: None },
                         office::Block::Preformatted(value) => office::DocumentBlock::Paragraph { text: text(value), heading: false, list: None },
                         office::Block::Table(rows) => office::DocumentBlock::Table(rows.into_iter().map(|row| row.into_iter().map(text).collect()).collect()),
-                        office::Block::PageBreak => return None,
+                        office::Block::PageBreak | office::Block::SectionBreak(_) => return None,
                     })).collect();
                     pdf_reader::render_document(&document, stem, filter_opts, budget.limits.max_input_bytes)
                 };

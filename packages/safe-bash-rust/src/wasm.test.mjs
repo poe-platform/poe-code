@@ -16,6 +16,7 @@ import "./directory-stack-bytes.wasm.test.mjs";
 import "./directory-stack-entries.wasm.test.mjs";
 import "./sox-raw.wasm.test.mjs";
 import "./soxi-aiff.wasm.test.mjs";
+import "./soxi-smp.wasm.test.mjs";
 import "./soxi-wav-annotations.wasm.test.mjs";
 import "./soxi-selectors.wasm.test.mjs";
 import "./git-hash-object.wasm.test.mjs";

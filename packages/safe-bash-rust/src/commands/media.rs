@@ -3484,8 +3484,11 @@ fn run_audio_info(
     let mut flag = None;
     let mut verbosity = 2u32;
     let mut files: Vec<&str> = Vec::new();
+    let mut options = true;
     for arg in args {
-        if arg.starts_with('-') && arg != "-" {
+        if options && arg == "--" {
+            options = false;
+        } else if options && arg.starts_with('-') && arg != "-" {
             let mut selectors = arg[1..].chars();
             while let Some(selector) = selectors.next() {
                 if selector == 'V' {
@@ -18392,7 +18395,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 }
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
-    if args.is_empty() || args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args.iter().take_while(|a| a.as_str() != "--").any(|a| a == "--help" || a == "-h") {
         return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)

@@ -9,6 +9,63 @@ import { createRustWasmBash } from "./index.js";
 const fixture = JSON.parse(readFileSync(new URL("../tests/fixtures/soxi-selectors.json", import.meta.url), "utf8"));
 const input = Buffer.from(fixture.input, "base64");
 
+// Recorded SoX 14.4.2+git20190427-4build4: soxi -r -- -h on a
+// 300-byte PCM16 8000 Hz WAV exits 0, prints 8000\n and has empty stderr.
+test("soxi honors the option terminator before help and selectors through Rust-WASM", async () => {
+  const shell = await createRustWasmBash({
+    cwd: "/", forceNative: true,
+    files: { "/-h": input, "/--help": input, "/-s": input, "/-x": input, "/--": input },
+  });
+  try {
+    for (const operand of ["-h", "--help", "-s", "-x", "--"]) {
+      const result = await shell.exec(`soxi -r -- ${operand}`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "8000\n", ""], operand);
+    }
+    const multiple = await shell.exec("soxi -r -- -h --help -s -x --");
+    assert.deepEqual([multiple.exitCode, multiple.stdout, multiple.stderr], [0, "8000\n".repeat(5), ""]);
+    const empty = await shell.exec("soxi -r --");
+    assert.deepEqual([empty.exitCode, empty.stdout, empty.stderr], [0, "", ""]);
+    assert.equal(shell._companion, null);
+  } finally {
+    await shell.dispose();
+  }
+});
+
+test("soxi retains owning help and unknown-option errors before the terminator", async () => {
+  const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files: { "/-h": input } });
+  try {
+    for (const options of ["-h", "--help", "-r -h -- missing.wav", "-r --help -- missing.wav"]) {
+      const result = await shell.exec(`soxi ${options}`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
+        0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n", "",
+      ], options);
+    }
+    for (const options of ["-x", "--rate", "-rx"]) {
+      const result = await shell.exec(`soxi ${options} -- -h`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
+        1, "", `soxi: Unsupported info option ${options}\n`,
+      ], options);
+    }
+    assert.equal(shell._companion, null);
+  } finally {
+    await shell.dispose();
+  }
+});
+
+test("soxi terminated operands retain read errors and the input-file bound", async () => {
+  const shell = await createRustWasmBash({ cwd: "/", forceNative: true });
+  try {
+    const missing = await shell.exec("soxi -r -- -h");
+    assert.deepEqual([missing.exitCode, missing.stdout], [1, ""]);
+    assert.match(missing.stderr, /ENOENT: no such file or directory.*\/-h/);
+    const bounded = await shell.exec(`soxi -r -- ${Array(65).fill("-h").join(" ")}`);
+    assert.deepEqual([bounded.exitCode, bounded.stdout, bounded.stderr], [1, "", "soxi: Expected bounded input files\n"]);
+    assert.equal(shell._companion, null);
+  } finally {
+    await shell.dispose();
+  }
+});
+
 // Recorded SoX 14.4.2 precision values also retained in
 // safe-bash-command-sox/src/info-reference.json and report.test.ts.
 // Float precision includes the sign bit; it is not the WAV storage width.

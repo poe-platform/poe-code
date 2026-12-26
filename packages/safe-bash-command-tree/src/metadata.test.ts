@@ -67,7 +67,7 @@ test("tree human sizes, SI sizes and default date formats", async () => {
     for (const [args, size] of [[["-h"], "1.5K"], [["--si"], "1.5k"]] as const) {
       const result = await run(fs, ["-JiD", ...args, "/work/a"]);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(JSON.parse(result.stdout)[0], { type: "file", name: "/work/a", size, time: "Jan  2  2024" });
+      assert.deepEqual(JSON.parse(result.stdout)[0], { type: "file", name: "/work/a", size, time: "Jan  2  2024", contents: [{ error: "error opening dir" }] });
     }
     const result = await run(fs, ["-Ji", "--timefmt=%F %T %z", "/work/a"], {}, { TZ: "UTC-2" });
     assert.equal(JSON.parse(result.stdout)[0].time, "2024-01-02 05:04:05 +0200");
@@ -110,7 +110,7 @@ test("tree metadata preserves integers beyond Number precision and marks unavail
     const missing = await run(fs, ["-JipugD", "--inodes", "--device", "/work/a"]);
     assert.equal(missing.exitCode, 0, missing.stderr);
     assert.deepEqual(JSON.parse(missing.stdout)[0], { type: "file", name: "/work/a", inode: null, dev: null,
-      mode: null, prot: null, user: null, group: null, time: null });
+      mode: null, prot: null, user: null, group: null, time: null, contents: [{ error: "error opening dir" }] });
   } finally { await fs.destroy(); }
 });
 

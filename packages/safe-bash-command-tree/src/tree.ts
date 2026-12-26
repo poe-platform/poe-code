@@ -330,7 +330,9 @@ class Walker {
       await this.budget.emit(this.budget.context.stderr, `tree: ${escapedName(entry.display, this.budget)}: ${escaped(entry.error, this.budget)}\n`);
     }
     const name = depth === 0 || this.args.full ? entry.display : entry.name;
-    const annotation = entry.error ?? (entry.cycle ? "recursive, not followed" : undefined);
+    // Native Tree annotates file operands without treating them as command failures.
+    const openingError = depth === 0 && !entry.input && entry.stat && !directory(entry) && !entry.error ? "error opening dir" : undefined;
+    const annotation = entry.error ?? openingError ?? (entry.cycle ? "recursive, not followed" : undefined);
     const details = metadata(entry.stat, this.args.du ? entry.size : entry.stat?.size, this.args, this.budget);
     if (this.args.format === "json") {
       const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name: nameText(name, this.budget),
@@ -338,6 +340,7 @@ class Walker {
         ...(depth === 0 || entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
       if (entry.error && directory(entry)) await this.write(`,"contents":[${serialized({ error: entry.error }, this.budget)}]`);
+      if (openingError) await this.write(`,"contents":[${serialized({ error: openingError }, this.budget)}]`);
       if (entry.cycle) await this.write(`,"contents":[${serialized({ error: "recursive, not followed" }, this.budget)}]`);
       if (entry.limited) await this.write(`,"contents":[${serialized({ error: entry.limited }, this.budget)}]`);
       if (children.length) {

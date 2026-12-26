@@ -13024,6 +13024,9 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("yesstr", "LC_MESSAGES", "", true),
         ("nostr", "LC_MESSAGES", "", true),
         ("messages-codeset", "LC_MESSAGES", messages_codeset, true),
+        ("height", "LC_PAPER", "297", false),
+        ("width", "LC_PAPER", "210", false),
+        ("paper-codeset", "LC_PAPER", "ANSI_X3.4-1968", true),
         ("name_fmt", "LC_NAME", "%p%t%g%t%m%t%f", true),
         ("name_gen", "LC_NAME", "", true),
         ("name_mr", "LC_NAME", "", true),
@@ -13220,6 +13223,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TIME profile: '{time_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded glibc 2.39 C/POSIX paper profile is qualified.
+    let (paper_locale, _) = effective_for_cat("LC_PAPER");
+    if !matches!(paper_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_PAPER"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_PAPER")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_PAPER profile: '{paper_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

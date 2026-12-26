@@ -1,0 +1,75 @@
+{
+  "nativeVersion": "dot - graphviz version 2.43.0 (0)",
+  "cases": [
+    {
+      "name": "node-text",
+      "source": "digraph G {a[label=<Hello>]}",
+      "target": "node",
+      "attribute": "label",
+      "expected": "Hello"
+    },
+    {
+      "name": "node-markup",
+      "source": "digraph G {a[label=<<B>Hello</B>>]}",
+      "target": "node",
+      "attribute": "label",
+      "expected": "<B>Hello</B>"
+    },
+    {
+      "name": "node-quoted",
+      "source": "digraph G {a[label=\"<B>Hello</B>\"]}",
+      "target": "node",
+      "attribute": "label",
+      "expected": "<B>Hello</B>"
+    },
+    {
+      "name": "node-quoted-brackets",
+      "source": "digraph G {a[label=\"<Hello>\"]}",
+      "target": "node",
+      "attribute": "label",
+      "expected": "<Hello>"
+    },
+    {
+      "name": "graph-label",
+      "source": "digraph G {label=<<B>Title</B>>;a}",
+      "target": "graph",
+      "attribute": "label",
+      "expected": "<B>Title</B>"
+    },
+    {
+      "name": "edge-label",
+      "source": "digraph G {a->b[label=<<I>Edge</I>>]}",
+      "target": "edge",
+      "attribute": "label",
+      "expected": "<I>Edge</I>"
+    },
+    {
+      "name": "cluster-label",
+      "source": "digraph G {subgraph cluster_one {label=<<B>Group</B>>;a}}",
+      "target": "cluster",
+      "attribute": "label",
+      "expected": "<B>Group</B>"
+    },
+    {
+      "name": "node-name",
+      "source": "digraph G {<alpha>->beta}",
+      "target": "node",
+      "attribute": "name",
+      "expected": "alpha"
+    },
+    {
+      "name": "graph-name",
+      "source": "digraph <Graph> {a}",
+      "target": "graph",
+      "attribute": "name",
+      "expected": "Graph"
+    },
+    {
+      "name": "custom-attribute",
+      "source": "digraph G {a[custom=<value>]}",
+      "target": "node",
+      "attribute": "custom",
+      "expected": "value"
+    }
+  ]
+}

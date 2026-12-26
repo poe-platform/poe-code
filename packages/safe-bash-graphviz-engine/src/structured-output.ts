@@ -1,9 +1,12 @@
 import {
+  assignAttributes,
+  isHtmlId,
   renderSvg,
   serializeDot,
   type Attributes,
   type DotGraph,
   type GraphLayout,
+  type NodeRef,
   type Statement
 } from "@poe-code/graphviz-ast";
 import { parseXml, type XmlElement } from "@poe-code/xml-ast";
@@ -212,6 +215,7 @@ function labelGeometry(
 
 interface Scope {
   name: string;
+  jsonName: string;
   attributes: Attributes;
   nodes: Set<string>;
   edges: Set<number>;
@@ -224,13 +228,20 @@ function scopes(
   ast: DotGraph,
   graph: GraphLayout,
   inputOnly = false
-): { root: Scope; subgraphs: Scope[]; owners: Map<number, Scope> } {
+): { root: Scope; subgraphs: Scope[]; owners: Map<number, Scope>; nodeNames: Map<string, string> } {
   const subgraphs: Scope[] = [],
     owners = new Map<number, Scope>(),
     strict = new Map<string, number>();
   let edgeIndex = 0;
+  const nodeNames = new Map<string, string>();
+  const node = (ref: NodeRef, scope: Scope) => {
+    scope.nodes.add(ref.id);
+    if (!nodeNames.has(ref.id))
+      nodeNames.set(ref.id, isHtmlId(ref, "id", ref.id) ? ref.id.slice(1, -1) : ref.id);
+  };
   const root: Scope = {
     name: ast.id ?? "%3",
+    jsonName: isHtmlId(ast, "id", ast.id) ? ast.id!.slice(1, -1) : ast.id ?? "%3",
     attributes: graph.attributes,
     nodes: new Set(),
     edges: new Set(),
@@ -240,23 +251,25 @@ function scopes(
   const walk = (statements: Statement[], scope: Scope) => {
     for (const statement of statements) {
       if (statement.kind === "attributes") {
-        if (statement.target === "graph") Object.assign(scope.attributes, statement.attributes);
-      } else if (statement.kind === "node") scope.nodes.add(statement.node.id);
+        if (statement.target === "graph") assignAttributes(scope.attributes, statement.attributes);
+      } else if (statement.kind === "node") node(statement.node, scope);
       else {
         const ends = (statement.kind === "subgraph" ? [statement] : statement.endpoints)
           .map((endpoint) => {
             if (Array.isArray(endpoint)) {
-              for (const node of endpoint) scope.nodes.add(node.id);
+              for (const ref of endpoint) node(ref, scope);
               return endpoint.map((node) => node.id);
             }
             if (!("kind" in endpoint)) {
-              scope.nodes.add(endpoint.id);
+              node(endpoint, scope);
               return [endpoint.id];
             }
             let child = endpoint.id === undefined ? undefined : scope.named.get(endpoint.id);
             if (!child) {
               child = {
                 name: endpoint.id ?? `%${subgraphs.length + 5}`,
+                jsonName: isHtmlId(endpoint, "id", endpoint.id)
+                  ? endpoint.id!.slice(1, -1) : endpoint.id ?? `%${subgraphs.length + 5}`,
                 attributes: { ...scope.attributes },
                 nodes: new Set(),
                 edges: new Set(),
@@ -292,7 +305,14 @@ function scopes(
   // Do not mutate the layout's attribute object while resolving lexical scopes.
   root.attributes = inputOnly ? {} : { ...graph.attributes };
   walk(ast.statements, root);
-  return { root, subgraphs, owners };
+  return { root, subgraphs, owners, nodeNames };
+}
+
+// Remove only the DOT lexical wrapper; quoted strings and inner markup are data.
+function jsonAttributes(attributes: Attributes): Attributes {
+  return Object.fromEntries(Object.entries(attributes).map(([key, value]) =>
+    [key, isHtmlId(attributes, key, value) ? value.slice(1, -1) : value]
+  ));
 }
 
 // https://graphviz.org/docs/outputs/xdot/ uses byte counts, not JavaScript string lengths.
@@ -332,13 +352,14 @@ export function structuredOutput(
   origin = { x: 0, y: 0 }
 ): string {
   if (formatName === "dot_json" || formatName === "xdot_json") {
-    const { root, subgraphs } = scopes(ast, graph, true);
-    const attributes = formatName === "xdot_json" ? xdotAttributes : (value: Attributes) => value;
+    const { root, subgraphs, nodeNames } = scopes(ast, graph, true);
+    const attributes = (value: Attributes) => formatName === "xdot_json"
+      ? xdotAttributes(jsonAttributes(value)) : jsonAttributes(value);
     const indices = new Map(graph.nodes.map((node, index) => [node.id, index + subgraphs.length]));
     const objects = [
       ...subgraphs.map((scope, index) => ({
         ...attributes(scope.attributes),
-        name: scope.name,
+        name: scope.jsonName,
         _gvid: index,
         ...(scope.children.length
           ? { subgraphs: scope.children.map((child) => subgraphs.indexOf(child)) }
@@ -349,7 +370,7 @@ export function structuredOutput(
       ...graph.nodes.map((node) => ({
         label: "\\N",
         ...attributes(node.attributes),
-        name: node.id,
+        name: nodeNames.get(node.id)!,
         _gvid: indices.get(node.id)!
       }))
     ];
@@ -368,7 +389,7 @@ export function structuredOutput(
     return (
       JSON.stringify({
         ...attributes(root.attributes),
-        name: root.name,
+        name: root.jsonName,
         directed: graph.directed,
         strict: graph.strict,
         _subgraph_cnt: subgraphs.length,
@@ -422,7 +443,7 @@ export function structuredOutput(
       ...(label.length ? { _ldraw_: label } : {})
     };
   };
-  const { root, subgraphs, owners } = scopes(ast, graph);
+  const { root, subgraphs, owners, nodeNames } = scopes(ast, graph);
   const indices = new Map(graph.nodes.map((node, index) => [node.id, index + subgraphs.length]));
   const clusters = new Map(graph.clusters.map((cluster) => [cluster.id, cluster]));
   const graphAttributes: Attributes = {
@@ -527,7 +548,8 @@ export function structuredOutput(
           const head = arrows("arrowhead"),
             tail = arrows("arrowtail");
           return {
-            ...edgeAttributes[index],
+            ...(formatName === "json" || formatName === "json0"
+              ? jsonAttributes(edgeAttributes[index]!) : edgeAttributes[index]),
             ...fields(
               children.filter(
                 (element) => !["arrowhead", "arrowtail"].includes(attribute(element, "class"))
@@ -611,9 +633,9 @@ export function structuredOutput(
   }
   const objects = [
     ...subgraphs.map((scope, index) => ({
-      ...subgraphAttributes[index],
+      ...jsonAttributes(subgraphAttributes[index]!),
       ...fields(clusterGroups.get(scope.name) ?? []),
-      name: scope.name,
+      name: scope.jsonName,
       _gvid: index,
       ...(scope.children.length
         ? { subgraphs: scope.children.map((child) => subgraphs.indexOf(child)) }
@@ -622,17 +644,17 @@ export function structuredOutput(
       ...(scope.edges.size ? { edges: [...scope.edges] } : {})
     })),
     ...graph.nodes.map((node, index) => ({
-      ...nodeAttributes[index],
+      ...jsonAttributes(nodeAttributes[index]!),
       ...fields(nodeGroups.get(node.id) ?? []),
-      name: node.id,
+      name: nodeNames.get(node.id)!,
       _gvid: indices.get(node.id)!
     }))
   ];
   return (
     JSON.stringify({
-      ...graphAttributes,
+      ...jsonAttributes(graphAttributes),
       ...fields(elements),
-      name: root.name,
+      name: root.jsonName,
       directed: graph.directed,
       strict: graph.strict,
       ...(formatName === "json" ? { xdotversion: "1.7" } : {}),

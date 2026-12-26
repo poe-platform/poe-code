@@ -57,7 +57,6 @@ import type { ConsoleSink } from "./interp/globals/console-json.js";
 import { createBuiltinBindings } from "./interp/globals.js";
 import { releaseObjectPrototype } from "./interp/object-model.js";
 import {
-  declareHostOperation,
   wrapCallerInjectedBindings,
   type CallerInjectedBinding
 } from "./interp/host-bridge.js";
@@ -94,7 +93,7 @@ import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { createSnapshotScheduler, type SnapshotScheduler } from "./snapshot/scheduler.js";
 import { UnsnapshotableValueError } from "./snapshot/serialize.js";
-import { prepareReplayInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
+import { createInputPromiseBinding, prepareReplayInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
 import {
   decodeReplayData,
   MissingReplayCapabilityError,
@@ -349,16 +348,10 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           }
           const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
           const prepareInputPromise = (promise: SandboxPromise | undefined, id: string): SandboxPromise => {
-            if (promise !== undefined) observeSandboxPromise(promise);
-            const operation = declareHostOperation(() => {
-              if (promise === undefined) throw new TypeError(`Missing initial promise '${id}'.`);
-              return promise.promise;
-            }, "read-side-effect");
-            const binding = wrapCallerInjectedBindings({[id]:operation},{
-              budget,hostCalls,moduleId:"<inputs>",compileOwner:compilation.owner,signal:options.signal,lifecycle,
+            const binding = createInputPromiseBinding(promise, id, {
+              budget, hostCalls, compileOwner: compilation.owner, signal: options.signal, lifecycle,
               promiseReplacements: inputPromiseReplacements
-            })[id]!;
-            if (!isSandboxClosure(binding)) throw new TypeError("Invalid initial promise operation.");
+            });
             // The saved heap reconnects this operation. Preparing legacy inputs must not issue it again.
             if (durable)
               return createSandboxPromise(Promise.resolve(undefined), {trackReplay: false});

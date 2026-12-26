@@ -802,7 +802,9 @@ function executeHostCall(
 
       return {
         status: "rejected",
-        reason: createHostErrorValue(error, stackFrames, options.budget, span)
+        reason: record.moduleId === "<inputs>"
+          ? copyHostResultToSandbox(error, stackFrames, options)
+          : createHostErrorValue(error, stackFrames, options.budget, span)
       };
     }
   );

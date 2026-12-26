@@ -1,4 +1,5 @@
 import {coerceThrownValue} from "./interp/exceptions.js";
+import {createInputPromiseBinding, prepareReplayInputs} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
@@ -1094,6 +1095,19 @@ class RealmState {
     this.hostCalls = new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
     this.bridge.hostCalls = this.hostCalls;
     this.hostCalls.resumeExecution();
+    const promiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
+    const inputOptions = {...this.bridgeOptions(), hostCalls: this.hostCalls, promiseReplacements};
+    if (snapshot !== undefined) {
+      for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, inputOptions);
+    } else if (this.entryPointArgs !== undefined) {
+      this.entryPointArgs = prepareReplayInputs({bindings: {}, imports: {}, entryPointArgs: this.entryPointArgs, importMeta: undefined},
+        undefined, (promise, id) => {
+          const prepared = createInputPromiseBinding(promise, id, inputOptions).call([]) as SandboxPromise;
+          this.hostCalls!.registerInputPromise(prepared);
+          if (promise !== undefined) promiseReplacements.set(promise, prepared);
+          return prepared;
+        }, undefined, this.compilation, this.hostCalls.registerInputSymbols.bind(this.hostCalls)).values.entryPointArgs;
+    }
     if (this.options.snapshot === undefined) {
       const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(

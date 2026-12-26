@@ -9,7 +9,7 @@ import { types } from "#safe-js-platform";
 import { nativePromiseDataProperties } from "./native-promise-properties.js";
 import { readNativeRegExp } from "./native-regexp.js";
 import { importedPromises } from "./promise-state.js";
-import { observeSandboxPromise } from "./promise-tracker.js";
+import { observeSandboxPromise, unrepresentedPromiseContinuations } from "./promise-tracker.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
@@ -134,6 +134,7 @@ const hostOperationReplayHandlers = new WeakMap<
 
 export type RealmBridge = {
   readonly owner: object;
+  hostCalls?: HostCallJournal;
   assertActive(): void;
   wrapCallback(closure: SandboxClosure): (...args: readonly unknown[]) => Promise<unknown>;
   invoke(operation: CallerInjectedFunction, call: () => unknown): unknown;
@@ -326,7 +327,8 @@ function wrapCallerInjectedFunction(
   state: { seen: WeakMap<object, SandboxValue> },
   validateResult?: (result: unknown) => unknown
 ): SandboxValue {
-  const existing = state.seen.get(value) ?? options.hostCalls?.nativeClosures.get(value);
+  const capabilities = options.hostCalls ?? options.realm?.hostCalls;
+  const existing = state.seen.get(value) ?? capabilities?.nativeClosures.get(value);
   if (existing !== undefined) {
     if (isSandboxClosure(existing) && options.moduleCapabilities !== undefined && options.moduleId !== undefined)
       options.moduleCapabilities.set(JSON.stringify([options.moduleId, ...(options.capabilityPath ?? [name])]), existing);
@@ -334,6 +336,10 @@ function wrapCallerInjectedFunction(
   }
   const nativeName = name === "default" ? Object.getOwnPropertyDescriptor(value, "name")?.value : undefined;
   const bindingName = typeof nativeName === "string" && nativeName.length > 0 ? nativeName : name;
+  const declaredPolicy = readHostOperationPolicy(value) ??
+    readRegisteredPendingHostCallPolicy(options.moduleId ?? "<bindings>", options.operation ?? bindingName);
+  if (options.realm?.hostCalls !== undefined)
+    options = {...options, hostCalls: declaredPolicy === undefined ? undefined : capabilities};
   const callable = value as (...args: readonly unknown[]) => unknown;
   const awaitResult = awaitedHostOperations.has(value) || options.realm?.awaitResult(callable) === true;
   if (awaitResult && schedulesHostCallbacks(callable)) throw new TypeError("Queued callbacks cannot be combined with awaitResult or nestedOperation.");
@@ -349,6 +355,9 @@ function wrapCallerInjectedFunction(
       let captured: ReturnType<RealmBridge["captureArguments"]> | undefined;
       try {
         if (options.signal?.aborted) throw readAbortReason(options.signal);
+        if (context?.restoredHostCall !== undefined && hostCalls === undefined)
+          throw new HostCallResumabilityError({id: context.restoredHostCall.id, lifecycle: "running"}, "external-reconciliation",
+            "Restored host operation requires its recovery declaration.");
         const stackFrames = context?.stack ?? [];
         const callbacks: HostCallbacks = {
           ...(schedulesHostCallbacks(callable) ? { schedule: captureJobScheduler() } : {}),
@@ -362,21 +371,24 @@ function wrapCallerInjectedFunction(
           outcomes: context?.restoredHostCall?.callbacks ?? [],
           restored: []
         };
+        let realmCallback = false;
         const exportedSharedArguments: SharedArrayBuffer[] = [];
         const copyArguments = (values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]) => deepCopyFromSandbox([...values], {
           compilation,
           representedPromises: hostCalls !== undefined,
           onSharedBuffer: value => { exportedSharedArguments.push(value); },
           unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
-          wrapClosure: wrapClosure ?? ((closure) =>
-            options.realm?.wrapCallback(closure) ?? wrapSandboxClosureForHost(
+          wrapClosure: closure => {
+            if (options.realm !== undefined) realmCallback = true;
+            return wrapClosure?.(closure) ?? options.realm?.wrapCallback(closure) ?? wrapSandboxClosureForHost(
               closure,
               stackFrames,
               options.budget,
               operationLease.owner,
               callbacks,
               options.signal
-            ))
+            );
+          }
         }) as unknown[];
         captured = options.realm?.captureArguments(callable, args, copyArguments);
         const hostArgs = captured?.args ?? copyArguments(args);
@@ -519,6 +531,9 @@ function wrapCallerInjectedFunction(
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
         );
+        // Realm callbacks still own native scheduling/revocation state. Releasing
+        // the handle does not turn a pending call into a represented continuation.
+        if (realmCallback && isSandboxPromise(result)) unrepresentedPromiseContinuations.add(result);
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
         const closure = state.seen.get(value);
@@ -565,7 +580,7 @@ function wrapCallerInjectedFunction(
           moduleFunctionOrigins.set(closure, origin);
           options.moduleCapabilities.set(JSON.stringify([origin.module, ...origin.path]), closure);
         }
-        options.hostCalls?.registerHostCapability(
+        capabilities?.registerHostCapability(
           JSON.stringify([
             options.moduleId ?? "<bindings>",
             ...(options.capabilityPath ?? [bindingName])
@@ -1233,7 +1248,7 @@ function* copyHostValueNode(
   const { budget } = options;
 
   if (isLiveCapability(value)) {
-    if (options.realm === undefined || options.errorData || options.hostCalls !== undefined) throw new TypeError("Live capabilities are not portable replay or error data.");
+    if (options.realm === undefined || options.errorData) throw new TypeError("Live capabilities are not portable replay or error data.");
     return importHostCapability(value as object, options.realm.owner);
   }
 

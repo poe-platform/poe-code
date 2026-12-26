@@ -1,3 +1,4 @@
+import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
 import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
@@ -115,6 +116,7 @@ export type RealmOptions = {
   sourceImportTimeoutMs?: number;
   clock?: RunClock;
   bindings?: Record<string, CallerInjectedBinding>;
+  hostCallResumeProvider?: RunOptions["hostCallResumeProvider"];
   modules?: ModuleRegistry;
   extensions?: readonly SafeJSExtension[];
   builtinOverrides?: { console?: string };
@@ -192,6 +194,7 @@ class RealmState {
   readonly modules: Record<string, Record<string, CallerInjectedBinding>>;
   readonly globals: Record<string, CallerInjectedBinding>;
   readonly builtinBindings: Record<string, SandboxValue>;
+  hostCalls?: HostCallJournal;
   scope?: Scope;
   sourceGraph?: SourceModuleGraph;
   sourceModuleHash?: string;
@@ -1004,6 +1007,10 @@ class RealmState {
       }
       Object.assign(this.globals, globals);
     }
+    const snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: ""}, this.lease.owner);
+    this.hostCalls = new HostCallJournal(hashSource(""), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
+    this.bridge.hostCalls = this.hostCalls;
+    this.hostCalls.resumeExecution();
     if (this.options.snapshot === undefined) {
       const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(
@@ -1014,18 +1021,20 @@ class RealmState {
         this.scope.declare("this", "const", getRealmGlobalObject(this.budget));
       if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
     }
-    if (this.options.snapshot !== undefined) {
-      const snapshot = validateSnapshot(this.options.snapshot, {source: ""}, this.lease.owner);
+    if (snapshot !== undefined) {
+      wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
         rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
         scopeChain: [{id: "root", bindings: {
+          ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.unobservedPromises === undefined ? {} : {unobservedPromises: snapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: snapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
-      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge,
+      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
+        hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
       const unobserved = restored.currentScope.lookup("unobservedPromises");
@@ -1156,8 +1165,17 @@ class RealmState {
           return continuation?.kind === "reaction" && continuation.phase === "waiting";
         });
         const unobservedPromises = this.tracker.snapshot();
+        const hostBindings = this.hostCalls!.records.flatMap(record => {
+          if (record.lifecycle !== "settled" && record.lifecycle !== "consumed") return [];
+          const invocation = this.hostCalls!.reconnectableCalls.get(record.id);
+          if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
+          return invocation === undefined ? [] : [invocation];
+        });
         return serializeSafeJSSnapshot({sourceHash: hashSource(""), executionSemantics: EXECUTION_SEMANTICS,
           bindings: {}, rootScope: this.scope,
+          replay: this.hostCalls!.snapshotReplay(),
+          ...(hostBindings.length === 0 ? {} : {hostBindings}),
+          ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
           ...(this.execution === undefined ? {} : {execution: this.execution}),
           ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
           ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
@@ -1489,6 +1507,7 @@ class RealmState {
         errors.push(error);
       }
     }
+    this.hostCalls?.dispose();
     this.scope = undefined;
     this.convertedModules.clear();
     for (const key of Object.keys(this.globals)) delete this.globals[key];
@@ -1606,6 +1625,7 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
   }
   const supported = new Set([
     "bindings",
+    "hostCallResumeProvider",
     "modules",
     "sourceResolver",
     "extensions",
@@ -1628,6 +1648,8 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
     if (supported.has(key) || (oneShot && (key === "filename" || key === "sourceType" || key === "sourceLocation" || entry === undefined))) continue;
     throw new TypeError(`Unsupported ${oneShot ? "extension-run" : "realm"} option '${key}'.`);
   }
+  if (options.hostCallResumeProvider !== undefined && typeof options.hostCallResumeProvider !== "function")
+    throw new TypeError("Realm hostCallResumeProvider must be a function.");
   if (options.callbackScheduling !== undefined && options.callbackScheduling !== "after-prefix")
     throw new TypeError("Realm callbackScheduling must be 'after-prefix'.");
   if (

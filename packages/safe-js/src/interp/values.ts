@@ -2244,6 +2244,9 @@ function* copyToSandboxNode(
 
   if (isLiveCapability(value)) {
     if (state.structuredClone) throw new DOMException("Capabilities cannot be structured cloned.", "DataCloneError");
+    // Internal invocation copies retain the owning realm's handle identity.
+    // Portable snapshots still require recovery for that external resource.
+    if (cloneSandboxCollections && isGuestHostObject(value)) return value;
     throw new TypeError("Live capabilities require their owning realm bridge.");
   }
 

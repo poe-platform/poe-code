@@ -52,6 +52,81 @@ fn grouped_csv_matches_recorded_duckdb_without_bridge() {
 }
 
 #[test]
+fn unselected_padding_uses_record_memory_not_group_memory() {
+    for size in [131_072, 261_120, 262_144, 524_288] {
+        let mut csv = String::from("category,amount,padding\ngroup,7,");
+        csv.extend(std::iter::repeat_n('x', size - csv.len() - 1));
+        csv.push('\n');
+        let mut shell = shell(&csv);
+        shell.set_limits(ShellLimits {
+            max_memory_bytes: 64 * 1024 * 1024,
+            max_loop_iterations: 2_000_000,
+            ..Default::default()
+        });
+        let result = shell.exec(QUERY).unwrap();
+        // Recorded original DuckDB output for all four input sizes.
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "category,total\ngroup,7\n", ""),
+            "input size {size}"
+        );
+    }
+}
+
+#[test]
+fn memory_tracks_group_cardinality_and_releases_each_record() {
+    for distinct in [false, true] {
+        let mut csv = String::from("category,amount,padding\n");
+        for i in 0..1000 {
+            csv.push_str(&format!(
+                "g{:04},1,{}\n",
+                if distinct { i } else { 0 },
+                "x".repeat(64)
+            ));
+        }
+        let mut shell = shell(&csv);
+        shell.set_limits(ShellLimits {
+            max_memory_bytes: 256 * 1024,
+            ..Default::default()
+        });
+        if distinct {
+            assert!(shell.exec(QUERY).unwrap_err().contains("maxMemoryBytes"));
+        } else {
+            assert_eq!(
+                shell.exec(QUERY).unwrap().stdout,
+                "category,total\ng0000,1000\n"
+            );
+        }
+    }
+}
+
+#[test]
+fn escaped_unicode_output_preserves_bytes_and_output_limit() {
+    let csv = "category,amount\n\"é,\"\"\u{e080}\",7\n";
+    let expected = "category,total\n\"é,\"\"\u{e080}\",7\n";
+    let mut shell = shell(csv);
+    shell.set_limits(ShellLimits {
+        max_output_bytes: expected.len(),
+        ..Default::default()
+    });
+    let result = shell.exec(QUERY).unwrap();
+    let stdout = safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout);
+    assert_eq!(
+        (result.exit_code, stdout.as_slice(), result.stderr.as_str()),
+        (0, expected.as_bytes(), "")
+    );
+    shell.set_limits(ShellLimits {
+        max_output_bytes: expected.len() - 1,
+        ..Default::default()
+    });
+    assert!(shell.exec(QUERY).unwrap_err().contains("maxOutputBytes"));
+}
+
+#[test]
 fn csv_quoting_nulls_and_exact_integer_sums() {
     let result = shell(
         "amount,category\r\n9007199254740993,\"a,b\"\r\n2,\"a,b\"\r\n,empty\r\n-4,z\r\n7,z\r\n",

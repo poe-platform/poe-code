@@ -1,10 +1,40 @@
 use super::{CommandInput, CommandWriter};
+use crate::budget::alloc::AllocationScope;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::{ExecutionBudget, ShellLimits};
 use std::collections::BTreeMap;
 
 const SQL_PROFILE: &str = "unsupported SQL; expected SELECT key, SUM(value) AS total FROM read_csv('path') GROUP BY key ORDER BY key";
+
+fn memory_error(budget: &ExecutionBudget) -> String {
+    budget.record_exceeded(ShellLimits::limit_error(
+        "maxMemoryBytes",
+        budget.limits.max_memory_bytes,
+    ))
+}
+
+fn grow<T>(
+    values: &mut Vec<T>,
+    required: usize,
+    memory: &AllocationScope,
+    budget: &ExecutionBudget,
+) -> Result<(), String> {
+    if required <= values.capacity() {
+        return Ok(());
+    }
+    let capacity = required.max(values.capacity().saturating_mul(2)).max(8);
+    memory
+        .reserve((capacity - values.capacity()).saturating_mul(size_of::<T>()))
+        .map_err(|_| memory_error(budget))?;
+    // Reallocation can keep the old buffer alive until its contents are moved.
+    let _old = memory
+        .reserve_temporary(values.capacity().saturating_mul(size_of::<T>()))
+        .map_err(|_| memory_error(budget))?;
+    values
+        .try_reserve_exact(capacity - values.len())
+        .map_err(|_| "cannot allocate CSV buffer".to_owned())
+}
 
 // A deliberately non-recursive parser: never execute SQL outside this profile.
 struct Sql<'a> {
@@ -76,6 +106,7 @@ impl Sql<'_> {
 // quoting instead of silently producing an aggregate from malformed input.
 fn record(
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    memory: &AllocationScope,
     budget: &ExecutionBudget,
 ) -> Result<Option<Vec<String>>, String> {
     if chars.peek().is_none() {
@@ -83,7 +114,7 @@ fn record(
     }
     let mut row = Vec::new();
     loop {
-        let mut field = String::new();
+        let mut field = Vec::new();
         if chars.next_if_eq(&'"').is_some() {
             loop {
                 budget.tick_iteration()?;
@@ -93,7 +124,9 @@ fn record(
                 if c == '"' && chars.next_if_eq(&'"').is_none() {
                     break;
                 }
-                field.push(c);
+                let required = field.len().saturating_add(c.len_utf8());
+                grow(&mut field, required, memory, budget)?;
+                field.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
             }
         } else {
             while let Some(&c) = chars.peek() {
@@ -104,11 +137,15 @@ fn record(
                 if c == '"' {
                     return Err("invalid CSV: quote in unquoted field".into());
                 }
-                field.push(c);
+                let required = field.len().saturating_add(c.len_utf8());
+                grow(&mut field, required, memory, budget)?;
+                field.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
                 chars.next();
             }
         }
-        row.push(field);
+        let required = row.len().saturating_add(1);
+        grow(&mut row, required, memory, budget)?;
+        row.push(String::from_utf8(field).expect("CSV characters are UTF-8"));
         match chars.next() {
             Some(',') => {}
             Some('\r') => {
@@ -121,18 +158,29 @@ fn record(
     }
 }
 
-fn csv_field(value: &str, output: &mut String) {
+fn csv_field(value: &str, output: &mut Vec<u8>) {
     if value.contains([',', '"', '\n', '\r']) {
-        output.push('"');
-        for c in value.chars() {
-            if c == '"' {
-                output.push('"');
+        output.push(b'"');
+        for c in value.bytes() {
+            if c == b'"' {
+                output.push(b'"');
             }
             output.push(c);
         }
-        output.push('"');
+        output.push(b'"');
     } else {
-        output.push_str(value);
+        output.extend_from_slice(value.as_bytes());
+    }
+}
+
+fn csv_field_len(value: &str) -> usize {
+    if value.contains([',', '"', '\n', '\r']) {
+        value
+            .len()
+            .saturating_add(2)
+            .saturating_add(value.bytes().filter(|&c| c == b'"').count())
+    } else {
+        value.len()
     }
 }
 
@@ -167,14 +215,7 @@ pub(super) fn run(
         }
         let query = query.ok_or("this native profile requires -c SQL")?;
         let memory = budget.alloc_guard.scope();
-        let reserve = |bytes| {
-            memory.reserve(bytes).map_err(|_| {
-                budget.record_exceeded(ShellLimits::limit_error(
-                    "maxMemoryBytes",
-                    budget.limits.max_memory_bytes,
-                ))
-            })
-        };
+        let reserve = |bytes| memory.reserve(bytes).map_err(|_| memory_error(budget));
         // Admit parser strings before making any copies. The parser is flat.
         reserve(query.len().saturating_mul(16))?;
         let mut sql = Sql {
@@ -234,12 +275,8 @@ pub(super) fn run(
                         budget.limits.max_input_bytes,
                     )));
                 }
-                // Covers retained input, the largest decoded record, tree nodes,
-                // keys, integer accumulators and escaped output, even for tiny cells.
-                reserve(chunk.len().saturating_mul(256))?;
-                bytes
-                    .try_reserve_exact(chunk.len())
-                    .map_err(|_| "cannot allocate CSV input")?;
+                let required = bytes.len().saturating_add(chunk.len());
+                grow(&mut bytes, required, &memory, budget)?;
                 bytes.extend_from_slice(chunk);
                 Ok(())
             })();
@@ -253,7 +290,7 @@ pub(super) fn run(
             .unwrap_or(text)
             .chars()
             .peekable();
-        let columns = record(&mut chars, budget)?.ok_or("CSV is missing its header")?;
+        let columns = record(&mut chars, &memory, budget)?.ok_or("CSV is missing its header")?;
         let column = |name: &str| -> Result<usize, String> {
             let mut matches = columns
                 .iter()
@@ -270,18 +307,42 @@ pub(super) fn run(
         let key_index = column(&key)?;
         let value_index = column(&value)?;
         let mut groups = BTreeMap::<Option<String>, Option<i128>>::new();
-        while let Some(row) = record(&mut chars, budget)? {
+        loop {
+            let row_memory = budget.alloc_guard.scope();
+            let Some(mut row) = record(&mut chars, &row_memory, budget)? else {
+                break;
+            };
             budget.tick_iteration()?;
             if row.len() != columns.len() {
                 return Err("invalid CSV: inconsistent row width".into());
             }
-            let key = (!row[key_index].is_empty()).then(|| row[key_index].clone());
-            let total = groups.entry(key).or_default();
             let value = row[value_index].trim();
-            if !value.is_empty() {
-                let value = value
-                    .parse::<i64>()
-                    .map_err(|_| "unsupported amount: native SUM requires BIGINT CSV values")?;
+            let value = if value.is_empty() {
+                None
+            } else {
+                Some(
+                    value
+                        .parse::<i64>()
+                        .map_err(|_| "unsupported amount: native SUM requires BIGINT CSV values")?,
+                )
+            };
+            let key = (!row[key_index].is_empty()).then(|| std::mem::take(&mut row[key_index]));
+            let total = match groups.entry(key) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    // Bound sparse nodes and splits by charging one full internal
+                    // BTreeMap node per distinct group: 11 entries, 12 children,
+                    // plus parent/header/alignment space. Owned key bytes transfer
+                    // from this record to the command's retained storage.
+                    reserve(
+                        11 * (size_of::<Option<String>>() + size_of::<Option<i128>>())
+                            + 16 * size_of::<usize>()
+                            + entry.key().as_ref().map_or(0, String::capacity),
+                    )?;
+                    entry.insert(None)
+                }
+            };
+            if let Some(value) = value {
                 *total = Some(
                     total
                         .unwrap_or(0)
@@ -303,12 +364,22 @@ pub(super) fn run(
         {
             return Err("unsupported grouping column: native profile requires text keys".into());
         }
-        let mut output = String::new();
+        let mut output = Vec::new();
         if header {
+            let required = csv_field_len(&columns[key_index])
+                .saturating_add(csv_field_len(&alias))
+                .saturating_add(2);
+            if required > budget.limits.max_output_bytes {
+                return Err(budget.record_exceeded(ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
+            grow(&mut output, required, &memory, budget)?;
             csv_field(&columns[key_index], &mut output);
-            output.push(',');
+            output.push(b',');
             csv_field(&alias, &mut output);
-            output.push('\n');
+            output.push(b'\n');
         }
         // DuckDB's default ascending order places NULL after non-NULL keys.
         for (key, total) in groups
@@ -317,27 +388,48 @@ pub(super) fn run(
             .chain(groups.iter().filter(|(key, _)| key.is_none()))
         {
             budget.tick_iteration()?;
-            csv_field(key.as_deref().unwrap_or(""), &mut output);
-            output.push(',');
-            if let Some(total) = total {
-                output.push_str(&total.to_string());
-            }
-            output.push('\n');
-            if output.len() > budget.limits.max_output_bytes {
+            // i128 formatting uses at most 39 decimal digits and a sign.
+            let _number_memory = memory
+                .reserve_temporary(40)
+                .map_err(|_| memory_error(budget))?;
+            let number = total.map(|total| total.to_string()).unwrap_or_default();
+            let required = output
+                .len()
+                .saturating_add(csv_field_len(key.as_deref().unwrap_or("")))
+                .saturating_add(number.len())
+                .saturating_add(2);
+            if required > budget.limits.max_output_bytes {
                 return Err(budget.record_exceeded(ShellLimits::limit_error(
                     "maxOutputBytes",
                     budget.limits.max_output_bytes,
                 )));
             }
-        }
-        if output.len() > budget.limits.max_output_bytes {
-            return Err(budget.record_exceeded(ShellLimits::limit_error(
-                "maxOutputBytes",
-                budget.limits.max_output_bytes,
-            )));
+            grow(&mut output, required, &memory, budget)?;
+            csv_field(key.as_deref().unwrap_or(""), &mut output);
+            output.push(b',');
+            output.extend_from_slice(number.as_bytes());
+            output.push(b'\n');
         }
         budget.check_cancelled()?;
-        if write(1, &crate::vfs::shell_text(&output), &mut out) {
+        let output = std::str::from_utf8(&output).expect("CSV output is UTF-8");
+        let quoted_bytes = output
+            .chars()
+            .filter(|&c| crate::vfs::is_stream_byte(c))
+            .count();
+        // Literal shell byte markers expand from three UTF-8 bytes to nine.
+        // shell_text grows a String geometrically: allow its new and old buffers
+        // together (at most three times the final encoded length).
+        let _encoded_memory = memory
+            .reserve_temporary(if quoted_bytes == 0 {
+                0
+            } else {
+                output
+                    .len()
+                    .saturating_add(quoted_bytes.saturating_mul(6))
+                    .saturating_mul(3)
+            })
+            .map_err(|_| memory_error(budget))?;
+        if write(1, &crate::vfs::shell_text(output), &mut out) {
             out.exit_code = 0;
         }
         Ok(())

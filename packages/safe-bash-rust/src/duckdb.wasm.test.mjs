@@ -9,6 +9,38 @@ const query = `duckdb -csv -header -c "select category, sum(amount) as total fro
 const csv = "amount,category\n" + Array.from({ length: 1000 }, (_, i) => `${i},g${i % 5}\n`).join("");
 const expected = "category,total\ng0,99500\ng1,99700\ng2,99900\ng3,100100\ng4,100300\n";
 
+test("forceNative DuckDB admits long unselected fields within 64 MiB", async () => {
+  for (const size of [131072, 261120, 262144, 524288]) {
+    const prefix = "category,amount,padding\ngroup,7,";
+    const data = prefix + "x".repeat(size - prefix.length - 1) + "\n";
+    const shell = new RustWasmBash({ forceNative: true, cwd: "/", files: { "/data.csv": data } });
+    try {
+      shell.setLimits({ maxMemoryBytes: 64 * 1024 * 1024, maxLoopIterations: 2000000 });
+      const result = await shell.exec(query);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "category,total\ngroup,7\n", ""]);
+      assert.equal(shell._companion, null);
+    } finally { await shell.dispose(); }
+  }
+});
+
+test("forceNative DuckDB releases rows but accounts for retained groups", async () => {
+  for (const distinct of [false, true]) {
+    const data = "category,amount,padding\n" + Array.from({ length: 1000 }, (_, i) =>
+      `g${String(distinct ? i : 0).padStart(4, "0")},1,${"x".repeat(64)}\n`).join("");
+    const shell = new RustWasmBash({ forceNative: true, cwd: "/", files: { "/data.csv": data } });
+    try {
+      shell.setLimits({ maxMemoryBytes: 256 * 1024 });
+      if (distinct) {
+        await assert.rejects(shell.exec(query), { name: "ShellLimitError", limit: "maxMemoryBytes" });
+      } else {
+        const result = await shell.exec(query);
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "category,total\ng0000,1000\n", ""]);
+      }
+      assert.equal(shell._companion, null);
+    } finally { await shell.dispose(); }
+  }
+});
+
 test("forceNative DuckDB matches the recorded original fixture without a companion", async () => {
   const shell = new RustWasmBash({ forceNative: true, cwd: "/", files: { "/data.csv": csv } });
   try {

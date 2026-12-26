@@ -44,7 +44,7 @@ fn staged_stash_without_index_changes_leaves_worktree_untouched() {
     fs.write_str("/repo/b", "work");
     execute_git_cli(&fs, "/repo", &["stash", "push", "--staged"]);
     assert_eq!(fs.read_str("/repo/b").unwrap(), "work");
-    assert_eq!(git(&fs, &["stash", "list"]), "\n");
+    assert_eq!(git(&fs, &["stash", "list"]), "");
 }
 
 #[test]

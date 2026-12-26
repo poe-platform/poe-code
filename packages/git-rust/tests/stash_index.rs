@@ -54,7 +54,7 @@ fn apply_and_pop_restore_saved_index_only_when_requested() {
             );
             assert_eq!(
                 git(&fs, &["stash", "list"]),
-                if op == "pop" { "\n" } else { &stash }
+                if op == "pop" { "" } else { &stash }
             );
         }
     }
@@ -187,7 +187,7 @@ fn untracked_stash_files_remain_untracked_while_added_files_remain_staged() {
             assert_eq!(git(&fs, &["ls-files"]), "added.txt\nalpha.txt\nother.txt\n");
             assert_eq!(
                 git(&fs, &["stash", "list"]),
-                if op == "pop" { "\n" } else { &saved }
+                if op == "pop" { "" } else { &saved }
             );
             git(&fs, &["commit", "-m", "added only"]);
             assert_eq!(git(&fs, &["status", "--porcelain"]), "?? note.txt\n");

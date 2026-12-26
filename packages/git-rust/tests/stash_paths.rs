@@ -47,7 +47,7 @@ fn stash_unchanged_path_does_not_stash_other_changes() {
     fs.write_str("/repo/b", "two");
     execute_git_cli(&fs, "/repo", &["stash", "push", "--", "a"]);
     assert_eq!(fs.read_str("/repo/b").unwrap(), "two");
-    assert_eq!(git(&fs, &["stash", "list"]), "\n");
+    assert_eq!(git(&fs, &["stash", "list"]), "");
 }
 
 #[test]

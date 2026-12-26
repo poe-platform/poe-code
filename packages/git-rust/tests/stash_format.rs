@@ -56,8 +56,68 @@ fn stash_list_formats_requested_fields_in_reflog_order() {
 }
 
 #[test]
-fn stash_list_custom_format_is_empty_without_stashes() {
+fn stash_list_count_and_skip_match_native_git() {
     let fs = repo();
+    for message in ["first", "second"] {
+        fs.write_str("/repo/a", message);
+        git(&fs, &["stash", "push", "-m", message]);
+    }
+    let stash_ref = git(&fs, &["rev-parse", "refs/stash"]);
+    let reflog = fs.read_str("/repo/.git/logs/refs/stash").unwrap();
+    let config = fs.read_str("/repo/.git/config").unwrap();
+    fs.write_str("/repo/a", "unsaved\n");
+
+    // Recorded native Git 2.56.1 selections, newest first, retaining reflog indices.
+    for (options, indices) in [
+        (vec![], vec![0, 1]),
+        (vec!["-1"], vec![0]),
+        (vec!["-n", "1"], vec![0]),
+        (vec!["-n1"], vec![0]),
+        (vec!["--max-count=1"], vec![0]),
+        (vec!["--max-count", "1"], vec![0]),
+        (vec!["--max-count=0"], vec![]),
+        (vec!["-0"], vec![]),
+        (vec!["-2"], vec![0, 1]),
+        (vec!["--max-count=8"], vec![0, 1]),
+        (vec!["--skip=1"], vec![1]),
+        (vec!["--skip", "1"], vec![1]),
+        (vec!["--skip=2"], vec![]),
+        (vec!["--skip=8"], vec![]),
+        (vec!["--skip=1", "-1"], vec![1]),
+        (vec!["-1", "--skip=1"], vec![1]),
+        (vec!["--skip=0", "-1"], vec![0]),
+    ] {
+        for format in [None, Some("%gd"), Some("format:%gd"), Some("tformat:%gd")] {
+            let mut args = vec!["stash", "list"];
+            args.extend(&options);
+            if let Some(format) = format {
+                args.extend(["--format", format]);
+            }
+            let mut expected = indices.iter().map(|index| {
+                let selector = format!("stash@{{{index}}}");
+                if format.is_none() {
+                    let message = ["second", "first"][*index];
+                    format!("{selector}: On main: {message}")
+                } else {
+                    selector
+                }
+            }).collect::<Vec<_>>().join("\n");
+            if !indices.is_empty() && format != Some("format:%gd") {
+                expected.push('\n');
+            }
+            assert_eq!(git(&fs, &args), expected, "{args:?}");
+        }
+    }
+    assert_eq!(git(&fs, &["rev-parse", "refs/stash"]), stash_ref);
+    assert_eq!(fs.read_str("/repo/.git/logs/refs/stash").unwrap(), reflog);
+    assert_eq!(fs.read_str("/repo/.git/config").unwrap(), config);
+    assert_eq!(fs.read_str("/repo/a").unwrap(), "unsaved\n");
+}
+
+#[test]
+fn stash_list_is_empty_without_stashes() {
+    let fs = repo();
+    assert_eq!(git(&fs, &["stash", "list"]), "");
     for format in ["%H", "%gd", ""] {
         assert_eq!(
             git(&fs, &["stash", "list", &format!("--format={format}")]),

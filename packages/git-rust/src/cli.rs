@@ -2389,6 +2389,8 @@ pub fn execute_git_cli_with_input(
         "stash" => {
             if sub_args.first() == Some(&"list") {
                 let mut format = None;
+                let mut count = usize::MAX;
+                let mut skip = 0;
                 let mut args = sub_args[1..].iter().copied();
                 while let Some(arg) = args.next() {
                     if arg == "--format" {
@@ -2398,23 +2400,46 @@ pub fn execute_git_cli_with_input(
                         format = Some(value);
                     } else if let Some(value) = arg.strip_prefix("--format=") {
                         format = Some(value);
+                    } else if matches!(arg, "-n" | "--max-count")
+                        || arg.starts_with("--max-count=")
+                        || arg.starts_with("-n")
+                        || arg.strip_prefix('-').is_some_and(|value| {
+                            !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
+                        })
+                    {
+                        let value = if matches!(arg, "-n" | "--max-count") {
+                            args.next().unwrap_or("")
+                        } else {
+                            arg.strip_prefix("--max-count=")
+                                .or_else(|| arg.strip_prefix("-n"))
+                                .unwrap_or(&arg[1..])
+                        };
+                        let Ok(value) = value.parse::<usize>() else {
+                            return CliResult::err(129, "error: invalid maximum commit count\n");
+                        };
+                        count = value;
+                    } else if arg == "--skip" || arg.starts_with("--skip=") {
+                        let value = arg.strip_prefix("--skip=")
+                            .unwrap_or_else(|| args.next().unwrap_or(""));
+                        skip = value.parse::<usize>().unwrap_or(0);
                     }
                 }
+                let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))
+                    .read_stash_reflogs(fs, format.is_none());
+                let entries = entries.iter().enumerate().skip(skip).take(count);
+                let mut out = String::new();
                 if let Some(format) = format {
                     let terminate = !format.starts_with("format:");
                     let template = format.strip_prefix("format:")
                         .or_else(|| format.strip_prefix("tformat:"))
                         .unwrap_or(format);
-                    let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))
-                        .read_stash_reflogs(fs, false);
-                    let mut out = String::new();
-                    for (index, entry) in entries.iter().enumerate() {
+                    for (output_index, (index, entry)) in entries.enumerate() {
                         let oid = entry.split_whitespace().nth(1).unwrap_or("");
                         let commit = match crate::read_commit(fs, &gitdir, oid) {
                             Ok(commit) => commit,
                             Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
                         };
-                        if index > 0 && !terminate {
+                        if output_index > 0 && !terminate {
                             out.push('\n');
                         }
                         out.push_str(&format_commit(&commit, template, Some(&format!("stash@{{{index}}}"))));
@@ -2422,8 +2447,13 @@ pub fn execute_git_cli_with_input(
                             out.push('\n');
                         }
                     }
-                    return CliResult::ok(out);
+                } else {
+                    for (_, entry) in entries {
+                        out.push_str(entry);
+                        out.push('\n');
+                    }
                 }
+                return CliResult::ok(out);
             }
             if get_config(fs, &gitdir, "user.name").is_none() {
                 let _ = set_config(fs, &gitdir, "user.name", Some("Git User"), false);
@@ -2528,7 +2558,6 @@ pub fn execute_git_cli_with_input(
                 Some("apply") if sub_args.contains(&"--index") => Some("apply-index"),
                 Some("apply") => Some("apply"),
                 Some("drop") => Some("drop"),
-                Some("list") => Some("list"),
                 Some("clear") => Some("clear"),
                 _ => Some("push"),
             };

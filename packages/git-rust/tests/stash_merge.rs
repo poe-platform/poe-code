@@ -92,7 +92,7 @@ fn stash_merges_separate_edits_and_preserves_unrelated_local_changes() {
         assert_eq!(git(&fs, &["rev-parse", "HEAD"]), head);
         assert_eq!(
             git(&fs, &["stash", "list"]),
-            if op == "pop" { "\n" } else { &stash }
+            if op == "pop" { "" } else { &stash }
         );
     }
 }

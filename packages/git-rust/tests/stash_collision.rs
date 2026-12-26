@@ -60,7 +60,7 @@ fn stash_pop_restores_missing_file_and_drops_stash() {
     git(&fs, &["stash", "pop"]);
     assert_eq!(fs.read_str("/repo/scratch.txt").as_deref(), Some("saved\n"));
     assert_eq!(fs.read_str("/repo/unrelated").as_deref(), Some("keep\n"));
-    assert_eq!(git(&fs, &["stash", "list"]), "\n");
+    assert_eq!(git(&fs, &["stash", "list"]), "");
 }
 
 #[test]

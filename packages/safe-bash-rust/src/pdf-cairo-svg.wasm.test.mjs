@@ -357,7 +357,9 @@ for (const runtime of ["TypeScript", "Rust"]) {
         }
         await writeFuseFile(fs, "/out.svg", new TextEncoder().encode("keep"));
         const empty = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 2 -o /in.pdf /out.svg");
-        assert.equal(empty.exitCode, 0);
+        // Poppler rejects an empty parity selection; the pinned TypeScript port returns 0.
+        assert.equal(empty.exitCode, runtime === "Rust" ? 99 : 0);
+        assert.equal(empty.stderr, runtime === "Rust" ? "Invalid even/odd page selection, no pages match criteria.\n" : "");
         assert.equal(empty.stdout, "");
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
         const invalid = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 3 /in.pdf /out.svg");

@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `csvcut -H` follows the csvkit 2.2.0 / agate 1.14.2 generated-header policy recorded on Linux CPython 3.12.3: `a` through `z`, then `aa`, `bb`, through `zz`, then `aaa`, `bbb`, and so on. For 29 fields, `csvcut -H -c 26-29` emits `z,aa,bb,cc` above the unchanged selected data. This is a version-specific compatibility policy. Generated headers obey memory, work, and cancellation limits; input and output retain the shell's byte limits and virtual filesystem ownership.
+
 Native `file -p` / `--preserve-date` enables noatime on the retained content handle before reading. Memory and Linux filesystems support it, including through mounts and overlays. Unsupported providers fail before content reads and release the handle; ordinary reads still update access time.
 
 Native `file` escapes control characters, Unicode line separators, bidi controls, and invalid UTF-8 name bytes as three-digit bytewise octal sequences. Its portable profile preserves other valid Unicode in every locale and aligns descriptions using rendered name widths. `-r` or `--raw` preserves name bytes; the same choice applies to symlink targets and missing-file messages. Each `-f` list retains its option snapshot and its own alignment; `-n` streams list records without alignment. `-0` retains escaping, while `-00` also suppresses padding. File contents and lookup names stay unchanged, with work, cancellation, memory, and output limits still enforced.

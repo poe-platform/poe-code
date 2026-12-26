@@ -10672,17 +10672,8 @@ fn append_xan_selected_row(out: &mut String, row: &[String], selected: &[usize],
 }
 
 fn default_csvkit_col_name(index: usize) -> String {
-    let mut n = index;
-    let mut chars = Vec::new();
-    loop {
-        chars.push((b'a' + (n % 26) as u8) as char);
-        if n < 26 {
-            break;
-        }
-        n = n / 26 - 1;
-    }
-    chars.reverse();
-    chars.into_iter().collect()
+    // csvkit 2.2.0 / agate 1.14.2 letter_name: a..z, aa, bb, ..zz, aaa, ...
+    char::from(b'a' + (index % 26) as u8).to_string().repeat(index / 26 + 1)
 }
 
 fn default_csvkit_headers(count: usize) -> Vec<String> {
@@ -12121,6 +12112,15 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
+    if text.len() > budget.limits.max_input_bytes {
+        return err_out(
+            &budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxInputBytes",
+                budget.limits.max_input_bytes,
+            )),
+            1,
+        );
+    }
     // csvcut uses even a blank first record as its zero-column header.
     let rows: Vec<_> = map_csv_records(
         &text,
@@ -12148,8 +12148,23 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         return ok_out(&out);
     }
 
+    let header_memory = budget.alloc_guard.scope();
     let headers: Vec<String> = if no_header_row {
-        default_csvkit_headers(rows[0].len())
+        let headers = (0..rows[0].len())
+            .map(|index| {
+                budget.tick_loop()?;
+                // Repeated-letter names grow with width. Admit the stored name,
+                // projected copy and formatted output before allocating it.
+                header_memory.reserve(
+                    (index / 26 + 1 + std::mem::size_of::<String>()).saturating_mul(3),
+                )?;
+                Ok(default_csvkit_col_name(index))
+            })
+            .collect::<Result<Vec<_>, String>>();
+        match headers {
+            Ok(headers) => headers,
+            Err(error) => return err_out(&format!("csvcut: {error}\n"), 1),
+        }
     } else {
         rows[0].clone()
     };

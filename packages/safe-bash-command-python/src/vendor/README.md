@@ -31,6 +31,22 @@ replacement stubs, embeds the standard library, and applies Asyncify only to
 `python_threads.yield`. Build tools and intermediate files are removed afterward.
 Normal package builds copy the checked-in binary and license files.
 
+`process-clocks.c` replaces SDK 20's `times()` at link time. The SDK returned
+nanoseconds where POSIX callers expect `_SC_CLK_TCK` ticks (100 per second),
+inflating CPython's `time.process_time()` and `time.process_time_ns()` by
+10,000,000. The replacement converts both the `tms` fields and the elapsed
+return value to those ticks, preserving the SDK's emulated clock and startup
+origin. `clock()`, `perf_counter()`, and `monotonic()` keep their existing units.
+The SDK's process clock uses elapsed monotonic time, including waits; it does
+**not** measure actual CPU consumption. Both the command worker and native Rust
+host load this same binary.
+
+```mermaid
+flowchart LR
+    Clock["WASI monotonic nanoseconds"] --> Times["times(): 100 ticks per second"]
+    Times --> Python["CPython: seconds or nanoseconds"]
+```
+
 The recipe also authenticates `posix.c` from SDK 20's wasi-libc revision
 `1dfe5c302d1c5ab621f7abf04620fae92700fd22` and applies
 `wasi-libc-linkat.patch`. Its `__wasilibc_link` used the same scratch buffer

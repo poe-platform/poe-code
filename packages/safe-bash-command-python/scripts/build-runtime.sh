@@ -45,6 +45,7 @@ for symbol in pthread_create pthread_self pthread_key_create pthread_key_delete 
 done
 "$build_dir/wasi-sdk-20.0/bin/clang" -O2 \
   -I"$build_dir/python/include/python3.12" "$package_dir/src/vendor/threads.c" \
+  "$package_dir/src/vendor/process-clocks.c" \
   "$build_dir/posix.c" \
   -L"$build_dir/python/lib/wasm32-wasi" -lpython3.12 \
   -lwasi-emulated-getpid -lwasi-emulated-signal -lwasi-emulated-process-clocks \

@@ -15,6 +15,11 @@ download() {
 
 download https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-20/wasi-sdk-20.0-linux.tar.gz \
   7030139d495a19fbeccb9449150c2b1531e15d8fb74419872a719a7580aad0f9 sdk.tar.gz
+# This is the wasi-libc revision shipped in SDK 20. Keep its two-path
+# translation buffers distinct without changing the runtime/toolchain versions.
+download https://raw.githubusercontent.com/WebAssembly/wasi-libc/1dfe5c302d1c5ab621f7abf04620fae92700fd22/libc-bottom-half/sources/posix.c \
+  701a43a5c3c00f8fd6936fb8af7af625f07b008e7b94c808c8ee26cff12cb1d4 posix.c
+patch --directory="$build_dir" -p1 < "$package_dir/src/vendor/wasi-libc-linkat.patch"
 download https://github.com/vmware-archive/webassembly-language-runtimes/releases/download/python/3.12.0%2B20231211-040d5a6/libpython-3.12.0-wasi-sdk-20.0.tar.gz \
   f46bc497afbebc90966f3bc03a0de9697338227cc94a99abf8f1bebd2a7f087a python.tar.gz
 download https://github.com/kateinoigakukun/wasi-vfs/releases/download/v0.6.3/libwasi_vfs-wasm32-unknown-unknown.zip \
@@ -40,6 +45,7 @@ for symbol in pthread_create pthread_self pthread_key_create pthread_key_delete 
 done
 "$build_dir/wasi-sdk-20.0/bin/clang" -O2 \
   -I"$build_dir/python/include/python3.12" "$package_dir/src/vendor/threads.c" \
+  "$build_dir/posix.c" \
   -L"$build_dir/python/lib/wasm32-wasi" -lpython3.12 \
   -lwasi-emulated-getpid -lwasi-emulated-signal -lwasi-emulated-process-clocks \
   -Wl,-z,stack-size=524288 -Wl,--stack-first -Wl,--initial-memory=10485760 \

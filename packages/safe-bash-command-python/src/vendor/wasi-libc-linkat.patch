@@ -1,0 +1,11 @@
+--- a/posix.c
++++ b/posix.c
+@@ -366,7 +366,7 @@
+ {
+     char *old_relative_path;
+     char *new_relative_path;
+-    int old_dirfd = find_relpath(oldpath, &old_relative_path);
++    int old_dirfd = find_relpath_alt(oldpath, &old_relative_path);
+     int new_dirfd = find_relpath(newpath, &new_relative_path);
+ 
+     // If we can't find a preopen for it, fail as if we can't find the path.

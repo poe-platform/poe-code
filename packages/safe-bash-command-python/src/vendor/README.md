@@ -31,6 +31,23 @@ replacement stubs, embeds the standard library, and applies Asyncify only to
 `python_threads.yield`. Build tools and intermediate files are removed afterward.
 Normal package builds copy the checked-in binary and license files.
 
+The recipe also authenticates `posix.c` from SDK 20's wasi-libc revision
+`1dfe5c302d1c5ab621f7abf04620fae92700fd22` and applies
+`wasi-libc-linkat.patch`. Its `__wasilibc_link` used the same scratch buffer
+for both operands, so translating the destination overwrote the source when
+`os.link` received two absolute paths and explicit directory descriptors.
+The patch uses the existing alternate buffer for the source, as `link` and
+`rename` already do. Linking the patched object before libc replaces that
+SDK object while retaining its path lookup, flags, and host confinement.
+
+```mermaid
+flowchart LR
+    Source["Absolute source"] --> Alternate["Alternate path buffer"]
+    Destination["Absolute destination"] --> Primary["Primary path buffer"]
+    Alternate --> Link["WASI path_link consumes both paths"]
+    Primary --> Link
+```
+
 The upstream interpreter sources are at
 <https://github.com/python/cpython/tree/v3.12.0>, and its static-library recipe is
 at <https://github.com/vmware-archive/webassembly-language-runtimes/tree/040d5a6/python/v3.12.0>.

@@ -42,6 +42,94 @@ fn native_shell() -> (Shell, MemoryVfs) {
 }
 
 #[test]
+fn native_python_no_user_site_matches_cpython_reference() {
+    let (mut shell, fs) = native_shell();
+    let source = "import sys;print(sys.flags.no_user_site);print(\"|\".join(sys.argv[1:]))";
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/work/check.py",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    // Recorded CPython 3.12.0 outputs, with PYTHONNOUSERSITE unset.
+    for (args, expected) in [
+        ("-s check.py tail".to_owned(), "1\ntail\n"),
+        (format!("-s -c '{source}' tail"), "1\ntail\n"),
+        ("check.py tail".to_owned(), "0\ntail\n"),
+        (format!("-c '{source}' tail"), "0\ntail\n"),
+    ] {
+        let result = shell.exec(&format!("python {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, expected, ""),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn native_python_no_user_site_applies_before_startup_and_preserves_arguments() {
+    let (mut shell, fs) = native_shell();
+    shell
+        .exec("mkdir -p /work/user/lib/python3.12/site-packages; export PYTHONUSERBASE=/work/user")
+        .unwrap();
+    let source = "import site,sys;print(sys.flags.no_user_site, site.ENABLE_USER_SITE, site.getusersitepackages() in sys.path, \"usercustomize\" in sys.modules);print(sys.argv[1:]);print(sys.orig_argv[1:])";
+    for (path, contents) in [
+        ("/work/check.py", source),
+        (
+            "/work/user/lib/python3.12/site-packages/usercustomize.py",
+            "import sys\nsys.user_site_activated = True\n",
+        ),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            path.as_bytes(),
+            contents.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    for (options, flags, original_options) in [
+        ("", "0 True True True", ""),
+        ("-s ", "1 False False False", "'-s', "),
+        ("-s -s ", "1 False False False", "'-s', '-s', "),
+    ] {
+        let code_args = format!("-c '{source}' tail -s");
+        let original_code_args = format!("'-c', '{source}', 'tail', '-s'");
+        for (args, original_args) in [
+            ("check.py tail -s", "'check.py', 'tail', '-s'"),
+            (code_args.as_str(), original_code_args.as_str()),
+            ("-m check tail -s", "'-m', 'check', 'tail', '-s'"),
+            ("- tail -s", "'-', 'tail', '-s'"),
+        ] {
+            let result = shell
+                .exec_with_options(
+                    &format!("python3 {options}{args}"),
+                    ExecOptions {
+                        stdin: Some(source.into()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{options}{args}: {result:?}");
+            assert_eq!(result.stderr, "");
+            assert_eq!(
+                result.stdout,
+                format!("{flags}\n['tail', '-s']\n[{original_options}{original_args}]\n"),
+                "{options}{args}"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
 fn native_python_preserves_exit_status_stderr_and_standard_library() {
     let (mut shell, _) = native_shell();
     let result = shell.exec("python3 -c 'import sys,json,hashlib; print(json.dumps([sys.platform, hashlib.sha256(b\"abc\").hexdigest()])); print(\"failure\", file=sys.stderr); sys.exit(7)'").unwrap();

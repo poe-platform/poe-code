@@ -6,6 +6,10 @@ def _run():
     cwd, command, *args = sys.argv[1:]
     os.chdir(cwd)
     sys.orig_argv = [command, *args]
+    option_count = 0
+    while option_count < len(args) and args[option_count] == '-s':
+        option_count += 1
+    args = args[option_count:]
     namespace = sys.modules['__main__'].__dict__
     del namespace['_run']
     filename = '<stdin>'
@@ -29,7 +33,7 @@ def _run():
     elif not args or args[0] == '-':
         sys.argv = args or ['']
     elif args[0].startswith('-'):
-        print(command + ': native Python supports -c, -m, script files, and stdin', file=sys.stderr)
+        print(command + ': native Python supports -s, -c, -m, script files, and stdin', file=sys.stderr)
         sys.exit(2)
     else:
         sys.argv = args

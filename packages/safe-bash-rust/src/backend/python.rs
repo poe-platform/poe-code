@@ -40,17 +40,18 @@ pub(crate) fn execute(
     let started = Instant::now();
     let module = interpreter()?;
     budget.check_cancelled()?;
-    let argv = [
-        command,
-        "-c",
-        include_str!("python/launch.py"),
-        cwd,
-        command,
-    ]
-    .into_iter()
-    .chain(args.iter().map(String::as_str))
-    .map(str::to_owned)
-    .collect();
+    // Startup options must reach CPython before it imports site. Keep the
+    // original arguments after the launcher for sys.orig_argv.
+    let argv = std::iter::once(command)
+        .chain(
+            args.iter()
+                .map(String::as_str)
+                .take_while(|arg| *arg == "-s"),
+        )
+        .chain(["-c", include_str!("python/launch.py"), cwd, command])
+        .chain(args.iter().map(String::as_str))
+        .map(str::to_owned)
+        .collect();
     let mut host = wasi::Host::new(fs, budget, stdin, argv)?;
     host.env = env
         .iter()

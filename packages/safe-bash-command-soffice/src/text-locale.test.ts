@@ -8,21 +8,28 @@ import { runSofficeCli, runSofficeCliSync } from "./index.js";
 const source = new TextEncoder().encode("{\\rtf1\\ansi Hello from LibreOffice.\\par Second paragraph.}");
 const text = "Hello from LibreOffice.\nSecond paragraph.\n";
 
-for (const [name, env, bom] of [
+for (const sample of [
+  { name: "ASCII", source, text, latin: text },
+  { name: "Unicode", source: new TextEncoder().encode(String.raw`{\rtf1\ansi\ansicpg1252 caf\'e9 \u937? \u8212? \u8220?quote\u8221?.}`),
+    text: "café Ω — “quote”.\n", latin: 'caf\xe9 ? - "quote".\n' }
+]) for (const [name, env, bom, filter = "txt:Text"] of [
   ["C", { LC_ALL: "C" }, false],
   ["C.UTF-8", { LC_ALL: "C.UTF-8" }, true],
   ["LC_ALL precedence", { LC_ALL: "C", LC_CTYPE: "C.UTF-8", LANG: "C.UTF-8" }, false],
   ["LC_CTYPE precedence", { LC_ALL: "", LC_CTYPE: "C", LANG: "C.UTF-8" }, false],
   ["LANG fallback", { LANG: "C" }, false],
-  ["POSIX", { LC_ALL: "POSIX" }, false]
-] as const) it(`Text export honors ${name}`, async () => {
+  ["POSIX", { LC_ALL: "POSIX" }, false],
+  ["UTF-8 precedence", { LC_ALL: "C.UTF-8", LC_CTYPE: "C", LANG: "C" }, true],
+  ["explicit UTF8", { LC_ALL: "C" }, true, "txt:Text:UTF8,LF"]
+] as const) it(`Text export honors ${name} (${sample.name})`, async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/sample.rtf", source);
-  const result = await runSofficeFileCli(["--headless", "--convert-to", "txt:Text", "/sample.rtf"], {
+  await writeFuseFile(fs, "/sample.rtf", sample.source);
+  const result = await runSofficeFileCli(["--headless", "--convert-to", filter, "/sample.rtf"], {
     filesystem: fs, env, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await readFuseFile(fs, "/sample.txt"), new TextEncoder().encode((bom ? "\uFEFF" : "") + text));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/sample.txt")), bom
+    ? Buffer.from("\uFEFF" + sample.text) : Buffer.from(sample.latin, "latin1"));
 });
 
 it("explicit Text (encoded) overrides the C locale", async () => {

@@ -7063,8 +7063,15 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
             && !matches!(input_ext, "pdf" | "xlsx" | "csv" | "ods" | "pptx" | "odp")
             && !explicit_charset && locale.is_some_and(|value| matches!(value.as_str(), "C" | "POSIX")) {
             let text = String::from_utf8_lossy(&output);
+            // Use desktop Writer's Latin-1 default on native and WASM alike.
+            // Only substitute the verified punctuation missing from Latin-1.
             output = text.strip_prefix('\u{feff}').unwrap_or(&text)
-                .chars().map(|character| if character.is_ascii() { character as u8 } else { b'?' }).collect();
+                .chars().map(|character| match character {
+                    '‐' | '‑' | '–' | '—' => b'-',
+                    '‘' | '’' => b'\'',
+                    '“' | '”' => b'"',
+                    _ => u8::try_from(character as u32).unwrap_or(b'?'),
+                }).collect();
         } else if target_ext == "txt" && (input_ext == "docx" || filter_name_raw == Some("Text")
             && !matches!(input_ext, "pdf" | "xlsx" | "csv" | "ods" | "pptx" | "odp"))
             && !output.starts_with(b"\xef\xbb\xbf") {

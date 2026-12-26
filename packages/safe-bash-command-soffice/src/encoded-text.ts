@@ -2,12 +2,11 @@ import { starCalcCsvEncoder } from "./starcalc-csv.js";
 
 export const textEncodings: Readonly<Record<string, string>> = { UTF8: "76", "UTF-8": "76", UNICODE: "65535", "UTF-16": "65535", "UTF-16LE": "65535", "MS_1252": "1", "ISO_8859_1": "12" };
 
-/** The C/POSIX locale selects ASCII unless the filter explicitly selects a charset. */
+/** C/POSIX uses desktop Writer's Latin-1 default, consistently across runtimes. */
 export function localeTextEncoder(env: Readonly<Record<string, string | undefined>>, options?: string): ((bytes: Uint8Array, stream: boolean) => Uint8Array) | undefined {
   const locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
   if (locale !== "C" && locale !== "POSIX" || textEncodings[(options?.split(",")[0] ?? "").toUpperCase()]) return undefined;
-  const decoder = new TextDecoder();
-  return (bytes, stream) => Uint8Array.from(decoder.decode(bytes, { stream }), character => character.codePointAt(0)! < 128 ? character.charCodeAt(0) : 63);
+  return encodedTextEncoder("ISO_8859_1,LF");
 }
 
 /** One decoder and signature per output; retain CRLF pairs across storage chunks. */

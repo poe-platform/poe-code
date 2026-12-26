@@ -75,14 +75,19 @@ for (const maxOutputBytes of [42, 45, 46]) {
   });
 }
 
-for (const [env, filter, bom] of [
+// Desktop LibreOffice Latin-1 bytes are the contract on Rust/WASM too.
+for (const [name, input, unicode, latin] of [
+  ["ASCII", asciiRtf, "Hello from LibreOffice.\nSecond paragraph.\n", "Hello from LibreOffice.\nSecond paragraph.\n"],
+  ["Unicode", String.raw`{\rtf1\ansi\ansicpg1252 caf\'e9 \u937? \u8212? \u8220?quote\u8221?.}`, "café Ω — “quote”.\n", 'caf\xe9 ? - "quote".\n'],
+]) for (const [env, filter, bom] of [
+  [{ LC_ALL: "POSIX" }, "txt:Text", false],
   [{ LC_ALL: "C", LC_CTYPE: "C.UTF-8", LANG: "C.UTF-8" }, "txt:Text", false],
   [{ LC_ALL: "", LC_CTYPE: "C", LANG: "C.UTF-8" }, "txt:Text", false],
   [{ LC_ALL: "", LC_CTYPE: "", LANG: "C" }, "txt:Text", false],
   [{ LC_ALL: "C.UTF-8", LC_CTYPE: "C", LANG: "C" }, "txt:Text", true],
   [{ LC_ALL: "C" }, "txt:Text:UTF8,LF", true],
-]) test(`soffice ordinary Text keeps locale precedence: ${JSON.stringify(env)} ${filter}`, async () => {
-  const shell = new RustWasmBash({ cwd: "/", forceNative: true, env, files: { "/sample.rtf": asciiRtf } });
+]) test(`soffice ordinary Text keeps locale precedence: ${JSON.stringify(env)} ${filter} ${name}`, async () => {
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true, env, files: { "/sample.rtf": input } });
   try {
     const result = await shell.exec(`soffice --convert-to ${filter} sample.rtf`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -90,7 +95,7 @@ for (const [env, filter, bom] of [
     assert.equal(shell._companion, null);
     assert.deepEqual(
       Buffer.from(await readFuseFile(shell.fs, "/sample.txt")),
-      Buffer.from(`${bom ? "\ufeff" : ""}Hello from LibreOffice.\nSecond paragraph.\n`),
+      bom ? Buffer.from(`\ufeff${unicode}`) : Buffer.from(latin, "latin1"),
     );
   } finally { await shell.dispose(); }
 });

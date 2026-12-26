@@ -493,8 +493,8 @@ function wrapCallerInjectedFunction(
                 void settlement.then(exportOutcome).then(resolve, reject);
               };
             });
-            callbacks.active.add(result);
-            void result.then(() => callbacks.active.delete(result), () => callbacks.active.delete(result));
+            callbacks.active.add(settlement);
+            void settlement.then(() => callbacks.active.delete(settlement), () => callbacks.active.delete(settlement));
             return {...invocation, result, start};
           });
         } else if (issued.restored) {

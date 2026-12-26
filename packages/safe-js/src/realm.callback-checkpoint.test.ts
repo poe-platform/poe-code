@@ -10,22 +10,22 @@ it.each([undefined, "after-prefix", "operation"] as const)("closes restored pend
   const options = mode === "operation" ? {callbackScheduling: "after-prefix" as const} : {};
   const callbackScheduling = mode === "operation" ? undefined : mode;
   const outer = declareHostOperation(async (callback: () => Promise<unknown>) => {
-    const pending = callback();
+    const pending = realm.startCallback(callback);
+    await pending.synchronous;
     entered();
-    return await pending;
+    return await pending.result;
   }, "re-issue", options);
   let realm = createRealm({callbackScheduling, bindings: {outer}});
   let execution = realm.evaluate("await outer(async () => await new Promise(() => {}));").catch(error => error);
   try {
     await Promise.race([ready, execution.then(result => {throw result;})]);
-    await setImmediate(); await realm.pause();
+    await realm.pause();
     const snapshot = JSON.parse(await dump(realm));
     await realm.close(); await execution;
     ready = new Promise<void>(resolve => {entered = resolve;});
     realm = createRealm({snapshot, callbackScheduling, bindings: {outer}});
     execution = realm.evaluate("return 0;").catch(error => error);
     await Promise.race([ready, execution.then(result => {throw result;})]);
-    await setImmediate();
     await realm.close(); await execution;
   } finally {await realm.close(); await execution;}
 });

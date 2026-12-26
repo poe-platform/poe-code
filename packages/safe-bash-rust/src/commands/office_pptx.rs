@@ -325,7 +325,7 @@ pub(super) fn blocks(slides: &[Slide]) -> Vec<Block> {
             s.paragraphs
                 .iter()
                 .enumerate()
-                .map(|(i, p)| Block::Text(p.clone(), i == 0))
+                .map(|(i, p)| Block::Text(p.clone(), i == 0, Vec::new()))
         })
         .collect()
 }

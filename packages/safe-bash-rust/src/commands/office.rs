@@ -4,6 +4,7 @@ use crate::commands::structured::{
 };
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::ops::Range;
 
 pub(super) const SOURCE_LOAD_ERROR: &str = "Error: source file could not be loaded\n";
 
@@ -98,7 +99,7 @@ pub(super) fn plain_blocks(blocks: &[DocumentBlock]) -> Vec<Block> {
         .iter()
         .map(|b| match b {
             DocumentBlock::Paragraph { text, heading, .. } => {
-                Block::Text(text.value.clone(), *heading)
+                Block::Text(text.value.clone(), *heading, Vec::new())
             }
             DocumentBlock::Table(rows) => Block::Table(
                 rows.iter()
@@ -106,7 +107,7 @@ pub(super) fn plain_blocks(blocks: &[DocumentBlock]) -> Vec<Block> {
                     .collect(),
                 0,
             ),
-            DocumentBlock::Image { .. } | DocumentBlock::PageSize(_) | DocumentBlock::PageBreak(_) => Block::Text(String::new(), false),
+            DocumentBlock::Image { .. } | DocumentBlock::PageSize(_) | DocumentBlock::PageBreak(_) => Block::Text(String::new(), false, Vec::new()),
         })
         .collect()
 }
@@ -180,14 +181,24 @@ pub(super) fn document_html(blocks: &[DocumentBlock], title: &str) -> String {
     out
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct InlineStyle {
+    bold: bool,
+    italic: bool,
+    underline: bool,
+}
+
 pub(super) enum Block {
-    Text(String, bool),
+    Text(String, bool, Vec<(Range<usize>, InlineStyle)>),
     Preformatted(String),
     Table(Vec<Vec<String>>, u32), // Authored HTML border width in pixels; zero means absent.
     PageBreak,
     SectionBreak(&'static str),
 }
-pub(super) fn rtf_blocks(input: &str, budget: &crate::ExecutionBudget) -> Result<Vec<Block>, String> {
+pub(super) fn rtf_blocks(
+    input: &str,
+    budget: &crate::ExecutionBudget,
+) -> Result<Vec<Block>, String> {
     let rendered = crate::commands::structured::read_rtf_text(input, budget)?;
     let mut blocks = Vec::new();
     let mut start = 0;
@@ -195,16 +206,24 @@ pub(super) fn rtf_blocks(input: &str, budget: &crate::ExecutionBudget) -> Result
         // A section terminates the current paragraph, including an empty one
         // after an explicit \par. Keep its metadata separate from visible text.
         for line in rendered.text[start..end].split('\n') {
-            blocks.push(Block::Text(line.trim().to_owned(), blocks.is_empty()));
+            blocks.push(Block::Text(
+                line.trim().to_owned(),
+                blocks.is_empty(),
+                Vec::new(),
+            ));
         }
         blocks.push(Block::SectionBreak(kind));
         start = end;
     }
     for line in rendered.text[start..].lines() {
-        blocks.push(Block::Text(line.trim().to_owned(), blocks.is_empty()));
+        blocks.push(Block::Text(
+            line.trim().to_owned(),
+            blocks.is_empty(),
+            Vec::new(),
+        ));
     }
     if matches!(blocks.last(), Some(Block::SectionBreak(_))) {
-        blocks.push(Block::Text(String::new(), false));
+        blocks.push(Block::Text(String::new(), false, Vec::new()));
     }
     Ok(blocks)
 }
@@ -221,52 +240,91 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
     let mut blocks = Vec::new();
     let mut tables: Vec<Table> = Vec::new();
     let mut buf = String::new();
+    let mut styles: Vec<(Range<usize>, InlineStyle)> = Vec::new();
     let mut heading = false;
     let mut preformatted = false;
     let mut pre_start = false;
     let mut body_started = false;
     let mut lists: Vec<Option<usize>> = Vec::new();
     let mut marker = String::new();
-    let flush =
-        |blocks: &mut Vec<Block>, buf: &mut String, heading, preformatted, marker: &mut String| {
-            let value = if preformatted {
-                let mut text = String::with_capacity(buf.len());
-                let mut column = 0;
-                for ch in buf.chars() {
-                    if ch == '\t' {
-                        let spaces = 8 - column % 8;
-                        text.extend(std::iter::repeat_n(' ', spaces));
-                        column += spaces;
-                    } else {
-                        text.push(ch);
-                        column = if ch == '\n' { 0 } else { column + 1 };
+    let flush = |blocks: &mut Vec<Block>,
+                 buf: &mut String,
+                 styles: &mut Vec<(Range<usize>, InlineStyle)>,
+                 heading,
+                 preformatted,
+                 marker: &mut String| {
+        let value = if preformatted {
+            let mut text = String::with_capacity(buf.len());
+            let mut column = 0;
+            for ch in buf.chars() {
+                if ch == '\t' {
+                    let spaces = 8 - column % 8;
+                    text.extend(std::iter::repeat_n(' ', spaces));
+                    column += spaces;
+                } else {
+                    text.push(ch);
+                    column = if ch == '\n' { 0 } else { column + 1 };
+                }
+            }
+            text
+        } else {
+            buf.split('\n')
+                .map(|line| {
+                    line.split_ascii_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .trim()
+                        .to_owned()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if !value.is_empty() {
+            let mut normalized: Vec<(Range<usize>, InlineStyle)> = Vec::new();
+            if !preformatted && !styles.is_empty() {
+                // Normalization only removes characters or collapses ASCII
+                // whitespace. Retain the source style for each surviving character.
+                let mut source = buf.char_indices();
+                let mut spans = styles.iter().peekable();
+                for (offset, ch) in value.char_indices() {
+                    let (original, _) = source
+                        .find(|(_, c)| *c == ch || ch == ' ' && c.is_ascii_whitespace())
+                        .unwrap();
+                    while spans.peek().is_some_and(|(range, _)| range.end <= original) {
+                        spans.next();
+                    }
+                    if let Some((range, style)) = spans.peek()
+                        && range.contains(&original)
+                    {
+                        let start = marker.len() + offset;
+                        let end = start + ch.len_utf8();
+                        if let Some((previous, previous_style)) = normalized.last_mut()
+                            && previous.end == start
+                            && previous_style == style
+                        {
+                            previous.end = end;
+                        } else {
+                            normalized.push((start..end, *style));
+                        }
                     }
                 }
-                text
-            } else {
-                buf.split('\n')
-                    .map(|line| {
-                        line.split_ascii_whitespace()
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            .trim()
-                            .to_owned()
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-            if !value.is_empty() {
-                let text = std::mem::take(marker) + &value;
-                blocks.push(if preformatted {
-                    Block::Preformatted(text)
-                } else {
-                    Block::Text(text, heading)
-                });
             }
-            buf.clear();
-        };
-    let mut stack: Vec<_> = dom.iter().rev().map(|n| (n, false)).collect();
-    while let Some((node, exit)) = stack.pop() {
+            let text = std::mem::take(marker) + &value;
+            blocks.push(if preformatted {
+                Block::Preformatted(text)
+            } else {
+                Block::Text(text, heading, normalized)
+            });
+        }
+        buf.clear();
+        styles.clear();
+    };
+    let mut stack: Vec<_> = dom
+        .iter()
+        .rev()
+        .map(|n| (n, false, InlineStyle::default()))
+        .collect();
+    while let Some((node, exit, mut style)) = stack.pop() {
         let el = match node {
             HtmlNode::Text(t) => {
                 body_started |= !t.trim().is_empty();
@@ -294,6 +352,9 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                         c.push_str(&text);
                     }
                 } else {
+                    if style != InlineStyle::default() && !text.is_empty() {
+                        styles.push((buf.len()..buf.len() + text.len(), style));
+                    }
                     buf.push_str(&text);
                 }
                 continue;
@@ -301,6 +362,9 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
             HtmlNode::Element(el) => el,
         };
         let tag = el.tag.as_str();
+        style.bold |= matches!(tag, "b" | "strong");
+        style.italic |= matches!(tag, "i" | "em");
+        style.underline |= tag == "u";
         if matches!(tag, "head" | "script" | "style" | "template")
             || tag == "title" && !body_started
         {
@@ -330,7 +394,14 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
         if tag == "table" {
             if !exit {
                 if tables.is_empty() {
-                    flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
+                    flush(
+                        &mut blocks,
+                        &mut buf,
+                        &mut styles,
+                        heading,
+                        preformatted,
+                        &mut marker,
+                    );
                 }
                 tables.push(Table::default());
             } else {
@@ -355,8 +426,12 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                             .bytes()
                             .take_while(u8::is_ascii_digit)
                             .fold(None, |width: Option<u32>, digit| {
-                                Some(width.unwrap_or(0).saturating_mul(10)
-                                    .saturating_add(u32::from(digit - b'0')))
+                                Some(
+                                    width
+                                        .unwrap_or(0)
+                                        .saturating_mul(10)
+                                        .saturating_add(u32::from(digit - b'0')),
+                                )
                             });
                         match width {
                             Some(_) if value.starts_with('-') => 0,
@@ -393,7 +468,14 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
             if exit && buf.ends_with('\n') {
                 buf.pop();
             }
-            flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
+            flush(
+                &mut blocks,
+                &mut buf,
+                &mut styles,
+                heading,
+                preformatted,
+                &mut marker,
+            );
             preformatted = !exit;
             pre_start = !exit;
             heading = false;
@@ -402,7 +484,14 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 buf.push('\n');
             }
         } else if boundary {
-            flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
+            flush(
+                &mut blocks,
+                &mut buf,
+                &mut styles,
+                heading,
+                preformatted,
+                &mut marker,
+            );
             let property = if exit {
                 "page-break-after"
             } else {
@@ -444,14 +533,24 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 }
             }
         } else if tag == "br" && !exit {
+            if style != InlineStyle::default() {
+                styles.push((buf.len()..buf.len() + 1, style));
+            }
             buf.push('\n');
         }
         if !exit {
-            stack.push((node, true));
-            stack.extend(el.children.iter().rev().map(|n| (n, false)));
+            stack.push((node, true, style));
+            stack.extend(el.children.iter().rev().map(|n| (n, false, style)));
         }
     }
-    flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
+    flush(
+        &mut blocks,
+        &mut buf,
+        &mut styles,
+        heading,
+        preformatted,
+        &mut marker,
+    );
     Some(blocks)
 }
 
@@ -645,7 +744,7 @@ pub(super) fn blocks(
             paragraphs
                 .iter()
                 .enumerate()
-                .map(|(i, t)| Block::Text(t.clone(), i == 0))
+                .map(|(i, t)| Block::Text(t.clone(), i == 0, Vec::new()))
                 .collect(),
         );
     }
@@ -654,8 +753,8 @@ pub(super) fn blocks(
             .lines()
             .filter(|l| !l.trim().is_empty())
             .map(|l| match l.strip_prefix("# ") {
-                Some(t) => Block::Text(t.trim().to_owned(), true),
-                None => Block::Text(l.to_owned(), false),
+                Some(t) => Block::Text(t.trim().to_owned(), true, Vec::new()),
+                None => Block::Text(l.to_owned(), false, Vec::new()),
             })
             .collect(),
     )
@@ -664,7 +763,7 @@ pub(super) fn text(blocks: &[Block], separator: &str) -> String {
     let lines = blocks
         .iter()
         .filter_map(|b| Some(match b {
-            Block::Text(t, _) | Block::Preformatted(t) => t.clone(),
+            Block::Text(t, _, _) | Block::Preformatted(t) => t.clone(),
             Block::Table(rows, _) => rows
                 .iter()
                 .map(|r| r.join("\t"))
@@ -686,7 +785,7 @@ pub(super) fn html(blocks: &[Block], title: &str) -> String {
             Block::Preformatted(t) => {
                 writeln!(out, "<pre>{}</pre>", html_escape_str(t)).unwrap();
             }
-            Block::Text(t, h) => {
+            Block::Text(t, h, _) => {
                 let tag = if *h { "h1" } else { "p" };
                 writeln!(out, "<{tag}>{}</{tag}>", html_escape_str(t)).unwrap();
             }
@@ -734,37 +833,67 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
         }
     };
     for (index, block) in blocks.iter().enumerate() {
-        let heading = matches!(block, Block::Text(_, true));
+        let heading = matches!(block, Block::Text(_, true, _));
         match block {
             Block::PageBreak => page_break = true,
             Block::SectionBreak(_) => {}
-            Block::Text(t, _) => {
+            Block::Text(t, _, styles) => {
                 let section = match blocks.get(index + 1) {
                     Some(Block::SectionBreak(kind)) => Some(*kind),
                     _ => None,
                 };
                 paragraph(&mut xml, heading, &mut page_break, section);
-                xml.push_str("<w:r>");
-                for (index, line) in t.split('\n').enumerate() {
-                    if index > 0 {
-                        xml.push_str("<w:br/>");
+                let mut position = 0;
+                let mut spans = styles.iter().peekable();
+                loop {
+                    let (end, style) = match spans.peek() {
+                        Some((range, _)) if range.start == position => {
+                            let (range, style) = spans.next().unwrap();
+                            (range.end, *style)
+                        }
+                        Some((range, _)) => (range.start, InlineStyle::default()),
+                        None => (t.len(), InlineStyle::default()),
+                    };
+                    xml.push_str("<w:r>");
+                    if style != InlineStyle::default() {
+                        xml.push_str("<w:rPr>");
+                        if style.bold {
+                            xml.push_str("<w:b/>");
+                        }
+                        if style.italic {
+                            xml.push_str("<w:i/>");
+                        }
+                        if style.underline {
+                            xml.push_str("<w:u w:val=\"single\"/>");
+                        }
+                        xml.push_str("</w:rPr>");
                     }
-                    for (index, text) in line.split('\t').enumerate() {
+                    for (index, line) in t[position..end].split('\n').enumerate() {
                         if index > 0 {
-                            xml.push_str("<w:tab/>");
+                            xml.push_str("<w:br/>");
                         }
-                        let space = if text.starts_with(' ') || text.ends_with(' ') {
-                            " xml:space=\"preserve\""
-                        } else {
-                            ""
-                        };
-                        write!(xml, "<w:t{space}>{}</w:t>", escape(text)).ok()?;
-                        if xml.len() > limit {
-                            return None;
+                        for (index, text) in line.split('\t').enumerate() {
+                            if index > 0 {
+                                xml.push_str("<w:tab/>");
+                            }
+                            let space = if text.starts_with(' ') || text.ends_with(' ') {
+                                " xml:space=\"preserve\""
+                            } else {
+                                ""
+                            };
+                            write!(xml, "<w:t{space}>{}</w:t>", escape(text)).ok()?;
+                            if xml.len() > limit {
+                                return None;
+                            }
                         }
+                    }
+                    xml.push_str("</w:r>");
+                    position = end;
+                    if position == t.len() {
+                        break;
                     }
                 }
-                xml.push_str("</w:r></w:p>");
+                xml.push_str("</w:p>");
             }
             Block::Preformatted(t) => {
                 for line in t.split('\n') {

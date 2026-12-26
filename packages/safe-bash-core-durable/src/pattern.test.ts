@@ -30,9 +30,9 @@ test("pattern work bounds compilation and backtracking before unbounded matching
   }
 });
 
-test("unsupported character classes fail explicitly", () => {
+test("unknown character classes contribute no matching characters", () => {
   for (const pattern of ["[[:unknown:]]", "[[:constructor:]]"]) {
-    assert.throws(() => matchPattern("a", pattern, () => {}), /unsupported/i);
+    assert.equal(matchPattern("a", pattern, () => {}), false);
   }
 });
 

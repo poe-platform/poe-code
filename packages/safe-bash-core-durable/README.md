@@ -846,6 +846,10 @@ as `[:alpha:]`, `[:digit:]` and `[:space:]` follow Unicode classifications unles
 settings defer to the next variable. Those two locales select ASCII classes.
 Pathname traversal saves its selected class locale across pauses and signals.
 The same classes apply to case conversion, edge removal and replacement.
+Backslash-quoted class names such as `[:a\lpha:]` retain their meaning. Unknown
+names contribute no matching characters; other members of the bracket expression
+still match, and negation applies normally. Checkpoints preserve these patterns
+through pathname filtering, replacement and signal delivery.
 Extended patterns are always supported in `[[ … ]]` comparisons. Use
 `shopt -s extglob` to enable `?(…)`, `*(…)`, `+(…)`, `@(…)` and `!(…)` in pathname
 expansion, case selection, parameter removal/replacement, and case conversion.

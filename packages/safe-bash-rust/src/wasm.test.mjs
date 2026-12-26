@@ -17237,7 +17237,7 @@ test("expr counts and slices bytes or characters using LC_CTYPE, and orders stri
 test("expr uses anchored basic regular expressions for match and colon", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const [text, pattern] of [
       ["(ab)+?", "(ab)+?"], ["abcd", "a\\|abcd"], ["bc", "a\\|c"], ["", "^$"],
@@ -17252,7 +17252,13 @@ test("expr uses anchored basic regular expressions for match and colon", async (
       for (const args of ["'" + text + "' : '" + pattern + "'", "match '" + text + "' '" + pattern + "'"]) {
         const script = "expr " + args;
         const a = await js.exec(script), b = await rs.exec(script);
-        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], script);
+        // The native portable BRE profile deliberately rejects collating symbols and non-ASCII patterns.
+        if(pattern === "[[.a.]]" || pattern === "é") {
+          assert.deepEqual([a.exitCode,a.stdout,a.stderr],pattern === "[[.a.]]" ? [0,"1\n",""] : [1,"0\n",""]);
+          assert.deepEqual([b.exitCode,b.stdout,b.stderr],[2,"",pattern === "[[.a.]]"
+            ? "expr: unsupported BRE: collating symbols and equivalence classes\n"
+            : "expr: unsupported BRE: portable expr requires non-NUL ASCII patterns\n"]);
+        } else assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], script);
       }
     }
   } finally { await rs.dispose(); }

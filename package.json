@@ -530,7 +530,7 @@
     "safe-bash-command-trash": "npm:@poe-platform/safe-bash-command-trash@0.0.45",
     "safe-bash-command-enable": "npm:@poe-platform/safe-bash-command-enable@0.0.46",
     "safe-bash-command-basenc": "npm:@poe-platform/safe-bash-command-basenc@0.0.38",
-    "safe-bash-command-stdbuf": "npm:@poe-platform/safe-bash-command-stdbuf@0.0.43",
+    "safe-bash-command-stdbuf": "npm:@poe-platform/safe-bash-command-stdbuf@0.0.45",
     "safe-bash-command-col": "npm:@poe-platform/safe-bash-command-col@0.0.45",
     "safe-bash-command-colrm": "npm:@poe-platform/safe-bash-command-colrm@0.0.44",
     "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.30",

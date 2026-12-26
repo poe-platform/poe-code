@@ -117,6 +117,6 @@ export function formatZstdVerboseListing(listing: ZstdListing, name: string): st
   text += `DictID: ${listing.dictionary ?? 0}\nWindow Size: ${size(listing.window ?? 0n)}\nCompressed Size: ${size(listing.compressed)}\n`;
   if (listing.knownSize) text += `Decompressed Size: ${size(listing.uncompressed)}\nRatio: ${(Number(listing.uncompressed) / listing.compressed).toFixed(4)}\n`;
   text += `Check: ${listing.checksummed ? "XXH64" : "None"}`;
-  if (listing.frames === 1 && listing.checksum !== undefined) text += ` ${listing.checksum.toString(16).padStart(8, "0")}`;
+  if (listing.frames - listing.skips === 1 && listing.checksum !== undefined) text += ` ${listing.checksum.toString(16).padStart(8, "0")}`;
   return text + "\n\n";
 }

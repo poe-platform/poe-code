@@ -8,6 +8,7 @@ import { quoteShellOperand } from "safe-bash-contracts/escaping";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import { childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { matchBackupMode, normalizeBackupSuffix } from "safe-bash-io-engine/commands/copy-backup";
 import { MoveBudget, moveAcrossDevices, symlinkAliasesMoveTarget } from "./move.js";
 import { pathOf, basename, dirname, joinPath, appendPath, equalPaths, equalBytes, pathBytes, displayPath, maybeStat, compareObservedEntries } from "./path.js";
@@ -107,7 +108,7 @@ export function createMvCommand(configuration: MvCommandsOptions = {}): CommandD
       if (operands.length > 1 && !directory) throw new FsError("ENOTDIR", { path: displayPath(destination) });
     }
     const budget = new MoveBudget(context.signal);
-    const displayTargetFor = (source: FusePath) => directory ? displayPath(joinPath(new BytePath(shellValueBytes(targetOperand)), basename(source))) : shellValueText(targetOperand);
+    const displayTargetFor = (source: FusePath) => directory ? childOperand(shellValueText(targetOperand), new TextDecoder().decode(basename(source))) : shellValueText(targetOperand);
     const sameFile = (operand: ShellValue, source: FusePath) => new PublicDiagnostic(`${quoteShellOperand(shellValueText(operand))} and ${quoteShellOperand(displayTargetFor(source))} are the same file`);
     const notReplacing = (source: FusePath) => new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTargetFor(source))}`);
     // Backups rename directory entries. An inode can have several names.

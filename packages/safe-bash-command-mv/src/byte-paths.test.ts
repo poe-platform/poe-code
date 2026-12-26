@@ -36,6 +36,14 @@ async function run(fs: FuseFileSystem, args: readonly (string | Uint8Array)[], o
 }
 
 const content = new TextEncoder().encode("input\n"), neighbor = new TextEncoder().encode("unicode\n");
+test("mv verbose retains operand spelling and trims redundant target slashes", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/source", content);
+  await mkdirFusePath(fs, "/dest");
+  assert.deepEqual(await run(fs, ["-v", "source", "./dest//"]), { exitCode: 0, stdout: "renamed 'source' -> './dest/source'\n", stderr: "" });
+});
+
 for (const name of [Buffer.from([120, 255]), Buffer.from([120, 254]), Buffer.from("xé"), Buffer.from("ascii")]) {
   for (const direction of ["source", "destination"] as const) {
     for (const control of [false, true]) test(`${control ? "filesystem control" : "mv"} preserves ${direction} ${name.toString("hex")}`, async t => {

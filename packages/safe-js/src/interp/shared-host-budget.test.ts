@@ -51,11 +51,11 @@ it("handles the native promise when invocation-prefix recording exhausts its bud
     observed.push({promise:result,calls:observer.mock.calls});
     return result;
   });
-  const retain=budget.setRetainedDataUsage.bind(budget);
+  const retain=Budget.prototype.setRetainedDataUsage;
   let failRecording=false;
-  const check=vi.spyOn(budget,"setRetainedDataUsage").mockImplementation((owner,usage)=>{
+  const check=vi.spyOn(Budget.prototype,"setRetainedDataUsage").mockImplementation(function(this:Budget,owner,usage){
     if (failRecording&&usage>0&&owner instanceof HostCallJournal) throw failure;
-    retain(owner,usage);
+    retain.call(this,owner,usage);
   });
   try {
     await expect(run("return await mutate(new SharedArrayBuffer(4))",{budget,bindings:{mutate:()=>{

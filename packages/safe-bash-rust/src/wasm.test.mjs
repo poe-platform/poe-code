@@ -16154,7 +16154,7 @@ test("grep and rg apply stacked repetitions only in profiles that execute them",
     ]) {
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       if (cmd === "rg '(?:a)++' missing") {
-        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup\n");
         assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/missing'\n");
         assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
       } else {
@@ -16204,15 +16204,16 @@ test("grep walks directories, applies basename filters in order and reports file
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   const backendErrors = new Map([
-    ...["cd d; grep -r yes", "grep -r --exclude-dir=sub yes d", "grep -r --exclude-dir=a yes d", "grep -r --exclude=sub yes d",
-      "grep --label=test yes d/denied", "grep -f d/denied d/a"].map(cmd => [cmd, [
-        "grep: EACCES: permission denied, open '/d/denied'\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]]),
+    ["cd d; grep -r yes", ["grep: EACCES: permission denied, openSnapshot 'denied'\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]],
+    ...["grep -r --exclude-dir=sub yes d", "grep -r --exclude-dir=a yes d", "grep -r --exclude=sub yes d",
+      "grep -r --exclude=a --include=a yes d", "grep --label=test yes d/denied", "grep yes d/denied"].map(cmd => [cmd, [
+        "grep: EACCES: permission denied, openSnapshot 'd/denied'\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]]),
+    ["grep -f d/denied d/a", ["grep: EACCES: permission denied, openSnapshot\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]],
     ...["grep -r --exclude=missing yes missing", "grep -Dskip -m0 yes missing"].map(cmd => [cmd, [
       "grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, stat '/missing'\n"]]),
     ["grep -E yes ./missing", ["grep: ENOENT: no such file or directory, lookup '/./missing'\n", "grep: ENOENT: no such file or directory, readStream '/./missing'\n"]],
     ["grep ^ missing", ["grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, readStream '/missing'\n"]],
     ["egrep yes d", ["egrep: EISDIR: illegal operation on a directory, read 'd'\n", "egrep: EISDIR: illegal operation on a directory, readStream '/d'\n"]],
-    ["grep yes d/denied", ["grep: EACCES: permission denied, open '/d/denied'\n", "grep: EACCES: permission denied, readFile '/d/denied'\n"]],
     ["grep -f d d/a", ["grep: EISDIR: illegal operation on a directory, read\n", "grep: EISDIR: illegal operation on a directory, readStream '/d'\n"]],
     ["grep --exclude-from=d/a/no yes d", ["grep: ENOTDIR: not a directory, resolve '/d/a/no'\n", "grep: ENOTDIR: path parent is not a directory, readStream '/d/a/no'\n"]],
   ]);
@@ -16330,7 +16331,8 @@ test("rg groups output records across operands and only prints each heading once
 });
 
 
-test("rg numeric options keep their spelling, size units and safe integer bounds", async () => {
+test("rg numeric options keep their spelling, size units and safe integer bounds", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });

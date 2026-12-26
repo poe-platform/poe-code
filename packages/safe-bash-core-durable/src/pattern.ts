@@ -15,6 +15,21 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
   xdigit: [[48, 57], [65, 70], [97, 102]],
 };
 
+const collatingSymbols: Record<string, number> = {
+  NUL: 0, SOH: 1, STX: 2, ETX: 3, EOT: 4, ENQ: 5, ACK: 6, alert: 7, BS: 8, backspace: 8,
+  HT: 9, tab: 9, LF: 10, newline: 10, VT: 11, 'vertical-tab': 11, FF: 12, 'form-feed': 12, CR: 13, 'carriage-return': 13,
+  SO: 14, SI: 15, DLE: 16, DC1: 17, DC2: 18, DC3: 19, DC4: 20, NAK: 21, SYN: 22, ETB: 23, CAN: 24, EM: 25,
+  SUB: 26, ESC: 27, FS: 28, GS: 29, RS: 30, US: 31,
+  space: 32, 'exclamation-mark': 33, 'quotation-mark': 34, 'number-sign': 35, 'dollar-sign': 36, 'percent-sign': 37,
+  ampersand: 38, apostrophe: 39, 'left-parenthesis': 40, 'right-parenthesis': 41, asterisk: 42, 'plus-sign': 43,
+  comma: 44, hyphen: 45, 'hyphen-minus': 45, period: 46, 'full-stop': 46, slash: 47, solidus: 47,
+  zero: 48, one: 49, two: 50, three: 51, four: 52, five: 53, six: 54, seven: 55, eight: 56, nine: 57,
+  colon: 58, semicolon: 59, 'less-than-sign': 60, 'equals-sign': 61, 'greater-than-sign': 62, 'question-mark': 63,
+  'commercial-at': 64, 'left-square-bracket': 91, backslash: 92, 'reverse-solidus': 92, 'right-square-bracket': 93,
+  circumflex: 94, 'circumflex-accent': 94, underscore: 95, 'grave-accent': 96, 'left-brace': 123, 'left-curly-bracket': 123,
+  'vertical-line': 124, 'right-brace': 125, 'right-curly-bracket': 125, tilde: 126, DEL: 127,
+};
+
 /** Replace leftmost-longest matches; pattern work also bounds search and output allocation. */
 export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false, insensitive = false, extended = false, references = true): Value {
   work(value.length);
@@ -199,8 +214,29 @@ function matchesClass(token: Extract<Token, { kind: 'class' }>, character: Value
   const original = characterPoint(character), point = insensitive ? foldedPoint(original, unicode) : original;
   return token.negate !== (token.ranges.some(([from, to, sensitive]) => {
     work(1);
+    // Invalid symbols select adjacent nonmatching endpoints before folding.
+    // Folding a neighbor can still admit characters such as sharp s in Bash.
+    if (from < 0) from = unicode ? point + 1 : (point + 1) & 255;
+    if (to < 0) to = unicode ? point + (to === -1 ? 1 : -1) : (point + (to === -1 ? 1 : -1)) & 255;
     return insensitive && !sensitive ? point >= foldedPoint(from, unicode) && point <= foldedPoint(to, unicode) : original >= from && original <= to;
   }) || token.names.some(name => { work(1); return typeof character === 'string' && (name === 'word' ? character === '_' || unicodeClasses.alnum!(character) : unicodeClasses[name]!(character)); }));
+}
+
+/** A range endpoint can be an escaped character or a POSIX collating symbol. */
+function bracketCharacter(characters: Value[], cursor: number, work: (amount: number) => void): { point: number; cursor: number } {
+  if (characters[cursor] === '[' && characters[cursor + 1] === '.') {
+    let end = cursor + 2;
+    while (end < characters.length && !(characters[end] === '.' && characters[end + 1] === ']')) { work(1); end++; }
+    if (end < characters.length) {
+      const name = joinValues(characters.slice(cursor + 2, end));
+      const point = end === cursor + 3 ? characterPoint(characters[cursor + 2]!) :
+        typeof name === 'string' && Object.hasOwn(collatingSymbols, name) ? collatingSymbols[name]! : -1;
+      return { point, cursor: end + 2 };
+    }
+    return { point: -1, cursor: characters.length };
+  }
+  if (characters[cursor] === '\\' && cursor + 1 < characters.length) cursor++;
+  return { point: characterPoint(characters[cursor]!), cursor: cursor + 1 };
 }
 
 function parsePattern(pattern: Value, work: (amount: number) => void, unicode = false, extended = false): Token[] {
@@ -243,16 +279,13 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
           cursor = end + 2;
           continue;
         }
-        if (characters[cursor] === "[" && (characters[cursor + 1] === "." || characters[cursor + 1] === "=")) throw new SyntaxError("Unsupported pattern collation element");
-        if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
-        const firstCharacter = characters[cursor++]!;
-        const first = characterPoint(firstCharacter);
+        if (characters[cursor] === '[' && characters[cursor + 1] === '=') throw new SyntaxError('Unsupported pattern equivalence class');
+        const first = bracketCharacter(characters, cursor, work); cursor = first.cursor;
         if (characters[cursor] === "-" && cursor + 1 < characters.length && characters[cursor + 1] !== "]") {
           cursor++;
-          if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
-          const last = characters[cursor++]!;
-          ranges.push([first, characterPoint(last)]);
-        } else ranges.push([first, first]);
+          const last = bracketCharacter(characters, cursor, work); cursor = last.cursor;
+          ranges.push([first.point, last.point < 0 ? -2 : last.point]);
+        } else ranges.push([first.point, first.point]);
       }
       if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
       else tokens.push({ kind: "literal", value: "[" });

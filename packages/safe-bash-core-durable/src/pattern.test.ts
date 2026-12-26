@@ -30,8 +30,8 @@ test("pattern work bounds compilation and backtracking before unbounded matching
   }
 });
 
-test("unsupported character classes and collation forms fail explicitly", () => {
-  for (const pattern of ["[[:unknown:]]", "[[:constructor:]]", "[[.a.]]", "[[=a=]]"]) {
+test("unsupported character classes and equivalence forms fail explicitly", () => {
+  for (const pattern of ["[[:unknown:]]", "[[:constructor:]]", "[[=a=]]"]) {
     assert.throws(() => matchPattern("a", pattern, () => {}), /unsupported/i);
   }
 });

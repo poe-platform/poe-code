@@ -850,7 +850,11 @@ Extended patterns are always supported in `[[ … ]]` comparisons. Use
 `shopt -s extglob` to enable `?(…)`, `*(…)`, `+(…)`, `@(…)` and `!(…)` in pathname
 expansion, case selection, parameter removal/replacement, and case conversion.
 Nested alternatives preserve quoting and use the same cumulative work budget.
-Collation/equivalence elements remain unsupported.
+Collating symbols such as `[[.a.]]`, `[[.newline.]]` and `[[.hyphen.]]` match a
+single character, including in range endpoints (`[[.a.]-[.c.]]`). They follow the
+selected byte or Unicode mode and case-folding options. Malformed and unknown
+symbols retain Bash's matching behavior. Equivalence classes (`[[=a=]]`) remain
+unsupported; locale-dependent range ordering is still being implemented.
 
 Enable the option before the input unit containing extended syntax is parsed:
 

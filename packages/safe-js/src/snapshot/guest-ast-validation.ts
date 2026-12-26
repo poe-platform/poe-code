@@ -70,7 +70,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "yield-delegate"; async: boolean }
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; superReceiver: boolean; key: boolean; privateName?: string }
-    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean }
+    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean }
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
@@ -113,7 +113,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         : frame.expressions;
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
-          : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length}]]);
+          : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super"}]]);
       if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
@@ -321,7 +321,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
           (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
-          (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || expected.kind !== "new")) || child.astNodeId !== calleeNodeId ||
+          (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||
           (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
           (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id ||
           child.realm !== callee.realm)

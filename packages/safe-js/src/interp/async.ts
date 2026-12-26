@@ -92,7 +92,8 @@ export type AsyncEvaluationContext = {
     construction?: {
       derived: boolean;
       initialize(scope: Scope): Promise<void>;
-      superCall(args: readonly SandboxValue[]): Promise<SandboxValue>;
+      superConstructor(): SandboxClosure;
+      initializeThis(receiver: SandboxValue): Promise<SandboxValue>;
     };
   };
   assertActive?: () => void;

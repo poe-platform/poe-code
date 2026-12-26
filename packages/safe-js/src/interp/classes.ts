@@ -191,7 +191,7 @@ export function createClassConstructor(
       const state: ConstructionState = {constructor, newTarget, prototype, thisValue: undefined,
         thisScope: undefined, initialized: !derived, activeCalls: 1};
       try {
-        const construction = createConstructionEnvironment(state, classContext, evaluateNode, invocation);
+        const construction = createConstructionEnvironment(state, classContext, evaluateNode);
         if (!derived) {
           state.thisValue = {};
           const targetPrototype = await invocation!.getProperty!(newTarget, "prototype");
@@ -200,7 +200,7 @@ export function createClassConstructor(
           if (selected !== null) setSandboxPrototype(state.thisValue, selected, context.budget);
         }
         if (constructorElement === undefined) {
-          if (derived) return construction.superCall(args);
+          if (derived) return await construction.initializeThis(await (invocation ?? createCoercionContext(classContext)).invokeClosure!(construction.superConstructor(), args, undefined, true, newTarget));
           await initializeConstructionFields(state, classContext, evaluateNode);
           return state.thisValue;
         }
@@ -238,8 +238,7 @@ export function createClassConstructor(
 export function createConstructionEnvironment(
   state: ConstructionState,
   context: AsyncEvaluationContext,
-  evaluateNode: EvaluateAsyncNode,
-  invocation: SandboxCallContext = createCoercionContext(context)
+  evaluateNode: EvaluateAsyncNode
 ): NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]> {
   const derived = classOrigins.get(state.constructor)!.node.superClass !== undefined;
   const construction = {
@@ -248,14 +247,16 @@ export function createConstructionEnvironment(
       state.thisScope = scope;
       if (!derived) await initializeConstructionFields(state, context, evaluateNode);
     },
-    superCall: async (args: readonly SandboxValue[]) => {
+    superConstructor: () => {
+      // Resolve after evaluating arguments, and retain the selected constructor during its call.
+      const parent = getSandboxPrototype(state.constructor, context.budget);
+      if (!isSandboxClosure(parent) || parent.construct === undefined)
+        throw new TypeError("Super constructor is not a constructor.");
+      return parent;
+    },
+    initializeThis: async (receiver: SandboxValue) => {
       state.activeCalls++;
       try {
-        // SuperConstructor is read at invocation time, not captured at definition.
-        const parent = getSandboxPrototype(state.constructor, context.budget);
-        if (!isSandboxClosure(parent) || parent.construct === undefined)
-          throw new TypeError("Super constructor is not a constructor.");
-        const receiver = await invocation.invokeClosure!(parent, args, undefined, true, state.newTarget);
         if (state.initialized) throw new ReferenceError("Super constructor may only initialize this once.");
         state.initialized = true;
         state.thisValue = receiver;

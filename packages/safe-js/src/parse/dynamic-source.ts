@@ -44,12 +44,13 @@ export function createDynamicSource(kind: DynamicFunctionKind, parameters: strin
 export function createEvalSource(body: string,
   context: Omit<EvalParseContext, "privateNames"> & {privateNames?: Iterable<string>}, owner?: CompileOwner, filename?: string,
   options: {compactAst?: boolean} = {}) {
-  const source: DynamicSource = {kind: "eval", body, nodes: new Map(), context: {
+  const evalContext = {
     strict: context.strict === true, newTarget: context.newTarget === true,
     superProperty: context.superProperty === true, superCall: context.superCall === true,
     arguments: context.arguments !== false, privateNames: [...(context.privateNames ?? [])]
-  }};
-  const parsed = parseEvalScript(body, {...source.context, privateNames: new Set(source.context.privateNames)}, owner, filename, options);
+  };
+  const parsed = parseEvalScript(body, {...evalContext, privateNames: new Set(evalContext.privateNames)}, owner, filename, options);
+  const source: DynamicSource = {kind: "eval", body, nodes: new Map(), context: evalContext, strict: parsed.strict};
   const nodes = options.compactAst ? compactDynamicNodes(parsed.node, source) : undefined;
   if (nodes) {
     source.nodes = nodes;

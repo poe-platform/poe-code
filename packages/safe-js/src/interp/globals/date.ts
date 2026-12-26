@@ -1,3 +1,4 @@
+import type { HostCallJournal } from "../host-call.js";
 import type { Budget } from "../budget.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { createSandboxTemporalInstant } from "../temporal-instant.js";
@@ -21,6 +22,8 @@ import {
 import { declareHostOperation, wrapCallerInjectedBindings } from "../host-bridge.js";
 import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 import type { ConsoleJsonGlobalsOptions } from "./console-json.js";
+
+const journalClocks = new WeakMap<HostCallJournal, SandboxClosure>();
 
 export function createDateGlobal(
   options: ConsoleJsonGlobalsOptions & { clock?: RunClock }
@@ -46,8 +49,9 @@ export function createDateGlobal(
       }
     }
   );
-  const clock = wrapCallerInjectedBindings({ now: readNow }, { ...options, moduleId: "<Date>" })
-    .now as SandboxClosure;
+  const clock = (options.hostCalls === undefined ? undefined : journalClocks.get(options.hostCalls)) ??
+    wrapCallerInjectedBindings({ now: readNow }, { ...options, moduleId: "<Date>" }).now as SandboxClosure;
+  if (options.hostCalls !== undefined) journalClocks.set(options.hostCalls, clock);
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true,

@@ -298,7 +298,7 @@ export type InterpretOptions = {
 };
 
 type EvaluationContext = AsyncEvaluationContext;
-const intrinsicRealmContexts = new WeakMap<object, EvaluationContext>();
+export const intrinsicRealmContexts = new WeakMap<object, EvaluationContext>();
 
 type EvaluationResult = AsyncEvaluationResult;
 type MemberReference = { kind: "nullish" } | {
@@ -3602,13 +3602,13 @@ async function evaluateCallExpression(
   return evaluateResolvedCallExpression(node, callee.value, context, receiver);
 }
 
-async function evaluateGuestEval(source: string, context: EvaluationContext, direct: boolean, intrinsic?: SandboxClosure): Promise<SandboxValue> {
+async function evaluateGuestEval(source: string, context: EvaluationContext, direct: boolean, intrinsic?: SandboxClosure, executeSyncFrame?: SandboxCallContext["executeSyncFrame"]): Promise<SandboxValue> {
   if (intrinsic !== undefined) {
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Eval realm has no execution context.");
     if (realm !== activeFunctionRealmPrototypes.get(context.budget)) {
-      context = owner;
+      context = {...owner, shouldCheckpoint: context.shouldCheckpoint, onYield: context.onYield, onAwaitReady: context.onAwaitReady};
       direct = false;
     }
   }
@@ -3641,7 +3641,7 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
   const scope = parent.child({}, {functionBoundary: parsed.strict});
   if (!direct) scope.declare("this", "const", getRealmGlobalObject(context.budget));
   const evaluationContext: EvaluationContext = {
-    ...context, scope, checkpointRoot: undefined, strict: parsed.strict, functionBody: undefined, evalCompletion: true,
+    ...context, scope, checkpointRoot: undefined, moduleInstantiated: undefined, scriptScope: undefined, strict: parsed.strict, functionBody: undefined, evalCompletion: true,
     sourceReference: context.sourceReference ?? (direct || context.scope.lookupModuleEnvironment() === undefined
       ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()})),
     functionEnvironment: direct ? context.functionEnvironment : undefined
@@ -3651,14 +3651,35 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
   try {
     for (const statement of parsed.node.body) hoistVarDeclarations(statement, scope, {deletable: true});
     if (!parsed.strict) prepareLegacyEvalFunctions(parsed.node.body, scope);
-    predeclareStatementListBindings(parsed.node.body, evaluationContext, true);
-    for (const statement of parsed.node.body) {
-      const result = await evaluateNode(statement, evaluationContext);
+    const root = parsed.source.nodes.get(0)!;
+    const execute = async (frameContext: EvaluationContext) => {
+      const result = await evaluateNode(root, {...frameContext, rootNode: root});
       if (result.kind === "error") throw result.error;
       if (result.kind === "throw") throw result.value;
       if (result.kind !== "normal") throw new SyntaxError("Invalid eval completion.");
-      if (result.hasValue) value = result.value;
-    }
+      return result.hasValue ? result.value : undefined;
+    };
+    if (executeSyncFrame === undefined) return await execute(evaluationContext);
+    const channel = createGeneratorChannel(generatorYield => execute({
+      ...evaluationContext, checkpointRoot: root,
+      generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
+      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+      generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+      finallyCompletions: undefined, statementCompletions: undefined,
+      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+        origin.suspendedScope = current; origin.blockScopes = blocks;
+        origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
+      },
+      generatorYield: (result, nodeId, yieldedResult) => {
+        generator.state = "suspended";
+        return generatorYield(result, nodeId, yieldedResult);
+      }
+    }));
+    const generator = createSandboxGenerator(channel);
+    const origin = registerGeneratorOrigin(generator, root, scope, {...evaluationContext, scope: parent});
+    origin.syncFrame = {stack: [...context.callStack]};
+    origin.executionRoot = {script: true, strict: parsed.strict};
+    value = await executeSyncFrame(generator);
     return value;
   } finally {release();}
 }
@@ -4973,7 +4994,7 @@ async function invokeSandboxClosure(
         executeSyncFrame,
         shouldCheckpoint: context.shouldCheckpoint,
         newTarget: construct ? newTarget ?? callee : undefined,
-        evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm),
+        evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm, executeSyncFrame),
         createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
           compileGuestDynamicFunction(context, kind, parameters, body, realm),
         compilation,
@@ -5040,8 +5061,11 @@ function createCallContinuation(
   const construct = kind === "new" || (node.type === "CallExpression" && node.callee.type === "Super");
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
+  const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
+  const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
+    (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      node.nodeId === undefined || functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)
+      node.nodeId === undefined || (!evalCall && (functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)))
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       state.frame = frame;

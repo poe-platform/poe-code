@@ -39,6 +39,8 @@ import type { RunClock } from "../run.js";
 import { builtinGlobalObjects, mutableBuiltinBindings, registerBuiltinIdentities } from "./intrinsics.js";
 import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicObject, setSandboxPrototype } from "./object-model.js";
 
+const readTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export function createBuiltinBindings(
   options: Parameters<typeof createConsoleJsonGlobals>[0] & { random?: () => number; clock?: RunClock; functionHasInstance?: boolean; errorPrototypes?: boolean; typedArrayPrototypes?: boolean }
 ) {
@@ -46,9 +48,8 @@ export function createBuiltinBindings(
   const numericParsers = createNumericParsers(options.budget);
   const objectArrayGlobals = createObjectArrayGlobals({ ...options, numericParsers });
   const date = createDateGlobal(options);
-  const temporalZone = wrapCallerInjectedBindings({ timeZoneId: declareHostOperation(
-    () => new Intl.DateTimeFormat().resolvedOptions().timeZone, "re-issue"
-  ) }, { ...options, moduleId: "<Temporal.Now>" }).timeZoneId as SandboxClosure;
+  const temporalZone = wrapCallerInjectedBindings({ timeZoneId: declareHostOperation(readTimeZone, "re-issue") },
+    { ...options, moduleId: "<Temporal.Now>" }).timeZoneId as SandboxClosure;
   const baseBindings = {
     eval: createEvalGlobal(options.budget),
     ...createConsoleJsonGlobals(options),

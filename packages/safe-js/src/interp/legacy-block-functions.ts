@@ -23,14 +23,14 @@ export function prepareLegacyBlockFunctions(node: FunctionNode, scope: Scope, ne
   }
 }
 
-export function prepareLegacyEvalFunctions(statements: readonly Statement[], scope: Scope, options = { deletable: true }): void {
+export function prepareLegacyEvalFunctions(statements: readonly Statement[], scope: Scope, options: {deletable: boolean; restored?: true} = { deletable: true }): void {
   const functions = new Set<FunctionDeclaration>();
   collectStatementList(statements, new Set(), functions, true);
   for (const declaration of functions) {
     const name = declaration.id!.name;
     if (scope.findEvalVarConflict(new Set([name])) !== undefined) continue;
     if (!options.deletable && !scope.canDeclareGlobalVar(name)) continue;
-    scope.declareVar(name, options.deletable ? {deletable: true} : undefined);
+    if (!options.restored) scope.declareVar(name, options.deletable ? {deletable: true} : undefined);
     legacyBlockFunctions.add(declaration);
   }
 }

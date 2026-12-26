@@ -4,7 +4,8 @@ import {enqueueThenableInvocation} from "../interp/promise.js";
 import {parseSourceModule} from "../parse/source-module.js";
 import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
 import { promiseCancellationOwners } from "../interp/cancel.js";
-import { prepareLegacyBlockFunctions } from "../interp/legacy-block-functions.js";
+import { activeFunctionRealmPrototypes } from "../interp/function-realm.js";
+import { prepareLegacyBlockFunctions, prepareLegacyEvalFunctions } from "../interp/legacy-block-functions.js";
 import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
@@ -78,7 +79,7 @@ import { createSandboxDateTimeFormat, dateTimeFormatState } from "../interp/intl
 import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
-import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
+import { createCoercionContext, evaluateNode, intrinsicRealmContexts, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
@@ -2127,7 +2128,7 @@ function restoreGuestGenerator(
     sourceReference: restoreSourceReference(serialized.sourceReference, state),
     strict: serialized.executionRoot?.strict ?? (functionNode === undefined ? true : functionStrictness.get(functionNode) ?? true),
     evalCompletion: serialized.executionRoot?.script,
-    scriptScope: serialized.executionRoot?.script ? scope : undefined,
+    scriptScope: serialized.executionRoot?.script && serialized.syncFrame === undefined ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
     onYield: state.onYield, onAwaitReady: state.onAwaitReady,
     signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame ? body : state.rootNode,
@@ -2166,7 +2167,7 @@ function restoreGuestGenerator(
       const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
         ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
         : await evaluateNode(body, evaluationContext);
-      if (serialized.executionRoot) return result;
+      if (serialized.executionRoot && serialized.syncFrame === undefined) return result;
       if (result.kind === "error") throw result.error;
       if (result.kind === "throw") throw result.value;
       const value = result.hasValue ? result.value : undefined;
@@ -2188,6 +2189,11 @@ function restoreGuestGenerator(
   origin.blockScopes = blockScopes;
   if (serialized.state === "done") void channel.return();
   state.initializeIterators.push(() => {
+    const realm = activeFunctionRealmPrototypes.get(context.budget);
+    if (realm !== undefined && !intrinsicRealmContexts.has(realm))
+      intrinsicRealmContexts.set(realm, {...context, scope: scope.globalScope()});
+    if (serialized.syncFrame !== undefined && serialized.executionRoot?.script && !serialized.executionRoot.strict && node.type === "BlockStatement")
+      prepareLegacyEvalFunctions(node.body, scope, {deletable: true, restored: true});
     if (functionNode !== undefined) prepareLegacyBlockFunctions(functionNode, scope, scope.hasOwnBinding("arguments"));
     if (serialized.driver !== undefined) deserializeValue(serialized.driver, state);
     for (const completion of serialized.sent) sent.push({ type: completion.type, value: deserializeValue(completion.value, state) });

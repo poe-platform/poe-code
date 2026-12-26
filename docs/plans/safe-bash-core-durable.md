@@ -10376,3 +10376,28 @@ Its publisher **52015171587** is pending; older declaration-reference publisher
 A separate coprocess PID reference audit reproduced **14 failures / 14 checks**
 for invalid negative indices and raw wildcard keys. Its regression file is
 uncommitted and must stay outside the select commit. No coprocess fix has begun.
+
+
+Coprocess PID reference baseline expanded to **60 failures / 68 checks**.
+Rejected indices now skip the write and preserve the launched job; diagnostics
+retain the original element name and take precedence over readonly errors.
+Quoted/computed associative keys remain valid. **105 focused checks** pass,
+including restored signal delivery, tampered warning rejection and termination
+cleanup. Working format **221**. Full checks and fresh-process qualification
+are pending. Do not rebuild dist until the select format-220 sweep finishes.
+
+Coprocess references pass **16,259 full-suite tests**, lint and both typechecks.
+The select source sweep is still completing; build and coprocess fresh-process
+verification must wait for it. A separate descriptor-reference regression now
+reproduces **18 failures / 18 checks**: opening a named descriptor currently
+skips publication entirely when its destination is a nameref. The new
+`descriptor-reference.test.ts` is outside the coprocess commit; no fix has begun.
+
+Select references passed **53 source cases / 2,391 restarts**.
+The host key ran once across three recovery handoffs. Local `259032faded`
+is being delivered. Coprocess build may now proceed.
+
+Select delivery is verified on remote main as
+`d308763f126ce63cac4b4011dfc94b4cb3457134`; publisher **52016089984** waits
+behind the export-reference checkout. Coprocess build passed. Its **54-case
+source sweep** is running against format-221 dist; keep dist unchanged.

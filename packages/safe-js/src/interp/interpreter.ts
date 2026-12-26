@@ -3574,7 +3574,14 @@ async function evaluateCallExpression(
     const call = createCallContinuation(node, undefined, context);
     const args = await evaluateCallArguments(node.arguments, call.context, call.state);
     if (!args.ok) return args.result;
-    return { kind: "normal", hasValue: true, value: await construction.superCall(args.value) };
+    const callee = restored?.kind === "call" && restored.frame !== undefined ? restored.callee : construction.superConstructor();
+    if (!isSandboxClosure(callee) || callee.construct === undefined) throw new TypeError("Super constructor is not a constructor.");
+    const resolved = createCallContinuation(node, callee, context);
+    resolved.state.args = args.value;
+    const stack = [...context.callStack, formatStackFrame(node, callee.name ?? "super")];
+    const receiver = await invokeSandboxClosure(callee, args.value, resolved.context, stack, node.span,
+      undefined, true, context.functionEnvironment?.newTarget, false, resolved.executeSyncFrame, resolved.state.frame);
+    return { kind: "normal", hasValue: true, value: await construction.initializeThis(receiver) };
   }
   if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
   if (node.callee.type === "MemberExpression") {
@@ -5030,7 +5037,8 @@ function createCallContinuation(
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
-  const classOrigin = kind === "new" && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
+  const construct = kind === "new" || (node.type === "CallExpression" && node.callee.type === "Super");
+  const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)
@@ -5057,7 +5065,7 @@ function createCallContinuation(
               if (state === undefined) throw new TypeError("Missing class construction state.");
               return finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
             }
-            if (kind === "new" && (typeof result.value !== "object" || result.value === null)) {
+            if (construct && (typeof result.value !== "object" || result.value === null)) {
               const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
               if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");
               return receiver.value;

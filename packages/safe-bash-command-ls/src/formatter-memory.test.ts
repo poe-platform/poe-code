@@ -14,7 +14,7 @@ for (const outcome of ["success", "denied", "undefined denial", "output failure"
     const reason = outcome === "undefined denial" ? undefined : { outcome };
     let live = 0, calls = 0, stdout = "";
     const context: CommandContext = {
-      command: "ls", args: ["--show-control-chars", "-l", "--time-style=+é🙂%Y" + (outcome === "format error" ? "%:Y" : ""), "a"],
+      command: "ls", args: ["--show-control-chars", "-l", "--time-style=+é🙂%Y" + (outcome === "format error" ? "%EQ" : ""), "a"],
       fs, cwd: "/", env: { TZ: "UTC" }, stdin: toByteSource(""), signal: controller.signal,
       memoryBudget: { reserve(bytes) {
         calls++;

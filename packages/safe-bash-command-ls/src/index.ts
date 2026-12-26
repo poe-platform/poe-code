@@ -83,6 +83,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" | "birthtimeNs" = "mtimeNs";
     let explicitTime = false;
     let timeStyle = context.env.TIME_STYLE ?? "locale";
+    let timeStyleBytes: Uint8Array | undefined;
     const timeLocale = context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
     let quotingStyle: typeof quotingStyles[number] = "literal";
@@ -131,6 +132,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const value = arguments_.values[index]!;
       operands.push(typeof value === "string" ? value : shellValueBytes(value));
     }, (key, index, offset) => {
+      if (key === "time-style") timeStyleBytes = arguments_.bytes(index)!.subarray(offset);
       if (key === "I" || key === "hide") {
         // Option prefixes are ASCII, so the parser's offset is also a byte offset.
         patterns.push({ key, bytes: arguments_.bytes(index)!.subarray(offset) });
@@ -154,7 +156,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       if (key === "w") selectWidth(selection);
       else if (key === "time-style") timeStyle = selection!;
-      else if (key === "full-time") { timeStyle = "full-iso"; layout = "long"; }
+      else if (key === "full-time") { timeStyle = "full-iso"; timeStyleBytes = undefined; layout = "long"; }
       else if (key === "group-directories-first") groupDirectoriesFirst = true;
       else if (key === "format") {
         const formats = { across: "horizontal", commas: "commas", horizontal: "horizontal", long: "long", "single-column": "single-column", verbose: "long", vertical: "vertical" } as const;
@@ -255,15 +257,23 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     };
     if (layout === "long") parsed.flags.add("l");
     else parsed.flags.delete("l");
-    let timeFormats = ["%b %e %_5Y", "%b %e %H:%M"];
+    let timeFormats: (string | Uint8Array)[] = ["%b %e %_5Y", "%b %e %H:%M"];
     if (parsed.flags.has("l")) {
       while (timeStyle.startsWith("posix-")) {
         context.checkBudget?.();
         timeStyle = timeLocale === "C" || timeLocale === "POSIX" ? "locale" : timeStyle.slice(6);
+        timeStyleBytes = timeStyleBytes?.subarray(6);
       }
       if (timeStyle.startsWith("+")) {
-        timeFormats = timeStyle.slice(1).split("\n");
-        if (timeFormats.length > 2) throw new UsageError("invalid time style format: expected at most one newline");
+        if (timeStyleBytes) {
+          const format = timeStyleBytes.subarray(1);
+          const newline = format.indexOf(10);
+          if (newline >= 0 && format.indexOf(10, newline + 1) >= 0) throw new UsageError("invalid time style format: expected at most one newline");
+          timeFormats = newline < 0 ? [format] : [format.subarray(0, newline), format.subarray(newline + 1)];
+        } else {
+          timeFormats = timeStyle.slice(1).split("\n");
+          if (timeFormats.length > 2) throw new UsageError("invalid time style format: expected at most one newline");
+        }
       } else {
         const styles = ["full-iso", "long-iso", "iso", "locale"];
         const matches = styles.filter(style => style.startsWith(timeStyle));
@@ -486,12 +496,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
           size = `${fields.major.padStart(widths.major)}, ${fields.minor.padStart(widths.minor)}`;
         }
-        const before = `${prefix}${metadata} ${size.padStart(widths.size)} ${date} `;
+        const before = `${prefix}${metadata} ${size.padStart(widths.size)} `;
         const name = formatName(display, rendering);
         const offset = outputBytes;
         if (dired) diredMemory.reserve(64);
-        await emit([before, linkedName(name, path, rendering), suffix, target, eol]);
-        if (dired) recordRange(diredNames, offset, before, name);
+        await emit([before, date, " ", linkedName(name, path, rendering), suffix, target, eol]);
+        if (dired) recordRange(diredNames, offset + (typeof date === "string" ? encoder.encode(date).length : date.length) + 1, before, name);
       } else await emit([prefix, parsed.flags.has("Z") ? "? " : "", linkedName(formatName(display, rendering), path, rendering), suffix, eol]);
       outputWritten = true;
     };

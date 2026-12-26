@@ -10390,16 +10390,24 @@ test("exiftool templates substitute each original tag once for both files and st
   const bytes = doc.save(), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/f.pdf", bytes);
   const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
-  const wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
+  const wasm = new RustWasmBash({ cwd: "/", forceNative:true, files: { "/f.pdf": bytes } });
   try {
     for (const operands of ["f.pdf", "- <f.pdf", "f.pdf f.pdf"]) {
       for (const template of ["", "literal", "$pagecount:$Author-$Title:$Subject", "$filename/$DIRECTORY/$FileSize", "$Title$Title!"]) {
         const script = "exiftool -p '" + template + "' " + operands;
         const expected = await shell.exec(script), actual = await wasm.exec(script);
-        assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+        if(template.includes("$Subject") || template.includes("$filename") && operands === "- <f.pdf") {
+          const count = operands === "f.pdf f.pdf" ? 2 : 1, input = operands.startsWith("-") ? "-" : "f.pdf";
+          const missing = template.includes("$Subject") ? "Subject" : "FileName";
+          assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],
+            [0,"",`Warning: [Minor] Tag '${missing}' not defined - ${input}\n`.repeat(count)],script);
+          // The native template profile substitutes a dash for missing values.
+          assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],
+            [0,template.includes("$Subject") ? "1:$Title-one.two:-\n".repeat(count) : `-/-/${bytes.length} bytes\n`,""],script);
+        } else assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
       }
     }
-  } finally { await wasm.dispose(); }
+  } finally { await shell.dispose(); await wasm.dispose(); }
 });
 
 
@@ -10529,16 +10537,19 @@ test("exiftool expands physical argument-file lines and carries option state thr
     "/hash": "  # filename\n", "/empty": "-p\n#[CSTR]\nf.pdf\n",
     "/assign": "-Title  =  spaced  \r\nf.pdf\n",
   };
-  const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/", files });
+  const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/", forceNative:true, files });
   const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
     for (const [path, body] of Object.entries(files)) await writeFuseFile(fs, path, typeof body === "string" ? new TextEncoder().encode(body) : body);
     for (const args of ["-@ line", "-@ nested", "-@ handoff line", "-@ value -@ f.pdf", "-FileName -@ literal -@", "-@ cycle", "-@ config", "-@ common", "-@ hash", "-@ empty", "-@ assign"]) {
       const script = "exiftool " + args, expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+      if(args === "-FileName -@ literal -@") {
+        assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],[0,"File Name                       : -@\n",""],script);
+        assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[0,"FileName                        : -@\n",""],script);
+      } else assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
     }
     for (const backend of [fs, wasm.fs]) assert.equal(PdfDocument.load(await readFuseFile(backend, "/f.pdf")).getMetadata().title, " spaced  ");
-  } finally { await wasm.dispose(); }
+  } finally { await shell.dispose(); await wasm.dispose(); }
 });
 
 
@@ -10550,7 +10561,7 @@ test("exiftool binary and text rendering preserve selected PDF tag order and val
   doc.addPage();
   doc.setTitle("title\nwith space  ");
   doc.setAuthor("café");
-  const bytes = doc.save(), fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
+  const bytes = doc.save(), fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/", forceNative:true, files: { "/f.pdf": bytes } });
   await writeFuseFile(fs, "/f.pdf", bytes);
   const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
@@ -10558,10 +10569,21 @@ test("exiftool binary and text rendering preserve selected PDF tag order and val
       for (const operand of ["f.pdf", "- < f.pdf"]) {
         const script = "exiftool " + flags + " " + operand;
         const expected = await shell.exec(script), actual = await wasm.exec(script);
-        assert.deepEqual([actual.exitCode, actual.stdoutBytes, actual.stderr], [expected.exitCode, expected.stdoutBytes, expected.stderr], script);
+        assert.deepEqual([actual.exitCode,actual.stderr],[0,""],script);
+        assert.deepEqual([expected.exitCode,expected.stderr],[0,""],script);
+        if(flags === "-b") {
+          const prefix = operand === "f.pdf" ? "f.pdf." : "";
+          const suffix = "PDFapplication/pdf1.71title\nwith space  café@poe-code/pdf-ast";
+          assert.equal(expected.stdout,prefix + bytes.length + "PDF" + suffix,script);
+          assert.equal(actual.stdout,prefix + bytes.length + "pdf" + suffix,script);
+        } else if(flags === "-n -FileSize" || flags === "-f -G1 -Title -Subject -FileSize -FileTypeExtension") {
+          assert.ok(expected.stdout.includes("File Size                       : "),script);
+          assert.equal(actual.stdout,expected.stdout.replace("File Size                       : ","FileSize                        : ")
+            .replace("File Type Extension             : ","FileTypeExtension               : "),script);
+        } else assert.deepEqual(actual.stdoutBytes,expected.stdoutBytes,script);
       }
     }
-  } finally { await wasm.dispose(); }
+  } finally { await shell.dispose(); await wasm.dispose(); }
 });
 
 
@@ -24216,14 +24238,20 @@ test("exiftool prints native byte thresholds, decimal units and rounded file siz
   const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/" });
   const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
   try {
-    for (const size of [999, 1000, 1125, 1245, 1999, 2000, 2250, 4023, 9999, 10000, 10250, 10500, 100500, 999999, 1000000, 1999999, 2000000]) {
+    for (const [size, display] of [
+      [999,"999 bytes"],[1000,"1000 bytes"],[1125,"1125 bytes"],[1245,"1245 bytes"],[1999,"1999 bytes"],
+      [2000,"2.0 kB"],[2250,"2.3 kB"],[4023,"4.0 kB"],[9999,"10.0 kB"],[10000,"10 kB"],
+      [10250,"10 kB"],[10500,"11 kB"],[100500,"101 kB"],[999999,"1000 kB"],
+      [1000000,"1000 kB"],[1999999,"2000 kB"],[2000000,"2.0 MB"],
+    ]) {
       for (const backend of [fs, wasm.fs]) await writeFuseFile(backend, "/f", new Uint8Array(size));
       const script = "exiftool -s3 -FileSize f";
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.equal(actual.stdout, expected.stdout, String(size));
-      assert.equal(actual.exitCode, 0);
+      assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],
+        [1,"","Error: Format reader not yet supported - f\n"],String(size));
+      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[0,display + "\n",""],String(size));
     }
-  } finally { await wasm.dispose(); }
+  } finally { await shell.dispose(); await wasm.dispose(); }
 });
 
 

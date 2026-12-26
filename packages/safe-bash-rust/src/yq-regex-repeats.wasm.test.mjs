@@ -38,8 +38,8 @@ test("Rust yq counted repetitions retain budgets and other dialects", async () =
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);
     }
     const rg = await shell.exec("rg 'a{1001}'", {stdin: "a\n"});
-    assert.equal(rg.exitCode, 2);
-    assert.match(rg.stderr, /repetition bounds/u);
+    // Recorded ripgrep: a supported repetition with no match returns 1.
+    assert.deepEqual([rg.exitCode, rg.stdout, rg.stderr], [1, "", ""]);
     const bounded = await shell.exec(`yq 'match("a{1,1000}")'`, {stdin: "a".repeat(1000), limits: {maxLoopIterations: 100}});
     assert.notEqual(bounded.exitCode, 0);
     assert.equal(bounded.stdout, "");

@@ -20,6 +20,7 @@ const response = (body = "ok", status = 200) => ({ status, statusText: "", heade
 
 for (const [target, expected] of [
   ["https://example.test/a/../#fragment", "https://example.test/a/../a.txt"],
+  ["https://example.test/a/../?#fragment", "https://example.test/a/../a.txt"],
   ["https://example.test/a/../?q=1#fragment", "https://example.test/a/../?q=1"],
 ] as const) test(`path-as-is retains dot segments for upload to ${target}`, async t => {
   const fs = createMemoryFuseFileSystem();
@@ -37,6 +38,20 @@ for (const [target, expected] of [
   assert.equal(result.stdout, "ok");
   assert.equal(result.stderr, "");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/a.txt")), "upload");
+});
+
+test("empty URL queries preserve POST data and path-as-is through the published engine", async () => {
+  const requests: { url: string; method: string; body: string }[] = [];
+  let disposals = 0;
+  const result = await run(["-q", "-s", "--path-as-is", "--url-query", "", "-d", "x=1", "https://example.test/a/../path?#part"], async request => {
+    let body = "";
+    for await (const bytes of readBytes(request.body!)) body += new TextDecoder().decode(bytes);
+    requests.push({ url: request.url, method: request.method, body });
+    return { ...response(), async dispose() { disposals++; } };
+  });
+  assert.deepEqual(result, { exitCode: 0, stdout: "ok", stderr: "" });
+  assert.equal(disposals, 1);
+  assert.deepEqual(requests, [{ url: "https://example.test/a/../path", method: "POST", body: "x=1" }]);
 });
 
 test("--next resets request options and keeps global fail-early", async () => {

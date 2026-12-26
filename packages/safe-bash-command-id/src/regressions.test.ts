@@ -200,7 +200,7 @@ test("zero-delimited group lists preserve multi-user record boundaries", async (
 
 test("identity file quotas bound reads before allocation and allow the exact byte limit", async () => {
   for (const path of ["/etc/passwd", "/etc/group"]) {
-    const ctx = context(["-un"]);
+    const ctx = context([path === "/etc/passwd" ? "-un" : "-gn"]);
     const content = path === "/etc/passwd" ? "élise:x:1000:1000::/:/bin/sh\n" : "users:x:1000:\n";
     const bytes = new TextEncoder().encode(content);
     await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
@@ -217,7 +217,7 @@ test("identity file quotas bound reads before allocation and allow the exact byt
         assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: `id: ${path} exceeds size limit\n` });
         assert.equal(readBytes, 0, "reject oversized regular files before reading their contents");
       } else {
-        assert.deepEqual(result, { exitCode: 0, stdout: path === "/etc/passwd" ? "élise\n" : "sandbox\n", stderr: "" });
+        assert.deepEqual(result, { exitCode: 0, stdout: path === "/etc/passwd" ? "élise\n" : "users\n", stderr: "" });
       }
     }
     assert.deepEqual(await readFuseFile(ctx.fs, path), bytes);
@@ -294,4 +294,67 @@ test("named numeric IDs read passwd without accessing group memberships", async 
     assert.equal(groupLookups, 0);
     assert.equal(readBytes, passwd.length);
   }
+});
+
+test("username queries never access oversized or unreadable group files", async () => {
+  const ctx = context();
+  const passwd = "alice:x:1000:20::/:/bin/sh\n";
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/passwd", Buffer.from(passwd));
+  await writeFuseFile(ctx.fs, "/etc/group", Buffer.from("staff:x:20:alice\n".repeat(100)));
+  try {
+    for (const denied of [false, true]) {
+      for (const flags of [["-un"], ["-urn"], ["--user", "--name"], ["--user", "--real", "--name"]]) {
+        for (const operands of [[], ["alice"], ["+1000"]]) {
+          let groupLookups = 0, readBytes = 0;
+          const fs = { ...ctx.fs,
+            async lookup(...args: Parameters<typeof ctx.fs.lookup>) {
+              if (new TextDecoder().decode(args[1]) === "group") {
+                groupLookups++;
+                if (denied) throw new FsError("EACCES");
+              }
+              return ctx.fs.lookup(...args);
+            },
+            async read(...args: Parameters<typeof ctx.fs.read>) {
+              const bytes = await ctx.fs.read(...args);
+              readBytes += bytes.byteLength;
+              return bytes;
+            },
+          };
+          assert.deepEqual(await run(createIdCommand({ limits: { maxPasswdBytes: passwd.length } }),
+            { ...ctx, fs, args: createCommandArguments([...flags, ...operands]).args }),
+          { exitCode: 0, stdout: "alice\n", stderr: "" });
+          assert.equal(groupLookups, 0);
+          assert.equal(readBytes, passwd.length);
+        }
+      }
+    }
+  } finally { await ctx.fs.destroy(); }
+});
+
+test("group output still requires readable group files within the quota", async () => {
+  const ctx = context();
+  const passwd = "alice:x:1000:20::/:/bin/sh\n";
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/passwd", Buffer.from(passwd));
+  await writeFuseFile(ctx.fs, "/etc/group", Buffer.from("staff:x:20:\nextra:x:30:alice\n"));
+  try {
+    for (const [flags, stdout] of [
+      [["-gn"], "staff\n"], [["-Gn"], "staff extra\n"],
+      [[], "uid=1000(alice) gid=20(staff) groups=20(staff),30(extra)\n"],
+    ] as const) {
+      for (const operands of [[], ["alice"]]) {
+        const args = createCommandArguments([...flags, ...operands]).args;
+        assert.deepEqual(await run(createIdCommand({ gid: 20 }), { ...ctx, args }),
+          { exitCode: 0, stdout, stderr: "" });
+        assert.deepEqual(await run(createIdCommand({ gid: 20, limits: { maxPasswdBytes: passwd.length } }), { ...ctx, args }),
+          { exitCode: 1, stdout: "", stderr: "id: /etc/group exceeds size limit\n" });
+        const fs = { ...ctx.fs, async lookup(...lookupArgs: Parameters<typeof ctx.fs.lookup>) {
+          if (new TextDecoder().decode(lookupArgs[1]) === "group") throw new FsError("EACCES");
+          return ctx.fs.lookup(...lookupArgs);
+        } };
+        await assert.rejects(run(createIdCommand({ gid: 20 }), { ...ctx, fs, args }), { code: "EACCES" });
+      }
+    }
+  } finally { await ctx.fs.destroy(); }
 });

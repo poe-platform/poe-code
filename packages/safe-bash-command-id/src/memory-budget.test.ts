@@ -142,6 +142,32 @@ test("shared memberships are charged while repeated records retire their storage
   assert.ok(peaks[2]! < peaks[1]! * 2, "output memory must not multiply with operands");
 });
 
+test("username lookup work and memory do not grow with unrelated groups", async () => {
+  for (const args of [["-un"], ["-un", "alice"], ["-u", "alice"]]) {
+    const measurements = [];
+    for (const groups of [1, 1000]) {
+      const f = await fixture(args, groups);
+      let checks = 0, reads = 0, readBytes = 0;
+      try {
+        assert.equal((await createIdCommand({ uid: 2000, gid: 20 }).execute({ ...f.context,
+          checkBudget() { checks++; },
+          fs: { ...f.context.fs, async read(...readArgs) {
+            reads++;
+            const bytes = await f.context.fs.read(...readArgs);
+            readBytes += bytes.byteLength;
+            return bytes;
+          } },
+        })).exitCode, 0);
+        assert.deepEqual(f.stdout, [args[0] === "-u" ? "2000\n" : "alice\n"]);
+        assert.deepEqual(f.stderr, []);
+        assert.equal(f.memoryBudget.live, 0);
+        measurements.push({ checks, reads, readBytes, peak: f.memoryBudget.peak });
+      } finally { await f.context.fs.destroy(); }
+    }
+    assert.deepEqual(measurements[1], measurements[0], args.join(" "));
+  }
+});
+
 test("current and configured accounts admit output and release on cancellation at every reservation", async () => {
   for (const args of [[], ["-Gn"], ["-u"], ["-Z"], ["configured"], ["-Gn", "configured"]]) {
     const f = await fixture(args);

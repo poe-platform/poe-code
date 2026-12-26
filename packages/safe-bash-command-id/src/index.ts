@@ -550,7 +550,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           let files: Awaited<ReturnType<typeof readAccountFiles>>;
           context.checkBudget?.();
           try {
-            files = await readAccountFiles(context, limits.maxPasswdBytes, optName || optGroups || modeCount === 0, reserve);
+            files = await readAccountFiles(context, limits.maxPasswdBytes, (optGroup && optName) || optGroups || modeCount === 0, reserve);
           } catch (error) {
             context.signal.throwIfAborted();
             if (!(error instanceof AccountFileSizeError)) throw error;

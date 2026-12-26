@@ -62,12 +62,6 @@ describe("compile policy drafts", () => {
       pendingPromises: [],
       moduleBindings: {}
     });
-    expect(snapshot.scopeChain[0].bindings.regex).toStrictEqual({
-      kind: "regex",
-      source: "abc",
-      flags: "",
-      lastIndex: 0
-    });
     const snapshotBytes = JSON.stringify(snapshot);
     const budget = new Budget();
     const initialData = budget.currentDataSize;

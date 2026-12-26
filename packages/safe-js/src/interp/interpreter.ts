@@ -1415,7 +1415,7 @@ async function evaluateMemberAssignmentExpression(
     let property = restored?.key as PropertyKey | undefined;
     let current: SandboxValue = restored?.current;
     if (node.operator !== "=" && restored === undefined) {
-      if (member.object === null || member.object === undefined) {
+      if (member.superReceiver === undefined && (member.object === null || member.object === undefined)) {
         throw new TypeError("Cannot assign properties of null or undefined.");
       }
       property = member.privateName === undefined ? await toPropertyKey(
@@ -1479,7 +1479,7 @@ async function evaluateMemberAssignmentExpression(
           ? right.value
           : await applyCompoundAssignmentOperator(node.operator, current, right.value, context);
 
-      if (member.object === null || member.object === undefined) {
+      if (member.superReceiver === undefined && (member.object === null || member.object === undefined)) {
         throw new TypeError("Cannot assign properties of null or undefined.");
       }
       operands = [value, member.object, member.property, member.superReceiver?.value];
@@ -4632,6 +4632,11 @@ export function setSandboxProperty(
   context?: SandboxCallContext,
   throwOnFailure = true
 ): void | Promise<void> {
+  if (target !== null && target !== undefined && typeof target !== "object") {
+    return sandboxSetProperty(createSandboxBox(target), property, value, target, budget, context).then(success => {
+      if (!success && throwOnFailure) throw new TypeError("Cannot assign a primitive property.");
+    });
+  }
   if (isGuestHostObject(target)) {
     const key = typeof property === "symbol" ? property : String(property);
     if (checkInherited && hostObjectPrototypeRoot(target) !== undefined && !hasHostObjectMember(target, key)) {
@@ -4689,7 +4694,6 @@ export function setSandboxProperty(
     return;
   }
   if (!isIndexableSandboxValue(target)) {
-    if (!throwOnFailure && target !== null && target !== undefined && typeof target !== "object") return;
     throw new TypeError("Assignment expressions require a sandbox object property.");
   }
   const key = typeof property === "symbol" ? property : String(property);

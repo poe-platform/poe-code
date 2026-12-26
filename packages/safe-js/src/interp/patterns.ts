@@ -392,11 +392,8 @@ async function bindMemberExpression(
     if (!prepared.ok) return prepared;
     reference = prepared.reference;
   }
-  if (reference.object === null || reference.object === undefined) {
+  if (!Object.hasOwn(reference, "superReceiver") && (reference.object === null || reference.object === undefined)) {
     throw new TypeError("Cannot assign properties of null or undefined.");
-  }
-  if (!isIndexableValue(reference.object)) {
-    throw new TypeError("Assignment expressions require a sandbox object property.");
   }
   if (reference.privateName !== undefined) {
     if (context.setPrivateProperty === undefined) throw new TypeError("Private assignment context is unavailable.");
@@ -497,10 +494,6 @@ async function copyObjectRestValue(
   } finally {
     release();
   }
-}
-
-function isIndexableValue(value: SandboxValue): value is SandboxArray | SandboxObject {
-  return typeof value === "object" && value !== null;
 }
 
 function defineProperty(

@@ -56,7 +56,7 @@ for (const phase of ['select', 'wait'] as const) test('a signal can consume jobs
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [[phase === 'select' ? '127' : '138', 'unset']]);
-    assert.equal(new TextDecoder().decode(execution.result.stderr), phase === 'select' ? 'wait: 1: no such job\n' : '');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), phase === 'select' ? 'wait: 3: no such job\n' : '');
   } finally { await fs.destroy(); }
 });
 

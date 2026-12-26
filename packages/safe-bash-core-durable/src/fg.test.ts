@@ -43,9 +43,9 @@ for (const pipeline of [false, true]) test('fg waits for the selected job and co
   try {
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(entered, true); await running; assert.equal(left, true); assert.equal(calls, pipeline ? 2 : 1);
-    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[pipeline ? '8' : '7', pipeline ? '3' : '1'], ['127']]);
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[pipeline ? '8' : '7', pipeline ? '5' : '3'], ['127']]);
     assert.equal(new TextDecoder().decode(execution.result.stdout), pipeline ? 'child | tail\n' : 'child\n');
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: pid ' + (pipeline ? '3' : '1') + ' is not a child of this shell\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: pid ' + (pipeline ? '5' : '3') + ' is not a child of this shell\n');
   } finally { release.resolve(); controller.abort(); await running.catch(() => {}); await fs.destroy(); }
 });
 
@@ -199,7 +199,7 @@ test('fg handles a final quoted ampersand as background continuation', async () 
       const event = await execution.step(); assert.notEqual(event.kind, 'foreground-enter');
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0', '1']]);
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [["0","3"]]);
     assert.equal(execution.result.exitCode, 7); assert.equal(execution.result.stdout.length, 0);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'fg: job 1 already in background\n');
   } finally { release.resolve(); await fs.destroy(); }

@@ -6,9 +6,9 @@ import { CommandRegistry, DurableExecution } from './index.js';
 const fixtures = [
   { source: 'finish & settle; gate & jobs; release; wait', output: '[1]   Exit 7                  finish\n[2]+  Running                 gate &\n', diagnostic: '' },
   { source: 'gate & finish & settle; jobs; release; wait', output: '[1]-  Running                 gate &\n[2]+  Exit 7                  finish\n', diagnostic: '' },
-  { source: 'finish & settle; gate & jobs -p %-; release; wait', output: '2\n', diagnostic: '' },
-  { source: 'finish & settle; gate & jobs -p %- | copy; release; wait', output: '2\n', diagnostic: '' },
-  { source: 'finish & settle; gate & value=$(jobs -p %-); printf "$value"; release; wait', output: '2\n', diagnostic: '' },
+  { source: 'finish & settle; gate & jobs -p %-; release; wait', output: "4\n", diagnostic: '' },
+  { source: 'finish & settle; gate & jobs -p %- | copy; release; wait', output: "4\n", diagnostic: '' },
+  { source: 'finish & settle; gate & value=$(jobs -p %-); printf "$value"; release; wait', output: "4\n", diagnostic: '' },
   { source: 'finish & settle; gate & release; wait %-; printf "$?"; wait', output: '0\n', diagnostic: '' },
   { source: 'gate & finish & settle; jobs; external; jobs; release; wait', output: '[1]-  Running                 gate &\n[2]+  Exit 7                  finish\n[1]+  Running                 gate &\n', diagnostic: '' },
   { source: 'gate & gate & value=$(wait; jobs; jobs -p %%); printf "$value"; release; wait', output: '[2]   Done                    gate\n', diagnostic: 'jobs: %%: no such job\n' },

@@ -7,11 +7,11 @@ import { CommandRegistry, DurableExecution } from './index.js';
 const fixtures = [
   { body: 'wait %1; printf "$?"', output: '-1\n', diagnostic: '' },
   { body: 'wait "$!"; printf "$?"', output: '-1\n', diagnostic: '' },
-  { body: 'wait -p result %1; printf "$?" "$result"', output: '-1:1\n', diagnostic: '' },
-  { body: 'wait -p result "$!"; printf "$?" "$result"', output: '-1:1\n', diagnostic: '' },
-  { body: 'i=0; wait -p "result[i++]" %1; printf "$?" "${result[0]}" "$i"', output: '-1:1:1\n', diagnostic: '' },
-  { body: 'wait -n -p result %1; printf "$?" "$result"', output: '0:1\n', diagnostic: '' },
-  { body: 'wait -n -p result; printf "$?" "$result"', output: '0:1\n', diagnostic: '' },
+  { body: 'wait -p result %1; printf "$?" "$result"', output: "-1:3\n", diagnostic: '' },
+  { body: 'wait -p result "$!"; printf "$?" "$result"', output: "-1:3\n", diagnostic: '' },
+  { body: 'i=0; wait -p "result[i++]" %1; printf "$?" "${result[0]}" "$i"', output: "-1:3:1\n", diagnostic: '' },
+  { body: 'wait -n -p result %1; printf "$?" "$result"', output: "0:3\n", diagnostic: '' },
+  { body: 'wait -n -p result; printf "$?" "$result"', output: "0:3\n", diagnostic: '' },
   { body: 'wait -p result; printf "$?" "${result-unset}"', output: '0:unset\n', diagnostic: '' },
   { body: 'wait %1; printf "$?"; wait %1; printf "$?"', output: '-1\n-1\n', diagnostic: '' },
   { body: 'wait "$!"; printf "$?"; wait "$!"; printf "$?"', output: '-1\n-1\n', diagnostic: '' },
@@ -21,14 +21,14 @@ const fixtures = [
   { body: 'inner=$(wait %1); printf "$?"', output: '255\n', diagnostic: '' },
   { body: 'f() { wait %1; return; }; f; printf "$?"', output: '-1\n', diagnostic: '' },
   { body: 'trap \'printf "$?"\' EXIT; wait %1', output: '-1\n', diagnostic: '' },
-  { body: '{ exit 7; } & wait -n -p result; printf "$?" "$result"; wait -n -p result; printf "$?" "$result"', output: '7:2\n0:1\n', diagnostic: '' },
+  { body: '{ exit 7; } & wait -n -p result; printf "$?" "$result"; wait -n -p result; printf "$?" "$result"', output: "7:5\n0:3\n", diagnostic: '' },
   { body: 'wait %1; printf "$?"; jobs >&-; wait %1; printf "$?"', output: '-1\n127\n', diagnostic: 'wait: %1: no such job\n' },
-  { body: 'wait %1; jobs -p %1; wait "$!"; printf "$?"', output: '1\n0\n', diagnostic: '' },
+  { body: 'wait %1; jobs -p %1; wait "$!"; printf "$?"', output: "3\n0\n", diagnostic: '' },
   { body: 'wait %1; jobs >&-; wait "$!"; printf "$?"', output: '0\n', diagnostic: '' },
-  { body: 'wait %1; jobs %1 >&-; wait -p result "$!"; printf "$?" "$result"', output: '0:1\n', diagnostic: '' },
+  { body: 'wait %1; jobs %1 >&-; wait -p result "$!"; printf "$?" "$result"', output: "0:3\n", diagnostic: '' },
   { body: 'wait %1; inner=$(wait "$!"; printf "$?"); printf "$inner"', output: '0\n', diagnostic: '' },
   { body: 'wait %1; wait "$!"; printf "$?"', output: '-1\n', diagnostic: '' },
-  { body: 'wait "$!"; jobs -p %1; wait "$!"; printf "$?"', output: '1\n-1\n', diagnostic: '' },
+  { body: 'wait "$!"; jobs -p %1; wait "$!"; printf "$?"', output: "3\n-1\n", diagnostic: '' },
 ];
 
 for (const fixture of fixtures) test('inherited waits preserve local outcomes without consuming the parent receipt: ' + fixture.body, async () => {
@@ -67,11 +67,11 @@ test('waiting for an inherited completed receipt leaves other inherited jobs run
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
-      const event = await execution.step(); if (event.kind === 'background-leave' && event.task === '2') settled.resolve();
+      const event = await execution.step(); if (event.kind === 'background-leave' && event.task === '4') settled.resolve();
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '7\n1\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), '7\n3\n');
     assert.equal(execution.result.stderr.length, 0);
   } finally { released.resolve(); settled.resolve(); await fs.destroy(); }
 });

@@ -22,7 +22,7 @@ for (const restore of [false, true]) for (const detached of [false, true]) {
       }
       assert.equal(execution.executionState, 'finished');
       assert.deepEqual(rows, [['marker', '1'], ['next', '127'], ['waited', '3']]);
-      assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]  1 Running                 gate\n1\n[1]  1 Running                 gate\n');
+      assert.equal(new TextDecoder().decode(execution.result.stdout), "[1]  3 Running                 gate\n3\n[1]  3 Running                 gate\n");
       assert.equal(new TextDecoder().decode(execution.result.stderr), 'jobs: %+: no such job\n');
       assert.deepEqual(JSON.parse(execution.snapshot()).pipes, {});
     } finally { release.resolve(); await fs.destroy(); }
@@ -61,7 +61,7 @@ for (const pipefail of [false, true]) test(`lastpipe explicit waits retain all p
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(checked, true);
     assert.deepEqual(rows, [[pipefail ? '3' : '0']]);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]  1 Running                 gate 3\n     2                       | gate 0\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "[1]  3 Running                 gate 3\n     4                       | gate 0\n");
     assert.equal(execution.result.stderr.length, 0);
   } finally { release.resolve(); await fs.destroy(); }
 });
@@ -116,7 +116,7 @@ test('lastpipe producer receipts retain their owning shell during command substi
       await execution.step();
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1'], [''], ['3']]);
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [["3"],[""],["3"]]);
     assert.equal(execution.result.stderr.length, 0);
   } finally { release.resolve(); await fs.destroy(); }
 });

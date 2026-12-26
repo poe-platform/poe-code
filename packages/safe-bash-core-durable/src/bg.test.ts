@@ -113,7 +113,7 @@ for (const redirect of ['', ' >&-']) for (const pipeline of [false, true]) test(
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, pipeline ? 2 : 1);
-    assert.deepEqual(rows, [['0', pipeline ? '2' : '1'], [pipeline ? '8' : '7']]);
+    assert.deepEqual(rows, [['0', pipeline ? '4' : '3'], [pipeline ? '8' : '7']]);
     assert.ok(resumed >= stopped.length);
     assert.equal(new TextDecoder().decode(execution.result.stdout), redirect ? '' : '[1]+ ' + (pipeline ? 'left | right' : 'left') + ' &\n');
     assert.equal(execution.result.stderr.length, 0);

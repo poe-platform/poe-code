@@ -20,7 +20,7 @@ for (const source of [
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot()), temporary = source.includes('target');
-    assert.equal(state.variables.x, 'old'); assert.deepEqual(state.readonlyVariables, ['x']);
+    assert.equal(state.variables.x, 'old'); assert.deepEqual(state.readonlyVariables, ["PPID","x"]);
     assert.equal(state.variables.reached, temporary ? 'yes' : undefined);
     assert.equal(execution.result.exitCode, temporary ? 0 : 1);
     assert.deepEqual(seen, temporary ? [undefined] : []);
@@ -71,7 +71,7 @@ test('readonly local and hidden global flags restore through nested calls', asyn
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot());
     assert.equal(state.variables.seen, 'shadow'); assert.equal(state.variables.inner, 'inner'); assert.equal(state.variables.global, 'global');
-    assert.deepEqual(state.readonlyVariables, ['x']); assert.deepEqual(state.globalWrites, {});
+    assert.deepEqual(state.readonlyVariables, ["PPID","x"]); assert.deepEqual(state.globalWrites, {});
   } finally { await fs.destroy(); }
 });
 
@@ -82,7 +82,7 @@ test('readonly state stays isolated across child scopes without intermediate res
     const execution = new DurableExecution(source, { fs, commands });
     assert.equal((await execution.run()).exitCode, 0);
     const state = JSON.parse(execution.snapshot());
-    assert.equal(state.variables.x, 'new'); assert.deepEqual(state.readonlyVariables, []);
+    assert.equal(state.variables.x, 'new'); assert.deepEqual(state.readonlyVariables, ["PPID"]);
     assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands }));
   } finally { await fs.destroy(); }
 });
@@ -121,7 +121,7 @@ for (const args of ['--help', '-p --help', '-a --help', '-n --help']) test('read
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 2);
     assert.match(new TextDecoder().decode(execution.result.stdout), /^readonly: readonly /);
-    assert.equal(execution.result.stderr.length, 0); assert.deepEqual(JSON.parse(execution.snapshot()).readonlyVariables, []);
+    assert.equal(execution.result.stderr.length, 0); assert.deepEqual(JSON.parse(execution.snapshot()).readonlyVariables, ["PPID"]);
   } finally { await fs.destroy(); }
 });
 
@@ -167,7 +167,7 @@ test('readonly array keys and scalar values preserve raw bytes through rejected 
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     const state = JSON.parse(execution.snapshot());
     assert.deepEqual(state.variables.x, [255]); assert.deepEqual(state.variables.saved, [255]); assert.deepEqual(state.variables.element, [253]);
-    assert.deepEqual(state.variables.a.elements, [[[254], [253]]]); assert.deepEqual(state.readonlyVariables, ['x', 'a']);
+    assert.deepEqual(state.variables.a.elements, [[[254], [253]]]); assert.deepEqual(state.readonlyVariables, ["PPID","x","a"]);
   } finally { await fs.destroy(); }
 });
 
@@ -186,7 +186,7 @@ for (const command of ['export x', 'declare -x x', 'export -n x', 'declare x', '
     const state = JSON.parse(execution.snapshot());
     assert.equal(state.variables.x, 'old'); assert.equal(state.variables.final, 'old');
     assert.equal(state.variables.rejected, publishes ? '1' : '0');
-    assert.deepEqual(state.readonlyVariables, ['x']);
+    assert.deepEqual(state.readonlyVariables, ["PPID","x"]);
     assert.equal(new TextDecoder().decode(execution.result.stderr).includes('readonly variable'), publishes);
   } finally { await fs.destroy(); }
 });

@@ -58,10 +58,10 @@ for (const left of ['stop', 'done', 'running']) test('pipeline job state combine
     }
     assert.equal(execution.executionState, 'finished');
     const expected = left === 'running'
-      ? '[1]+ 2 Running                 left\n     3 Running                 | right &\n[1]+  Running                 left | right &\n'
+      ? '[1]+ 4 Running                 left\n     5 Running                 | right &\n[1]+  Running                 left | right &\n'
       : left === 'done'
-        ? '[1]+ 2 Exit 7                  left\n     3 Stopped (signal)        | right\n[1]+  Stopped                 left | right\n'
-        : '[1]+ 2 Stopped (signal)        left\n     3                       | right\n[1]+  Stopped                 left | right\n';
+        ? '[1]+ 4 Exit 7                  left\n     5 Stopped (signal)        | right\n[1]+  Stopped                 left | right\n'
+        : '[1]+ 4 Stopped (signal)        left\n     5                       | right\n[1]+  Stopped                 left | right\n';
     assert.equal(new TextDecoder().decode(execution.result.stdout), expected); assert.equal(execution.result.stderr.length, 0);
   } finally { ready.resolve(); release.resolve(); await fs.destroy(); }
 });

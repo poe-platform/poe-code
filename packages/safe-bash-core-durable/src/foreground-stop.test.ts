@@ -163,7 +163,7 @@ test('foreground pipeline promotion preserves the preceding background parameter
       if (!stopped && event.kind === 'before-dispatch' && event.args[0] === 'left') { stopped = true; execution.deliverSignal('STOP', event.task); }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['1', '1'], ['8', '1', '1']]);
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [["3","3"],["8","3","3"]]);
     assert.equal(execution.result.exitCode, 0);
   } finally { await fs.destroy(); }
 });

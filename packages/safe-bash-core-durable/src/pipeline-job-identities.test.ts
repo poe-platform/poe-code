@@ -46,7 +46,7 @@ test('interrupting a background pipeline before stage launch preserves all reser
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(interrupted, true); assert.equal(calls, 0);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ 2 Exit 143                left\n     3                       | right\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "[1]+ 4 Exit 143                left\n     5                       | right\n");
     assert.equal(execution.result.exitCode, 143); assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }
 });
@@ -121,8 +121,8 @@ for (const wait of ['wait %1', 'wait', 'wait "$!"']) test('inherited pipeline st
     for (let count = 0; count < 1000 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    const running = '[1]+ 2 Running                 left\n     3                       | right &\n';
-    const completed = '[1]+ 2 Done                    left\n     3                       | right\n';
+    const running = '[1]+ 4 Running                 left\n     5                       | right &\n';
+    const completed = '[1]+ 4 Done                    left\n     5                       | right\n';
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2);
     assert.equal(new TextDecoder().decode(execution.result.stdout), (wait === 'wait "$!"' ? running : completed) + running);
     assert.equal(execution.result.stderr.length, 0); assert.equal(execution.result.exitCode, 0);
@@ -147,7 +147,7 @@ for (const pipe of ['|', '|&']) test('long pipeline listings preserve individual
     }
     const producer = pipe === '|&' ? 'left 2>&1' : 'left';
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 3);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ 2 Running                 ' + producer + '\n     3 Running                 | right &\n[1]+ 2 Exit 7                  ' + producer + '\n     3 Exit 3                  | right\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ 4 Running                 ' + producer + '\n     5 Running                 | right &\n[1]+ 4 Exit 7                  ' + producer + '\n     5 Exit 3                  | right\n');
     assert.equal(execution.result.stderr.length, 0);
   } finally { left.resolve(); right.resolve(); settled.resolve(); await fs.destroy(); }
 });

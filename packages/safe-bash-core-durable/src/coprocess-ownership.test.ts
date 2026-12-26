@@ -129,7 +129,7 @@ const cases = [
     "name": "multiple names",
     "source": "coproc a { read -r x; exit 3; }; first=$a_PID; coproc b { read -r x; exit 4; }; second=$b_PID; printf 'fds:%s:%s:%s:%s\\n' \"${a[0]}\" \"${a[1]}\" \"${b[0]}\" \"${b[1]}\"; printf 'done\\n' >&${a[1]}; wait \"$first\"; printf 'one:%s:%s:%s\\n' \"$?\" \"${a_PID:+set}\" \"${b_PID:+set}\"; printf 'done\\n' >&${b[1]}; wait \"$second\"; printf 'two:%s:%s\\n' \"$?\" \"${b_PID-unset}\"",
     "stdout": "fds:63:60:62:58\none:3:set:set\ntwo:4:unset\n",
-    "stderr": "warning: execute_coproc: coproc [1:a] still exists\n",
+    "stderr": "warning: execute_coproc: coproc [3:a] still exists\n",
     "status": 0
   },
   {
@@ -170,7 +170,7 @@ const cases = [
   {
     "source": "coproc a { read -r x; }; first=$a_PID; coproc b { read -r x; }; second=$b_PID; ( [[ -p /dev/fd/63 ]]; printf 'old:%s:' \"$?\"; [[ -p /dev/fd/62 ]]; printf 'new:%s\\n' \"$?\"; ); printf 'done\\n' >&60; wait \"$first\"; [[ -p /dev/fd/63 ]]; printf 'after:%s:%s\\n' \"$?\" \"${a_PID:+set}\"; printf 'done\\n' >&58; wait \"$second\"; exec 63<&- 60>&-",
     "stdout": "old:0:new:1\nafter:0:set\n",
-    "stderr": "warning: execute_coproc: coproc [1:a] still exists\n",
+    "stderr": "warning: execute_coproc: coproc [3:a] still exists\n",
     "status": 0,
     "name": "replaced coprocess ownership"
   },
@@ -206,7 +206,7 @@ const cases = [
     "name": "new coprocess inside substitution",
     "source": "coproc a { read -r x; }; first=$!; text=$(coproc b { read -r x; }; second=$!; ( [[ -p /dev/fd/63 ]]; printf 'old:%s:' \"$?\"; [[ -p /dev/fd/62 ]]; printf 'new:%s' \"$?\"; ); printf 'done\\n' >&${b[1]}; wait \"$second\"); printf '%s\\n' \"$text\"; printf 'done\\n' >&${a[1]}; wait \"$first\"",
     "stdout": "old:0:new:1\n",
-    "stderr": "warning: execute_coproc: coproc [1:a] still exists\n",
+    "stderr": "warning: execute_coproc: coproc [3:a] still exists\n",
     "status": 0
   }
 ] ;

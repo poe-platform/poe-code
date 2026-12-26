@@ -22,8 +22,8 @@ for (const [tail, boundary, hidden] of [
   try {
     for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step(), state = JSON.parse(execution.snapshot()) as Snapshot;
-      const job = state.jobs.find(job => job.id === '1') ?? state.frames.flatMap(frame =>
-        (frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved ? frame.saved.jobs : []).find(job => job.id === '1');
+      const job = state.jobs.find(job => job.id === '3') ?? state.frames.flatMap(frame =>
+        (frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved ? frame.saved.jobs : []).find(job => job.id === '3');
       if (!seen && event.kind === boundary && job?.notified && !event.task) {
         assert.equal(job.listed, true); assert.equal(effects, 0); seen = true;
       } else if (seen && !checked) {

@@ -44,11 +44,11 @@ test('bg continues orphaned members of the selected process group', async () => 
       const event = await execution.step(), saved = JSON.parse(execution.snapshot()) as Snapshot;
       const orphan = Object.entries(saved.tasks).find(([, task]) => task.parent !== '0' && !saved.tasks[task.parent]);
       if (!target && calls === 1 && orphan) {
-        target = orphan[0]; execution.deliverSignal('STOP', target); execution.deliverSignal('STOP', '1');
+        target = orphan[0]; execution.deliverSignal('STOP', target); execution.deliverSignal('STOP', '3');
       }
       if (event.kind === 'signal' && event.signal === 'CONT' && event.task === target) continued = true;
       if (event.kind === 'before-dispatch' && event.args[0] === 'record') {
-        observed = continued; execution.deliverSignal('KILL', '1'); execution.deliverSignal('CONT', target); release.resolve();
+        observed = continued; execution.deliverSignal('KILL', '3'); execution.deliverSignal('CONT', target); release.resolve();
       }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }

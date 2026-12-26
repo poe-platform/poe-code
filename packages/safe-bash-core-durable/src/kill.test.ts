@@ -96,8 +96,8 @@ for (const [label, source, status, rows, diagnostic] of [
   } finally { await fs.destroy(); }
 });
 
-for (const monitor of [false, true]) for (const selector of ['%1', '0', '-2']) {
-  if (!monitor && selector === '-2') continue;
+for (const monitor of [false, true]) for (const selector of ['%1', '0', '-4']) {
+  if (!monitor && selector === '-4') continue;
   test(`kill pipeline handlers exactly once across each delivery: monitor=${monitor}, target=${selector}`, async () => {
     const fs = createMemoryFuseFileSystem(), rows: string[][] = [], delivered: string[] = [];
     const commands = new CommandRegistry([{ name: 'echo', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
@@ -116,7 +116,7 @@ for (const monitor of [false, true]) for (const selector of ['%1', '0', '-2']) {
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
       assert.deepEqual(rows.map(row => row[0]).sort(), selector === '0' ? ['left', 'parent', 'right'] : ['left', 'right']);
-      assert.deepEqual([...delivered].sort(), selector === '0' ? ['0', '2', '3'] : ['2', '3']);
+      assert.deepEqual([...delivered].sort(), selector === '0' ? ['2', '4', '5'] : ['4', '5']);
       assert.equal(execution.result.stderr.length, 0);
     } finally { await fs.destroy(); }
   });
@@ -139,7 +139,7 @@ for (const selector of ['%1', '-1']) test(`kill delivers to nested controlled gr
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.deepEqual(rows.map(row => row[0]).sort(), ['nested', 'owner']); assert.deepEqual(delivered.sort(), ['1', '2']);
+    assert.deepEqual(rows.map(row => row[0]).sort(), ['nested', 'owner']); assert.deepEqual(delivered.sort(), ["3","4"]);
     assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }
 });

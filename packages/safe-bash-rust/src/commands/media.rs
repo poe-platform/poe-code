@@ -11863,6 +11863,7 @@ pub(super) fn cmd_pdftotext(args: &[String], mut stdin: super::CommandInput<'_>,
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut encoding = "UTF-8";
     let mut xml_mode = false;
+    let mut no_merge = false;
     let mut no_round_coord = false;
     let mut convert_pdf_links = false;
     let mut include_hidden = false;
@@ -11971,7 +11972,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             }
             "-hidden" => include_hidden = true,
             "-p" => convert_pdf_links = true,
-            "-q" | "-nomerge" | "-nodrm" => {}
+            "-nomerge" => no_merge = true,
+            "-q" | "-nodrm" => {}
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
@@ -12247,6 +12249,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 .ok_or("PDF link limit exceeded\n")?;
             let mut html_fonts = BTreeMap::new();
             let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
+            let mut previous: Option<([f64; 4], usize, usize, Option<i64>)> = None;
             for run in layout {
                 let [x0, y0, x1, y1] = run.bounds;
                 let bounds = display_bounds(run.bounds);
@@ -12278,6 +12281,33 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let key = (run.family.to_string(), (run.size.abs() * zoom).round().max(1.) as i64, run.color);
                 let next_id = font_ids.len();
                 let id = *font_ids.entry(key.clone()).or_insert_with(|| { fonts.push((next_id, key)); next_id });
+                if positioned && !xml_mode && !no_merge {
+                    if let Some((previous_bounds, previous_id, output, line_height)) = previous {
+                        let [previous_left, previous_top, _, previous_bottom] = previous_bounds;
+                        let height = previous_bottom - previous_top;
+                        let gap = bounds[1] - previous_bottom;
+                        let advance = bounds[1] - previous_top;
+                        let spacing = (advance * zoom).round() as i64;
+                        // Poppler coalesces left-aligned lines with a gap below
+                        // half a line height. Keep styles and CSS spacing uniform.
+                        if id == previous_id && (bounds[0] - previous_left).abs() * zoom < 0.4
+                            && gap >= 0. && gap < height * 0.5 && advance > height * 0.5
+                            && line_height.is_none_or(|value| value == spacing)
+                        {
+                            let paragraph = &mut markup[output];
+                            if line_height.is_none() {
+                                *paragraph = paragraph.replacen("margin:0;", &format!("margin:0;line-height:{spacing}px;"), 1);
+                            }
+                            paragraph.truncate(paragraph.len() - "</p>".len());
+                            paragraph.push_str("<br/>");
+                            paragraph.push_str(&inner);
+                            paragraph.push_str("</p>");
+                            previous = Some((bounds, id, output, Some(spacing)));
+                            continue;
+                        }
+                    }
+                    previous = Some((bounds, id, markup.len(), None));
+                }
                 markup.push(if xml_mode && no_round_coord {
                     let [left, top, right, bottom] = bounds;
                     format!(r#"    <text top="{:.6}" left="{:.6}" width="{:.6}" height="{:.6}" font="{id}">{inner}</text>"#,

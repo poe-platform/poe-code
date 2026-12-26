@@ -1,0 +1,77 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 240] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R /Annots [7 0 R 8 0 R 9 0 R 10 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 240] /Resources << /Font << /F1 5 0 R >> >> /Contents 11 0 R /Annots [12 0 R] >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 535 >>
+stream
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 210 Tm (CafÈ & PDF) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 185 Tm (URI LINK) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 160 Tm (PAGE TWO) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 135 Tm (REMOTE PAGE) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 110 Tm (REMOTE NAME) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 80 Tm (Line one) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 68 Tm (Line two) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 3 Tr 1 0 0 1 10 40 Tm (HIDDEN OCR) Tj ET Q
+endstream
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [9 182 70 196] /A << /S /URI /URI (https://example.invalid/a?x=1&y=2) >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [9 157 70 171] /Dest [4 0 R /Fit] >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [9 132 92 146] /A << /S /GoToR /F (chapter.pdf) /D [1 /Fit] >> >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [9 107 92 121] /A << /S /GoToR /F (chapter.pdf) /D (named-destination) >> >>
+endobj
+11 0 obj
+<< /Length 206 >>
+stream
+q 0 0 1 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 210 Tm (SECOND PAGE) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 185 Tm (BACK TO ONE) Tj ET Q
+q 0 0 0 rg BT /F1 12 Tf 0 Tr 1 0 0 1 10 160 Tm (CafÈ <tag>) Tj ET Q
+endstream
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [9 182 92 196] /Dest [3 0 R /Fit] >>
+endobj
+13 0 obj
+<< /Title (HTML audit) /Author (Literal fixture) >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000288 00000 n 
+0000000432 00000 n 
+0000000527 00000 n 
+0000001112 00000 n 
+0000001256 00000 n 
+0000001361 00000 n 
+0000001495 00000 n 
+0000001641 00000 n 
+0000001898 00000 n 
+0000002004 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R /Info 13 0 R >>
+startxref
+2072
+%%EOF

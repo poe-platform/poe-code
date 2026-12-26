@@ -85,6 +85,7 @@ import "./qpdf-json-primary.wasm.test.mjs";
 import "./wkhtmltopdf-breaks.wasm.test.mjs";
 import "./pdftohtml-title.wasm.test.mjs";
 import "./pdftohtml-image-publication.wasm.test.mjs";
+import "./pdftohtml-paragraphs.wasm.test.mjs";
 import "./device-reentry.wasm.test.mjs";
 import "./qpdf-duplicate-length.wasm.test.mjs";
 import "./pdf-annotation-fonts.wasm.test.mjs";

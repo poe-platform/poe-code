@@ -13948,6 +13948,9 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
     let mut i = 0usize;
     while i < args.len() {
         let a = &args[i];
+        let (name, value) = a
+            .split_once('=')
+            .map_or((a.as_str(), None), |(name, value)| (name, Some(value)));
         if !ended && a == "--" {
             ended = true;
             i += 1;
@@ -13962,15 +13965,15 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         } else if !ended && a == "--all" {
             all_mode = true;
             i += 1;
-        } else if !ended && (a == "--ignore" || a.starts_with("--ignore=")) {
-            let val_str = if a == "--ignore" {
+        } else if !ended && name.starts_with("--i") && "--ignore".starts_with(name) {
+            let val_str = if let Some(value) = value {
+                value
+            } else {
                 if i + 1 >= args.len() {
-                    return err_out("nproc: option '--ignore' requires an argument\n", 1);
+                    return err_out(&format!("nproc: option '{a}' requires an argument\n"), 1);
                 }
                 i += 1;
                 args[i].as_str()
-            } else {
-                &a["--ignore=".len()..]
             };
             let trimmed = val_str.trim_start();
             let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);

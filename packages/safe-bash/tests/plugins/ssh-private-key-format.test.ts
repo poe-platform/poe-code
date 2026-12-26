@@ -23,13 +23,13 @@ test("bundled SSH rejects oversized private fields in commands and substitutions
   await writeFuseFile(fs, "/key", key);
   await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
   const before = await readFuseDirectory(fs, "/");
-  for (const command of [
-    "ssh-keygen -y -f /key",
-    "for i in 1 2 3; do out=$(ssh-keygen -y -f /key); status=$?; done; exit \"$status\"",
-    "ssh-keygen -Y sign -n file -f /key /message",
-  ]) {
+  for (const [command, exitCode] of [
+    ["ssh-keygen -y -f /key", 255],
+    ["for i in 1 2 3; do out=$(ssh-keygen -y -f /key); status=$?; done; exit \"$status\"", 255],
+    ["ssh-keygen -Y sign -n file -f /key /message", 1],
+  ] as const) {
     const result = await shell.exec(command);
-    assert.equal(result.exitCode, 1, result.stderr);
+    assert.equal(result.exitCode, exitCode, result.stderr);
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("invalid OpenSSH private key"), result.stderr);
     assert.deepEqual(await readFuseFile(fs, "/key"), key);

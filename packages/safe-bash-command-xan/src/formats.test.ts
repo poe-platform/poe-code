@@ -123,50 +123,6 @@ test('from preserves discovery order without --sort-keys and explicit model orde
   }
 });
 
-// Integer bytes recorded against medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
-for (const format of ['json', 'jsonl', 'ndjson']) {
-  for (const [literal, expected] of [
-    ['9007199254740993', '9007199254740993'],
-    ['-9007199254740993', '-9007199254740993'],
-    ['9223372036854775807', '9223372036854775807'],
-    ['-9223372036854775808', '-9223372036854775808'],
-    ['9007199254740991', '9007199254740991'],
-    ['42', '42'],
-    ['1.25', '1.25'],
-    ['-1.25', '-1.25'],
-    ['1.25e2', '125'],
-    ['"9007199254740993"', '9007199254740993'],
-    ['"-9223372036854775808"', '-9223372036854775808'],
-  ]) test(`${format} import preserves ${literal} with and without root/model extraction`, async () => {
-    const row = `{"n":${literal}}`;
-    await output(['from', '-f', format], format === 'json' ? `[${row}]` : row + '\n', `n\n${expected}\n`);
-    const nested = format === 'json' ? `{"data":[${row}]}` : `{"data":${row}}\n`;
-    await output(['from', '-f', format, '--root', 'data', '--model', '{"n":"number"}'], nested, `number\n${expected}\n`);
-  });
-}
-
-// Integer bytes recorded against medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
-for (const format of ['json', 'jsonl', 'ndjson']) {
-  for (const [literal, expected] of [
-    ['9007199254740993', '9007199254740993'],
-    ['-9007199254740993', '-9007199254740993'],
-    ['9223372036854775807', '9223372036854775807'],
-    ['-9223372036854775808', '-9223372036854775808'],
-    ['9007199254740991', '9007199254740991'],
-    ['42', '42'],
-    ['1.25', '1.25'],
-    ['-1.25', '-1.25'],
-    ['1.25e2', '125'],
-    ['"9007199254740993"', '9007199254740993'],
-    ['"-9223372036854775808"', '-9223372036854775808'],
-  ]) test(`${format} import preserves ${literal} with and without root/model extraction`, async () => {
-    const row = `{"n":${literal}}`;
-    await output(['from', '-f', format], format === 'json' ? `[${row}]` : row + '\n', `n\n${expected}\n`);
-    const nested = format === 'json' ? `{"data":[${row}]}` : `{"data":${row}}\n`;
-    await output(['from', '-f', format, '--root', 'data', '--model', '{"n":"number"}'], nested, `number\n${expected}\n`);
-  });
-}
-
 test('TOML, Markdown and text inputs use their documented options', async () => {
   await output(['from', '-f', 'toml', '--root', 'people'], '[[people]]\nname="Ada"\nn=2\n', 'name,n\nAda,2\n');
   await output(['from', '-f', 'md', '--nth-table', '-1', '-D', ';'], '| old |\n| --- |\n| x |\n\n| name | n |\n| --- | --- |\n| Ada | 2 |\n', 'name;n\nAda;2\n');

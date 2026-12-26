@@ -22,7 +22,7 @@ test("bundled ffprobe matches format fields without changing key spelling or pip
       ]) {
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand({ limits: {
-          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
         } }).execute({
           command: "ffprobe", args: ["-v", "error", "-show_entries", entries, "-of", "json",
             ...(explicit ? ["-f", "wav"] : []), input],

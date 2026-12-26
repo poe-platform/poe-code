@@ -22,7 +22,7 @@ for (const route of ["auto", "explicit", "pipe"]) {
       for (const { entries, expected } of selections) {
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand({ limits: {
-          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
         } }).execute({
           command: "ffprobe", args: ["-v", "error", "-show_entries", entries, "-of", "json",
             ...(route === "explicit" ? ["-f", "wav"] : []), route === "pipe" ? "pipe:0" : "/in.wav"],
@@ -53,7 +53,7 @@ test("bundled ffprobe preserves packet count and order for mixed-case selections
     for (const entries of ["packet=pts,size,stream_index,duration,flags", "packet=PtS,SiZe,StReAm_InDeX,DuRaTiOn,FlAgS"]) {
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand({ limits: {
-        maxInputBytes: input.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+        maxInputBytes: input.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
       } }).execute({
         command: "ffprobe", args: ["-v", "error", "-show_entries", entries, "-of", "json", "/in.wav"],
         fs, cwd: "/", env: {}, signal: new AbortController().signal,

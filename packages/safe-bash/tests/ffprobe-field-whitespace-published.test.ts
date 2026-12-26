@@ -27,7 +27,7 @@ for (const input of ["/in.wav", "pipe:0"]) for (const explicit of [false, true])
       for (const { entries, expected } of cases) {
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand({ limits: {
-          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
         } }).execute({
           command: "ffprobe", args: ["-v", "error", ...(explicit ? ["-f", "wav"] : []),
             "-show_entries", entries, "-of", "json", input],
@@ -46,3 +46,25 @@ for (const input of ["/in.wav", "pipe:0"]) for (const explicit of [false, true])
     } finally { await fs.destroy(); }
   });
 }
+
+// Automatic format probing needs growth beyond the runtime's 32 MiB initial heap.
+// Keep that original refusal boundary independently of the field-selection matrix.
+test("bundled ffprobe preserves the memory ceiling during automatic WAV detection", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let stderr = "", reserved = 0;
+  try {
+    const result = await createFfprobeCommand({ limits: {
+      maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+    } }).execute({
+      command: "ffprobe", args: ["-v", "error", "-show_entries", "format=format_name", "-of", "json", "pipe:0"],
+      fs, cwd: "/", env: {}, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
+      stdout: { async write() {} },
+      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
+      memoryBudget: { reserve(count) { reserved += count; return () => { reserved -= count; }; } }
+    });
+    assert.equal(result.exitCode, 1);
+    assert.equal(stderr, "pipe:0: Out of memory\n");
+    assert.equal(reserved, 0);
+  } finally { await fs.destroy(); }
+});

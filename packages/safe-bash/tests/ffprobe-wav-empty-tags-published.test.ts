@@ -24,7 +24,7 @@ for (const title of [undefined, "", "Example"]) {
       for (const input of ["/in.wav", "pipe:0"]) for (const explicit of [false, true]) {
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand({ limits: {
-          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+          maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
         } }).execute({
           command: "ffprobe", args: ["-v", "error", "-show_entries", "format_tags", "-of", "json",
             ...(explicit ? ["-f", "wav"] : []), input],

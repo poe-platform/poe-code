@@ -3498,134 +3498,143 @@ fn run_audio_info(
         return err_out(&format!("{prefix}: Expected bounded input files\n"), 1);
     }
     let failure = |message: String| err_out(if verbosity == 0 { "" } else { &message }, 1);
-    let file_count = files.len();
+    let mut file_count = 0;
+    let mut stderr = String::new();
+    let mut exit_code = 0;
     let mut total_duration = 0.0;
     let mut text = String::new();
     for file in files {
-        let data = if file == "-" {
-            crate::vfs::stream_string_to_bytes(stdin)
-        } else {
-            let full = crate::vfs::path::absolute_operand(cwd, file);
-            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
-                return failure(
-                    format!(
-                        "{prefix}: EISDIR: illegal operation on a directory, readFile '{full}'\n"
-                    ),
-                );
-            }
-            let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
-                return failure(
-                    format!("{prefix}: ENOENT: no such file or directory, readFile '{full}'\n"),
-                );
-            };
-            b
-        };
-        if flag == Some('r') && data.starts_with(b"SOUND SAMPLE DATA ") {
-            let rate = match probe_smp_rate(
-                &data,
-                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
-            ) {
-                Ok(rate) => rate,
-                Err(e) => return failure(format!("{prefix}: {e}\n")),
-            };
-            text.push_str(&rate.to_string());
-            text.push('\n');
-            continue;
+        if let Err(error) = budget.check_cancelled() {
+            return failure(format!("{prefix}: {error}\n"));
         }
-        if flag == Some('r') && data.starts_with(b".snd") {
-            let info = match au::Document::read(
-                &data,
-                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
-            ) {
-                Ok(info) => info,
-                Err(e) => return failure(format!("{prefix}: {e}\n")),
-            };
-            text.push_str(&info.rate.to_string());
-            text.push('\n');
-            continue;
-        }
-        if flag == Some('r') && aiff::signature(&data) {
-            let info = match aiff::Document::read(
-                &data,
-                file == "-",
-                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
-            ) {
-                Ok(info) => info,
-                Err(e) => return failure(format!("{prefix}: {e}\n")),
-            };
-            text.push_str(&info.rate.to_string());
-            text.push('\n');
-            continue;
-        }
-        let info = match probe_wav_info(&data) {
-            Ok(i) => i,
-            Err(e) => return failure(format!("{prefix}: {e}\n")),
-        };
-        // SoX's WAV reader does not expose LIST/INFO tags as annotations.
-        // Validate the input, but emit no annotation record or trailing newline.
-        if flag == Some('a') {
-            continue;
-        }
-        let hh = (info.duration / 3600.0).floor() as u64;
-        let mm = ((info.duration / 60.0).floor() as u64) % 60;
-        let ss = info.duration % 60.0;
-        let duration = format!("{hh:02}:{mm:02}:{ss:05.2}");
-        let bitrate_str = if info.bitrate == 0.0 {
-            "0".to_string()
-        } else {
-            // SoX selects the SI unit after rounding to three significant figures.
-            let scale = 10f64.powi(info.bitrate.log10().floor() as i32 - 2);
-            let mut bitrate = (info.bitrate / scale).round_ties_even() * scale;
-            let units = ["", "k", "M", "G", "T", "P", "E", "Z", "Y"];
-            let mut unit = 0;
-            while bitrate >= 1000.0 && unit < units.len() - 1 {
-                bitrate /= 1000.0;
-                unit += 1;
-            }
-            let precision = if unit == 0 && bitrate.fract() == 0.0 {
-                0
+        let result = (|| -> Result<(), String> {
+            let data = if file == "-" {
+                crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                (2 - bitrate.log10().floor() as i32).max(0) as usize
+                let full = crate::vfs::path::absolute_operand(cwd, file);
+                if crate::commands::operand_stat(fs, budget, &full, true)?.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+                    return Err(format!("EISDIR: illegal operation on a directory, readFile '{full}'"));
+                }
+                crate::commands::collect_operand(fs, budget, &full)?
             };
-            format!("{bitrate:.precision$}{}", units[unit])
-        };
-        if let Some(fl) = flag {
-            let v = match fl {
-                't' => info.format_name,
-                'r' => info.sample_rate.to_string(),
-                'c' => info.channels.to_string(),
-                's' => info.samples.to_string(),
-                'd' => duration,
-                'D' => format!("{:.6}", info.duration),
-                'b' => info.bits_per_sample.to_string(),
-                'B' => bitrate_str,
-                _ => String::new(),
-            };
-            text.push_str(&v);
-            text.push('\n');
-        } else {
-            total_duration += info.duration;
-            let encoding = if info.codec == "pcm_float" {
-                "Floating Point PCM"
-            } else if info.bits_per_sample == 8 {
-                "Unsigned Integer PCM"
-            } else {
-                "Signed Integer PCM"
-            };
-            let sectors = info.duration * 75.0;
-            let relation = if info.sample_rate == 44100 { "=" } else { "~" };
-            let mut size = data.len() as f64;
-            let mut unit = 0;
-            let units = ["", "k", "M", "G", "T"];
-            while size >= 1000.0 && unit < units.len() - 1 {
-                size /= 1000.0;
-                unit += 1;
+            if flag == Some('r') && data.starts_with(b"SOUND SAMPLE DATA ") {
+                let rate = probe_smp_rate(
+                    &data,
+                    budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+                )?;
+                text.push_str(&rate.to_string());
+                text.push('\n');
+                return Ok(());
             }
-            let file_size = if unit == 0 { data.len().to_string() } else { fmt_js_precision_3(size) };
-            text.push_str(&format!(
-                "\nInput File     : '{file}'\nChannels       : {}\nSample Rate    : {}\nPrecision      : {}-bit\nDuration       : {duration} = {} samples {relation} {sectors} CDDA sectors\nFile Size      : {file_size}{}\nBit Rate       : {bitrate_str}\nSample Encoding: {}-bit {encoding}\n\n",
-                info.channels, info.sample_rate, info.bits_per_sample, info.samples, units[unit], info.bits_per_sample
-            ));
+            if flag == Some('r') && data.starts_with(b".snd") {
+                let info = au::Document::read(
+                    &data,
+                    budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+                )?;
+                text.push_str(&info.rate.to_string());
+                text.push('\n');
+                return Ok(());
+            }
+            if flag == Some('r') && aiff::signature(&data) {
+                let info = aiff::Document::read(
+                    &data,
+                    file == "-",
+                    budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+                )?;
+                text.push_str(&info.rate.to_string());
+                text.push('\n');
+                return Ok(());
+            }
+            let info = probe_wav_info(&data)?;
+            // SoX's WAV reader does not expose LIST/INFO tags as annotations.
+            // Validate the input, but emit no annotation record or trailing newline.
+            if flag == Some('a') {
+                return Ok(());
+            }
+            let hh = (info.duration / 3600.0).floor() as u64;
+            let mm = ((info.duration / 60.0).floor() as u64) % 60;
+            let ss = info.duration % 60.0;
+            let duration = format!("{hh:02}:{mm:02}:{ss:05.2}");
+            let bitrate_str = if info.bitrate == 0.0 {
+                "0".to_string()
+            } else {
+                // SoX selects the SI unit after rounding to three significant figures.
+                let scale = 10f64.powi(info.bitrate.log10().floor() as i32 - 2);
+                let mut bitrate = (info.bitrate / scale).round_ties_even() * scale;
+                let units = ["", "k", "M", "G", "T", "P", "E", "Z", "Y"];
+                let mut unit = 0;
+                while bitrate >= 1000.0 && unit < units.len() - 1 {
+                    bitrate /= 1000.0;
+                    unit += 1;
+                }
+                let precision = if unit == 0 && bitrate.fract() == 0.0 {
+                    0
+                } else {
+                    (2 - bitrate.log10().floor() as i32).max(0) as usize
+                };
+                format!("{bitrate:.precision$}{}", units[unit])
+            };
+            if let Some(fl) = flag {
+                let v = match fl {
+                    't' => info.format_name,
+                    'r' => info.sample_rate.to_string(),
+                    'c' => info.channels.to_string(),
+                    's' => info.samples.to_string(),
+                    'd' => duration,
+                    'D' => format!("{:.6}", info.duration),
+                    'b' => info.bits_per_sample.to_string(),
+                    'B' => bitrate_str,
+                    _ => String::new(),
+                };
+                text.push_str(&v);
+                text.push('\n');
+            } else {
+                file_count += 1;
+                total_duration += info.duration;
+                let encoding = if info.codec == "pcm_float" {
+                    "Floating Point PCM"
+                } else if info.bits_per_sample == 8 {
+                    "Unsigned Integer PCM"
+                } else {
+                    "Signed Integer PCM"
+                };
+                let sectors = info.duration * 75.0;
+                let relation = if info.sample_rate == 44100 { "=" } else { "~" };
+                let mut size = data.len() as f64;
+                let mut unit = 0;
+                let units = ["", "k", "M", "G", "T"];
+                while size >= 1000.0 && unit < units.len() - 1 {
+                    size /= 1000.0;
+                    unit += 1;
+                }
+                let file_size = if unit == 0 { data.len().to_string() } else { fmt_js_precision_3(size) };
+                text.push_str(&format!(
+                    "\nInput File     : '{file}'\nChannels       : {}\nSample Rate    : {}\nPrecision      : {}-bit\nDuration       : {duration} = {} samples {relation} {sectors} CDDA sectors\nFile Size      : {file_size}{}\nBit Rate       : {bitrate_str}\nSample Encoding: {}-bit {encoding}\n\n",
+                    info.channels, info.sample_rate, info.bits_per_sample, info.samples, units[unit], info.bits_per_sample
+                ));
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            // Budget/cancellation failures stop the invocation; ordinary input
+            // failures only skip this operand. Format readers use string errors.
+            if budget.check_cancelled().is_err()
+                || error.starts_with("ENAMETOOLONG:")
+                || error == "ENOSPC: insufficient memory for file collection"
+                || error == "input byte limit exceeded"
+                || error.ends_with("exceeds memory budget")
+            {
+                return failure(format!("{prefix}: {error}\n"));
+            }
+            exit_code = 1;
+            if verbosity != 0 {
+                if error.starts_with("ENOENT:") {
+                    let full = crate::vfs::path::absolute_operand(cwd, file);
+                    stderr.push_str(&format!("{prefix}: ENOENT: no such file or directory, readFile '{full}'\n"));
+                } else {
+                    stderr.push_str(&format!("{prefix}: {error}\n"));
+                }
+            }
         }
     }
     if flag.is_none() && file_count > 1 && total_duration > 0.0 {
@@ -3635,7 +3644,7 @@ fn run_audio_info(
             hundredths / 360000, hundredths / 6000 % 60, hundredths / 100 % 60, hundredths % 100
         ));
     }
-    ok_out(&text)
+    BuiltinOutcome { stdout: text, stderr, exit_code }
 }
 
 const QR_CAPACITIES: [(usize, [usize; 4]); 41] = [

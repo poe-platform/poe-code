@@ -98,3 +98,23 @@ test("soxi scalar WAV flags keep their output without report fields or totals", 
     await shell.dispose();
   }
 });
+
+test("soxi mixed-file summaries count only successfully inspected inputs", async () => {
+  const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files: { "/in.wav": input, "/second.wav": input } });
+  try {
+    for (const command of ["soxi", "sox --i"]) {
+      for (const operands of ["in.wav missing.wav", "missing.wav in.wav"]) {
+        const result = await shell.exec(`${command} ${operands}`);
+        assert.deepEqual([result.exitCode, result.stdout], [1, report]);
+        assert.match(result.stderr, /missing\.wav/);
+      }
+      const result = await shell.exec(`${command} in.wav missing.wav second.wav`);
+      const expected = report + report.replace("in.wav", "second.wav") + "Total Duration of 2 files: 00:00:00.03\n";
+      assert.deepEqual([result.exitCode, result.stdout], [1, expected]);
+      assert.match(result.stderr, /missing\.wav/);
+    }
+    assert.equal(shell._companion, null);
+  } finally {
+    await shell.dispose();
+  }
+});

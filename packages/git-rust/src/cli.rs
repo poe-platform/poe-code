@@ -2532,10 +2532,10 @@ pub fn execute_git_cli_with_input(
                                 .or_else(|| arg.strip_prefix("-n"))
                                 .unwrap_or(&arg[1..])
                         };
-                        let Ok(value) = value.parse::<usize>() else {
+                        let Ok(value) = value.parse::<isize>() else {
                             return CliResult::err(129, "error: invalid maximum commit count\n");
                         };
-                        count = value;
+                        count = usize::try_from(value).unwrap_or(usize::MAX);
                     } else if arg == "--skip" || arg.starts_with("--skip=") {
                         let value = arg.strip_prefix("--skip=")
                             .unwrap_or_else(|| args.next().unwrap_or(""));

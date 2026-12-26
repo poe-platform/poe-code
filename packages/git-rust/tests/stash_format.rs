@@ -105,6 +105,14 @@ fn stash_list_count_and_skip_match_native_git() {
         (vec!["-0"], vec![]),
         (vec!["-2"], vec![0, 1]),
         (vec!["--max-count=8"], vec![0, 1]),
+        (vec!["--max-count=-1"], vec![0, 1]),
+        (vec!["--max-count=-2"], vec![0, 1]),
+        (vec!["--max-count", "-2"], vec![0, 1]),
+        (vec!["-n-1"], vec![0, 1]),
+        (vec!["-n", "-2"], vec![0, 1]),
+        (vec!["--max-count=-0"], vec![]),
+        (vec!["-1", "--max-count=-1"], vec![0, 1]),
+        (vec!["--max-count=-1", "-1"], vec![0]),
         (vec!["--skip=1"], vec![1]),
         (vec!["--skip", "1"], vec![1]),
         (vec!["--skip=2"], vec![]),
@@ -112,6 +120,9 @@ fn stash_list_count_and_skip_match_native_git() {
         (vec!["--skip=1", "-1"], vec![1]),
         (vec!["-1", "--skip=1"], vec![1]),
         (vec!["--skip=0", "-1"], vec![0]),
+        (vec!["--skip=1", "--max-count=-2"], vec![1]),
+        (vec!["-n", "-1", "--skip=1"], vec![1]),
+        (vec!["--skip=8", "-n-2"], vec![]),
     ] {
         for format in [None, Some("%gd"), Some("format:%gd"), Some("tformat:%gd")] {
             let mut args = vec!["stash", "list"];
@@ -138,6 +149,26 @@ fn stash_list_count_and_skip_match_native_git() {
     assert_eq!(fs.read_str("/repo/.git/logs/refs/stash").unwrap(), reflog);
     assert_eq!(fs.read_str("/repo/.git/config").unwrap(), config);
     assert_eq!(fs.read_str("/repo/a").unwrap(), "unsaved\n");
+}
+
+#[test]
+fn stash_list_rejects_nonnumeric_maximum_counts() {
+    let fs = repo();
+    for options in [
+        vec!["--max-count=oops"],
+        vec!["--max-count=-oops"],
+        vec!["--max-count", "oops"],
+        vec!["-noops"],
+        vec!["-n-oops"],
+        vec!["-n", "oops"],
+    ] {
+        let mut args = vec!["stash", "list"];
+        args.extend(options);
+        let result = execute_git_cli(&fs, "/repo", &args);
+        assert_eq!(result.exit_code, 129, "{args:?}");
+        assert_eq!(result.stdout, "", "{args:?}");
+        assert_eq!(result.stderr, "error: invalid maximum commit count\n", "{args:?}");
+    }
 }
 
 #[test]

@@ -25,6 +25,7 @@ for (const previousBytes of [65536, 65537]) {
     try {
       await writeFuseFile(fs, '/in.wav', input);
       await writeFuseFile(fs, '/out.raw', previous);
+      await writeFuseFile(fs, '/invalid.txt', Buffer.from('not coefficients'));
       const publish = fs.publish!.bind(fs);
       fs.publish = async (...args) => { publications++; return publish(...args); };
       const context = {
@@ -38,12 +39,14 @@ for (const previousBytes of [65536, 65537]) {
       for (const failure of ['missing-coefficients', 'invalid-filter', 'file-budget']) {
         stderr = '';
         const effect = failure === 'missing-coefficients' ? ['fir', 'missing.txt']
-          : failure === 'invalid-filter' ? ['fir', '.25', '.5', '.25', 'rate', '0'] : ['fir', '.25', '.5', '.25'];
+          : failure === 'invalid-filter' ? ['fir', 'invalid.txt'] : ['fir', '.25', '.5', '.25'];
         const result = await createSoxCommand({ limits: failure === 'file-budget' ? { maxFileBytes: previousBytes + 100 } : {} })
           .execute({ ...context, args: [...args, ...effect, ...(failure === 'file-budget' ? ['pad', '0', '10'] : [])] });
         assert.notEqual(result.exitCode, 0, failure);
         if (failure === 'file-budget') assert.match(stderr, /limit exceeded/);
+        else assert.match(stderr, /FAIL fir/);
         assert.deepEqual(Buffer.from(await readFuseFile(fs, '/out.raw')), previous);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, '/in.wav')), input);
         assert.equal(publications, 0);
         assert.equal(reserved, 0);
       }

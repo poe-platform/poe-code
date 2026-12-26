@@ -19,10 +19,10 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false): Value {
   work(name.length + 1);
   const array = isArrayVariable(variable);
-  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (exported ? 'x' : '');
+  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
@@ -42,7 +42,7 @@ export function formatAssignmentTransform(name: string, values: Value[], declara
   work(prefix.length + values.length + 1);
   if (keys) {
     const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
-    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'));
+    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'));
     return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
   }
   if (vector) return [prefix];

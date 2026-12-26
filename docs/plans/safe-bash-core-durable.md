@@ -9497,3 +9497,28 @@ Its **35-case** fresh-process source matrix is running against the normal dist
 include invalid trace snapshots and native declaration/filtering semantics.
 Ordinary variable trace attributes are the next scope, with 16 native probes
 recorded in `out/durable-variable-trace-native.json`; then implement DEBUG hooks.
+
+Format **198** source recovery completed **35 cases / 1,016 fresh-process
+restarts**. Local `dc8d4b532f03a` was delivered as remote main
+`a0d8651794358a17b2d0dde73c1866c07355abdc`; root **51978271909**, publisher
+**51978271912** and Pages **51978271817** passed. Downloaded **0.0.273** matched
+revision/SHA-512 and passed installed function-trace, RETURN and declaration
+listing tests plus seven background scenarios; its fresh-process matrix is running.
+
+Downloaded **0.0.270** completed **184 cases / 6,475 fresh-process restarts**,
+matching source evidence. Its consumer was removed. Format **197** completed
+**94 source cases / 4,277 restarts**; its separate runtime was removed. Root,
+publisher and Pages passed. Downloaded **0.0.272** matched revision/SHA-512 and
+passed installed RETURN/ERR tests and seven background scenarios; the installed
+94-case matrix is running.
+
+Format **199** implements variable trace attributes across declarations,
+parameter transforms, child environments, local inheritance, temporary prefixes,
+global writes and unset/restoration. Native fixtures reproduced trace loss on
+hidden global writes, incorrect temporary declarations and truncated array
+assignment rendering; direct and restored tests now pass. Snapshot validation
+rejects malformed attribute order, duplicates and missing scoped trace metadata.
+**11,360 full tests**, lint, both typechecks and build passed. The **35-case**
+fresh-process source matrix is running against normal dist (199); keep that tree
+unchanged until it completes. DEBUG handlers and BASH_COMMAND are next; native
+command-identity evidence is recorded in `out/durable-bash-command-native.json`.

@@ -94,7 +94,7 @@ export interface ExecutionOptions {
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
 }
-type Environment = Pick<Snapshot, "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
+type Environment = Pick<Snapshot, "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "tracedVariables" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "functrace" | "errtrace" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "promptvars" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -114,7 +114,7 @@ export type Frame = (
   | { kind: 'coproc-cleanup'; script: number; list: number; command: number; child: string; phase: 'fds' | 'array' | 'pid' | 'finish' }
   | { kind: 'process-start'; script: number; list: number; command: number; body: number; mode: 'r' | 'w' }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -153,14 +153,14 @@ export type Frame = (
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; deadline?: number; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
-      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; status: number })
+      bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; script: number; list: number; origin?: number; reading?: true; translating?: number }
   | { kind: "and-or"; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
-  | { kind: "call"; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
-  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; callback?: true }
-  | { kind: "source"; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
+  | { kind: "call"; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; callback?: true }
+  | { kind: "source"; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -173,11 +173,11 @@ export type Frame = (
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: 'bad-substitution'; script: number; list: number; command: number; reference?: number; source: Value; diagnostic?: Value }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
-  | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
-  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
-  | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "select"; script: number; list: number; command: number; phase: "expand" | "words" | "prompt-value" | "columns" | "next" | "menu" | "menu-write" | "prompt" | "input-start" | "input" | "reply" | "choose" | "assign" | "body" | "eof" | "finish"; values: Value[]; word: number; index: number; menu: number; rows: Value[]; showMenu: boolean; status: number; reply: Value; prompt: Value; selected: Value | null }
@@ -193,7 +193,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 198;
+  version: 199;
   processId: string;
   subshellLevel: number;
   aliases: Alias[];
@@ -204,6 +204,7 @@ export interface Snapshot {
   getopts: GetoptsState;
   integers: string[];
   readonlyVariables: string[];
+  tracedVariables: string[];
   namerefs: string[];
   argv0: string;
   source: Value;
@@ -252,7 +253,7 @@ export interface Snapshot {
   closing: string | null;
   frames: Frame[];
   variables: Variables;
-  globalWrites: Record<string, { value: Variable; exported: boolean; integer: boolean; readonly: boolean; nameref: boolean }>;
+  globalWrites: Record<string, { value: Variable; exported: boolean; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>;
   exported: string[];
   functions: { name: Value; body: number; exported: boolean; readonly: boolean; traced: boolean }[];
   positional: Value[];
@@ -466,7 +467,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 198, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 199, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1900,7 +1901,7 @@ export class DurableExecution {
             if (typeof name === 'string' && Object.hasOwn(state.variables, name) && state.exported.includes(name)) {
               const variables = { ...state.variables, ...frame.assignments };
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
-              const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount), state.integers.includes(name), state.readonlyVariables.includes(name), state.namerefs.includes(name));
+              const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount), state.integers.includes(name), state.readonlyVariables.includes(name), state.namerefs.includes(name), state.tracedVariables.includes(name));
               try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -1978,7 +1979,7 @@ export class DurableExecution {
                 : format === 'function' || format === 'function-attributes' ? joinValues([formatShell({ name, body: definition!.body }, this.#program, amount => this.#patternWork(amount)),
                   format === 'function-attributes' && (definition!.exported || definition!.readonly || definition!.traced) ? joinValues(['declare -f' + (definition!.readonly ? 'r' : '') + (definition!.traced ? 't' : '') + (definition!.exported ? 'x' : '') + ' ', name, '\n']) : ''])
                 : format === 'function-name' ? joinValues([name, '\n']) : format === 'function-declaration' ? joinValues(['declare -f' + (definition!.readonly ? 'r' : '') + (definition!.traced ? 't' : '') + (definition!.exported ? 'x' : '') + ' ', name, '\n'])
-                : typeof name === 'string' ? formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount), state.integers.includes(name) && !Object.hasOwn(frame.assignments, name), state.readonlyVariables.includes(name), state.namerefs.includes(name)) : '';
+                : typeof name === 'string' ? formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount), state.integers.includes(name) && !Object.hasOwn(frame.assignments, name), state.readonlyVariables.includes(name), state.namerefs.includes(name), state.tracedVariables.includes(name) && !Object.hasOwn(frame.assignments, name)) : '';
               try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -2019,14 +2020,13 @@ export class DurableExecution {
               }
               frame.index++;
             }
-            if (frame.traceSet && !frame.functionMode) throw new SyntaxError(`Unsupported ${builtin} variable trace attribute`);
             if (frame.functionMode && frame.arrayKind && builtin !== 'readonly') throw new SyntaxError(`Unsupported ${builtin} function attribute`);
             if (frame.functionMode && !frame.listing && (frame.traceSet || frame.traceUnset || frame.exportSet || frame.exportUnset || frame.integerSet || frame.integerUnset || frame.readonlySet || frame.readonlyUnset || frame.functionUnset) && frame.index < frame.args.length) {
               frame.options = false; frame.phase = 'function';
               return { kind: 'before-declaration', sequence: ++this.#state.sequence, offset: command.offset, name: builtin, argument: frame.args[frame.index]! };
             }
             if (frame.listing || frame.functionMode || options && frame.index === frame.args.length) {
-              const bare = !frame.listing && !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.readonlySet && !frame.namerefSet && !frame.functionMode && builtin !== 'local';
+              const bare = !frame.listing && !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.readonlySet && !frame.namerefSet && !frame.traceSet && !frame.functionMode && builtin !== 'local';
               const format = frame.functionMode === 'body' ? frame.listing || frame.index === frame.args.length ? 'function-attributes' : 'function' : frame.functionMode === 'names' ? frame.listing || frame.index === frame.args.length ? 'function-declaration' : 'function-name' : 'declaration';
               if (builtin === 'local' && !state.frames.some(entry => entry.kind === 'call')) {
                 await this.#diagnostic('local: can only be used in a function\n'); frame.status = 1; frame.names = [];
@@ -2041,9 +2041,9 @@ export class DurableExecution {
                   if (bare && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || isArrayVariable(value) && value.unassigned)) return false;
                   return builtin === 'local' ? !Object.hasOwn(frame.assignments, name) && Object.hasOwn(locals, name) && locals[name]!.declared
                     : (!indexed || isArrayVariable(value) && value.kind === 'indexed') && (!associative || isArrayVariable(value) && value.kind === 'associative') &&
-                      (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && state.integers.includes(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
+                      (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet && !frame.traceSet || frame.traceSet && state.tracedVariables.includes(name) || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && state.integers.includes(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
                 }).sort(sort).map(name => ({ name, format: bare ? 'assignment' : 'declaration' }));
-                if (optionBinding && !bare && !frame.functionMode && (builtin === 'local' || !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.integerUnset && !frame.readonlySet && !frame.namerefSet)) frame.names.unshift({ name: '-', format: 'declaration' });
+                if (optionBinding && !bare && !frame.functionMode && (builtin === 'local' || !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.integerUnset && !frame.readonlySet && !frame.namerefSet && !frame.traceSet)) frame.names.unshift({ name: '-', format: 'declaration' });
                 if (bare || frame.functionMode && (!frame.integerSet || frame.exportSet || frame.readonlySet)) for (const { name, exported, readonly, traced } of [...state.functions].sort((a, b) => sort(a.name, b.name))) {
                   this.#patternWork(name.length + 1);
                   if (frame.functionMode && (frame.traceSet || frame.exportSet || frame.readonlySet) && !(frame.traceSet && traced || frame.exportSet && exported || frame.readonlySet && readonly)) continue;
@@ -2272,6 +2272,7 @@ export class DurableExecution {
             if (autoexport && equals === -1 && variables === state.variables) this.#autoexport(name);
             this.#declarationExport(frame, name);
             if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
+            if (frame.traceSet || frame.traceUnset) this.#setTraced(declaredName as string, frame.traceSet && !frame.traceUnset, frame.global);
             if (frame.namerefSet || frame.namerefUnset) this.#setNameref(declaredName as string, frame.namerefSet && !frame.namerefUnset, frame.global);
             if (name === 'OPTIND') this.#syncGetopts();
             if (name === 'GLOBIGNORE' && (equals !== -1 || builtin !== 'readonly' && !frame.namerefUnset)) this.#syncGlobIgnore();
@@ -2387,6 +2388,7 @@ export class DurableExecution {
             else {
               if (Object.hasOwn(assignments, name)) this.#writeVariable(!parent.local && !parent.global && parent.arrayKind === 'associative' && Object.hasOwn(parent.assignments, name) ? parent.assignments : state.variables,
                 name, assignments[name]!, amount => this.#patternWork(amount));
+              if (parent.traceSet || parent.traceUnset) this.#setTraced(name, parent.traceSet && !parent.traceUnset, parent.global);
               if (parent.readonlySet && !parent.readonlyUnset) this.#setReadonly(name, true, parent.global);
               parent.pending = {}; parent.index++; parent.phase = 'next';
             }
@@ -2488,6 +2490,7 @@ export class DurableExecution {
               const value = isArrayVariable(previous) ? previous : { kind, elements: orderedElements(previous, amount => this.#patternWork(amount)) };
               Object.defineProperty(assignments, name, { value, enumerable: true, writable: true, configurable: true });
               this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              if (parent.traceSet || parent.traceUnset) this.#setTraced(name, parent.traceSet && !parent.traceUnset, parent.global);
               if (parent.readonlySet && !parent.readonlyUnset) this.#setReadonly(name, true, parent.global);
               if (kind === 'indexed' ? parent.indexedUnset : parent.associativeUnset) {
                 await this.#diagnostic(`${parent.args[0]}: ${name}: cannot destroy array variables in this way\n`);
@@ -3446,7 +3449,7 @@ export class DurableExecution {
                 if (parameter.operator === '@a' || parameter.operator === '@A') {
                   const exported = identifier(variableName) && (state.exported.includes(variableName) || frame.prefix &&
                     (owner.kind === 'read' || owner.kind === 'printf' || owner.kind === 'let' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0) && Object.hasOwn(owner.assignments, variableName));
-                  const attributes = (isArrayVariable(variable) ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (state.integers.includes(variableName) ? 'i' : '') + (state.readonlyVariables.includes(variableName) ? 'r' : '') + (exported ? 'x' : '');
+                  const attributes = (isArrayVariable(variable) ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (state.integers.includes(variableName) ? 'i' : '') + (state.readonlyVariables.includes(variableName) ? 'r' : '') + (state.tracedVariables.includes(variableName) ? 't' : '') + (exported ? 'x' : '');
                   const count = vector ? isArrayVariable(variable) ? variable.unassigned ? 1 : elements.length : attributes ? 1 : 0
                     : name === '@' || name === '*' ? positionals.length : 1;
                   this.#patternWork(attributes.length + count + 1);
@@ -3802,7 +3805,7 @@ export class DurableExecution {
           state.exported = frame.saved.exported;
           state.functions = frame.saved.functions;
           state.positional = frame.saved.positional;
-          state.aliases = frame.saved.aliases; state.expand_aliases = frame.saved.expand_aliases; state.disabledBuiltins = frame.saved.disabledBuiltins; state.cwd = frame.saved.cwd; state.umask = frame.saved.umask; state.getopts = frame.saved.getopts; state.integers = frame.saved.integers; state.readonlyVariables = frame.saved.readonlyVariables; state.namerefs = frame.saved.namerefs;
+          state.aliases = frame.saved.aliases; state.expand_aliases = frame.saved.expand_aliases; state.disabledBuiltins = frame.saved.disabledBuiltins; state.cwd = frame.saved.cwd; state.umask = frame.saved.umask; state.getopts = frame.saved.getopts; state.integers = frame.saved.integers; state.readonlyVariables = frame.saved.readonlyVariables; state.tracedVariables = frame.saved.tracedVariables; state.namerefs = frame.saved.namerefs;
           state.directoryStack = frame.saved.directoryStack;
           state.fds = frame.saved.fds;
           state.traps = frame.saved.traps;
@@ -4189,7 +4192,7 @@ export class DurableExecution {
             for (const [name, value] of Object.entries(frame.assignments)) {
               if (isArrayVariable(state.variables[name]) && state.variables[name].callStack) continue;
               this.#saveLocal(frame, name);
-              this.#setInteger(name, false); this.#setNameref(name, false);
+              this.#setInteger(name, false); this.#setNameref(name, false); this.#setTraced(name, false);
               this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
@@ -4242,7 +4245,7 @@ export class DurableExecution {
             for (const [name, value] of Object.entries(frame.assignments)) {
               if (isArrayVariable(state.variables[name]) && state.variables[name].callStack) continue;
               this.#saveLocal(frame, name);
-              this.#setInteger(name, false); this.#setNameref(name, false);
+              this.#setInteger(name, false); this.#setNameref(name, false); this.#setTraced(name, false);
               this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
@@ -4675,7 +4678,7 @@ export class DurableExecution {
           state.exported = frame.saved!.exported;
           state.functions = frame.saved!.functions;
           state.positional = frame.saved!.positional;
-          state.aliases = frame.saved!.aliases; state.expand_aliases = frame.saved!.expand_aliases; state.disabledBuiltins = frame.saved!.disabledBuiltins; state.cwd = frame.saved!.cwd; state.umask = frame.saved!.umask; state.getopts = frame.saved!.getopts; state.integers = frame.saved!.integers; state.readonlyVariables = frame.saved!.readonlyVariables; state.namerefs = frame.saved!.namerefs;
+          state.aliases = frame.saved!.aliases; state.expand_aliases = frame.saved!.expand_aliases; state.disabledBuiltins = frame.saved!.disabledBuiltins; state.cwd = frame.saved!.cwd; state.umask = frame.saved!.umask; state.getopts = frame.saved!.getopts; state.integers = frame.saved!.integers; state.readonlyVariables = frame.saved!.readonlyVariables; state.tracedVariables = frame.saved!.tracedVariables; state.namerefs = frame.saved!.namerefs;
           state.directoryStack = frame.saved!.directoryStack;
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
@@ -5224,7 +5227,7 @@ export class DurableExecution {
           if (frame.phase === 'enter') {
             for (const [name, value] of Object.entries(frame.assignments)) {
               if (isArrayVariable(state.variables[name]) && state.variables[name].callStack) continue;
-              this.#saveLocal(frame, name); this.#setInteger(name, false); this.#setNameref(name, false); this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+              this.#saveLocal(frame, name); this.#setInteger(name, false); this.#setNameref(name, false); this.#setTraced(name, false); this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
               if (!state.exported.includes(name)) state.exported.push(name);
             }
             if (state.namerefs.includes(frame.name)) {
@@ -6377,7 +6380,7 @@ export class DurableExecution {
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     if (owner && 'locals' in owner) {
       const previous = Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]! : owner.locals[name]!;
-      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, readonly: previous.readonly, nameref: previous.nameref, integer }, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, readonly: previous.readonly, traced: previous.traced, nameref: previous.nameref, integer }, enumerable: true, writable: true, configurable: true });
     }
     else {
       this.#task.integers = this.#task.integers.filter(entry => entry !== name);
@@ -6399,10 +6402,21 @@ export class DurableExecution {
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     if (owner && 'locals' in owner) {
       const previous = Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]! : owner.locals[name]!;
-      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, integer: previous.integer, nameref: previous.nameref, readonly }, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, integer: previous.integer, nameref: previous.nameref, traced: previous.traced, readonly }, enumerable: true, writable: true, configurable: true });
     } else {
       this.#task.readonlyVariables = this.#task.readonlyVariables.filter(entry => entry !== name);
       if (readonly) this.#task.readonlyVariables.push(name);
+    }
+  }
+
+  #setTraced(name: string, traced: boolean, global = false): void {
+    const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
+    if (owner && 'locals' in owner) {
+      const previous = Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]! : owner.locals[name]!;
+      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, integer: previous.integer, readonly: previous.readonly, nameref: previous.nameref, traced }, enumerable: true, writable: true, configurable: true });
+    } else {
+      this.#task.tracedVariables = this.#task.tracedVariables.filter(entry => entry !== name);
+      if (traced) this.#task.tracedVariables.push(name);
     }
   }
 
@@ -6471,7 +6485,7 @@ export class DurableExecution {
     const owner = global ? this.#task.frames.find(entry => 'locals' in entry && Object.hasOwn(entry.locals, name)) : undefined;
     if (owner && 'locals' in owner) {
       const previous = Object.hasOwn(this.#task.globalWrites, name) ? this.#task.globalWrites[name]! : owner.locals[name]!;
-      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, integer: previous.integer, readonly: previous.readonly, nameref }, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(this.#task.globalWrites, name, { value: { value: previous.value ?? { kind: 'unset' }, exported: previous.exported, integer: previous.integer, readonly: previous.readonly, traced: previous.traced, nameref }, enumerable: true, writable: true, configurable: true });
     } else {
       this.#task.namerefs = this.#task.namerefs.filter(entry => entry !== name);
       if (nameref) this.#task.namerefs.push(name);
@@ -6550,7 +6564,7 @@ export class DurableExecution {
     const state = this.#task;
     Object.defineProperty(frame.locals, name, { value: {
       value: Object.hasOwn(state.variables, name) ? state.variables[name]! : null,
-      exported: state.exported.includes(name), integer: state.integers.includes(name), readonly: state.readonlyVariables.includes(name), nameref: state.namerefs.includes(name),
+      exported: state.exported.includes(name), integer: state.integers.includes(name), readonly: state.readonlyVariables.includes(name), traced: state.tracedVariables.includes(name), nameref: state.namerefs.includes(name),
       ...(name === 'OPTIND' ? { getopts: structuredClone(state.getopts) } : {}),
     }, enumerable: true, writable: true, configurable: true });
     const value = state.variables[name];
@@ -6565,8 +6579,8 @@ export class DurableExecution {
     }
   }
 
-  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> {
-    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> = {};
+  #inheritedLocals(end: number): Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }> {
+    let locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }> = {};
     for (let index = end; index >= 0; index--) {
       const frame = this.#task.frames[index]!;
       if (frame.kind === "eval" || frame.kind === "source" || frame.kind === "mapfile") locals = { ...frame.locals, ...locals };
@@ -6603,7 +6617,7 @@ export class DurableExecution {
     const owner = state.frames.find(frame => 'locals' in frame && Object.hasOwn(frame.locals, name));
     if (owner && 'locals' in owner) {
       exported ??= Object.hasOwn(state.globalWrites, name) ? state.globalWrites[name]!.exported : owner.locals[name]!.exported;
-      Object.defineProperty(state.globalWrites, name, { value: { value, exported, integer: this.#integerAttribute(name, true), readonly: this.#readonlyAttribute(name, true), nameref: this.#namerefAttribute(name, true) }, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(state.globalWrites, name, { value: { value, exported, traced: Object.hasOwn(state.globalWrites, name) ? state.globalWrites[name]!.traced : owner.locals[name]!.traced, integer: this.#integerAttribute(name, true), readonly: this.#readonlyAttribute(name, true), nameref: this.#namerefAttribute(name, true) }, enumerable: true, writable: true, configurable: true });
     } else {
       Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true });
       if (exported !== undefined) {
@@ -7006,7 +7020,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { processId: state.processId, subshellLevel: state.subshellLevel, aliases: state.aliases, expand_aliases: state.expand_aliases, disabledBuiltins: state.disabledBuiltins, jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, integers: state.integers, readonlyVariables: state.readonlyVariables, namerefs: state.namerefs, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, functrace: state.functrace, errtrace: state.errtrace, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, patsub_replacement: state.patsub_replacement, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, globignore: state.globignore, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, extglob: state.extglob, lastpipe: state.lastpipe, localvar_inherit: state.localvar_inherit, localvar_unset: state.localvar_unset, promptvars: state.promptvars, noexpand_translation: state.noexpand_translation, messageLanguage: state.messageLanguage, physical: state.physical, allexport: state.allexport, monitor: state.monitor, notify: state.notify, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals, childSignals: state.childSignals };
+      positional: state.positional, integers: state.integers, readonlyVariables: state.readonlyVariables, tracedVariables: state.tracedVariables, namerefs: state.namerefs, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, functrace: state.functrace, errtrace: state.errtrace, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, patsub_replacement: state.patsub_replacement, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, globignore: state.globignore, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, extglob: state.extglob, lastpipe: state.lastpipe, localvar_inherit: state.localvar_inherit, localvar_unset: state.localvar_unset, promptvars: state.promptvars, noexpand_translation: state.noexpand_translation, messageLanguage: state.messageLanguage, physical: state.physical, allexport: state.allexport, monitor: state.monitor, notify: state.notify, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals, childSignals: state.childSignals };
   }
 
   #ownedJob(id: string): { job: Snapshot['jobs'][number]; environment: Environment; owner: TaskState; scope: number } | undefined {
@@ -7686,7 +7700,7 @@ export class DurableExecution {
       }
       this.#saveLocal(owner, name);
       if (!saved) {
-        if (!inherit) this.#setInteger(name, false);
+        if (!inherit) { this.#setInteger(name, false); this.#setTraced(name, false); }
         this.#setReadonly(name, false); this.#setNameref(name, false);
         if (inherit && binding !== undefined) Object.defineProperty(state.variables, name, { value: structuredClone(binding), enumerable: true, writable: true, configurable: true });
       }
@@ -7739,15 +7753,15 @@ export class DurableExecution {
 
     if ((frame.kind === "call" || frame.kind === "source") && frame.positional !== null) state.positional = frame.positional;
     for (const [name, previous] of Object.entries(frame.locals)) {
-      let exported = previous.exported, integer = previous.integer, readonly = previous.readonly, nameref = previous.nameref;
+      let exported = previous.exported, integer = previous.integer, readonly = previous.readonly, traced = previous.traced, nameref = previous.nameref;
       if (Object.hasOwn(state.globalWrites, name) && !state.frames.some(entry => entry !== frame && 'locals' in entry && Object.hasOwn(entry.locals, name))) {
         Object.defineProperty(state.variables, name, { value: state.globalWrites[name]!.value, enumerable: true, writable: true, configurable: true });
-        exported = state.globalWrites[name]!.exported; integer = state.globalWrites[name]!.integer; readonly = state.globalWrites[name]!.readonly; nameref = state.globalWrites[name]!.nameref;
+        exported = state.globalWrites[name]!.exported; integer = state.globalWrites[name]!.integer; readonly = state.globalWrites[name]!.readonly; traced = state.globalWrites[name]!.traced; nameref = state.globalWrites[name]!.nameref;
         delete state.globalWrites[name];
       }
       else if (previous.value === null) delete state.variables[name];
       else Object.defineProperty(state.variables, name, {value:previous.value, enumerable:true, writable:true, configurable:true});
-      this.#setInteger(name, integer); this.#setReadonly(name, readonly); this.#setNameref(name, nameref);
+      this.#setInteger(name, integer); this.#setReadonly(name, readonly); this.#setTraced(name, traced); this.#setNameref(name, nameref);
       if (previous.getopts) state.getopts = previous.getopts;
       state.exported = state.exported.filter(key => key !== name);
       if (exported) state.exported.push(name);
@@ -7830,7 +7844,7 @@ export class DurableExecution {
           if (previous.value === null) delete state.variables[name];
           else Object.defineProperty(state.variables, name, { value: previous.value, enumerable: true, writable: true, configurable: true });
           if (global) delete state.globalWrites[name];
-          this.#setInteger(name, previous.integer); this.#setReadonly(name, previous.readonly); this.#setNameref(name, previous.nameref);
+          this.#setInteger(name, previous.integer); this.#setReadonly(name, previous.readonly); this.#setTraced(name, previous.traced); this.#setNameref(name, previous.nameref);
           state.exported = state.exported.filter(key => key !== name);
           if (previous.exported) state.exported.push(name);
           if (local.getopts) state.getopts = local.getopts;
@@ -7842,7 +7856,7 @@ export class DurableExecution {
           this.#writeVariable(state.variables, name, previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) &&
             (previous.kind === 'pid' || previous.kind === 'line' || previous.kind === 'subshell') ? { ...previous, unassigned: true } : { kind: 'unset' }, amount => this.#patternWork(amount));
         } else delete state.variables[name];
-        this.#setInteger(name, false); this.#setNameref(name, false);
+        this.#setInteger(name, false); this.#setNameref(name, false); this.#setTraced(name, false);
         if (name === 'OPTIND') this.#syncGetopts();
         if (!(local?.declared && owner && 'assignments' in owner && Object.hasOwn(owner.assignments, name))) state.exported = state.exported.filter(key => key !== name);
       }

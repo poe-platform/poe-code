@@ -304,7 +304,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 158 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 159 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -463,6 +463,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     const owned = index < scope ? new Set<string>() : ownedDescriptions;
     const frame: unknown = value.frames[index];
     if (!record(frame) || !integer(frame.list) || !integer(frame.script)) return invalid();
+    if (frame.visible !== undefined && frame.kind !== 'declaration') return invalid();
     if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined) && frame.kind !== 'subshell') return invalid();
     const localOptions = frame.localOptions;
     if (localOptions !== undefined && (!['call', 'subshell', 'substitution', 'pipeline', 'background'].includes(String(frame.kind)) ||
@@ -1381,6 +1382,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             frame.arrayKind !== null && frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' || typeof frame.local !== 'boolean' || typeof frame.global !== 'boolean' || frame.global && frame.local ||
             typeof frame.options !== 'boolean' || typeof frame.listing !== 'boolean' || frame.phase === 'listing' && frame.names === null || !variables(frame.assignments) || !variables(frame.pending) || !integer(frame.status) || frame.status > 255) return invalid();
           if (frame.listing !== (frame.names !== null) || frame.options) return invalid();
+          if (frame.visible !== undefined) {
+            const selected = frame.visible, argument = frame.args[frame.index];
+            if (!record(selected) || frame.phase !== 'apply' || !frame.global || frame.local || frame.names !== null || argument === undefined ||
+              typeof selected.name !== 'string' || !identifier(selected.name)) return invalid();
+            const equals = indexValue(argument, '='), append = equals > 0 && sliceValue(argument, equals - 1, equals) === '+';
+            if (equals <= 0 || (append ? !shellValue(selected.base) : selected.base !== null) ||
+              selected.local !== undefined && (!integer(selected.local) || selected.local >= index || !record(value.frames[selected.local]?.locals) || !Object.hasOwn(value.frames[selected.local]!.locals as object, selected.name))) return invalid();
+          }
           let global = false, exportSet = false, exportUnset = false, integerSet = false, integerUnset = false, readonlySet = frame.args[0] === 'readonly', readonlyUnset = false, namerefSet = false, namerefUnset = false, functionUnset = false, print = false;
           let functionMode: 'body' | 'names' | null = null, arrayKind: 'indexed' | 'associative' | null = null;
           const declarationName = frame.args[0];

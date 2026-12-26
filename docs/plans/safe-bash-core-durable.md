@@ -7903,7 +7903,7 @@ matched its source and SHA-512:
 An empty consumer with its own fresh npm cache passed **74 installed tests**,
 seven background-recovery scenarios, and seven arithmetic scenarios across
 **382 fresh-process restarts**. The temporary consumer was removed. Root
-**51906662818** is being watched; Pages **51906662692 was cancelled**, not passed.
+**51906662818 passed**; Pages **51906662692 was cancelled**, not passed.
 No consumer pins changed.
 
 Next validated work:
@@ -7917,6 +7917,31 @@ Next validated work:
   are recorded in `out/durable-printf-assignment-reference.json` for the next
   TDD slice. Keep function/registry command ownership and command modifiers
   intact; do not silently replace a user-provided printf implementation.
+
+### Visible array declaration destinations (2026-12-26)
+
+The arithmetic receipt documentation commit **e4b6a6c7a1** reached remote main
+as **8330164464ee93786eae0a632143dca0e870c18d**, with scoped equality and ancestry
+verified; the delivery checkout was removed. Its root run **51907316271 was
+cancelled before any jobs started**. Pages **51907316150 passed**. The actual
+arithmetic implementation's root run **51906662818 passed**.
+
+Thirty-eight native declaration cases failed before correction. A global indexed
+declaration can assign through a visible nameref while its integer, readonly
+and export attributes still belong to the global destination. Element namerefs
+on this path reject without evaluating their subscripts, and preserve Bash's
+observed status and diagnostic behavior. Selection now emits a pre-assignment
+boundary and retains the target name, saved global binding when applicable, and
+append base. Integer conversion uses the selected value destination's attributes;
+associative-to-indexed conversion and chained/circular references retain their
+observed semantics. Multiple operands discard the previous destination.
+
+**56 new tests** cover these recorded cases, chained global aliases, malformed
+snapshots, old formats, and signal retargeting after the destination is selected.
+**5,214 package tests**, lint, both type checks and build passed. Seven scenarios
+passed **298 fresh-process restarts**. Format is **159**, documented in README.
+The printf assignment/count work remains pending; preserve registered custom
+commands and the established hosted-builtin ownership model.
 
 Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
 The 96-hour goal remains active; do not mark it complete.

@@ -50,6 +50,7 @@ const SHOPT: &[&str] = &[
     "varredir_close",
     "failglob",
     "lastpipe",
+    "localvar_inherit",
     "inherit_errexit",
     "expand_aliases",
     "nocaseglob",

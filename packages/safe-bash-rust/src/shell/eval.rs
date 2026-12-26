@@ -146,6 +146,7 @@ const SHOPT_OPTIONS: &[&str] = &[
     "globstar",
     "inherit_errexit",
     "lastpipe",
+    "localvar_inherit",
     "nocaseglob",
     "nocasematch",
     "nullglob",
@@ -9701,7 +9702,7 @@ impl<'a> EvalState<'a> {
         let is_indexed = enabled.contains(&'a');
         let is_readonly = enabled.contains(&'r');
         let is_export = enabled.contains(&'x');
-        let inherit_prev = enabled.contains(&'I');
+        let inherit_prev = enabled.contains(&'I') || self.get_shopt_enabled("localvar_inherit", false);
         let is_local = cmd == "local"
             || ((cmd == "declare" || cmd == "typeset")
                 && !is_global
@@ -10071,6 +10072,14 @@ impl<'a> EvalState<'a> {
                         self.env.remove(&format!("\0declared__{base_name}"));
                         self.env.remove(&format!("\0keys__{base_name}"));
                         self.env.remove(&base_name);
+                    } else if !is_nameref
+                        && let Some(target) = self.env.remove(&format!("\0nameref__{base_name}"))
+                    {
+                        // Inherit a nameref's stored name, but not its reference attribute.
+                        self.env.insert(base_name.clone(), target);
+                        if let Some(attrs) = self.env.get_mut(&format!("\0attr__{base_name}")) {
+                            attrs.retain(|attr| attr != 'n');
+                        }
                     }
                     if base_name == "OPTIND" {
                         self.env

@@ -14824,61 +14824,28 @@ test("jq lookaround preserves assertion captures without consuming input", async
 });
 
 
-test("jq regex filters reject malformed patterns and report parser errors through try", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd: "/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
-  const rs = new RustWasmBash({cwd:"/"});
-  try {
-    for (const [filter, diagnostic] of [
-      ['test("[")', "premature end of char-class"],
-      ['match("(a")', "end pattern with unmatched parenthesis"],
-      ['capture("a)")', "unmatched ')' in regular expression"],
-      ['scan("[z-a]")', "empty range in char class"],
-      ['capture("[z-a]")', "reversed character range"],
-      ['sub("*a";".")', "target of repeat operator is not specified"],
-      ['capture("*a")', "quantifier without an expression"],
-      ['splits("a++")', "nested quantifier is not supported"],
-      ['test("a{ 1}")', "invalid repetition interval"],
-      ['gsub("a{3,1}";"-")', "invalid or excessive repetition interval"],
-      [String.raw`test("(a\\1)")`, "pattern references an undefined or open capture group"],
-      [String.raw`scan("\\")`, "trailing backslash in regular expression"],
-      ['test("[[:bogus:]]")', "unsupported character class 'bogus'"],
-      ['test("(?<missing")', "invalid named capture"],
-    ]) {
-      for (const caught of [false,true]) {
-        const cmd = `echo '"aaa"' | jq -c '${caught ? "try "+filter+" catch ." : filter}'`;
-        for (const shell of [js,rs]) {
-          const r=await shell.exec(cmd), message="Regex failure: "+diagnostic;
-          assert.deepEqual([r.exitCode,r.stdout,r.stderr], caught ? [0,JSON.stringify(message)+"\n",""] :
-            [5,"","jq: error (at <stdin>:1): "+message+"\n"],cmd);
+// Compact results recorded from jq 1.8.2, shared with the native regression.
+const jqRegexEdges = JSON.parse(readFileSync(new URL("../tests/fixtures/jq-regex-edges.json", import.meta.url), "utf8"));
+
+for (const [family, name] of [
+  ["errors", "jq regex filters preserve native results and parser errors through try"],
+  ["brackets", "jq bracket ranges decode escaped endpoints before comparing them"],
+]) {
+  test(name, async () => {
+    const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
+    const js = new Shell({cwd: "/", fs: createMemoryFuseFileSystem()}).use(agentCommands());
+    const rs = new RustWasmBash({cwd: "/", forceNative: true});
+    try {
+      for (const [group, command, expected] of jqRegexEdges) {
+        if (group !== family) continue;
+        for (const shell of [js, rs]) {
+          const result = await shell.exec(command);
+          assert.deepEqual([result.exitCode, result.stdout, result.stderr], expected, command);
         }
       }
-    }
-  } finally { await rs.dispose(); }
-});
-
-
-test("jq bracket ranges decode escaped endpoints before comparing them", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
-  const rs = new RustWasmBash({cwd:"/"});
-  try {
-    for (const [input,pattern,expected] of [
-      ["\f", String.raw`[\n-\r]`, true], ["Q",String.raw`[A-\Z]`, true],
-      ["\u0007",String.raw`[\a-\t]`,true], ["^","[]-a]",true], ["-","[a-]",true],
-      ["x",String.raw`[\w-z]`,"Regex failure: character class cannot be a range endpoint"],
-      ["x",String.raw`[a-\d]`,"Regex failure: character class cannot be a range endpoint"],
-      ["x","[[=a=]]","Regex failure: collating and equivalence classes are not supported"],
-      ["x","[[:abc]","Regex failure: unsupported character class ''"],
-    ]) {
-      const cmd = `printf '%s\\n' '${JSON.stringify(input)}' | jq -c 'try test(${JSON.stringify(pattern)}) catch .'`;
-      for (const shell of [js,rs]) {
-        const r=await shell.exec(cmd);
-        assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"",JSON.stringify(expected)+"\n"],cmd);
-      }
-    }
-  } finally { await rs.dispose(); }
-});
+    } finally { await js.dispose(); await rs.dispose(); }
+  });
+}
 
 
 test("jq inline regex flags apply to the enclosing group and restore outer modes", async () => {

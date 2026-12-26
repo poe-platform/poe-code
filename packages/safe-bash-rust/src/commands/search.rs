@@ -1204,17 +1204,21 @@ impl ZeroRegex {
         rx
     }
 
-    pub(super) fn jq(pattern: &str, flags: &str, filter: &str) -> Result<Self, String> {
+    pub(super) fn jq(pattern: &str, flags: &str) -> Result<Self, String> {
         let branches = parse_rx_branches(pattern, false, RxDialect::Jq(flags)).map_err(|err| {
             let message = match err.message.as_str() {
                 "unterminated bracket expression" => "premature end of char-class",
                 "unmatched '(' in regular expression" => "end pattern with unmatched parenthesis",
+                "unmatched ')' in regular expression" => "unmatched close parenthesis",
                 "unterminated inline regular expression flags" => "end pattern in group",
                 "unsupported jq regular expression group" => "undefined group option",
-                "quantifier without an expression" if filter != "capture" => {
+                "quantifier without an expression" => {
                     "target of repeat operator is not specified"
                 }
-                "reversed character range" if filter != "capture" => "empty range in char class",
+                "reversed character range" => "empty range in char class",
+                "trailing backslash in regular expression" => "end pattern at escape",
+                "character class cannot be a range endpoint" => "char-class value at end of range",
+                message if message.starts_with("unsupported character class '") => "invalid POSIX bracket type",
                 other => other,
             };
             format!("Regex failure: {message}")
@@ -1226,6 +1230,7 @@ impl ZeroRegex {
             RxSearch::First
         };
         rx.branches[0].nonempty = flags.contains('n');
+        rx.branches[0].reject_open_backrefs = true;
         Ok(rx)
     }
 
@@ -2884,7 +2889,9 @@ fn parse_rx_branches(
                                 return Err("unsupported ERE backreference".into());
                             }
                             let slot = (d as u8 - b'1') as usize;
-                            if (strict_ere || grep) && !closed[slot] {
+                            if jq {
+                                numeric_ref((slot + 1) as f64);
+                            } else if (strict_ere || grep) && !closed[slot] {
                                 return Err(
                                     "pattern references an undefined or open capture group".into(),
                                 );
@@ -2940,6 +2947,12 @@ fn parse_rx_branches(
                 return Err(format!("invalid ERE: unexpected quantifier '{c}'").into());
             }
             '\\' if strict_ere => return Err("trailing backslash in regular expression".into()),
+            c @ ('{' | '}') if jq && (c == '}' || parse_quantifier(&chars[idx..]).is_none_or(|(_, _, used)| {
+                chars[idx + 1..idx + used - 1].iter().any(|c| !c.is_ascii_digit() && *c != ',')
+            })) => {
+                idx += 1;
+                RxAtom::Char(c)
+            }
             c @ ('{' | '}')
                 if yq && (c == '}' || parse_yq_quantifier(&chars[idx..], re2)?.is_none()) =>
             {
@@ -3091,7 +3104,7 @@ fn parse_rx_branches(
                             continue;
                         } else if rg {
                             return Err("invalid ERE: unclosed character class".into());
-                        } else if strict_ere {
+                        } else if strict_ere && !jq {
                             return Err("unsupported character class ''".into());
                         }
                     }
@@ -3104,6 +3117,7 @@ fn parse_rx_branches(
                         .into());
                     }
                     if strict_ere
+                        && !jq
                         && !matches!(dialect, RxDialect::Csplit { .. })
                         && matches!(&chars[idx..], ['[', '.' | '=', ..])
                     {
@@ -3137,6 +3151,7 @@ fn parse_rx_branches(
                             return Err("invalid ERE character range".into());
                         }
                         if strict_ere
+                            && !jq
                             && chars.get(idx) == Some(&'-')
                             && chars.get(idx + 1) != Some(&']')
                         {
@@ -3445,6 +3460,9 @@ fn parse_rx_branches(
                     {
                         let start = if tail[1] == 'P' { 3 } else { 2 };
                         let name = &tail[start..end];
+                        if jq && name.is_empty() {
+                            return Err("group name is empty".into());
+                        }
                         if yq
                             && if re2 {
                                 !mdq_class::re2_capture_name(name)
@@ -3487,7 +3505,13 @@ fn parse_rx_branches(
                     ['?', '<', ..] | ['?', 'P', '<', ..] if rg => {
                         return Err("invalid ERE capture name".into());
                     }
-                    ['?', '<', ..] if jq => return Err("invalid named capture".into()),
+                    ['?', '<', name @ ..] if jq => {
+                        if name.is_empty() {
+                            return Err("unmatched '(' in regular expression".into());
+                        }
+                        let end = name.len().saturating_sub(1).max(1);
+                        return Err(format!("invalid group name <{}>", name[..end].iter().collect::<String>()).into());
+                    }
                     ['?', ..] if rg => return Err("unsupported ERE group syntax".into()),
                     ['?', ..] if jq => return Err("unsupported jq regular expression group".into()),
                     ['?', ..] if yq => return Err("unsupported yq regular expression group".into()),
@@ -3756,13 +3780,18 @@ fn parse_rx_branches(
                             );
                         }
                         idx += end + 1;
-                    } else if let Some((m_min, m_max, consumed)) = parse_quantifier(&chars[idx..]) {
+                    } else if let Some((m_min, m_max, consumed)) = parse_quantifier(&chars[idx..])
+                        .filter(|(_, _, used)| !jq || chars[idx + 1..idx + used - 1].iter().all(|c| c.is_ascii_digit() || *c == ','))
+                    {
                         if strict_ere {
                             if !chars[idx + 1..idx + consumed - 1]
                                 .iter()
                                 .all(|c| c.is_ascii_digit() || *c == ',')
                             {
                                 return Err("invalid repetition interval".into());
+                            }
+                            if jq && m_min > m_max.unwrap_or(usize::MAX) {
+                                return Err("upper is smaller than lower in repeat range".into());
                             }
                             if m_min > m_max.unwrap_or(usize::MAX)
                                 || (m_max.unwrap_or(m_min) as u64) > (1_u64 << 53) - 1
@@ -3773,7 +3802,7 @@ fn parse_rx_branches(
                         min = m_min;
                         max = m_max;
                         idx += consumed;
-                    } else if strict_ere && !yq {
+                    } else if strict_ere && !yq && !jq {
                         return Err("invalid repetition interval".into());
                     }
                 }
@@ -3798,7 +3827,7 @@ fn parse_rx_branches(
                 lazy = !lazy;
                 parsed.requires_vm = true;
                 idx += 1;
-            } else if mdq && idx != before_quantifier && chars.get(idx) == Some(&'+') {
+            } else if (mdq || jq) && idx != before_quantifier && chars.get(idx) == Some(&'+') {
                 idx += 1;
                 // PCRE2 possessive operators always consume greedily, even with U.
                 if office.is_some() {
@@ -3855,6 +3884,7 @@ fn parse_rx_branches(
             if strict_ere
                 && !yq
                 && !gnu_bre
+                && idx != before_quantifier
                 && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'))
             {
                 return Err("nested quantifier is not supported".into());
@@ -3932,6 +3962,9 @@ fn parse_rx_branches(
         .iter()
         .find(|&&n| n < 1.0 || n > group_count as f64)
     {
+        if jq {
+            return Err("invalid backref number/name".into());
+        }
         return Err(format!("Invalid back reference to group {index}").into());
     }
     if !numbered_refs.is_empty() && !mdq_names.is_empty() {
@@ -4187,6 +4220,7 @@ struct RxProgram {
     backrefs: bool,
     nonempty: bool,
     excel: bool,
+    reject_open_backrefs: bool,
 }
 
 #[derive(Clone)]
@@ -4242,6 +4276,7 @@ impl RxProgram {
             backrefs: false,
             nonempty: false,
             excel: false,
+            reject_open_backrefs: false,
         };
         let ops = &mut program.ops;
         let mut frames = vec![CompileFrame {
@@ -4569,7 +4604,7 @@ impl RxProgram {
                         // mdq distinguishes an open group from a closed empty capture.
                         state.caps[*slot] = Some((
                             state.pos,
-                            if matches!(search, RxSearch::Mdq { .. }) {
+                            if self.reject_open_backrefs || matches!(search, RxSearch::Mdq { .. }) {
                                 usize::MAX
                             } else {
                                 state.pos

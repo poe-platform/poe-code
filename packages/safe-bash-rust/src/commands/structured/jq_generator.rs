@@ -1316,7 +1316,7 @@ fn regex_results(
         }
         return Ok(Continue(()));
     }
-    let rx = super::ZeroRegex::jq(pat, flags, name)?;
+    let rx = super::ZeroRegex::jq(pat, flags)?;
     if name == "test" {
         return emit(JVal::Bool(rx.is_match(text)));
     }

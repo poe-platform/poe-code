@@ -1,11 +1,12 @@
 import { createLsCommand } from "./ls/index.js";
+import { createMvCommand } from "./mv/index.js";
 import { createCpCommand } from "./cp/index.js";
-import { preflightOperands, maybeStat, needCapability, destinations, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
+import { preflightOperands, maybeStat, needCapability, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
 import { BytePath } from "@poe-code/safe-fs/contracts";
-import { resolveFusePath, statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   basename, dirname, FsError, joinPath, normalizePath, relativePath,
   readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
@@ -15,9 +16,7 @@ import { getCommandArguments } from "../contracts/command.js";
 import { concatShellValues, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { streamPath } from "./stream-input.js";
 
-import { escapeText, quoteShellOperand } from "../escaping.js";
-import { compareObservedEntries } from "./copy-identity.js";
-import { MoveBudget, moveAcrossDevices, symlinkAliasesMoveTarget } from "./move.js";
+import { escapeText } from "../escaping.js";
 import { admitFilesystemModes, filesystemCommandRequirements } from "./filesystem-requirements.js";
 import { createDirectoryReader, type DirectoryReader } from "./directory-admission.js";
 import { PublicDiagnostic } from "../diagnostics.js";
@@ -29,10 +28,6 @@ import { matchBackupMode, normalizeBackupSuffix, prepareCopyBackup } from "safe-
 // Operand directories start at depth zero; files inside the last admitted
 // directory do not consume another directory-recursion level.
 const MKDIR_LONG_OPTIONS = Object.freeze({ parents: "p", mode: "m", verbose: "v" } as const);
-const MV_LONG_OPTIONS = Object.freeze({
-  force: "f", interactive: "i", "no-clobber": "n", update: "update::", verbose: "v", backup: "backup:", suffix: "S",
-  "no-target-directory": "T", "target-directory": "t",
-} as const);
 const RM_LONG_OPTIONS = Object.freeze({
   recursive: "r", force: "f", dir: "d", verbose: "v",
   // Accept GNU spellings without disabling virtual-root protection.
@@ -109,202 +104,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
     }),
     createTouchCommand(),
     createCpCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
-    define("mv", async context => {
-      let ended = false;
-      let optionValue = false;
-      let overwrite: "f" | "i" | "n" | undefined;
-      const args = context.args.map(argument => {
-        if (optionValue) { optionValue = false; return argument; }
-        if (argument === "--") ended = true;
-        if (ended) return argument;
-        if (argument === "--force") overwrite = "f";
-        else if (argument === "--interactive") overwrite = "i";
-        else if (argument === "--no-clobber") overwrite = "n";
-        else if (argument.startsWith("-") && !argument.startsWith("--")) {
-          for (let offset = 1; offset < argument.length; offset++) {
-            const flag = argument[offset];
-            if (flag === "S" || flag === "t") {
-              optionValue = offset === argument.length - 1;
-              break;
-            }
-            if (flag === "f" || flag === "i" || flag === "n") overwrite = flag;
-          }
-        }
-        if (argument === "--suffix" || argument === "--target-directory") optionValue = true;
-        return argument === "--backup" ? `--backup=${context.env.VERSION_CONTROL || "existing"}` : argument;
-      });
-      let update = "all";
-      const parsed = options(args, "finuvbS:Tt:", MV_LONG_OPTIONS, false, undefined, undefined, (flag, argument) => {
-        if (flag === "u") update = "older";
-        else if (flag === "update") {
-          if (argument !== undefined && argument !== "all" && argument !== "older" && argument !== "none" && argument !== "none-fail") {
-            throw new UsageError(`invalid argument '${argument}' for 'update'`);
-          }
-          update = argument ?? "older";
-        }
-      });
-      for (const flag of ["f", "i", "n"]) if (flag !== overwrite) parsed.flags.delete(flag);
-      if (parsed.flags.has("n")) update = "none";
-      const noClobber = update === "none" || update === "none-fail";
-      const control = value(parsed, "backup") ?? (parsed.flags.has("b") || parsed.flags.has("S") ? context.env.VERSION_CONTROL || "existing" : "none");
-      const backupMode = matchBackupMode(control);
-      if (backupMode !== "none" && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-      if (backupMode !== "none" && noClobber) throw new UsageError(`options --backup and --update=${update} are mutually exclusive`);
-      const backupSuffix = normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX);
-      if ((parsed.values.get("t")?.length ?? 0) > 1) throw new PublicDiagnostic("multiple target directories specified");
-      const targetDirectory = value(parsed, "t");
-      if (targetDirectory !== undefined && parsed.flags.has("T")) throw new UsageError("cannot combine --target-directory and --no-target-directory");
-      let destination;
-      if (targetDirectory !== undefined) {
-        requireOperands(parsed.operands);
-        const target = pathOf(context, targetDirectory);
-        if ((await statFusePath(context.fs, target, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: target });
-        destination = { target, directory: true, sources: parsed.operands };
-      } else if (parsed.flags.has("T")) {
-        requireOperands(parsed.operands, 2, 2);
-        destination = { target: pathOf(context, parsed.operands[1]!), directory: false, sources: parsed.operands.slice(0, 1) };
-      } else destination = await destinations(context, parsed.operands);
-      const budget = new MoveBudget(context.signal);
-      const targetOperand = targetDirectory ?? parsed.operands.at(-1)!;
-      const displayTargetFor = (source: string) => destination.directory ? childOperand(targetOperand, basename(source)) : targetOperand;
-      const sameFile = (operand: string, source: string) => new PublicDiagnostic(`${quoteShellOperand(operand)} and ${quoteShellOperand(displayTargetFor(source))} are the same file`);
-      const notReplacing = (source: string) => new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTargetFor(source))}`);
-      // Backups rename directory entries. An inode can have several names.
-      const distinctEntries = async (source: string, target: string) => {
-        const a = dirname(source), b = dirname(target);
-        if (a !== b) {
-          const opts = { signal: context.signal };
-          if (await compareObservedEntries(context.fs, a, context.fs, b, opts) === "distinct") return true;
-        }
-        const srcName = basename(source), dstName = basename(target);
-        if (srcName === dstName) return false;
-        using names = await readDirectory(context, a);
-        if (!names.some(entry => entry.name === srcName)) return false;
-        using targetNames = a === b ? undefined : await readDirectory(context, b);
-        return (targetNames ?? names).some(entry => entry.name === dstName);
-      };
-      const entryIdentity = (source: string, target: string, _from: FuseStat, _to: FuseStat) =>
-        compareObservedEntries(context.fs, source, context.fs, target, { followFinal: false, signal: context.signal });
-      const checkPair = async (source: string, target: string, from: FuseStat, to: FuseStat, operand: string) => {
-        if (source === target) throw sameFile(operand, source);
-        const identity = await entryIdentity(source, target, from, to);
-        if (identity === "same" && (backupMode === "none" || from.type === "directory" || !await distinctEntries(source, target))) throw sameFile(operand, source);
-        if (backupMode === "none" && await symlinkAliasesMoveTarget(context, source, target, from, to)) throw sameFile(operand, source);
-        return identity;
-      };
-      const shouldSkip = async (source: string, target: string, operand: string): Promise<boolean> => {
-        if (update === "all") return false;
-        const targetStat = await maybeStat(context, target, false);
-        if (!targetStat) return false;
-        if (noClobber) {
-          if (update === "none-fail") throw notReplacing(source);
-          return true;
-        }
-        const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
-        if (sourceStat.type === "directory" || targetStat.type === "directory"
-          || !(sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs)) return false;
-        await checkPair(source, target, sourceStat, targetStat, operand);
-        return true;
-      };
-      await preflightOperands(context, destination.sources, async operand => {
-        const source = pathOf(context, operand);
-        const target = destination.directory ? joinPath(destination.target, basename(source)) : destination.target;
-        if (await shouldSkip(source, target, operand)) return;
-        await admitFilesystemModes(context, "mv", ["rename"]);
-      });
-      const answers = lines(readBytes(context.stdin, context.signal));
-      let declined = false;
-      try {
-        const result = await eachOperand(context, destination.sources, async operand => {
-          const source = pathOf(context, operand);
-          const target = destination.directory ? joinPath(destination.target, basename(source)) : destination.target;
-          if (await shouldSkip(source, target, operand)) return;
-            const displayTarget = displayTargetFor(source);
-          if (parsed.flags.has("i")) {
-            const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
-            const targetStat = await maybeStat(context, target, false);
-            if (targetStat) {
-              await checkPair(source, target, sourceStat, targetStat, operand);
-              await writeBytes(context.stderr, new TextEncoder().encode(`mv: overwrite ${quoteShellOperand(displayTarget)}? `), context.signal);
-              const answer = await answers.next();
-              const first = answer.done ? undefined : answer.value.bytes[0];
-              if (first !== 0x79 && first !== 0x59) { declined = true; return; }
-            }
-          }
-          let backup: string | undefined;
-          if (backupMode !== "none") {
-            const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
-            const targetStat = await maybeStat(context, target, false);
-            if (targetStat) {
-              const identity = await checkPair(source, target, sourceStat, targetStat, operand);
-              if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "backup rename lacks authoritative distinctness" });
-              if ((sourceStat.type === "directory") !== (targetStat.type === "directory")) throw new FsError(sourceStat.type === "directory" ? "ENOTDIR" : "EISDIR", { path: target });
-              const backupConflict = () => new PublicDiagnostic(`backing up ${quoteShellOperand(displayTarget)} might destroy source;  ${quoteShellOperand(operand)} not moved`);
-              const simple = target + backupSuffix;
-              if (backupMode !== "numbered" && basename(source) === basename(simple) && !await distinctEntries(source, simple)) throw backupConflict();
-              let largest = 0n;
-              if (backupMode !== "simple") {
-                const prefix = `${basename(target)}.~`;
-                using entries = await readDirectory(context, dirname(target));
-                for (const entry of entries) {
-                  if (!entry.name.startsWith(prefix) || !entry.name.endsWith("~")) continue;
-                  const digits = entry.name.slice(prefix.length, -1);
-                  if (!digits || digits[0] === "0" || !Array.from(digits).every(char => char >= "0" && char <= "9")) continue;
-                  const number = BigInt(digits);
-                  if (number > largest) largest = number;
-                }
-              }
-              backup = backupMode === "numbered" || largest > 0n ? `${target}.~${largest + 1n}~` : simple;
-              if (backup === source || backup === target) throw backupConflict();
-              const backupStat = await maybeStat(context, backup, false);
-              if (backupStat) {
-                const relation = await entryIdentity(source, backup, sourceStat, backupStat);
-                if (relation === "unknown" || relation === "same" && !await distinctEntries(source, backup)) throw backupConflict();
-              }
-              await admitFilesystemModes(context, "mv", ["rename"]);
-              await renameFusePath(context.fs, target, backup, { signal: context.signal });
-            }
-          }
-          try {
-            try {
-              const plain = !parsed.flags.has("i") && !noClobber && backupMode === "none";
-              {
-                if (plain) {
-                  const to = await maybeStat(context, target, false);
-                  if (to) await checkPair(source, target, await statFusePath(context.fs, source, { followFinal: false, signal: context.signal }), to, operand);
-                }
-                await renameFusePath(context.fs, source, target, { signal: context.signal, ...(noClobber ? { noReplace: true } : {}) });
-              }
-            }
-            catch (error) {
-              context.signal.throwIfAborted();
-              if (noClobber) {
-                if (codeOf(error) === "EEXIST") {
-                  if (update === "none-fail") throw notReplacing(source);
-                  return;
-                }
-                throw error;
-              }
-              if (codeOf(error) !== "EXDEV") throw error;
-              const moved = await moveAcrossDevices(context, source, target, noClobber, budget, update === "older");
-              if (moved === "skipped") return;
-              if (!moved) {
-                if (!parsed.flags.has("n")) throw sameFile(operand, source);
-                return;
-              }
-            }
-          } catch (error) {
-            if (backup) await renameFusePath(context.fs, backup, target, { signal: context.signal });
-            throw error;
-          }
-          if (parsed.flags.has("v")) {
-            const suffix = backup ? ` (backup: ${quoteShellOperand(displayTarget + backup.slice(target.length))})` : "";
-            await output(context, `renamed ${quoteShellOperand(operand)} -> ${quoteShellOperand(displayTarget)}${suffix}\n`);
-          }
-        });
-        return { exitCode: declined ? 1 : result.exitCode };
-      } finally { await answers.return(undefined); }
-    }),
+    createMvCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
     define("rm", async context => {
       let interactive: "never" | "once" | "always" = "never";
       let force = false;

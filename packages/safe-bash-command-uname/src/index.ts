@@ -91,6 +91,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       let argBytes = 0;
       for (const arg of getCommandArguments(context).values) {
         argBytes += shellValueByteLength(arg);

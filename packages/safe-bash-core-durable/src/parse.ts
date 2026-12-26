@@ -7,7 +7,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
-  | { kind: 'bad-substitution'; source: Value; quoted: boolean }
+  | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: string }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
   | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k"; colon: boolean; quoted: boolean; word: Word };
@@ -129,6 +129,10 @@ export class IncompleteSource extends SyntaxError {
   override name = 'IncompleteSource';
 }
 
+class TranslationParseError extends Error {
+  constructor(readonly source: Value, diagnostic: string) { super(diagnostic); }
+}
+
 /** Parse a complete source or one top-level input unit with its retained locale. */
 export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
@@ -178,6 +182,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let extracting = false;
   let capturingTranslation = false;
   let requestedTranslation: Script['translation'];
+  let wordDepth = 0;
   function spelling(start: number, end: number, literal = false): (Value | { script: number; operator?: "<" | ">" })[] {
     const path: number[] = [];
     for (let index = start; index !== end;) {
@@ -424,7 +429,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     position = end!;
     const selected = begin < aliasStart ? inputUnit?.backtick?.translation ?? inputUnit?.translation : inputUnit?.translation;
-    const receipt = selected?.values.find(entry => equalValues(entry.message, message!));
+    const receipt = capturingTranslation ? undefined : selected?.values.find(entry => equalValues(entry.message, message!));
     if (!capturingTranslation && !receipt) {
       requestedTranslation ??= { message: message!, offset: locations.get(begin) ?? begin };
     }
@@ -500,6 +505,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number, quotedUnit?: 'capture' | 'translation'): Word {
+    const original = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, scriptCount = scripts.length;
+    wordDepth++;
+    try {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (expandedReference && parameterQuote === true && context === 'double' && !extracting && operandEnd === undefined) {
       // First locate the operand using its original quoting. Only quotes in
@@ -671,6 +679,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (context !== 'here' && quote === undefined && source[position] === '"') {
           position = dollar;
           const { begin, value: translated, literal } = localeQuote(depth);
+          printed.set(begin, { end: offsets[position]!, value: literal ? quoteLiteral(translated) : joinValues(['"', translated, '"']) });
           if (literal) text(translated, true);
           else {
             const original = { source, offsets, position };
@@ -685,9 +694,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             try {
               const expanded = word(depth + 1, false, undefined, false, false, undefined, new Set(), false, undefined, inserted.length, 'translation');
               parts.push(...expanded.parts);
+            } catch (reason) {
+              if (reason instanceof SyntaxError && reason.message.startsWith('Unclosed')) throw new TranslationParseError(translated, `command substitution: ${reason.message}`);
+              throw reason;
             } finally { ({ source, offsets, position } = original); }
           }
-          printed.set(begin, { end: offsets[position]!, value: literal ? quoteLiteral(translated) : joinValues(['"', translated, '"']) });
           continue;
         }
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
@@ -949,6 +960,24 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const result: Word = { parts: expanded, assignment, plain: literal, ...(braces ? { braces } : {}), spelling: spelling(offsets[start]!, offsets[position]!) };
     rawWords.set(result, parts);
     return result;
+    } catch (reason) {
+      if (!(reason instanceof TranslationParseError) || wordDepth !== 1) throw reason;
+      const rendered = new Map(printed), capturing = capturingTranslation;
+      ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = original);
+      scripts.length = scriptCount; capturingTranslation = true;
+      let recovered: Word;
+      try { recovered = word(depth, caseWord, parameterQuote, here, arithmetic, context, decodedContinuations, expandedReference, strip, operandEnd, quotedUnit); }
+      finally { capturingTranslation = capturing; scripts.length = scriptCount; printed = rendered; }
+      // Descriptor moves inspect the literal tail before expanding the word.
+      const tail = recovered.parts.at(-1);
+      const result: Word = { assignment: recovered.assignment, plain: null, spelling: spelling(original.offsets[original.position]!, offsets[position]!, true), parts: [
+        ...(recovered.assignment === null ? [] : [{ kind: 'text' as const, value: recovered.assignment + '=', quoted: false }]),
+        { kind: 'bad-substitution', source: reason.source, diagnostic: reason.message, quoted: true },
+        ...(tail?.kind === 'text' || tail?.kind === 'bytes' ? [tail] : []),
+      ] };
+      rawWords.set(result, result.parts);
+      return result;
+    } finally { wordDepth--; }
   }
 
   function lineWords(command: Command | Extract<Redirection, { document: Value }>): Word[] {

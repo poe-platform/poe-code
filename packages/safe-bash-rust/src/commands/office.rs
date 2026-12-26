@@ -2,7 +2,7 @@ use super::html_escape_str;
 use crate::commands::structured::{
     HtmlNode, bounded_html_dom, write_zip_stored, xlsx_idx_to_col_ref,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::ops::Range;
 
@@ -193,6 +193,7 @@ pub(super) struct InlineStyle {
 pub(super) struct TableProperties {
     border_width: u32, // Authored HTML border width in pixels; zero means absent.
     col_spans: Vec<Vec<u32>>,
+    row_spans: Vec<Vec<usize>>,
 }
 
 pub(super) enum Block {
@@ -264,6 +265,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
         row: Vec<String>,
         cell: Option<String>,
         properties: TableProperties,
+        group_start: usize,
     }
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let dom = bounded_html_dom(&source)?;
@@ -488,15 +490,29 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                             None => 1,
                         }
                     });
+                    for (index, row) in properties.row_spans.iter_mut().enumerate() {
+                        for span in row {
+                            *span = (*span).min(rows.len() - index);
+                        }
+                    }
                     properties.border_width = width;
                     blocks.push(Block::Table(rows, properties));
                 }
             }
         } else if let Some(t) = tables.last_mut() {
             match (tag, exit) {
+                ("thead" | "tbody" | "tfoot", true) => {
+                    for index in t.group_start..t.rows.len() {
+                        for span in &mut t.properties.row_spans[index] {
+                            *span = (*span).min(t.rows.len() - index);
+                        }
+                    }
+                    t.group_start = t.rows.len();
+                }
                 ("tr", false) => {
                     t.row.clear();
                     t.properties.col_spans.push(Vec::new());
+                    t.properties.row_spans.push(Vec::new());
                 }
                 ("tr", true) => t.rows.push(std::mem::take(&mut t.row)),
                 ("td" | "th", false) => {
@@ -516,6 +532,24 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                         })
                         .max(1);
                     t.properties.col_spans.last_mut()?.push(span);
+                    let value = el
+                        .attrs
+                        .iter()
+                        .find(|(key, _)| key == "rowspan")
+                        .map_or("", |(_, value)| value.trim_start());
+                    let span = value
+                        .strip_prefix('+')
+                        .unwrap_or(value)
+                        .bytes()
+                        .take_while(u8::is_ascii_digit)
+                        .fold(None, |span: Option<usize>, digit| {
+                            Some((span.unwrap_or(0) * 10 + usize::from(digit - b'0')).min(65534))
+                        });
+                    t.properties.row_spans.last_mut()?.push(match span {
+                        Some(0) => 65534, // HTML zero spans through the current row group.
+                        Some(span) => span,
+                        None => 1,
+                    });
                 }
                 ("td" | "th", true) => t.row.push(
                     t.cell
@@ -1018,20 +1052,50 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     borders.push_str("</w:tcBorders>");
                 }
                 xml.push_str("<w:tbl>");
+                let mut active: BTreeMap<usize, (u32, usize)> = BTreeMap::new();
                 for (row_index, row) in rows.iter().enumerate() {
+                    active.retain(|_, (_, end)| *end > row_index);
+                    let last_covered = active.last_key_value().map(|(column, _)| *column);
+                    let mut grid_column = 0;
+                    let mut cells = row.iter().enumerate().peekable();
                     xml.push_str("<w:tr>");
-                    for (column, c) in row.iter().enumerate() {
+                    while cells.peek().is_some()
+                        || last_covered.is_some_and(|last| grid_column <= last)
+                    {
+                        let (c, span, merge) = if let Some(&(span, _)) = active.get(&grid_column) {
+                            ("", span, Some("continue"))
+                        } else if let Some((column, c)) = cells.next() {
+                            let span = properties
+                                .col_spans
+                                .get(row_index)
+                                .and_then(|row| row.get(column))
+                                .copied()
+                                .unwrap_or(1);
+                            let row_span = properties
+                                .row_spans
+                                .get(row_index)
+                                .and_then(|row| row.get(column))
+                                .copied()
+                                .unwrap_or(1);
+                            let merge = if row_span > 1 {
+                                active.insert(grid_column, (span, row_index + row_span));
+                                Some("restart")
+                            } else {
+                                None
+                            };
+                            (c.as_str(), span, merge)
+                        } else {
+                            ("", 1, None)
+                        };
+                        grid_column += span as usize;
                         xml.push_str("<w:tc>");
-                        let span = properties
-                            .col_spans
-                            .get(row_index)
-                            .and_then(|row| row.get(column))
-                            .copied()
-                            .unwrap_or(1);
-                        if span > 1 || !borders.is_empty() {
+                        if span > 1 || merge.is_some() || !borders.is_empty() {
                             xml.push_str("<w:tcPr>");
                             if span > 1 {
                                 write!(xml, "<w:gridSpan w:val=\"{span}\"/>").ok()?;
+                            }
+                            if let Some(merge) = merge {
+                                write!(xml, "<w:vMerge w:val=\"{merge}\"/>").ok()?;
                             }
                             xml.push_str(&borders);
                             xml.push_str("</w:tcPr>");

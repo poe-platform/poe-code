@@ -192,35 +192,8 @@ export type RunPromise = Promise<RunResult> & ExecutionControl;
 
 export function run(source: string, options: RunOptions = {}): RunPromise {
   const jobs = new SandboxJobQueue();
-  if (options.extensions !== undefined || options.builtinOverrides !== undefined) {
-    const result = (async () => {
-      if (options.sourceType === undefined && (options.sourceResolver !== undefined || options.sourceRoot !== undefined))
-        throw new TypeError("Source resolution requires sourceType: 'module'.");
-      if (options.sourceRoot !== undefined) {
-        if (options.sourceResolver !== undefined) throw new TypeError("Specify sourceRoot or sourceResolver, not both.");
-        const {createRootedSourceResolver} = await import("./modules/source-files.js");
-        const {sourceRoot, ...resolved} = options;
-        const sourceResolver = await createRootedSourceResolver(sourceRoot, undefined, {signal: options.signal});
-        let failed = false;
-        try {
-          const result = await runWithExtensions(source,{...resolved,filename:await sourceResolver.entryId(options.filename, {signal: options.signal}),sourceResolver},jobs);
-          failed = !result.ok;
-          return result;
-        } catch (error) {
-          failed = true;
-          throw error;
-        } finally {
-          const disposal = sourceResolver.dispose();
-          if (options.signal?.aborted) void disposal.catch(() => undefined);
-          else await awaitWithSignal(disposal, options.signal).catch(error => { if (!failed) throw error; });
-        }
-      }
-      return runWithExtensions(source, options, jobs);
-    })().finally(() => jobs.finish());
-    const dumpController = createDumpController();
-    dumpController.fail(new TypeError("Snapshot is not replayable: Live realm state cannot be serialized or replayed."));
-    return attachExecutionControl(attachDumpController(result, dumpController), jobs, options.signal);
-  }
+  if (options.extensions !== undefined || options.builtinOverrides !== undefined)
+    return runWithExtensions(source, options, jobs);
   let moduleController: AbortController | undefined;
   const parentSignal = options.signal;
   const abortModule = () => moduleController?.abort(parentSignal?.reason);

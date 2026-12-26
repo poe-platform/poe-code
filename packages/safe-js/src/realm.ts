@@ -19,7 +19,7 @@ import { getRealmGlobalObject } from "./interp/intrinsics.js";
 import { releaseObjectPrototype } from "./interp/object-model.js";
 import { interpret, Scope, type InterpreterResult } from "./interp/interpreter.js";
 import { attachExecutionControl, SandboxJobQueue, runAsyncPrefix, suspendJob, type ExecutionControl } from "./interp/jobs.js";
-import { withCancellationSignal, awaitSandboxValue } from "./interp/cancel.js";
+import { withCancellationSignal, awaitSandboxValue, awaitWithSignal } from "./interp/cancel.js";
 import { enterRunningState } from "./interp/running-state.js";
 import { retainValues, runResources, type RunResources } from "./interp/resources.js";
 import {
@@ -93,7 +93,7 @@ import {restore as validateSnapshot, type SafeJSSnapshot} from "./restore.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import type { ConsoleSink } from "./interp/globals/console-json.js";
-import type { RunClock, RunOptions, RunResult } from "./run.js";
+import type { RunClock, RunOptions, RunResult, RunPromise } from "./run.js";
 
 const retainedArrayPrototype = Array.prototype;
 const nativeRetainedArrayPrototype = Object.setPrototypeOf;
@@ -204,7 +204,7 @@ class RealmState {
   scope?: Scope;
   sourceGraph?: SourceModuleGraph;
   sourceModuleHash?: string;
-  restoration?: Promise<void>;
+  restoration?: Promise<InterpreterResult | void>;
   active?: Promise<unknown>;
   execution?: SandboxPromise;
   evaluatingModule = false;
@@ -214,7 +214,7 @@ class RealmState {
   nestedDepth = 0;
   failure?: { reason: unknown };
 
-  constructor(readonly options: RealmOptions, queue = new SandboxJobQueue()) {
+  constructor(readonly options: RealmOptions, queue = new SandboxJobQueue(), readonly source?: string, readonly sourceType?: "module") {
     if (options.classicScripts !== undefined && typeof options.classicScripts !== "boolean")
       throw new TypeError("Realm classicScripts must be a boolean.");
     this.queue = queue;
@@ -1081,8 +1081,8 @@ class RealmState {
       }
       Object.assign(this.globals, globals);
     }
-    const snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: ""}, this.lease.owner);
-    this.hostCalls = new HostCallJournal(hashSource(""), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
+    const snapshot = this.options.snapshot === undefined ? undefined : validateSnapshot(this.options.snapshot, {source: this.source ?? ""}, this.lease.owner);
+    this.hostCalls = new HostCallJournal(hashSource(this.source ?? "", undefined, true, this.sourceType), [], this.options.hostCallResumeProvider, snapshot?.replay, this.budget, this.lease.owner);
     this.bridge.hostCalls = this.hostCalls;
     this.hostCalls.resumeExecution();
     if (this.options.snapshot === undefined) {
@@ -1098,6 +1098,7 @@ class RealmState {
     if (snapshot !== undefined) {
       wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
+        ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
         rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
         scopeChain: [{id: "root", bindings: {
           ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
@@ -1107,7 +1108,7 @@ class RealmState {
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
-      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
+      }, {source: this.source ?? "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
@@ -1137,7 +1138,7 @@ class RealmState {
       const graph = restored.currentScope.lookup("moduleGraph");
       const savedGraph = graph.found ? graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot : undefined;
       if (savedGraph !== undefined) this.ensureSourceGraph().restore(savedGraph);
-      const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (!record.completed || savedGraph.entryGroup !== undefined));
+      const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (this.sourceType === "module" || !record.completed || savedGraph.entryGroup !== undefined));
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
       if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
@@ -1169,19 +1170,18 @@ class RealmState {
             ...(origin.executionRoot!.script ? {script: {strict: origin.executionRoot!.strict ?? false}} : {}),
             snapshot: {bindings: {}, execution}
           });
-          if (!result.ok && !(reportUnhandledThrows && result.error.code === "UNCAUGHT_EXCEPTION"))
+          if (this.source === undefined && !result.ok && !(reportUnhandledThrows && result.error.code === "UNCAUGHT_EXCEPTION"))
             throw new Error(result.error.message);
           await this.queue.drain();
           await this.checkUnhandledRejection();
+          return result;
         }).finally(() => {if (this.execution === execution) this.execution = undefined;});
       } else if (moduleEntry !== undefined) {
         this.evaluatingModule = true;
         this.restoration = restored.activateAtomicWaits().then(async () => {
-          await this.sourceGraph!.withImportGroup(async () => {
-            await this.sourceGraph!.evaluateSource({id: moduleEntry.id, source: moduleEntry.source});
-            if (this.options.callbackScheduling !== "after-prefix") await this.sourceGraph!.settle();
-          });
+          const result = await this.evaluateModule(moduleEntry.source, moduleEntry.id);
           await this.checkUnhandledRejection();
+          return result;
         }).finally(() => {this.evaluatingModule = false;});
       } else {
         this.restoration = restored.activateAtomicWaits().then(async () => {
@@ -1257,7 +1257,8 @@ class RealmState {
           if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
           return invocation === undefined ? [] : [invocation];
         });
-        return serializeSafeJSSnapshot({sourceHash: hashSource(""), executionSemantics: EXECUTION_SEMANTICS,
+        return serializeSafeJSSnapshot({sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
+          ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
           bindings: {}, rootScope: this.scope,
           replay: this.hostCalls!.snapshotReplay(),
           ...(hostBindings.length === 0 ? {} : {hostBindings}),
@@ -1330,6 +1331,29 @@ class RealmState {
     }));
   }
 
+  private async evaluateModule(source: string, filename: string): Promise<InterpreterResult> {
+    const prepare = () => {
+      this.ensureSourceGraph();
+    };
+    const scheduled = this.options.callbackScheduling === "after-prefix";
+    if (scheduled) await this.queue.run(prepare);
+    else prepare();
+    const graph = this.sourceGraph!;
+    const before = graph.stats.nodeVisits;
+    const evaluate = async () => {
+      const namespace = await graph.evaluateSource({id:filename,source}, module => {
+        this.sourceModuleHash = hashParsedAst(module);
+      });
+      if (!scheduled) await graph.settle();
+      return namespace;
+    };
+    this.evaluatingModule = true;
+    try {
+      const namespace = await graph.withImportGroup(evaluate);
+      return {ok:true,returnValue:namespace,snapshot:{bindings:{}},stats:{nodeVisits:graph.stats.nodeVisits - before,currentDataSize:this.budget.currentDataSize,peakDataSize:this.budget.peakDataSize}};
+    } finally {this.evaluatingModule = false;}
+  }
+
   async evaluateRaw(
     source: string,
     filename = "<realm>",
@@ -1340,28 +1364,7 @@ class RealmState {
     if (this.options.snapshot !== undefined) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
-    if (sourceType === "module") {
-      const prepare = () => {
-        this.ensureSourceGraph();
-      };
-      const scheduled = this.options.callbackScheduling === "after-prefix";
-      if (scheduled) await this.queue.run(prepare);
-      else prepare();
-      const graph = this.sourceGraph!;
-      const before = graph.stats.nodeVisits;
-      const evaluate = async () => {
-        const namespace = await graph.evaluateSource({id:filename,source}, module => {
-          this.sourceModuleHash = hashParsedAst(module);
-        });
-        if (!scheduled) await graph.settle();
-        return namespace;
-      };
-      this.evaluatingModule = true;
-      try {
-        const namespace = await graph.withImportGroup(evaluate);
-        return {ok:true,returnValue:namespace,snapshot:{bindings:{}},stats:{nodeVisits:graph.stats.nodeVisits - before,currentDataSize:this.budget.currentDataSize,peakDataSize:this.budget.peakDataSize}};
-      } finally {this.evaluatingModule = false;}
-    }
+    if (sourceType === "module") return await this.evaluateModule(source, filename);
     const script = this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
     const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
     const sourceRecord = script?.source ?? registerModuleSource(module, source);
@@ -1656,42 +1659,92 @@ export function createRealm(options: RealmOptions = {}): SafeJSRealm {
   }, state.queue), {requestSnapshot: state.dump, requestCurrentSnapshot: state.dump}));
 }
 
-export async function runWithExtensions(source: string, options: RunOptions, jobs?: SandboxJobQueue): Promise<RunResult> {
-  if (
-    options.snapshot !== undefined ||
-    options.snapshotBackend !== undefined ||
-    options.snapshotPath !== undefined ||
-    options.entryPointArgs !== undefined
-  )
-    throw new TypeError(
-      "Live extension runs do not support snapshots or entryPointArgs; use a persistent realm."
-    );
-  const state = new RealmState(readRealmOptions(options, true), jobs);
-  if (options.sourceLocation !== undefined) state.resources.sourceLocation = options.sourceLocation;
-  try {
-    const result = await state.perform(() => state.evaluateRaw(source, options.filename, false, options.sourceType));
-    if (result.ok && options.sourceType !== "module") encodeReplayData(result.returnValue);
-    return {
-      ...result,
-      snapshot: {
-        version: 1,
-        sourceHash: state.sourceModuleHash ?? hashSource(source),
-        bindings: {},
-        replayError: "Live realm state cannot be serialized or replayed."
+export function runWithExtensions(source: string, options: RunOptions, jobs = new SandboxJobQueue()): RunPromise {
+  let state: RealmState | undefined;
+  let snapshot: string | undefined;
+  let snapshotError: unknown;
+  let completing = false;
+  let initialized!: () => void;
+  const ready = new Promise<void>(resolve => {initialized = resolve;});
+  const execute = async (): Promise<RunResult> => {
+    let sourceResolver: Awaited<ReturnType<typeof import("./modules/source-files.js")["createRootedSourceResolver"]>> | undefined;
+    let failed = false;
+    try {
+      if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined || options.entryPointArgs !== undefined)
+        throw new TypeError("Extension runs do not support snapshot storage or entryPointArgs yet.");
+      if (options.sourceType === undefined && (options.sourceResolver !== undefined || options.sourceRoot !== undefined))
+        throw new TypeError("Source resolution requires sourceType: 'module'.");
+      if (options.sourceRoot !== undefined) {
+        if (options.sourceResolver !== undefined) throw new TypeError("Specify sourceRoot or sourceResolver, not both.");
+        const {createRootedSourceResolver} = await import("./modules/source-files.js");
+        sourceResolver = await createRootedSourceResolver(options.sourceRoot, undefined, {signal: options.signal});
+        const {sourceRoot: ignoredSourceRoot, ...resolved} = options;
+        options = {...resolved, filename: await sourceResolver.entryId(options.filename, {signal: options.signal}), sourceResolver};
       }
-    };
-  } catch (error) {
-    if (state.disposal === undefined) {
-      try {
-        await state.close();
-      } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], "Realm execution and cleanup failed.");
+      state = new RealmState(readRealmOptions(options, true), jobs, source, options.sourceType);
+      if (options.sourceLocation !== undefined) state.resources.sourceLocation = options.sourceLocation;
+      initialized();
+      const result = await state.perform(async () => {
+        if (options.snapshot !== undefined) {
+          state!.initialize();
+          const restored = await suspendJob(state!.restoration!);
+          if (restored !== undefined) return restored;
+          if (options.sourceType !== "module") throw new TypeError("Missing saved extension execution frame.");
+        }
+        return await state!.evaluateRaw(source, options.filename, false, options.sourceType);
+      });
+      if (result.ok && options.sourceType !== "module") encodeReplayData(result.returnValue);
+      failed = !result.ok;
+      completing = true;
+      state.execution = result.snapshot.execution;
+      try {snapshot = await state.dump();} catch (error) {snapshotError = error;}
+      return {...result, snapshot: snapshot === undefined ? {
+        version: 1, sourceHash: state.sourceModuleHash ?? hashSource(source), bindings: {},
+        replayError: snapshotError instanceof Error ? snapshotError.message : String(snapshotError)
+      } : JSON.parse(snapshot)};
+    } catch (error) {
+      failed = true;
+      snapshotError = error;
+      if (state !== undefined && state.disposal === undefined) {
+        try {await state.close();}
+        catch (cleanup) {throw new AggregateError([error, cleanup], "Realm execution and cleanup failed.");}
+      }
+      throw error;
+    } finally {
+      initialized();
+      try {if (state !== undefined && state.disposal === undefined) await state.close();}
+      finally {
+        if (sourceResolver !== undefined) {
+          const disposal = sourceResolver.dispose();
+          if (options.signal?.aborted) void disposal.catch(() => undefined);
+          else await awaitWithSignal(disposal, options.signal).catch(error => {if (!failed) throw error;});
+        }
+        jobs.finish();
       }
     }
+  };
+  const result = execute().catch(error => {
+    snapshot = undefined;
+    snapshotError = error;
     throw error;
-  } finally {
-    if (state.disposal === undefined) await state.close();
-  }
+  });
+  const capture = async () => {
+    await ready;
+    if (completing) await result;
+    if (snapshot !== undefined) return snapshot;
+    if (snapshotError !== undefined) throw snapshotError;
+    const paused = jobs.executionState === "paused";
+    try {
+      if (!paused) await jobs.pause();
+      if (completing) await result;
+      if (snapshot !== undefined) return snapshot;
+      if (snapshotError !== undefined) throw snapshotError;
+      return await state!.dump();
+    } finally {if (!paused) jobs.resume();}
+  };
+  return attachExecutionControl(attachDumpController(result, {
+    requestSnapshot: capture, requestCurrentSnapshot: capture
+  }), jobs, options.signal);
 }
 
 function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
@@ -1725,7 +1778,7 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
     "limits"
   ]);
   if (!oneShot) supported.add("stringCompilation");
-  if (!oneShot) supported.add("snapshot");
+  supported.add("snapshot");
   if (!oneShot) supported.add("classicScripts");
   if (!oneShot) supported.add("classicScriptErrors");
   if (!oneShot) supported.add("callbackScheduling");

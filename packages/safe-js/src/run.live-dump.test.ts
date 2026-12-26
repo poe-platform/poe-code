@@ -25,7 +25,7 @@ it.each([dump, dumpCurrent])("rejects an unsupported live dump before the host o
     ]);
     expect(result).toMatchObject({
       status: "rejected",
-      error: { name: "TypeError", message: "Snapshot is not replayable: Live realm state cannot be serialized or replayed." }
+      error: { name: "TypeError", message: "Cannot serialize host reference without a durable capability or promise continuation." }
     });
   } finally {
     controller.abort(new Error("cancel pending host operation"));
@@ -44,8 +44,8 @@ it("does not interrupt a live run when its unsupported dump is requested", async
   });
   await ready;
   const captured = dump(execution).catch(error => error);
+  expect(await captured).toBeInstanceOf(TypeError);
   finish(7);
   expect(await execution).toMatchObject({ ok: true, returnValue: 7 });
-  expect(await captured).toBeInstanceOf(TypeError);
-  await expect(dump(execution)).rejects.toThrow("Live realm state cannot be serialized or replayed");
+  expect(JSON.parse(await dump(execution))).toMatchObject({version: 2});
 });

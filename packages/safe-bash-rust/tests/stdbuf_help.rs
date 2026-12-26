@@ -1,6 +1,38 @@
 use safe_bash_rust::Shell;
 
 #[test]
+fn stdbuf_information_rejects_attached_arguments_without_running_child_or_reading_input() {
+    // GNU coreutils 9.7, LC_ALL=C, with argv[0] normalized to stdbuf.
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (option, name) in [
+        ("--he=yes", "--help"),
+        ("--help=yes", "--help"),
+        ("--h=", "--help"),
+        ("--ver=yes", "--version"),
+        ("--version=yes", "--version"),
+        ("--v=", "--version"),
+    ] {
+        let result = shell
+            .exec_with_stream(
+                &format!("stdbuf -oL {option} sh -c 'touch /child-ran; cat; exit 7'"),
+                std::iter::from_fn(|| panic!("invalid options must not read stdin")),
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 125, "{option}: {result:?}");
+        assert_eq!(result.stdout, "", "{option}");
+        assert_eq!(
+            result.stderr,
+            format!(
+                "stdbuf: option '{name}' doesn't allow an argument\nTry 'stdbuf --help' for more information.\n"
+            ),
+            "{option}"
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(shell.exec("test ! -e /child-ran").unwrap().exit_code, 0);
+    }
+}
+
+#[test]
 fn stdbuf_help_explains_modes_suffixes_and_exit_statuses() {
     let (mut shell, _) = Shell::with_memory_fs();
     for option in ["--h", "--he", "--hel", "--help"] {

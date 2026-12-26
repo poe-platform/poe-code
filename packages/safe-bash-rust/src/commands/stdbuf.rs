@@ -59,9 +59,21 @@ pub(super) fn command<'a>(
         if arg == "-" || !arg.starts_with('-') {
             break;
         }
-        if "--help".starts_with(arg) || "--version".starts_with(arg) {
+        let (option, attached) = arg
+            .split_once('=')
+            .map_or((arg.as_str(), None), |(key, value)| (key, Some(value)));
+        if let Some(information) = ["--help", "--version"]
+            .into_iter()
+            .find(|name| option.len() > 2 && name.starts_with(option))
+        {
+            if attached.is_some() {
+                return Err(fail(
+                    format!("option '{information}' doesn't allow an argument"),
+                    true,
+                ));
+            }
             return Err(BuiltinOutcome {
-                stdout: if "--help".starts_with(arg) {
+                stdout: if information == "--help" {
                     "Usage: stdbuf OPTION... COMMAND [ARG]...
 Validate buffering modes and run COMMAND; virtual streams are unchanged.
 
@@ -94,10 +106,7 @@ Exit status:
                 exit_code: 0,
             });
         }
-        let (stream, mode) = if let Some(long) = arg.strip_prefix("--") {
-            let (prefix, attached) = long
-                .split_once('=')
-                .map_or((long, None), |(key, value)| (key, Some(value)));
+        let (stream, mode) = if let Some(prefix) = option.strip_prefix("--") {
             let name = ["input", "output", "error"]
                 .into_iter()
                 .find(|name| !prefix.is_empty() && name.starts_with(prefix));

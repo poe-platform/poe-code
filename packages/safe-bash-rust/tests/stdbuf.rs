@@ -11,6 +11,8 @@ fn stdbuf_usage_errors_include_help_hint() {
         ("--output", "option '--output' requires an argument"),
         ("-x0 printf child", "invalid option -- 'x'"),
         ("--unknown printf child", "unrecognized option '--unknown'"),
+        ("--=yes printf child", "unrecognized option '--=yes'"),
+        ("-=yes printf child", "invalid option -- '='"),
         ("-iL printf child", "line buffering stdin is meaningless"),
         (
             "'--input= Lx' printf child",
@@ -31,9 +33,9 @@ fn stdbuf_usage_errors_include_help_hint() {
 }
 
 #[test]
-fn stdbuf_missing_short_argument_and_attached_help_include_help_hint() {
-    // These first-line diagnostics differ from GNU; check only the recorded trailer.
-    for args in ["-o", "--he=yes"] {
+fn stdbuf_missing_short_argument_includes_help_hint() {
+    // This first-line diagnostic differs from GNU; check only the recorded trailer.
+    for args in ["-o"] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell.exec(&format!("stdbuf {args}")).unwrap();
         assert_eq!(result.exit_code, 125, "{args}: {result:?}");

@@ -82,6 +82,8 @@ for (const [args, stderr] of [
   [["--output"], `stdbuf: option '--output' requires an argument\n${tryHelp}`],
   [["-x", "echo"], `stdbuf: invalid option -- 'x'\n${tryHelp}`],
   [["--unknown", "echo"], `stdbuf: unrecognized option '--unknown'\n${tryHelp}`],
+  [["--=yes", "echo"], `stdbuf: unrecognized option '--=yes'\n${tryHelp}`],
+  [["-=yes", "echo"], `stdbuf: invalid option -- '='\n${tryHelp}`],
   [["-o18446744073709551616", "echo"], "stdbuf: invalid mode '18446744073709551616': Value too large for defined data type\n"],
   [["-o16E", "echo"], "stdbuf: invalid mode '16E': Value too large for defined data type\n"],
   [["-oQ", "echo"], "stdbuf: invalid mode 'Q': Value too large for defined data type\n"],
@@ -162,6 +164,20 @@ test("cancellation and child failures retain their identity", async () => {
   controller.abort(reason);
   await assert.rejects(fixture(["-oL", "echo"], { signal: controller.signal }).run(), error => error === reason);
   await assert.rejects(fixture(["-oL", "echo"], { async invoke() { throw reason; } }).run(), error => error === reason);
+});
+
+// GNU coreutils 9.7, LC_ALL=C, with argv[0] normalized to stdbuf.
+for (const [option, name] of [
+  ["--he=yes", "--help"], ["--help=yes", "--help"], ["--h=", "--help"],
+  ["--ver=yes", "--version"], ["--version=yes", "--version"], ["--v=", "--version"],
+] as const) test(`${option} rejects an argument to the resolved information option`, async () => {
+  const result = await fixture(["-oL", option, "echo", "hidden"], {
+    stdin: { [Symbol.asyncIterator]() { assert.fail("invalid options must not read stdin"); } },
+  }).run();
+  assert.deepEqual(result, {
+    exitCode: 125, stdout: "", invoked: false,
+    stderr: `stdbuf: option '${name}' doesn't allow an argument\n${tryHelp}`,
+  });
 });
 
 for (const option of ["--help", "--h", "--he", "--hel", "--version", "--v", "--ve", "--ver"]) test(`${option} succeeds without invoking a child`, async () => {

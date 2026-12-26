@@ -71,8 +71,12 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
         const arg = args[offset]!;
         if (arg === "--") { offset++; break; }
         if (arg === "-" || !arg.startsWith("-")) break;
-        if ("--help".startsWith(arg) || "--version".startsWith(arg)) {
-          await writeDiagnostic(context.stdout, "--help".startsWith(arg)
+        const equals = arg.indexOf("=");
+        const option = equals < 0 ? arg : arg.slice(0, equals);
+        const information = option.length > 2 && ["--help", "--version"].find(name => name.startsWith(option));
+        if (information) {
+          if (equals >= 0) return fail(`option '${information}' doesn't allow an argument`, true);
+          await writeDiagnostic(context.stdout, information === "--help"
             ? `Usage: stdbuf OPTION... COMMAND [ARG]...
 Validate buffering modes and run COMMAND; virtual streams are unchanged.
 
@@ -103,8 +107,7 @@ Exit status:
         let stream: string;
         let mode: string | undefined;
         if (arg.startsWith("--")) {
-          const equals = arg.indexOf("=");
-          const prefix = equals < 0 ? arg.slice(2) : arg.slice(2, equals);
+          const prefix = option.slice(2);
           const name = prefix && ["input", "output", "error"].find(name => name.startsWith(prefix));
           if (!name) return fail(`unrecognized option '${arg}'`, true);
           stream = name[0]!;

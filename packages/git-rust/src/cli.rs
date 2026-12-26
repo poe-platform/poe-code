@@ -2068,6 +2068,10 @@ pub fn execute_git_cli_with_input(
                 let mut out = Vec::new();
                 for full_ref in tags {
                     let t = full_ref.strip_prefix("refs/tags/").unwrap();
+                    if tag_format.is_none() && line_count.unwrap_or(0) == 0 && pa_oid.is_none() && !ancestry_filter {
+                        out.extend_from_slice(format!("{t}\n").as_bytes());
+                        continue;
+                    }
                     let raw_oid = resolve_ref(fs, &gitdir, &full_ref, None).unwrap_or_default();
                     let (target_oid, message) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &raw_oid) {
                         (tag_obj.tag.object, tag_obj.tag.message)

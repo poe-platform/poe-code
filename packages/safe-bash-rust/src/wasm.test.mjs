@@ -3,6 +3,7 @@ import "./grep-filename-bytes.wasm.test.mjs";
 import "./pdffonts-appearances.wasm.test.mjs";
 import "./command-limits.wasm.test.mjs";
 import "./split-large-counts.wasm.test.mjs";
+import "./nproc-wide-counts.wasm.test.mjs";
 import "./nproc-options.wasm.test.mjs";
 import "./nproc-overflow.wasm.test.mjs";
 import "./localvar-inherit.wasm.test.mjs";

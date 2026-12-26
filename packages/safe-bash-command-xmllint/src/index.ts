@@ -238,11 +238,35 @@ async function executeDocument(
               // Allow source normalization, text copies, tree nodes, namespace
               // nodes, and the evaluator's arrays/maps before constructing them.
               let markup = 1, attributes = 0;
+              let hasNamespaces = false, tag = false;
+              let terminator = "", skipThrough = 0;
               for (let offset = 0; offset < text.length; offset += 512) {
                 const end = Math.min(offset + 512, text.length);
                 for (let at = offset; at < end; at++) {
-                  if (text[at] === "<") markup++;
-                  if (text[at] === "=") attributes++;
+                  const character = text[at]!;
+                  if (character === "<") markup++;
+                  if (character === "=") attributes++;
+                  // Only attribute names in start tags declare namespaces.
+                  // Count all source characters above, including skipped content.
+                  if (hasNamespaces || at < skipThrough) continue;
+                  if (terminator) {
+                    if (text.startsWith(terminator, at)) {
+                      skipThrough = at + terminator.length;
+                      terminator = "";
+                    }
+                    continue;
+                  }
+                  if (tag && (character === '"' || character === "'")) terminator = character;
+                  else if (text.startsWith("<!--", at)) terminator = "-->";
+                  else if (character === "<") {
+                    if (text.startsWith("<![CDATA[", at)) terminator = "]]>";
+                    else if (text[at + 1] === "?") terminator = "?>";
+                    // Other declarations are rejected by the XML parser.
+                    else if (text[at + 1] === "!") terminator = ">";
+                    else tag = text[at + 1] !== "/";
+                  } else if (character === ">") tag = false;
+                  else if (tag && " \t\r\n".includes(text[at - 1]!) && text.startsWith("xmlns", at) &&
+                    ":= \t\r\n".includes(text[at + 5] ?? "\0")) hasNamespaces = true;
                 }
                 const checkpoint = budget.tick(end - offset); if (checkpoint) await checkpoint;
               }
@@ -250,7 +274,7 @@ async function executeDocument(
               // The shared in-memory evaluator registers document prefixes;
               // xmllint must keep its CLI namespace semantics. Namespace-rich
               // trees can also amplify index memory, so retain the stored path.
-              if (treeBytes <= 40 * 1024 * 1024 && !text.includes("xmlns")) {
+              if (treeBytes <= 40 * 1024 * 1024 && !hasNamespaces) {
                 reserve(treeBytes);
                 const parser = parseXmlSteps(text, {
                   ...limits, maxContentNodes: limits.maxNodes, expectedEncoding: budget.inputEncoding,

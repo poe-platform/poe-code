@@ -50,6 +50,57 @@ test("196 KiB file uses the bounded XPath tree", async t => {
   assert.equal(stored.mock.callCount(), 0);
 });
 
+for (const [location, note] of [
+  ["text", "<note>MARKER</note>"],
+  ["attribute", '<note value="MARKER"/>'],
+  ["comment", "<!--MARKER-->"],
+  ["CDATA", "<note><![CDATA[MARKER]]></note>"],
+  ["processing instruction", "<?note MARKER?>"]
+] as const) test(`literal xmlns in ${location} keeps the bounded XPath tree`, async t => {
+  const stored = t.mock.method(StoredXmlDocument, "parse");
+  for (const marker of ["abcde", "xmlns", " xmlns='urn:literal' xmlns:p=", ' xmlns="urn:literal"']) {
+    if (location === "attribute" && marker.includes('"')) continue;
+    const input = "<r>" + note.replace("MARKER", marker) + '<i n="0">café</i>'.repeat(128) + "</r>";
+    const result = await run(input, "count(/r/i)");
+    assert.equal(result.exitCode, 0, result.errors);
+    assert.equal(result.errors, "");
+    assert.equal(result.output, "128\n");
+    assert.equal(stored.mock.callCount(), 0);
+    assert.ok(result.peak > 0 && result.peak < 48 * 1024 * 1024);
+  }
+});
+
+for (const [input, storedCalls] of [
+  ['<xmlns xmlnsExtra="xmlns"><i/></xmlns>', 0],
+  ['<r value=\' xmlns="urn:literal"\'><i/></r>', 0],
+  ['<r><!--<a xmlns="urn:literal"/>--><![CDATA[<b xmlns="urn:literal"/>]]><i/></r>', 0],
+  ['<r><!--' + 'x'.repeat(499) + '--><i xmlns:p="urn:p"/></r>', 1],
+  ['<r value="xmlns"><![CDATA[xmlns]]><?note xmlns?><i xmlns=""/></r>', 1],
+] as const) test(`namespace scan respects markup boundaries: ${input.slice(0, 80)}`, async t => {
+  const stored = t.mock.method(StoredXmlDocument, "parse");
+  const result = await run(input, "count(/*/i)");
+  assert.equal(result.exitCode, 0, result.errors);
+  assert.equal(result.errors, "");
+  assert.equal(result.output, "1\n");
+  assert.equal(stored.mock.callCount(), storedCalls);
+});
+
+for (const [input, query, output, status] of [
+  ['<r xmlns="urn:r"><i/></r>', 'count(/r/i)', '0\n', 0],
+  ["<r xmlns = 'urn:r'><i xmlns=''/></r>", 'count(/*/i)', '1\n', 0],
+  ['<r xmlns:p="urn:p"><p:i/></r>', 'count(/r/p:i)', '', 10],
+  ["<r><i\nxmlns:p = 'urn:p'><p:a/></i></r>", 'namespace-uri(/r/i/*)', 'urn:p\n', 0],
+  ['<r xmlns:p="urn:p"><i xmlns:p="urn:q"><p:a/></i></r>', 'namespace-uri(/r/i/*)', 'urn:q\n', 0],
+] as const) test(`namespace declarations retain stored XPath semantics: ${input}`, async t => {
+  const stored = t.mock.method(StoredXmlDocument, "parse");
+  const result = await run(input, query);
+  assert.equal(result.exitCode, status, result.errors);
+  assert.equal(result.output, output);
+  if (status === 0) assert.equal(result.errors, "");
+  else assert.match(result.errors, /undefined.*namespace prefix/);
+  assert.equal(stored.mock.callCount(), 1);
+});
+
 for (const large of [false, true]) {
   const padding = large ? "<!--" + "x".repeat(256 * 1024) + "-->" : "";
   for (const [body, query, output, status] of [

@@ -3,7 +3,8 @@ import test from "node:test";
 import {gzipSync} from "node:zlib";
 import {RustWasmBash} from "./index.js";
 
-// Recorded outputs: no live reference runtime or native reference commands.
+// Recorded Safe Bash 1.0.914 outputs; no live references. NUL classifies the
+// input chunk, while invalid UTF-8 retains completed records and valid -o spans.
 test("Rust zgrep binary batches, text overrides and early exits", async t => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   const binaryMatch = "zgrep: (standard input): binary file matches\n";
@@ -44,17 +45,20 @@ test("Rust zgrep binary batches, text overrides and early exits", async t => {
           const bytes = Buffer.from(rows, "latin1");
           await t.test(`${compressed ? "gzip" : "plain"} byte ${binary} ${bytes.toString("hex")}`, async () => {
             const input = encode(bytes);
+            const prior = binary === 255 && bytes[3] === 10 ? "hit\n" : "";
             for (const flags of ["-I", "--binary-files=without-match", "-F -I", "-a -I"]) {
-              await check(`${flags} hit`, input, 1);
+              await check(`${flags} hit`, input, prior ? 0 : 1, prior);
             }
             for (const flags of ["", "--binary-files=binary", "-E", "-i", "-Hn", "-o", "-a --binary-files=binary", "-F", "-F --binary-files=binary", "-Fa --binary-files=binary"]) {
-              await check(`${flags} hit`, input, 0, "", binaryMatch);
+              const matched = binary === 255 && flags === "-o";
+              const output = matched ? "hit\nhit\n" : prior && flags === "-Hn" ? "(standard input):1:hit\n" : prior;
+              await check(`${flags} hit`, input, 0, output, matched ? "" : binaryMatch);
               await check(`${flags} absent`, input, 1);
             }
-            await check("-E 'h.t'", input, 0, "", binaryMatch);
+            await check("-E 'h.t'", input, 0, prior, binaryMatch);
             await check("-c hit", input, 0, "2\n");
             await check("-cm1 hit", input, 0, "1\n");
-            await check("-Ic hit", input, 1, "0\n");
+            await check("-Ic hit", input, prior ? 0 : 1, prior ? "1\n" : "0\n");
             for (const flags of ["-a", "--text", "-I -a", "--binary-files=text", "-I --binary-files=text", "-Fa"]) {
               const output = bytes[3] !== 10 ? bytes : Buffer.from("hit\nhit\n");
               await check(`${flags} hit`, input, 0, output.toString("utf8"), "", output);
@@ -63,7 +67,8 @@ test("Rust zgrep binary batches, text overrides and early exits", async t => {
         }
         await t.test(`${compressed ? "gzip" : "plain"} byte ${binary} one-record batches`, async () => {
           const first = encode(Buffer.from(`hit\n${String.fromCharCode(binary)}miss\nhit\n`, "latin1"));
-          for (const flags of ["-m1", "-Im1"]) await check(`${flags} hit`, first, 0, "hit\n");
+          await check("-m1 hit", first, 0, binary === 255 ? "hit\n" : "", binary === 255 ? "" : binaryMatch);
+          await check("-Im1 hit", first, binary === 255 ? 0 : 1, binary === 255 ? "hit\n" : "");
           await check("-q hit", first, 0);
           await check("-l hit", first, 0, "-\n");
           await check("-L hit", first, 0);
@@ -77,14 +82,14 @@ test("Rust zgrep binary batches, text overrides and early exits", async t => {
           await check("-L absent", badFirst, 1, "-\n");
         });
       }
-      await t.test(`${compressed ? "gzip" : "plain"} batch limits preserve prior matches`, async () => {
+      await t.test(`${compressed ? "gzip" : "plain"} NUL classification precedes row batch limits`, async () => {
         for (const prefix of ["hit\n".repeat(128), `hit${"x".repeat(65533)}\n`]) {
           const input = encode(Buffer.from(`${prefix}\0miss\nhit\n`));
-          await check("hit", input, 0, prefix, binaryMatch);
-          await check("-I hit", input, 0, prefix);
-          await check("-Ic hit", input, 0, prefix === "hit\n".repeat(128) ? "128\n" : "1\n");
+          await check("hit", input, 0, "", binaryMatch);
+          await check("-I hit", input, 1);
+          await check("-Ic hit", input, 1, "0\n");
         }
-        await check("hit", encode(Buffer.from("hit\n\0miss")), 0, "hit\n");
+        await check("hit", encode(Buffer.from("hit\n\0miss")), 0, "", binaryMatch);
       });
     }
     await t.test("gzip members split valid and invalid UTF-8 records", async () => {

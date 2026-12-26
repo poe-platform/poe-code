@@ -14,6 +14,8 @@ export function compileDynamicFunction(
   const {node} = createDynamicSource(kind, parameters, body, context.compilation?.owner);
   return createInterpretedClosure(node, {
     ...context, scope: context.scope.globalScope(), inferredName: "anonymous",
+    sourceReference: context.sourceReference ?? (context.scope.lookupModuleEnvironment() === undefined
+      ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()})),
     functionEnvironment: undefined
   }, evaluateNode);
 }

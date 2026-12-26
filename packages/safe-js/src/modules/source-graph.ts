@@ -103,6 +103,7 @@ export class SourceModuleGraph {
   }) {
     this.jobs = options.jobs ?? new SandboxJobQueue();
     attachSourceLoader(options.modules, this.import.bind(this), { preserveImmutableNamespaces: true });
+    options.scope.globalScope().moduleEnvironment = options.modules;
     options.budget?.setRetainedValues(this, () => {
       // Snapshot private records before any scope reader can admit another module.
       // Native iteration/array hooks must not receive or replace these records.
@@ -185,6 +186,7 @@ export class SourceModuleGraph {
     }
     const environment = (snapshot.records[0]?.scope as Scope | undefined)?.moduleEnvironment;
     if (environment !== undefined) this.options.modules = environment;
+    this.options.scope.globalScope().moduleEnvironment = this.options.modules;
     const required = (id: string) => {
       const record = this.records.get(id);
       if (record === undefined) throw new TypeError(`Unknown saved module '${id}'.`);

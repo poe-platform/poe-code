@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
+import { runner } from '../tests/support.js';
+
+test('stash list formats commit IDs and reflog selectors with native line endings', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/repo', { recursive: true });
+    const run = runner(fs);
+    const ok = async (args: string[]) => {
+      const result = await run(args);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      return result.stdout;
+    };
+    const write = (text: string) => writeFuseFile(fs, '/repo/a', new TextEncoder().encode(text));
+    await ok(['init', '-b', 'main']);
+    await write('base\n');
+    await ok(['add', 'a']);
+    await ok(['commit', '-m', 'initial']);
+    assert.equal(await ok(['stash', 'list', '--format=%H']), '');
+    await write('first\n');
+    await ok(['stash', 'push', '-m', 'first']);
+    const first = await ok(['rev-parse', 'refs/stash']);
+    await write('second\n');
+    await ok(['stash', 'push', '-m', 'second']);
+    const second = await ok(['rev-parse', 'refs/stash']);
+    const display = await ok(['stash', 'list']);
+
+    assert.equal(await ok(['stash', 'list', '--format=%H']), second + first);
+    assert.equal(await ok(['stash', 'list', '--format=%gd']), 'stash@{0}\nstash@{1}\n');
+    assert.equal(await ok(['stash', 'list', '--format', '%gd %H']), `stash@{0} ${second}stash@{1} ${first}`);
+    assert.equal(await ok(['stash', 'list', '--format=%%gd %gd%n']), '%gd stash@{0}\n\n%gd stash@{1}\n\n');
+    assert.equal(await ok(['stash', 'list']), display);
+  } finally {
+    await fs.destroy();
+  }
+});

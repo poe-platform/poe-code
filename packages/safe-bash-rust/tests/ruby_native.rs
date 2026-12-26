@@ -42,6 +42,25 @@ fn native_shell() -> (Shell, MemoryVfs) {
 }
 
 #[test]
+fn native_ruby_lists_every_entry_across_directory_pages() {
+    let (mut shell, fs) = native_shell();
+    for index in 0..129 {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            format!("/work/f{index:04}").as_bytes(),
+            b"",
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let result = shell.exec("ruby -e 'a=Dir.children(\".\").sort; raise \"incomplete listing\" unless a == (0...129).map { |i| format(\"f%04d\", i) }; puts a.length, a.last'").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, "129\nf0128\n");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
 fn native_ruby_entrypoints_use_fuse_files_stdin_arguments_and_environment() {
     let (mut shell, fs) = native_shell();
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/work/script.rb", b"puts [Dir.pwd, ARGV[0], ENV.fetch('GREETING')].join(' '); File.write('output', File.read('input').upcase)", &Default::default())).unwrap();

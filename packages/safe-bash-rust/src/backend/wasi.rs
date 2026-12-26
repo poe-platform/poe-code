@@ -783,33 +783,47 @@ impl<'a> Host<'a> {
                 else {
                     return Err("EBADF: directory descriptor".into());
                 };
-                let page = self
-                    .fs
-                    .readdir(path.entry.ino, *handle, wide(3), 128, &controls)?;
                 let parent = path.entry.ino;
-                let mut bytes = Vec::new();
-                let limit = (a(2) as usize).min(TRANSFER);
-                for entry in page.entries {
-                    if bytes.len() >= limit {
+                let handle = *handle;
+                let mut cookie = wide(3);
+                let buffer_range = range(memory, a(1), a(2) as usize)?;
+                let buffer = &mut memory[buffer_range];
+                let mut used = 0;
+                while used < buffer.len() {
+                    self.budget.check_cancelled()?;
+                    let page = self.fs.readdir(parent, handle, cookie, 128, &controls)?;
+                    if page.entries.is_empty() && !page.eof {
+                        return Err("EIO: directory page made no progress".into());
+                    }
+                    for entry in page.entries {
+                        if used == buffer.len() {
+                            break;
+                        }
+                        self.budget.tick_fs_op()?;
+                        let observed = self.fs.lookup(parent, &entry.name, &controls)?;
+                        self.remember_inode(observed.ino)?;
+                        let mut header = [0u8; 24];
+                        header[0..8].copy_from_slice(&entry.cookie.to_le_bytes());
+                        header[8..16].copy_from_slice(&observed.ino.id.to_le_bytes());
+                        header[16..20].copy_from_slice(&(entry.name.len() as u32).to_le_bytes());
+                        header[20] = filetype(observed.stat.metadata.kind);
+                        // A partial dirent fills the buffer; the guest retries it
+                        // using the cookie of the last complete entry it consumed.
+                        for bytes in [header.as_slice(), entry.name.as_slice()] {
+                            let count = bytes.len().min(buffer.len() - used);
+                            buffer[used..used + count].copy_from_slice(&bytes[..count]);
+                            used += count;
+                        }
+                        cookie = entry.cookie;
+                    }
+                    if page.eof || used == buffer.len() {
                         break;
                     }
+                    // A short provider page is not guest EOF. The first page is
+                    // charged with the syscall; charge each additional page too.
                     self.budget.tick_fs_op()?;
-                    let observed = self.fs.lookup(parent, &entry.name, &controls)?;
-                    self.remember_inode(observed.ino)?;
-                    let mut header = [0u8; 24];
-                    header[0..8].copy_from_slice(&entry.cookie.to_le_bytes());
-                    header[8..16].copy_from_slice(&observed.ino.id.to_le_bytes());
-                    header[16..20].copy_from_slice(&(entry.name.len() as u32).to_le_bytes());
-                    header[20] = filetype(observed.stat.metadata.kind);
-                    bytes.extend_from_slice(&header);
-                    bytes.extend_from_slice(&entry.name);
-                    if bytes.len() >= limit {
-                        bytes.truncate(limit);
-                        break;
-                    }
                 }
-                put(memory, a(1), &bytes)?;
-                put(memory, a(4), &(bytes.len() as u32).to_le_bytes())?;
+                put(memory, a(4), &(used as u32).to_le_bytes())?;
             }
             "fd_sync" | "fd_datasync" => {
                 let Some(Descriptor::File { file, .. }) = self.descriptors.get(&a(0)) else {

@@ -42,6 +42,25 @@ fn native_shell() -> (Shell, MemoryVfs) {
 }
 
 #[test]
+fn native_python_lists_every_entry_across_directory_pages() {
+    let (mut shell, fs) = native_shell();
+    for index in 0..1000 {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            format!("/work/f{index:04}").as_bytes(),
+            b"",
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let result = shell.exec("python -c 'import os; expected=[f\"f{i:04}\" for i in range(1000)]; a=sorted(os.listdir(\".\")); b=sorted(e.name for e in os.scandir(\".\")); assert a == b == expected; print(len(a), len(b), a[-1])'").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, "1000 1000 f0999\n");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
 fn native_python_no_user_site_matches_cpython_reference() {
     let (mut shell, fs) = native_shell();
     let source = "import sys;print(sys.flags.no_user_site);print(\"|\".join(sys.argv[1:]))";

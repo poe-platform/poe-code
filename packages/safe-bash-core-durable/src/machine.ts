@@ -702,7 +702,9 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const deferHandler = active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
-        const childSignal = state.childSignals > 0 && !deferHandler && active?.kind !== 'pipeline-join';
+        const redirect = state.frames.at(-2);
+        const childSignal = state.childSignals > 0 && !deferHandler && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
+          !(redirect?.kind === 'redirect' && redirect.phase === 'body' && (active?.kind === 'simple' && active.phase === 'complete' || active?.kind === 'foreground-wait'));
         const signalIndex = kill >= 0 ? kill : deferHandler
           ? state.signals.findIndex(signal => !state.traps[signal]?.source) : 0;
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal"))) {
@@ -1194,6 +1196,7 @@ export class DurableExecution {
               const body = state.frames.pop(); redirect.phase = 'body'; state.status = negate ? 0 : 1;
               const child = state.frames.at(-2);
               if (body?.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
+              if (body?.kind === 'simple' && this.#externalCommand(body)) this.#childCompleted(state, state.frames.length - 1);
               return this.#completed(frame, true);
             }
             if (frame.fd === null) continue;
@@ -2887,6 +2890,7 @@ export class DurableExecution {
                 state.frames.pop();
                 state.status = negate ? 0 : 1;
                 wrapper.phase = "body";
+                if (parent.kind === 'simple' && this.#externalCommand(parent)) this.#childCompleted(state, state.frames.length - 1);
                 return this.#completed(frame, true);
               }
               wrapper.target = frame.fields.length === 1 ? frame.fields[0]! : '-';
@@ -3243,6 +3247,7 @@ export class DurableExecution {
             state.status = negate ? 0 : 1;
             const child = state.frames.at(-2);
             if (frame.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
+            if (frame.kind === 'simple' && this.#externalCommand(frame)) this.#childCompleted(state, state.frames.length - 1);
             return this.#completed(frame, true);
           }
           delete wrapper.selected; delete frame.binding;
@@ -4923,6 +4928,7 @@ export class DurableExecution {
           if (!definition) {
             if (frame.exec || typeof name !== 'string' || !hostedBuiltinNames.has(name)) this.#cleanupJobs();
             await this.#diagnostic(joinValues([name, ': command not found\n']));
+            if (!frame.exec) this.#childCompleted(state, state.frames.length - 1);
             exitCode = 127;
             const target = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
             if (frame.exec && (!state.execfail || target >= 0)) {
@@ -5717,6 +5723,20 @@ export class DurableExecution {
         const job = environment.jobs.find(job => job.id === id); if (job) return { job, environment, owner, scope: environment === owner ? owner.frames.length - 1 : owner.frames.findIndex(frame => 'saved' in frame && frame.saved === environment) - 1 };
       }
     }
+  }
+
+  #externalCommand(frame: Extract<Frame, { kind: 'simple' }>): boolean {
+    let args = frame.args, resolved = frame.resolution !== undefined;
+    while (args.length) {
+      const name = args[0]!;
+      if (typeof name !== 'string') return true;
+      if (!resolved && Object.hasOwn(this.#task.functions, name)) return false;
+      if (name !== 'command') return !builtinNames.has(name) && !(hostedBuiltinNames.has(name) && this.#options.commands.has(name));
+      const options = parseResolution(args, amount => this.#patternWork(amount));
+      if ('error' in options || 'mode' in options) return false;
+      args = args.slice(options.index); resolved = true;
+    }
+    return false;
   }
 
   #childCompleted(owner: TaskState, scope: number, origin = owner.frames.slice(0, scope + 1)): void {

@@ -662,6 +662,9 @@ their owning shell. A counted queue preserves separate completions through
 checkpoints, including while the parent is in a nested shell. `CHLD` preserves
 `wait` results. Children created inside a `CHLD` handler do not recursively
 trigger that handler. Hosted builtins and shell functions do not create children.
+Failed external-command lookup and redirection also produce one completion.
+Handlers run after the command's temporary descriptors are restored; a surrounding
+group's redirections remain in effect.
 
 ```text
 child finishes → owning shell's saved queue → signal → trap-enter → handler

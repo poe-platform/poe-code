@@ -3687,7 +3687,11 @@ async function evaluateNewExpression(
       stack,
       node.span,
       undefined,
-      true
+      true,
+      undefined,
+      false,
+      call.executeSyncFrame,
+      call.state.frame
     )
   };
 }
@@ -5023,7 +5027,7 @@ function createCallContinuation(
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
-  const executeSyncFrame = kind === "new" || context.checkpointRoot === undefined || context.generatorYield === undefined ||
+  const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || origin === undefined || origin.node.async || ("generator" in origin.node && origin.node.generator)
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
@@ -5041,7 +5045,14 @@ function createCallContinuation(
         for (;;) {
           frame.state = "running";
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
-          if (result.done) return result.value as SandboxValue;
+          if (result.done) {
+            if (kind === "new" && (typeof result.value !== "object" || result.value === null)) {
+              const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
+              if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");
+              return receiver.value;
+            }
+            return result.value as SandboxValue;
+          }
           if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid synchronous frame suspension.");
           frame.state = "suspended";
           await suspend();

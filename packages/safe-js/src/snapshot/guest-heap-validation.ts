@@ -1602,7 +1602,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame"]);
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator"]);
-            if (expression.kind === "new" || frame.syncFrame === undefined || frame.state !== "suspended")
+            if (frame.syncFrame === undefined || frame.state !== "suspended")
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);

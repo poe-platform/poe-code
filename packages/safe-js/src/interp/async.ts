@@ -268,7 +268,8 @@ export function createInterpretedClosure(
               compilation: callContext?.compilation?.owner?.budget === context.budget ? callContext.compilation : context.compilation,
               callStack: [...(callContext?.stack ?? context.callStack)]
             },
-            evaluateNode
+            evaluateNode,
+            callContext
           );
           return isConstructResult(result) ? result : thisValue;
         }

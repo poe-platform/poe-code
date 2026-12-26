@@ -1,0 +1,101 @@
+{
+  "reference": "GNU Bash 5.3.0(1), SHA256 372aea5e0cae606f98cdbd158ea6134ee5fe734fe8fe1c4e175165d408a4dcde",
+  "originalReference": "The child ignores TERM after readiness case also matches the recorded GNU Bash 5.3.0(1) result from binary SHA256 e377747a91bd353a4d38bfc221f5217d56748cf12e2f2ec8bba7f133788f0ee7.",
+  "cases": [
+    {
+      "name": "child ignores TERM after readiness",
+      "script": "{ trap \"\" TERM; printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": "",
+      "requiresHostWait": true
+    },
+    {
+      "name": "numeric TERM honors child ignore",
+      "script": "{ trap \"\" TERM; printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -15 \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": "",
+      "requiresHostWait": true
+    },
+    {
+      "name": "default TERM terminates",
+      "script": "{ printf ready >ready; while :; do :; done; printf unreachable; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":143\n",
+      "stderr": ""
+    },
+    {
+      "name": "reset child TERM restores termination",
+      "script": "{ trap \"\" TERM; trap - TERM; printf ready >ready; while :; do :; done; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":143\n",
+      "stderr": ""
+    },
+    {
+      "name": "parent handler does not change child ignore",
+      "script": "trap 'printf parent-handler' TERM; { trap \"\" TERM; printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": "",
+      "requiresHostWait": true
+    },
+    {
+      "name": "late parent ignore does not change child default",
+      "script": "{ printf ready >ready; while :; do :; done; } & p=$!; while [ ! -e ready ]; do :; done; trap \"\" TERM; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":143\n",
+      "stderr": ""
+    },
+    {
+      "name": "inherited ignore survives parent reset",
+      "script": "trap \"\" TERM; { printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; trap - TERM; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": "",
+      "requiresHostWait": true
+    },
+    {
+      "name": "nested subshell ignore stays local",
+      "script": "{ (trap \"\" TERM); printf ready >ready; while :; do :; done; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":143\n",
+      "stderr": ""
+    },
+    {
+      "name": "KILL cannot be ignored",
+      "script": "{ trap \"\" TERM KILL; printf ready >ready; while :; do :; done; } & p=$!; while [ ! -e ready ]; do :; done; kill -KILL \"$p\"; wait \"$p\" 2>/dev/null; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":137\n",
+      "stderr": ""
+    },
+    {
+      "name": "ignored TERM preserves isolation and shared fd0",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { { trap \"\" TERM; read -r first; v=child; cd \"$original\"; printf ready >\"$original/ready\"; while [ ! -e \"$original/finish\" ]; do :; done; printf '%s;' \"$first\"; exit 7; } <&0 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -TERM \"$p\"; kill -0 \"$p\"; printf 'live:%s;' \"$?\"; touch \"$original/finish\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\"; printf '%s' \"$?\"; } <<< $'one\\ntwo'",
+      "exitCode": 0,
+      "stdout": "live:0;one;wait:7;two:parent:0",
+      "stderr": ""
+    },
+    {
+      "name": "ignored TERM preserves isolation and shared fd3",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { exec 3<&0; { trap \"\" TERM; read -r first; v=child; cd \"$original\"; printf ready >\"$original/ready\"; while [ ! -e \"$original/finish\" ]; do :; done; printf '%s;' \"$first\"; exit 7; } <&3 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -TERM \"$p\"; kill -0 \"$p\"; printf 'live:%s;' \"$?\"; touch \"$original/finish\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\"; printf '%s' \"$?\"; } <<< $'one\\ntwo'",
+      "exitCode": 0,
+      "stdout": "live:0;one;wait:7;two:parent:0",
+      "stderr": ""
+    },
+    {
+      "name": "siblings keep independent dispositions",
+      "script": "{ trap \"\" TERM; touch ignored-ready; while [ ! -e finish ]; do :; done; printf survived; } & ignored=$!; { touch default-ready; while :; do :; done; } & normal=$!; while [ ! -e ignored-ready ] || [ ! -e default-ready ]; do :; done; kill -TERM \"$ignored\" \"$normal\"; wait \"$normal\"; printf 'default:%s;' \"$?\"; touch finish; wait \"$ignored\"; printf ':%s\\n' \"$?\"",
+      "exitCode": 0,
+      "stdout": "default:143;survived:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "child reset after ignored delivery takes effect",
+      "script": "{ trap \"\" TERM; touch ready; while [ ! -e reset ]; do :; done; trap - TERM; touch reset-ready; while :; do :; done; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; kill -0 \"$p\"; printf 'live:%s;' \"$?\"; touch reset; while [ ! -e reset-ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf ':%s\\n' \"$?\"",
+      "exitCode": 0,
+      "stdout": "live:0;:143\n",
+      "stderr": ""
+    }
+  ]
+}

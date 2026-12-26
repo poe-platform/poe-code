@@ -5523,7 +5523,8 @@ test("jq reads each module as a program file and only skips missing candidates",
       ["missing", [3, "", "jq: module not found: missing\n"]],
     ]) {
       await assert.rejects(sh.exec(script(name), { limits: { maxFileSystemOperations: 0 } }), /maxFileSystemOperations/);
-      const r = await sh.exec(script(name), { limits: { maxFileSystemOperations: 1 } });
+      // Missing modules probe both the flat file and the directory fallback.
+      const r = await sh.exec(script(name), { limits: { maxFileSystemOperations: name === "missing" ? 2 : 1 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], expected, name);
     }
   } finally { await sh.dispose(); }

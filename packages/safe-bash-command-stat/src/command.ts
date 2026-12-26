@@ -2,6 +2,7 @@ import { statFusePath, readlinkFusePath, resolveFusePath } from "@poe-code/safe-
 import { deviceField } from "./device.js";
 import { bsdField, bsdFormats } from "./bsd.js";
 const syncStatEncoder = new TextEncoder();
+const syncStatDecoder = new TextDecoder();
 function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   if (chunks.length === 0) return new Uint8Array(0);
   if (chunks.length === 1) return chunks[0]!;
@@ -21,7 +22,7 @@ function allocSpaces(length: number): Uint8Array {
   out.fill(32);
   return out;
 }
-import { FsError, writeBytes, type CommandContext, type FuseStat } from "safe-bash-contracts";
+import { FsError, getCommandArguments, writeBytes, type CommandArguments, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
@@ -49,11 +50,12 @@ export interface StatCommandsOptions extends MetadataCommandsOptions {
   readonly statfs?: (path: string, context: CommandContext) => StatFileSystem | Promise<StatFileSystem>;
 }
 
-function parse(args: readonly string[]) {
+function parse(values: CommandArguments) {
+  const { args } = values;
   let follow = false;
   let filesystem = false;
   let terse = false;
-  let format: string | undefined;
+  let format: Uint8Array | undefined;
   let printf = false;
   let bsd = false;
   let newline = true;
@@ -85,7 +87,7 @@ function parse(args: readonly string[]) {
         } else {
           bsd = false;
           printf = option === "--printf";
-          format = value;
+          format = values.bytes(index)!.subarray(equal < 0 ? 0 : equal + 1);
         }
       } else {
         if (equal >= 0) throw new UsageError(`option '${spelling}' doesn't allow an argument`);
@@ -101,7 +103,7 @@ function parse(args: readonly string[]) {
           const next = args[index + 1];
           const formatOption = next?.startsWith("-");
           if (offset === argument.length - 1 && next !== undefined && !formatOption && (index + 2 < args.length || paths.length > 0)) {
-            format = args[++index];
+            format = values.bytes(++index);
             bsd = true;
             filesystem = false;
             printf = false;
@@ -110,7 +112,7 @@ function parse(args: readonly string[]) {
         else if (argument[offset] === "n") newline = false;
         else if (argument[offset] === "q") quiet = true;
         else if (argument[offset] === "r" || argument[offset] === "s" || argument[offset] === "x") {
-          format = bsdFormats[argument[offset]!];
+          format = syncStatEncoder.encode(bsdFormats[argument[offset]!]!);
           if (argument[offset] === "x") timeFormat ??= "%a %b %e %T %Y";
           bsd = true;
           filesystem = false;
@@ -126,7 +128,7 @@ function parse(args: readonly string[]) {
           terse = true;
         }
         else if (argument[offset] === "c") {
-          format = argument.slice(offset + 1) || args[++index];
+          format = offset + 1 < argument.length ? values.bytes(index)!.subarray(offset + 1) : values.bytes(++index);
           if (format === undefined) throw new UsageError("missing format for '-c'");
           printf = false;
           bsd = false;
@@ -202,29 +204,29 @@ function epoch(nanoseconds: bigint, precision: number): string {
   return `${nanoseconds < 0n ? "-" : ""}${seconds}${suffix}`;
 }
 
-function directive(format: string, start: number, bsd: boolean) {
+function directive(format: Uint8Array, start: number, bsd: boolean) {
   let index = start + 1;
   const flagsStart = index;
-  while (index < format.length && "-+ #0".includes(format[index]!)) index++;
-  const flags = format.slice(flagsStart, index);
+  while (index < format.length && [45, 43, 32, 35, 48].includes(format[index]!)) index++;
+  const flags = syncStatDecoder.decode(format.subarray(flagsStart, index));
   const widthStart = index;
-  while (index < format.length && format[index]! >= "0" && format[index]! <= "9") index++;
-  const width = format.slice(widthStart, index);
+  while (index < format.length && format[index]! >= 48 && format[index]! <= 57) index++;
+  const width = syncStatDecoder.decode(format.subarray(widthStart, index));
   let precision: string | undefined;
-  if (format[index] === ".") {
+  if (format[index] === 46) {
     const precisionStart = ++index;
-    while (index < format.length && format[index]! >= "0" && format[index]! <= "9") index++;
-    precision = format.slice(precisionStart, index);
+    while (index < format.length && format[index]! >= 48 && format[index]! <= 57) index++;
+    precision = syncStatDecoder.decode(format.subarray(precisionStart, index));
   }
   let output = "";
   let sub = "";
-  if (bsd && format[index] && "DOUXFS".includes(format[index]!)) output = format[index++]!;
-  if (bsd && format[index] && "HLM".includes(format[index]!)) sub = format[index++]!;
-  let code = format[index];
-  if (!bsd && (code === "H" || code === "L") && (format[index + 1] === "d" || format[index + 1] === "r")) {
-    code += format[++index];
+  if (bsd && [68, 79, 85, 88, 70, 83].includes(format[index]!)) output = String.fromCharCode(format[index++]!);
+  if (bsd && [72, 76, 77].includes(format[index]!)) sub = String.fromCharCode(format[index++]!);
+  if (index === format.length) throw new UsageError("invalid stat format directive");
+  let code = String.fromCharCode(format[index]!);
+  if (!bsd && (code === "H" || code === "L") && (format[index + 1] === 100 || format[index + 1] === 114)) {
+    code += String.fromCharCode(format[++index]!);
   }
-  if (code === undefined) throw new UsageError("invalid stat format directive");
   const codePoint = code.charCodeAt(0);
   if (bsd
     ? !"%@".includes(code) && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)
@@ -260,7 +262,7 @@ function formatField(text: string, code: string, flags: string, width: number, p
   return concatBytes([allocSpaces(padding), bytes]);
 }
 
-async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string, timeFormat: string | undefined, fileNumber: number) {
+async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: Uint8Array, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string, timeFormat: string | undefined, fileNumber: number) {
   const chunks: Uint8Array[] = [];
   const batch: Uint8Array[] = [];
   let zone: TimeZone | undefined;
@@ -280,9 +282,9 @@ async function render(context: CommandContext, path: string, name: string, stat:
   };
   for (let index = 0; index < format.length;) {
     context.signal.throwIfAborted();
-    if (escapes && format[index] === "\\") {
+    if (escapes && format[index] === 92) {
       const named: Record<string, string> = { a: "\x07", b: "\b", e: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "\"": "\"" };
-      const code = format[index + 1] ?? "";
+      const code = String.fromCharCode(format[index + 1] ?? 0);
       if (Object.hasOwn(named, code)) {
         append(named[code]!);
         index += 2;
@@ -294,33 +296,32 @@ async function render(context: CommandContext, path: string, name: string, stat:
       let offset = start;
       let value = 0;
       while (offset < end) {
-        const digit = "0123456789abcdef".indexOf(format[offset]!.toLowerCase());
+        const digit = "0123456789abcdef".indexOf(String.fromCharCode(format[offset]!).toLowerCase());
         if (digit < 0 || digit >= radix) break;
         value = value * radix + digit;
         offset++;
       }
       if (offset === start) {
-        const point = format.codePointAt(index + 1);
-        const literal = point === undefined ? "\\" : String.fromCodePoint(point);
-        const warning = point === undefined ? syncStatEncoder.encode("stat: warning: backslash at end of format\n") : concatBytes([
-          syncStatEncoder.encode("stat: warning: unrecognized escape '\\"), syncStatEncoder.encode(literal).subarray(0, 1), Uint8Array.of(39, 10),
+        const trailing = index + 1 === format.length;
+        const literal = format.subarray(index + (trailing ? 0 : 1), index + 2);
+        const warning = trailing ? syncStatEncoder.encode("stat: warning: backslash at end of format\n") : concatBytes([
+          syncStatEncoder.encode("stat: warning: unrecognized escape '\\"), literal, Uint8Array.of(39, 10),
         ]);
         await writeBytes(context.stderr, warning, context.signal);
         append(literal);
-        index += point === undefined ? 1 : 1 + literal.length;
+        index += trailing ? 1 : 2;
         continue;
       }
       append(Uint8Array.of(value));
       index = offset;
       continue;
     }
-    if (format[index] !== "%" || !bsd && index + 1 === format.length) {
+    if (format[index] !== 37 || !bsd && index + 1 === format.length) {
       const start = index;
       do {
-        // Keep surrogate pairs together at the bounded span's edge.
-        index += format.codePointAt(index)! > 0xffff ? 2 : 1;
-      } while (index < format.length && index - start < 4096 && format[index] !== "%" && (!escapes || format[index] !== "\\"));
-      append(format.slice(start, index));
+        index++;
+      } while (index < format.length && index - start < 4096 && format[index] !== 37 && (!escapes || format[index] !== 92));
+      append(format.subarray(start, index));
       continue;
     }
     const parsed = directive(format, index, bsd);
@@ -424,7 +425,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
 export function createStatCommand(configuration: StatCommandsOptions = {}) {
   const configured = settings(configuration);
   return metadataCommand("stat", async (context, budget) => {
-    const parsed = parse(context.args);
+    const parsed = parse(getCommandArguments(context));
     if (parsed.information) {
       await budget.output(gnuInformationSync("stat", [parsed.information])!);
       return { exitCode: 0 };
@@ -450,7 +451,7 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
         } else stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.follow || parsed.filesystem });
         inspected = true;
         const terse = parsed.terse && parsed.format === undefined;
-        const format = parsed.format ?? (parsed.filesystem ? (terse
+        const format = parsed.format ?? syncStatEncoder.encode(parsed.filesystem ? (terse
           ? "%n %i %l %t %s %S %b %f %a %c %d"
           : '  File: "%n"\n    ID: %-8i Namelen: %-7l Type: %T\nBlock size: %-10s Fundamental block size: %S\nBlocks: Total: %-10b Free: %-10f Available: %a\nInodes: Total: %-10c Free: %d') : terse
           ? "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o"

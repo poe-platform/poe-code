@@ -8,6 +8,23 @@ const harness = new Map([
   ["extra.js", 'harnessOrder.push("extra");']
 ]);
 
+it.each([
+  'Promise.reject(42);',
+  `let closed = 0;
+   Promise.resolve = () => { throw 42; };
+   Promise.all({[Symbol.iterator]() { return {
+     next() { return {value: 1, done: false}; },
+     return() { closed++; return {}; }
+   }; }});
+   if (closed !== 1) throw new Error("Iterator was not closed");`
+])("accepts synchronous Promise assertions despite an unused rejected result: %s", async body => {
+  const source = `/*---\n---*/\n${body}`;
+  expect(await executeTest262("promise.js", source, {harness, timeoutMs: 1000}))
+    .toMatchObject({kind: "test", results: [
+      {mode: "sloppy", status: "passed"}, {mode: "strict", status: "passed"}
+    ]});
+});
+
 it("executes each ordinary variant in a fresh realm with ordered harness files", async () => {
   const source = '/*---\nincludes: [extra.js]\n---*/\nif(harnessOrder.join(",")!=="assert,sta,extra")throw 1;let unique=1';
   expect(await executeTest262("example.js", source, { harness, timeoutMs: 1000 }))
@@ -55,11 +72,11 @@ it("executes standalone modules and accounts for helper fixtures separately", as
 });
 
 it.each([
-  ['Promise.reject(42);$DONE()', "failed"],
-  ['Promise.resolve().then(()=>{throw 42});$DONE()', "failed"],
+  ['Promise.reject(42);$DONE()', "passed"],
+  ['Promise.resolve().then(()=>{throw 42});$DONE()', "passed"],
   ['Promise.reject(42).catch(()=>{});$DONE()', "passed"],
   ['$DONE();$DONE()', "failed"]
-])("accounts for every async signal and unhandled rejection: %s", async (body, status) => {
+])("uses async completion independently of unused rejected promises: %s", async (body, status) => {
   expect(await executeTest262("async.js", `/*---\nflags: [async, onlyStrict]\n---*/\n${body}`, { harness, timeoutMs: 1000 }))
     .toMatchObject({ kind: "test", results: [{ status }] });
 });
@@ -81,13 +98,21 @@ it("recognizes an early error before evaluation and keeps its passing control", 
 });
 
 it.each([
-  ['$DONE();Promise.resolve().then(()=>Promise.resolve().then(()=>{throw 42}))', "failed", "unhandled-rejection"],
-  ['$DONE();$262.createRealm().evalScript("Promise.reject(42)")', "failed", "unhandled-rejection"],
+  ['$DONE();Promise.resolve().then(()=>Promise.resolve().then(()=>{throw 42}))', "passed", undefined],
+  ['$DONE();$262.createRealm().evalScript("Promise.reject(42)")', "passed", undefined],
+  ['$DONE();Promise.resolve().then(()=>$DONE("late failure"))', "failed", "async-failure"],
   ['try{$262.gc()}catch(error){};$DONE()', "unsupported", "gc"],
   ['$262.createRealm().evalScript("try{$262.gc()}catch(error){}");$DONE()', "unsupported", "gc"]
 ])("accounts for late jobs and child realm capability requirements: %s", async (body, status, reason) => {
   expect(await executeTest262("async.js", `/*---\nflags: [async, onlyStrict]\n---*/\n${body}`, { harness, timeoutMs: 1000 }))
-    .toMatchObject({ results: [{ status, reason }] });
+    .toMatchObject({ results: [{ status, ...(reason ? {reason} : {}) }] });
+});
+
+it.each([false, true])("preserves fatal promise-job failures (async=%s)", async asynchronous => {
+  const flags = asynchronous ? "async, onlyStrict" : "onlyStrict";
+  const source = `/*---\nflags: [${flags}]\n---*/\nPromise.resolve().then(()=>{while(true){}});${asynchronous ? "$DONE();" : ""}`;
+  expect(await executeTest262("fatal-job.js", source, {harness, timeoutMs: 1000, budget: {maxSteps: 1000}}))
+    .toMatchObject({results: [{status: "failed", reason: "host-error"}]});
 });
 
 it("requires DONE for runtime-negative async tests", async () => {
@@ -139,7 +164,7 @@ it.each([
   ['if (1 + 1 !== 3) throw new Error("wrong value")', "failed", "unexpected-throw"],
   ['$DONE()', "passed", undefined],
   ['$DONE("wrong value")', "failed", "async-failure"],
-  ['Promise.reject(42);$DONE()', "failed", "unhandled-rejection"]
+  ['Promise.reject(42);$DONE()', "passed", undefined]
 ])("detects deliberately wrong results with an exact disposition: %s", async (body, status, reason) => {
   const flags = body.includes("$DONE") ? "async, onlyStrict" : "onlyStrict";
   const result = await executeTest262("oracle.js", `/*---\nflags: [${flags}]\n---*/\n${body}`, { harness, timeoutMs: 1000 });

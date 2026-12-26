@@ -14,7 +14,7 @@ import { getRealmGlobalObject } from "../../src/interp/intrinsics.js";
 import { SandboxJobQueue } from "../../src/interp/jobs.js";
 import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, releaseObjectPrototype, setSandboxPrototype } from "../../src/interp/object-model.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxValue, type SandboxObject } from "../../src/interp/values.js";
-import { SandboxPromiseRejectionTracker, withSandboxPromiseRejectionTracker } from "../../src/interp/promise-tracker.js";
+import { observedSandboxPromises, SandboxPromiseRejectionTracker, withSandboxPromiseRejectionTracker } from "../../src/interp/promise-tracker.js";
 import { sandboxString } from "../../src/interp/string-coercion.js";
 import { runResources, type RunResources } from "../../src/interp/resources.js";
 
@@ -118,8 +118,9 @@ export function createTest262Realm(options: BudgetOptions = {}, onPrint?: (messa
         await graph.settle();
         await jobs.drain();
         if (ownerFailure !== undefined) return { status: "host-error", error: ownerFailure.reason };
-        const rejection = await rejections.findUnhandledRejection();
-        if (rejection !== undefined) return { status: "throw", phase: "runtime", error: rejection.reason };
+        // Test262 permits unused rejected promises, including in async tests.
+        // Still flush reactions and surface fatal budget or reentry failures.
+        await rejections.findUnhandledRejection();
         for (const child of children) {
           const outcome = await child.settle();
           if (outcome.status !== "normal") return outcome;
@@ -184,7 +185,10 @@ export function createTest262Realm(options: BudgetOptions = {}, onPrint?: (messa
             const settlement = await realm.settle();
             if (settlement.status !== "normal") resources.reportError?.(settlement.error);
           };
-          void result.promise.then(check, check).catch(reason => resources.reportError?.(reason));
+          void result.promise.then(check, async reason => {
+            await check();
+            if (!observedSandboxPromises.has(result)) resources.reportError?.(reason);
+          }).catch(reason => resources.reportError?.(reason));
         }
         return undefined;
       } } } : {}),

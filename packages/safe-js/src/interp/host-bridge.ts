@@ -348,10 +348,13 @@ function wrapCallerInjectedFunction(
   const awaitResult = awaitedHostOperations.has(value) || options.realm?.awaitResult(callable) === true;
   if (awaitResult && schedulesHostCallbacks(callable)) throw new TypeError("Queued callbacks cannot be combined with awaitResult or nestedOperation.");
 
+  const definingOptions = options;
   return createSandboxClosure({
     ...(isAsyncFunction(callable) && !awaitResult ? { async: true as const } : {}),
     cancellationSignal: options.signal,
     call: (args, context) => {
+      const options = context?.execution === undefined ? definingOptions : {...definingOptions,
+        budget: context.execution.budget, compileOwner: context.compilation?.owner, signal: context.execution.signal};
       options.realm?.assertActive();
       const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);

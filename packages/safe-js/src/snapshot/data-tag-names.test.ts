@@ -46,7 +46,7 @@ it("preserves function and promise metadata in existing replay snapshots", () =>
     callback: createSandboxClosure(() => 0),
     promise: createSandboxPromise(new Promise(() => {}))
   }};
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   const saved = JSON.parse(serializeSafeJSSnapshot(snapshot));
   expect(saved.bindings.callback.kind).toBe("fn");
   expect(saved.bindings.promise.kind).toBe("promise");

@@ -1,5 +1,6 @@
 import { replaceErrorStack } from "../error/shape.js";
 import { releaseTemplateObjects } from "./template-cache.js";
+import {getJobAttribution, withJobAttribution} from "./jobs.js";
 
 export type BudgetName =
   | "steps"
@@ -149,12 +150,45 @@ class BudgetAccounting {
 }
 
 export class Budget {
-  private accounting: BudgetAccounting;
+  private ownAccounting: BudgetAccounting;
+  private borrowedExecution = false;
+  private definingRealm?: Budget;
+  private executionViews?: WeakMap<BudgetAccounting, Budget>;
   private realmView = false;
   private realmLease = false;
 
   constructor(options: BudgetOptions = {}) {
-    this.accounting = new BudgetAccounting(options);
+    this.ownAccounting = new BudgetAccounting(options);
+  }
+
+  private get accounting(): BudgetAccounting {
+    return this.borrowedExecution
+      ? getJobAttribution(this) as BudgetAccounting | undefined ?? this.ownAccounting
+      : this.ownAccounting;
+  }
+
+  get realm(): Budget { return this.definingRealm ?? this; }
+
+  forExecution(caller: Budget): Budget {
+    const accounting = caller.accounting;
+    if (accounting === this.ownAccounting) return this;
+    let view = this.executionViews?.get(accounting);
+    if (view === undefined) {
+      view = new Budget();
+      view.ownAccounting = accounting;
+      view.definingRealm = this.realm;
+      (this.executionViews ??= new WeakMap()).set(accounting, view);
+    }
+    return view;
+  }
+
+  withExecution<Result>(caller: Budget, task: () => Result): Result {
+    // Keep realm-indexed tables on this Budget, while this invocation and its
+    // async continuations charge the caller. Concurrent calls keep separate owners.
+    const accounting = caller.accounting;
+    if (accounting === this.accounting) return task();
+    this.borrowedExecution = true;
+    return withJobAttribution(this, accounting, task);
   }
 
   get deadline(): number | undefined { return this.accounting.deadline; }
@@ -204,7 +238,7 @@ export class Budget {
   forkRealm(): Budget {
     // Realm-indexed caches use the view identity; all limits and usage stay shared.
     const view = new Budget();
-    view.accounting = this.accounting;
+    view.ownAccounting = this.accounting;
     view.realmView = true;
     const views = this.accounting.realmViews ??= new Set([new WeakRef(this)]);
     views.add(new WeakRef(view));

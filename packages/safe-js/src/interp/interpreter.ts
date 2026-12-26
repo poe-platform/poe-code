@@ -6,7 +6,7 @@ import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
-import { activeFunctionRealmPrototypes, functionRealms } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
 import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
@@ -298,7 +298,6 @@ export type InterpretOptions = {
 };
 
 type EvaluationContext = AsyncEvaluationContext;
-export const intrinsicRealmContexts = new WeakMap<object, EvaluationContext>();
 
 type EvaluationResult = AsyncEvaluationResult;
 type MemberReference = { kind: "nullish" } | {
@@ -558,7 +557,7 @@ export async function interpret(
     };
     // Foreign eval and dynamic constructors need this realm's global scope, not the private
     // lexical scope of either the owner script or its eventual caller.
-    const realm = activeFunctionRealmPrototypes.get(budget);
+    const realm = activeFunctionRealmPrototypes.get(budget.realm);
     if (realm !== undefined && !intrinsicRealmContexts.has(realm))
       intrinsicRealmContexts.set(realm, { ...context, scope: scope.globalScope() });
     if (options.modulePhase === "link") {
@@ -3607,8 +3606,8 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Eval realm has no execution context.");
-    if (realm !== activeFunctionRealmPrototypes.get(context.budget)) {
-      context = {...owner, shouldCheckpoint: context.shouldCheckpoint, onYield: context.onYield, onAwaitReady: context.onAwaitReady};
+    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) {
+      context = inheritExecution(owner, context);
       direct = false;
     }
   }
@@ -4344,13 +4343,14 @@ function compileGuestDynamicFunction(context: EvaluationContext, kind: import(".
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Dynamic function realm has no execution context.");
-    if (realm !== activeFunctionRealmPrototypes.get(context.budget)) context = owner;
+    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) context = inheritExecution(owner, context);
   }
   return compileDynamicFunction(context, evaluateNode, kind, parameters, body);
 }
 
 export function createCoercionContext(context: EvaluationContext): SandboxCallContext {
   return {
+    execution: context,
     evaluateEval: (source, realm) => evaluateGuestEval(source, context, false, realm),
     createDynamicFunction: (kind, parameters, body, realm) => compileGuestDynamicFunction(context, kind, parameters, body, realm),
     stack: context.callStack,
@@ -4950,8 +4950,8 @@ function createSetMethodOptions(context: EvaluationContext): SetMethodOptions {
 function createFunctionMethodOptions(context: EvaluationContext): FunctionMethodOptions {
   return {
     budget: context.budget,
-    callClosure: (closure, args, stack, thisValue, construct, newTarget) =>
-      invokeSandboxClosure(closure, args, context, stack, undefined, thisValue, construct, newTarget)
+    callClosure: (closure, args, stack, thisValue, construct, newTarget, invocation) =>
+      invokeSandboxClosure(closure, args, inheritExecution(context, invocation?.execution), stack, undefined, thisValue, construct, newTarget)
   };
 }
 
@@ -4971,7 +4971,7 @@ async function invokeSandboxClosure(
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
   const realm = functionRealms.get(callee);
-  const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget)
+  const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
     ? intrinsicRealmContexts.get(realm) : undefined;
   const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
 
@@ -4984,11 +4984,10 @@ async function invokeSandboxClosure(
     }
     const invoke = construct ? callee.construct : callee.call;
     if (invoke === undefined) throw new TypeError("Value is not a constructor.");
-    const compilation = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget)
-      ? foreignContext?.compilation : context.compilation;
     const result = frame === undefined ? Reflect.apply(invoke, undefined, [
       args,
       {
+        execution: context,
         stack,
         thisValue,
         executeSyncFrame,
@@ -4997,7 +4996,7 @@ async function invokeSandboxClosure(
         evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm, executeSyncFrame),
         createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
           compileGuestDynamicFunction(context, kind, parameters, body, realm),
-        compilation,
+        compilation: context.compilation,
         getProperty: (value: SandboxValue, property: string | number) =>
           getPropertyValue(value, property, context),
         reconcileData: (value: SandboxValue) =>

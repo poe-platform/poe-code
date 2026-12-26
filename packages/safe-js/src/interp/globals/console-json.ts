@@ -82,9 +82,10 @@ export function createConsoleJsonGlobals(
         name: "rawJSON",
         length: 1,
         call: async ([value], context) => {
-          const text = await sandboxString(value, options.budget, context);
-          options.budget.visitNode(text.length);
-          return createRawJson(options.budget.allocateString(text));
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          const text = await sandboxString(value, budget, context);
+          budget.visitNode(text.length);
+          return createRawJson(budget.allocateString(text));
         }
       }),
       isRawJSON: createSandboxClosure({
@@ -99,13 +100,14 @@ export function createConsoleJsonGlobals(
         guest: true,
         length: 2,
         call: async ([text, reviver], context) => {
-          const converted = sandboxString(text, options.budget, context);
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          const converted = sandboxString(text, budget, context);
           const source = converted instanceof Promise ? await converted : converted;
-          admitJson(source, options.budget);
-          if (isSandboxClosure(reviver)) return parseJsonWithReviver(source, reviver, options.budget, context);
+          admitJson(source, budget);
+          if (isSandboxClosure(reviver)) return parseJsonWithReviver(source, reviver, budget, context);
           return copyJsonToSandbox(
             JSON.parse(source),
-            options.budget
+            budget
           );
         },
         name: "parse"
@@ -114,8 +116,10 @@ export function createConsoleJsonGlobals(
         sandbox: true,
         guest: true,
         length: 3,
-        call: async ([value, replacer, indent], context) =>
-          stringifyJson(value, replacer, indent, options.budget, context),
+        call: async ([value, replacer, indent], context) => {
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          return stringifyJson(value, replacer, indent, budget, context);
+        },
         name: "stringify"
       })
     }),
@@ -124,8 +128,9 @@ export function createConsoleJsonGlobals(
         sandbox: true,
         retainedValues: () => journalConsole === undefined ? [] : [journalConsole.error],
         call: async (args, context) => {
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
           if (journalConsole !== undefined) return (journalConsole.error as SandboxClosure).call(args, context);
-          const operation = options.budget.acquireCompileOwner(
+          const operation = budget.acquireCompileOwner(
             false,
             options.compileOwner ?? context?.compilation?.owner
           );
@@ -144,8 +149,9 @@ export function createConsoleJsonGlobals(
         sandbox: true,
         retainedValues: () => journalConsole === undefined ? [] : [journalConsole.log],
         call: async (args, context) => {
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
           if (journalConsole !== undefined) return (journalConsole.log as SandboxClosure).call(args, context);
-          const operation = options.budget.acquireCompileOwner(
+          const operation = budget.acquireCompileOwner(
             false,
             options.compileOwner ?? context?.compilation?.owner
           );

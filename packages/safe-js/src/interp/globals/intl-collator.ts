@@ -13,11 +13,12 @@ import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallCon
 
 const supportedLocalesOf = Intl.Collator.supportedLocalesOf;
 
-export function createCollatorConstructor(budget: Budget): SandboxClosure {
+export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const compareTarget = createSandboxClosure({
     guest: true, sandbox: true, name: "", length: 2,
     call: async ([first, second], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let left = "";
       const release = retainValues(budget, () => [context?.thisValue, left]);
       try {
@@ -28,9 +29,10 @@ export function createCollatorConstructor(budget: Budget): SandboxClosure {
       } finally { release(); }
     }
   });
-  registerBuiltinIdentities(budget, { "%CollatorCompare%": compareTarget });
-  registerIntrinsicFunction(budget, compareTarget);
+  registerBuiltinIdentities(realmBudget, { "%CollatorCompare%": compareTarget });
+  registerIntrinsicFunction(realmBudget, compareTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     const target = context?.newTarget;
     let selected = target === undefined || target === constructor ? prototype
       : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -57,6 +59,7 @@ export function createCollatorConstructor(budget: Budget): SandboxClosure {
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -72,11 +75,15 @@ export function createCollatorConstructor(budget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "Intl.Collator", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...collatorState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateProducedSandboxValue({ ...collatorState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true },
     compare: { get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get compare", length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         const state = collatorState(receiver);
         if (state.compare === undefined) {

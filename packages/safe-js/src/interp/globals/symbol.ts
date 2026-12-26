@@ -7,11 +7,11 @@ import { createIntrinsicObject, installBoxedPrototype, materializeFunctionProper
 import { accessorAdapter } from "../accessors.js";
 import { symbolRegistries, symbolRegistryOrigins } from "../symbol-registry.js";
 
-export function createSymbolGlobal(budget: Budget) {
-  let registry = symbolRegistries.get(budget);
+export function createSymbolGlobal(realmBudget: Budget) {
+  let registry = symbolRegistries.get(realmBudget.realm);
   if (registry === undefined) {
     registry = createSandboxMap();
-    symbolRegistries.set(budget, registry);
+    symbolRegistries.set(realmBudget.realm, registry);
   }
   const entries = registry.entries as Map<string, symbol>;
   const prototype = createIntrinsicObject();
@@ -28,8 +28,10 @@ export function createSymbolGlobal(budget: Budget) {
         sandbox: true,
         name: "toString",
         length: 0,
-        call: (_args, context) =>
-          budget.allocateString(String(primitiveReceiver(context?.thisValue, "symbol")))
+        call: (_args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+          return budget.allocateString(String(primitiveReceiver(context?.thisValue, "symbol")));
+        }
       }),
       writable: true,
       configurable: true
@@ -68,10 +70,12 @@ export function createSymbolGlobal(budget: Budget) {
     length: 0,
     retainedValues: () => [registry],
     construct: () => { throw new TypeError("Symbol cannot be constructed."); },
-    call: async ([description], context) =>
-      Symbol(
+    call: async ([description], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return Symbol(
         description === undefined ? undefined : await sandboxString(description, budget, context)
-      )
+      );
+    }
   });
   const properties = materializeFunctionProperties(constructor);
   Object.defineProperty(properties, "prototype", { value: prototype, writable: false });
@@ -82,6 +86,7 @@ export function createSymbolGlobal(budget: Budget) {
       length: 1,
       retainedValues: () => [registry],
       call: async ([key], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const text = await sandboxString(key, budget, context);
         let value = entries.get(text);
         if (value === undefined) {
@@ -116,6 +121,6 @@ export function createSymbolGlobal(budget: Budget) {
     writable: true,
     configurable: true
   });
-  installBoxedPrototype(budget, prototype, constructor, "symbol");
+  installBoxedPrototype(realmBudget, prototype, constructor, "symbol");
   return constructor;
 }

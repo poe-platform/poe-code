@@ -1,3 +1,4 @@
+import { realmScopeIntrinsics } from "../interp/function-realm.js";
 import { Budget } from "../interp/budget.js";
 import { sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { createRawJson } from "../interp/raw-json.js";
@@ -1202,10 +1203,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module function identity.");
     state(node.state);
   } else if (node.kind === "intrinsic") {
-    fields(node, ["kind", "id"], ["state", "symbolRegistry", "realm"]);
+    fields(node, ["kind", "id"], ["state", "symbolRegistry", "realm", "globalScope"]);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid intrinsic realm identity.");
     if (typeof node.id !== "string" || !intrinsicCatalogue().has(node.id)) throw new TypeError("Unknown intrinsic identity.");
+    if (node.globalScope !== undefined) {
+      if (!realmScopeIntrinsics.has(node.id)) throw new TypeError("Invalid intrinsic global scope owner.");
+      reference(node.globalScope, ["scope-frame"]);
+    }
     if (Object.hasOwn(node, "symbolRegistry")) {
       if (![JSON.stringify(["Symbol"]), JSON.stringify(["Symbol", "for"]), JSON.stringify(["Symbol", "keyFor"])].includes(node.id) || !Array.isArray(node.symbolRegistry))
         throw new TypeError("Invalid symbol registry owner.");

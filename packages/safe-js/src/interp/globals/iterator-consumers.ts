@@ -8,11 +8,12 @@ import { getSandboxPrototype, registerIntrinsicObject, setSandboxPrototype } fro
 import { retainValues } from "../resources.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
-export function installIteratorConsumers(prototype: SandboxObject,budget: Budget): void {
+export function installIteratorConsumers(prototype: SandboxObject,realmBudget: Budget): void {
   for (const name of ["toArray","reduce","forEach","some","every","find"] as const) {
     Object.defineProperty(prototype,name,{writable:true,configurable:true,value:createSandboxClosure({
       guest:true,sandbox:true,name,length:name === "toArray" ? 0 : 1,
       call:async (args,context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver=context?.thisValue;
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Iterator consumer requires an object.");
         const caller: SandboxCallContext = {
@@ -101,7 +102,7 @@ export function installIteratorConsumers(prototype: SandboxObject,budget: Budget
       }
     })});
   }
-  registerBuiltinIdentities(budget,{"%IteratorPrototype%":prototype});
-  registerIntrinsicObject(budget,prototype);
+  registerBuiltinIdentities(realmBudget,{"%IteratorPrototype%":prototype});
+  registerIntrinsicObject(realmBudget,prototype);
 
 }

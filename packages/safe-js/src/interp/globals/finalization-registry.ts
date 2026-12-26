@@ -10,12 +10,13 @@ import { createOwnedFinalizationRegistryState } from "../owned-finalization-regi
 import { canHoldWeakTarget } from "../weak-reference.js";
 import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, measureSandboxData, type SandboxClosure, type SandboxValue } from "../values.js";
 
-export function createFinalizationRegistryGlobal(budget: Budget): SandboxClosure {
+export function createFinalizationRegistryGlobal(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest:true,sandbox:true,name:"FinalizationRegistry",length:1,
     call:() => { throw new TypeError("FinalizationRegistry requires new."); },
     construct:async ([callback],context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (!isSandboxClosure(callback)) throw new TypeError("Finalization cleanup must be callable.");
       let selected: SandboxValue;
       const release = retainValues(budget, () => [callback,selected]);
@@ -35,6 +36,7 @@ export function createFinalizationRegistryGlobal(budget: Budget): SandboxClosure
   const register = createSandboxClosure({
     guest:true,sandbox:true,name:"register",length:2,
     call:([target,heldValue,token],context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       const entry = receiver !== null && typeof receiver === "object" ? finalizationRegistryStates.get(receiver) : undefined;
       if (entry === undefined) throw new TypeError("Incompatible FinalizationRegistry receiver.");
@@ -50,6 +52,7 @@ export function createFinalizationRegistryGlobal(budget: Budget): SandboxClosure
   const unregister = createSandboxClosure({
     guest:true,sandbox:true,name:"unregister",length:1,
     call:([token],context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       const entry = receiver !== null && typeof receiver === "object" ? finalizationRegistryStates.get(receiver) : undefined;
       if (entry === undefined) throw new TypeError("Incompatible FinalizationRegistry receiver.");
@@ -65,9 +68,9 @@ export function createFinalizationRegistryGlobal(budget: Budget): SandboxClosure
     unregister:{value:unregister,writable:true,configurable:true},
     [Symbol.toStringTag]:{value:"FinalizationRegistry",configurable:true}
   });
-  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),budget));
-  registerBuiltinIdentities(budget,{FinalizationRegistry:constructor});
-  for (const method of [constructor,register,unregister]) registerIntrinsicFunction(budget,method);
-  registerIntrinsicObject(budget,prototype);
+  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),realmBudget));
+  registerBuiltinIdentities(realmBudget,{FinalizationRegistry:constructor});
+  for (const method of [constructor,register,unregister]) registerIntrinsicFunction(realmBudget,method);
+  registerIntrinsicObject(realmBudget,prototype);
   return constructor;
 }

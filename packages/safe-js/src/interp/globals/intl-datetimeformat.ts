@@ -14,11 +14,12 @@ import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallCon
 
 const supportedLocalesOf = Intl.DateTimeFormat.supportedLocalesOf;
 
-export function createDateTimeFormatConstructor(budget: Budget, now: SandboxClosure): SandboxClosure {
+export function createDateTimeFormatConstructor(realmBudget: Budget, now: SandboxClosure): SandboxClosure {
   const prototype = createIntrinsicObject();
   const formatTarget = createSandboxClosure({
     guest: true, sandbox: true, name: "", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       dateTimeFormatState(context?.thisValue);
       let value: SandboxValue = 0;
       const release = retainValues(budget, () => [context?.thisValue, value]);
@@ -28,9 +29,10 @@ export function createDateTimeFormatConstructor(budget: Budget, now: SandboxClos
       } finally { release(); }
     }
   });
-  registerBuiltinIdentities(budget, { "%DateTimeFormatFormat%": formatTarget });
-  registerIntrinsicFunction(budget, formatTarget);
+  registerBuiltinIdentities(realmBudget, { "%DateTimeFormatFormat%": formatTarget });
+  registerIntrinsicFunction(realmBudget, formatTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     const target = context?.newTarget;
     let selected = target === undefined || target === constructor ? prototype
       : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -57,6 +59,7 @@ export function createDateTimeFormatConstructor(budget: Budget, now: SandboxClos
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -72,11 +75,15 @@ export function createDateTimeFormatConstructor(budget: Budget, now: SandboxClos
     [Symbol.toStringTag]: { value: "Intl.DateTimeFormat", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...dateTimeFormatState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateProducedSandboxValue({ ...dateTimeFormatState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true },
     format: { get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get format", length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         const state = dateTimeFormatState(receiver);
         if (state.format === undefined) {
@@ -93,6 +100,7 @@ export function createDateTimeFormatConstructor(budget: Budget, now: SandboxClos
     Object.defineProperty(prototype, method, { value: createSandboxClosure({
       guest: true, sandbox: true, name: method, length: range ? 2 : 1,
       call: async ([first, second], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         dateTimeFormatState(context?.thisValue);
         if (range && (first === undefined || second === undefined)) throw new TypeError("DateTimeFormat range requires both values.");
         const values: SandboxValue[] = [];

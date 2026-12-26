@@ -69,7 +69,7 @@ export function typedArrayElement(value: SandboxValue, Native: NumericTypedArray
   return hasBigIntContent(Native) ? sandboxBigInt(value, budget, context) : sandboxNumber(value, budget, context);
 }
 
-export function createNumericTypedArrayGlobal(budget: Budget, nativePrototype = false, Native: NumericTypedArrayConstructor = Float32Array): SandboxClosure {
+export function createNumericTypedArrayGlobal(realmBudget: Budget, nativePrototype = false, Native: NumericTypedArrayConstructor = Float32Array): SandboxClosure {
   const constructor = createSandboxClosure({
     guest: nativePrototype,
     sandbox: true,
@@ -80,6 +80,7 @@ export function createNumericTypedArrayGlobal(budget: Budget, nativePrototype = 
       throw new TypeError("Constructor Float32Array requires 'new'.");
     },
     construct: (args, context) => {
+      const budget = context?.execution === undefined ? realmBudget : realmBudget.forExecution(context.execution.budget);
       if (!nativePrototype) return allocateTypedArray(args[0], budget, Native);
       return (async () => {
         const source = args[0] === null || typeof args[0] !== "object" ? typedArrayLength(args[0]) : args[0];
@@ -226,7 +227,7 @@ function allocateTypedArray(source: SandboxValue, budget: Budget, Native: Numeri
       return createOwnedTypedArray(Native, [length]);
 }
 
-export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Record<keyof typeof numericTypedArrayConstructors, SandboxClosure>): void {
+export function createNumericTypedArrayPrototypes(realmBudget: Budget, bindings: Record<keyof typeof numericTypedArrayConstructors, SandboxClosure>): void {
   const shared = createIntrinsicObject();
   const abstractCall = () => { throw new TypeError("Abstract TypedArray constructor cannot be called."); };
   const typedArray = createSandboxClosure({ guest: true, sandbox: true, name: "TypedArray", length: 0,
@@ -236,6 +237,7 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
     writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const target = context?.thisValue;
         const [source, mapper, receiver] = args;
         if (!isSandboxClosure(target) || target.construct === undefined)
@@ -300,6 +302,7 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
     writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "of", length: 0,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const target = context?.thisValue;
         if (!isSandboxClosure(target) || target.construct === undefined)
           throw new TypeError("TypedArray.of requires a constructor receiver.");
@@ -343,14 +346,14 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
     setSandboxPrototype(prototype, shared);
     prototypes.set(Native, prototype);
   }
-  installUint8Hex(budget, bindings.Uint8Array, prototypes.get(Uint8Array)!);
-  installUint8Base64(budget, bindings.Uint8Array, prototypes.get(Uint8Array)!);
+  installUint8Hex(realmBudget, bindings.Uint8Array, prototypes.get(Uint8Array)!);
+  installUint8Base64(realmBudget, bindings.Uint8Array, prototypes.get(Uint8Array)!);
   for (const [name, Native] of Object.entries(numericTypedArrayConstructors)) {
-    registerIntrinsicFunction(budget, bindings[name as keyof typeof bindings]);
-    registerIntrinsicObject(budget, prototypes.get(Native)!);
+    registerIntrinsicFunction(realmBudget, bindings[name as keyof typeof bindings]);
+    registerIntrinsicObject(realmBudget, prototypes.get(Native)!);
   }
   Object.defineProperty(shared, "constructor", { value: typedArray, writable: true, configurable: true });
-  setSandboxPrototype(shared, getSandboxPrototype(Object.create(null), budget));
+  setSandboxPrototype(shared, getSandboxPrototype(Object.create(null), realmBudget));
   const getters: SandboxClosure[] = [];
   const species = createSandboxClosure({ guest: true, sandbox: true, name: "get [Symbol.species]", length: 0,
     call: (_args, context) => context?.thisValue });
@@ -370,12 +373,13 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
     Object.defineProperty(shared, key, { get: accessorAdapter(getter, "get"), configurable: true });
   }
   for (const key of ["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"])
-    Object.defineProperty(shared, key, { value: getTypedArrayMember(new Float32Array(0), key, budget, bindings), writable: true, configurable: true });
-  const arrayPrototype = resolveIntrinsicIdentity(budget, '["Array","prototype"]') as SandboxObject;
-  Object.defineProperty(shared, "toString", { value: getSandboxDataProperty(arrayPrototype, "toString", budget), writable: true, configurable: true });
+    Object.defineProperty(shared, key, { value: getTypedArrayMember(new Float32Array(0), key, realmBudget, bindings), writable: true, configurable: true });
+  const arrayPrototype = resolveIntrinsicIdentity(realmBudget, '["Array","prototype"]') as SandboxObject;
+  Object.defineProperty(shared, "toString", { value: getSandboxDataProperty(arrayPrototype, "toString", realmBudget), writable: true, configurable: true });
   Object.defineProperty(shared, "join", { writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "join", length: 1,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         if (!isNumericTypedArray(context?.thisValue)) throw new TypeError("TypedArray join requires a typed array receiver.");
         const receiver = context.thisValue;
         const length = typedArrayStorage(receiver, true).length;
@@ -399,9 +403,10 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
   getters.push(tagGetter);
   Object.defineProperty(shared, Symbol.toStringTag, { get: accessorAdapter(tagGetter, "get"), configurable: true });
   for (const key of ["values", "keys", "entries"] as const) {
-    const method = getSandboxDataProperty(arrayPrototype, key, budget) as SandboxClosure;
+    const method = getSandboxDataProperty(arrayPrototype, key, realmBudget) as SandboxClosure;
     const closure = createSandboxClosure({ guest: true, sandbox: true, name: key, length: 0,
       call: (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         if (!isNumericTypedArray(context?.thisValue)) throw new TypeError(`TypedArray ${key} requires a typed array receiver.`);
         typedArrayStorage(context.thisValue, true);
         return invokeBuiltinClosure(method, args, budget, context, context.thisValue);
@@ -410,11 +415,11 @@ export function createNumericTypedArrayPrototypes(budget: Budget, bindings: Reco
     Object.defineProperty(shared, key, { value: closure, writable: true, configurable: true });
     if (key === "values") Object.defineProperty(shared, Symbol.iterator, { value: closure, writable: true, configurable: true });
   }
-  typedArrayPrototypes.set(budget, prototypes);
-  registerBuiltinIdentities(budget, { ...bindings, "%TypedArray%": typedArray });
-  registerIntrinsicFunction(budget, typedArray);
-  registerIntrinsicObject(budget, shared);
-  for (const getter of getters) registerIntrinsicFunction(budget, getter);
+  typedArrayPrototypes.set(realmBudget.realm, prototypes);
+  registerBuiltinIdentities(realmBudget, { ...bindings, "%TypedArray%": typedArray });
+  registerIntrinsicFunction(realmBudget, typedArray);
+  registerIntrinsicObject(realmBudget, shared);
+  for (const getter of getters) registerIntrinsicFunction(realmBudget, getter);
 }
 
 export function numericTypedArrayConstructor(value: unknown): NumericTypedArrayConstructor | undefined {
@@ -424,7 +429,7 @@ export function numericTypedArrayConstructor(value: unknown): NumericTypedArrayC
 export function getTypedArrayMember(
   value: NumericTypedArray,
   property: string | number,
-  budget: Budget,
+  realmBudget: Budget,
   bindings?: Record<keyof typeof numericTypedArrayConstructors, SandboxClosure>
 ): SandboxValue {
   const key = String(property);
@@ -433,21 +438,22 @@ export function getTypedArrayMember(
     if (!("value" in descriptor)) throw new TypeError("Float32Array accessors are not supported.");
     return descriptor.value;
   }
-  if (typedArrayPrototypes.has(budget)) return undefined;
+  if (typedArrayPrototypes.has(realmBudget.realm)) return undefined;
   const storage = typedArrayStorage(value);
   if (key === "length") return storage.length;
   if (key === "byteLength") return storage.length * storage.elementSize;
   if (key === "byteOffset") return storage.byteOffset;
   if (key === "BYTES_PER_ELEMENT") return storage.elementSize;
   if (!["set", "slice", "subarray", "fill", "copyWithin", "reverse", "toReversed", "at", "includes", "indexOf", "lastIndexOf", "forEach", "every", "some", "find", "findIndex", "findLast", "findLastIndex", "sort", "toSorted", "with", "reduce", "reduceRight", "map", "filter", "toLocaleString"].includes(key)) return undefined;
-  const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, budget) : undefined;
-  const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, budget) : undefined;
+  const numberPrototype = key === "toLocaleString" ? getBoxedPrototype(0, realmBudget) : undefined;
+  const bigintPrototype = key === "toLocaleString" ? getBoxedPrototype(0n, realmBudget) : undefined;
   return createSandboxClosure({
     guest: true,
     sandbox: true,
     name: key,
     length: key === "reverse" || key === "toReversed" || key === "toLocaleString" ? 0 : key === "sort" || key === "toSorted" || key === "reduce" || key === "reduceRight" || key === "map" || key === "filter" || key === "set" || key === "fill" || key === "at" || key === "includes" || key === "indexOf" || key === "lastIndexOf" || key === "forEach" || key === "every" || key === "some" || key === "find" || key === "findIndex" || key === "findLast" || key === "findLastIndex" ? 1 : 2,
     call: (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if ((key === "sort" || key === "toSorted") && args[0] !== undefined && !isSandboxClosure(args[0]))
         throw new TypeError("TypedArray sort comparator must be callable.");
       const receiver = context?.thisValue;
@@ -890,7 +896,7 @@ export function setTypedArrayMember(
   const inherited = descriptor ?? getSandboxPropertyDescriptor(value, key, budget);
   if (
     descriptor === undefined && typeof key === "string" &&
-    !typedArrayPrototypes.has(budget) &&
+    !typedArrayPrototypes.has(budget.realm) &&
     ["length", "byteLength", "byteOffset", "buffer", "BYTES_PER_ELEMENT"].includes(key)
   )
     throw new TypeError(`Cannot assign to read only property '${String(key)}'.`);

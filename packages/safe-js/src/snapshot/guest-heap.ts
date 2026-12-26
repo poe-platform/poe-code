@@ -8,9 +8,9 @@ import { finalizationRegistryStates } from "../interp/finalization-registry-stat
 import { guestProxyStates, guestProxyRevokers } from "../interp/guest-proxy.js";
 import { mappedArgumentStates, unrestrictedArgumentObjects } from "../interp/arguments.js";
 import { ownSerializableSymbolKeys } from "./symbols.js";
-import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
+import { dynamicNodeSources, dynamicSourceRecords, functionSources, templateSources, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-call-state.js";
-import { getFunctionRealmPrototype } from "../interp/function-realm.js";
+import { getFunctionRealmPrototype, functionRealms, intrinsicRealmContexts, realmScopeIntrinsics } from "../interp/function-realm.js";
 import { runResources } from "../interp/resources.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { isSandboxModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes } from "../interp/module-namespace.js";
@@ -190,7 +190,7 @@ export type GuestHeapNode<T> =
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true }; objectState?: GuestObjectState<T> }
   | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
-  | { kind: "intrinsic"; id: string; realm?: number; state?: GuestObjectState<T>; symbolRegistry?: Array<[string, T]> }
+  | { kind: "intrinsic"; id: string; realm?: number; globalScope?: T; state?: GuestObjectState<T>; symbolRegistry?: Array<[string, T]> }
   | { kind: "host-function"; capability: string; name?: string; state: GuestObjectState<T> }
   | { kind: "module-function"; module: string; path: string[]; name?: string; state: GuestObjectState<T> }
   | { kind: "guest-function"; astNodeId: number; scope: T; name?: string; realm?: number; state: GuestObjectState<T>; dynamicSource?: T;
@@ -211,6 +211,28 @@ export type GuestHeapNode<T> =
         { initialized: false } | { initialized: true; value: T }
       )>;
       restoredBindings?: Array<[string, T]> };
+
+export function captureGuestModuleSource(node: GuestHeapNode<unknown>, value: object, currentSource: string | undefined,
+  heapIds: Map<object | symbol, number>, sources: Map<string, number>, heap: Record<string, unknown>): void {
+  if ((node.kind === "guest-function" || node.kind === "guest-class" || node.kind === "guest-generator" || node.kind === "guest-array") && node.dynamicSource === undefined) {
+    const origin = getClosureOrigin(value) ?? classOrigins.get(value) ?? getGeneratorOrigin(value);
+    const template = Array.isArray(value) ? templateOrigins.get(value) : undefined;
+    const body = template === undefined
+      ? origin === undefined || !(origin.node.type === "ClassDeclaration" || origin.node.type === "ClassExpression" || origin.node.type === "FunctionDeclaration" || origin.node.type === "FunctionExpression" || origin.node.type === "ArrowFunctionExpression") ? undefined : functionSources.get(origin.node)?.text
+      : templateSources.get(template);
+    if (body !== undefined && body !== currentSource) {
+      let sourceId = sources.get(body);
+      if (sourceId === undefined) {
+        const source = { kind: "guest-source" as const, functionKind: "module" as const, parameters: "", body };
+        sourceId = heapIds.size + 1;
+        heapIds.set(source, sourceId);
+        sources.set(body, sourceId);
+        heap[String(sourceId)] = source;
+      }
+      node.dynamicSource = { kind: "ref", id: sourceId };
+    }
+  }
+}
 
 export function captureGuestHeapRealm(node: GuestHeapNode<unknown>, value: object, realms: Map<object, number>): void {
   if (node.kind === "intrinsic" || node.kind === "guest-function" || node.kind === "guest-class" || node.kind === "guest-generator" || node.kind === "guest-array") {
@@ -606,7 +628,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (intrinsic !== undefined) {
     const state = captureObjectState(value, encode);
     const registry = isSandboxClosure(value) ? symbolRegistryOrigins.get(value) : undefined;
-    return { kind: "intrinsic", id: intrinsic, ...(state === undefined ? {} : { state }),
+    const realm = realmScopeIntrinsics.has(intrinsic) ? functionRealms.get(value) : undefined;
+    const scope = realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.scope;
+    return { kind: "intrinsic", id: intrinsic, ...(scope === undefined ? {} : {globalScope: encode(scope)}), ...(state === undefined ? {} : { state }),
       ...(registry === undefined ? {} : {symbolRegistry: [...registry].map(([key, symbol]) => [key, encode(symbol)] as [string, T])}) };
   }
   const bound = boundFunctionStates.get(value);

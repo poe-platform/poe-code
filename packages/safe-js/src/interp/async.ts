@@ -32,7 +32,7 @@ import { hoistVarDeclarations } from "./var-hoist.js";
 import { prepareLegacyBlockFunctions } from "./legacy-block-functions.js";
 import { createCoercionContext, createPatternContext } from "./interpreter.js";
 import { createIntrinsicObject, getArrayValuesIntrinsic, getGuestFunctionProperty, getSandboxPrototype, markDescriptorObject, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
-import { getFunctionRealmPrototype } from "./function-realm.js";
+import { getFunctionRealmPrototype, inheritExecution } from "./function-realm.js";
 import { generatorPrototypes } from "./generator-prototypes.js";
 import { retainValues, runResources } from "./resources.js";
 import { functionSources, functionStrictness } from "../parse/function-source.js";
@@ -250,23 +250,24 @@ export function createInterpretedClosure(
     !(node.type === "FunctionExpression" && node.method === true) &&
     !node.async
       ? async (args: readonly SandboxValue[], callContext?: SandboxCallContext) => {
+          const invocationContext = inheritExecution(context, callContext?.execution);
           const thisValue = createIntrinsicObject({});
           const newTarget = callContext?.newTarget ?? closure;
           const prototype = callContext?.getProperty === undefined
             ? getGuestFunctionProperty(newTarget, "prototype")
             : await callContext.getProperty(newTarget, "prototype");
           const selected = typeof prototype === "object" && prototype !== null ? prototype
-            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(thisValue, context.budget));
-          if (selected !== null) setSandboxPrototype(thisValue, selected, context.budget);
+            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(thisValue, invocationContext.budget));
+          if (selected !== null) setSandboxPrototype(thisValue, selected, invocationContext.budget);
           const result = await executeClosure(
             node,
             args,
             thisValue,
             {
-              ...context,
+              ...invocationContext,
               callee: closure,
               functionEnvironment: { newTarget },
-              compilation: callContext?.compilation?.owner?.budget === context.budget ? callContext.compilation : context.compilation,
+              compilation: callContext?.execution !== undefined || callContext?.compilation?.owner?.budget === invocationContext.budget ? callContext?.compilation : context.compilation,
               callStack: [...(callContext?.stack ?? context.callStack)]
             },
             evaluateNode,
@@ -308,10 +309,10 @@ export function createInterpretedClosure(
     retainedValues: () => captureScopeDataRoots(context.scope, appendCapturedRoots),
     call: (args, callContext) => {
       const invocationContext = {
-        ...context,
+        ...inheritExecution(context, callContext?.execution),
         callee: closure,
         strict: functionStrictness.get(node) ?? true,
-        compilation: callContext?.compilation?.owner?.budget === context.budget ? callContext.compilation : context.compilation,
+        compilation: callContext?.execution !== undefined || callContext?.compilation?.owner?.budget === context.budget ? callContext?.compilation : context.compilation,
         callStack: [...(callContext?.stack ?? context.callStack)]
       };
       if (!node.async)
@@ -319,7 +320,7 @@ export function createInterpretedClosure(
 
       return startAsyncFunction(async onSuspend => {
         const parent = invocationContext.compilation;
-        const operation = context.budget.acquireCompileOwner(false, parent?.owner);
+        const operation = invocationContext.budget.acquireCompileOwner(false, parent?.owner);
         const compilation = new CompileScope(operation.owner, parent);
         const executionContext = {...invocationContext, compilation, onSuspend};
         let scope: Scope;
@@ -341,8 +342,8 @@ export function createInterpretedClosure(
             }
           });
           const value = "hasValue" in result && result.hasValue ? result.value : undefined;
-          if (context.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
-            reconcileCompiledValues(context.budget, [...scope.retainedDataRoots(), value], compilation, parent, [value]);
+          if (invocationContext.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
+            reconcileCompiledValues(invocationContext.budget, [...scope.retainedDataRoots(), value], compilation, parent, [value]);
           }
           if (result.kind === "error") throw result.error;
           if (result.kind === "throw") throw result.value;
@@ -353,7 +354,7 @@ export function createInterpretedClosure(
         const origin = registerGeneratorOrigin(generator, node, scope, invocationContext);
         origin.asyncFunction = true;
         return generator;
-      }, context.budget, callContext, context.signal, context.onAwaitReady);
+      }, invocationContext.budget, callContext, invocationContext.signal, invocationContext.onAwaitReady);
     }
   });
   // Only a private context copy's own data fields have stable references.
@@ -417,7 +418,7 @@ function createGeneratorClosure(
   initializePrototype: boolean
 ) {
   const prototypes = !initializePrototype || runResources.getStore()?.functionSourceText === false ? undefined
-    : generatorPrototypes.get(context.budget)?.get(node.async === true);
+    : generatorPrototypes.get(context.budget.realm)?.get(node.async === true);
   const appendCapturedValues = (append: (value: SandboxValue) => void): void => {
     append(context.sourceReference);
     append(context.functionEnvironment?.homeObject);
@@ -442,10 +443,10 @@ function createGeneratorClosure(
         : retainValues(context.budget, () => [prototype ?? getGuestFunctionProperty(closure, "prototype")]);
       try {
         const closureContext = {
-          ...context,
+          ...inheritExecution(context, callContext?.execution),
           callee: closure,
           strict: functionStrictness.get(node) ?? true,
-          compilation: callContext?.compilation?.owner?.budget === context.budget ? callContext.compilation : context.compilation,
+          compilation: callContext?.execution !== undefined || callContext?.compilation?.owner?.budget === context.budget ? callContext?.compilation : context.compilation,
           callStack: [...(callContext?.stack ?? context.callStack)]
         };
         const scope = await createClosureScope(
@@ -492,8 +493,8 @@ function createGeneratorClosure(
           return execute();
         });
         const generator = createSandboxGenerator(channel, { async: node.async });
-        if (node.async) bindAsyncGeneratorSignal(generator, context.signal, context.budget);
-        if (prototype !== undefined) setSandboxPrototype(generator, prototype, context.budget);
+        if (node.async) bindAsyncGeneratorSignal(generator, closureContext.signal, closureContext.budget);
+        if (prototype !== undefined) setSandboxPrototype(generator, prototype, closureContext.budget);
         const origin = registerGeneratorOrigin(generator, node, scope, closureContext);
         return generator;
       } finally { releasePrototype?.(); }

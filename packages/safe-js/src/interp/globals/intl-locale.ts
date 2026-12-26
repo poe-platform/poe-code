@@ -5,17 +5,18 @@ import { buildLocaleTag, createSandboxLocale, localeMember, localeTag } from "..
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
-export function createLocaleConstructor(budget: Budget): SandboxClosure {
+export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const create = (tag: string, selected: SandboxValue = prototype): SandboxValue => {
     const value = createSandboxLocale(tag);
-    setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
-    return allocateProducedSandboxValue(value, budget);
+    setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, realmBudget);
+    return allocateProducedSandboxValue(value, realmBudget);
   };
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "Locale", length: 1,
     call: () => { throw new TypeError("Intl.Locale requires new."); },
     construct: async ([tag, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -35,6 +36,7 @@ export function createLocaleConstructor(budget: Budget): SandboxClosure {
     const closure = createSandboxClosure({
       guest: true, sandbox: true, name: getter ? `get ${name}` : name, length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         budget.visitNode();
         const receiver = context?.thisValue;
         const result = name === "toString" ? localeTag(receiver) : localeMember(receiver, name);

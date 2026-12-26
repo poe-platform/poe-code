@@ -58,32 +58,35 @@ export function createDateGlobal(
     sandbox: true,
     name: "Date",
     length: 7,
-    call: async (_args, context) =>
-      options.budget.allocateString(
+    call: async (_args, context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+      return budget.allocateString(
         dateString(createSandboxDate(Number(await clock.call([], context))))
-      ),
+      );
+    },
     construct: async (args, context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       let time: number;
       if (args.length === 0) time = Number(await clock.call([], context));
-      else if (args.length > 1) time = await coerceDateParts(args, false, options.budget, context);
+      else if (args.length > 1) time = await coerceDateParts(args, false, budget, context);
       else if (isSandboxDate(args[0])) time = dateTime(args[0]);
       else {
         const input = args[0];
         const primitive = input !== null && typeof input === "object"
-          ? await objectToPrimitive(input, options.budget, context, new Set(), "default") : input;
-        time = typeof primitive === "string" ? parseDate(primitive, options.budget)
-          : await sandboxNumber(primitive, options.budget, context);
+          ? await objectToPrimitive(input, budget, context, new Set(), "default") : input;
+        time = typeof primitive === "string" ? parseDate(primitive, budget)
+          : await sandboxNumber(primitive, budget, context);
       }
       const newTarget = context?.newTarget;
       const selectedPrototype = newTarget === undefined || newTarget === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(newTarget, "prototype")
-        : await readPropertyDescriptor(getSandboxPropertyDescriptor(newTarget, "prototype", options.budget) ?? { value: undefined }, newTarget, context);
-      options.budget.chargeDataUsage(9);
+        : await readPropertyDescriptor(getSandboxPropertyDescriptor(newTarget, "prototype", budget) ?? { value: undefined }, newTarget, context);
+      budget.chargeDataUsage(9);
       const value = createSandboxDate(time);
       setSandboxPrototype(value,
         typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
           : getFunctionRealmPrototype(newTarget, "Date", prototype),
-        options.budget);
+        budget);
       return value;
     }
   });
@@ -103,14 +106,20 @@ export function createDateGlobal(
       sandbox: true,
       name: "parse",
       length: 1,
-      call: async ([value], context) => parseDate(await sandboxString(value, options.budget, context), options.budget)
+      call: async ([value], context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return parseDate(await sandboxString(value, budget, context), budget);
+      }
     }),
     UTC: createSandboxClosure({
       guest: true,
       sandbox: true,
       name: "UTC",
       length: 7,
-      call: (args, context) => coerceDateParts(args, true, options.budget, context)
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return coerceDateParts(args, true, budget, context);
+      }
     })
   };
   const methods = new Map<PropertyKey, SandboxClosure>();
@@ -123,16 +132,17 @@ export function createDateGlobal(
         name,
         length: method.length,
         call: (args, context) => {
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
           const receiver = context?.thisValue;
-          if (name === "toJSON") return dateToJSON(receiver, options.budget, context);
+          if (name === "toJSON") return dateToJSON(receiver, budget, context);
           if (!isSandboxDate(receiver))
             throw new TypeError(`Date#${name} requires a Date receiver.`);
-          options.budget.visitNode();
-          if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, options.budget, context);
-          if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, options.budget, context);
+          budget.visitNode();
+          if (name.startsWith("toLocale")) return formatDateLocale(name, dateTime(receiver), args, budget, context);
+          if (name.startsWith("set")) return coerceDateSetter(name, receiver, args, budget, context);
           const value = method.invoke(receiver, args);
           return typeof value === "string"
-            ? options.budget.allocateString(value)
+            ? budget.allocateString(value)
             : (value as SandboxValue);
         }
       })
@@ -141,11 +151,12 @@ export function createDateGlobal(
   const toTemporalInstant = createSandboxClosure({
     guest: true, sandbox: true, name: "toTemporalInstant", length: 0,
     call: (_args, context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       const receiver = context?.thisValue;
       if (!isSandboxDate(receiver)) throw new TypeError("Date#toTemporalInstant requires a Date receiver.");
       const result = createSandboxTemporalInstant(BigInt(dateTime(receiver)) * 1000000n);
-      setSandboxPrototype(result, getFunctionRealmPrototype(toTemporalInstant, "Temporal.Instant", null), options.budget);
-      createDataCheckpoint(options.budget, context)(result, 0, true);
+      setSandboxPrototype(result, getFunctionRealmPrototype(toTemporalInstant, "Temporal.Instant", null), budget);
+      createDataCheckpoint(budget, context)(result, 0, true);
       return result;
     }
   });
@@ -156,10 +167,11 @@ export function createDateGlobal(
     name: "[Symbol.toPrimitive]",
     length: 1,
     call: ([hint], context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       const receiver = context?.thisValue;
       if (receiver === null || typeof receiver !== "object") throw new TypeError("Date primitive conversion requires an object receiver.");
       if (hint !== "string" && hint !== "default" && hint !== "number") throw new TypeError("Invalid Date primitive conversion hint.");
-      return objectToPrimitive(receiver, options.budget, context, new Set(), hint === "number" ? "number" : "string", true);
+      return objectToPrimitive(receiver, budget, context, new Set(), hint === "number" ? "number" : "string", true);
     }
   }));
   const properties = materializeFunctionProperties(constructor);

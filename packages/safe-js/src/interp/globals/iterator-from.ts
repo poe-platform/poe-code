@@ -11,13 +11,14 @@ import { retainValues } from "../resources.js";
 import { createIteratorResult } from "../iterator-result.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
-export function installIteratorFrom(constructor: SandboxClosure, budget: Budget): void {
-  const stringPrototype = getBoxedPrototype("", budget);
+export function installIteratorFrom(constructor: SandboxClosure, realmBudget: Budget): void {
+  const stringPrototype = getBoxedPrototype("", realmBudget);
   const prototype: SandboxObject = createIntrinsicObject();
-  setSandboxPrototype(prototype, resolveIntrinsicIdentity(budget, '["%IteratorPrototype%"]'));
+  setSandboxPrototype(prototype, resolveIntrinsicIdentity(realmBudget, '["%IteratorPrototype%"]'));
   for (const name of ["next", "return"] as const) {
     Object.defineProperty(prototype, name, {writable:true,configurable:true,value:createSandboxClosure({
       guest:true,sandbox:true,name,length:0,call:async (_args,context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver=context?.thisValue;
         context=callContext(context);
         const state=receiver !== null && typeof receiver === "object" ? iteratorWrapperStates.get(receiver) : undefined;
@@ -30,6 +31,7 @@ export function installIteratorFrom(constructor: SandboxClosure, budget: Budget)
     })});
   }
   const from=createSandboxClosure({guest:true,sandbox:true,name:"from",length:1,call:async ([input],context)=>{
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     context=callContext(context);
     if (input === null || (typeof input !== "object" && typeof input !== "string"))
       throw new TypeError("Iterator.from requires an object or string.");
@@ -53,24 +55,24 @@ export function installIteratorFrom(constructor: SandboxClosure, budget: Budget)
     } finally {release()}
   }});
   Object.defineProperty(materializeFunctionProperties(constructor),"from",{value:from,writable:true,configurable:true});
-  registerBuiltinIdentities(budget,{Iterator:constructor,"%WrapForValidIteratorPrototype%":prototype});
-  registerIntrinsicFunction(budget,from);
-  registerIntrinsicObject(budget,prototype);
+  registerBuiltinIdentities(realmBudget,{Iterator:constructor,"%WrapForValidIteratorPrototype%":prototype});
+  registerIntrinsicFunction(realmBudget,from);
+  registerIntrinsicObject(realmBudget,prototype);
 
   function callContext(context?: SandboxCallContext): SandboxCallContext {
     const caller: SandboxCallContext = {
       ...context, stack: context?.stack ?? [], thisValue: context?.thisValue,
       getProperty: context?.getProperty ?? ((value,key)=>{
-        if (typeof value !== "string") return sandboxGetProperty(value,key,value,budget,bridge);
+        if (typeof value !== "string") return sandboxGetProperty(value,key,value,realmBudget,bridge);
         const box = createSandboxBox(value);
-        setSandboxPrototype(box, stringPrototype ?? null, budget);
-        return sandboxGetProperty(box,key,value,budget,bridge);
+        setSandboxPrototype(box, stringPrototype ?? null, realmBudget);
+        return sandboxGetProperty(box,key,value,realmBudget,bridge);
       })
     };
     const bridge: SandboxCallContext = {
       ...caller,
       invokeClosure: context?.invokeClosure ?? ((callee,args,receiver,construct,newTarget)=>
-        invokeBuiltinClosure(callee,args,budget,caller,receiver,construct,newTarget))
+        invokeBuiltinClosure(callee,args,realmBudget,caller,receiver,construct,newTarget))
     };
     return bridge;
   }

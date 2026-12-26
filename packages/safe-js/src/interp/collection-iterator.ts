@@ -32,7 +32,7 @@ export function createSandboxCollectionIterator(
   budget?: Budget
 ): SandboxCollectionIterator {
   const iterator = restoreSandboxCollectionIterator({ collection, collectionKind: collection.kind, method, index: 0, exhausted: false });
-  const prototype = budget === undefined ? undefined : collectionIteratorPrototypes.get(budget)?.[collection.kind];
+  const prototype = budget === undefined ? undefined : collectionIteratorPrototypes.get(budget.realm)?.[collection.kind];
   if (prototype !== undefined) setSandboxPrototype(iterator, prototype, budget);
   return iterator;
 }

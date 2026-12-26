@@ -13,11 +13,12 @@ import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallCon
 
 const supportedLocalesOf = Intl.NumberFormat.supportedLocalesOf;
 
-export function createNumberFormatConstructor(budget: Budget): SandboxClosure {
+export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const formatTarget = createSandboxClosure({
     guest: true, sandbox: true, name: "", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       numberFormatState(context?.thisValue);
       let value: string | number | bigint = 0;
       const release = retainValues(budget, () => [context?.thisValue, value]);
@@ -27,9 +28,10 @@ export function createNumberFormatConstructor(budget: Budget): SandboxClosure {
       } finally { release(); }
     }
   });
-  registerBuiltinIdentities(budget, { "%NumberFormatFormat%": formatTarget });
-  registerIntrinsicFunction(budget, formatTarget);
+  registerBuiltinIdentities(realmBudget, { "%NumberFormatFormat%": formatTarget });
+  registerIntrinsicFunction(realmBudget, formatTarget);
   const initialize = async ([input, options]: readonly SandboxValue[], context?: SandboxCallContext): Promise<SandboxValue> => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     const target = context?.newTarget;
     let selected = target === undefined || target === constructor ? prototype
       : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -56,6 +58,7 @@ export function createNumberFormatConstructor(budget: Budget): SandboxClosure {
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -71,11 +74,15 @@ export function createNumberFormatConstructor(budget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "Intl.NumberFormat", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...numberFormatState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateProducedSandboxValue({ ...numberFormatState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true },
     format: { get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get format", length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         const state = numberFormatState(receiver);
         if (state.format === undefined) {
@@ -92,6 +99,7 @@ export function createNumberFormatConstructor(budget: Budget): SandboxClosure {
     Object.defineProperty(prototype, method, { value: createSandboxClosure({
       guest: true, sandbox: true, name: method, length: range ? 2 : 1,
       call: async ([first, second], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         numberFormatState(context?.thisValue);
         if (range && (first === undefined || second === undefined)) throw new TypeError("NumberFormat range requires both values.");
         const values: Array<string | number | bigint> = [];

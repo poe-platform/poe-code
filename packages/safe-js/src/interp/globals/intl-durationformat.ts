@@ -12,12 +12,13 @@ import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure
 
 const supportedLocalesOf = Intl.NumberFormat.supportedLocalesOf;
 
-export function createDurationFormatConstructor(budget: Budget): SandboxClosure {
+export function createDurationFormatConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "DurationFormat", length: 0,
     call: () => { throw new TypeError("Constructor DurationFormat requires 'new'."); },
     construct: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -41,6 +42,7 @@ export function createDurationFormatConstructor(budget: Budget): SandboxClosure 
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -56,13 +58,17 @@ export function createDurationFormatConstructor(budget: Budget): SandboxClosure 
     [Symbol.toStringTag]: { value: "Intl.DurationFormat", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...durationFormatState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateProducedSandboxValue({ ...durationFormatState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true }
   });
   for (const method of ["format", "formatToParts"] as const) {
     Object.defineProperty(prototype, method, { value: createSandboxClosure({
       guest: true, sandbox: true, name: method, length: 1,
       call: async ([input], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         const { settings } = durationFormatState(receiver);
         const release = retainValues(budget, () => [receiver, input]);

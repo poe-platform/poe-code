@@ -11,10 +11,11 @@ const alphabets = {
 };
 type ChunkMode = "loose" | "strict" | "stop-before-partial";
 
-export function installUint8Base64(budget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
+export function installUint8Base64(realmBudget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
   const fromBase64 = createSandboxClosure({
     guest: true, sandbox: true, name: "fromBase64", length: 1,
     call: async ([text, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (typeof text !== "string") throw new TypeError("Base64 input must be a string.");
       const release = retainValues(budget, () => [text, options]);
       try {
@@ -31,13 +32,14 @@ export function installUint8Base64(budget: Budget, constructor: SandboxClosure, 
   Object.defineProperty(materializeFunctionProperties(constructor), "fromBase64", {
     value: fromBase64, writable: true, configurable: true
   });
-  registerIntrinsicFunction(budget, fromBase64);
+  registerIntrinsicFunction(realmBudget, fromBase64);
   Object.defineProperties(prototype, {
     toBase64: {
       writable: true, configurable: true,
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "toBase64", length: 0,
         call: async ([options], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           const release = retainValues(budget, () => [value, options]);
           try {
@@ -63,6 +65,7 @@ export function installUint8Base64(budget: Budget, constructor: SandboxClosure, 
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "setFromBase64", length: 1,
         call: async ([text, options], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           if (typeof text !== "string") throw new TypeError("Base64 input must be a string.");
           const release = retainValues(budget, () => [value, text, options]);

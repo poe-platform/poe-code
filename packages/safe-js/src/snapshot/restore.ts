@@ -4,7 +4,7 @@ import {enqueueThenableInvocation} from "../interp/promise.js";
 import {parseSourceModule} from "../parse/source-module.js";
 import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
 import { promiseCancellationOwners } from "../interp/cancel.js";
-import { activeFunctionRealmPrototypes } from "../interp/function-realm.js";
+import { activeFunctionRealmPrototypes, intrinsicRealmContexts } from "../interp/function-realm.js";
 import { prepareLegacyBlockFunctions, prepareLegacyEvalFunctions } from "../interp/legacy-block-functions.js";
 import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
@@ -27,7 +27,7 @@ import { isSandboxSharedArrayBuffer } from "../interp/shared-array-buffer.js";
 import { runResources, withRunResources } from "../interp/resources.js";
 import { createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
 import { createBuiltinBindings } from "../interp/globals.js";
-import { listIntrinsicIdentities, resolveIntrinsicIdentity } from "../interp/intrinsics.js";
+import { listIntrinsicIdentities, resolveIntrinsicIdentity, getRealmGlobalObject } from "../interp/intrinsics.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
 import { createMappedSandboxArguments, mappedArgumentStates, sandboxArgumentsBrand, unrestrictedArgumentObjects } from "../interp/arguments.js";
 import { getArrayValuesIntrinsic, markDescriptorObject } from "../interp/object-model.js";
@@ -79,7 +79,7 @@ import { createSandboxDateTimeFormat, dateTimeFormatState } from "../interp/intl
 import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
-import { createCoercionContext, evaluateNode, intrinsicRealmContexts, Scope, setSandboxProperty } from "../interp/interpreter.js";
+import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
@@ -1904,6 +1904,33 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     } else if (serialized.kind === "intrinsic") {
       valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
       value = resolveIntrinsicIdentity(valueBudget, serialized.id) as RuntimeSnapshotValue;
+      if (serialized.globalScope !== undefined) state.initializeIterators.push(() => {
+        const scope = state.guestScopes.get((serialized.globalScope as SerializedReferenceValue).id);
+        const realm = activeFunctionRealmPrototypes.get(valueBudget.realm);
+        if (scope === undefined || realm === undefined || scope.globalScope() !== scope)
+          throw new TypeError("Invalid intrinsic global scope.");
+        const frame = scope.captureFrame();
+        const globalObject = getRealmGlobalObject(valueBudget);
+        if ((frame.objectEnvironment !== undefined && frame.objectEnvironment !== globalObject) || (frame.globalEnvironment === true &&
+            frame.parent?.captureFrame().objectEnvironment !== globalObject))
+          throw new TypeError("Invalid intrinsic global scope.");
+        if (frame.globalEnvironment !== true) {
+          for (const candidate of state.guestScopes.values()) {
+            const global = candidate.captureFrame();
+            if ((global.globalEnvironment === true && global.parent?.captureFrame().objectEnvironment === globalObject) ||
+                (frame.objectEnvironment === undefined && global.objectEnvironment === globalObject))
+              throw new TypeError("Invalid intrinsic global scope.");
+          }
+        }
+        const current = intrinsicRealmContexts.get(realm);
+        if (current !== undefined && current.scope !== scope) throw new TypeError("Conflicting intrinsic global scopes.");
+        intrinsicRealmContexts.set(realm, {
+          scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
+          onYield: state.onYield, onAwaitReady: state.onAwaitReady, shouldCheckpoint: state.shouldCheckpoint, signal: state.signal,
+          callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
+          stats: {currentDataSize: 0, nodeVisits: 0, peakDataSize: 0}
+        });
+      });
       if (serialized.symbolRegistry !== undefined) state.initializeIterators.push(() => {
         const registry = isSandboxClosure(value) ? symbolRegistryOrigins.get(value) : undefined;
         if (registry === undefined) throw new TypeError("Invalid symbol registry owner.");
@@ -2189,7 +2216,7 @@ function restoreGuestGenerator(
   origin.blockScopes = blockScopes;
   if (serialized.state === "done") void channel.return();
   state.initializeIterators.push(() => {
-    const realm = activeFunctionRealmPrototypes.get(context.budget);
+    const realm = activeFunctionRealmPrototypes.get(context.budget.realm);
     if (realm !== undefined && !intrinsicRealmContexts.has(realm))
       intrinsicRealmContexts.set(realm, {...context, scope: scope.globalScope()});
     if (serialized.syncFrame !== undefined && serialized.executionRoot?.script && !serialized.executionRoot.strict && node.type === "BlockStatement")

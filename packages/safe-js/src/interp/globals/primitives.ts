@@ -31,7 +31,7 @@ export function createPrimitiveConstructor(
     ): BoxedPrimitive | Promise<BoxedPrimitive>;
     properties?: SandboxObject;
   },
-  budget: Budget
+  realmBudget: Budget
 ): SandboxClosure {
   const initial: BoxedPrimitive = { Number: 0, String: "", Boolean: false }[options.name];
   const kind = typeof initial as BoxedKind;
@@ -39,11 +39,11 @@ export function createPrimitiveConstructor(
   const allocate = (value: BoxedPrimitive, context?: SandboxCallContext) => {
     const box = createSandboxBox(value);
     const finish = (selectedPrototype: SandboxValue) => {
-      budget.chargeDataUsage(measureSandboxData([box]));
+      realmBudget.chargeDataUsage(measureSandboxData([box]));
       setSandboxPrototype(box,
         typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
           : getFunctionRealmPrototype(context?.newTarget, options.name, prototype),
-        budget);
+        realmBudget);
       return box;
     };
     if (context?.newTarget !== undefined && context.newTarget !== constructor) {
@@ -93,7 +93,7 @@ export function createPrimitiveConstructor(
     ]
   ]);
   if (kind === "number") {
-    for (const name of numberMethodNames) methods.set(name, getNumberMember(name, budget));
+    for (const name of numberMethodNames) methods.set(name, getNumberMember(name, realmBudget));
   } else {
     methods.set(
       "toString",
@@ -102,12 +102,14 @@ export function createPrimitiveConstructor(
         guest: true,
         name: "toString",
         length: 0,
-        call: (_args, context) =>
-          budget.allocateString(String(primitiveReceiver(context?.thisValue, kind)))
+        call: (_args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+          return budget.allocateString(String(primitiveReceiver(context?.thisValue, kind)));
+        }
       })
     );
     if (kind === "string") {
-      for (const name of stringMethodNames) methods.set(name, getStringMember("", name, budget));
+      for (const name of stringMethodNames) methods.set(name, getStringMember("", name, realmBudget));
       methods.set("trimLeft", methods.get("trimStart")!);
       methods.set("trimRight", methods.get("trimEnd")!);
     }
@@ -116,18 +118,22 @@ export function createPrimitiveConstructor(
     Object.defineProperty(prototype, name, { value, writable: true, configurable: true });
   if (kind === "string") {
     const iteratorPrototype: SandboxObject = createIntrinsicObject();
-    setSandboxPrototype(iteratorPrototype, resolveIntrinsicIdentity(budget, '["%IteratorPrototype%"]'));
+    setSandboxPrototype(iteratorPrototype, resolveIntrinsicIdentity(realmBudget, '["%IteratorPrototype%"]'));
     Object.defineProperties(iteratorPrototype, {
       next: { value: createSandboxClosure({ guest: true, sandbox: true, name: "next", length: 0,
-        call: (_args, context) => nextStringIterator(context?.thisValue, budget)
+        call: (_args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+          return nextStringIterator(context?.thisValue, budget);
+        }
       }), writable: true, configurable: true },
       [Symbol.toStringTag]: { value: "String Iterator", configurable: true }
     });
-    registerBuiltinIdentities(budget, { "%StringIteratorPrototype%": iteratorPrototype });
-    registerIntrinsicObject(budget, iteratorPrototype);
+    registerBuiltinIdentities(realmBudget, { "%StringIteratorPrototype%": iteratorPrototype });
+    registerIntrinsicObject(realmBudget, iteratorPrototype);
     Object.defineProperty(prototype, Symbol.iterator, { value: createSandboxClosure({
       guest: true, sandbox: true, name: "[Symbol.iterator]", length: 0,
       call: async (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || receiver === undefined) throw new TypeError("String iterator requires a receiver.");
         const input = await sandboxString(receiver, budget, context);
@@ -137,6 +143,6 @@ export function createPrimitiveConstructor(
       }
     }), writable: true, configurable: true });
   }
-  installBoxedPrototype(budget, prototype, constructor);
+  installBoxedPrototype(realmBudget, prototype, constructor);
   return constructor;
 }

@@ -19,10 +19,11 @@ import {
 const transferBuffer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "transfer")?.value;
 const resizeBuffer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "resize")?.value;
 
-export function createStructuredCloneGlobal(budget: Budget): SandboxClosure {
+export function createStructuredCloneGlobal(realmBudget: Budget): SandboxClosure {
   return createSandboxClosure({
     guest: true, sandbox: true, name: "structuredClone", length: 1,
     call: (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (args.length === 0) throw new TypeError("structuredClone requires a value argument.");
       const [value, options] = args;
       if (options === undefined || options === null) return cloneStructuredValue(value, [], budget, context);

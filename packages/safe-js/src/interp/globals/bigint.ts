@@ -23,11 +23,14 @@ export function budgetedBigInt(primitive: SandboxValue, budget: Budget, allowNum
     finally { budget.setRetainedDataUsage(allocation, 0); }
 }
 
-export function createBigIntGlobal(budget: Budget) {
+export function createBigIntGlobal(realmBudget: Budget) {
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "BigInt", length: 1,
     construct: () => { throw new TypeError("BigInt cannot be constructed."); },
-    call: ([value], context) => sandboxBigInt(value, budget, context, true)
+    call: ([value], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return sandboxBigInt(value, budget, context, true);
+    }
   });
   const prototype = createIntrinsicObject();
   Object.defineProperties(prototype, {
@@ -40,6 +43,7 @@ export function createBigIntGlobal(budget: Budget) {
     toString: {
       value: createSandboxClosure({ sandbox: true, name: "toString", length: 0,
         call: async ([radix], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = primitiveReceiver(context?.thisValue, "bigint") as bigint;
           const base = radix === undefined ? 10 : await sandboxNumber(radix, budget, context);
           const allocation = {};
@@ -53,7 +57,10 @@ export function createBigIntGlobal(budget: Budget) {
     },
     toLocaleString: {
       value: createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
-        call: (args, context) => formatNumberLocale(primitiveReceiver(context?.thisValue, "bigint") as bigint, args, budget, context) }),
+        call: (args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+          return formatNumberLocale(primitiveReceiver(context?.thisValue, "bigint") as bigint, args, budget, context);
+        } }),
       writable: true, configurable: true
     },
     [Symbol.toStringTag]: { value: "BigInt", configurable: true }
@@ -65,6 +72,7 @@ export function createBigIntGlobal(budget: Budget) {
       writable: true, configurable: true,
       value: createSandboxClosure({ sandbox: true, name, length: 2,
         call: async ([bits, input], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const number = await sandboxNumber(bits, budget, context);
           const width = Number.isNaN(number) ? 0 : Math.trunc(number);
           if (width < 0 || !Number.isSafeInteger(width)) throw new RangeError("Invalid BigInt width.");
@@ -79,6 +87,6 @@ export function createBigIntGlobal(budget: Budget) {
         } })
     });
   }
-  installBoxedPrototype(budget, prototype, constructor, "bigint");
+  installBoxedPrototype(realmBudget, prototype, constructor, "bigint");
   return constructor;
 }

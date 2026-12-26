@@ -20,9 +20,10 @@ type Protocol = {
 };
 
 export function installJointIteratorHelpers(
-  prototype: SandboxObject, constructor: SandboxClosure, budget: Budget, protocol: Protocol
+  prototype: SandboxObject, constructor: SandboxClosure, realmBudget: Budget, protocol: Protocol
 ): (state: IteratorHelperState, operation: "next" | "return", context: SandboxCallContext) => Promise<StepResult> {
   async function closeAll(records: Array<IteratorWrapperState | null>, context: SandboxCallContext, failure?: { error: unknown }): Promise<void> {
+    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
     let failed = failure !== undefined;
     let firstError: unknown = failure?.error;
     const release = retainValues(budget, () => [firstError]);
@@ -41,6 +42,7 @@ export function installJointIteratorHelpers(
   }
 
   async function acquire(value: SandboxValue, context: SandboxCallContext, flattenable: boolean): Promise<IteratorWrapperState> {
+    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
     if (value === null || typeof value !== "object") throw new TypeError("Joint iteration inputs must be objects.");
     let iterator: SandboxValue = value;
     let method: SandboxValue;
@@ -58,6 +60,7 @@ export function installJointIteratorHelpers(
 
   for (const method of ["zip", "zipKeyed"] as const) {
     const closure = createSandboxClosure({ guest: true, sandbox: true, name: method, length: 1, call: async ([inputs, options], caller) => {
+      const budget = realmBudget.forExecution(caller?.execution?.budget ?? realmBudget);
       const context = protocol.callContext(caller);
       if (inputs === null || typeof inputs !== "object") throw new TypeError("Joint iteration inputs must be objects.");
       if (options !== undefined && (options === null || typeof options !== "object")) throw new TypeError("Iterator options must be an object.");
@@ -134,6 +137,7 @@ export function installJointIteratorHelpers(
   }
 
   return async (state, operation, context) => {
+    const budget = realmBudget.forExecution(context.execution?.budget ?? realmBudget);
     const joint = state.joint!;
     if (operation === "return") {
       await closeAll(joint.cursors, context);

@@ -22,7 +22,8 @@ import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, copyA
 import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, dataViewGetters, isSandboxDataView } from "./data-view.js";
 import { internalSymbols } from "./internal-symbols.js";
-import { getIntrinsicIdentity } from "./intrinsics.js";
+import { getIntrinsicIdentity, getRealmGlobalObject } from "./intrinsics.js";
+import { functionRealms, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js";
 import { getCollectionProperties, collectionGuestProperties, copyCollectionPropertiesOperation } from "./collection-properties.js";
@@ -243,6 +244,7 @@ export type SandboxRegex = {
 };
 
 export type SandboxCallContext = {
+  readonly execution?: import("./async.js").AsyncEvaluationContext;
   readonly executeSyncFrame?: (frame: SandboxGenerator) => Promise<SandboxValue>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
@@ -850,7 +852,7 @@ export function* cloneStructuredGraph(
       const nameDescriptor = getSandboxPropertyDescriptor(value, "name", budget);
       current = nameDescriptor === undefined ? undefined : "value" in nameDescriptor ? nameDescriptor.value : yield {descriptor:nameDescriptor,receiver:value};
       const name = structuredCloneErrorNames.find(name => name === current) ?? "Error";
-      const prototype = errorPrototypes.get(budget)?.get(name);
+      const prototype = errorPrototypes.get(budget.realm)?.get(name);
       if (prototype !== undefined) setSandboxPrototype(copy, prototype, budget);
       sandboxErrorTypes.set(copy, name);
       const message = Object.getOwnPropertyDescriptor(value, "message");
@@ -1093,10 +1095,16 @@ function measureSandboxDataWithSeen(
   const collectClosureCaptures = (closure: SandboxClosure, depth: number): CaptureBuffer | undefined => {
     if (options.ignoreClosureCaptures) return;
     const collect = readIndexedClosureCaptures(closure);
-    if (collect !== undefined) {
+    const realm = realmScopeIntrinsics.has(getIntrinsicIdentity(closure) ?? "") ? functionRealms.get(closure) : undefined;
+    const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+    if (collect !== undefined || owner !== undefined) {
       let roots: CaptureBuffer | undefined;
       try {
-        collect(collector.append);
+        collect?.(collector.append);
+        if (owner !== undefined) {
+          for (const root of owner.scope.retainedDataRoots()) collector.append(root);
+          collector.append(getRealmGlobalObject(owner.budget));
+        }
         roots = captures;
         return roots;
       } finally {

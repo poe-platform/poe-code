@@ -13,13 +13,14 @@ import { installJointIteratorHelpers } from "./iterator-zip.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
-export function installLazyIteratorHelpers(common: SandboxObject,budget: Budget,constructor: SandboxClosure): void {
+export function installLazyIteratorHelpers(common: SandboxObject,realmBudget: Budget,constructor: SandboxClosure): void {
   const prototype: SandboxObject=createIntrinsicObject();
   setSandboxPrototype(prototype,common);
   Object.defineProperty(prototype,Symbol.toStringTag,{value:"Iterator Helper",configurable:true});
   for (const operation of ["next","return"] as const) {
     Object.defineProperty(prototype,operation,{writable:true,configurable:true,value:createSandboxClosure({
       guest:true,sandbox:true,name:operation,length:0,call:async (_args,context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         context=callContext(context);
         const receiver=context?.thisValue;
         const state=receiver !== null && typeof receiver === "object" ? iteratorHelperStates.get(receiver) : undefined;
@@ -108,6 +109,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,budget: Budget,
   for (const method of ["map","filter","take","drop","flatMap"] as const) {
     Object.defineProperty(common,method,{writable:true,configurable:true,value:createSandboxClosure({
       guest:true,sandbox:true,name:method,length:1,call:async ([argument],context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         context=callContext(context);
         const receiver=context?.thisValue;
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Iterator helper requires an object.");
@@ -132,6 +134,7 @@ export function installLazyIteratorHelpers(common: SandboxObject,budget: Budget,
     })});
   }
   const concat=createSandboxClosure({guest:true,sandbox:true,name:"concat",length:0,call:async (items,context)=>{
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     context=callContext(context);
     const helper: SandboxObject=Object.create(null);
     const iterables: NonNullable<IteratorHelperState["iterables"]>=[];
@@ -152,44 +155,44 @@ export function installLazyIteratorHelpers(common: SandboxObject,budget: Budget,
     } finally {release()}
   }});
   Object.defineProperty(materializeFunctionProperties(constructor),"concat",{value:concat,writable:true,configurable:true});
-  const jointOperation=installJointIteratorHelpers(prototype,constructor,budget,{callContext,adapter,step});
-  registerBuiltinIdentities(budget,{Iterator:constructor,"%IteratorPrototype%":common,"%IteratorHelperPrototype%":prototype});
-  for (const method of ["zip", "zipKeyed"]) registerIntrinsicFunction(budget,materializeFunctionProperties(constructor)[method] as SandboxClosure);
-  registerIntrinsicFunction(budget,concat);
-  registerIntrinsicObject(budget,prototype);
-  registerIntrinsicObject(budget,common);
+  const jointOperation=installJointIteratorHelpers(prototype,constructor,realmBudget,{callContext,adapter,step});
+  registerBuiltinIdentities(realmBudget,{Iterator:constructor,"%IteratorPrototype%":common,"%IteratorHelperPrototype%":prototype});
+  for (const method of ["zip", "zipKeyed"]) registerIntrinsicFunction(realmBudget,materializeFunctionProperties(constructor)[method] as SandboxClosure);
+  registerIntrinsicFunction(realmBudget,concat);
+  registerIntrinsicObject(realmBudget,prototype);
+  registerIntrinsicObject(realmBudget,common);
 
   function adapter(record: IteratorWrapperState,context: SandboxCallContext): SandboxIterator {
     return {asynchronous:true,next:async ()=>{
       if (!isSandboxClosure(record.next)) throw new TypeError("Iterator next must be callable.");
-      const result=await invokeBuiltinClosure(record.next,[],budget,context,record.iterator);
+      const result=await invokeBuiltinClosure(record.next,[],realmBudget,context,record.iterator);
       if (result === null || typeof result !== "object") throw new TypeError("Iterator result must be an object.");
       return result as unknown as IteratorResult<SandboxValue>;
     },getOperation:async ()=>{
       const method=await context.getProperty!(record.iterator,"return");
       if (method === undefined || method === null) return undefined;
       if (!isSandboxClosure(method)) throw new TypeError("Iterator return must be callable.");
-      return async ()=>await invokeBuiltinClosure(method,[],budget,context,record.iterator) as unknown as IteratorResult<SandboxValue>;
+      return async ()=>await invokeBuiltinClosure(method,[],realmBudget,context,record.iterator) as unknown as IteratorResult<SandboxValue>;
     }};
   }
   async function step(record: IteratorWrapperState,context: SandboxCallContext,skipValue=false): Promise<{value:SandboxValue;done:boolean}> {
     let result: SandboxValue;
-    const release=retainValues(budget,()=>[result]);
+    const release=retainValues(realmBudget,()=>[result]);
     try {
       result=await adapter(record,context).next() as unknown as SandboxValue;
-      if (await context.getProperty!(result,"done")) return createIteratorResult(undefined,true,budget);
-      return createIteratorResult(skipValue ? undefined : await context.getProperty!(result,"value"),false,budget);
+      if (await context.getProperty!(result,"done")) return createIteratorResult(undefined,true,realmBudget);
+      return createIteratorResult(skipValue ? undefined : await context.getProperty!(result,"value"),false,realmBudget);
     } finally {release()}
   }
   function callContext(context?: SandboxCallContext): SandboxCallContext {
     const caller: SandboxCallContext = {
       ...context,stack:context?.stack??[],thisValue:context?.thisValue,
-      getProperty:context?.getProperty??((value,key)=>sandboxGetProperty(value,key,value,budget,bridge))
+      getProperty:context?.getProperty??((value,key)=>sandboxGetProperty(value,key,value,realmBudget,bridge))
     };
     const bridge: SandboxCallContext = {
       ...caller,
       invokeClosure:context?.invokeClosure??((callee,args,receiver,construct,newTarget)=>
-        invokeBuiltinClosure(callee,args,budget,caller,receiver,construct,newTarget))
+        invokeBuiltinClosure(callee,args,realmBudget,caller,receiver,construct,newTarget))
     };
     return bridge;
   }

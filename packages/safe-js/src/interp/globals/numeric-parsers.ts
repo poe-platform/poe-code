@@ -3,13 +3,14 @@ import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import { createSandboxClosure } from "../values.js";
 
-export function createNumericParsers(budget: Budget) {
+export function createNumericParsers(realmBudget: Budget) {
   return {
     parseInt: createSandboxClosure({
       sandbox: true,
       name: "parseInt",
       length: 2,
       call: ([value, radix], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const parse = (text: string): number | Promise<number> => {
           const release = retainValues(budget, () => [text]);
           let convertedRadix: number | Promise<number>;
@@ -39,6 +40,7 @@ export function createNumericParsers(budget: Budget) {
       name: "parseFloat",
       length: 1,
       call: ([value], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const text = sandboxString(value, budget, context);
         return typeof text === "string"
           ? globalThis.parseFloat(text)

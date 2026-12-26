@@ -11,10 +11,11 @@ import { allocateProducedSandboxValue, createSandboxClosure, createSandboxSet, i
 
 export const setOperationNames = ["union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom"] as const;
 
-export function createSetOperation(name: typeof setOperationNames[number], budget: Budget) {
+export function createSetOperation(name: typeof setOperationNames[number], realmBudget: Budget) {
   return createSandboxClosure({
     guest: true, sandbox: true, name, length: 1,
     call: async ([other], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       if (!isSandboxSet(receiver)) throw new TypeError(`Set.prototype.${name} requires a Set receiver.`);
       if (typeof other !== "object" || other === null) throw new TypeError("Expected a set-like object.");

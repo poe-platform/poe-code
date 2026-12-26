@@ -7,10 +7,11 @@ import { toPropertyKey } from "../property-key.js";
 import { retainValues } from "../resources.js";
 import { allocateProducedSandboxValue, createSandboxClosure, createSandboxMap, defineOwnDataProperty, isSandboxClosure, measureSandboxData, type SandboxValue } from "../values.js";
 
-export function createGroupBy(budget: Budget, keyMode: "property" | "identity") {
+export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identity") {
   return createSandboxClosure({
     guest: true, sandbox: true, name: "groupBy", length: 2,
     call: async ([items, callback], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (items === null || items === undefined) throw new TypeError("groupBy requires an iterable.");
       if (!isSandboxClosure(callback)) throw new TypeError("groupBy requires a callable callback.");
       const iterator = context === undefined ? getSandboxIterator(items, budget) : await acquireSandboxIterator(items, budget, context);

@@ -15,11 +15,12 @@ import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "../
 import { readDateTimeFormatOptions } from "../date-locale.js";
 import { canonicalizeGuestLocales } from "../intl-options.js";
 
-export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDatePrototype: object, prototype: SandboxObject): SandboxClosure {
+export function createTemporalPlainMonthDayConstructor(realmBudget: Budget, plainDatePrototype: object, prototype: SandboxObject): SandboxClosure {
   const constructor: SandboxClosure = createSandboxClosure({
     guest: true, sandbox: true, name: "PlainMonthDay", length: 2,
     call: () => { throw new TypeError("Temporal.PlainMonthDay requires new."); },
     construct: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields: number[] = [];
       let result: SandboxValue;
       let selected: SandboxValue;
@@ -56,6 +57,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   for (const name of ["calendarId", "monthCode", "day"] as const) {
     const getter = createSandboxClosure({ guest: true, sandbox: true, name: `get ${name}`, length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainMonthDayFields(context?.thisValue);
         const value = name === "calendarId" ? fields.calendar
           : new Backend.PlainMonthDay(fields.isoMonth, fields.isoDay, fields.calendar, fields.isoYear)[name];
@@ -68,6 +70,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   const methods: SandboxClosure[] = [];
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
     call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
       let locales: string[] = [];
       let options: Record<string, string | number | boolean> = Object.create(null);
@@ -90,6 +93,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   methods.push(toLocaleString);
   const toPlainDate = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDate", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
       if (input === null || typeof input !== "object") throw new TypeError("PlainMonthDay toPlainDate requires a year object.");
       const normalized: Record<string, string | number> = Object.create(null);
@@ -121,6 +125,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   methods.push(toPlainDate);
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
       const result = await readTemporalPlainMonthDay(input, options, budget, context, fields);
       setSandboxPrototype(result, prototype, budget);
@@ -132,6 +137,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   methods.push(withFields);
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainMonthDay(input, options, budget, context);
       setSandboxPrototype(result, prototype, budget);
       createDataCheckpoint(budget, context)(result, 0, true);
@@ -141,6 +147,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainMonthDayFields(context?.thisValue);
       const release = retainValues(budget, () => [fields, input]);
       try {
@@ -154,6 +161,7 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
   for (const name of ["toString", "toJSON"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainMonthDayFields(context?.thisValue);
         let current: SandboxValue;
         const release = retainValues(budget, () => [fields, options, current]);
@@ -177,9 +185,9 @@ export function createTemporalPlainMonthDayConstructor(budget: Budget, plainDate
     call: () => { throw new TypeError("Temporal PlainMonthDay cannot be converted to a primitive value."); }
   });
   Object.defineProperty(prototype, "valueOf", { value: valueOf, writable: true, configurable: true });
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  registerRealmPrototype(budget, "Temporal.PlainMonthDay", prototype);
-  for (const fn of [constructor, ...getters, ...methods, valueOf]) registerIntrinsicFunction(budget, fn);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  registerRealmPrototype(realmBudget, "Temporal.PlainMonthDay", prototype);
+  for (const fn of [constructor, ...getters, ...methods, valueOf]) registerIntrinsicFunction(realmBudget, fn);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }

@@ -68,20 +68,22 @@ export function isSandboxErrorConstructor(value: SandboxValue): value is Sandbox
   return isSandboxClosure(value) && errorConstructorNames.has(value);
 }
 
-function createErrorConstructor(name: ErrorName, budget: Budget, guest: boolean): SandboxClosure {
-  const call = (args: readonly SandboxValue[], context?: Parameters<SandboxClosure["call"]>[1]) =>
-    errorPrototypes.has(budget) ? createNativeError(name, args, budget, context, closure)
+function createErrorConstructor(name: ErrorName, realmBudget: Budget, guest: boolean): SandboxClosure {
+  const call = (args: readonly SandboxValue[], context?: Parameters<SandboxClosure["call"]>[1]) => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+    return errorPrototypes.has(budget.realm) ? createNativeError(name, args, budget, context, closure)
       : createSubsetError(name, args, context?.stack ?? [], budget);
+  };
   const closure = createSandboxClosure({ guest, sandbox: true, call, construct: call, name, length: name === "SuppressedError" ? 3 : name === "AggregateError" ? 2 : 1 });
 
   errorConstructorNames.set(closure, name);
   return closure;
 }
 
-export function createErrorPrototypes(budget: Budget, constructors: ErrorGlobals): void {
+export function createErrorPrototypes(realmBudget: Budget, constructors: ErrorGlobals): void {
   const prototypes = new Map<ErrorName, SandboxObject>();
   for (const name of errorNames) prototypes.set(name, createIntrinsicObject());
-  errorPrototypes.set(budget, prototypes);
+  errorPrototypes.set(realmBudget.realm, prototypes);
   for (const name of errorNames) {
     const constructor = constructors[name];
     const prototype = prototypes.get(name)!;
@@ -91,13 +93,14 @@ export function createErrorPrototypes(budget: Budget, constructors: ErrorGlobals
       constructor: { value: constructor, writable: true, configurable: true }
     });
     Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false });
-    setSandboxPrototype(prototype, name === "Error" ? getSandboxPrototype(Object.create(null), budget) : prototypes.get("Error")!);
+    setSandboxPrototype(prototype, name === "Error" ? getSandboxPrototype(Object.create(null), realmBudget) : prototypes.get("Error")!);
     if (name !== "Error") setSandboxPrototype(constructor, constructors.Error);
   }
   Object.defineProperty(prototypes.get("Error")!, "toString", {
     writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "toString", length: 0,
       call: async (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === null || typeof receiver !== "object") throw new TypeError("Error.prototype.toString requires an object.");
         let name: string | undefined;
@@ -120,11 +123,11 @@ export function createErrorPrototypes(budget: Budget, constructors: ErrorGlobals
   Object.defineProperty(materializeFunctionProperties(constructors.Error), "isError", {
     value: isError, writable: true, configurable: true
   });
-  registerBuiltinIdentities(budget, Object.fromEntries(errorNames.map(name => [name, constructors[name]])));
-  registerIntrinsicFunction(budget, isError);
+  registerBuiltinIdentities(realmBudget, Object.fromEntries(errorNames.map(name => [name, constructors[name]])));
+  registerIntrinsicFunction(realmBudget, isError);
   for (const name of errorNames) {
-    registerIntrinsicFunction(budget, constructors[name]);
-    registerIntrinsicObject(budget, prototypes.get(name)!);
+    registerIntrinsicFunction(realmBudget, constructors[name]);
+    registerIntrinsicObject(realmBudget, prototypes.get(name)!);
   }
 }
 
@@ -135,10 +138,11 @@ async function readErrorProperty(value: SandboxValue, key: PropertyKey, budget: 
 }
 
 async function createNativeError(name: ErrorName, args: readonly SandboxValue[], budget: Budget, context: SandboxCallContext | undefined, constructor: SandboxClosure): Promise<SandboxObject> {
+  budget = budget.forExecution(context?.execution?.budget ?? budget);
   const newTarget = context?.newTarget ?? constructor;
   const candidate = await readErrorProperty(newTarget, "prototype", budget, context);
   const prototype = candidate !== null && typeof candidate === "object" ? candidate
-    : getFunctionRealmPrototype(newTarget, name, errorPrototypes.get(budget)!.get(name)!);
+    : getFunctionRealmPrototype(newTarget, name, errorPrototypes.get(budget.realm)!.get(name)!);
   let error: SandboxObject | undefined;
   let iterator: SandboxIterator | undefined;
   const errors: SandboxValue[] = [];

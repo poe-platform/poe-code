@@ -6,7 +6,7 @@ import { getClosureOrigin } from "./closure-origin.js";
 import { activeFunctionRealmPrototypes, getFunctionRealmPrototype } from "./function-realm.js";
 import { runResources } from "./resources.js";
 import { getIntrinsicIdentity, registerBuiltinIdentities, releaseIntrinsicIdentities } from "./intrinsics.js";
-import { releaseTemplateObjects } from "./template-cache.js";
+import { templateRealms } from "./template-cache.js";
 import { isSandboxDate } from "./date.js";
 import { isSandboxTemporalInstant } from "./temporal-instant.js";
 import { isSandboxTemporalDuration } from "./temporal-duration.js";
@@ -472,74 +472,74 @@ export function getGuestFunctionProperty(closure: SandboxClosure, key: PropertyK
 
 export function installObjectPrototype(budget: Budget, prototype: SandboxObject, constructor: SandboxClosure): void {
   storePrototype(prototype, null);
-  intrinsicPrototypes.set(budget, prototype);
+  intrinsicPrototypes.set(budget.realm, prototype);
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function installFunctionPrototype(budget: Budget, prototype: SandboxClosure): void {
-  functionPrototypes.set(budget, prototype);
+  functionPrototypes.set(budget.realm, prototype);
   registerBuiltinIdentities(budget, { "%FunctionPrototype%": prototype });
   registerIntrinsicFunction(budget, prototype);
   registerIntrinsicObject(budget, materializeFunctionProperties(prototype));
 }
 
 export function installBoxedPrototype(budget: Budget, prototype: SandboxObject, constructor: SandboxClosure, kind: BoxedKind = typeof boxedValue(prototype) as BoxedKind): void {
-  let state = boxedPrototypes.get(budget);
-  if (state === undefined) boxedPrototypes.set(budget, state = new Map());
+  let state = boxedPrototypes.get(budget.realm);
+  if (state === undefined) boxedPrototypes.set(budget.realm, state = new Map());
   state.set(kind, prototype);
   initialBoxedMethods.set(prototype, new Map(Object.entries(Object.getOwnPropertyDescriptors(prototype)).map(([key, descriptor]) => [key, descriptor.value])));
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function getBoxedPrototype(value: BoxedPrimitive, budget: Budget): SandboxObject | undefined {
-  return boxedPrototypes.get(budget)?.get(typeof value as BoxedKind);
+  return boxedPrototypes.get(budget.realm)?.get(typeof value as BoxedKind);
 }
 
 export function installRegexPrototype(budget: Budget, prototype: SandboxObject, constructor: SandboxClosure): void {
-  regexPrototypes.set(budget, prototype);
-  initialRegexDescriptors.set(budget, Object.getOwnPropertyDescriptors(prototype));
+  regexPrototypes.set(budget.realm, prototype);
+  initialRegexDescriptors.set(budget.realm, Object.getOwnPropertyDescriptors(prototype));
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function installCollectionPrototype(budget: Budget, name: "Map" | "Set", prototype: SandboxObject, constructor: SandboxClosure): void {
-  let state = collectionPrototypes.get(budget);
-  if (state === undefined) collectionPrototypes.set(budget, state = new Map());
+  let state = collectionPrototypes.get(budget.realm);
+  if (state === undefined) collectionPrototypes.set(budget.realm, state = new Map());
   state.set(name, prototype);
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function installPromisePrototype(budget: Budget, prototype: SandboxObject, constructor: SandboxClosure): void {
-  promisePrototypes.set(budget, prototype);
+  promisePrototypes.set(budget.realm, prototype);
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function installDatePrototype(budget: Budget, prototype: SandboxObject, constructor: SandboxClosure): void {
-  datePrototypes.set(budget, prototype);
+  datePrototypes.set(budget.realm, prototype);
   registerIntrinsicPrototype(budget, prototype, constructor);
 }
 
 export function installArrayPrototype(budget: Budget, prototype: SandboxValue[], constructor: SandboxClosure): void {
-  arrayPrototypes.set(budget, prototype);
-  storePrototype(prototype, intrinsicPrototypes.get(budget) ?? null);
+  arrayPrototypes.set(budget.realm, prototype);
+  storePrototype(prototype, intrinsicPrototypes.get(budget.realm) ?? null);
   initialArrayMethods.set(prototype, new Map(Object.entries(Object.getOwnPropertyDescriptors(prototype)).map(([key, descriptor]) => [key, descriptor.value])));
   registerIntrinsicPrototype(budget, prototype as unknown as SandboxObject, constructor);
 }
 
 export function getArrayValuesIntrinsic(budget: Budget): SandboxValue | undefined {
-  const prototype = arrayPrototypes.get(budget);
+  const prototype = arrayPrototypes.get(budget.realm);
   return prototype === undefined ? undefined : initialArrayMethods.get(prototype)?.get("values");
 }
 
 export function isDefaultArrayMethod(value: SandboxValue[], key: string, budget: Budget): boolean {
-  const prototype = arrayPrototypes.get(budget);
+  const prototype = arrayPrototypes.get(budget.realm);
   return prototype !== undefined && getSandboxPrototype(value, budget) === prototype &&
     !Object.hasOwn(value, key) && initialArrayMethods.get(prototype)?.has(key) === true &&
     Object.getOwnPropertyDescriptor(prototype, key)?.value === initialArrayMethods.get(prototype)?.get(key);
 }
 
 export function hasRegexPropertyOverride(value: SandboxValue, keys: readonly string[], budget: Budget): boolean {
-  const initial = initialRegexDescriptors.get(budget);
-  const prototype = regexPrototypes.get(budget);
+  const initial = initialRegexDescriptors.get(budget.realm);
+  const prototype = regexPrototypes.get(budget.realm);
   const defaultPrototype = isSandboxRegex(value) && prototype !== undefined && getSandboxPrototype(value, budget) === prototype;
   return keys.some(key => {
     const current = defaultPrototype
@@ -567,7 +567,7 @@ function registerIntrinsicPrototype(
   constructor: SandboxClosure
 ): void {
   if (constructor.name === undefined) throw new TypeError("Intrinsic constructors require an installation name.");
-  const parent = intrinsicPrototypes.get(budget);
+  const parent = intrinsicPrototypes.get(budget.realm);
   if (parent !== undefined && !hasExplicitSandboxPrototype(prototype)) storePrototype(prototype, parent);
   registerBuiltinIdentities(budget, { [constructor.name]: constructor });
   const methods = [prototype, materializeFunctionProperties(constructor)]
@@ -596,7 +596,7 @@ export function registerIntrinsicObject(budget: Budget, value: SandboxObject, tr
 // Only builtin installation may replace a partially initialized baseline.
 // Ordinary repeated registration must keep charging earlier guest mutations.
 export function completeIntrinsicObjectInitialization(budget: Budget, value: SandboxObject | SandboxClosure): void {
-  for (const records of intrinsicRetentionGroups.get(budget)?.values() ?? []) {
+  for (const records of intrinsicRetentionGroups.get(budget.realm)?.values() ?? []) {
     const record = records.find(record => record.target === value);
     if (record === undefined) continue;
     Object.assign(record, captureIntrinsicRecords([value])[0]);
@@ -639,8 +639,8 @@ function trackIntrinsicState(
   owner: object,
   targets: Array<SandboxObject | SandboxClosure>
 ): void {
-  let roots = intrinsicPrototypeRoots.get(budget);
-  if (roots === undefined) intrinsicPrototypeRoots.set(budget, (roots = new Set()));
+  let roots = intrinsicPrototypeRoots.get(budget.realm);
+  if (roots === undefined) intrinsicPrototypeRoots.set(budget.realm, (roots = new Set()));
   roots.add(root);
   const records = captureIntrinsicRecords(targets);
   for (const { value } of records) intrinsicRetentionTables.add(value);
@@ -670,10 +670,10 @@ function trackIntrinsicState(
       );
     })
   );
-  let retainedTargets = intrinsicRetentionTargets.get(budget);
-  if (retainedTargets === undefined) intrinsicRetentionTargets.set(budget, retainedTargets = new WeakSet());
-  let groups = intrinsicRetentionGroups.get(budget);
-  if (groups === undefined) intrinsicRetentionGroups.set(budget, groups = new Map());
+  let retainedTargets = intrinsicRetentionTargets.get(budget.realm);
+  if (retainedTargets === undefined) intrinsicRetentionTargets.set(budget.realm, retainedTargets = new WeakSet());
+  let groups = intrinsicRetentionGroups.get(budget.realm);
+  if (groups === undefined) intrinsicRetentionGroups.set(budget.realm, groups = new Map());
   let retainedRecords = groups.get(root);
   if (retainedRecords === undefined) groups.set(root, retainedRecords = []);
   for (const record of records) {
@@ -734,20 +734,20 @@ function trackIntrinsicState(
 }
 
 export function releaseObjectPrototype(budget: Budget): void {
-  releaseTemplateObjects(budget);
+  // Escaped functions still use this realm's template identities after close.
+  // Drop the run's accounting root; the weak budget key owns the cache lifetime.
+  const templates = templateRealms.get(budget.realm);
+  if (templates !== undefined) budget.setRetainedValues(templates, undefined);
   releaseIntrinsicIdentities(budget);
-  for (const prototype of intrinsicPrototypeRoots.get(budget) ?? []) budget.setRetainedValues(prototype, undefined);
-  intrinsicPrototypeRoots.delete(budget);
-  intrinsicRetentionTargets.delete(budget);
-  intrinsicRetentionGroups.delete(budget);
-  collectionPrototypes.delete(budget);
-  // Keep object, array, boxed, Date, RegExp, Error, Promise and generator lookups for live SDK closures
+  for (const prototype of intrinsicPrototypeRoots.get(budget.realm) ?? []) budget.setRetainedValues(prototype, undefined);
+  intrinsicPrototypeRoots.delete(budget.realm);
+  intrinsicRetentionTargets.delete(budget.realm);
+  intrinsicRetentionGroups.delete(budget.realm);
+  // Keep object, array, collection, buffer, boxed, Date, RegExp, Error, Promise and generator lookups for live SDK closures
   // that create values in this realm. Weak budget keys bound their lifetimes;
   // accounting roots above are still released.
-  functionPrototypes.delete(budget);
-  typedArrayPrototypes.delete(budget);
-  arrayBufferPrototypes.delete(budget);
-  initialRegexDescriptors.delete(budget);
+  functionPrototypes.delete(budget.realm);
+  initialRegexDescriptors.delete(budget.realm);
 }
 
 export function getSandboxPrototype(value: object, budget?: Budget): object | null {
@@ -756,43 +756,43 @@ export function getSandboxPrototype(value: object, budget?: Budget): object | nu
   const explicit = prototypes.get(value);
   if (explicit !== undefined) return explicit;
   if (budget === undefined) return null;
-  if (isSandboxTemporalInstant(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.Instant") ?? null;
-  if (isSandboxTemporalDuration(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.Duration") ?? null;
-  if (isSandboxTemporalPlainTime(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.PlainTime") ?? null;
-  if (isSandboxTemporalPlainDateTime(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.PlainDateTime") ?? null;
-  if (isSandboxTemporalPlainDate(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.PlainDate") ?? null;
-  if (isSandboxTemporalPlainMonthDay(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.PlainMonthDay") ?? null;
-  if (isSandboxTemporalPlainYearMonth(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.PlainYearMonth") ?? null;
-  if (isSandboxTemporalZonedDateTime(value)) return activeFunctionRealmPrototypes.get(budget)?.get("Temporal.ZonedDateTime") ?? null;
-  if (isSandboxSharedArrayBuffer(value)) return sharedArrayBufferPrototypes.get(budget) ?? null;
-  if (isSandboxArrayBuffer(value)) return budget === undefined ? null : arrayBufferPrototypes.get(budget) ?? null;
-  if (isSandboxDataView(value)) return dataViewPrototypes.get(budget) ?? null;
-  if (isNumericTypedArray(value)) return budget === undefined ? null : typedArrayPrototypes.get(budget)?.get(typedArrayStorage(value).Native) ?? null;
+  if (isSandboxTemporalInstant(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.Instant") ?? null;
+  if (isSandboxTemporalDuration(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.Duration") ?? null;
+  if (isSandboxTemporalPlainTime(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.PlainTime") ?? null;
+  if (isSandboxTemporalPlainDateTime(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.PlainDateTime") ?? null;
+  if (isSandboxTemporalPlainDate(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.PlainDate") ?? null;
+  if (isSandboxTemporalPlainMonthDay(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.PlainMonthDay") ?? null;
+  if (isSandboxTemporalPlainYearMonth(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.PlainYearMonth") ?? null;
+  if (isSandboxTemporalZonedDateTime(value)) return activeFunctionRealmPrototypes.get(budget.realm)?.get("Temporal.ZonedDateTime") ?? null;
+  if (isSandboxSharedArrayBuffer(value)) return sharedArrayBufferPrototypes.get(budget.realm) ?? null;
+  if (isSandboxArrayBuffer(value)) return budget === undefined ? null : arrayBufferPrototypes.get(budget.realm) ?? null;
+  if (isSandboxDataView(value)) return dataViewPrototypes.get(budget.realm) ?? null;
+  if (isNumericTypedArray(value)) return budget === undefined ? null : typedArrayPrototypes.get(budget.realm)?.get(typedArrayStorage(value).Native) ?? null;
   // Host transport records are data-only. Resolve their default prototype in
   // the receiving realm without persisting executable intrinsic graphs.
   const errorType = sandboxErrorTypes.get(value);
   if (budget !== undefined && errorType !== undefined) {
-    const prototype = errorPrototypes.get(budget)?.get(errorType);
+    const prototype = errorPrototypes.get(budget.realm)?.get(errorType);
     if (prototype !== undefined) return prototype;
   }
   if (budget !== undefined && isSandboxClosure(value) && runResources.getStore()?.functionSourceText !== false) {
     const node = getClosureOrigin(value)?.node;
     if (node?.async && (node.type === "ArrowFunctionExpression" || !node.generator))
-      return getFunctionRealmPrototype(value, "AsyncFunction", asyncFunctionPrototypes.get(budget) ?? functionPrototypes.get(budget) ?? null);
-    return getFunctionRealmPrototype(value, "Function", functionPrototypes.get(budget) ?? null);
+      return getFunctionRealmPrototype(value, "AsyncFunction", asyncFunctionPrototypes.get(budget.realm) ?? functionPrototypes.get(budget.realm) ?? null);
+    return getFunctionRealmPrototype(value, "Function", functionPrototypes.get(budget.realm) ?? null);
   }
-  if (budget !== undefined && Array.isArray(value)) return arrayPrototypes.get(budget) ?? null;
-  if (budget !== undefined && isSandboxDate(value)) return datePrototypes.get(budget) ?? null;
-  if (budget !== undefined && isSandboxPromise(value)) return promisePrototypes.get(budget) ?? null;
+  if (budget !== undefined && Array.isArray(value)) return arrayPrototypes.get(budget.realm) ?? null;
+  if (budget !== undefined && isSandboxDate(value)) return datePrototypes.get(budget.realm) ?? null;
+  if (budget !== undefined && isSandboxPromise(value)) return promisePrototypes.get(budget.realm) ?? null;
   if (budget !== undefined && (isSandboxMap(value) || isSandboxSet(value)))
-    return collectionPrototypes.get(budget)?.get(isSandboxMap(value) ? "Map" : "Set") ?? null;
-  if (budget !== undefined && isSandboxRegex(value)) return regexPrototypes.get(budget) ?? null;
+    return collectionPrototypes.get(budget.realm)?.get(isSandboxMap(value) ? "Map" : "Set") ?? null;
+  if (budget !== undefined && isSandboxRegex(value)) return regexPrototypes.get(budget.realm) ?? null;
   if (budget !== undefined && isSandboxBox(value)) {
     const prototype = getBoxedPrototype(boxedValue(value), budget);
     if (prototype !== undefined && prototype !== value) return prototype;
   }
   return budget !== undefined && !isSandboxClosure(value) && isPrototypeRecord(value)
-    ? intrinsicPrototypes.get(budget) ?? null
+    ? intrinsicPrototypes.get(budget.realm) ?? null
     : null;
 }
 
@@ -901,7 +901,7 @@ export function setSandboxPrototype(
   budget?: Budget,
   throwOnFailure = true
 ): boolean {
-  if (budget !== undefined && intrinsicPrototypes.get(budget) === value && prototype !== null) {
+  if (budget !== undefined && intrinsicPrototypes.get(budget.realm) === value && prototype !== null) {
     if (!throwOnFailure) return false;
     throw new TypeError("Object.prototype has an immutable null prototype.");
   }

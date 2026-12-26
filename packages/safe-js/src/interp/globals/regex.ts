@@ -35,18 +35,19 @@ export function installRegExpIteratorPrototype(budget: Budget): void {
     next: { value: getRegExpIteratorMember("next", budget), writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "RegExp String Iterator", configurable: true }
   });
-  regexpIteratorPrototypes.set(budget, prototype);
+  regexpIteratorPrototypes.set(budget.realm, prototype);
   registerBuiltinIdentities(budget, { "%RegExpStringIteratorPrototype%": prototype });
   registerIntrinsicObject(budget, prototype);
 }
 
 export function createRegexGlobals(options: { budget: Budget; compileOwner?: CompileOwner }): { RegExp: SandboxClosure } {
   const invoke = (construct: boolean) => async (args: readonly SandboxValue[], context?: SandboxCallContext) => {
-    const selected = options.compileOwner ?? context?.compilation?.owner;
+    const budget = context?.execution === undefined ? options.budget : options.budget.forExecution(context.execution.budget);
+    const selected = context?.execution === undefined ? options.compileOwner ?? context?.compilation?.owner : context.compilation?.owner;
     if (context?.compilation?.owner !== undefined && selected !== context.compilation.owner) {
       throw new SandboxError("reentry");
     }
-    const operation = options.budget.acquireCompileOwner(false, selected);
+    const operation = budget.acquireCompileOwner(false, selected);
     const compilation = context?.compilation?.owner === operation.owner
       ? context.compilation : new CompileScope(operation.owner);
     let source = "";
@@ -54,12 +55,12 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
     let retainedFlags: SandboxValue;
     let retainedPrototype: SandboxValue;
     const retained = {};
-    options.budget.setRetainedValues(retained, () => [...args, source, retainedSource, retainedFlags, retainedPrototype]);
+    budget.setRetainedValues(retained, () => [...args, source, retainedSource, retainedFlags, retainedPrototype]);
     try {
       const pattern = args[0];
       const flags = args[1];
       const read = (key: PropertyKey) => {
-        const descriptor = getSandboxPropertyDescriptor(pattern, key, options.budget);
+        const descriptor = getSandboxPropertyDescriptor(pattern, key, budget);
         if (context?.getProperty !== undefined) return context.getProperty(pattern, key);
         return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, pattern, context);
       };
@@ -81,11 +82,11 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       if (construct && context?.newTarget !== undefined && context.newTarget !== constructor) {
         retainedPrototype = context.getProperty !== undefined
           ? await context.getProperty(context.newTarget, "prototype")
-          : await readPropertyDescriptor(getSandboxPropertyDescriptor(context.newTarget, "prototype", options.budget) ?? { value: undefined }, context.newTarget, context);
+          : await readPropertyDescriptor(getSandboxPropertyDescriptor(context.newTarget, "prototype", budget) ?? { value: undefined }, context.newTarget, context);
       }
-      source = sourceValue === undefined ? "" : await sandboxString(sourceValue, options.budget, context);
+      source = sourceValue === undefined ? "" : await sandboxString(sourceValue, budget, context);
       retainedSource = undefined;
-      const flagText = flagsValue === undefined ? "" : await sandboxString(flagsValue, options.budget, context);
+      const flagText = flagsValue === undefined ? "" : await sandboxString(flagsValue, budget, context);
       retainedFlags = undefined;
       const regex = createSandboxRegex(
         source,
@@ -96,13 +97,13 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
       setSandboxPrototype(regex,
         typeof retainedPrototype === "object" && retainedPrototype !== null ? retainedPrototype
           : getFunctionRealmPrototype(construct ? context?.newTarget : undefined, "RegExp", prototype),
-        options.budget);
+        budget);
       if (compilation !== context?.compilation) {
-        reconcileCompiledValues(options.budget, [regex], compilation);
+        reconcileCompiledValues(budget, [regex], compilation);
       }
       return regex;
     } finally {
-      options.budget.setRetainedValues(retained, undefined);
+      budget.setRetainedValues(retained, undefined);
       if (compilation !== context?.compilation) compilation.dispose();
       operation.release();
     }
@@ -110,14 +111,15 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
   const constructor = createSandboxClosure({ guest: true, sandbox: true, name: "RegExp", length: 2, call: invoke(false), construct: invoke(true) });
   Object.defineProperty(materializeFunctionProperties(constructor), "escape", {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "escape", length: 1,
-      call: (args) => {
+      call: (args, executionContext) => {
+        const budget = options.budget.forExecution(executionContext?.execution?.budget ?? options.budget);
         const input = args[0];
         if (typeof input !== "string") throw new TypeError("RegExp.escape requires a string.");
         const allocation = {};
         let escaped = "";
         try {
           for (const character of input) {
-            options.budget.visitNode();
+            budget.visitNode();
             const point = character.codePointAt(0)!;
             let part = character;
             if (escaped.length === 0 && ((point >= 48 && point <= 57) ||
@@ -134,11 +136,11 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
                   : `\\u${point.toString(16).padStart(4, "0")}`;
               }
             }
-            options.budget.setRetainedDataUsage(allocation, escaped.length + part.length);
-            escaped = options.budget.allocateString(escaped + part);
+            budget.setRetainedDataUsage(allocation, escaped.length + part.length);
+            escaped = budget.allocateString(escaped + part);
           }
           return escaped;
-        } finally { options.budget.setRetainedDataUsage(allocation, 0); }
+        } finally { budget.setRetainedDataUsage(allocation, 0); }
       }
     }), writable: true, configurable: true
   });
@@ -147,28 +149,29 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
     value: createSandboxClosure({
       guest: true, sandbox: true, name: "compile", length: 2,
       call: async ([pattern, flags], context) => {
+        const budget = context?.execution === undefined ? options.budget : options.budget.forExecution(context.execution.budget);
         const receiver = context?.thisValue;
         if (!isSandboxRegex(receiver)) throw new TypeError("RegExp.compile requires a regex receiver.");
         if (isSandboxRegex(pattern) && flags !== undefined) throw new TypeError("Cannot supply flags with a RegExp pattern.");
-        const selected = options.compileOwner ?? context?.compilation?.owner;
+        const selected = context?.execution === undefined ? options.compileOwner ?? context?.compilation?.owner : context.compilation?.owner;
         if (context?.compilation?.owner !== undefined && selected !== context.compilation.owner) throw new SandboxError("reentry");
-        const operation = options.budget.acquireCompileOwner(false, selected);
+        const operation = budget.acquireCompileOwner(false, selected);
         const compilation = context?.compilation?.owner === operation.owner ? context.compilation : new CompileScope(operation.owner);
         let source = "";
-        const release = retainValues(options.budget, () => [receiver, pattern, flags, source]);
+        const release = retainValues(budget, () => [receiver, pattern, flags, source]);
         try {
           if (isSandboxRegex(pattern)) {
             flags = pattern.flags;
             pattern = pattern.source;
           }
-          source = pattern === undefined ? "" : await sandboxString(pattern, options.budget, context);
-          const flagText = flags === undefined ? "" : await sandboxString(flags, options.budget, context);
+          source = pattern === undefined ? "" : await sandboxString(pattern, budget, context);
+          const flagText = flags === undefined ? "" : await sandboxString(flags, budget, context);
           recompileSandboxRegex(receiver, source, flagText, compilation);
           return receiver;
         } finally {
           release();
           try {
-            if (compilation !== context?.compilation) reconcileCompiledValues(options.budget, [receiver], compilation);
+            if (compilation !== context?.compilation) reconcileCompiledValues(budget, [receiver], compilation);
           } finally {
             if (compilation !== context?.compilation) compilation.dispose();
             operation.release();
@@ -185,23 +188,33 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
   Object.defineProperty(prototype, "constructor", { value: constructor, writable: true, configurable: true });
   Object.defineProperty(prototype, Symbol.search, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.search]", length: 1,
-      call: (args, context) => regexSearch(context?.thisValue, args[0], options.budget, context) }),
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return regexSearch(context?.thisValue, args[0], budget, context);
+      } }),
     writable: true, configurable: true
   });
   Object.defineProperty(prototype, Symbol.match, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.match]", length: 1,
-      call: (args, context) => regexMatch(args[0], context?.thisValue, options.budget, context) }),
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return regexMatch(args[0], context?.thisValue, budget, context);
+      } }),
     writable: true, configurable: true
   });
   Object.defineProperty(prototype, Symbol.replace, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.replace]", length: 2,
-      call: (args, context) => regexReplace(args[0], context?.thisValue, args[1], options.budget,
-        (closure, values) => invokeBuiltinClosure(closure, values, options.budget, context, undefined), context) }),
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return regexReplace(args[0], context?.thisValue, args[1], budget,
+        (closure, values) => invokeBuiltinClosure(closure, values, budget, context, undefined), context);
+      } }),
     writable: true, configurable: true
   });
   Object.defineProperty(prototype, Symbol.matchAll, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.matchAll]", length: 1,
       call: async (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
         const target = context?.thisValue;
         if (target === null || typeof target !== "object") throw new TypeError("RegExp matchAll requires an object receiver.");
         let input: SandboxValue = args[0];
@@ -210,14 +223,14 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
         let field: SandboxValue;
         let flags: string | undefined;
         let matcher: SandboxValue;
-        const release = retainValues(options.budget, () => [target, input, string, species, field, flags, matcher]);
+        const release = retainValues(budget, () => [target, input, string, species, field, flags, matcher]);
         const read = (value: SandboxValue, key: PropertyKey) => {
           if (context?.getProperty !== undefined) return context.getProperty(value, key);
-          const descriptor = getSandboxPropertyDescriptor(value, key, options.budget);
+          const descriptor = getSandboxPropertyDescriptor(value, key, budget);
           return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
         };
         try {
-          string = await sandboxString(input, options.budget, context);
+          string = await sandboxString(input, budget, context);
           input = undefined;
           field = await read(target, "constructor");
           species = constructor;
@@ -229,15 +242,15 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
           field = undefined;
           if (!isSandboxClosure(species) || species.construct === undefined) throw new TypeError("RegExp species must be a constructor.");
           field = await read(target, "flags");
-          flags = await sandboxString(field, options.budget, context);
+          flags = await sandboxString(field, budget, context);
           field = undefined;
-          matcher = await invokeBuiltinClosure(species, [target, flags], options.budget, context, undefined, true);
+          matcher = await invokeBuiltinClosure(species, [target, flags], budget, context, undefined, true);
           field = await read(target, "lastIndex");
-          const cursor = normalizeLastIndex(await sandboxNumber(field, options.budget, context));
+          const cursor = normalizeLastIndex(await sandboxNumber(field, budget, context));
           field = undefined;
-          await setSandboxProperty(matcher, "lastIndex", cursor, options.budget, true, context);
+          await setSandboxProperty(matcher, "lastIndex", cursor, budget, true, context);
           return restoreSandboxRegExpIterator({ matcher, input: string, exhausted: false,
-            global: flags.includes("g"), unicode: flags.includes("u") || flags.includes("v") }, undefined, options.budget);
+            global: flags.includes("g"), unicode: flags.includes("u") || flags.includes("v") }, undefined, budget);
         } finally {
           release();
         }
@@ -246,27 +259,34 @@ export function createRegexGlobals(options: { budget: Budget; compileOwner?: Com
   });
   Object.defineProperty(prototype, Symbol.split, {
     value: createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.split]", length: 2,
-      call: (args, context) => regexSplit(context?.thisValue, args[0], args[1], constructor, options.budget, context) }),
+      call: (args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        return regexSplit(context?.thisValue, args[0], args[1], constructor, budget, context);
+      } }),
     writable: true, configurable: true
   });
   for (const name of ["exec", "test", "toString"] as RegexMethodName[]) {
     Object.defineProperty(prototype, name, {
       value: createSandboxClosure({ sandbox: true, name, length: name === "toString" ? 0 : 1,
-        call: (args, context) => callRegexMethod(context?.thisValue, name, args, options.budget, context) }),
+        call: (args, context) => {
+          const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+          return callRegexMethod(context?.thisValue, name, args, budget, context);
+        } }),
       writable: true, configurable: true
     });
   }
   for (const name of ["source", "flags", ...Object.keys(regexFlagProperties)]) {
     const getter = createSandboxClosure({ sandbox: true, name: `get ${name}`, length: 0,
       call: (_args, context) => {
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
         const receiver = context?.thisValue;
         if (name === "flags") {
           if (receiver === null || typeof receiver !== "object") throw new TypeError("RegExp flags requires an object receiver.");
-          return getRegexMember(receiver as SandboxRegex, name, options.budget, context);
+          return getRegexMember(receiver as SandboxRegex, name, budget, context);
         }
         if (receiver === prototype) return name === "source" ? "(?:)" : undefined;
         if (!isSandboxRegex(receiver)) throw new TypeError("RegExp accessor requires a regex receiver.");
-        return getRegexMember(receiver, name, options.budget, context);
+        return getRegexMember(receiver, name, budget, context);
       }
     });
     Object.defineProperty(prototype, name, { get: accessorAdapter(getter, "get"), configurable: true });

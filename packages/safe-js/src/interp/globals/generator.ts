@@ -6,27 +6,27 @@ import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, 
 import { createSandboxClosure, type SandboxObject } from "../values.js";
 import { installAsyncIteratorDispose } from "./async-iterator-dispose.js";
 
-export function createGeneratorPrototypes(budget: Budget): void {
+export function createGeneratorPrototypes(realmBudget: Budget): void {
   const asyncIteratorPrototype: SandboxObject = createIntrinsicObject();
   const asyncIterator = createSandboxClosure({ guest: true, sandbox: true,
     name: "[Symbol.asyncIterator]", length: 0, call: (_args, context) => context?.thisValue });
   Object.defineProperty(asyncIteratorPrototype, Symbol.asyncIterator, {
     value: asyncIterator, writable: true, configurable: true
   });
-  setSandboxPrototype(asyncIteratorPrototype, getSandboxPrototype(Object.create(null), budget));
-  installAsyncIteratorDispose(asyncIteratorPrototype, budget);
-  registerBuiltinIdentities(budget, { "%AsyncIteratorPrototype%": asyncIteratorPrototype });
-  registerIntrinsicObject(budget, asyncIteratorPrototype);
-  registerIntrinsicFunction(budget, asyncIterator);
+  setSandboxPrototype(asyncIteratorPrototype, getSandboxPrototype(Object.create(null), realmBudget));
+  installAsyncIteratorDispose(asyncIteratorPrototype, realmBudget);
+  registerBuiltinIdentities(realmBudget, { "%AsyncIteratorPrototype%": asyncIteratorPrototype });
+  registerIntrinsicObject(realmBudget, asyncIteratorPrototype);
+  registerIntrinsicFunction(realmBudget, asyncIterator);
 
   const state = new Map<boolean, { functionPrototype: SandboxObject; instancePrototype: SandboxObject }>();
   for (const async of [false, true]) {
     const tag = async ? "AsyncGenerator" : "Generator";
     const functionPrototype: SandboxObject = createIntrinsicObject();
     const instancePrototype: SandboxObject = createIntrinsicObject();
-    setSandboxPrototype(functionPrototype, resolveIntrinsicIdentity(budget, JSON.stringify(["%FunctionPrototype%"])));
+    setSandboxPrototype(functionPrototype, resolveIntrinsicIdentity(realmBudget, JSON.stringify(["%FunctionPrototype%"])));
     setSandboxPrototype(instancePrototype, async ? asyncIteratorPrototype
-      : resolveIntrinsicIdentity(budget, JSON.stringify(["%IteratorPrototype%"])));
+      : resolveIntrinsicIdentity(realmBudget, JSON.stringify(["%IteratorPrototype%"])));
     Object.defineProperties(functionPrototype, {
       prototype: { value: instancePrototype, configurable: true },
       // Do not expose native dynamic-source constructors through this graph.
@@ -40,17 +40,20 @@ export function createGeneratorPrototypes(budget: Budget): void {
     for (const method of ["next", "return", "throw"] as const) {
       Object.defineProperty(instancePrototype, method, { writable: true, configurable: true,
         value: createSandboxClosure({ guest: true, sandbox: true, name: method, length: 1,
-          call: ([value], context) => callGeneratorMethod(context?.thisValue, method, value, budget, context, async)
+          call: ([value], context) => {
+            const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+            return callGeneratorMethod(context?.thisValue, method, value, budget, context, async);
+          }
         })
       });
     }
-    registerBuiltinIdentities(budget, {
+    registerBuiltinIdentities(realmBudget, {
       [`%${tag}Prototype%`]: instancePrototype,
       [`%${tag}FunctionPrototype%`]: functionPrototype
     });
-    registerIntrinsicObject(budget, functionPrototype);
-    registerIntrinsicObject(budget, instancePrototype);
+    registerIntrinsicObject(realmBudget, functionPrototype);
+    registerIntrinsicObject(realmBudget, instancePrototype);
     state.set(async, { functionPrototype, instancePrototype });
   }
-  generatorPrototypes.set(budget, state);
+  generatorPrototypes.set(realmBudget.realm, state);
 }

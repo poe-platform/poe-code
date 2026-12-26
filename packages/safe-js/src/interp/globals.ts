@@ -44,7 +44,7 @@ const readTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function createBuiltinBindings(
   options: Parameters<typeof createConsoleJsonGlobals>[0] & { random?: () => number; clock?: RunClock; functionHasInstance?: boolean; errorPrototypes?: boolean; typedArrayPrototypes?: boolean }
 ) {
-  activeFunctionRealmPrototypes.delete(options.budget);
+  activeFunctionRealmPrototypes.delete(options.budget.realm);
   const numericParsers = createNumericParsers(options.budget);
   const objectArrayGlobals = createObjectArrayGlobals({ ...options, numericParsers });
   const date = createDateGlobal(options);

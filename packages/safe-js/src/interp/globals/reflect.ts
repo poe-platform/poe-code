@@ -19,43 +19,62 @@ import { callFunctionMethod } from "../methods/function.js";
 
 const nativeReflectPropertyNames = Object.getOwnPropertyNames(Reflect);
 
-export function createReflectGlobal(budget: Budget): SandboxObject {
+export function createReflectGlobal(realmBudget: Budget): SandboxObject {
   const methods: Record<string, { length: number; call(args: readonly SandboxValue[], context: SandboxCallContext): SandboxValue | Promise<SandboxValue> }> = {
     ownKeys: { length: 1, call: async ([target], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return allocateReflectionResult(await sandboxOwnKeys(target, budget, context), budget);
     } },
     getOwnPropertyDescriptor: { length: 2, call: async ([target, key], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target);
       const property = await toPropertyKey(key, budget, context);
       const descriptor = await sandboxGetOwnPropertyDescriptor(target, property, budget, context);
       return descriptor === undefined ? undefined : allocateProducedSandboxValue(exposePropertyDescriptor(descriptor, budget), budget);
     } },
-    getPrototypeOf: { length: 1, call: ([target], context) => sandboxGetPrototypeOf(target, budget, context) },
+    getPrototypeOf: { length: 1, call: ([target], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return sandboxGetPrototypeOf(target, budget, context);
+    } },
     has: { length: 2, call: async ([target, key], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (!isGuestHostObject(target)) objectProperties(target);
       return sandboxHasProperty(target, await toPropertyKey(key, budget, context), budget, context);
     } },
-    isExtensible: { length: 1, call: ([target], context) => sandboxIsExtensible(target, budget, context) },
-    preventExtensions: { length: 1, call: ([target], context) => sandboxPreventExtensions(target, budget, context) },
+    isExtensible: { length: 1, call: ([target], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return sandboxIsExtensible(target, budget, context);
+    } },
+    preventExtensions: { length: 1, call: ([target], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return sandboxPreventExtensions(target, budget, context);
+    } },
     deleteProperty: { length: 2, call: async ([target, key], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target, true);
       const property = await toPropertyKey(key, budget, context);
       return sandboxDeleteProperty(target, property, budget, context);
     } },
     get: { length: 2, call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const [target, key] = args;
       if (!isGuestHostObject(target)) objectProperties(target);
       const property = await toPropertyKey(key, budget, context);
       return sandboxGetProperty(target, property, args.length > 2 ? args[2] : target, budget, context);
     } },
     defineProperty: { length: 3, call: async ([target, key, input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       objectProperties(target,true);
       const property = await toPropertyKey(key,budget,context);
       const descriptor = await propertyDescriptor(input,budget,context);
       return await defineDataProperty(target,property,descriptor,budget,context,false);
     } },
-    setPrototypeOf: { length: 2, call: ([target, prototype], context) => sandboxSetPrototypeOf(target, prototype, budget, context) },
+    setPrototypeOf: { length: 2, call: ([target, prototype], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return sandboxSetPrototypeOf(target, prototype, budget, context);
+    } },
     set: { length: 3, call: async (args,context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const [target,key,value] = args;
       objectProperties(target,true);
       const property = await toPropertyKey(key,budget,context);
@@ -63,6 +82,7 @@ export function createReflectGlobal(budget: Budget): SandboxObject {
       return sandboxSetProperty(target, property, value, receiver, budget, context);
     } },
     apply: { length: 3, call: ([target,receiver,values],context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (!isSandboxClosure(target)) throw new TypeError("Reflect.apply requires a callable target.");
       objectProperties(values);
       return callFunctionMethod(target,"apply",[receiver,values],{budget,
@@ -70,6 +90,7 @@ export function createReflectGlobal(budget: Budget): SandboxObject {
       },context.stack,context);
     } },
     construct: { length: 2, call: (args,context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const [target,values] = args;
       const newTarget = args.length > 2 ? args[2] : target;
       if (!isSandboxClosure(target) || target.construct === undefined || !isSandboxClosure(newTarget) || newTarget.construct === undefined)
@@ -86,6 +107,7 @@ export function createReflectGlobal(budget: Budget): SandboxObject {
     if (method === undefined) continue;
     const closure = createSandboxClosure({guest:true,sandbox:true,name,length:method.length,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const release = retainValues(budget, () => args);
         try {
           const callerContext: SandboxCallContext = {
@@ -102,10 +124,10 @@ export function createReflectGlobal(budget: Budget): SandboxObject {
     Object.defineProperty(reflect,name,{value:closure,writable:true,configurable:true});
   }
   Object.defineProperty(reflect,Symbol.toStringTag,{value:"Reflect",configurable:true});
-  registerBuiltinIdentities(budget,{Reflect:reflect});
+  registerBuiltinIdentities(realmBudget,{Reflect:reflect});
   for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(reflect))) {
-    if (isSandboxClosure(descriptor.value)) registerIntrinsicFunction(budget,descriptor.value);
+    if (isSandboxClosure(descriptor.value)) registerIntrinsicFunction(realmBudget,descriptor.value);
   }
-  registerIntrinsicObject(budget,reflect);
+  registerIntrinsicObject(realmBudget,reflect);
   return reflect;
 }

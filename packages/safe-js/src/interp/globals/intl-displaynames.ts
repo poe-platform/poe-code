@@ -17,12 +17,13 @@ const optionTypes = [
   ["languageDisplay", ["dialect", "standard"]]
 ] as const;
 
-export function createDisplayNamesConstructor(budget: Budget): SandboxClosure {
+export function createDisplayNamesConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "DisplayNames", length: 2,
     call: () => { throw new TypeError("Constructor DisplayNames requires 'new'."); },
     construct: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -52,6 +53,7 @@ export function createDisplayNamesConstructor(budget: Budget): SandboxClosure {
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -67,12 +69,16 @@ export function createDisplayNamesConstructor(budget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "Intl.DisplayNames", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...displayNamesState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateProducedSandboxValue({ ...displayNamesState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true }
   });
   Object.defineProperty(prototype, "of", { value: createSandboxClosure({
       guest: true, sandbox: true, name: "of", length: 1,
       call: async ([input], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         displayNamesState(receiver);
         const release = retainValues(budget, () => [receiver, input]);

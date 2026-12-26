@@ -15,12 +15,13 @@ const optionTypes = [
   ["type", ["cardinal", "ordinal"]]
 ] as const;
 
-export function createPluralRulesConstructor(budget: Budget): SandboxClosure {
+export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "PluralRules", length: 0,
     call: () => { throw new TypeError("Constructor PluralRules requires 'new'."); },
     construct: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -49,6 +50,7 @@ export function createPluralRulesConstructor(budget: Budget): SandboxClosure {
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
@@ -65,6 +67,7 @@ export function createPluralRulesConstructor(budget: Budget): SandboxClosure {
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const options = pluralRulesState(context?.thisValue).options;
         return allocateProducedSandboxValue({ ...options, pluralCategories: [...options.pluralCategories as string[]] }, budget);
       }
@@ -75,6 +78,7 @@ export function createPluralRulesConstructor(budget: Budget): SandboxClosure {
     Object.defineProperty(prototype, method, { value: createSandboxClosure({
       guest: true, sandbox: true, name: method, length: range ? 2 : 1,
       call: async ([first, second], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         pluralRulesState(receiver);
         if (range && (first === undefined || second === undefined)) throw new TypeError("PluralRules range requires both values.");

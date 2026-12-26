@@ -12,7 +12,7 @@ import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, tem
 import { createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 export function createTemporalNowNamespace(
-  budget: Budget,
+  realmBudget: Budget,
   clock: SandboxClosure,
   defaultTimeZone: SandboxClosure,
   prototypes: { Instant: object; ZonedDateTime: object; PlainDateTime: object; PlainDate: object; PlainTime: object }
@@ -23,6 +23,7 @@ export function createTemporalNowNamespace(
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       retainedValues: () => [clock, defaultTimeZone],
       call: async ([input], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         let zone: SandboxValue;
         let result: SandboxValue;
         const release = retainValues(budget, () => [input, zone, result]);
@@ -74,9 +75,9 @@ export function createTemporalNowNamespace(
       }
     });
     Object.defineProperty(namespace, name, { value: method, writable: true, configurable: true });
-    registerIntrinsicFunction(budget, method);
+    registerIntrinsicFunction(realmBudget, method);
   }
-  setSandboxPrototype(namespace, getSandboxPrototype(namespace, budget), budget);
-  registerIntrinsicObject(budget, namespace);
+  setSandboxPrototype(namespace, getSandboxPrototype(namespace, realmBudget), realmBudget);
+  registerIntrinsicObject(realmBudget, namespace);
   return namespace;
 }

@@ -1,5 +1,5 @@
 import type { ClassElement, ClassNode } from "../parse.js";
-import { getFunctionRealmPrototype, registerFunctionRealm } from "./function-realm.js";
+import { getFunctionRealmPrototype, registerFunctionRealm, inheritExecution } from "./function-realm.js";
 import { getFunctionLength } from "../parse/bindings.js";
 import { functionSources } from "../parse/function-source.js";
 import { dynamicNodeSources, dynamicValueSources } from "../parse/function-source.js";
@@ -186,26 +186,27 @@ export function createClassConstructor(
     }),
     call: () => { throw new TypeError("Class constructor cannot be invoked without 'new'."); },
     construct: async (args, invocation) => {
+      const invocationContext = inheritExecution(classContext, invocation?.execution);
       const prototype = materializeFunctionProperties(constructor).prototype as SandboxObject;
       const newTarget = invocation?.newTarget ?? constructor!;
       const state: ConstructionState = {constructor, newTarget, prototype, thisValue: undefined,
         thisScope: undefined, initialized: !derived, activeCalls: 1};
       try {
-        const construction = createConstructionEnvironment(state, classContext, evaluateNode);
+        const construction = createConstructionEnvironment(state, invocationContext, evaluateNode);
         if (!derived) {
           state.thisValue = {};
           const targetPrototype = await invocation!.getProperty!(newTarget, "prototype");
           const selected = typeof targetPrototype === "object" && targetPrototype !== null ? targetPrototype
-            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(state.thisValue, context.budget));
-          if (selected !== null) setSandboxPrototype(state.thisValue, selected, context.budget);
+            : getFunctionRealmPrototype(newTarget, "Object", getSandboxPrototype(state.thisValue, invocationContext.budget));
+          if (selected !== null) setSandboxPrototype(state.thisValue, selected, invocationContext.budget);
         }
         if (constructorElement === undefined) {
-          if (derived) return await construction.initializeThis(await (invocation ?? createCoercionContext(classContext)).invokeClosure!(construction.superConstructor(), args, undefined, true, newTarget));
-          await initializeConstructionFields(state, classContext, evaluateNode);
+          if (derived) return await construction.initializeThis(await (invocation ?? createCoercionContext(invocationContext)).invokeClosure!(construction.superConstructor(), args, undefined, true, newTarget));
+          await initializeConstructionFields(state, invocationContext, evaluateNode);
           return state.thisValue;
         }
         const result = await executeClosure(constructorElement.value, args, state.thisValue, {
-          ...classContext,
+          ...invocationContext,
           compilation: invocation?.compilation ?? context.compilation,
           callStack: [...(invocation?.stack ?? context.callStack)],
           functionEnvironment: {newTarget, homeObject: prototype, construction}

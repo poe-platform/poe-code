@@ -10,7 +10,7 @@ it("keeps unresolved replay metadata exclusive to trusted in-memory snapshots", 
   unrepresentedPromiseContinuations.add(promise);
   const snapshot = {sourceHash: "source", promise};
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("unrepresented promise continuation");
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   expect(() => serializeSafeJSSnapshot(snapshot)).not.toThrow();
   expect(() => serializeSafeJSSnapshot({...snapshot, trustedRunReplay: true}))
     .toThrow("unrepresented promise continuation");
@@ -22,7 +22,7 @@ it("retains the guest promise target of a settled resolver in trusted replay", a
   resolve.call([7]);
   expect(await promise.promise).toBe(7);
   const snapshot = {sourceHash: "source", promise, resolve};
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   const dumped = JSON.parse(serializeSafeJSSnapshot(snapshot)) as {
     heap: Record<string, {kind: string; promise?: {id: number}}>
   };
@@ -35,7 +35,7 @@ it("keeps pending resolvers on the same trusted metadata path as their target", 
   const {promise, resolve} = createPendingPromiseCapability(new Budget());
   unrepresentedPromiseContinuations.add(promise);
   const snapshot = {sourceHash: "source", promise, resolve};
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   const dumped = JSON.parse(serializeSafeJSSnapshot(snapshot)) as {heap?: Record<string, {kind: string}>};
   expect(Object.values(dumped.heap ?? {}).some(node => node.kind === "promise-resolver")).toBe(false);
 });
@@ -50,7 +50,7 @@ it("keeps a replay-dependent producer graph exclusive to trusted snapshots", () 
   linkPromiseAggregateProducer(reaction.promise, result.promise);
   const snapshot = {sourceHash: "source", promise: result.promise, resolve: result.resolve};
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("unrepresented promise continuation");
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   const dumped = JSON.parse(serializeSafeJSSnapshot(snapshot)) as {heap?: Record<string, {kind: string}>};
   expect(Object.values(dumped.heap ?? {}).some(node =>
     ["pending-promise", "promise-reaction", "promise-resolver"].includes(node.kind))).toBe(false);
@@ -69,7 +69,7 @@ it("rejects running reaction components even in trusted snapshots", () => {
   continuation.phase = "running";
   const snapshot = {sourceHash: "source", promise: result.promise, resolve: result.resolve};
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("active promise reaction");
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, undefined);
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("active promise reaction");
   expect(() => serializeSafeJSSnapshot({...snapshot})).toThrow("active promise reaction");
 });

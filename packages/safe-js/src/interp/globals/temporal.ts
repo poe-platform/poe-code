@@ -28,23 +28,24 @@ import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, tem
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 import { createTemporalNowNamespace } from "./temporal-now.js";
 
-export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defaultTimeZone: SandboxClosure) {
+export function createTemporalGlobal(realmBudget: Budget, clock: SandboxClosure, defaultTimeZone: SandboxClosure) {
   const namespace=createIntrinsicObject();
   const prototype=createIntrinsicObject();
-  const durationConstructor=createTemporalDurationConstructor(budget);
+  const durationConstructor=createTemporalDurationConstructor(realmBudget);
   const durationPrototype=Object.getOwnPropertyDescriptor(materializeFunctionProperties(durationConstructor),"prototype")!.value as object;
-  const plainTimeConstructor=createTemporalPlainTimeConstructor(budget,durationPrototype);
+  const plainTimeConstructor=createTemporalPlainTimeConstructor(realmBudget,durationPrototype);
   const plainTimePrototype=Object.getOwnPropertyDescriptor(materializeFunctionProperties(plainTimeConstructor),"prototype")!.value as object;
   const plainDateTimePrototype=createIntrinsicObject();
   const zonedDateTimePrototype=createIntrinsicObject();
   const plainMonthDayPrototype=createIntrinsicObject();
   const plainYearMonthPrototype=createIntrinsicObject();
-  const plainDateConstructor=createTemporalPlainDateConstructor(budget,durationPrototype,plainDateTimePrototype,zonedDateTimePrototype,plainMonthDayPrototype,plainYearMonthPrototype);
+  const plainDateConstructor=createTemporalPlainDateConstructor(realmBudget,durationPrototype,plainDateTimePrototype,zonedDateTimePrototype,plainMonthDayPrototype,plainYearMonthPrototype);
   const plainDatePrototype=Object.getOwnPropertyDescriptor(materializeFunctionProperties(plainDateConstructor),"prototype")!.value as object;
   const constructor: SandboxClosure=createSandboxClosure({
     guest:true,sandbox:true,name:"Instant",length:1,
     call:()=>{throw new TypeError("Temporal.Instant requires new.");},
     construct:async ([input],context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let result: SandboxValue;
       let selected: SandboxValue;
       const release=retainValues(budget,()=>[input,result,selected]);
@@ -72,6 +73,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
   for (const name of ["until","since"] as const) {
     const method=createSandboxClosure({guest:true,sandbox:true,name,length:1,
       call:async ([other,options],context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const epoch=temporalInstantEpoch(context?.thisValue);
         let result: SandboxValue;
         const release=retainValues(budget,()=>[other,options,result]);
@@ -89,6 +91,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
   for (const name of ["add","subtract"] as const) {
     const method=createSandboxClosure({guest:true,sandbox:true,name,length:1,
       call:async ([input],context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const epoch=temporalInstantEpoch(context?.thisValue);
         const duration=await readTemporalDuration(input,budget,context);
         if (duration.years!==0 || duration.months!==0 || duration.weeks!==0 || duration.days!==0)
@@ -106,6 +109,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
   for (const name of ["fromEpochMilliseconds","fromEpochNanoseconds","from"] as const) {
     const factory=createSandboxClosure({guest:true,sandbox:true,name,length:1,
       call:async ([input],context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const epoch=name==="from"?await toInstantEpoch(input,context)
           :name==="fromEpochNanoseconds"?await sandboxBigInt(input,budget,context)
           :BigInt(await sandboxNumber(input,budget,context))*1000000n;
@@ -119,6 +123,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
   }
   const compare=createSandboxClosure({guest:true,sandbox:true,name:"compare",length:2,
     call:async ([first,second],context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let firstEpoch: SandboxValue;
       const release=retainValues(budget,()=>[first,second,firstEpoch]);
       try {
@@ -135,6 +140,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
     }});
   const round=createSandboxClosure({guest:true,sandbox:true,name:"round",length:1,
     call:async ([options],context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const epoch=temporalInstantEpoch(context?.thisValue);
       const result=createSandboxTemporalInstant(await roundTemporalInstant(epoch,options,budget,context));
       setSandboxPrototype(result,prototype,budget);
@@ -144,11 +150,18 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
   const valueOf=createSandboxClosure({guest:true,sandbox:true,name:"valueOf",length:0,
     call:()=>{throw new TypeError("Temporal Instant cannot be converted to a primitive value.");}});
   const toString=createSandboxClosure({guest:true,sandbox:true,name:"toString",length:0,
-    call:([options],context)=>formatTemporalInstant(temporalInstantEpoch(context?.thisValue),options,budget,context)});
+    call:([options],context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return formatTemporalInstant(temporalInstantEpoch(context?.thisValue),options,budget,context);
+    }});
   const toJSON=createSandboxClosure({guest:true,sandbox:true,name:"toJSON",length:0,
-    call:(_args,context)=>formatTemporalInstant(temporalInstantEpoch(context?.thisValue),undefined,budget,context)});
+    call:(_args,context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return formatTemporalInstant(temporalInstantEpoch(context?.thisValue),undefined,budget,context);
+    }});
   const toLocaleString=createSandboxClosure({guest:true,sandbox:true,name:"toLocaleString",length:0,
     call:(args,context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const epoch=temporalInstantEpoch(context?.thisValue);
       const quotient=epoch/1000000n;
       const milliseconds=Number(epoch<0n && epoch%1000000n!==0n?quotient-1n:quotient);
@@ -156,6 +169,7 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
     }});
   const toZonedDateTimeISO=createSandboxClosure({guest:true,sandbox:true,name:"toZonedDateTimeISO",length:1,
     call:([input],context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const epoch=temporalInstantEpoch(context?.thisValue);
       let timeZone: string | undefined;
       let result: SandboxValue;
@@ -194,30 +208,31 @@ export function createTemporalGlobal(budget: Budget, clock: SandboxClosure, defa
     getters.push(getter);
   }
   Object.defineProperties(namespace,{
-    Now:{value:createTemporalNowNamespace(budget,clock,defaultTimeZone,{
+    Now:{value:createTemporalNowNamespace(realmBudget,clock,defaultTimeZone,{
       Instant:prototype,ZonedDateTime:zonedDateTimePrototype,PlainDateTime:plainDateTimePrototype,
       PlainDate:plainDatePrototype,PlainTime:plainTimePrototype
     }),writable:true,configurable:true},
-    PlainMonthDay:{value:createTemporalPlainMonthDayConstructor(budget,plainDatePrototype,plainMonthDayPrototype),writable:true,configurable:true},
-    PlainYearMonth:{value:createTemporalPlainYearMonthConstructor(budget,plainYearMonthPrototype,plainDatePrototype,durationPrototype),writable:true,configurable:true},
+    PlainMonthDay:{value:createTemporalPlainMonthDayConstructor(realmBudget,plainDatePrototype,plainMonthDayPrototype),writable:true,configurable:true},
+    PlainYearMonth:{value:createTemporalPlainYearMonthConstructor(realmBudget,plainYearMonthPrototype,plainDatePrototype,durationPrototype),writable:true,configurable:true},
     Duration:{value:durationConstructor,writable:true,configurable:true},
     PlainTime:{value:plainTimeConstructor,writable:true,configurable:true},
-    PlainDateTime:{value:createTemporalPlainDateTimeConstructor(budget,plainTimePrototype,durationPrototype,plainDatePrototype,plainDateTimePrototype,zonedDateTimePrototype),writable:true,configurable:true},
+    PlainDateTime:{value:createTemporalPlainDateTimeConstructor(realmBudget,plainTimePrototype,durationPrototype,plainDatePrototype,plainDateTimePrototype,zonedDateTimePrototype),writable:true,configurable:true},
     PlainDate:{value:plainDateConstructor,writable:true,configurable:true},
-    ZonedDateTime:{value:createTemporalZonedDateTimeConstructor(budget,prototype,plainDatePrototype,plainTimePrototype,plainDateTimePrototype,durationPrototype,zonedDateTimePrototype),writable:true,configurable:true},
+    ZonedDateTime:{value:createTemporalZonedDateTimeConstructor(realmBudget,prototype,plainDatePrototype,plainTimePrototype,plainDateTimePrototype,durationPrototype,zonedDateTimePrototype),writable:true,configurable:true},
     Instant:{value:constructor,writable:true,configurable:true},
     [Symbol.toStringTag]:{value:"Temporal",configurable:true}
   });
-  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),budget));
-  setSandboxPrototype(namespace,getSandboxPrototype(Object.create(null),budget));
-  registerRealmPrototype(budget,"Temporal.Instant",prototype);
-  registerBuiltinIdentities(budget,{Temporal:namespace});
-  for (const fn of [constructor,...getters,...factories,...arithmetic,compare,equals,round,valueOf,toString,toJSON,toLocaleString,toZonedDateTimeISO]) registerIntrinsicFunction(budget,fn);
-  registerIntrinsicObject(budget,prototype);
-  registerIntrinsicObject(budget,namespace);
+  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),realmBudget));
+  setSandboxPrototype(namespace,getSandboxPrototype(Object.create(null),realmBudget));
+  registerRealmPrototype(realmBudget,"Temporal.Instant",prototype);
+  registerBuiltinIdentities(realmBudget,{Temporal:namespace});
+  for (const fn of [constructor,...getters,...factories,...arithmetic,compare,equals,round,valueOf,toString,toJSON,toLocaleString,toZonedDateTimeISO]) registerIntrinsicFunction(realmBudget,fn);
+  registerIntrinsicObject(realmBudget,prototype);
+  registerIntrinsicObject(realmBudget,namespace);
   return namespace;
 
   async function toInstantEpoch(input: SandboxValue,context?: SandboxCallContext): Promise<bigint> {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (isSandboxTemporalInstant(input)) return temporalInstantEpoch(input);
     if (isSandboxTemporalZonedDateTime(input)) return temporalZonedDateTimeFields(input).epochNanoseconds;
     const primitive=input!==null && typeof input==="object"

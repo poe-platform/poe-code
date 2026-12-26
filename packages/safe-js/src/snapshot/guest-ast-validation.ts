@@ -334,7 +334,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const direct = expected?.kind === "call" && expected.directEval && callee?.realm === record.realm;
         const parent = heap[String(parentId)] as {globalEnvironment?: boolean; parent: {id?: number}};
         if (scope.parent.id !== parentId || (direct ? parentId !== (record.suspendedScope as {id: number}).id
-            : parent.globalEnvironment !== true && parent.parent.id !== undefined))
+            : callee?.globalScope !== undefined ? (callee.globalScope as {id: number}).id !== parentId
+            : parent.globalEnvironment !== true && parent.parent?.id !== undefined))
           throw new TypeError("Invalid eval frame scope.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||

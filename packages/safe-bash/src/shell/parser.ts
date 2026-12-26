@@ -1400,7 +1400,7 @@ class Lexer {
       if (listing) this.position = afterBang;
       const afterHash = this.peekAfterContinuation(this.position + 1);
       const length = !listing && this.source[this.position] === "#" && (/[a-zA-Z_0-9]/u.test(this.source[afterHash] ?? "")
-        || ["@", "*"].includes(this.source[afterHash] ?? "") && this.source[this.peekAfterContinuation(afterHash + 1)] === "}"
+        || ["@", "*", "#", "?", "$", "-"].includes(this.source[afterHash] ?? "") && this.source[this.peekAfterContinuation(afterHash + 1)] === "}"
         || this.syntax.specialParameters.some(parameter => parameter.name === this.source[afterHash]));
       if (length) this.position = afterHash;
       const specialParameter = this.syntax.specialParameters.find(parameter => parameter.name === this.source[this.position]);

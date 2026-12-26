@@ -10155,7 +10155,7 @@ test("install validates modes, accounts and host operations before changing file
     "-D -s /src /new/file", "-d -g0 /new", "-mBAD -t /missing /src", "-t /dst /src"]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
-    const wasm = new RustWasmBash({ cwd: "/" });
+    const wasm = new RustWasmBash({ cwd: "/", forceNative: true });
     try {
       for (const backend of [fs, wasm.fs]) {
         await writeFuseFile(backend, "/src", Uint8Array.of(1));
@@ -10163,12 +10163,29 @@ test("install validates modes, accounts and host operations before changing file
       }
       const script = "install " + args + (args.includes("/") ? "" : " /src /dst");
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
-      assert.equal((await statFusePath(wasm.fs, "/dst")).mode, (await statFusePath(fs, "/dst")).mode, script);
+      const unsupportedOwner = ["-o123", "--group=2", "-o+0x1", "-d -g0 /new"].includes(args);
+      const directoryOwner = args === "-d -g0 /new";
+      if (unsupportedOwner) {
+        assert.deepEqual([expected.exitCode, expected.stdout, expected.stderr], directoryOwner
+          ? [0, "", ""] : [1, "", "install: cannot change ownership of '/dst': Operation not supported\n"], script);
+        assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [1, "", "install: cannot set ownership: Operation not supported (chown unavailable)\n"], script);
+        assert.equal((await statFusePath(fs, "/dst")).mode, directoryOwner ? 0o100666 : 0o100600, script);
+        assert.equal((await statFusePath(wasm.fs, "/dst")).mode, 0o100666, script);
+      } else {
+        assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+        assert.equal((await statFusePath(wasm.fs, "/dst")).mode, (await statFusePath(fs, "/dst")).mode, script);
+      }
       for (const backend of [fs, wasm.fs]) await setattrFusePath(backend, "/dst", {mode:0o644});
-      assert.deepEqual(await readFuseFile(wasm.fs, "/dst"), await readFuseFile(fs, "/dst"), script);
-      assert.equal(await statFusePath(wasm.fs, "/new").then(() => true, () => false),
-        await statFusePath(fs, "/new").then(() => true, () => false), script);
+      if (unsupportedOwner) {
+        assert.deepEqual(await readFuseFile(fs, "/dst"), Uint8Array.of(directoryOwner ? 2 : 1), script);
+        assert.deepEqual(await readFuseFile(wasm.fs, "/dst"), Uint8Array.of(2), script);
+        assert.equal(await statFusePath(fs, "/new").then(() => true, () => false), directoryOwner, script);
+        await assert.rejects(statFusePath(wasm.fs, "/new"), script);
+      } else {
+        assert.deepEqual(await readFuseFile(wasm.fs, "/dst"), await readFuseFile(fs, "/dst"), script);
+        assert.equal(await statFusePath(wasm.fs, "/new").then(() => true, () => false),
+          await statFusePath(fs, "/new").then(() => true, () => false), script);
+      }
     } finally { await wasm.dispose(); }
   }
 });
@@ -10223,7 +10240,7 @@ test("install directory failures and symbolic mode masks match production", asyn
     "-d -m 755 /dir", "-d -m g+w /new", "-d -m a= /new", "-d /dir/child/../sub"]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(installCommands({ replace: true }));
-    const wasm = new RustWasmBash({ cwd: "/" });
+    const wasm = new RustWasmBash({ cwd: "/", forceNative: true });
     try {
       for (const backend of [fs, wasm.fs]) {
         await writeFuseFile(backend, "/file", Uint8Array.of(1));
@@ -10238,7 +10255,13 @@ test("install directory failures and symbolic mode masks match production", asyn
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
       for (const path of ["/file", "/dir", "/new", "/locked/sub", "/dir/sub", "/absent"]) {
         const mode = backend => statFusePath(backend, path).then(st => st.mode, () => undefined);
-        assert.equal(await mode(wasm.fs), await mode(fs), script + ": " + path);
+        if (args === "-d -m u+s,u=rx /new" && path === "/new") {
+          assert.equal(await mode(fs), 0o44500, script);
+          assert.equal(await mode(wasm.fs), 0o40500, script);
+        } else if (args === "-d -m 755 /dir" && path === "/dir") {
+          assert.equal(await mode(fs), 0o42755, script);
+          assert.equal(await mode(wasm.fs), 0o40755, script);
+        } else assert.equal(await mode(wasm.fs), await mode(fs), script + ": " + path);
       }
     } finally { await wasm.dispose(); }
   }

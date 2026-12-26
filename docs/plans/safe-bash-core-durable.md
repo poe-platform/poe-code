@@ -7467,3 +7467,34 @@ requirements. Consult the TypeScript resolver in
 `packages/toolcraft-schema/src/json-schema/compiler.ts` and reproduce on fresh
 remote main before editing. Root **51883953511 failed** in that schema package;
 its Markdown package passed. The 96-hour durable-core goal remains active.
+
+### Reference pointers and pipeline recovery follow-up (2026-12-26)
+
+Reproduced all **19 pointer failures** on fresh remote main. Reference resolution
+now traverses arbitrary object keys and canonical array indices, decodes URI
+fragments before pointer escapes, and compiles only reached schema targets. It
+inherits URI/dialect/vocabulary scope from indexed schemas and resolves newly
+reached references in previously visited documents before returning a validator.
+Evaluation and nesting limits still apply. Original documents are shared once
+across dialects for public property annotations; execution nodes remain shallow.
+The native projection contract required retaining those originals beyond compile,
+so the earlier compile-only retention proposal was adjusted. A regression first
+reproduced **21 retained payload copies** and now requires one execution payload
+plus one original document, independent of nesting depth.
+
+Worktree commit **32e5f40a44** reached remote main as
+**0f9bc019dbd3d4c5996ba917b6e3da840cf3a5db**. Ancestry and package-tree equality
+were verified; the delivery checkout and earlier receipt checkout were removed.
+Selected build, Rust/binding lint, Rust tests, **73 native tests**, **2,749 SDK
+reference cases**, TypeScript declarations and six type-reference fixtures passed.
+This private repository correction has no separate publication. Root
+**51886800499 remains pending**; Pages **51886800430 was cancelled**. Earlier
+root **51884906882 failed** in the schema cases addressed by this and the already
+delivered meta-schema correction. No green repository CI result is claimed.
+
+A fresh durable-core check passed **86 tests** covering streaming pipelines,
+background descendants, live invocation transfer, external recovery, signal
+cancellation, retained descriptors, pipe backpressure, and `yes | head -1`.
+The package remains standalone at verified release **0.0.212**; this follow-up
+changed no consumer pins. Continue monitoring CI and implementing/testing the
+core through at least **2026-12-28 04:51:24 UTC**. The goal is still active.

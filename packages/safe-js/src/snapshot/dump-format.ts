@@ -6,7 +6,7 @@ import type { WeakCollectionKey } from "../interp/weak-collection.js";
 export const DUMP_FORMAT_VERSION = 2;
 export const inMemoryRunSnapshots = new WeakMap<object, string | undefined>();
 import { getRegexProperties, isSandboxClosure, isSandboxPromise, isSandboxRegex, type SandboxPromise } from "../interp/values.js";
-import { promiseContinuations, promiseProducers, promiseReactionResults, promiseAdoptions, promiseAdoptionBridges } from "../interp/promise-continuations.js";
+import { promiseContinuations, promiseProducers, promiseReactionResults, promiseAdoptions, promiseAdoptionBridges, thenableContinuations } from "../interp/promise-continuations.js";
 import { isPromiseResolvingFunction } from "../interp/promise.js";
 import { unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
 import { promiseStates } from "../interp/promise-state.js";
@@ -150,6 +150,9 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
     const adoption = promiseAdoptions.get(current);
     const bridge = adoption === undefined ? undefined : promiseAdoptionBridges.get(adoption);
     if (bridge !== undefined) pending.push(bridge.source);
+    const thenable = thenableContinuations.get(current);
+    if (isSandboxPromise(thenable?.source)) pending.push(thenable.source);
+    if (isSandboxPromise(thenable?.settlement?.value)) pending.push(thenable.settlement.value);
   }
   return false;
 }

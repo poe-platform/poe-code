@@ -1,7 +1,8 @@
 import { assert, expect, it } from "vitest";
 import { Budget } from "../interp/budget.js";
-import { attachPendingPromiseReaction, createPendingPromiseCapability } from "../interp/promise.js";
-import { linkPromiseAggregateProducer, promiseContinuations } from "../interp/promise-continuations.js";
+import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseFulfillers } from "../interp/promise.js";
+import { linkPromiseAggregateProducer, promiseContinuations, thenableContinuations } from "../interp/promise-continuations.js";
+import { SandboxJobQueue } from "../interp/jobs.js";
 import { unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
 import { inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./dump-format.js";
 
@@ -72,4 +73,29 @@ it("rejects running reaction components even in trusted snapshots", () => {
   inMemoryRunSnapshots.set(snapshot, undefined);
   expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("active promise reaction");
   expect(() => serializeSafeJSSnapshot({...snapshot})).toThrow("active promise reaction");
+});
+
+it("keeps a nested intrinsic adoption of an opaque promise on the trusted legacy path", async () => {
+  const budget = new Budget();
+  const jobs = new SandboxJobQueue();
+  const first = createPendingPromiseCapability(budget);
+  const second = createPendingPromiseCapability(budget);
+  const opaque = createPendingPromiseCapability(budget);
+  unrepresentedPromiseContinuations.add(opaque.promise);
+  await jobs.run(async () => {
+    await first.resolve.call([second.promise]);
+    pendingPromiseFulfillers.get(second.promise)!(opaque.promise);
+  });
+  await jobs.drain();
+  expect(thenableContinuations.get(first.promise)?.source).toBe(opaque.promise);
+  const snapshot = {sourceHash: "source", promise: first.promise, resolve: first.resolve};
+  expect(() => serializeSafeJSSnapshot(snapshot)).toThrow("unrepresented promise continuation");
+  inMemoryRunSnapshots.set(snapshot, undefined);
+  try {
+    const dumped = JSON.parse(serializeSafeJSSnapshot(snapshot));
+    expect(Object.values(dumped.heap ?? {}).some((node: any) => node.kind === "pending-promise")).toBe(false);
+  } finally {
+    await opaque.resolve.call([7]);
+    expect(await first.promise.promise).toBe(7);
+  }
 });

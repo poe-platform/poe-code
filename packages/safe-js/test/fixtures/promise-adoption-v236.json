@@ -1,0 +1,1016 @@
+{
+  "version": "@poe-platform/safe-js@1.0.236",
+  "source": "const first=Promise.withResolvers();const second=Promise.withResolvers();first.resolve(second.promise);return ()=>{second.resolve(7);return first.promise}",
+  "snapshot": {
+    "sourceHash": "15199bbc",
+    "currentAstNodeId": 1,
+    "scopeChain": [
+      {
+        "id": "module",
+        "bindings": {
+          "read": {
+            "kind": "ref",
+            "id": 1
+          }
+        }
+      }
+    ],
+    "callStack": [],
+    "pendingPromises": [],
+    "moduleBindings": {},
+    "heap": {
+      "1": {
+        "kind": "guest-function",
+        "astNodeId": 24,
+        "scope": {
+          "kind": "ref",
+          "id": 2
+        },
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 0,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "2": {
+        "kind": "scope-frame",
+        "parent": {
+          "kind": "ref",
+          "id": 3
+        },
+        "importMeta": {
+          "kind": "undefined"
+        },
+        "functionBoundary": true,
+        "chargeData": true,
+        "bindings": [
+          [
+            "first",
+            0
+          ],
+          [
+            "second",
+            1
+          ]
+        ],
+        "cells": [
+          {
+            "kind": "const",
+            "initialized": true,
+            "value": {
+              "kind": "ref",
+              "id": 18
+            }
+          },
+          {
+            "kind": "const",
+            "initialized": true,
+            "value": {
+              "kind": "ref",
+              "id": 27
+            }
+          }
+        ]
+      },
+      "3": {
+        "kind": "scope-frame",
+        "parent": {
+          "kind": "undefined"
+        },
+        "importMeta": {
+          "kind": "undefined"
+        },
+        "functionBoundary": false,
+        "chargeData": false,
+        "bindings": [
+          [
+            "Promise",
+            0
+          ]
+        ],
+        "cells": [
+          {
+            "kind": "const",
+            "initialized": true,
+            "value": {
+              "kind": "ref",
+              "id": 4
+            }
+          }
+        ],
+        "restoredBindings": []
+      },
+      "4": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "Promise",
+                  "writable": false
+                }
+              ],
+              [
+                "prototype",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": false,
+                  "value": {
+                    "kind": "ref",
+                    "id": 5
+                  },
+                  "writable": false
+                }
+              ],
+              [
+                "all",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 9
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "race",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 10
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "allSettled",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 11
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "any",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 12
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "resolve",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 13
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "reject",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 14
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "try",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 15
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "withResolvers",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 16
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                {
+                  "kind": "ref",
+                  "id": 31
+                },
+                {
+                  "kind": "accessor",
+                  "enumerable": false,
+                  "configurable": true,
+                  "get": {
+                    "kind": "ref",
+                    "id": 17
+                  },
+                  "set": {
+                    "kind": "undefined"
+                  }
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "5": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"prototype\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "then",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 6
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "catch",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 7
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "finally",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 8
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                "constructor",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": {
+                    "kind": "ref",
+                    "id": 4
+                  },
+                  "writable": true
+                }
+              ],
+              [
+                {
+                  "kind": "ref",
+                  "id": 30
+                },
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "Promise",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "6": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"prototype\",\"then\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 2,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "then",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "7": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"prototype\",\"catch\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "catch",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "8": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"prototype\",\"finally\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "finally",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "9": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"all\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "all",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "10": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"race\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "race",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "11": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"allSettled\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "allSettled",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "12": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"any\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "any",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "13": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"resolve\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "resolve",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "14": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"reject\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "reject",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "15": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"try\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "try",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "16": {
+        "kind": "intrinsic",
+        "id": "[\"Promise\",\"withResolvers\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 0,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "withResolvers",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "17": {
+        "kind": "intrinsic",
+        "id": "[\"get [Symbol.species]\"]",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 0,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "get [Symbol.species]",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "18": {
+        "kind": "object",
+        "nullPrototype": false,
+        "entries": {
+          "promise": {
+            "kind": "ref",
+            "id": 19
+          },
+          "resolve": {
+            "kind": "ref",
+            "id": 25
+          },
+          "reject": {
+            "kind": "ref",
+            "id": 26
+          }
+        }
+      },
+      "19": {
+        "kind": "pending-promise",
+        "adoption": {
+          "kind": "ref",
+          "id": 20
+        },
+        "reactions": [],
+        "state": {
+          "properties": {
+            "properties": [],
+            "extensible": true
+          },
+          "prototype": {
+            "kind": "ref",
+            "id": 5
+          }
+        }
+      },
+      "20": {
+        "kind": "promise-adoption",
+        "owner": {
+          "kind": "ref",
+          "id": 19
+        },
+        "source": {
+          "kind": "ref",
+          "id": 21
+        }
+      },
+      "21": {
+        "kind": "pending-promise",
+        "handled": true,
+        "reactions": [
+          {
+            "kind": "ref",
+            "id": 22
+          }
+        ],
+        "state": {
+          "properties": {
+            "properties": [],
+            "extensible": true
+          },
+          "prototype": {
+            "kind": "ref",
+            "id": 5
+          }
+        }
+      },
+      "22": {
+        "kind": "promise-reaction",
+        "source": {
+          "kind": "ref",
+          "id": 21
+        },
+        "onFulfilled": {
+          "kind": "ref",
+          "id": 23
+        },
+        "onRejected": {
+          "kind": "ref",
+          "id": 24
+        },
+        "reactions": [],
+        "state": {
+          "properties": {
+            "properties": [],
+            "extensible": true
+          },
+          "prototype": {
+            "kind": "ref",
+            "id": 5
+          }
+        }
+      },
+      "23": {
+        "kind": "adoption-resolver",
+        "bridge": {
+          "kind": "ref",
+          "id": 20
+        },
+        "action": "fulfilled"
+      },
+      "24": {
+        "kind": "adoption-resolver",
+        "bridge": {
+          "kind": "ref",
+          "id": 20
+        },
+        "action": "rejected"
+      },
+      "25": {
+        "kind": "promise-resolver",
+        "promise": {
+          "kind": "ref",
+          "id": 19
+        },
+        "action": "fulfilled",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "26": {
+        "kind": "promise-resolver",
+        "promise": {
+          "kind": "ref",
+          "id": 19
+        },
+        "action": "rejected",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "27": {
+        "kind": "object",
+        "nullPrototype": false,
+        "entries": {
+          "promise": {
+            "kind": "ref",
+            "id": 21
+          },
+          "resolve": {
+            "kind": "ref",
+            "id": 28
+          },
+          "reject": {
+            "kind": "ref",
+            "id": 29
+          }
+        }
+      },
+      "28": {
+        "kind": "promise-resolver",
+        "promise": {
+          "kind": "ref",
+          "id": 21
+        },
+        "action": "fulfilled",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "29": {
+        "kind": "promise-resolver",
+        "promise": {
+          "kind": "ref",
+          "id": 21
+        },
+        "action": "rejected",
+        "state": {
+          "properties": {
+            "properties": [
+              [
+                "length",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": 1,
+                  "writable": false
+                }
+              ],
+              [
+                "name",
+                {
+                  "kind": "data",
+                  "enumerable": false,
+                  "configurable": true,
+                  "value": "",
+                  "writable": false
+                }
+              ]
+            ],
+            "extensible": true
+          }
+        }
+      },
+      "30": {
+        "kind": "symbol",
+        "wellKnown": "toStringTag"
+      },
+      "31": {
+        "kind": "symbol",
+        "wellKnown": "species"
+      }
+    }
+  }
+}

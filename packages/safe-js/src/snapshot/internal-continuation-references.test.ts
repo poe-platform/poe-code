@@ -14,7 +14,7 @@ const cases = [
   { kind: "aggregate-entry", source: aggregate, expected: [1] },
   { kind: "async-function-driver", source: "const c=Promise.withResolvers();async function f(){await c.promise;return 1}const p=f();return ()=>{c.resolve();return p}", expected: 1 },
   { kind: "async-generator-driver", source: "const c=Promise.withResolvers();async function* f(){await c.promise;yield 1}const g=f();const p=g.next();return ()=>{c.resolve();return p}", expected: { value: 1, done: false } },
-  { kind: "promise-adoption", source: "const c=Promise.withResolvers();const d=Promise.withResolvers();d.resolve(c.promise);return ()=>{c.resolve(1);return d.promise}", expected: 1 },
+  { kind: "thenable-state", source: "const c=Promise.withResolvers();const d=Promise.withResolvers();d.resolve(c.promise);return ()=>{c.resolve(1);return d.promise}", expected: 1 },
   { kind: "async-cleanup", source: cleanup, expected: undefined },
   { kind: "resource-scope", source: cleanup, expected: undefined }
 ];
@@ -40,6 +40,6 @@ it.each(cases.flatMap(entry => ["binding", "nested", "shared-reference"].map(loc
     const reference = { kind: "ref", id: Number(targetId) };
     forged.scopeChain[0].bindings.leak = location === "binding" ? reference
       : location === "nested" ? [{ nested: reference }] : [reference, { nested: reference }];
-    expect(() => restore(forged, { source })).toThrow("Internal continuation records cannot be guest data");
+    expect(() => restore(forged, { source })).toThrow(kind === "thenable-state" ? "Internal thenable states cannot be guest data" : "Internal continuation records cannot be guest data");
   }
 );

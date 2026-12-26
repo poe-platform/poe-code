@@ -26,7 +26,8 @@ for (const [args, stdout] of [
   [["--sort=width", "-r"], "long\naa\nz\n"],
   [["--sort=width", "-C", "-w80"], "z  aa  long\n"],
   [["-C", "-w80", "--sort=width", "-r"], "long  aa  z\n"],
-  [["--sort=width", "-C", "-w8"], "z   long\naa\n"],
+  [["--sort=width", "-C", "-w8"], "z\naa\nlong\n"],
+  [["--sort=width", "-C", "-w9"], "z   long\naa\n"],
   [["-S", "--sort=width"], "z\naa\nlong\n"],
   [["--sort=width", "--sort=name"], "aa\nlong\nz\n"],
 ] as const) test(`ls width sorting preserves options: ${args.join(" ")}`, async () => {

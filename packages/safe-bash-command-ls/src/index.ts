@@ -573,7 +573,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         names.push(plain);
         printed.push(hyperlink ? concatenate([prefix, linkedName(name, path, rendering), suffix]) : plain);
       }
-      const cellWidth = (index: number, start = 0) => nameWidth(names[index]!, utf8, tabSize, start, context.checkBudget);
+      const nameWidths: (number | undefined)[] = [];
+      const cellWidth = (index: number, start = 0) => nameWidths[index] ?? nameWidth(names[index]!, utf8, tabSize, start, context.checkBudget);
       if (layout === "commas") {
         let line: Name[] = [], cells = 0;
         for (let index = 0; index < names.length; index++) {
@@ -590,25 +591,46 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         if (line.length) { line.push(eol); await emit(line); }
       } else if (names.length) {
-        let columns = width ? Math.min(names.length, Math.max(1, Math.floor((width + 2) / 3))) : names.length;
-        const widths = Array<number>(columns).fill(0);
+        let work = 0, minimumWidth = Infinity;
+        for (const name of names) {
+          context.checkBudget?.();
+          // Literal tabs depend on the starting column; all other displayed
+          // names can be measured once, including quoted tabs and Unicode.
+          const cells = tabSize && name.includes(9) ? undefined : nameWidth(name, utf8, tabSize, 0, () => {
+            work++; context.checkBudget?.();
+          });
+          nameWidths.push(cells);
+          minimumWidth = Math.min(minimumWidth, cells ?? 0);
+          if (++work >= 128) { await yieldTurn(context.signal); work = 0; }
+        }
+        let columns = width ? Math.min(names.length, Math.max(1, Math.floor((width - 1) / 3))) : names.length;
+        // Every occupied column needs at least the shortest name plus its
+        // separator. Vertical candidates with extra empty columns have the
+        // same rows as an occupied candidate within this bound.
+        if (width) columns = Math.min(columns, Math.max(1, Math.floor((width + 1) / (minimumWidth + 2))));
+        const widths = Array<number>(columns);
         let rows = 0;
         for (; columns > 0; columns--) {
-          await yieldTurn(context.signal);
+          if (++work >= 128) { await yieldTurn(context.signal); work = 0; }
           context.checkBudget?.();
           rows = Math.ceil(names.length / columns);
           widths.length = columns;
-          widths.fill(0);
+          // GNU counts each column as at least three cells, including its
+          // separator except in the final column, and requires a strict fit.
+          widths.fill(3);
           let start = 0;
           for (let column = 0; column < columns; column++) {
             for (let row = 0; row < rows; row++) {
-              if (row % 128 === 0) await yieldTurn(context.signal);
               const index = layout === "vertical" ? column * rows + row : row * columns + column;
-              if (index < names.length) widths[column] = Math.max(widths[column]!, cellWidth(index, start));
+              if (index >= names.length) break;
+              if (++work >= 128) { await yieldTurn(context.signal); work = 0; }
+              context.checkBudget?.();
+              widths[column] = Math.max(widths[column]!, cellWidth(index, start) + (column < columns - 1 ? 2 : 0));
             }
-            start += widths[column]! + 2;
+            start += widths[column]!;
+            if (width && columns > 1 && start >= width) break;
           }
-          if (!width || columns === 1 || start - 2 <= width) break;
+          if (!width || columns === 1 || start < width) break;
         }
         for (let row = 0; row < rows; row++) {
           const line: Name[] = [];
@@ -618,7 +640,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             const index = layout === "vertical" ? column * rows + row : row * columns + column;
             if (index >= names.length) break;
             const next = layout === "vertical" ? index + rows : index + 1;
-            const target = cells + widths[column]! + 2;
+            const target = cells + widths[column]!;
             line.push(printed[index]!);
             cells += cellWidth(index, cells);
             if (column < columns - 1 && next < names.length) {

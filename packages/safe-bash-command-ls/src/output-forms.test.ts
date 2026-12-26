@@ -310,6 +310,33 @@ for (const [names, cases] of [
   }
 }
 
+// Recorded GNU coreutils 9.4/9.10: strict fit and a minimum three-cell
+// contribution per column, including the final column without a separator.
+for (const layout of ["-C", "-x"]) {
+  for (const [names, cases] of [
+    [["aaaa", "bbbb"], [
+      [9, "aaaa\nbbbb\n"],
+      [10, "aaaa\nbbbb\n"],
+      [11, "aaaa  bbbb\n"],
+      [0, "aaaa  bbbb\n"],
+    ]],
+    [["axx", "bxx", "cxxxxxx", "dxx", "exxxxxxx", "fxxxxxxxx", "g"], [
+      [46, layout === "-C" ? "axx  cxxxxxx  exxxxxxx   g\nbxx  dxx      fxxxxxxxx\n" : "axx  bxx  cxxxxxx  dxx  exxxxxxx  fxxxxxxxx\ng\n"],
+      [48, layout === "-C" ? "axx  cxxxxxx  exxxxxxx   g\nbxx  dxx      fxxxxxxxx\n" : "axx  bxx  cxxxxxx  dxx  exxxxxxx  fxxxxxxxx\ng\n"],
+      [49, "axx  bxx  cxxxxxx  dxx  exxxxxxx  fxxxxxxxx  g\n"],
+      [0, "axx  bxx  cxxxxxx  dxx  exxxxxxx  fxxxxxxxx  g\n"],
+    ]],
+  ] as const) {
+    for (const [width, expected] of cases) {
+      test(`ls column fit ${layout} ${names.join(",")} at width ${width}`, async () => {
+        assert.deepEqual(await list([...names], [layout, `-w${width}`, "-T0"]), {
+          exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+        });
+      });
+    }
+  }
+}
+
 test("ls tab sizes control padding and literal tab widths", async () => {
   assert.equal((await list(["aaa", "b", "c"], ["-x", "-T4"])).stdout.toString(), "aaa\t b\tc\n");
   assert.equal((await list(["aaa", "b", "c"], ["-x", "--tabsize=0"])).stdout.toString(), "aaa  b  c\n");
@@ -348,6 +375,9 @@ test("ls dired emits UTF-8 byte ranges and recursive directory ranges", async ()
 test("ls hyperlinks use sandbox absolute paths and do not affect column widths", async () => {
   const linked = (name: string, url: string) => `\x1b]8;;file:///d/${url}\x07${name}\x1b]8;;\x07`;
   assert.deepEqual(await list(["a b", "é"], ["--hyperlink=always", "-x", "-w8", "-T0"]), {
+    exitCode: 0, stdout: Buffer.from(`${linked("a b", "a%20b")}\n${linked("é", "%c3%a9")}\n`), stderr: "",
+  });
+  assert.deepEqual(await list(["a b", "é"], ["--hyperlink=always", "-x", "-w9", "-T0"]), {
     exitCode: 0, stdout: Buffer.from(`${linked("a b", "a%20b")}  ${linked("é", "%c3%a9")}\n`), stderr: "",
   });
   for (const arg of ["--hyperlink=auto", "--hyperlink=never"]) {

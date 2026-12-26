@@ -119,11 +119,12 @@ fn paragraph(lines: Vec<Mapped>) -> Node {
 struct State {
     input: Mapped,
     position: usize,
+    limit: usize,
     prefer_list: bool,
 }
 impl State {
     fn line(&self) -> Line {
-        scan::read_line(&self.input.text, self.position)
+        scan::read_line(&self.input.text[..self.limit], self.position)
     }
     fn text(&self, line: Line) -> &[u16] {
         &self.input.text[line.start..line.end]
@@ -211,10 +212,10 @@ impl State {
         }
     }
     fn starts_block(&self, position: usize) -> bool {
-        let line = scan::read_line(&self.input.text, position);
+        let line = scan::read_line(&self.input.text[..self.limit], position);
         scan::simple_block(self.text(line))
-            || (line.next < self.input.text.len() && {
-                let next = scan::read_line(&self.input.text, line.next);
+            || (line.next < self.limit && {
+                let next = scan::read_line(&self.input.text[..self.limit], line.next);
                 scan::table_header(self.text(line), self.text(next)).is_some()
             })
     }
@@ -227,7 +228,7 @@ fn code(state: &mut State) -> Option<Node> {
     state.position = opening.next;
     let mut value = Vec::new();
     let mut first = true;
-    while state.position < state.input.text.len() {
+    while state.position < state.limit {
         let line = state.line();
         if scan::closing_fence(state.text(line), fence.marker, fence.length) {
             state.position = line.next;
@@ -292,6 +293,11 @@ fn quote<H: Host>(state: &mut State, host: &mut H, depth: usize) -> Result<Optio
     let alert = scan::alert(&state.text(first)[first_content..]);
     let mut parts = Vec::new();
     let mut previous = None;
+    let mut content_length = 0;
+    let mut lazy_lines = Vec::new();
+    if alert.is_none() {
+        state.limit = state.input.text.len();
+    }
     if let Some((_, content_start)) = alert {
         state.position = first.next;
         let content_start = first_content + content_start;
@@ -300,21 +306,46 @@ fn quote<H: Host>(state: &mut State, host: &mut H, depth: usize) -> Result<Optio
             previous = Some(first);
         }
     }
-    while state.position < state.input.text.len() {
+    while state.position < state.limit {
         let line = state.line();
-        let Some(content_start) = scan::blockquote(state.text(line)) else {
+        let content_start = scan::blockquote(state.text(line));
+        if content_start.is_none()
+            && (alert.is_some()
+                || state.text(line).iter().all(|unit| space(*unit))
+                || scan::simple_block(state.text(line)))
+        {
             break;
-        };
+        }
         if let Some(previous) = previous
             && let Some(line_break) = state.line_break(previous)
         {
+            content_length += line_break.text.len();
             parts.push(line_break);
         }
-        parts.push(state.slice(line, content_start, line.end - line.start));
+        if content_start.is_none() {
+            lazy_lines.push((content_length, line.start));
+        }
+        let part = state.slice(line, content_start.unwrap_or(0), line.end - line.start);
+        content_length += part.text.len();
+        parts.push(part);
         state.position = line.next;
         previous = Some(line);
     }
-    let children = blocks(join(parts), state.prefer_list, host, depth + 1)?;
+    let lazy_starts: Vec<_> = lazy_lines.iter().map(|(content, _)| *content).collect();
+    let children = blocks(
+        join(parts),
+        state.prefer_list,
+        host,
+        depth + 1,
+        &lazy_starts,
+    )?;
+    let content_end = children.last().map_or(0.0, |node| node.range[1]);
+    if let Some((_, source)) = lazy_lines
+        .iter()
+        .find(|(_, source)| state.input.offsets.get(*source).copied().unwrap_or(0.0) >= content_end)
+    {
+        state.position = *source;
+    }
     let fields = alert.map_or_else(Vec::new, |(kind, _)| vec![("kind", string(kind))]);
     Ok(Some(Node::container(
         if alert.is_some() {
@@ -357,7 +388,13 @@ fn item_children<H: Host>(
                 result.push(paragraph(paragraph_lines));
             }
             let remaining = std::iter::once(line).chain(lines).collect();
-            result.extend(blocks(join_lines(remaining), prefer_list, host, depth + 1)?);
+            result.extend(blocks(
+                join_lines(remaining),
+                prefer_list,
+                host,
+                depth + 1,
+                &[],
+            )?);
             return Ok(result);
         }
         paragraph_lines.push(line);
@@ -370,7 +407,7 @@ fn item_children<H: Host>(
 fn continuation(state: &mut State, indent: usize, sibling: Option<ListMarker>) -> Vec<Mapped> {
     let mut lines = Vec::new();
     let mut blanks = Vec::new();
-    while state.position < state.input.text.len() {
+    while state.position < state.limit {
         let line = state.line();
         if state.text(line).iter().all(|unit| space(*unit)) {
             blanks.push(state.blank(line));
@@ -399,7 +436,7 @@ fn list<H: Host>(state: &mut State, host: &mut H, depth: usize) -> Result<Option
         return Ok(None);
     };
     let mut children = Vec::new();
-    while state.position < state.input.text.len() {
+    while state.position < state.limit {
         let item_start = state.position;
         let line = state.line();
         let Some(marker) = scan::list_marker(state.text(line)) else {
@@ -447,7 +484,7 @@ fn html(state: &mut State) -> Option<Node> {
     let mut value = state.text(first).to_vec();
     state.position = first.next;
     if !contained {
-        while state.position < state.input.text.len() {
+        while state.position < state.limit {
             let line = state.line();
             value.push(10);
             value.extend_from_slice(state.text(line));
@@ -496,16 +533,16 @@ fn table(state: &mut State) -> Option<Node> {
     let header = state.line();
     if scan::list_marker(state.text(header)).is_some()
         || scan::blockquote(state.text(header)).is_some()
-        || header.next >= state.input.text.len()
+        || header.next >= state.limit
     {
         return None;
     }
-    let separator = scan::read_line(&state.input.text, header.next);
+    let separator = scan::read_line(&state.input.text[..state.limit], header.next);
     let (cells, align) = scan::table_header(state.text(header), state.text(separator))?;
     let columns = cells.len();
     let mut children = vec![row(state, header, cells)];
     state.position = separator.next;
-    while state.position < state.input.text.len() {
+    while state.position < state.limit {
         let line = state.line();
         if state.text(line).iter().all(|unit| space(*unit)) || scan::simple_block(state.text(line))
         {
@@ -568,17 +605,35 @@ fn blocks<H: Host>(
     prefer_list: bool,
     host: &mut H,
     depth: usize,
+    lazy_lines: &[usize],
 ) -> Result<Vec<Node>, H::Error> {
     if depth >= 128 {
         return Err(host.too_deep());
     }
     let mut state = State {
+        limit: input.text.len(),
         input,
         position: 0,
         prefer_list,
     };
     let mut result = Vec::new();
+    let mut lazy_index = 0;
     while state.position < state.input.text.len() {
+        while lazy_lines
+            .get(lazy_index)
+            .is_some_and(|start| *start < state.position)
+        {
+            lazy_index += 1;
+        }
+        // Only an open paragraph can consume an unmarked quote line. Other
+        // blocks stop before it; nested quotes decide on their own paragraphs.
+        state.limit = lazy_lines
+            .get(lazy_index)
+            .copied()
+            .unwrap_or(state.input.text.len());
+        if state.position == state.limit {
+            break;
+        }
         let line = state.line();
         if state.text(line).iter().all(|unit| space(*unit)) {
             state.position = line.next;
@@ -616,16 +671,19 @@ fn blocks<H: Host>(
             result.push(node);
             continue;
         }
+        state.limit = state.input.text.len();
         let start = state.position;
         let mut lines = Vec::<Line>::new();
         let mut heading_depth = None;
-        while state.position < state.input.text.len() {
+        while state.position < state.limit {
             let line = state.line();
             if state.text(line).iter().all(|unit| space(*unit)) {
                 break;
             }
             if let Some(first) = lines.first() {
-                if scan::block_indent(state.text(*first)).is_some() {
+                if !lazy_lines.contains(&line.start)
+                    && scan::block_indent(state.text(*first)).is_some()
+                {
                     heading_depth = scan::setext(state.text(line));
                     if heading_depth.is_some() {
                         state.position = line.next;
@@ -822,7 +880,7 @@ pub fn parse<H: Host>(
         offsets: offset_map(input, offset),
         line_break_end: None,
     };
-    let mut nodes = blocks(source, prefer_list, host, 0)?;
+    let mut nodes = blocks(source, prefer_list, host, 0, &[])?;
     let mut footnotes = BTreeSet::new();
     labels(&nodes, &mut footnotes);
     apply_inline(&mut nodes, &footnotes, host, 0)?;

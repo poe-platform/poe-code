@@ -35,6 +35,23 @@ test("Markdown nested lists, tasks, quotes and alerts retain mapped indentation"
   for(const input of cases)for(const prefer of [false,true])compare(parseBlockBody,input,31,prefer);
 });
 
+test("Markdown lazy blockquote lines only continue open paragraphs",async()=>{
+  const {parseBlockBody}=await load();
+  const cases=[
+    "> foo\nbar\n===\n", "> foo\n===\n", "> foo\nbar\n> baz\nqux\n",
+    "> > foo\nbar\n===\n", "> foo\nbar\n> ===\n", "> foo\nbar\n# Root\n",
+    "> foo\nbar\n---\n", "> foo\n\nbar\n===\n", "> foo\n>\nbar\n===\n",
+    "> # heading\nbar\n===\n", "> foo\n> ===\nbar\n===\n",
+    "> ```\n> code\nbar\n===\n", "> ```\n> code\n> ```\nbar\n===\n",
+    "> > # heading\nbar\n===\n", "> > foo\n> >\nbar\n===\n",
+    "> [!NOTE] alert\nbar\n===\n", "> - item\nbar\n===\n",
+    "> 😀 *first\nsecond*\n", "> foo\nA|B\n---|---\nx|y\n"
+  ];
+  for(const source of cases)for(const newline of ["\n","\r\n","\r"])
+    for(const offset of [0,17,0.5])for(const prefer of [false,true])
+      compare(parseBlockBody,source.split("\n").join(newline),offset,prefer);
+});
+
 test("Markdown tables and footnotes preserve escaped-cell offsets and recursive definitions",async()=>{
   const {parseBlockBody}=await load();
   const cases=[

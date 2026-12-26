@@ -10732,11 +10732,11 @@ fn resolve_csv_col_indices_ext(
     let mut out = Vec::new();
     for part in spec.split(',') {
         let p = part.trim();
-        if p.is_empty() {
-            continue;
-        }
         if let Some(pos) = headers.iter().position(|h| h == p) {
             out.push(pos);
+            continue;
+        }
+        if p.is_empty() {
             continue;
         }
         if let Some((a, b)) = p.split_once(':').or_else(|| p.split_once('-')) {

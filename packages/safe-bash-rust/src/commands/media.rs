@@ -1436,7 +1436,7 @@ impl MediaDoc {
             d.codec_type = "audio".to_string();
             d.codec_name = "pcm_s16le".to_string();
             d.format_name = "wav".to_string();
-            if let Ok(info) = probe_wav_info(bytes) {
+            if let Ok(info) = probe_wav_info(bytes, false) {
                 d.sample_rate = info.sample_rate;
                 d.channels = info.channels as u32;
                 d.duration = info.duration;
@@ -2803,7 +2803,7 @@ struct PcmAudio {
     channels: Vec<Vec<f64>>,
 }
 
-fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
+fn probe_wav_info(bytes: &[u8], allow_short_payload: bool) -> Result<WavStreamInfo, String> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("Unsupported audio container".to_string());
     }
@@ -2813,7 +2813,7 @@ fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
     } else {
         riff_size.saturating_add(8)
     };
-    if end > bytes.len() {
+    if !allow_short_payload && end > bytes.len() {
         return Err("Truncated binary input".to_string());
     }
     let mut format = 0u16;
@@ -2823,12 +2823,16 @@ fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
     let mut valid_bits = 0u32;
     let mut align = 0usize;
     let mut data_size = 0usize;
+    let mut has_data = false;
     let mut fact = 0u32;
     let mut tags: Vec<(String, String)> = Vec::new();
     let mut offset = 12usize;
     while offset < end {
         if offset + 8 > end {
             return Err("WAV chunk exceeds RIFF bounds".to_string());
+        }
+        if offset + 8 > bytes.len() {
+            return Err("Truncated binary input".to_string());
         }
         let ctype = &bytes[offset..offset + 4];
         let decl_size =
@@ -2841,6 +2845,10 @@ fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
         };
         if size > end - start {
             return Err("WAV chunk exceeds RIFF bounds".to_string());
+        }
+        let short_payload = size > bytes.len() - start;
+        if short_payload && (!allow_short_payload || ctype != b"data") {
+            return Err("Truncated binary input".to_string());
         }
         if ctype == b"fmt " {
             if size < 16 {
@@ -2868,7 +2876,13 @@ fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
                 format = u16::from_le_bytes(bytes[start + 24..start + 26].try_into().unwrap());
             }
         } else if ctype == b"data" {
+            has_data = true;
             data_size += size;
+            // Metadata uses the declared frame count without decoding or allocating
+            // the missing samples. Every other chunk still needs its full payload.
+            if short_payload {
+                break;
+            }
         } else if ctype == b"fact" && size >= 4 {
             fact = u32::from_le_bytes(bytes[start..start + 4].try_into().unwrap());
         } else if ctype == b"LIST" && size >= 4 && &bytes[start..start + 4] == b"INFO" {
@@ -2908,7 +2922,8 @@ fn probe_wav_info(bytes: &[u8]) -> Result<WavStreamInfo, String> {
         }
         offset = start + size + (size % 2);
     }
-    if channels == 0
+    if !has_data
+        || channels == 0
         || sample_rate == 0
         || align == 0
         || align * 8 != channels * (bits as usize)
@@ -3042,7 +3057,7 @@ mod ffmetadata;
 mod streaming_input;
 
 fn decode_wav_pcm(bytes: &[u8]) -> Result<(PcmAudio, WavStreamInfo), String> {
-    let info = probe_wav_info(bytes)?;
+    let info = probe_wav_info(bytes, false)?;
     let width = (info.bits_per_sample / 8) as usize;
     let mut channels = vec![vec![0.0f64; info.samples]; info.channels];
     let riff_size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
@@ -3545,7 +3560,7 @@ fn run_audio_info(
                 text.push('\n');
                 return Ok(());
             }
-            let info = probe_wav_info(&data)?;
+            let info = probe_wav_info(&data, true)?;
             // SoX's WAV reader does not expose LIST/INFO tags as annotations.
             // Validate the input, but emit no annotation record or trailing newline.
             if flag == Some('a') {
@@ -6490,7 +6505,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     let real_mp4=matches!(container,"mp4" | "mov") && !raw_bytes.starts_with(b"\0\0\0\x18ftypmp42\n__MEDIA__:");
     if container == "wav" {
         let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
-        let tags = probe_wav_info(&raw_bytes).map(|info| info.tags).unwrap_or_default();
+        let tags = probe_wav_info(&raw_bytes, false).map(|info| info.tags).unwrap_or_default();
         return match ffmpeg_wave::Wave::read(&raw_bytes).and_then(|wave| wave.report(name, raw_bytes.len(), container, &tags, opts)) {
             Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
         };
@@ -18552,7 +18567,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             continue;
         }
         {
-            let info = match probe_wav_info(&data) {
+            let info = match probe_wav_info(&data, false) {
                 Ok(info) => info,
                 Err(error) => return err_out(&format!("sox: {error}\n"), 1),
             };

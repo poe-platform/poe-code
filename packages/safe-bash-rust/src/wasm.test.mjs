@@ -35,6 +35,7 @@ import "./sox-raw.wasm.test.mjs";
 import "./soxi-aiff.wasm.test.mjs";
 import "./soxi-smp.wasm.test.mjs";
 import "./soxi-wav-annotations.wasm.test.mjs";
+import "./soxi-short-payload.wasm.test.mjs";
 import "./soxi-selectors.wasm.test.mjs";
 import "./soxi-summary.wasm.test.mjs";
 import "./soxi-verbosity.wasm.test.mjs";

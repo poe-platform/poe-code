@@ -131,6 +131,18 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     else lookups.set(ino, owned - count);
     await onInode(ino, () => fuse.forget(ino, count));
   };
+  const retireHandle = (ino: FuseInode, admitted: Promise<unknown>[], retire: () => Promise<void>): Promise<void> => {
+    const cleanup = onInode(ino, async () => { await Promise.allSettled(admitted); await retire(); });
+    if (!admitted.length) return cleanup;
+    // A provider callback may await its own release. Transfer cleanup to the
+    // scope so release can resolve while the admitted borrower still runs.
+    pending.add(cleanup);
+    void cleanup.then(() => pending.delete(cleanup), reason => {
+      recordCleanupFailure(reason);
+      pending.delete(cleanup);
+    });
+    return Promise.resolve();
+  };
   const release = async (ino: FuseInode, fh: FuseFileHandle, options?: FuseReleaseOptions): Promise<void> => {
     assertHandle(ino, fh);
     const admitted = [...handles.get(fh)!.pending];
@@ -138,7 +150,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     const remaining = opens.get(ino)! - 1;
     if (remaining) opens.set(ino, remaining);
     else opens.delete(ino);
-    await onInode(ino, async () => { await Promise.allSettled(admitted); await fuse.release(ino, fh, options); });
+    await retireHandle(ino, admitted, () => fuse.release(ino, fh, options));
   };
   const releaseDirectory = async (ino: FuseInode, dh: FuseDirectoryHandle): Promise<void> => {
     const held = directories.get(dh);
@@ -147,7 +159,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     const remaining = opens.get(ino)! - 1;
     if (remaining) opens.set(ino, remaining);
     else opens.delete(ino);
-    await onInode(ino, async () => { await Promise.allSettled([...held.pending]); await fuse.releasedir(ino, dh); });
+    await retireHandle(ino, [...held.pending], () => fuse.releasedir(ino, dh));
   };
   const directoryOptions = (settings: FsOptions = {}): FsOptions => {
     if (closed) throw new FsError("EBADF");
@@ -214,7 +226,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       closed = true;
       for (const controller of publications) controller.abort(new FsError("EBADF"));
       return destroying = Promise.resolve().then(async () => {
-        await Promise.allSettled([...pending]);
+        while (pending.size) await Promise.allSettled([...pending]);
         await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh, { discard: true }).catch(recordCleanupFailure)));
         await Promise.all([...directories].map(([dh, held]) => releaseDirectory(held.ino, dh).catch(recordCleanupFailure)));
         await Promise.all([...modeRestores].map(lease => lease.restore().catch(recordCleanupFailure)));

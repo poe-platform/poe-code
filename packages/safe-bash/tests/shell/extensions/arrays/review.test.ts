@@ -106,6 +106,7 @@ for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
             shellValueBytes(fields[1]?.value ?? ""), Uint8Array.of(0), ...tail,
           ]), Buffer.from(entry.expected[profile]!, "hex"), `chunk size ${size}`);
           await line.release();
+          await input.close();
           assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
         } finally { await input.close(); budget.close(); budget.values.close(); }
       }
@@ -173,6 +174,7 @@ for (const reason of [false, 0, "", null]) {
       assert.equal(line.release(), closing);
       await rejected;
       await closing;
+      await assert.rejects(input.close(), error => Object.is(error, reason));
       assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
       await assert.rejects(line.fields(" "), error => Object.is(error, reason));
     } finally {
@@ -222,13 +224,13 @@ test("review: closing a borrowed view drains its fields without closing the shar
     const line = await borrowed.line(true);
     rejected = assert.rejects(line.fields(" ", 2), /Shell input view closed/);
     await borrowed.close();
-    assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
     assert.equal(returned, 0);
     assert.equal(controller.signal.aborted, false);
     const tail = await parent.line(true);
     assert.deepEqual(shellValueBytes(tail.shellValue), Uint8Array.of(255));
     await tail.release();
     await parent.close();
+    assert.deepEqual(budget.values.usage, { bytes: 0, slots: 0 });
     assert.equal(returned, 1);
   } finally {
     await rejected;

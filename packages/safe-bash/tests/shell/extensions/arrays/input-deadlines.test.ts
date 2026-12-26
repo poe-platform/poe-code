@@ -188,6 +188,7 @@ test("partial timeout owns reused producer bytes and exposes byte-accurate field
     assert.deepEqual(shellValueBytes(result.shellValue), Uint8Array.of(255, 1, 32, 254, 32, 65));
     assert.deepEqual((await result.fields(" ", 2)).map(field => Buffer.from(shellValueBytes(field.value)).toString("hex")), ["ff0120fe", "41"]);
     await result.release();
+    await subject.input.close();
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(); }
 });

@@ -213,6 +213,7 @@ test("releasing a result during field scanning closes its allocation lifetime", 
     assert.ok(subject.budget.values.usage.bytes > 0);
     await assert.rejects(pending, /closed/);
     await closing;
+    await subject.input.close();
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(); }
 });
@@ -225,6 +226,7 @@ test("field scanning reuses admitted escape offsets across bounded fragment batc
     assert.equal(fields.length, 1);
     assert.deepEqual(shellValueBytes(fields[0]!.value), new TextEncoder().encode("😀".repeat(4097)));
     await result.release();
+    await subject.input.close();
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(); }
 });

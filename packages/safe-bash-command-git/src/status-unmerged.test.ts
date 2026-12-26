@@ -30,7 +30,7 @@ for (const [code, base, ours, theirs] of [
       await ok(['commit', '-m', 'base']);
       await ok(['branch', 'topic']);
       for (const [branch, contents] of [['topic', theirs], ['main', ours]] as const) {
-        await ok(['checkout', branch]);
+        await ok(['checkout', '-q', branch]);
         if (contents !== null) {
           await write('clash', contents);
           await ok(['add', 'clash']);

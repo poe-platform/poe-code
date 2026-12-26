@@ -20,11 +20,11 @@ for (const flags of [[], ['-q'], ['--quiet']]) {
       await write('base\n');
       await ok(['add', 'file']);
       await ok(['commit', '-m', 'base']);
-      await ok(['checkout', '-b', 'feature']);
+      await ok(['checkout', '-q', '-b', 'feature']);
       await write('feature\n');
       await ok(['commit', '-am', 'feature']);
       const target = await ok(['rev-parse', 'HEAD']);
-      await ok(['checkout', 'main']);
+      await ok(['checkout', '-q', 'main']);
       const head = await ok(['rev-parse', 'HEAD']);
       await write('local\n');
       const normal = await run(['merge', '--ff-only', 'feature']);

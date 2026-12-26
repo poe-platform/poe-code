@@ -15,10 +15,10 @@ fn repo() -> MemoryFs {
     fs.write_str("/repo/file", "base\n");
     ok(&fs, &["add", "file"]);
     ok(&fs, &["commit", "-m", "base"]);
-    ok(&fs, &["checkout", "-b", "feature"]);
+    ok(&fs, &["checkout", "-q", "-b", "feature"]);
     fs.write_str("/repo/file", "feature\n");
     ok(&fs, &["commit", "-am", "feature"]);
-    ok(&fs, &["checkout", "main"]);
+    ok(&fs, &["checkout", "-q", "main"]);
     fs
 }
 

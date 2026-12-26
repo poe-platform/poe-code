@@ -86,7 +86,7 @@ fn merge_conflicts_keep_their_stages_and_abort_restores_head() {
         }
         ok(&fs, &["branch", "topic"]);
         for (branch, contents) in [("topic", theirs), ("main", ours)] {
-            ok(&fs, &["checkout", branch]);
+            ok(&fs, &["checkout", "-q", branch]);
             if let Some(contents) = contents {
                 fs.write_str("/repo/clash", contents);
                 ok(&fs, &["add", "clash"]);

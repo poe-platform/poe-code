@@ -98,10 +98,10 @@ fn allow_empty_amend_and_changed_file_controls() {
 fn pending_merge_can_commit_an_unchanged_tree() {
     let fs = repository();
     let head = resolve_ref(&fs, "/repo/.git", "HEAD", None).unwrap();
-    git(&fs, &["checkout", "-b", "topic"]);
+    git(&fs, &["checkout", "-q", "-b", "topic"]);
     git(&fs, &["commit", "--allow-empty", "-qm", "topic"]);
     let topic = resolve_ref(&fs, "/repo/.git", "HEAD", None).unwrap();
-    git(&fs, &["checkout", "main"]);
+    git(&fs, &["checkout", "-q", "main"]);
     git(&fs, &["merge", "--no-ff", "--no-commit", "topic"]);
     assert!(fs.exists("/repo/.git/MERGE_HEAD"));
     assert_eq!(git(&fs, &["commit", "-qm", "merge"]), "");

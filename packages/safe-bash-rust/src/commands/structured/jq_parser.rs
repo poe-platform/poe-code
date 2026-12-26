@@ -1211,7 +1211,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "IN", "INDEX", "capture", "match", "nth", "scan", "split", "splits", "test",
         ],
     ),
-    (2..=2, &["limit", "skip", "setpath", "until", "while"]),
+    (2..=2, &["limit", "pow", "skip", "setpath", "until", "while"]),
     (
         0..=1,
         &[
@@ -2039,8 +2039,14 @@ impl Modules<'_> {
             let mut found = false;
             let filename = crate::vfs::shell_text(&path);
             let extension = if data { "json" } else { "jq" };
-            for dir in search_dirs.iter().chain(self.dirs) {
-                let full = resolve_posix_path(self.cwd, &format!("{dir}/{filename}.{extension}"));
+            let basename = filename.rsplit('/').next().expect("nonempty module path");
+            for candidate in search_dirs.iter().chain(self.dirs).flat_map(|dir| {
+                [
+                    format!("{dir}/{filename}.{extension}"),
+                    format!("{dir}/{filename}/{basename}.{extension}"),
+                ]
+            }) {
+                let full = resolve_posix_path(self.cwd, &candidate);
                 if self.active.contains(&full) {
                     return Err(format!("module dependency cycle: {path}").into());
                 }

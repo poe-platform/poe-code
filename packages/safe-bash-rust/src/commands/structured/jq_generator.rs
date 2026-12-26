@@ -497,6 +497,23 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }) {
             return flow;
         }
+        if let ("pow", Some(args)) = (name, args)
+            && let Some((base, exponent)) = split_jq_binary(args, ";")
+        {
+            // jq evaluates the last argument first, but reports type errors
+            // in parameter order after both argument filters have yielded.
+            return visit_jq(&exponent, input, vars, &mut |exponent| {
+                visit_jq(&base, input, vars, &mut |base| {
+                    let JVal::Number(base, _) = base else {
+                        return Err(format!("{} number required", describe(&base)).into());
+                    };
+                    let JVal::Number(exponent, _) = &exponent else {
+                        return Err(format!("{} number required", describe(&exponent)).into());
+                    };
+                    emit(JVal::Number(base.powf(*exponent), None))
+                })
+            });
+        }
         if let ("repeat", Some(filter)) = (name, args) {
             loop {
                 vars.budget

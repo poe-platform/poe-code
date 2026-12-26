@@ -84,15 +84,19 @@ it("remeasures objects without charging internal binding bookkeeping", () => {
 });
 
 it.each([0, 1, 2, 3])("charges a shared binding once across %i capturing closures", async count => {
-  const source = `const text=${JSON.stringify("x".repeat(700))};`
-    + Array.from({length:count}, (_, index) => `function f${index}(){return text}`).join("")
-    + "return 7";
-  const budget = new Budget({dataSize:1600});
-  const realm = createRealm({budget});
-  try {
-    expect(await realm.evaluate("return 7")).toMatchObject({ok:true,returnValue:7});
-    const executionData = budget.peakDataSize;
-    expect(await realm.evaluate(source)).toMatchObject({ok:true,returnValue:7});
-    expect(budget.peakDataSize - executionData).toBe(700 + count);
-  } finally { await realm.close(); }
+  const peaks: number[] = [];
+  for (const length of [0, 700]) {
+    const source = `const text=${JSON.stringify("x".repeat(length))};`
+      + Array.from({length:count}, (_, index) => `function f${index}(){return text}`).join("")
+      + "return 7";
+    const budget = new Budget({dataSize:2500});
+    const realm = createRealm({budget});
+    try {
+      expect(await realm.evaluate(source)).toMatchObject({ok:true,returnValue:7});
+      peaks.push(budget.peakDataSize);
+    } finally { await realm.close(); }
+    expect(budget.currentDataSize).toBe(0);
+  }
+  // The source text and the shared binding each retain the payload once.
+  expect(peaks[1] - peaks[0]).toBe(1400);
 });

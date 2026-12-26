@@ -45,7 +45,8 @@
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.88",
     "esbuild": "0.28.1",
     "@resvg/resvg-js": "https://registry.npmjs.org/@resvg/resvg-js/-/resvg-js-2.6.2.tgz",
-    "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz"
+    "jpeg-js": "https://registry.npmjs.org/jpeg-js/-/jpeg-js-0.4.4.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   },
   "sideEffects": false,
   "poeCode": {

@@ -58,11 +58,12 @@ for (const cairo of [false, true]) {
     });
   }
   for (const run of cairo ? [runPdftocairoCli, runPdftocairoCliSync] : [runPdftoppmCli, runPdftoppmCliSync]) {
-    it(`${run.name} preserves valid one-page ranges and empty even-page selection`, async () => {
+    it(`${run.name} preserves valid one-page ranges and rejects empty even-page selection`, async () => {
       for (const flags of [[], ["-o"], ["-l", "9"], ["-e"], ["-f", "2"]]) {
         const files = new Map([["input.pdf", valid]]);
         const result = await run(["-png", "-singlefile", "-r", "72", ...flags, "input.pdf", "out"], files);
-        expect(result.exitCode).toBe(flags.includes("-f") ? 99 : 0);
+        expect(result.exitCode).toBe(flags.includes("-f") || flags.includes("-e") ? 99 : 0);
+        if (flags.includes("-e")) expect(result.stderr).toBe("Invalid even/odd page selection, no pages match criteria.\n");
         if (flags.includes("-e") || flags.includes("-f")) expect(files.has("out.png")).toBe(false);
         else expect(decodePng(files.get("out.png")!).width).toBe(8);
       }
@@ -76,10 +77,12 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.pdf", valid);
       const args = createCommandArguments(["-png", "-singlefile", "-r", "72", ...flags, "input.pdf", "out"]);
+      let stderr = "";
       const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async () => {} } });
-      expect(result.exitCode).toBe(flags.includes("-f") ? 99 : 0);
+        stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
+      expect(result.exitCode).toBe(flags.includes("-f") || flags.includes("-e") ? 99 : 0);
+      if (flags.includes("-e")) expect(stderr).toBe("Invalid even/odd page selection, no pages match criteria.\n");
       if (flags.includes("-e") || flags.includes("-f")) expect((await readFuseDirectory(fs, "/")).map(entry => entry.name)).not.toContainEqual(new TextEncoder().encode("out.png"));
       else expect(decodePng(await readFuseFile(fs, "/out.png")).width).toBe(8);
       expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);

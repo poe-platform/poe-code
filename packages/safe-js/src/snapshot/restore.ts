@@ -1600,7 +1600,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       }
     } else if (serialized.kind === "pending-promise" || serialized.kind === "promise-reaction") {
       initializeIntrinsicRealm(state);
-      const capability = createPendingPromiseCapability(state.budget);
+      const record = serialized.kind !== "pending-promise" || serialized.hostCall === undefined ? undefined
+        : state.hostCalls?.records.find(record => record.id === serialized.hostCall!.id);
+      const capability = createPendingPromiseCapability(state.budget, undefined, undefined,
+        record === undefined ? undefined : {hostCall: record, hostCallJournal: state.hostCalls});
       value = capability.promise;
       if (serialized.handled) observeSandboxPromise(capability.promise, true);
       if (serialized.cancellationOwned) promiseCancellationOwners.add(capability.promise);
@@ -1637,6 +1640,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
               ...(callback.callbackIds === undefined ? {} : {callbackIds: [...callback.callbackIds]})};
           })};
           hostCallInvocations.set(capability.promise, invocation);
+          const record = journal.records.find(record => record.id === saved.id);
+          if (record?.moduleId === "<inputs>") {
+            journal.registerInputPromise(capability.promise);
+          }
           journal.pendingPromises.set(saved.id, capability.promise);
           void capability.promise.promise.then(
             () => journal.pendingPromises.delete(saved.id), () => journal.pendingPromises.delete(saved.id));
@@ -1727,6 +1734,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         reject = rejectPromise;
       }), {trackReplay: false, ...(record === undefined ? {} : {hostCall: record, hostCallJournal: state.hostCalls})});
       value = restored;
+      if (record?.moduleId === "<inputs>") state.hostCalls!.registerInputPromise(restored);
       if (serialized.handled) observeSandboxPromise(restored, true);
       if (serialized.cancellationOwned) promiseCancellationOwners.add(restored);
       state.initializeIterators.push(() => {

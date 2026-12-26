@@ -283,6 +283,19 @@ class RealmState {
     this.random = createReplayableRandom({seed: options.randomSeed, snapshot: options.snapshot});
     this.bridge = {
       owner: this,
+      inputPromises: new WeakMap(),
+      prepareInputPromise: (create, id) => {
+        // Before heap restoration only callable bindings need registration.
+        if (this.options.snapshot !== undefined && this.scope === undefined) return undefined;
+        const saved = this.options.snapshot === undefined ? undefined
+          : this.hostCalls!.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
+        if (saved !== undefined) {
+          return this.hostCalls!.resolvePromise(`${saved.id}/promise`);
+        }
+        const prepared = createInputPromiseBinding(create(), id, {...this.bridgeOptions(), hostCalls: this.hostCalls}).call([]) as SandboxPromise;
+        this.hostCalls!.registerInputPromise(prepared);
+        return prepared;
+      },
       assertActive: this.assertOpen,
       wrapCallback: this.wrapCallback,
       captureArguments: this.captureArguments,
@@ -1151,6 +1164,12 @@ class RealmState {
       }
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
       this.scope = restored.rootScope;
+      this.bridge.inputPromises = new WeakMap();
+      for (const [name, input] of Object.entries(this.globals)) {
+        const saved = this.scope.lookup(name);
+        if (typeof input === "object" && input !== null && saved.found && isSandboxPromise(saved.value) && saved.value.hostCall?.moduleId === "<inputs>")
+          this.bridge.inputPromises.set(input, saved.value);
+      }
       for (const extension of this.extensions) {
         for (const name of extension.manifest.globals ?? []) {
           if (Object.hasOwn(getRealmGlobalObject(this.budget), name) && !(name === "console" && this.consoleExtension === extension.manifest.name))
@@ -1664,6 +1683,7 @@ class RealmState {
     for (const key of Object.keys(this.builtinBindings))
       Reflect.deleteProperty(this.builtinBindings, key);
     this.nativeConversions.seen = new WeakMap();
+    this.bridge.inputPromises = new WeakMap();
     reconcileCompiledValues(this.budget, [], this.compilation);
     this.compilation.dispose();
     this.lease.release();

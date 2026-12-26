@@ -3319,7 +3319,7 @@ fn parse_rx_branches(
                 }
                 continue;
             }
-            '(' if mdq && chars[idx..].starts_with(&['(', '?', 'P', '=']) => {
+            '(' if (mdq || csvgrep) && chars[idx..].starts_with(&['(', '?', 'P', '=']) => {
                 idx += 4;
                 let Some(len) = chars[idx..].iter().position(|&c| c == ')') else {
                     return Err(RxParseError::at(idx, "Could not parse group name"));
@@ -3331,6 +3331,9 @@ fn parse_rx_branches(
                         &format!("Invalid group name in back reference: {name}"),
                     )
                 })?;
+                if csvgrep && groups.iter().any(|(_, _, _, open, _)| *open == Some(*slot)) {
+                    return Err("cannot refer to an open group".into());
+                }
                 idx += len + 1;
                 RxAtom::Backref(*slot)
             }
@@ -3493,7 +3496,7 @@ fn parse_rx_branches(
                         }
                         idx += end + 1;
                         let name = name.iter().collect::<String>();
-                        if mdq
+                        if (mdq || csvgrep)
                             && (!name.starts_with(|c: char| c == '_' || c.is_alphabetic())
                                 || !name.chars().all(|c| c == '_' || c.is_alphanumeric())
                                 || mdq_names
@@ -3506,7 +3509,7 @@ fn parse_rx_branches(
                         {
                             return Err(RxParseError::at(idx, "Could not parse group name"));
                         }
-                        if mdq {
+                        if mdq || csvgrep {
                             mdq_names.insert(name.clone(), group_count);
                         }
                         RxGroup::Capture(Some(name))

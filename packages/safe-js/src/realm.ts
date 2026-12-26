@@ -92,6 +92,7 @@ import { encodeReplayData } from "./snapshot/replay-data.js";
 import {attachDumpController} from "./snapshot/dump.js";
 import {serializeSafeJSSnapshot, EXECUTION_SEMANTICS} from "./snapshot/dump-format.js";
 import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
+import {createSnapshotScheduler, type SnapshotScheduler} from "./snapshot/scheduler.js";
 import {restore as validateSnapshot, type SafeJSSnapshot} from "./restore.js";
 import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
@@ -211,6 +212,8 @@ class RealmState {
   active?: Promise<unknown>;
   execution?: SandboxPromise;
   entryPointArgs?: SandboxValue[];
+  snapshotScheduler?: SnapshotScheduler<SafeJSSnapshot>;
+  pendingCheckpoint?: Promise<void>;
   evaluatingModule = false;
   disposal?: Promise<void>;
   closed = false;
@@ -951,6 +954,7 @@ class RealmState {
     } finally {
       this.tracker.finishOperation(rejectionOwner);
       this.pendingCallbacks.delete(record);
+      this.checkpoint();
       if (scheduled) this.reconcileWhenIdle();
       else if (!this.closed && this.active === undefined)
         reconcileCompiledValues(
@@ -1115,6 +1119,7 @@ class RealmState {
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
       }, {source: this.source ?? "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge, hostCalls: this.hostCalls,
+        onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
@@ -1178,6 +1183,7 @@ class RealmState {
           const result = await interpret(origin.node, {
             scope: origin.scope, useScopeDirectly: true, budget: this.budget, compilation: this.compilation,
             signal: this.controller.signal, jobs: this.queue, assertActive: this.assertOpen,
+            onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
             surfaceUnhandledThrows: true, reportUnhandledThrows,
             ...(origin.executionRoot!.script ? {script: {strict: origin.executionRoot!.strict ?? false}} : {}),
             snapshot: {bindings: {}, execution}
@@ -1246,50 +1252,68 @@ class RealmState {
           if (moduleDone || !this.evaluatingModule && (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase === "done"))
             await this.restoration;
         }
-        this.assertOpen();
-        const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
-        if (this.execution !== undefined && capturedPhase !== "waiting" && capturedPhase !== "done")
-          throw new SnapshotNotReadyError("Cannot snapshot a realm while its evaluation is completing.");
-        if (this.hasActiveCallbackWork())
-          throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
-        if ([...this.callbacks.keys()].some(callback => {
-          const record = this.callbackJournals.get(callback)?.callbacks.record;
-          return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
-        }) || this.guestReferences.size > 0 || this.hostObjects.size > 0)
-          throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
-        const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
-          if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
-          const continuation = promiseContinuations.get(promise);
-          return continuation?.kind === "reaction" && continuation.phase === "waiting";
-        });
-        const unobservedPromises = this.tracker.snapshot();
-        const hostBindings = this.hostCalls!.records.flatMap(record => {
-          if (record.lifecycle !== "settled" && record.lifecycle !== "consumed") return [];
-          const invocation = this.hostCalls!.reconnectableCalls.get(record.id);
-          if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
-          return invocation === undefined ? [] : [invocation];
-        });
-        return serializeSafeJSSnapshot({sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
-          ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
-          bindings: {}, rootScope: this.scope,
-          replay: this.hostCalls!.snapshotReplay(),
-          ...(hostBindings.length === 0 ? {} : {hostBindings}),
-          ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
-          ...(this.execution === undefined ? {} : {execution: this.execution}),
-          ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}),
-          ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
-          ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
-          ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
-          realm: {classicScripts: this.options.classicScripts ?? false,
-            classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
-            stringCompilation: this.options.stringCompilation ?? "allow",
-            ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
-          random: {seed: this.random.seed, state: this.random.snapshot()},
-          ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})});
+        return serializeSafeJSSnapshot(this.captureSnapshot());
       }))));
     if (!active) this.active = pending;
     try {return await pending;}
     finally {if (this.active === pending) this.active = undefined;}
+  };
+
+  captureSnapshot = (): SafeJSSnapshot => {
+    this.assertOpen();
+    if (this.source !== undefined && this.sourceType !== "module" && this.execution === undefined)
+      throw new SnapshotNotReadyError("Cannot snapshot an extension run between execution frames.");
+    const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
+    if (this.execution !== undefined && capturedPhase !== "waiting" && capturedPhase !== "done")
+      throw new SnapshotNotReadyError("Cannot snapshot a realm while its evaluation is completing.");
+    if (this.hasActiveCallbackWork())
+      throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
+    if ([...this.callbacks.keys()].some(callback => {
+      const record = this.callbackJournals.get(callback)?.callbacks.record;
+      return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
+    }) || this.guestReferences.size > 0 || this.hostObjects.size > 0)
+      throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
+    const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
+      if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+      const continuation = promiseContinuations.get(promise);
+      return continuation?.kind === "reaction" && continuation.phase === "waiting";
+    });
+    const unobservedPromises = this.tracker.snapshot();
+    const hostBindings = this.hostCalls!.records.flatMap(record => {
+      if (record.lifecycle !== "settled" && record.lifecycle !== "consumed") return [];
+      const invocation = this.hostCalls!.reconnectableCalls.get(record.id);
+      if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
+      return invocation === undefined ? [] : [invocation];
+    });
+    return {sourceHash: hashSource(this.source ?? "", undefined, true, this.sourceType), executionSemantics: EXECUTION_SEMANTICS,
+      ...(this.sourceType === undefined ? {} : {sourceType: this.sourceType}),
+      bindings: {}, rootScope: this.scope,
+      replay: this.hostCalls!.snapshotReplay(),
+      ...(hostBindings.length === 0 ? {} : {hostBindings}),
+      ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
+      ...(this.execution === undefined ? {} : {execution: this.execution}),
+      ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}),
+      ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
+      ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
+      ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
+      realm: {classicScripts: this.options.classicScripts ?? false,
+        classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
+        stringCompilation: this.options.stringCompilation ?? "allow",
+        ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
+      random: {seed: this.random.seed, state: this.random.snapshot()},
+      ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})};
+  };
+
+  checkpoint = (): void => {
+    const scheduler = this.snapshotScheduler;
+    if (this.closed || !scheduler?.checkpointDue) return;
+    scheduler.onYield(this.captureSnapshot);
+    if (!scheduler.checkpointDue || this.pendingCheckpoint !== undefined) return;
+    this.pendingCheckpoint = this.queue.drain().then(() => {
+      if (!this.closed) scheduler.onYield(this.captureSnapshot);
+    }).catch(error => {
+      if (!this.closed) scheduler.onYield(() => {throw error;});
+    }).finally(() => {this.pendingCheckpoint = undefined;});
   };
 
   sourceModuleStatus = (): ReturnType<SourceModuleGraph["sourceModuleStatus"]> => {
@@ -1329,6 +1353,8 @@ class RealmState {
       jobs: this.queue,
       assertActive: this.assertOpen,
       surfaceUnhandledThrows: true,
+      onYield: this.checkpoint, onCheckpointReady: this.checkpoint,
+      shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
       serializePreparation: this.options.callbackScheduling === "after-prefix",
       ...(this.options.sourceImportTimeoutMs === undefined
         ? {}
@@ -1414,6 +1440,7 @@ class RealmState {
           ...(script ? { script: { strict: script.strict } } : {}),
           sourceReference,
           onExecution: this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
+          onYield: this.checkpoint, shouldCheckpoint: () => this.snapshotScheduler?.checkpointDue ?? false,
           scope: this.scope,
           useScopeDirectly: true,
           budget: this.budget,
@@ -1590,6 +1617,12 @@ class RealmState {
   }
 
   async releaseResources(): Promise<void> {
+    const scheduler = this.snapshotScheduler;
+    this.snapshotScheduler = undefined;
+    scheduler?.pause();
+    await this.pendingCheckpoint;
+    try {await scheduler?.finish();}
+    catch (error) {console.warn("Failed to finish scheduled snapshots.", error);}
     for (const callback of this.callbacks.keys()) revokeGuestCallback(callback, this);
     this.callbacks.clear();
     for (const object of this.hostObjects) revokeHostObject(object, this);
@@ -1683,8 +1716,6 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
     let sourceResolver: Awaited<ReturnType<typeof import("./modules/source-files.js")["createRootedSourceResolver"]>> | undefined;
     let failed = false;
     try {
-      if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
-        throw new TypeError("Extension runs do not support snapshot storage yet.");
       if (options.sourceType === "module" && options.entryPointArgs !== undefined)
         throw new TypeError("Source modules do not support entryPointArgs.");
       if (options.sourceType === undefined && (options.sourceResolver !== undefined || options.sourceRoot !== undefined))
@@ -1697,6 +1728,8 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
         options = {...resolved, filename: await sourceResolver.entryId(options.filename, {signal: options.signal}), sourceResolver};
       }
       state = new RealmState(readRealmOptions(options, true), jobs, source, options.sourceType);
+      if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
+        state.snapshotScheduler = createSnapshotScheduler(options);
       if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
         state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {compilation: state.compilation}) as SandboxValue[];
         allocateProducedSandboxValue(state.entryPointArgs, state.budget);
@@ -1721,12 +1754,20 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
           span: origin!.node.span,
           scope: state!.scope!, budget: state!.budget, compilation: state!.compilation,
           signal: state!.controller.signal, jobs, assertActive: state!.assertOpen,
+          onYield: state!.checkpoint, shouldCheckpoint: () => state!.snapshotScheduler?.checkpointDue ?? false,
           onExecution: execution => {state!.execution = execution;}
         });
       });
       if (result.ok && options.sourceType !== "module") encodeReplayData(result.returnValue);
       failed = !result.ok;
       completing = true;
+      state.snapshotScheduler?.pause();
+      await state.pendingCheckpoint;
+      try {await state.snapshotScheduler?.finish();}
+      catch (error) {
+        if (!failed) throw error;
+        console.warn("Failed to finish scheduled snapshots.", error);
+      } finally {state.snapshotScheduler = undefined;}
       state.execution = result.snapshot.execution;
       try {snapshot = await state.dump();} catch (error) {snapshotError = error;}
       return {...result, snapshot: snapshot === undefined ? {
@@ -1814,6 +1855,8 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
   if (!oneShot) supported.add("classicScriptErrors");
   if (!oneShot) supported.add("callbackScheduling");
   if (!oneShot) supported.add("sourceImportTimeoutMs");
+  if (oneShot) for (const name of ["snapshotBackend", "snapshotPath", "snapshotIntervalMs", "snapshotWriteMaxAttempts", "snapshotWriteRetryDelayMs"])
+    supported.add(name);
   for (const [key, entry] of Object.entries(options)) {
     if (supported.has(key) || (oneShot && (key === "filename" || key === "sourceType" || key === "sourceLocation" || key === "entryPointArgs" || entry === undefined))) continue;
     throw new TypeError(`Unsupported ${oneShot ? "extension-run" : "realm"} option '${key}'.`);

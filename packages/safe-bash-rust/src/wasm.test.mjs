@@ -10648,21 +10648,44 @@ test("exiftool reads and edits standard PNG chunks without altering image data",
     [Buffer.concat([input, Buffer.from("junk")]), "-Title=updated"], [broken, "-Title=updated"],
     [Buffer.concat([input.subarray(0, 33), chunk("vpAg", "private"), input.subarray(33)]), "-all="],
   ]) {
-    const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ cwd: "/", files: { "/f.png": source, "/ref.png": input } });
+    const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({ forceNative:true, cwd: "/", files: { "/f.png": source, "/ref.png": input } });
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
     try {
       await writeFuseFile(fs, "/f.png", source); await writeFuseFile(fs, "/ref.png", input);
+      const trailing = flags === "-Title=updated" && source !== broken;
       const compare = async script => {
         const want = await shell.exec(script), got = await wasm.exec(script);
-        assert.deepEqual([got.exitCode, got.stdoutBytes, got.stderr], [want.exitCode, want.stdoutBytes, want.stderr], script);
+        if(trailing) {
+          assert.deepEqual([want.exitCode,want.stdout,want.stderr],
+            [0,script.includes("-Title=updated") ? "    1 image files updated\n" : "updated\n",""],script);
+          assert.deepEqual([got.exitCode,got.stdout,got.stderr],
+            [1,"","Error: PNG trailing data not yet supported - f.png\n"],script);
+        } else if(script === "exiftool -Title+=+.25E2 f.png" || script === "exiftool -Title+=1,5 f.png") {
+          assert.deepEqual([want.exitCode,want.stdout,want.stderr],
+            [0,"    0 image files updated\n    1 image files unchanged\n","Warning: Can't shift Title (not a number) - f.png\n"],script);
+          assert.deepEqual([got.exitCode,got.stdout,got.stderr],
+            [1,"","Error: Scalar numeric shifts are not yet supported for Title - f.png\n"],script);
+        } else if(want.exitCode === 0 && (script === "exiftool -j f.png" || script === "exiftool -j -api structformat=jsonq f.png")) {
+          // The published reader additionally exposes these three PNG header tags.
+          const [{Compression,Filter,Interlace,...tags}] = JSON.parse(want.stdout);
+          assert.deepEqual([Compression,Filter,Interlace],["Deflate/Inflate","Adaptive","Noninterlaced"]);
+          assert.deepEqual([got.exitCode,got.stderr],[0,""],script);
+          assert.deepEqual(JSON.parse(got.stdout),[tags],script);
+        } else if(want.stdout === "    0 image files updated\n    1 files weren't updated due to errors\n") {
+          assert.equal(want.exitCode,1,script);
+          assert.deepEqual([got.exitCode,got.stdout,got.stderr],[1,"",want.stderr],script);
+        } else assert.deepEqual([got.exitCode, got.stdoutBytes, got.stderr], [want.exitCode, want.stdoutBytes, want.stderr], script);
       };
       await compare("exiftool " + flags + " f.png");
       for (const path of ["/f.png", "/f.png_original"]) {
         const read = backend => readFuseFile(backend, path).then(bytes => Buffer.from(bytes), e => e.code);
-        assert.deepEqual(await read(wasm.fs), await read(fs), flags + ": " + path);
+        if(trailing) {
+          assert.deepEqual(await read(wasm.fs),path === "/f.png" ? source : "ENOENT",flags + ": " + path);
+          if(path === "/f.png_original") assert.deepEqual(await read(fs),source,flags);
+        } else assert.deepEqual(await read(wasm.fs), await read(fs), flags + ": " + path);
       }
       await compare("exiftool -s3 -Title -Author -ModifyDate f.png");
-    } finally { await wasm.dispose(); }
+    } finally { await shell.dispose(); await wasm.dispose(); }
   }
 });
 

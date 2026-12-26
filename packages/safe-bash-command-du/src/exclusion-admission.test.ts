@@ -22,7 +22,7 @@ for (const maxArgumentBytes of [1000, undefined]) {
     });
     t.mock.method(Budget.prototype, "text", function (this: Budget, value: string | Uint8Array) {
       text.call(this, value);
-      if (typeof value === "string") admitted.push(value);
+      admitted.push(typeof value === "string" ? value : Buffer.from(value).toString());
     });
     const result = await run(["-bcXpatterns", "tree"], { limits: {
       maxMetadataBytes: 25, maxPathBytes: 100,

@@ -14,7 +14,7 @@ export interface Arguments {
   readonly depth: number;
   readonly format: Format;
   readonly inodes: boolean;
-  readonly exclusions: readonly string[];
+  readonly exclusions: readonly Uint8Array[];
   readonly excludeFiles: readonly string[];
   readonly dereference: "none" | "args" | "all";
   readonly separate: boolean;
@@ -48,7 +48,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     budget.step(selected.length + 1);
   }
   const operands: Uint8Array[] = [];
-  const exclusions: string[] = [], excludeFiles: string[] = [];
+  const exclusions: Uint8Array[] = [], excludeFiles: string[] = [];
   let inodes = false, separate = false, oneFileSystem = false;
   let threshold = 0n;
   let dereference: Arguments["dereference"] = "none";
@@ -72,7 +72,6 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       time = fields.values().next().value;
       return;
     }
-    if (flag === "exclude") { exclusions.push(value); return; }
     if (flag === "X" || flag === "exclude-from") { excludeFiles.push(value); return; }
     if (flag === "t" || flag === "threshold") {
       threshold = thresholdSize(value);
@@ -123,6 +122,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
         const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
         if (value === undefined) throw new UsageError(`option '--${flag}' requires an argument`);
         if (flag === "time-style") timeStyle = values.bytes(index)!.subarray(equals >= 0 ? equals + 1 : 0);
+        else if (flag === "exclude") exclusions.push(values.bytes(index)!.subarray(equals >= 0 ? equals + 1 : 0));
         else valueOption(flag, value);
       } else {
         if (equals >= 0) throw new UsageError(`option '--${flag}' does not accept an argument`);

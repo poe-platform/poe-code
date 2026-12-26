@@ -1,6 +1,6 @@
 import { readFuseFileStream, statFuseChildren, statFusePath, scopeFuseFileSystem, BytePath, type FuseDirectoryEntry, type FuseStat } from "@poe-code/safe-fs/core";
 import { FsError, readBytes, createOutputOperation, type CommandContext, type CommandDefinition, type OutputOperation } from "safe-bash-contracts";
-import { compareBytes, concatBytes, latin1Text, utf8ByteLength } from "safe-bash-byte-engine";
+import { compareBytes, concatBytes, latin1Text } from "safe-bash-byte-engine";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
@@ -18,7 +18,7 @@ class Walker {
   private readonly memory: ReturnType<Budget["memory"]>;
   private readonly seen = new Map<object, Map<bigint, Set<bigint>>>();
   private readonly ancestors: FuseStat[] = [];
-  private readonly exclusions: string[];
+  private readonly exclusions: Uint8Array[];
   private readonly numeric: Intl.NumberFormat | undefined;
   private readonly timeZone: TimeZone | undefined;
   private root: FuseStat | undefined;
@@ -243,24 +243,32 @@ class Walker {
           chunkSize: Math.max(1, Math.min(16384, limits.maxArgumentBytes + 1,
             limits.maxPathBytes + 1, this.budget.remainingMetadataBytes + 1, this.budget.remainingSteps + 1)) });
       }
-      const decoder = new TextDecoder();
-      let pattern = "", patternBytes = 0, fileBytes = 0;
-      const retain = (text: string): void => {
+      const fragments: Uint8Array[] = [];
+      let patternBytes = 0, fileBytes = 0, firstPattern = true;
+      const finishPattern = (): void => {
+        this.memory.reserve(64);
+        let pattern = concatBytes(fragments);
+        // Preserve the input decoder's existing leading UTF-8 BOM handling.
+        if (firstPattern && pattern[0] === 0xef && pattern[1] === 0xbb && pattern[2] === 0xbf) pattern = pattern.subarray(3);
+        this.exclusions.push(pattern);
+        firstPattern = false;
+        fragments.length = 0;
+        patternBytes = 0;
+      };
+      const retain = (bytes: Uint8Array): void => {
         let start = 0;
-        while (start < text.length) {
-          const newline = text.indexOf("\n", start);
-          const end = newline < 0 ? text.length : newline;
-          this.memory.reserve((end - start) * 2 + (newline < 0 ? 0 : 64));
-          const fragment = text.slice(start, end);
-          patternBytes += utf8ByteLength(fragment);
+        while (start < bytes.length) {
+          const newline = bytes.indexOf(10, start);
+          const end = newline < 0 ? bytes.length : newline;
+          const fragment = bytes.subarray(start, end);
+          patternBytes += fragment.length;
           this.budget.check(patternBytes, limits.maxPathBytes, "path/name");
           this.budget.text(fragment);
-          using ignoredJoined = this.budget.memory((pattern.length + fragment.length) * 2);
-          pattern += fragment;
+          // Admit both the copied fragments and the eventual joined record.
+          this.memory.reserve(fragment.length * 2 + 64);
+          fragments.push(fragment.slice());
           if (newline < 0) break;
-          this.exclusions.push(pattern);
-          pattern = "";
-          patternBytes = 0;
+          finishPattern();
           start = newline + 1;
         }
       };
@@ -272,20 +280,17 @@ class Walker {
           fileBytes += item.value.length;
           this.budget.check(fileBytes, limits.maxArgumentBytes, "exclusion file bytes");
           for (let offset = 0; offset < item.value.length;) {
-            // Bound even caller-supplied stdin chunks before decoding. One extra
+            // Bound even caller-supplied stdin chunks before retaining. One extra
             // byte permits delimiters and EOF at an exactly exhausted budget.
             const size = Math.max(1, Math.min(item.value.length - offset, 16384,
               this.budget.remainingMetadataBytes + 1, limits.maxPathBytes - patternBytes + 1,
               this.budget.remainingSteps));
             this.budget.step(size);
-            using ignoredDecoded = this.budget.memory(size * 2 + 8);
-            retain(decoder.decode(item.value.subarray(offset, offset + size), { stream: true }));
+            retain(item.value.subarray(offset, offset + size));
             offset += size;
           }
         }
-        using ignoredTail = this.budget.memory(8);
-        retain(decoder.decode());
-        if (pattern !== "") { this.memory.reserve(64); this.exclusions.push(pattern); }
+        if (patternBytes) finishPattern();
       } finally { await reader.return(undefined); }
     }
     this.budget.text(context.cwd);

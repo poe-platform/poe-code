@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BytePath, createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { BytePath, createMemoryFuseFileSystem, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, shellValueFromBytes } from "safe-bash-contracts";
 import { run, wrapped } from "./test-helpers.js";
@@ -31,7 +31,55 @@ const operandFixtures = [
   ["642fc3a9", "utf8", "3409642fc3a900"],
 ] as const;
 
+// GNU coreutils 9.10 NUL records. Compare multisets: provider enumeration order
+// differs, while every filename byte, selected entry and total must agree.
+const exclusionFixtures = [
+  ["78ff", "NwlkL3j+ADExCWQveO+/vQA1CWQvYXNjaWkANAlkL8OpADI3CWQA"],
+  ["78fe", "NglkL3j/ADExCWQveO+/vQA1CWQvYXNjaWkANAlkL8OpADI2CWQA"],
+  ["78efbfbd", "NglkL3j/ADcJZC94/gA1CWQvYXNjaWkANAlkL8OpADIyCWQA"],
+  ["6173636969", "NglkL3j/ADcJZC94/gAxMQlkL3jvv70ANAlkL8OpADI4CWQA"],
+  ["c3a9", "NglkL3j/ADcJZC94/gAxMQlkL3jvv70ANQlkL2FzY2lpADI5CWQA"],
+] as const;
+
 for (const locale of ["C", "C.UTF-8"]) {
+  test(`du preserves recorded exclusion bytes in ${locale}`, async t => {
+    const fs = byteNameFileSystem();
+    try {
+      await mkdirFusePath(fs, "/d");
+      for (const [hex, content] of operandFixtures) {
+        const path = new BytePath(Buffer.concat([Buffer.from("/"), Buffer.from(hex, "hex")]));
+        await writeFuseFile(fs, path, Buffer.from(content));
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, path)), Buffer.from(content));
+      }
+      assert.equal((await statFusePath(fs, "/d")).size, 0n);
+      for (const [hex, expected] of exclusionFixtures) {
+        for (const source of ["attached", "separate", "file", "stdin", "unterminated"]) {
+          await t.test(`${source}/${hex}`, async () => {
+            const pattern = Buffer.from(hex, "hex");
+            const input = Buffer.concat([pattern, Buffer.from(source === "unterminated" ? "" : "\n")]);
+            await writeFuseFile(fs, "/exclude", input);
+            const flags = source === "attached"
+              ? [shellValueFromBytes(Buffer.concat([Buffer.from("--exclude="), pattern]))]
+              : source === "separate" ? ["--exclude", shellValueFromBytes(pattern)]
+                : ["-X", source === "file" ? "exclude" : "-"];
+            const values = createCommandArguments(["-0", "-ab", ...flags, "d"]);
+            const stdout: Uint8Array[] = [];
+            const stdin = { async *[Symbol.asyncIterator]() {
+              assert.ok(source === "stdin" || source === "unterminated", "only -X - may read stdin");
+              for (const byte of input) yield Uint8Array.of(byte);
+            } };
+            const result = await run(values.args, {}, { fs, stdin, argumentValues: values, env: { LC_ALL: locale },
+              stdout: { async write(bytes) { stdout.push(bytes.slice()); } } });
+            assert.equal(result.exitCode, 0, result.stderr);
+            assert.equal(result.stderr, "");
+            assert.deepEqual(Buffer.concat(stdout).toString("latin1").split("\0").sort(),
+              Buffer.from(expected, "base64").toString("latin1").split("\0").sort());
+          });
+        }
+      }
+    } finally { await fs.destroy(); }
+  });
+
   test(`du preserves recorded files0 byte names in ${locale}`, async t => {
     const fs = byteNameFileSystem();
     try {

@@ -380,7 +380,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           const difference = compare!(le, re);
           if (difference) return difference;
         } else if (sort === "version") {
-          return compareVersions(typeof left.display === "string" ? left.display : new TextDecoder("latin1").decode(left.display), typeof right.display === "string" ? right.display : new TextDecoder("latin1").decode(right.display));
+          return compareVersions(typeof left.display === "string" ? encoder.encode(left.display) : left.display, typeof right.display === "string" ? encoder.encode(right.display) : right.display);
         }
         if (typeof left.display === "string" && typeof right.display === "string") return compare!(left.display, right.display);
         const a = typeof left.display === "string" ? encoder.encode(left.display) : left.display;

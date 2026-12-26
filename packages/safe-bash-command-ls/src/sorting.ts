@@ -36,29 +36,28 @@ function versionOrder(point: number | undefined): number {
   if (point === 126) return -2;
   if (point === undefined) return -1;
   if (digit(point)) return 0;
-  return alpha(point) ? point : point + 0x110000;
+  return alpha(point) ? point : point + 256;
 }
 
-function versionParts(left: string, right: string, leftEnd: number, rightEnd: number): number {
+function versionParts(left: Uint8Array, right: Uint8Array, leftEnd: number, rightEnd: number): number {
   let a = 0, b = 0;
   while (a < leftEnd || b < rightEnd) {
-    while (a < leftEnd && !digit(left.charCodeAt(a)) || b < rightEnd && !digit(right.charCodeAt(b))) {
-      const first = a < leftEnd ? left.codePointAt(a) : undefined;
-      const second = b < rightEnd ? right.codePointAt(b) : undefined;
+    while (a < leftEnd && !digit(left[a]!) || b < rightEnd && !digit(right[b]!)) {
+      const first = a < leftEnd ? left[a] : undefined;
+      const second = b < rightEnd ? right[b] : undefined;
       const difference = versionOrder(first) - versionOrder(second);
       if (difference) return difference;
-      a += first !== undefined && first > 0xffff ? 2 : 1;
-      b += second !== undefined && second > 0xffff ? 2 : 1;
-    }
-    while (a < leftEnd && left.charCodeAt(a) === 48) a++;
-    while (b < rightEnd && right.charCodeAt(b) === 48) b++;
-    let difference = 0;
-    while (a < leftEnd && b < rightEnd && digit(left.charCodeAt(a)) && digit(right.charCodeAt(b))) {
-      difference ||= left.charCodeAt(a) - right.charCodeAt(b);
       a++; b++;
     }
-    if (a < leftEnd && digit(left.charCodeAt(a))) return 1;
-    if (b < rightEnd && digit(right.charCodeAt(b))) return -1;
+    while (a < leftEnd && left[a]! === 48) a++;
+    while (b < rightEnd && right[b]! === 48) b++;
+    let difference = 0;
+    while (a < leftEnd && b < rightEnd && digit(left[a]!) && digit(right[b]!)) {
+      difference ||= left[a]! - right[b]!;
+      a++; b++;
+    }
+    if (a < leftEnd && digit(left[a]!)) return 1;
+    if (b < rightEnd && digit(right[b]!)) return -1;
     if (difference) return difference;
   }
   return 0;
@@ -66,10 +65,10 @@ function versionParts(left: string, right: string, leftEnd: number, rightEnd: nu
 
 // Strip the longest nonempty sequence of .[A-Za-z~][A-Za-z0-9~]*
 // suffixes without stripping the entire filename or allocating substrings.
-function versionPrefix(name: string): number {
+function versionPrefix(name: Uint8Array): number {
   let end = name.length, afterDot = false;
-  for (let index = name.startsWith(".") ? 1 : 0; index < name.length; index++) {
-    const point = name.charCodeAt(index);
+  for (let index = name[0] === 46 ? 1 : 0; index < name.length; index++) {
+    const point = name[index]!;
     const letter = point === 126 || alpha(point);
     if (afterDot && !letter) end = name.length;
     afterDot = point === 46;
@@ -80,10 +79,15 @@ function versionPrefix(name: string): number {
   return afterDot ? name.length : end;
 }
 
-export function compareVersions(left: string, right: string): number {
-  const special = (name: string) => !name.length ? 0 : name === "." ? 1 : name === ".." ? 2 : name.startsWith(".") ? 3 : 4;
-  return special(left) - special(right)
+// GNU version sorting and its lexical tie-break both compare filename bytes.
+export function compareVersions(left: Uint8Array, right: Uint8Array): number {
+  const special = (name: Uint8Array) => !name.length ? 0 : name[0] !== 46 ? 4 : name.length === 1 ? 1 : name.length === 2 && name[1] === 46 ? 2 : 3;
+  const difference = special(left) - special(right)
     || versionParts(left, right, versionPrefix(left), versionPrefix(right))
-    || versionParts(left, right, left.length, right.length)
-    || compareNames(left, right);
+    || versionParts(left, right, left.length, right.length);
+  if (difference) return difference;
+  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+    if (left[index] !== right[index]) return left[index]! - right[index]!;
+  }
+  return left.length - right.length;
 }

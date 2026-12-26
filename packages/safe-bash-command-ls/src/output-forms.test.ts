@@ -40,6 +40,33 @@ async function list(names: (string | Uint8Array)[], args: string[], configuratio
   return { ...result, stdout: Buffer.concat(chunks), stderr };
 }
 
+// Recorded GNU coreutils 9.4/9.10 outputs for mixed UTF-8 and raw names.
+for (const locale of ["C", "C.UTF-8"]) {
+  for (const [args, expected] of [
+    [["-v"], "c3a90ae7958c0aff0a"],
+    [["-vr"], "ff0ae7958c0ac3a90a"],
+    [["-vQ"], Buffer.from(locale === "C" ? '"\\303\\251"\n"\\347\\225\\214"\n"\\377"\n' : '"é"\n"界"\n"\\377"\n').toString("hex")],
+    [["-vrQ"], Buffer.from(locale === "C" ? '"\\377"\n"\\347\\225\\214"\n"\\303\\251"\n' : '"\\377"\n"界"\n"é"\n').toString("hex")],
+    [["-1"], "c3a90ae7958c0aff0a"],
+  ] as const) test(`ls mixed-byte version order ${locale} ${args.join(" ")}`, async () => {
+    assert.deepEqual(await list([Buffer.from([255]), "é", "界"], [...args], {}, { env: { LC_ALL: locale } }), {
+      exitCode: 0, stdout: Buffer.from(expected, "hex"), stderr: "",
+    });
+  });
+}
+
+test("ls version order uses raw bytes for high-byte prefixes and numeric ties", async () => {
+  const names = [Buffer.from([0xff]), "界", "é", Buffer.from([0x9f]), Buffer.from([0x80])];
+  assert.deepEqual(await list(names, ["-v"]), { exitCode: 0, stdout: Buffer.from("800a9f0ac3a90ae7958c0aff0a", "hex"), stderr: "" });
+  for (const prefix of [Buffer.from("é"), Buffer.from([0xff])]) {
+    const suffixes = ["~", "", "001", "01", "1", "2.tar.gz", "2.1", "10", "9007199254740992", "9007199254740993"];
+    const ordered = suffixes.map(suffix => Buffer.concat([prefix, Buffer.from(suffix)]));
+    assert.deepEqual(await list([...ordered].reverse(), ["-v"]), {
+      exitCode: 0, stdout: Buffer.concat(ordered.flatMap(name => [name, Buffer.from("\n")])), stderr: "",
+    });
+  }
+});
+
 // Recorded GNU coreutils 9.4/9.10 outputs; invalid bytes must stay distinct
 // from one another and from the valid UTF-8 replacement character.
 const patternNames = ["a", Buffer.from([0x78, 0xff]), Buffer.from([0x78, 0xfe]), "�"];

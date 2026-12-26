@@ -12500,7 +12500,17 @@ fn cmd_csvgrep(
                     return err_out(&format!("csvgrep: {error}\n"), 1);
                 }
                 let s = String::from_utf8_lossy(&bytes);
-                Some(s.lines().map(|l| l.trim_end().to_string()).collect())
+                Some(
+                    s.lines()
+                        .map(|line| {
+                            // Python str.rstrip also removes information separators.
+                            line.trim_end_matches(|c: char| {
+                                c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+                            })
+                            .to_string()
+                        })
+                        .collect(),
+                )
             }
             Err(e) => return err_out(&format!("csvgrep: {mf}: {e}\n"), 1),
         }

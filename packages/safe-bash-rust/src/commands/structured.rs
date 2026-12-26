@@ -135,6 +135,7 @@ struct JqScope<'a> {
     functions: BTreeMap<String, BTreeMap<usize, Rc<JqFilter<'a>>>>,
     bindings: BTreeMap<String, JVal>,
     inputs: Rc<RefCell<JqInputs<'a>>>,
+    modules: Rc<RefCell<jq_parser::Modules<'a>>>,
     yq: Option<&'a YqDocuments<'a>>,
     labels: BTreeMap<String, usize>,
     next_label: Rc<Cell<usize>>,
@@ -1523,10 +1524,11 @@ fn cmd_jq_core(
         functions: BTreeMap::new(),
         bindings: vars,
         inputs: inputs.clone(),
+        modules: Rc::new(RefCell::new(jq_parser::Modules::new(&lib_dirs, cwd, fs, budget))),
         yq,
     };
     let filter_str = if yq.is_none() || !lib_dirs.is_empty() {
-        match jq_parser::compile(&raw_filter, &mut vars, &lib_dirs, cwd, fs, budget) {
+        match vars.modules.clone().borrow_mut().compile(&raw_filter, &mut vars) {
             Ok(filter) => filter,
             Err(jq_parser::ProgramError(code, error)) => {
                 return err_out(
@@ -2693,6 +2695,21 @@ fn try_eval_jq_builtin(
     vars: &JqScope<'_>,
 ) -> Result<Option<Vec<JVal>>, JqFault> {
     match s {
+        "modulemeta" => {
+            let JVal::Str(name) = input else {
+                return Err("modulemeta input module name must be a string".into());
+            };
+            let value = vars.modules.borrow_mut().metadata(name, vars).map_err(
+                |jq_parser::ProgramError(code, message)| {
+                    if code == 5 {
+                        JqFault::Halt(5, format!("jq: {message}\n"))
+                    } else {
+                        message.into()
+                    }
+                },
+            )?;
+            return Ok(Some(vec![value]));
+        }
         "builtins" => {
             let signatures = jq_parser::BUILTINS
                 .iter()
@@ -6055,6 +6072,7 @@ fn cmd_yq(
             functions: BTreeMap::new(),
             bindings: BTreeMap::new(),
             inputs: inputs.clone(),
+            modules: Rc::new(RefCell::new(jq_parser::Modules::new(&[], cwd, fs, budget))),
             yq: (!xq_xml_mode).then_some(&yq),
         };
         for (idx, candidate) in candidates.iter().enumerate() {

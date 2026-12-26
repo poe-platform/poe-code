@@ -45,8 +45,8 @@
   },
   "scripts": {
     "build": "node ../mcp-protocol-rust/scripts/cargo.mjs build && node scripts/build-wasm.mjs",
-    "test": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/memory-limits.test.mjs src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/wasm.test.mjs",
-    "test:unit": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/memory-limits.test.mjs src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/wasm.test.mjs",
+    "test": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/memory-limits.test.mjs src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/jq-modulemeta.test.mjs src/wasm.test.mjs",
+    "test:unit": "node --test scripts/test-native.test.mjs && node scripts/test-native.mjs && node --test src/memory-limits.test.mjs src/fuse-wire.test.mjs src/fuse-bridge.test.mjs src/jq-modulemeta.test.mjs src/wasm.test.mjs",
     "lint": "cargo clippy --all-targets -- -D warnings",
     "test:workerd": "esbuild tests/shell.mjs --bundle --platform=browser --conditions=workerd --format=esm --external:*.wasm --outfile=../../out/safe-bash-rust-workerd-test/shell.mjs && workerd test tests/workerd/config.capnp",
     "test:browser": "node tests/browser/run.mjs"

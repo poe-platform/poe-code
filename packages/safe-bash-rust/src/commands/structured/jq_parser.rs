@@ -1138,6 +1138,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "max",
             "min",
             "mktime",
+            "modulemeta",
             "nan",
             "not",
             "nulls",
@@ -1257,11 +1258,36 @@ struct Parser<'a, 'b> {
     missing: Vec<Missing<'a>>,
     definition_errors: Vec<Vec<Missing<'a>>>,
     reads_input: bool,
+    allow_unbound: bool,
     depth: usize,
     replacements: Vec<(Range<usize>, String)>,
 }
 
-impl<'a> Parser<'a, '_> {
+impl<'a, 'b: 'a> Parser<'a, 'b> {
+    fn new(mut lexer: Lexer<'a>, scope: &'b JqScope<'_>) -> Result<Self, String> {
+        let current = lexer.next()?;
+        Ok(Self {
+            lexer,
+            current,
+            previous: current,
+            arguments: &scope.bindings,
+            signatures: scope
+                .functions
+                .iter()
+                .flat_map(|(name, overloads)| {
+                    overloads.keys().map(move |&arity| (name.as_str(), arity))
+                })
+                .collect(),
+            missing: Vec::new(),
+            definition_errors: Vec::new(),
+            reads_input: false,
+            allow_unbound: false,
+            variables: Vec::new(),
+            labels: Vec::new(),
+            depth: 0,
+            replacements: Vec::new(),
+        })
+    }
     fn take(&mut self) -> Result<Token<'a>, String> {
         if self.current.kind == Kind::End {
             return Ok(self.current);
@@ -1311,6 +1337,7 @@ impl<'a> Parser<'a, '_> {
             self.replacements.push((start..end, name.to_string()));
         }
         if name != "ENV"
+            && !self.allow_unbound
             && !self.variables.contains(&name.as_ref())
             && !self.arguments.contains_key(name.as_ref())
         {
@@ -1676,7 +1703,9 @@ impl<'a> Parser<'a, '_> {
                         }
                         self.expect(")")?;
                     }
-                    if !builtin(&name, arity) && !self.signatures.contains(&(name.as_ref(), arity))
+                    if !self.allow_unbound
+                        && !builtin(&name, arity)
+                        && !self.signatures.contains(&(name.as_ref(), arity))
                     {
                         // An unresolved outer call masks errors in its arguments.
                         self.missing.truncate(mark);
@@ -1752,27 +1781,7 @@ fn parse<'a>(
 ) -> Result<Cow<'a, str>, String> {
     let mut lexer = Lexer::new(source);
     lexer.pos = start;
-    let current = lexer.next()?;
-    let mut p = Parser {
-        lexer,
-        current,
-        previous: current,
-        arguments: &scope.bindings,
-        signatures: scope
-            .functions
-            .iter()
-            .flat_map(|(name, overloads)| {
-                overloads.keys().map(move |&arity| (name.as_str(), arity))
-            })
-            .collect(),
-        missing: Vec::new(),
-        definition_errors: Vec::new(),
-        reads_input: false,
-        variables: Vec::new(),
-        labels: vec![],
-        depth: 0,
-        replacements: Vec::new(),
-    };
+    let mut p = Parser::new(lexer, scope)?;
     let mut definitions = Vec::new();
     while p.accept("def")? {
         definitions.push(p.definition()?);
@@ -1861,32 +1870,20 @@ pub(super) fn read_program(
     String::from_utf8(bytes).map_err(|_| "program file is not valid UTF-8".into())
 }
 
-pub(super) fn compile<'a>(
-    source: &'a str,
-    scope: &mut JqScope<'_>,
-    dirs: &[String],
-    cwd: &str,
-    fs: &dyn FuseFileSystem,
-    budget: &ExecutionBudget,
-) -> Result<Cow<'a, str>, ProgramError> {
-    let mut modules = Modules {
-        dirs,
-        cwd,
-        fs,
-        budget,
-        active: Vec::new(),
-        remaining: budget.limits.max_source_bytes,
-    };
-    modules.compile(source, scope)
-}
-
-struct Modules<'a> {
+pub(super) struct Modules<'a> {
     dirs: &'a [String],
     cwd: &'a str,
     fs: &'a dyn FuseFileSystem,
     budget: &'a ExecutionBudget,
     active: Vec<String>,
     remaining: usize,
+}
+
+struct ModuleImport {
+    path: String,
+    alias: Option<String>,
+    data: bool,
+    metadata: super::JVal,
 }
 
 fn module_metadata(lexer: &mut Lexer<'_>) -> Result<super::JVal, ProgramError> {
@@ -1946,12 +1943,191 @@ fn module_metadata(lexer: &mut Lexer<'_>) -> Result<super::JVal, ProgramError> {
     super::jq_json::Parser::one(&json).map_err(|_| "module metadata must be constant".into())
 }
 
-impl Modules<'_> {
-    fn compile<'a>(
+fn module_header(lexer: &mut Lexer<'_>) -> Result<(super::JVal, Vec<ModuleImport>), ProgramError> {
+    let mut token = lexer.next()?;
+    let metadata = if token.text == "module" {
+        if lexer.next()?.text != "{" {
+            return Err("module metadata must be constant".into());
+        }
+        let value = module_metadata(lexer)?;
+        if lexer.next()?.text != ";" {
+            return Err("module directive requires ';'".into());
+        }
+        token = lexer.next()?;
+        value
+    } else {
+        super::JVal::Object(Vec::new())
+    };
+    let mut imports = Vec::new();
+    while token.kind == Kind::Name && matches!(token.text, "import" | "include") {
+        let qualified = token.text == "import";
+        if lexer.next()?.kind != Kind::Quote {
+            return Err("module directive requires a string path".into());
+        }
+        let mut path = String::new();
+        let mut segment = lexer.next()?;
+        if segment.kind == Kind::Text {
+            let mut chars = segment.text.chars();
+            while let Some(c) = chars.next() {
+                path.push(if c == '\\' {
+                    super::json_escape(&mut chars).ok_or("invalid module path")?
+                } else {
+                    c
+                });
+            }
+            segment = lexer.next()?;
+        }
+        if segment.kind != Kind::EndQuote {
+            return Err("module directive requires a string path".into());
+        }
+        let mut data = false;
+        let alias = if qualified {
+            if lexer.next()?.text != "as" {
+                return Err("import requires a namespace".into());
+            }
+            let mut name = lexer.next()?;
+            if name.text == "$" {
+                data = true;
+                name = lexer.next()?;
+            }
+            if name.kind != Kind::Name {
+                return Err("import requires a namespace".into());
+            }
+            Some(name.text.to_owned())
+        } else {
+            None
+        };
+        let mut delimiter = lexer.next()?;
+        let metadata = if delimiter.text == "{" {
+            let value = module_metadata(lexer)?;
+            delimiter = lexer.next()?;
+            value
+        } else {
+            super::JVal::Object(Vec::new())
+        };
+        if delimiter.text != ";" {
+            return Err("module directive requires ';'".into());
+        }
+        imports.push(ModuleImport {
+            path,
+            alias,
+            data,
+            metadata,
+        });
+        token = lexer.next()?;
+    }
+    lexer.pos = token.at;
+    Ok((metadata, imports))
+}
+
+impl<'a> Modules<'a> {
+    pub(super) fn new(
+        dirs: &'a [String],
+        cwd: &'a str,
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
+    ) -> Self {
+        Self {
+            dirs,
+            cwd,
+            fs,
+            budget,
+            active: Vec::new(),
+            remaining: budget.limits.max_source_bytes,
+        }
+    }
+
+    fn load(
+        &self,
+        path: &str,
+        data: bool,
+        search_dirs: &[String],
+    ) -> Result<(String, String), ProgramError> {
+        if path
+            .split('/')
+            .any(|p| p.is_empty() || matches!(p, "." | "..") || p.contains('\0'))
+        {
+            return Err("invalid module path".into());
+        }
+        let filename = crate::vfs::shell_text(path);
+        let extension = if data { "json" } else { "jq" };
+        let basename = filename.rsplit('/').next().expect("nonempty module path");
+        for candidate in search_dirs.iter().chain(self.dirs).flat_map(|dir| {
+            [
+                format!("{dir}/{filename}.{extension}"),
+                format!("{dir}/{filename}/{basename}.{extension}"),
+            ]
+        }) {
+            let full = resolve_posix_path(self.cwd, &candidate);
+            if self.active.contains(&full) {
+                return Err(format!("module dependency cycle: {path}").into());
+            }
+            match read_program(self.fs, self.budget, &full, self.remaining) {
+                Ok(source) => return Ok((full, source)),
+                Err(ProgramError(2, e)) if e.starts_with("ENOENT") || e.starts_with("ENOTDIR") => {
+                    continue;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(format!("module not found: {path}").into())
+    }
+
+    pub(super) fn metadata(
         &mut self,
-        source: &'a str,
+        name: &str,
+        scope: &JqScope<'_>,
+    ) -> Result<super::JVal, ProgramError> {
+        use super::JVal;
+        let (_, source) = self.load(name, false, &[])?;
+        self.remaining -= source.len();
+        let mut lexer = Lexer::new(&source);
+        let (mut metadata, imports) = module_header(&mut lexer)?;
+        let mut parser = Parser::new(lexer, scope)?;
+        // jq parses a library for modulemeta without linking its dependencies.
+        parser.allow_unbound = true;
+        let mut defs = Vec::new();
+        while parser.accept("def")? {
+            let (name, params, _) = parser.definition()?;
+            defs.push(JVal::Str(format!("{}/{}", &source[name], params.len())));
+        }
+        if parser.current.kind != Kind::End {
+            return Err(parser
+                .fail("module must contain only imports and definitions")
+                .into());
+        }
+        let set = |object: &mut JVal, key: &str, value: JVal| {
+            let JVal::Object(fields) = object else {
+                unreachable!("metadata is an object")
+            };
+            if let Some((_, field)) = fields.iter_mut().find(|(name, _)| name == key) {
+                *field = value;
+            } else {
+                fields.push((key.into(), value));
+            }
+        };
+        let deps = imports
+            .into_iter()
+            .map(|import| {
+                let mut value = import.metadata;
+                if let Some(alias) = import.alias {
+                    set(&mut value, "as", JVal::Str(alias));
+                }
+                set(&mut value, "is_data", JVal::Bool(import.data));
+                set(&mut value, "relpath", JVal::Str(import.path));
+                value
+            })
+            .collect();
+        set(&mut metadata, "deps", JVal::Array(deps));
+        set(&mut metadata, "defs", JVal::Array(defs));
+        Ok(metadata)
+    }
+
+    pub(super) fn compile<'s>(
+        &mut self,
+        source: &'s str,
         scope: &mut JqScope<'_>,
-    ) -> Result<Cow<'a, str>, ProgramError> {
+    ) -> Result<Cow<'s, str>, ProgramError> {
         self.remaining = self
             .remaining
             .checked_sub(source.len())
@@ -1960,160 +2136,84 @@ impl Modules<'_> {
             return Err("maxAstDepth limit exceeded".into());
         }
         let mut lexer = Lexer::new(source);
-        let mut token = lexer.next()?;
-        while token.kind == Kind::Name && matches!(token.text, "import" | "include") {
-            let qualified = token.text == "import";
-            if lexer.next()?.kind != Kind::Quote {
-                return Err("module directive requires a string path".into());
-            }
-            let mut path = String::new();
-            let mut segment = lexer.next()?;
-            if segment.kind == Kind::Text {
-                let mut chars = segment.text.chars();
-                while let Some(c) = chars.next() {
-                    path.push(if c == '\\' {
-                        super::json_escape(&mut chars).ok_or("invalid module path")?
-                    } else {
-                        c
-                    });
-                }
-                segment = lexer.next()?;
-            }
-            if segment.kind != Kind::EndQuote {
-                return Err("module directive requires a string path".into());
-            }
-            let mut data = false;
-            let alias = if qualified {
-                if lexer.next()?.text != "as" {
-                    return Err("import requires a namespace".into());
-                }
-                let mut name = lexer.next()?;
-                if name.text == "$" {
-                    data = true;
-                    name = lexer.next()?;
-                }
-                if name.kind != Kind::Name {
-                    return Err("import requires a namespace".into());
-                }
-                Some(name.text)
-            } else {
-                None
-            };
-            let mut delimiter = lexer.next()?;
+        let (_, imports) = module_header(&mut lexer)?;
+        for ModuleImport {
+            path,
+            alias,
+            data,
+            metadata,
+        } in imports
+        {
             let mut search_dirs = Vec::new();
-            if delimiter.text == "{" {
-                let metadata = module_metadata(&mut lexer)?;
-                if let super::JVal::Object(fields) = metadata {
-                    for (key, value) in fields {
-                        if key != "search" {
-                            continue;
-                        }
-                        let paths = match value {
-                            super::JVal::Array(paths) => paths,
-                            value => vec![value],
-                        };
-                        let origin = self
-                            .active
-                            .last()
-                            .and_then(|path| path.rsplit_once('/'))
-                            .map_or(self.cwd, |(parent, _)| {
-                                if parent.is_empty() { "/" } else { parent }
-                            });
-                        for path in paths {
-                            if let super::JVal::Str(path) = path {
-                                search_dirs.push(resolve_posix_path(
-                                    origin,
-                                    &crate::vfs::shell_text(&path),
-                                ));
-                            }
-                        }
-                    }
-                }
-                delimiter = lexer.next()?;
-            }
-            if delimiter.text != ";" {
-                return Err("module directive requires ';'".into());
-            }
-            if path
-                .split('/')
-                .any(|p| p.is_empty() || matches!(p, "." | "..") || p.contains('\0'))
-            {
-                return Err("invalid module path".into());
-            }
-            let mut found = false;
-            let filename = crate::vfs::shell_text(&path);
-            let extension = if data { "json" } else { "jq" };
-            let basename = filename.rsplit('/').next().expect("nonempty module path");
-            for candidate in search_dirs.iter().chain(self.dirs).flat_map(|dir| {
-                [
-                    format!("{dir}/{filename}.{extension}"),
-                    format!("{dir}/{filename}/{basename}.{extension}"),
-                ]
-            }) {
-                let full = resolve_posix_path(self.cwd, &candidate);
-                if self.active.contains(&full) {
-                    return Err(format!("module dependency cycle: {path}").into());
-                }
-                let contents = match read_program(self.fs, self.budget, &full, self.remaining) {
-                    Ok(source) => source,
-                    Err(ProgramError(2, e))
-                        if e.starts_with("ENOENT") || e.starts_with("ENOTDIR") =>
-                    {
+            if let super::JVal::Object(fields) = metadata {
+                for (key, value) in fields {
+                    if key != "search" {
                         continue;
                     }
-                    Err(e) => return Err(e),
-                };
-                if data {
-                    self.remaining -= contents.len();
-                    let mut input = super::jq_input::files(
-                        Vec::new(),
-                        super::jq_input::Source::Json(Some(&contents)),
-                        self.cwd,
-                        self.fs,
-                        self.budget,
-                        false,
-                        true,
-                        false,
-                        false,
-                        false,
-                        false,
-                    );
-                    let value = input
-                        .next()
-                        .map_err(|(code, error)| ProgramError(code, error))?
-                        .expect("slurp always yields one value");
-                    let alias = alias.expect("data import has a binding");
-                    scope
-                        .bindings
-                        .insert(format!("{alias}::{alias}"), value.clone());
-                    scope.bindings.insert(alias.into(), value);
-                    found = true;
-                    break;
-                }
-                self.active.push(full);
-                let mut child = JqScope {
-                    functions: Default::default(),
-                    bindings: scope.bindings.clone(),
-                    ..scope.clone()
-                };
-                self.compile(&contents, &mut child)?;
-                self.active.pop();
-                for (name, overloads) in child.functions {
-                    let name = if let Some(a) = alias {
-                        format!("{a}::{name}")
-                    } else {
-                        name
+                    let paths = match value {
+                        super::JVal::Array(paths) => paths,
+                        value => vec![value],
                     };
-                    scope.functions.entry(name).or_default().extend(overloads);
+                    let origin = self
+                        .active
+                        .last()
+                        .and_then(|path| path.rsplit_once('/'))
+                        .map_or(
+                            self.cwd,
+                            |(parent, _)| if parent.is_empty() { "/" } else { parent },
+                        );
+                    for path in paths {
+                        if let super::JVal::Str(path) = path {
+                            search_dirs
+                                .push(resolve_posix_path(origin, &crate::vfs::shell_text(&path)));
+                        }
+                    }
                 }
-                found = true;
-                break;
             }
-            if !found {
-                return Err(format!("module not found: {path}").into());
+            let (full, contents) = self.load(&path, data, &search_dirs)?;
+            if data {
+                self.remaining -= contents.len();
+                let mut input = super::jq_input::files(
+                    Vec::new(),
+                    super::jq_input::Source::Json(Some(&contents)),
+                    self.cwd,
+                    self.fs,
+                    self.budget,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                );
+                let value = input
+                    .next()
+                    .map_err(|(code, error)| ProgramError(code, error))?
+                    .expect("slurp always yields one value");
+                let alias = alias.expect("data import has a binding");
+                scope
+                    .bindings
+                    .insert(format!("{alias}::{alias}"), value.clone());
+                scope.bindings.insert(alias, value);
+                continue;
             }
-            token = lexer.next()?;
+            self.active.push(full);
+            let mut child = JqScope {
+                functions: Default::default(),
+                bindings: scope.bindings.clone(),
+                ..scope.clone()
+            };
+            self.compile(&contents, &mut child)?;
+            self.active.pop();
+            for (name, overloads) in child.functions {
+                let name = if let Some(a) = &alias {
+                    format!("{a}::{name}")
+                } else {
+                    name
+                };
+                scope.functions.entry(name).or_default().extend(overloads);
+            }
         }
-        Ok(parse(source, token.at, scope, !self.active.is_empty())?)
+        Ok(parse(source, lexer.pos, scope, !self.active.is_empty())?)
     }
 }

@@ -48,7 +48,7 @@ fn builtins_omits_functions_the_native_compiler_does_not_support() {
     );
     let result = shell
         .exec_with_options(
-            r#"jq -nc 'builtins | [index("sin/0"), index("JOIN/2"), index("upcase/0")]'"#,
+            r#"jq -nc 'builtins | [index("modulemeta/1"), index("JOIN/2"), index("upcase/0")]'"#,
             ExecOptions::default(),
         )
         .unwrap();

@@ -30,6 +30,7 @@ it("resumes a scheduled synchronous checkpoint without repeating its completed p
 
 
 it.each([
+  {name: "synchronous constructor", source: "class C{constructor(){let n=0;for(let i=0;i<3;i++)n++;this.n=n}}const c=new C();return c.n", expected: 3},
   {name: "lexical loop cells", source: "const f=[];for(let i=0;i<4;i++)f.push(()=>i);return f.map(read=>read())", expected: [0,1,2,3]},
   {name: "for-of", source: "let sum=0;for(const n of [1,2,3])sum+=n;return sum", expected: 6},
   {name: "for-in", source: "let keys='';for(const k in {a:1,b:2,c:3})keys+=k;return keys", expected: "abc"},

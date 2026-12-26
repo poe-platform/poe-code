@@ -618,7 +618,7 @@ export async function executeClosure(
   const parent = context.compilation;
   const operation = context.budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner, parent);
-  context = { ...context, compilation, strict: functionStrictness.get(node) ?? true };
+  context = { ...context, checkpointRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true };
   try {
     const scope = await createClosureScope(node, args, thisValue, context, evaluateNode);
 

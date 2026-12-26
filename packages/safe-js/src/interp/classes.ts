@@ -288,7 +288,7 @@ async function initializeElement(
   let value: SandboxValue;
   if (initializer !== undefined) {
     if (element.type === "StaticBlock") hoistVarDeclarations(element.body, scope);
-    const result = await evaluateNode(initializer, { ...context, scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
+    const result = await evaluateNode(initializer, { ...context, checkpointRoot: undefined, scope, functionEnvironment: { homeObject, classInitializer: true }, inferredName: "key" in definition ? propertyFunctionName(definition.key) : undefined });
     if (result.kind === "error") throw result.error;
     if (result.kind === "throw") throw result.value;
     value = result.hasValue ? result.value : undefined;

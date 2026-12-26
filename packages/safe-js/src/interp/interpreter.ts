@@ -693,10 +693,13 @@ export async function evaluateNode(
   context: EvaluationContext,
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
+  const checkpointRoot = context.checkpointRoot;
+  const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
+    context.functionEnvironment?.classInitializer !== true &&
+    (checkpointRoot.type.endsWith("Statement") || checkpointRoot.type === "VariableDeclaration" || checkpointRoot.type === "ClassDeclaration");
   const resumingCheckpoint = context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
-  if (context.checkpointRoot === context.rootNode && context.checkpointRoot !== undefined &&
-      context.functionEnvironment?.classInitializer !== true && context.generatorYield !== undefined && node.nodeId !== undefined &&
+  if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
       (node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
@@ -708,7 +711,7 @@ export async function evaluateNode(
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
   }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(context.checkpointRoot === undefined);
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;

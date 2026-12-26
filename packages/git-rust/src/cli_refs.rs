@@ -22,6 +22,7 @@ pub(crate) fn parse_format(mut format: &str) -> Result<Vec<FormatPart<'_>>, GitE
                 "refname"
                     | "refname:short"
                     | "objectname"
+                    | "objectname:short"
                     | "*objectname"
                     | "objecttype"
                     | "*objecttype"
@@ -99,8 +100,14 @@ pub(crate) fn format_ref(
             FormatPart::Field(field) => {
                 let value = match *field {
                     "refname" => name.to_string(),
-                    "refname:short" => name.strip_prefix("refs/tags/").unwrap_or(name).to_string(),
+                    "refname:short" => name
+                        .strip_prefix("refs/heads/")
+                        .or_else(|| name.strip_prefix("refs/tags/"))
+                        .or_else(|| name.strip_prefix("refs/remotes/"))
+                        .unwrap_or(name)
+                        .to_string(),
                     "objectname" => oid.to_string(),
+                    "objectname:short" => oid[..7.min(oid.len())].to_string(),
                     "objecttype" => object.obj_type.clone(),
                     "*objectname" => target.unwrap_or("").to_string(),
                     "*objecttype" => peeled

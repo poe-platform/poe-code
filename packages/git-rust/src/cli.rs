@@ -4751,6 +4751,10 @@ pub fn execute_git_cli_with_input(
                 }
                 i += 1;
             }
+            let format = match fmt_str.map(crate::cli_refs::parse_format).transpose() {
+                Ok(format) => format,
+                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+            };
             let mut all_refs: Vec<String> = Vec::new();
             for r in crate::list_refs(fs, &gitdir, "refs") {
                 all_refs.push(format!("refs/{r}"));
@@ -4760,7 +4764,7 @@ pub fn execute_git_cli_with_input(
             if let Err(e) = crate::cli_refs::sort_refs(fs, &gitdir, &mut all_refs, &sort_keys) {
                 return CliResult::err(128, format!("fatal: {}\n", e.message));
             }
-            let mut out = String::new();
+            let mut out = Vec::new();
             let mut emitted = 0usize;
             for full_ref in all_refs {
                 if !patterns.is_empty() && !patterns.iter().any(|p| full_ref == *p || full_ref.starts_with(&format!("{p}/")) || glob::Pattern::new(p).is_ok_and(|pattern| pattern.matches_with(&full_ref, glob::MatchOptions { require_literal_separator: true, ..Default::default() }))) {
@@ -4769,34 +4773,13 @@ pub fn execute_git_cli_with_input(
                 let Ok(oid) = resolve_ref(fs, &gitdir, &full_ref, None) else {
                     continue;
                 };
-                let (obj_type, subject, peeled_oid, peeled_type) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &oid) {
-                    ("tag", tag_obj.tag.message.lines().next().unwrap_or("").to_string(), tag_obj.tag.object, tag_obj.tag.object_type)
-                } else if let Ok(c) = crate::read_commit(fs, &gitdir, &oid) {
-                    ("commit", crate::cli_history::subject(&c.commit.message), String::new(), String::new())
+                if let Some(parts) = &format {
+                    if let Err(e) = crate::cli_refs::format_ref(fs, &gitdir, &full_ref, &oid, parts, &mut out) {
+                        return CliResult::err(128, format!("fatal: {}\n", e.message));
+                    }
                 } else {
                     let Ok(object) = crate::_read_object(fs, &gitdir, &oid, "content") else { continue; };
-                    (match object.obj_type.as_str() { "blob" => "blob", "tree" => "tree", _ => "unknown" }, String::new(), String::new(), String::new())
-                };
-                let short_ref = full_ref
-                    .strip_prefix("refs/heads/")
-                    .or_else(|| full_ref.strip_prefix("refs/tags/"))
-                    .or_else(|| full_ref.strip_prefix("refs/remotes/"))
-                    .unwrap_or(&full_ref);
-                let short_oid = &oid[..7.min(oid.len())];
-                if let Some(f) = fmt_str {
-                    let rendered = f
-                        .replace("%(refname)", &full_ref)
-                        .replace("%(refname:short)", short_ref)
-                        .replace("%(objectname)", &oid)
-                        .replace("%(objectname:short)", short_oid)
-                        .replace("%(objecttype)", obj_type)
-                        .replace("%(*objectname)", &peeled_oid)
-                        .replace("%(*objecttype)", &peeled_type)
-                        .replace("%(subject)", &subject)
-                        .replace("%(contents:subject)", &subject);
-                    out.push_str(&format!("{rendered}\n"));
-                } else {
-                    out.push_str(&format!("{oid} {obj_type}\t{full_ref}\n"));
+                    out.extend_from_slice(format!("{oid} {}\t{full_ref}\n", object.obj_type).as_bytes());
                 }
                 emitted += 1;
                 if let Some(limit) = max_count
@@ -4805,7 +4788,7 @@ pub fn execute_git_cli_with_input(
                     break;
                 }
             }
-            CliResult::ok(out)
+            CliResult::ok_bytes(out)
         }
         "cherry" | "range-diff" => {
             match crate::cli_patch::compare(fs, &repo_root, &gitdir, subcmd, sub_args) {

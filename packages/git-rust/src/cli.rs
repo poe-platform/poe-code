@@ -3426,7 +3426,14 @@ pub fn execute_git_cli_with_input(
                 i += 1;
             }
             let rev = positionals.last().copied().unwrap_or("HEAD");
-            match crate::commands::plumbing::log(fs, &gitdir, Some(rev), None, max_count, None, false, false) {
+            let history = if sub_args.contains(&"--first-parent") {
+                crate::cli_history::resolve(fs, &gitdir, rev).and_then(|oid| {
+                    crate::cli_history::first_parent_history(fs, &gitdir, oid, max_count, None)
+                })
+            } else {
+                crate::commands::plumbing::log(fs, &gitdir, Some(rev), None, max_count, None, false, false)
+            };
+            match history {
                 Ok(mut entries) => {
                     if reverse {
                         entries.reverse();

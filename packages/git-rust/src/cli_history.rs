@@ -419,6 +419,30 @@ pub(crate) fn render_history(
     Ok(out)
 }
 
+pub(crate) fn first_parent_history(
+    fs: &MemoryFs,
+    gitdir: &str,
+    oid: String,
+    depth: Option<usize>,
+    since: Option<i64>,
+) -> Result<Vec<ReadCommitResult>, GitError> {
+    let shallow = crate::GitShallowManager::read(fs, gitdir);
+    let mut list = Vec::new();
+    let mut cur = Some(oid);
+    let mut seen = BTreeSet::new();
+    while let Some(oid) = cur {
+        if depth.is_some_and(|max| list.len() >= max) {
+            break;
+        }
+        if !seen.insert(oid.clone()) { break; }
+        let c = crate::read_commit(fs, gitdir, &oid)?;
+        if since.is_some_and(|limit| c.commit.committer.timestamp < limit) { break; }
+        cur = if shallow.contains(&oid) { None } else { c.commit.parent.first().cloned() };
+        list.push(c);
+    }
+    Ok(list)
+}
+
 pub(crate) fn execute(
     fs: &MemoryFs,
     root: &str,
@@ -659,21 +683,7 @@ pub(crate) fn execute(
         let history = |rev: &str| -> Result<Vec<ReadCommitResult>, GitError> {
             let oid = resolve(fs, gitdir, if rev.is_empty() { "HEAD" } else { rev })?;
             if first_parent {
-                let shallow = crate::GitShallowManager::read(fs, gitdir);
-                let mut list = Vec::new();
-                let mut cur = Some(oid);
-                let mut seen = BTreeSet::new();
-                while let Some(oid) = cur {
-                    if unfiltered_depth.is_some_and(|max| list.len() >= max) {
-                        break;
-                    }
-                    if !seen.insert(oid.clone()) { break; }
-                    let c = crate::read_commit(fs, gitdir, &oid)?;
-                    if since.is_some_and(|limit| c.commit.committer.timestamp < limit) { break; }
-                    cur = if shallow.contains(&oid) { None } else { c.commit.parent.first().cloned() };
-                    list.push(c);
-                }
-                Ok(list)
+                first_parent_history(fs, gitdir, oid, unfiltered_depth, since)
             } else {
                 log(fs, gitdir, Some(&oid), None, unfiltered_depth, walk_since, false, false)
             }

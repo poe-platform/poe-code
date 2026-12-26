@@ -1,9 +1,8 @@
 //! Pull input only until the downstream filter stops requesting results.
 use super::jq_index::{index_value, indices, path_slice};
 use super::{
-    JVal, JqScope, bind_jq_pattern, collect_pattern_vars, eval_jq_atom, is_matching_outer_delim,
-    parse_single_json_strict, split_jq_binary, split_jq_binary_right, split_jq_def_semi,
-    split_jq_top,
+    JVal, JqScope, eval_jq_atom, is_matching_outer_delim, parse_single_json_strict, split_jq_binary,
+    split_jq_binary_right, split_jq_def_semi, split_jq_top,
 };
 use std::ops::ControlFlow::{self, Break, Continue};
 
@@ -37,7 +36,7 @@ impl From<&str> for JqFault {
     }
 }
 
-type Flow = Result<ControlFlow<()>, JqFault>;
+pub(super) type Flow = Result<ControlFlow<()>, JqFault>;
 type Emit<'a> = dyn FnMut(JVal) -> Flow + 'a;
 
 pub(super) fn eval_jq(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<JVal>, JqFault> {
@@ -453,22 +452,25 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             let mut bound = vars.clone();
             let flow = visit_jq(source, source_input, vars, &mut |item| {
                 remaining = remaining.checked_sub(1).ok_or(JqFault::Limit("maxSteps"))?;
+                let mut update = |bound: &mut JqScope<'_>| {
+                    let previous = std::mem::replace(&mut acc, JVal::Null);
+                    visit_jq(&stages[1], &previous, bound, &mut |value| {
+                        acc = value;
+                        if reduce {
+                            Ok(Continue(()))
+                        } else if let Some(extract) = stages.get(2) {
+                            visit_jq(extract, &acc, bound, emit)
+                        } else {
+                            emit(acc.clone())
+                        }
+                    })
+                };
                 if let Some(variable) = pattern.strip_prefix('$') {
                     bound.bindings.insert(variable.trim().to_owned(), item);
+                    update(&mut bound)
                 } else {
-                    bind_jq_pattern(pattern, &item, &mut bound.bindings)?;
+                    super::jq_binding::bind(pattern, &item, vars, &mut bound, &mut update)
                 }
-                let previous = std::mem::replace(&mut acc, JVal::Null);
-                visit_jq(&stages[1], &previous, &bound, &mut |value| {
-                    acc = value;
-                    if reduce {
-                        Ok(Continue(()))
-                    } else if let Some(extract) = stages.get(2) {
-                        visit_jq(extract, &acc, &bound, emit)
-                    } else {
-                        emit(acc.clone())
-                    }
-                })
             })?;
             if !reduce || flow.is_break() {
                 return Ok(flow);
@@ -1618,21 +1620,33 @@ fn pipeline(stages: &[String], input: &JVal, vars: &JqScope<'_>, emit: &mut Emit
     }
     if let Some((expr, pattern)) = split_jq_binary_right(stage, " as ") {
         let pattern = pattern.trim();
-        if !pattern.contains('(') && pattern.starts_with(['$', '[', '{']) {
+        if pattern.starts_with(['$', '[', '{']) {
             let mut unbound = vars.clone();
             let mut names = Vec::new();
-            collect_pattern_vars(pattern, &mut names);
+            let mut alternatives = Vec::new();
+            let mut rest = pattern.to_owned();
+            while let Some((alternative, tail)) = split_jq_binary(&rest, "?//") {
+                alternatives.push(alternative);
+                rest = tail;
+            }
+            alternatives.push(rest);
+            for alternative in &alternatives {
+                super::jq_binding::collect_vars(alternative, &mut names);
+            }
             for name in names {
                 unbound.bindings.insert(name, JVal::Null);
             }
             return visit_jq(&expr, input, vars, &mut |value| {
                 let mut last_error = None;
-                for alternative in pattern.split("?//") {
+                for alternative in &alternatives {
                     let mut bound = unbound.clone();
-                    if bind_jq_pattern(alternative, &value, &mut bound.bindings).is_err() {
-                        continue;
-                    }
-                    match pipeline(tail, input, &bound, emit) {
+                    match super::jq_binding::bind(
+                        alternative,
+                        &value,
+                        vars,
+                        &mut bound,
+                        &mut |bound| pipeline(tail, input, bound, emit),
+                    ) {
                         Err(fault @ (JqFault::Error(..) | JqFault::Input(..)))
                             if vars.inputs.borrow().file_error.is_none()
                                 && (vars.yq.is_none()

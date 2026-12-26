@@ -1,0 +1,142 @@
+[
+  {
+    "input": "{\"x\":7}",
+    "filter": ". as {(\"x\"): $v} | $v",
+    "exit_code": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"key\":\"x\",\"data\":{\"key\":\"y\",\"x\":7,\"y\":8}}",
+    "filter": ".data as {(.key): $v} | [.,$v]",
+    "exit_code": 0,
+    "stdout": "[{\"key\":\"x\",\"data\":{\"key\":\"y\",\"x\":7,\"y\":8}},8]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"key\":\"x\",\"data\":{\"key\":\"y\",\"x\":7,\"y\":8}}",
+    "filter": ". as {data:{(.key): $v}} | $v",
+    "exit_code": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7,\"y\":8}",
+    "filter": "\"x\" as $k | . as {($k): $v} | [$k,$v]",
+    "exit_code": 0,
+    "stdout": "[\"x\",7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7,\"y\":8}",
+    "filter": ". as {(\"x\",\"y\"):$a, (\"x\",\"y\"):$b} | [$a,$b]",
+    "exit_code": 0,
+    "stdout": "[7,7]\n[7,8]\n[8,7]\n[8,8]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": ". as {(empty):$v} ?// {$x} | [$v,$x]",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7,\"y\":8}",
+    "filter": "\"x\" as $v | . as {($v): $v} | $v",
+    "exit_code": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7,\"key\":\"y\",\"y\":8}",
+    "filter": "\"x\" as $k | . as {key:$k, ($k):$v} | [$k,$v]",
+    "exit_code": 0,
+    "stdout": "[\"y\",7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": "\"x\" as $k | . as {($k):$v} ?// {$x} | [$k,$v,$x]",
+    "exit_code": 0,
+    "stdout": "[\"x\",7,null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"?//\":9}",
+    "filter": ". as {(\"?//\"):$v} | $v",
+    "exit_code": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": "def key: \"x\"; . as {(key):$v} | $v",
+    "exit_code": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": ". as {(error(\"key\")):$v} | $v",
+    "exit_code": 5,
+    "stdout": "",
+    "stderr": "jq: error (at <stdin>:0): key\n"
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": ". as {(\"x\",error(\"key\")):$v} ?// {$x} | [$v,$x]",
+    "exit_code": 0,
+    "stdout": "[7,null]\n[null,7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"key\":null,\"x\":7}",
+    "filter": ". as {(.key):$v} | $v",
+    "exit_code": 5,
+    "stdout": "",
+    "stderr": "jq: error (at <stdin>:0): Cannot index object with null\n"
+  },
+  {
+    "input": "null",
+    "filter": ". as {(\"x\"):$v} | $v",
+    "exit_code": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "{}",
+    "filter": ". as {(\"x\"):$v} | $v",
+    "exit_code": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"row\":[{\"key\":\"x\",\"x\":7}]}",
+    "filter": ". as {$row:[{(.key):$v}]} | [$row,$v]",
+    "exit_code": 0,
+    "stdout": "[[{\"key\":\"x\",\"x\":7}],7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "[{\"key\":\"x\",\"x\":7},{\"key\":\"y\",\"y\":8}]",
+    "filter": "reduce .[] as {(.key):$v} (0; .+$v)",
+    "exit_code": 0,
+    "stdout": "15\n",
+    "stderr": ""
+  },
+  {
+    "input": "[{\"x\":7,\"y\":8}]",
+    "filter": "foreach .[] as {(\"x\",\"y\"):$v} (0; .+$v; .)",
+    "exit_code": 0,
+    "stdout": "7\n15\n",
+    "stderr": ""
+  },
+  {
+    "input": "{\"x\":7}",
+    "filter": "first(. as {(repeat(\"x\")):$v} | $v)",
+    "exit_code": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  }
+]

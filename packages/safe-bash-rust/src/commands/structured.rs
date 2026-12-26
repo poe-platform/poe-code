@@ -18,6 +18,7 @@ mod csvstat_json;
 mod xan_unpivot;
 mod in2csv_json;
 mod jq_generator;
+mod jq_binding;
 mod sheet_name_fold;
 mod xan_pivot;
 mod sqlite_add_column;
@@ -3895,78 +3896,6 @@ fn walk_jval(val: &JVal, f_expr: &str, vars: &JqScope<'_>) -> Result<Vec<JVal>, 
         other => other.clone(),
     };
     eval_jq(f_expr, &stepped, vars)
-}
-
-fn collect_pattern_vars(pat: &str, out: &mut Vec<String>) {
-    let chars: Vec<char> = pat.chars().collect();
-    let mut i = 0usize;
-    while i < chars.len() {
-        if chars[i] == '$' {
-            i += 1;
-            let start = i;
-            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-                i += 1;
-            }
-            if i > start {
-                let vname: String = chars[start..i].iter().collect();
-                if !out.contains(&vname) {
-                    out.push(vname);
-                }
-            }
-        } else {
-            i += 1;
-        }
-    }
-}
-
-fn bind_jq_pattern(pat: &str, val: &JVal, vars: &mut BTreeMap<String, JVal>) -> Result<(), String> {
-    let p = pat.trim();
-    if let Some(vname) = p.strip_prefix('$') {
-        vars.insert(vname.trim().to_string(), val.clone());
-        return Ok(());
-    }
-    if p.starts_with('[') && p.ends_with(']') {
-        let inner = p[1..p.len() - 1].trim();
-        let elems = split_jq_top(inner, ',').unwrap_or_else(|| {
-            if inner.is_empty() {
-                Vec::new()
-            } else {
-                vec![inner.to_string()]
-            }
-        });
-        for (idx, ep) in elems.iter().enumerate() {
-            let sub_val = jq_index::index_value(val, &JVal::Number(idx as f64, None))?;
-            bind_jq_pattern(ep, sub_val, vars)?;
-        }
-        return Ok(());
-    }
-    if p.starts_with('{') && p.ends_with('}') {
-        let inner = p[1..p.len() - 1].trim();
-        let entries = split_jq_top(inner, ',').unwrap_or_else(|| {
-            if inner.is_empty() {
-                Vec::new()
-            } else {
-                vec![inner.to_string()]
-            }
-        });
-        for entry in entries {
-            let et = entry.trim();
-            if let Some((k_raw, sub_pat)) = split_jq_binary(et, ":") {
-                let key = k_raw.trim().trim_start_matches('$').trim_matches('"');
-                let sub_val = jq_index::index_value(val, &JVal::Str(key.into()))?;
-                bind_jq_pattern(&sub_pat, sub_val, vars)?;
-                if k_raw.trim().starts_with('$') {
-                    vars.insert(key.to_string(), sub_val.clone());
-                }
-            } else if let Some(vname) = et.strip_prefix('$') {
-                let key = vname.trim();
-                let sub_val = jq_index::index_value(val, &JVal::Str(key.into()))?;
-                vars.insert(key.to_string(), sub_val.clone());
-            }
-        }
-        return Ok(());
-    }
-    Err("invalid binding pattern".into())
 }
 
 fn jval_contains(haystack: &JVal, needle: &JVal) -> bool {

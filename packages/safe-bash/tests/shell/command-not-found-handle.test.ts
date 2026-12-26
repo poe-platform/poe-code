@@ -37,8 +37,6 @@ for (const limits of [undefined, { maxExpansionBytes: 1048576, maxExpansionField
 
 for (const [label, source, status, diagnostic] of [
   ["missing explicit path", `${handler}; ./unavailable_demo`, 127, "No such file or directory"],
-  ["temporary empty PATH", "command_not_found_handle() { echo fallback; }; PATH= unavailable_demo && echo published", 127, "No such file or directory"],
-  ["persistent empty PATH", "command_not_found_handle() { echo fallback; }; PATH=; unavailable_demo && echo published", 127, "No such file or directory"],
   ["unset PATH", "command_not_found_handle() { echo fallback; }; unset PATH; unavailable_demo && echo published", 127, "No such file or directory"],
   ["non-executable file", `${handler}; PATH=/bin unavailable_demo`, 126, "Permission denied"],
   ["absent handler", "missing_without_handler", 127, "command not found"],
@@ -75,7 +73,11 @@ for (const path of ["", ":"]) test(`command_not_found_handle executes local scri
   assert.equal(result.exitCode, 0);
 });
 
-for (const source of ["PATH=: unavailable_demo", "PATH= command -p unavailable_demo"]) {
+// Bash 5.3 searches an empty PATH and invokes the handler; an unset PATH bypasses it.
+for (const source of [
+  "PATH= unavailable_demo", "PATH=; unavailable_demo",
+  "PATH=: unavailable_demo", "PATH= command -p unavailable_demo"
+]) {
   test(`command_not_found_handle retains PATH search: ${source}`, async context => {
     const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands());
     context.after(() => shell.dispose());

@@ -109,9 +109,6 @@ test('decoded ANSI-C continuations retain expansion token boundaries across rest
       assert.deepEqual(rows, [[expected]], body);
       assert.deepEqual(effects, expectedEffects, body);
     }
-    for (const body of ['${x\\\n}', '${\\\nx}', '${x\\\n:-yes}']) {
-      assert.throws(() => new DurableExecution('record "${missing:-$\'' + body + '\'}"', { commands, fs }), SyntaxError, body);
-    }
   } finally { await fs.destroy(); }
 });
 

@@ -9005,3 +9005,26 @@ restarts**, covering direct, streamed and translated inputs. A raw-byte source
 probe also retained the invalid-transform diagnostic through every restore.
 The final build, lint/typechecks and **9,711-test** suite pass. Commit and
 remote delivery are next.
+
+Invalid transforms local **2220773bd117** reached remote main as
+**b6958caa6ba0b5169520f337145373e1d24b503b**. Root CI **51959936794** passed;
+publisher **51959936707** is running.
+
+The next native-backed audit extends deferred bad-substitution AST nodes to
+closed but invalid parameter names, empty array subscripts, length/operator
+combinations and malformed operators. All **40 initial cases failed** during
+parsing before the fix. There are now **58 direct/restored cases**, including
+ANSI-C decoded invalid names and unselected lazy fallbacks. Obsolete
+parser-rejection assertions were replaced with recorded Bash behavior. Format
+is **187**; source gates and process-restart qualification are underway.
+
+Invalid-transform **0.0.260** published successfully and passed downloaded
+revision/SHA-512 checks, **195 installed tests** and seven background-recovery
+scenarios. Its **172 installed restart scenarios** are running. The next
+malformed-expansion fix passes **9,773 source tests**, lint and both typechecks.
+Its first 58 fresh-process cases passed; the final rebuild and four added
+missing-offset cases are next.
+
+All **62 malformed-expansion fresh-process scenarios / 1228 restarts** pass,
+including the final missing-offset cases. Build, lint, both typechecks and
+**9,773 source tests** pass. Format **187** is ready for commit and delivery.

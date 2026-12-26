@@ -94,12 +94,12 @@ test("length values already expanded before a substitution remain fixed through 
   } finally { await fs.destroy(); }
 });
 
-test("length syntax rejects unsupported combinations before any effects and restoration retains output quotas", async () => {
+test("unclosed length syntax rejects before effects and restoration retains output quotas", async () => {
   const fs = createMemoryFuseFileSystem();
   let effects = 0;
   const commands = new CommandRegistry([{ name: 'effect', execute: async context => { effects++; await context.stdout.write(new TextEncoder().encode(context.args[0])); return { exitCode: 0 }; } }]);
   try {
-    for (const expression of ['${#x:-default}', '${#x+yes}', '${#x=bad}', '${#x?bad}', '${#x', '${#!x}', '${#+}', '${#=}']) {
+    for (const expression of ['${#x']) {
       assert.throws(() => new DurableExecution('effect; : ' + expression, { commands, fs }), SyntaxError, expression);
     }
     assert.equal(effects, 0);

@@ -236,15 +236,12 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       if (offset === source.length) return "";
       if (source[offset] === "\n") offset++;
     }
-    let text = "";
+    const start = offset;
     while (offset < source.length && source[offset] !== "\n") {
       const character = source[offset++]!;
-      if (character === "\\" && offset < source.length) {
-        const next = source[offset++]!;
-        text += next === "n" ? "\n" : next === "t" ? "\t" : next;
-      } else text += character;
+      if (character === "\\" && offset < source.length) offset++;
     }
-    return text + terminator;
+    return normalizeEscapes(source.slice(start, offset), "text") + terminator;
   };
   const fileArgument = (): string => {
     horizontal();

@@ -2649,7 +2649,7 @@ pub fn execute_git_cli_with_input(
                     }
                     if !greps.is_empty() {
                         let message = &commit.as_ref().unwrap().commit.message;
-                        let matched = if all_match {
+                        let matched = if all_match && !invert_grep {
                             greps.iter().all(|grep| grep.is_match(message))
                         } else {
                             greps.iter().any(|grep| grep.is_match(message))

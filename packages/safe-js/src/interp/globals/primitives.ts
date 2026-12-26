@@ -59,6 +59,8 @@ export function createPrimitiveConstructor(
     length: 1,
     call: options.call,
     construct: (args, context) => {
+      if (options.name === "String" && typeof args[0] === "symbol")
+        throw new TypeError("Cannot convert a Symbol value to a string");
       const value = options.call(args, context);
       return value instanceof Promise
         ? value.then((result) => allocate(result, context))

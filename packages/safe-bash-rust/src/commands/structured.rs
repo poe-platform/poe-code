@@ -12043,7 +12043,28 @@ fn csvkit_precheck(cmd: &str, args: &[String]) -> Option<BuiltinOutcome> {
     None
 }
 
-fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_csvcut(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
+    enum Cell {
+        Text(String),
+        Number(f64),
+    }
+    let cell_text = |cell: &Cell| match cell {
+        Cell::Text(text) => text.clone(),
+        Cell::Number(value) => {
+            let text = format!("{value:?}").to_ascii_lowercase();
+            if let Some((digits, power)) = text.split_once('e') {
+                format!("{digits}e{:+03}", power.parse::<i16>().unwrap())
+            } else {
+                text
+            }
+        }
+    };
     let mut cols_spec: Option<String> = None;
     let mut not_cols_spec: Option<String> = None;
     let mut list_names = false;
@@ -12055,6 +12076,7 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     let mut skip_initial_space = false;
     let mut skip_lines = 0usize;
     let mut quotechar = '"';
+    let mut quoting = 0;
     let mut delim = ',';
     let mut files = Vec::new();
 
@@ -12089,8 +12111,14 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 i += 1;
                 not_cols_spec = Some(args[i].clone());
             }
-            "-u" | "--quoting" | "-p" | "--escapechar" | "-z" | "--maxfieldsize" | "-e"
-            | "--encoding"
+            "-u" | "--quoting" if i + 1 < args.len() => {
+                i += 1;
+                quoting = match args[i].parse::<u8>() {
+                    Ok(mode @ 0..=3) => mode,
+                    _ => return err_out("TypeError: bad \"quoting\" value\n", 1),
+                };
+            }
+            "-p" | "--escapechar" | "-z" | "--maxfieldsize" | "-e" | "--encoding"
                 if i + 1 < args.len() =>
             {
                 i += 1;
@@ -12101,9 +12129,26 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         i += 1;
     }
 
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("csvcut: {error}\n"), 1);
+    }
+    let memory = budget.alloc_guard.scope();
+    let append = |out: &mut String, text: &str| -> Result<(), String> {
+        if text.len() > budget.limits.max_output_bytes.saturating_sub(out.len()) {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
+        memory.reserve(text.len().saturating_mul(2))?;
+        out.push_str(text);
+        Ok(())
+    };
     let mut out = String::new();
     if add_bom {
-        out.push('\u{feff}');
+        if let Err(error) = append(&mut out, "\u{feff}") {
+            return err_out(&error, 1);
+        }
     }
 
     if list_names && no_header_row {
@@ -12128,39 +12173,73 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             1,
         );
     }
+    // Admit field storage and formatting copies before parsing. Counting all
+    // delimiters also inside quoted fields gives a conservative field bound.
+    let fields = text
+        .chars()
+        .filter(|&c| c == delim || c == '\n')
+        .count()
+        .saturating_add(1);
+    if let Err(error) = memory.reserve(
+        text.len()
+            .saturating_mul(8)
+            .saturating_add(fields.saturating_mul(4 * std::mem::size_of::<Result<Cell, String>>())),
+    ) {
+        return err_out(&format!("csvcut: {error}\n"), 1);
+    }
     // csvcut uses even a blank first record as its zero-column header.
-    let rows: Vec<_> = map_csv_records(
+    let mut rows = map_csv_records(
         &text,
         delim,
-        Some(quotechar),
+        (quoting != 3).then_some(quotechar),
         skip_initial_space,
         skip_lines,
-        |cell, _| cell,
+        |cell, quoted| {
+            budget.tick_loop()?;
+            if quoting == 2 && !quoted && !cell.is_empty() {
+                cell.trim().parse::<f64>().map(Cell::Number).map_err(|_| {
+                    format!(
+                        "ValueError: could not convert string to float: '{}'\n",
+                        cell.replace('\\', "\\\\")
+                            .replace('\'', "\\'")
+                            .replace('\n', "\\n")
+                            .replace('\r', "\\r")
+                    )
+                })
+            } else {
+                Ok(Cell::Text(cell))
+            }
+        },
     )
-    .map(|(_, row)| row)
-    .collect();
-    if rows.is_empty() {
+    .map(|(_, row)| row.into_iter().collect::<Result<Vec<_>, String>>());
+    let first_row = match rows.next() {
+        Some(Ok(row)) => Some(row),
+        Some(Err(error)) => {
+            let mut result = err_out(&error, 1);
+            result.stdout = out;
+            return result;
+        }
+        None => None,
+    };
+    let Some(first_row) = first_row else {
         if list_names {
             return ok_out(&out);
         }
-        if line_numbers {
-            out.push_str("line_number\n");
-        } else {
-            out.push('\n');
+        if let Err(error) = append(&mut out, if line_numbers { "line_number\n" } else { "\n" }) {
+            return err_out(&error, 1);
         }
         return ok_out(&out);
-    }
+    };
 
     let header_memory = budget.alloc_guard.scope();
     let headers: Vec<String> = if no_header_row {
-        let headers = (0..rows[0].len())
+        let headers = (0..first_row.len())
             .map(|index| {
                 budget.tick_loop()?;
                 // Repeated-letter names grow with width. Admit the stored name,
                 // projected copy and formatted output before allocating it.
-                header_memory.reserve(
-                    (index / 26 + 1 + std::mem::size_of::<String>()).saturating_mul(3),
-                )?;
+                header_memory
+                    .reserve((index / 26 + 1 + std::mem::size_of::<String>()).saturating_mul(3))?;
                 Ok(default_csvkit_col_name(index))
             })
             .collect::<Result<Vec<_>, String>>();
@@ -12169,13 +12248,15 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             Err(error) => return err_out(&format!("csvcut: {error}\n"), 1),
         }
     } else {
-        rows[0].clone()
+        first_row.iter().map(&cell_text).collect()
     };
 
     if list_names {
         let base = if zero_based { 0usize } else { 1usize };
         for (idx, h) in headers.iter().enumerate() {
-            out.push_str(&format!("{:3}: {h}\n", idx + base));
+            if let Err(error) = append(&mut out, &format!("{:3}: {h}\n", idx + base)) {
+                return err_out(&error, 1);
+            }
         }
         return ok_out(&out);
     }
@@ -12200,23 +12281,48 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     if line_numbers {
         header_row.insert(0, "line_number".to_string());
     }
-    out.push_str(&format_csv_row(&header_row, ','));
+    if let Err(error) = append(&mut out, &format_csv_row(&header_row, ',')) {
+        return err_out(&error, 1);
+    }
 
-    let data_start = if no_header_row { 0 } else { 1 };
     let mut emitted_row_num = 0usize;
-    for row in &rows[data_start..] {
-        let mut projected: Vec<String> = selected
-            .iter()
-            .map(|&idx| row.get(idx).cloned().unwrap_or_default())
-            .collect();
-        if delete_empty && projected.iter().all(|c| c.is_empty()) {
+    for row in no_header_row
+        .then_some(first_row)
+        .into_iter()
+        .map(Ok)
+        .chain(rows)
+    {
+        if let Err(error) = budget.tick_loop() {
+            return err_out(&format!("csvcut: {error}\n"), 1);
+        }
+        let row = match row {
+            Ok(row) => row,
+            Err(error) => {
+                let mut result = err_out(&error, 1);
+                result.stdout = out;
+                return result;
+            }
+        };
+        if delete_empty
+            && selected.iter().all(|&idx| match row.get(idx) {
+                None => true,
+                Some(Cell::Text(text)) => text.is_empty(),
+                Some(Cell::Number(value)) => *value == 0.0,
+            })
+        {
             continue;
         }
+        let mut projected: Vec<String> = selected
+            .iter()
+            .map(|&idx| row.get(idx).map(&cell_text).unwrap_or_default())
+            .collect();
         if line_numbers {
             emitted_row_num += 1;
             projected.insert(0, emitted_row_num.to_string());
         }
-        out.push_str(&format_csv_row(&projected, ','));
+        if let Err(error) = append(&mut out, &format_csv_row(&projected, ',')) {
+            return err_out(&error, 1);
+        }
     }
     ok_out(&out)
 }

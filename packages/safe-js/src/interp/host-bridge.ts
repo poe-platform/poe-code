@@ -519,6 +519,8 @@ function wrapCallerInjectedFunction(
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
         );
+        // The restored promise owns this internal reissue before the async bridge returns it.
+        if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
         const closure = state.seen.get(value);
         const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
         const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);

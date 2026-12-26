@@ -1565,6 +1565,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       initializeIntrinsicRealm(state);
       const capability = createPendingPromiseCapability(state.budget);
       value = capability.promise;
+      if (serialized.handled) observeSandboxPromise(capability.promise, true);
       if (serialized.cancellationOwned) promiseCancellationOwners.add(capability.promise);
       state.pendingCapabilities.set(capability.promise, capability);
       state.initializeIterators.push(() => {

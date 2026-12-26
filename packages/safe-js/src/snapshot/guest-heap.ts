@@ -120,10 +120,10 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
   | { kind: "guest-promise"; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
-  | { kind: "promise-reaction"; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+  | { kind: "promise-reaction"; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
       iterator?: {done: boolean; close?: IteratorSnapshot<T>};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
@@ -385,6 +385,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (isSandboxPromise(value)) {
     const generatorOwner = asyncGeneratorRequestOwners.get(value);
     const ownerState = generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)};
+    const observationState = observedSandboxPromises.has(value) ? {handled: true as const} : {};
     const cancellationState = hasPromiseCancellation(value) ? {cancellationOwned: true as const} : {};
     const producerState = promiseProducers.has(value) ? {producers: [...promiseProducers.get(value)!].filter(retainedReaction).map(encode)} : {};
     const continuation = promiseContinuations.get(value);
@@ -396,7 +397,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ? resolution : recorded;
     if (settlement !== undefined && settlement.status !== "pending")
       return {kind: "guest-promise", status: settlement.status, value: encode(settlement.value),
-        ...(observedSandboxPromises.has(value) ? {handled: true as const} : {}),
+        ...observationState,
         ...(value.hostCall === undefined ? {} : {hostCallId: value.hostCall.id}),
         ...(asyncFunctionResultOwners.has(value) ? {asyncOwner: encode(asyncFunctionResultOwners.get(value))} : {}),
         ...ownerState,
@@ -417,7 +418,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
     const imported = importedPromiseOrigins.get(value);
     if (imported !== undefined)
-      return {kind: "pending-promise", imported, ...ownerState, ...producerState, ...cancellationState,
+      return {kind: "pending-promise", imported, ...ownerState, ...producerState, ...cancellationState, ...observationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
     const hostCall = hostCallInvocations.get(value);
     if (hostCall !== undefined) {
@@ -427,13 +428,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
         callbacks: hostCall.callbacks.map(callback => "pending" in callback! ? {pending: encode(callback.pending)}
           : {status: callback!.status, value: encode(callback!.value)})},
-        ...ownerState, ...producerState, ...cancellationState,
+        ...ownerState, ...producerState, ...cancellationState, ...observationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
     }
     if (continuation?.kind === "capability") {
       const thenable = thenableContinuations.get(value);
       if (continuation.state.settled && thenable !== undefined && !thenable.completed && thenable.owner === value)
-        return {kind: "pending-promise", thenable: encode(thenable), ...producerState, ...cancellationState, ...ownerState,
+        return {kind: "pending-promise", thenable: encode(thenable), ...producerState, ...cancellationState, ...observationState, ...ownerState,
           reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
       const adoption = promiseAdoptions.get(value);
       const bridge = adoption === undefined ? undefined : promiseAdoptionBridges.get(adoption);
@@ -444,7 +445,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...(continuation.state.settled ? {adoption: encode(adoption)} : {}),
         ...atomicState,
         ...ownerState,
-        ...producerState, ...cancellationState,
+        ...producerState, ...cancellationState, ...observationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
     }
     if (continuation?.kind === "reaction" && continuation.phase === "waiting")
@@ -453,7 +454,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close
             ? continuation.iterator.close : continuation.iterator.close.snapshot?.() ?? {kind: "unsupported"}, encode)})}}),
-        ...producerState, ...cancellationState,
+        ...producerState, ...cancellationState, ...observationState,
         ...(continuation.aggregate === undefined ? {} : {aggregate: encode(continuation.aggregate)}),
         ...(continuation.capability === undefined ? {} : {capability: {
           promise: encode(continuation.capability.promise), resolve: encode(continuation.capability.resolve), reject: encode(continuation.capability.reject)

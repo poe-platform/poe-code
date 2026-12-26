@@ -179,7 +179,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 160;
+  version: 161;
   startedAt: number;
   umask: number;
   getopts: GetoptsState;
@@ -425,7 +425,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 160, startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 161, startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -4867,7 +4867,7 @@ export class DurableExecution {
               frame.cursor.stopped = true; frame.cursor.exitCode = 1; event = { kind: 'done', exitCode: 1 };
             }
             frame.status = frame.cursor.exitCode;
-            if (event.kind === 'count') frame.target = { name: event.name, value: String(event.count), count: true };
+            if (event.kind === 'count') frame.target = { name: frame.args[frame.cursor.argument - 1 + Number(frame.args[0] === '--')]!, value: String(event.count), count: true };
             else if (event.kind === 'done') {
               if (frame.destination !== null) frame.target = { name: frame.destination, value: valueFromBytes(Uint8Array.from(frame.output)), count: false };
               else frame.phase = 'finish';
@@ -4882,7 +4882,7 @@ export class DurableExecution {
             const target = frame.target!, bracket = indexValue(target.name, '[');
             const suppliedName = bracket < 0 ? target.name : sliceValue(target.name, 0, bracket);
             if (target.count && (typeof target.name !== 'string' || !identifier(target.name))) {
-              await this.#diagnostic(joinValues(["printf: '", target.name, "': not a valid identifier\n"]));
+              await this.#diagnostic(joinValues(['printf: `', target.name, "': not a valid identifier\n"]));
               frame.status = 1; frame.cursor.exitCode = 1; frame.cursor.stopped = true;
               frame.phase = 'format'; frame.target = null; continue;
             }

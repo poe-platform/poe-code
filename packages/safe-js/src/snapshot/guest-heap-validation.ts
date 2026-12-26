@@ -523,7 +523,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
+    if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
     if (node.kind === "pending-promise" && node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);

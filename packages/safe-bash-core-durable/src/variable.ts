@@ -9,7 +9,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
+export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
@@ -23,9 +23,20 @@ export function associativeHash(key: Value): number {
   return hash >>> 0;
 }
 
-export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
+export function nextRandom(random: { seed: number; last: number }): string {
+  let value: number;
+  do {
+    random.seed = ((random.seed || 123459876) * 16807) % 2147483647;
+    value = ((random.seed >>> 16) ^ (random.seed & 65535)) & 32767;
+  } while (value === random.last);
+  random.last = value;
+  return String(value);
+}
+
+export function orderedElements(value: Variable | undefined, work: (amount: number) => void, random?: { seed: number; last: number }): [Value, Value][] {
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.unassigned)) return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
+  if (value.kind === 'random') { delete value.integer; return [['0', value.value = nextRandom(random!)]]; }
   if (value.kind === 'pid') return [['0', value.value = value.pid]];
   if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
   if (value.kind === 'command') return [['0', value.value = value.current]];
@@ -55,7 +66,7 @@ export function readElement(array: ArrayVariable, key: Value, work: (amount: num
   return undefined;
 }
 
-export function readVariable(variables: Variables, name: string, work: (amount: number) => void, namerefs: readonly string[] = []): Value | undefined {
+export function readVariable(variables: Variables, name: string, work: (amount: number) => void, namerefs: readonly string[] = [], random?: { seed: number; last: number }): Value | undefined {
   if (namerefs.includes(name)) {
     const visited = new Set<string>();
     while (namerefs.includes(name)) {
@@ -69,11 +80,13 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
+  if (typeof value === 'object' && !Array.isArray(value) && value.kind === 'random') { if (value.unassigned) return undefined; delete value.integer; return value.value = nextRandom(random!); }
   return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'command' ? value.value = value.current : value.kind === 'shell-name' || value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
-export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
-  const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
+export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void, random?: { seed: number; last: number }): void {
+  let previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random') previous = nextRandom(random!);
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
@@ -106,8 +119,27 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   Object.defineProperty(variables, name, { value: { kind, elements, ...(nullElements?.length ? { nullElements } : {}), ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
 }
 
-export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
+export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void, random?: { seed: number; last: number }): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random' && (typeof value === 'string' || Array.isArray(value))) {
+    work(value.length + 1);
+    if (typeof value !== 'string') return;
+    let start = 0, end = value.length, seed = 0n;
+    while (start < end && (value.charCodeAt(start) === 32 || value.charCodeAt(start) >= 9 && value.charCodeAt(start) <= 13)) start++;
+    while (end > start && (value.charCodeAt(end - 1) === 32 || value.charCodeAt(end - 1) === 9)) end--;
+    const negative = value[start] === '-';
+    if (negative || value[start] === '+') start++;
+    if (start === end) return;
+    for (let index = start; index < end; index++) {
+      const digit = value.charCodeAt(index) - 48;
+      if (digit < 0 || digit > 9) return;
+      seed = seed * 10n + BigInt(digit);
+      if (seed > (negative ? 9223372036854775808n : 9223372036854775807n)) return;
+    }
+    if (negative) seed = -seed;
+    random!.seed = Number(BigInt.asUintN(32, seed)); random!.last = 0; previous.value = value; delete previous.unassigned;
+    return;
+  }
   if (isArrayVariable(previous) && previous.callStack) return;
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'shell-name' && (typeof value === 'string' || Array.isArray(value))) value = { kind: 'shell-name', value };
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'pid') && (typeof value === 'string' || Array.isArray(value))) {
@@ -132,7 +164,7 @@ export function writeVariable(variables: Variables, name: string, value: Variabl
     }
     value = { kind: 'subshell', value: previous.value, level: Number(valid ? BigInt.asIntN(32, negative ? -parsed : parsed) : 0) };
   }
-  if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work);
+  if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work, random);
   else Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
 }
 

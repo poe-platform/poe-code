@@ -9703,3 +9703,37 @@ format 203. Those two partitions are finished.
 This is the local BASH_ARGV0 delivery candidate; remote delivery and publication
 are pending. Keep the goal active through
 2026-12-28 04:51:24 UTC; the package remains separate from Safe Bash.
+
+
+BASH_ARGV0 local commit `c087fea1ec4724ef21e78c5811499497d4a23efb` is
+verified on remote main as `bcd32293699e43205ff4f76cefba6025aed97197`.
+Package CI **51988628738**, publisher **51988628796**, and Pages **51988628702**
+succeeded. Downloaded **0.0.279** matches its source revision and SHA-512;
+**494 installed tests**, seven background recovery scenarios, and the
+**41-case / 888-restart** matrix passed. Extdebug **0.0.278** also completed
+its downloaded **102-case / 4,667-restart** matrix. Both consumers were removed.
+Receipts are `out/durable-argv0-receipt.json` and
+`out/durable-extdebug-receipt.json`.
+
+RANDOM is the next reproduced gap. The uncommitted implementation uses format
+**204** and keeps generator state per environment, including the previous draw
+so Bash's repeated-value rejection survives recovery. Dynamic bindings retain
+their cached value and integer attribute. Seed parsing, lookup counts, scalar
+array syntax, local/global bindings, namerefs, temporary prefixes, child
+isolation, and invalid bytes have recorded native regressions. Signal tests
+interrupt parameter transformation after the original value is sampled.
+Malformed generator/binding snapshots reject before execution. Child tests
+cover substitutions, subshells, background jobs and streaming pipelines with
+two-byte buffers. Source qualification is still running; this change has not
+been committed or published. Keep the goal active through
+**2026-12-28 04:51:24 UTC**; Safe Bash remains unconnected.
+
+
+RANDOM's **104-case / 2587-restart** source matrix passed, including format,
+budget retention, and final task/pipe cleanup checks. **221 focused tests** and
+all **12,317 package tests** pass; lint and both typechecks pass. Host-command
+coverage additionally verifies that exported RANDOM uses its cached value and
+an unread imported binding remains absent from the command environment. The final build also passed four host-command scenarios with **90 process
+restarts**, one invocation each, and explicit in-flight recovery. Total local
+coverage is **108 cases / 2,677 restarts**. Remote delivery and publication remain
+to be verified.

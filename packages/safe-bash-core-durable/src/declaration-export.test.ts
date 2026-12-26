@@ -108,7 +108,7 @@ test('export-filtered declaration listings and explicit print operands never cha
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), [
+    assert.equal(new TextDecoder().decode(execution.result.stdout).split('\n').filter(line => !line.startsWith('declare -i RANDOM=')).join('\n'), [
       'declare -x b="two"', 'declare -- a="one"', 'declare -x b="two"',
       'declare -i BASHPID="2"\ndeclare -a BASH_ARGC=([0]="0")\ndeclare -a BASH_ARGV=()\ndeclare -- BASH_ARGV0="safe-bash-core-durable"\ndeclare -- BASH_COMMAND="declare +xp"\ndeclare -a BASH_LINENO=()\ndeclare -a BASH_SOURCE=()\ndeclare -- BASH_SUBSHELL="0"\ndeclare -a FUNCNAME\ndeclare -- LINENO="1"\ndeclare -- OPTERR="1"', 'declare -i OPTIND="1"', 'declare -a PIPESTATUS=([0]="0")', 'declare -ir PPID="1"', 'declare -- a="one"', 'declare -x b="two"', 'declare -x c="three"', 'declare -- d="four"', '',
     ].join('\n'));

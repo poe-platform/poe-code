@@ -121,7 +121,7 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -736,7 +736,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
           if (patternParentheses > 0 || character === '|') { text(character, false); position++; continue; }
         }
-        if (context === 'conditional-pattern' && parameterQuote === undefined) {
+        if ((context === 'conditional-pattern' || inputUnit?.extglob && context !== 'conditional-regex') && parameterQuote === undefined) {
           if (typeof character === 'string' && '?*+@!'.includes(character) && source[advance(position + 1)] === '(') {
             patternParentheses++;
             if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');

@@ -903,7 +903,7 @@ fn render(
             } else {
                 template.to_string()
             };
-            out.push_str(&format_commit(c, &expanded_template, None));
+            out.push_str(&format_commit(&c.oid, Some(&c.commit), &expanded_template, None).unwrap());
             if terminate {
                 out.push('\n');
             }

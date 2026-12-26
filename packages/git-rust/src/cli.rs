@@ -691,7 +691,7 @@ pub fn execute_git_cli_with_input(
                 if mode == ResetMode::Hard && !quiet {
                     let oid = resolve_ref(fs, &gitdir, "HEAD", None)?;
                     let commit = crate::read_commit(fs, &gitdir, &oid)?;
-                    Ok(format_commit(&commit, "HEAD is now at %h %s%n", None))
+                    Ok(format_commit(&commit.oid, Some(&commit.commit), "HEAD is now at %h %s%n", None).unwrap())
                 } else {
                     Ok(String::new())
                 }
@@ -2670,8 +2670,8 @@ pub fn execute_git_cli_with_input(
                             continue;
                         }
                     }
-                    let commit = if format.is_some() || !authors.is_empty() || !committers.is_empty() || !greps.is_empty() {
-                        let oid = entry.split_whitespace().nth(1).unwrap_or("");
+                    let oid = entry.split_whitespace().nth(1).unwrap_or("");
+                    let commit = if !authors.is_empty() || !committers.is_empty() || !greps.is_empty() {
                         match crate::read_commit(fs, &gitdir, oid) {
                             Ok(commit) => Some(commit),
                             Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
@@ -2717,7 +2717,6 @@ pub fn execute_git_cli_with_input(
                         format!("stash@{{{index}}}")
                     };
                     if format == Some("oneline") {
-                        let oid = &commit.as_ref().unwrap().oid;
                         out.push_str(&format!("{} refs/{selector}: {message}\n", if abbrev { &oid[..7] } else { oid }));
                     } else if let Some(format) = format {
                         let terminate = !format.starts_with("format:");
@@ -2727,11 +2726,18 @@ pub fn execute_git_cli_with_input(
                         if output_index > 0 && !terminate {
                             out.push('\n');
                         }
-                        out.push_str(&format_commit(
-                            commit.as_ref().unwrap(),
-                            template,
-                            Some((&selector, message)),
-                        ));
+                        let reflog = Some((selector.as_str(), message));
+                        let formatted = match format_commit(oid, commit.as_ref().map(|c| &c.commit), template, reflog) {
+                            Some(formatted) => formatted,
+                            None => {
+                                let commit = match crate::read_commit(fs, &gitdir, oid) {
+                                    Ok(commit) => commit,
+                                    Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
+                                };
+                                format_commit(oid, Some(&commit.commit), template, reflog).unwrap()
+                            }
+                        };
+                        out.push_str(&formatted);
                         if terminate {
                             out.push('\n');
                         }
@@ -6229,11 +6235,13 @@ pub(crate) fn reset_repository(
     crate::GitRefManager::write_ref(fs, gitdir, ref_name, &oid)
 }
 
+/// Returns None when a requested field needs a commit that has not been loaded.
 pub(crate) fn format_commit(
-    c: &crate::commands::plumbing::ReadCommitResult,
+    oid: &str,
+    c: Option<&crate::models::git_commit::CommitObject>,
     format: &str,
     reflog: Option<(&str, &str)>,
-) -> String {
+) -> Option<String> {
     let mut out = String::new();
     let mut chars = format.chars();
     while let Some(ch) = chars.next() {
@@ -6244,15 +6252,15 @@ pub(crate) fn format_commit(
         match chars.next() {
             Some('%') => out.push('%'),
             Some('n') => out.push('\n'),
-            Some('H') => out.push_str(&c.oid),
+            Some('H') => out.push_str(oid),
             Some('g') if reflog.is_some() && chars.as_str().starts_with(['d', 's']) => {
                 let (selector, message) = reflog.unwrap();
                 out.push_str(if chars.next() == Some('d') { selector } else { message });
             }
-            Some('h') => out.push_str(&c.oid[..7]),
-            Some('s') => out.push_str(&crate::cli_history::subject(&c.commit.message)),
+            Some('h') => out.push_str(&oid[..7]),
+            Some('s') => out.push_str(&crate::cli_history::subject(&c?.message)),
             Some(selector @ ('P' | 'p')) => out.push_str(
-                &c.commit
+                &c?
                     .parent
                     .iter()
                     .map(|oid| {
@@ -6265,22 +6273,22 @@ pub(crate) fn format_commit(
                     .collect::<Vec<_>>()
                     .join(" "),
             ),
-            Some('T') => out.push_str(&c.commit.tree),
-            Some('t') => out.push_str(&c.commit.tree[..7]),
-            Some('B') => out.push_str(&c.commit.message),
-            Some('b') => out.push_str(crate::cli_history::body(&c.commit.message)),
+            Some('T') => out.push_str(&c?.tree),
+            Some('t') => out.push_str(&c?.tree[..7]),
+            Some('B') => out.push_str(&c?.message),
+            Some('b') => out.push_str(crate::cli_history::body(&c?.message)),
             Some(selector @ ('a' | 'c')) => {
                 let who = if selector == 'a' {
-                    &c.commit.author
+                    c.map(|c| &c.author)
                 } else {
-                    &c.commit.committer
+                    c.map(|c| &c.committer)
                 };
                 match chars.next() {
-                    Some('n') => out.push_str(&who.name),
-                    Some('e') => out.push_str(&who.email),
-                    Some('t') => out.push_str(&who.timestamp.to_string()),
-                    Some('i') => out.push_str(&crate::cli_history::iso_date(who)),
-                    Some('d') => out.push_str(&crate::cli_history::date(who)),
+                    Some('n') => out.push_str(&who?.name),
+                    Some('e') => out.push_str(&who?.email),
+                    Some('t') => out.push_str(&who?.timestamp.to_string()),
+                    Some('i') => out.push_str(&crate::cli_history::iso_date(who?)),
+                    Some('d') => out.push_str(&crate::cli_history::date(who?)),
                     Some(other) => {
                         out.push('%');
                         out.push(selector);
@@ -6299,7 +6307,7 @@ pub(crate) fn format_commit(
             None => out.push('%'),
         }
     }
-    out
+    Some(out)
 }
 
 

@@ -541,14 +541,23 @@ pub fn show(
     let mut out = String::new();
     while crate::_read_object(fs, gitdir, &oid, "content")?.obj_type == "tag" {
         let tag = crate::read_tag(fs, gitdir, &oid)?.tag;
-        out.push_str(&format!(
-            "tag {}\nTagger: {} <{}>\nDate:   {}\n\n{}\n\n",
-            tag.tag,
-            tag.tagger.name,
-            tag.tagger.email,
-            crate::cli_history::date(&tag.tagger),
-            tag.message
-        ));
+        out.push_str(&format!("tag {}\n", tag.tag));
+        if output.format != "oneline" {
+            out.push_str(&format!(
+                "Tagger: {} <{}>\n",
+                tag.tagger.name, tag.tagger.email
+            ));
+        }
+        if output.format == "medium" {
+            out.push_str(&format!(
+                "Date:   {}\n",
+                crate::cli_history::date(&tag.tagger)
+            ));
+        }
+        out.push_str(&format!("\n{}\n", tag.message));
+        if matches!(output.format, "short" | "medium" | "full") {
+            out.push('\n');
+        }
         if let Some(signature) = tag.gpgsig {
             out.push_str(&signature);
             out.push('\n');

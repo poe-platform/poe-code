@@ -1997,7 +1997,7 @@ pub fn stash(
                 if staged_only { h != s } else { !(*h == 1 && *w == 1 && *s == 1) }
             });
             if !has_changes {
-                return Err(GitError::not_found("changes, nothing to stash"));
+                return Ok(None);
             }
 
             let head_map = get_head_tree_map(fs, &gdir, "HEAD")?;

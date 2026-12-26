@@ -2628,6 +2628,7 @@ pub fn execute_git_cli_with_input(
             match stash(fs, &repo_root, Some(&gitdir), op, msg, ref_idx, if paths.is_empty() { None } else { Some(&paths) }) {
                 Ok(Some(_)) if quiet && matches!(op, Some("push" | "push-staged" | "push-untracked")) => CliResult::ok(""),
                 Ok(Some(out)) => CliResult::ok(format!("{out}\n")),
+                Ok(None) if !quiet && matches!(op, Some("push" | "push-staged" | "push-untracked")) => CliResult::ok("No local changes to save\n"),
                 Ok(None) => CliResult::ok(""),
                 Err(e) => CliResult::err(1, format!("error: {}\n", e.message)),
             }

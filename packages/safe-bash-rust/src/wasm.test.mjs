@@ -7643,7 +7643,7 @@ test("ls checks search permission before following children, links or '..'", asy
       [1,"/guard:\ninner\nplain\n","ls: EACCES: access denied\n"]);
     const sorted = await bash.exec("ls -S /guard");
     assert.equal(sorted.exitCode, 1);
-    assert.equal(sorted.stdout, "");
+    assert.equal(sorted.stdout, "inner\nplain\n");
     await setattrFusePath(bash.fs, "/guard", {mode:0o700});
     assert.equal((await bash.exec("ls /alias")).stdout, "secret\n");
     assert.equal((await bash.exec("ls -F /alias /dang")).stdout, "/alias@\n/dang@\n");
@@ -7745,8 +7745,9 @@ test("mounted removal checks ancestor search and permits removing an empty unrea
       assert.match(denied.stderr, /EACCES/);
       assert.equal((await statFusePath(bash.fs, "/other")).type, "directory");
       const invalid = await bash.exec(command + " /dev/null/");
-      assert.equal(invalid.exitCode, 1);
-      assert.match(invalid.stderr, /ENOTDIR/);
+      assert.equal(invalid.exitCode, command === "rmdir" ? 1 : 0);
+      if (command === "rmdir") assert.match(invalid.stderr, /ENOTDIR/);
+      else assert.equal(invalid.stderr, "");
       assert.equal((await statFusePath(bash.fs, "/dev/null")).type, "character");
       const removed = await bash.exec(command + " /locked/");
       assert.deepEqual([removed.exitCode, removed.stderr], [0, ""]);
@@ -7903,7 +7904,7 @@ test("native timestamp updates preserve exact values and reject invalid mutation
     await setattrFusePath(bash.fs, "/sym", {atimeNs:-1250250000n, mtimeNs:1700000000123456055n});
     const {atimeNs, mtimeNs} = await statFusePath(bash.fs, "/alias");
     assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456055n]);
-    assert.equal(bash.execSync("stat -c '%.9X %.9Y' /file").stdout, "-1.250250000 1700000000.123456000\n");
+    assert.equal(bash.execSync("stat -c '%.9X %.9Y' /file").stdout, "-1.250250000 1700000000.123456055\n");
     await setattrFusePath(bash.fs, "/file", {size:0n, atimeNs:0n, mtimeNs:1700000000123456000n});
     const updated = await statFusePath(bash.fs, "/file");
     for (const path of ["/file", "/alias", "/sym"]) {

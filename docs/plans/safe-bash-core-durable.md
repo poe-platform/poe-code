@@ -9522,3 +9522,20 @@ rejects malformed attribute order, duplicates and missing scoped trace metadata.
 fresh-process source matrix is running against normal dist (199); keep that tree
 unchanged until it completes. DEBUG handlers and BASH_COMMAND are next; native
 command-identity evidence is recorded in `out/durable-bash-command-native.json`.
+
+Format **199** local `4b5495031fc5c` was delivered as verified remote main
+`4aa5933123fcb61f7aa9576a7cd925e6efd22066`. Root **51979438168** passed;
+publisher **51979438115** and Pages **51979438156** are running. Source recovery
+completed **35 cases / 772 fresh-process restarts**. Downloaded **0.0.273**
+completed **263 installed tests**, seven background scenarios and **35 cases /
+1,016 restarts**, matching source evidence. Its consumer was removed.
+
+A further native comparison reproduced `declare -t ref` incorrectly changing a
+nameref's own trace attribute instead of its resolved target. `declare -nt ref`
+correctly selects the reference itself. The fix selects the resolved binding for
+trace changes, with additional scalar, array, global, local and unset-target
+fixtures. **521 focused tests** passed. Lint/typechecks and separate build passed;
+**15 fresh-process cases** are running against
+`out/durable-variable-trace-reference-runtime`. Snapshot format stays **199**.
+Native DEBUG scope/status/control probes were recorded for the next work; no
+DEBUG implementation has been claimed.

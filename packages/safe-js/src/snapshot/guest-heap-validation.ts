@@ -1399,6 +1399,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (integer(Number(id)) < 1 || String(Number(id)) !== id) throw new TypeError("Invalid expression identity.");
         const expression = record(raw);
         if (expression.kind === "array-pattern" || expression.kind === "object-pattern") {
+          if (Object.hasOwn(expression, "superReceiver") && (!Object.hasOwn(expression, "referenceObject") ||
+              expression.phase !== "binding" || expression.privateName !== undefined ||
+              expression.referenceScope !== undefined || expression.referenceUnresolvable !== undefined))
+            throw new TypeError("Invalid super pattern reference.");
           if (expression.referenceScope !== undefined || expression.referenceUnresolvable !== undefined) {
             if (!Object.hasOwn(expression, "referenceObject") || !absent(expression.referenceObject) ||
                 typeof expression.referenceKey !== "string" || expression.privateName !== undefined ||
@@ -1430,7 +1434,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         } else if (expression.kind === "pattern-source") {
           fields(expression, ["kind", "value"]);
         } else if (expression.kind === "object-pattern") {
-          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable"]);
+          fields(expression, ["kind", "phase", "index", "excludedKeys", "key", "current"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver"]);
           if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || !Object.hasOwn(expression, "referenceObject"))) throw new TypeError("Invalid private pattern reference.");
           integer(expression.index);
           if (!["key", "reference", "binding"].includes(String(expression.phase)) ||
@@ -1438,7 +1442,6 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           for (const key of array(expression.excludedKeys)) if (typeof key !== "string") reference(key, ["symbol"]);
           if (!absent(expression.key) && typeof expression.key !== "string") reference(expression.key, ["symbol"]);
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
-          if (Object.hasOwn(expression, "referenceKey") && typeof expression.referenceKey !== "string") reference(expression.referenceKey, ["symbol"]);
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate") {
           if (expression.kind === "yield-delegate") {
             fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion"]);
@@ -1466,11 +1469,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             } else if (expression.awaitState !== undefined || expression.completion !== undefined)
               throw new TypeError("Unexpected delegated iterator continuation fields.");
           } else if (expression.kind === "array-pattern") {
-            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable"]);
+            fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver"]);
             if (expression.privateName !== undefined && (typeof expression.privateName !== "string" || !Object.hasOwn(expression, "referenceObject"))) throw new TypeError("Invalid private pattern reference.");
             if (!["reference", "binding"].includes(String(expression.phase)) || typeof expression.done !== "boolean" ||
                 Object.hasOwn(expression, "referenceObject") !== Object.hasOwn(expression, "referenceKey")) throw new TypeError("Invalid array pattern state.");
-            if (Object.hasOwn(expression, "referenceKey") && typeof expression.referenceKey !== "string") reference(expression.referenceKey, ["symbol"]);
           } else {
             fields(expression, ["kind", "phase", "current", "index", "scope",
             ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion"]);

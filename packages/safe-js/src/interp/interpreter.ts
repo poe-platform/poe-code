@@ -3524,7 +3524,8 @@ export function createPatternContext(
       const result = await evaluateMemberAccess(pattern, evaluationContext, async member => {
         if (member.kind === "nullish") throw new TypeError("Cannot assign properties of null or undefined.");
         reference = member.privateName === undefined
-          ? { object: member.object, key: await toPropertyKey(member.property, context.budget, createCoercionContext(evaluationContext)) }
+          ? { object: member.object, key: member.property,
+            ...(member.superReceiver === undefined ? {} : {superReceiver: member.superReceiver.value}) }
           : { object: member.object, key: member.privateName.description, privateName: member.privateName.description };
         return normalEmptyResult();
       });
@@ -3532,6 +3533,7 @@ export function createPatternContext(
     },
     budget: context.budget,
     callContext: createCoercionContext(evaluationContext),
+    setSuperProperty: (base, receiver, key, value) => setSuperProperty(base, receiver, key, value, evaluationContext),
     setPrivateProperty: (receiver, name, value) => writePrivateValue(receiver, scope.resolvePrivateName(name), value, evaluationContext),
     evaluate: (node, inferredName) => evaluate(node, { ...evaluationContext, inferredName }),
     toPropertyKey: (value) =>

@@ -961,13 +961,17 @@ impl TextPage {
                 let mut text = String::new();
                 let mut length = 0;
                 let mut append = |segment: &str, column: usize| {
-                    let spaces = column.saturating_sub(length).max(usize::from(length > 0));
-                    if out.len().checked_add(text.len())?.checked_add(spaces)?.checked_add(segment.len())? > limit {
+                    let wrap = self.fixed_pitch.is_some() && column < length;
+                    let occupied = if wrap { 0 } else { length };
+                    let spaces = column.saturating_sub(occupied)
+                        .max(usize::from(self.fixed_pitch.is_none() && length > 0));
+                    if out.len().checked_add(text.len())?.checked_add(usize::from(wrap))?.checked_add(spaces)?.checked_add(segment.len())? > limit {
                         return None;
                     }
+                    if wrap { text.push('\n'); }
                     text.push_str(&" ".repeat(spaces));
                     text.push_str(segment);
-                    length += spaces + segment.encode_utf16().count();
+                    length = occupied + spaces + segment.encode_utf16().count();
                     Some(())
                 };
                 if let Some(pitch) = self.fixed_pitch {

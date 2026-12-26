@@ -355,6 +355,31 @@ for (const flags of [["-fixed", "8"], ["-layout", "-fixed", "8"], ["-fixed", "4"
   });
 }
 
+// Recorded Poppler 26.12 output for adjacent and occupied fixed-grid columns.
+for (const [flags, expected] of [
+  [["-fixed", "12"], '  ColAColB\n\n  Left2\n      Right2\n\n\n\n  A<&>"Z\n\f'],
+  [["-fixed", "3"], '       ColA            ColB\n\n       Left2           Right2\n\n\n\n       A<&>"Z\n\f'],
+  [["-layout"], 'ColA     ColB\n\nLeft2    Right2\n\n\n\nA<&>"Z\n\f'],
+  [[], 'ColA\n\nColB\n\nLeft2\n\nRight2\n\nA<&>"Z\n\n\f'],
+] as const) test(`fixed-grid adjacency and occupied columns: ${flags.join(" ") || "default"}`, async () => {
+  const input = await readFile(new URL("../../pdf-ast/src/fixtures/fixed-columns.pdf", import.meta.url));
+  const args = ["-f", "1", "-l", "1", ...flags, "input.pdf", "/output.txt"];
+  const direct = await runPdftotextCli(args, new Map([["input.pdf", input]]));
+  assert.equal(direct.exitCode, 0);
+  assert.equal(direct.stderr, "");
+  assert.equal(direct.output, expected);
+  const f = await fixture(input, args);
+  await writeFuseFile(f.fs, "/control", new TextEncoder().encode("UNCHANGED"));
+  assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), expected);
+  assert.deepEqual(await readFuseFile(f.fs, "/input.pdf"), new Uint8Array(input));
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/control")), "UNCHANGED");
+  assert.equal(joined(f.stdout).length, 0);
+  assert.equal(joined(f.stderr).length, 0);
+  assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 });
+  await f.clean();
+});
+
 for (const rightX of [100, 130, 180]) test(`layout column gaps match Poppler at x=${rightX}`, async () => {
   const doc = PdfDocument.create();
   const page = doc.addPage([216, 144]);

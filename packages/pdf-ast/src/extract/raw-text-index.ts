@@ -506,7 +506,13 @@ export class PdfRawTextIndex {
           let wordsFailed=false;
           try{
             async function* content(){let length=0;
-              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield {text:" ".repeat(spaces),separator:true};}for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}
+              if(wordOrder){for await(const position of wordOrder.values()){
+                const word=await read(position),column=Math.max(0,Math.round(word[3]!/pitch));
+                if(column<length){yield {text:"\n",separator:true};length=0;}
+                const spaces=Math.min(80,column-length);
+                if(spaces){length+=spaces;yield {text:" ".repeat(spaces),separator:true};}
+                for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}
+              }
                 if(options.inlineLinks){let previous:PdfLinkAnnotation|undefined;
                   for await(const position of wordOrder.values()){const current=inlineLinkAt(bounds(await read(position)),options);if(previous!==current)yield {text:inlineLinkText(previous),separator:false};previous=current;}
                   yield {text:inlineLinkText(previous),separator:false};}

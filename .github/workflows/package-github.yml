@@ -164,6 +164,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gperf
+      - name: Install Typst compiler build tools
+        if: inputs.package == 'safe-bash-command-typst-wasm'
+        run: |
+          rustup target add --toolchain stable wasm32-unknown-unknown
+          cargo install --locked wasm-bindgen-cli --version 0.2.106
       - name: Install native filesystem headers
         if: inputs.package == 'safe-fs'
         run: |

@@ -98,7 +98,7 @@ export async function run(start: {
           // the native 2 px/pt scale and clip to ceil(page size * 2), instead
           // of rescaling that rounded viewport (which distorts the page).
           const canvas = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelWidth}" height="${pixelHeight}"><g transform="scale(2)">${svg}</g></svg>`;
-          const raster = new Rasterizer(canvas, JSON.stringify({ background: 'white', font: { loadSystemFonts: false } }));
+          const raster = new Rasterizer(canvas, JSON.stringify({ font: { loadSystemFonts: false } }));
           const image = raster.render();
           emit('output', image.asPng());
         }

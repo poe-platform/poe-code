@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { x } from 'tar';
 import { parse } from 'acorn';
 import { generate } from 'astring';
@@ -8,8 +9,8 @@ import { interruptTypstLoops } from '../dist/wasm.js';
 
 const target = new URL('../dist/runtime/', import.meta.url);
 const sources = [
-  ['https://registry.npmjs.org/@myriaddreamin/typst-ts-web-compiler/-/typst-ts-web-compiler-0.7.0.tgz',
-    '07aa4e9a92632eba4898df1e09c9b91456e3c0c6e0ac8d44375979f2375e4cca'],
+  ['https://codeload.github.com/Myriad-Dreamin/typst.ts/tar.gz/0501ced21131dccc68d12c5602cdb20909a52541',
+    'ec36111b32bec5281659d6d72f7b5a61f390f9fd12fbecaac4533c0b3388876f'],
   ['https://static.crates.io/crates/typst-assets/typst-assets-0.14.2.crate',
     '5613cb719a6222fe9b74027c3625d107767ec187bff26b8fc931cf58942c834f'],
   ['https://registry.npmjs.org/@myriaddreamin/typst-ts-renderer/-/typst-ts-renderer-0.7.0.tgz',
@@ -41,6 +42,23 @@ if (current?.revision === revision) {
       await mkdir(destination, { recursive: true });
       await x({ input: bytes, cwd: fileURLToPath(destination) });
     }
+    const compiler = new URL('typst.ts-0501ced21131dccc68d12c5602cdb20909a52541/', extracted);
+    const source = new URL('crates/conversion/typst2vec/src/pass/typst2vec.rs', compiler);
+    const original = await readFile(source, 'utf8');
+    const marker = 'p.fill_or_transparent()';
+    if (original.split(marker).length !== 2) throw new Error('Missing Typst page fill');
+    // The upstream vector export resolves auto to transparent and loses the
+    // distinction from explicit none. Resolve only auto to white for images while
+    // the compiler still owns the evaluated page fills, including template styles.
+    await writeFile(source, original.replace(marker, 'p.fill_or_white()'));
+    if (execFileSync('wasm-bindgen', ['--version'], { encoding: 'utf8' }).trim() !== 'wasm-bindgen 0.2.106') {
+      throw new Error('Typst requires wasm-bindgen-cli 0.2.106, matching its Cargo.lock');
+    }
+    const compilerTarget = fileURLToPath(new URL('../compiler-target/', extracted));
+    execFileSync('cargo', ['+stable', 'build', '--locked', '--release', '--target-dir', compilerTarget, '--target', 'wasm32-unknown-unknown',
+      '-p', 'typst-ts-web-compiler', '--features', 'web,misc'], { cwd: compiler, stdio: 'inherit' });
+    execFileSync('wasm-bindgen', [`${compilerTarget}/wasm32-unknown-unknown/release/typst_ts_web_compiler.wasm`,
+      '--target', 'web', '--out-dir', 'pkg'], { cwd: compiler, stdio: 'inherit' });
     await mkdir(target, { recursive: true });
     const files = {};
     const publish = async (name, bytes) => {
@@ -48,7 +66,8 @@ if (current?.revision === revision) {
       files[name] = createHash('sha256').update(bytes).digest('hex');
     };
     for (const [name, wasm, binding, predicate] of [
-      ['typst', 'package/pkg/typst_ts_web_compiler_bg.wasm', 'package/pkg/typst_ts_web_compiler.mjs'],
+      ['typst', 'typst.ts-0501ced21131dccc68d12c5602cdb20909a52541/pkg/typst_ts_web_compiler_bg.wasm',
+        'typst.ts-0501ced21131dccc68d12c5602cdb20909a52541/pkg/typst_ts_web_compiler.js'],
       ['renderer', 'renderer/package/pkg/typst_ts_renderer_bg.wasm', 'renderer/package/pkg/typst_ts_renderer.mjs'],
       ['raster', 'raster/package/index_bg.wasm', 'raster/package/index.mjs', '__wbg_instanceof_Uint8Array_2b3bbecd033d19f6'],
     ]) {

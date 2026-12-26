@@ -3,8 +3,9 @@ Copyright The Typst Project Developers and Typst.ts Developers.
 License: Apache-2.0 (see LICENSE).
 https://github.com/Myriad-Dreamin/typst.ts/tree/v0.7.0
 https://github.com/Myriad-Dreamin/typst/tree/typst.ts/v0.7.0-rc2
-Compiler npm archive SHA-256:
-07aa4e9a92632eba4898df1e09c9b91456e3c0c6e0ac8d44375979f2375e4cca
+Compiler source archive SHA-256 (commit 0501ced21131dccc68d12c5602cdb20909a52541):
+ec36111b32bec5281659d6d72f7b5a61f390f9fd12fbecaac4533c0b3388876f
+The compiler resolves automatic page fill to white during vector export.
 The packaged Wasm adds cancellation checkpoints; the adapter limits its memory.
 Generated JavaScript bindings expose their import builder and initializer so
 the adapter can install cancellation checks before instantiation.

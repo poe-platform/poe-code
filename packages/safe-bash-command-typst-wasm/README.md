@@ -28,7 +28,9 @@ not embed the upstream Typst CLI. Supported options are `--root`, repeatable
 `--font-path` and `--input KEY=VALUE`, `--format pdf|svg|png` for compile,
 `--format json`, `--field` and `--one` for query, plus `--help` and `--version`.
 SVG and PNG export support single-page documents. PNG uses the upstream default
-144 pixels per inch. Other options, watch mode and multi-page image export fail explicitly.
+144 pixels per inch. Automatic page fill is white in SVG and PNG; explicit transparent
+and translucent page fills retain their alpha. Other options, watch mode and
+multi-page image export fail explicitly.
 
 Use `-` for stdin or stdout. Without an output operand, compilation replaces
 the input extension with the selected format (PDF by default); stdin requires an
@@ -69,5 +71,8 @@ Content security policies must permit `blob:` workers, WebAssembly and the
 compiler's generated JavaScript callbacks. Cloudflare workerd is unsupported.
 
 Compiler and font archives are pinned and SHA-256 verified during packaging.
+Building requires stable Rust with the `wasm32-unknown-unknown` target and
+`wasm-bindgen-cli` 0.2.106. The compiler is built from the pinned typst.ts source
+with native automatic page fill resolved before vector export and rasterization.
 The package includes Apache 2.0 licenses and font notices. Execution loads
 packaged assets and caller-supplied files only.

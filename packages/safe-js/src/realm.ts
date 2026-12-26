@@ -1,5 +1,5 @@
 import {coerceThrownValue} from "./interp/exceptions.js";
-import {createInputPromiseBinding, prepareReplayInputs} from "./snapshot/replay-inputs.js";
+import {createInputPromiseBinding, prepareReplayInputs, reconnectEntryInputPromises} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
@@ -967,7 +967,7 @@ class RealmState {
     }
   }
 
-  initialize(): void {
+  initialize(entryInputs?: readonly unknown[]): void {
     if (this.initialized) return;
     this.assertOpen();
     this.initialized = true;
@@ -1169,6 +1169,7 @@ class RealmState {
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
       this.scope = restored.rootScope;
       this.bridge.inputPromises = new WeakMap();
+      if (entryInputs !== undefined) reconnectEntryInputPromises(entryInputs, this.hostCalls, this.bridge.inputPromises, this.budget);
       for (const [name, input] of Object.entries(this.globals)) {
         const saved = this.scope.lookup(name);
         if (typeof input === "object" && input !== null && saved.found && isSandboxPromise(saved.value) && saved.value.hostCall?.moduleId === "<inputs>")
@@ -1780,7 +1781,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
       const result = await state.perform(async () => {
         let topLevel: InterpreterResult | undefined;
         if (options.snapshot !== undefined) {
-          state!.initialize();
+          state!.initialize(options.entryPointArgs);
           topLevel = await suspendJob(state!.restoration!) ?? undefined;
           if (topLevel === undefined && options.sourceType !== "module") throw new TypeError("Missing saved extension execution frame.");
         }

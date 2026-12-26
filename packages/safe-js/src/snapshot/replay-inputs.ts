@@ -19,6 +19,11 @@ import { CompileScope } from "../interp/regex/compile-guard.js";
 import { ownSerializableSymbolKeys } from "./symbols.js";
 import { isSandboxModuleNamespace } from "../interp/module-namespace.js";
 import { validateSnapshotData } from "./validation.js";
+import { types } from "#safe-js-platform";
+import { readNativeMap, readNativeSet } from "../interp/native-collections.js";
+import { nativePromiseDataProperties } from "../interp/native-promise-properties.js";
+import type { HostCallJournal } from "../interp/host-call.js";
+import type { Budget } from "../interp/budget.js";
 
 
 export type ReplayInputs = {
@@ -30,6 +35,46 @@ export type ReplayInputs = {
 };
 
 type ModuleReplayInputs = {namespace: Record<string,SandboxValue>};
+
+export function reconnectEntryInputPromises(args: readonly unknown[], journal: HostCallJournal,
+  identities: WeakMap<object, SandboxPromise>, budget: Budget): void {
+  for (const record of journal.records) {
+    if (record.moduleId !== "<inputs>") continue;
+    const path: unknown = JSON.parse(record.operation);
+    if (!Array.isArray(path) || path[0] !== "entryPointArgs") continue;
+    const saved = journal.resolvePromise(`${record.id}/promise`);
+    if (saved === undefined) continue;
+    let value: unknown = args;
+    let promiseProperties = false;
+    for (const segment of path.slice(1)) {
+      budget.visitNode();
+      if (value === null || typeof value !== "object" || types.isProxy(value)) {value = undefined; break;}
+      if (typeof segment === "string" && (value instanceof Map || value instanceof Set)) {
+        const map = value instanceof Map;
+        const [kind, ordinal] = map ? segment.split(":") : ["value", segment];
+        const index = Number(ordinal);
+        if (!(kind === "key" || kind === "value") || !Number.isSafeInteger(index) || index < 0 || String(index) !== ordinal) {value = undefined; break;}
+        const entries = value instanceof Map ? readNativeMap(value, true).entries : readNativeSet(value, true).entries;
+        value = undefined;
+        let current = 0;
+        for (const entry of entries) {
+          budget.visitNode();
+          if (current++ === index) {value = map ? (entry as [unknown, unknown])[kind === "key" ? 0 : 1] : entry; break;}
+        }
+        continue;
+      }
+      if (types.isPromise(value) && segment === "properties" && !promiseProperties) {promiseProperties = true; continue;}
+      promiseProperties = false;
+      const key = typeof segment === "string" ? segment
+        : segment !== null && typeof segment === "object" && Number.isSafeInteger(segment.symbol) && segment.symbol >= 0
+          ? (types.isPromise(value) ? nativePromiseDataProperties(value).map(([key]) => key).filter(key => typeof key === "symbol")
+            : ownSerializableSymbolKeys(value))[segment.symbol] : undefined;
+      const descriptor = key === undefined ? undefined : Object.getOwnPropertyDescriptor(value, key);
+      value = descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
+    }
+    if (types.isPromise(value)) identities.set(value, saved);
+  }
+}
 
 export function createInputPromiseBinding(promise: SandboxPromise | undefined, id: string, options: HostBridgeOptions): SandboxClosure {
   if (promise !== undefined) observeSandboxPromise(promise);

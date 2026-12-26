@@ -3,6 +3,36 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[test]
+fn sleep_option_refusals_match_recorded_c_locale_diagnostics() {
+    // GNU coreutils 9.7-3 C-locale records; no live native command in CI.
+    for (argument, diagnostic) in [
+        ("--wat", "unrecognized option '--wat'"),
+        ("-abc", "invalid option -- 'a'"),
+        ("--he=x", "option '--help' doesn't allow an argument"),
+        ("--v=x", "option '--version' doesn't allow an argument"),
+    ] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                env: BTreeMap::from([("LC_ALL".into(), "C".into())]),
+                ..Default::default()
+            },
+        );
+        let result = shell.exec(&format!("sleep '{argument}'")).unwrap();
+        assert_eq!(result.exit_code, 1, "{argument}");
+        assert_eq!(result.stdout, "", "{argument}");
+        assert_eq!(
+            result.stderr,
+            format!("sleep: {diagnostic}\nTry 'sleep --help' for more information.\n"),
+            "{argument}"
+        );
+        assert_eq!(safe_bash_rust::commands::virtual_clock_elapsed_ms(), 0.0);
+        assert!(!result.used_typescript_bridge, "{argument}");
+    }
+}
+
+#[test]
 fn all_invalid_sleep_operands_match_recorded_c_locale_diagnostics() {
     // GNU coreutils 9.7-3 C-locale records; no live native command in CI.
     for (command, diagnostics) in [

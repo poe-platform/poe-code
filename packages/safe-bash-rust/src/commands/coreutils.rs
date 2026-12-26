@@ -27452,7 +27452,15 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             }
         }
         if !after_double_dash && a.starts_with('-') && a != "-" {
-            return err_out(&format!("sleep: invalid option: {a}\n"), 1);
+            let diagnostic = if a.starts_with("--") {
+                format!("unrecognized option '{a}'")
+            } else {
+                format!("invalid option -- '{}'", a.chars().nth(1).unwrap())
+            };
+            return err_out(
+                &format!("sleep: {diagnostic}\nTry 'sleep --help' for more information.\n"),
+                1,
+            );
         }
         operands.push(a.as_str());
     }

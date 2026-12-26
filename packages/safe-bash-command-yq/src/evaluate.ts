@@ -1039,7 +1039,7 @@ export class Evaluator {
         const children: Candidate[] = [];
         if (yaml.isMap(base.node)) {
           if (expression.kind === "recursive") base.node.items.forEach((pair, slot) => {
-            if (expression.includeKeys) children.push(this.child(pair.key as Node, base));
+            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base, base.node as YAMLMap, slot), keyNode: true });
             children.push(this.child(pair.value as Node, base, base.node as YAMLMap, slot));
           });
           else children.push(...(await this.entries(base)).values());

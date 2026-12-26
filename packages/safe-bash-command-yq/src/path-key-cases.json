@@ -2105,5 +2105,149 @@
     "exitCode": 0,
     "stdout": "\"a.b\"\n",
     "stderr": ""
+  },
+  {
+    "input": "a: 1\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[... | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a\"],[\"a\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[.. | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[... | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a\"],[\"a\"],[\"a\",\"b\"],[\"a\",\"b\"],[\"z\"],[\"z\"],[\"z\",0],[\"z\",1]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[.. | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a\"],[\"a\",\"b\"],[\"z\"],[\"z\",0],[\"z\",1]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "\"a.b\": {\"0\": 2}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[... | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a.b\"],[\"a.b\"],[\"a.b\",\"0\"],[\"a.b\",\"0\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "\"a.b\": {\"0\": 2}\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[.. | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"a.b\"],[\"a.b\",\"0\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "base: &value {n: 1}\ncopy: *value\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[... | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"base\"],[\"base\"],[\"base\",\"n\"],[\"base\",\"n\"],[\"copy\"],[\"copy\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "base: &value {n: 1}\ncopy: *value\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[.. | path]",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[[],[\"base\"],[\"base\",\"n\"],[\"copy\"]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a.b | path",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"a\",\"b\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a.b | key | path",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"a\",\"b\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".z[] | key | path",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"z\",\"0\"]\n[\"z\",\"1\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a:\n  b: 1\nz: [x, y]\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "... | select(. == \"a\") | path",
+      "-"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"a\"]\n",
+    "stderr": ""
   }
 ]

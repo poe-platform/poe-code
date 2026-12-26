@@ -1,4 +1,4 @@
-import { statFusePath, resolveFuseParent, resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseEntry, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, resolveFuseParent, resolveFusePath, resolveFuseIdentity, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseEntry, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, eachOperand, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
@@ -82,7 +82,7 @@ async function copy(
   context.checkBudget?.();
   let exitCode = 0;
   let copiedContents = false;
-  const { flags, preserve: requestedPreserve, copiedLinks, backup } = settings;
+  const { flags, preserve: requestedPreserve, copiedLinks, copiedLinkIdentities, backup } = settings;
   const attributesOnly = flags.has("attributes-only");
   const linkMode = flags.has("s") || flags.has("l");
   const linkEntry = await resolveFusePath(context.fs, source, { followFinal: false, signal: context.signal });
@@ -181,15 +181,18 @@ async function copy(
   if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
-  const identity = sourceEntry.ino;
-  let previous = links?.get(identity);
+  // Private provider identities join aliases across view tokens; stat fields are display-only.
+  const identity = links ? await resolveFuseIdentity(context.fs, sourceEntry.ino, { signal: context.signal }) : undefined;
+  let previous = identity ? copiedLinkIdentities.get(identity.domain)?.get(identity.node) : links?.get(sourceEntry.ino);
+  if (previous && identity && await compareCopyIdentity(context.fs, previous.source, sourceEntry, { signal: context.signal }) !== "same") previous = undefined;
   if (links && !previous && sourceStat.nlink !== 1n) {
-    // Different names in an overlay can have distinct view tokens for the same backing inode.
-    for (const candidate of links.values()) {
+    // Providers without private identities still need the authoritative comparison fallback.
+    const groups = identity ? [links] : [links, ...copiedLinkIdentities.values()];
+    candidates: for (const group of groups) for (const candidate of group.values()) {
       context.checkBudget?.();
       if (candidate.source.attr.nlink !== 1n && await compareCopyIdentity(context.fs, candidate.source, sourceEntry, { signal: context.signal }) === "same") {
         previous = candidate;
-        break;
+        break candidates;
       }
     }
   }
@@ -455,11 +458,16 @@ async function copy(
   if (links && !previous) {
     const entry = preflight ? undefined : await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
     if (entry) retained.add(entry);
-    // Include the link record and the destination lookup's retained ancestor bindings.
-    const release = context.memoryBudget?.reserve(768 + 2 * target.length + (entry ? 3 * physicalTarget.length
+    // Include the identity index, link record and destination lookup's retained ancestor bindings.
+    const release = context.memoryBudget?.reserve(1024 + 2 * target.length + (entry ? 3 * physicalTarget.length
       + entry.ancestors.reduce((bytes, ancestor) => bytes + 128 + ancestor.name.byteLength, 0) : 0));
     if (release) settings.memory.identities.push(release);
-    links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...entry ? { entry } : {} });
+    const record = { source: previousSource ?? sourceEntry, path: target, ...entry ? { entry } : {} };
+    if (identity) {
+      let nodes = copiedLinkIdentities.get(identity.domain);
+      if (!nodes) copiedLinkIdentities.set(identity.domain, nodes = new Map());
+      nodes.set(identity.node, record);
+    } else links.set(sourceEntry.ino, record);
     if (entry) retained.delete(entry);
   }
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
@@ -532,6 +540,7 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       const failure = retired.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
       parsed.copiedLinks.clear();
+      parsed.copiedLinkIdentities.clear();
       parsed.copiedTargets.clear();
       while (memory.identities.length) memory.identities.pop()!();
       const answers = overwriteAnswers(context);

@@ -3,6 +3,7 @@ import { FsError, type CommandContext, type FuseStat, type FuseEntry, type FuseI
 import { options, UsageError, value } from "safe-bash-io-engine/internal";
 import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import type { CopyAttribute } from "./copy-preserve.js";
+type CopiedLink = { source: FuseEntry; path: string; entry?: FuseEntry };
 export function copyOptions(context: CommandContext) {
   // Optional long arguments only consume attached values.
   const args: string[] = [];
@@ -79,8 +80,9 @@ export function copyOptions(context: CommandContext) {
     if (mode !== "none") backup = { mode, suffix: normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX) };
   }
   if (backup && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-  const copiedLinks = new Map<FuseInode, { source: FuseEntry; path: string; entry?: FuseEntry }>();
+  const copiedLinks = new Map<FuseInode, CopiedLink>();
+  const copiedLinkIdentities = new Map<object, Map<object | string, CopiedLink>>();
   const sourceMetadata = new Map<string, FuseStat>();
   const copiedTargets = new Map<string, ResolvedFusePath>();
-  return { ...parsed, backup, preserve, update, copiedLinks, sourceMetadata, copiedTargets };
+  return { ...parsed, backup, preserve, update, copiedLinks, copiedLinkIdentities, sourceMetadata, copiedTargets };
 }

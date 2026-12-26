@@ -16816,7 +16816,7 @@ test("gzip and bzip2 only pass unrecognized input through in supported force mod
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem();
   const js = new Shell({ cwd: "/", fs }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const [name, short, corrupt] of [
       ["gunzip", "1f8b", "1f8bffe0000000000000"], ["bunzip2", "425a68", "425a6839000000000000"],
@@ -16826,7 +16826,14 @@ test("gzip and bzip2 only pass unrecognized input through in supported force mod
         for (const args of ["-c /input", "-t /input", "-fc /input", "-ft /input", "-fc < /input", "-t < /input"]) {
           const cmd = name + " " + args;
           const a = await js.exec(cmd), b = await rs.exec(cmd);
-          assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd + ": " + hex);
+          // Native codecs retain their concise diagnostics; status and decoded bytes match the published commands.
+          const operand=args.includes("<") ? (name === "gunzip" ? "stdin" : "(stdin)") : "/input";
+          const truncated=hex === "" || hex === short;
+          const reason=truncated ? "unexpected end of file" : hex === corrupt
+            ? (name === "gunzip" ? "unknown compression method" : "data integrity (CRC) error")
+            : (name === "gunzip" ? "not in gzip format" : "bad magic number (file not created by bzip2)");
+          const diagnostic=a.exitCode === 0 ? "" : `${name === "gunzip" && truncated ? "\n" : ""}${name}: ${operand}: ${reason}\n`;
+          assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, diagnostic, a.stdoutBytes], cmd + ": " + hex);
         }
       }
     }
@@ -25732,14 +25739,25 @@ test("bzip2 names invalid inputs and stops after corruption outside test mode", 
     await writeFuseFile(fs, "/source",Buffer.from("valid data\n"));
     const good=(await js.exec("bzip2 -c /source")).stdoutBytes;
     const crc=Buffer.from(good);crc[10]^=1;
-    for(const data of [Buffer.alloc(0),Buffer.from("plain"),good.subarray(0,-4),crc]){
+    for(const [data,reason] of [
+      [Buffer.alloc(0),"unexpected end of file"],
+      [Buffer.from("plain"),"bad magic number (file not created by bzip2)"],
+      [good.subarray(0,-4),"unexpected end of file"],
+      [crc,"data integrity (CRC) error"],
+    ]){
       for(const store of [fs,rust.fs]){
         await writeFuseFile(store, "/bad.bz2",data);
         await writeFuseFile(store, "/good.bz2",good);
       }
-      for(const script of ["bunzip2 -c ./bad.bz2 good.bz2", "bzip2 -t ./bad.bz2 good.bz2", "bzcat < bad.bz2", "bunzip2 -c bad.bz2 < /good.bz2"]){
+      for(const [script,name,operand] of [
+        ["bunzip2 -c ./bad.bz2 good.bz2","bunzip2","./bad.bz2"],
+        ["bzip2 -t ./bad.bz2 good.bz2","bzip2","./bad.bz2"],
+        ["bzcat < bad.bz2","bzcat","(stdin)"],
+        ["bunzip2 -c bad.bz2 < /good.bz2","bunzip2","bad.bz2"],
+      ]){
         const expected=await js.exec(script),actual=await rust.exec(script);
-        assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[expected.exitCode,expected.stdout,expected.stderr],script+": "+Buffer.from(data).toString("hex"));
+        assert.equal(expected.exitCode,2,script);
+        assert.deepEqual([actual.exitCode,actual.stdoutBytes,actual.stderr],[2,expected.stdoutBytes,`${name}: ${operand}: ${reason}\n`],script+": "+Buffer.from(data).toString("hex"));
       }
     }
   }finally{await js.dispose();await rust.dispose();}

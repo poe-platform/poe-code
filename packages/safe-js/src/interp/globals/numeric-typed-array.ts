@@ -438,7 +438,7 @@ export function getTypedArrayMember(
     if (!("value" in descriptor)) throw new TypeError("Float32Array accessors are not supported.");
     return descriptor.value;
   }
-  if (typedArrayPrototypes.has(realmBudget.realm)) return undefined;
+  if (bindings === undefined && typedArrayPrototypes.has(realmBudget.realm)) return undefined;
   const storage = typedArrayStorage(value);
   if (key === "length") return storage.length;
   if (key === "byteLength") return storage.length * storage.elementSize;

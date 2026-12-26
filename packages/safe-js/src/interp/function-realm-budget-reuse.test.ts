@@ -30,3 +30,15 @@ it("keeps old exported constructor defaults separate from a reused budget", () =
   expect(getFunctionRealmPrototype(first.Number,"Function",{}) === firstPrototype).toBe(true);
   expect(getFunctionRealmPrototype(second.Number,"Function",{}) === secondPrototype).toBe(true);
 });
+
+it("installs working typed-array methods each time a closed budget is reused", async () => {
+  const budget = new Budget();
+  for (let index=0;index<3;index++) {
+    const realm = createRealm({budget});
+    try {
+      expect(await realm.evaluate(`const bytes=new Uint8Array(3);bytes.set([3,1,2]);
+        return [bytes.slice(1).join(','),bytes.map(x=>x+1).join(','),bytes.toSorted().join(',')];`))
+        .toMatchObject({ok:true,returnValue:["1,2","4,2,3","1,2,3"]});
+    } finally {await realm.close();}
+  }
+});

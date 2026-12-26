@@ -103,7 +103,7 @@ for (const [mutation, parentTable] of [
     const result = await shell.exec(`
       hash -p /job tool
       shopt -s lastpipe
-      { wait-change; hash >&2; } | { ${mutation}; changed; }
+      { /bin/wait-change; hash >&2; } | { ${mutation}; /bin/changed; }
       hash
     `);
     assert.equal(result.exitCode, 0);

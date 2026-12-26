@@ -7952,9 +7952,13 @@ export class Runtime {
     }
     const scope = io[invocationScope].child();
     const externalDef = typeof name === "string" ? this.commands.get(name) : undefined;
+    const hashed = typeof name === "string" ? state.hashedCommands?.get(name) : undefined;
+    const fastCommandPath = typeof name === "string" && (shellBuiltinNames.has(name) || state.hashall === false
+      || !defaultPath && !hashed?.checkDot && (hashed?.path === `/bin/${name}` || hashed?.path === `/usr/bin/${name}`));
     const fastInline = !(typeof name === "string" && state.disabledBuiltins?.has(name)) && !state.externalInvocation && this.middleware.length === 0 && typeof name === "string" && (!externalDef || (!customRegisteredCommands.has(externalDef.execute) && !customRegisteredRegistries.has(this.commands))) && !(!bypassFunctions && state.functions.has(name)) && !state.extensions?.builtins.has(name) && name !== "." && name !== "source" && name !== "eval" && name !== "command" && name !== "builtin" && name !== "type" && name !== "read" && name !== "mapfile" && name !== "readarray";
-    if ( this.dispatchFastCommand && fastInline && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && externalDef.execute === printfCommand.execute && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
+    if ( this.dispatchFastCommand && fastInline && fastCommandPath && externalDef !== undefined && values.every(value => typeof value === "string") && !implementedBuiltins.has(name) && !(name === "printf" && externalDef.execute === printfCommand.execute && (args.length === 0 || args[0]?.startsWith("-") || args[0]?.includes("n")))) {
       try {
+        if (!shellBuiltinNames.has(name) && state.hashall !== false && hashed) writableCommandHash(state).set(name, { ...hashed, hits: hashed.hits + 1 });
         return await this.dispatchFastCommand(name, externalDef, values, state, io, scope);
       } finally {
         await scope.close();
@@ -8477,7 +8481,31 @@ export class Runtime {
           }
         }
         const disabled = state.disabledBuiltins?.has(context.command);
-        const externalPath = disabled ? (await this.searchPaths(context.command, state, false, false, defaultPath))[0] : undefined;
+        let externalPath: string | undefined;
+        if (!context.command.includes("/") && (state.externalInvocation || disabled || !shellBuiltinNames.has(context.command))) {
+          let cached = defaultPath ? undefined : await this.cachedCommandPath(context.command, state);
+          if (cached && !cached.validated && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached.path), state, false, true)).length) {
+            writableCommandHash(state).delete(context.command);
+            cached = undefined;
+          }
+          try { externalPath = cached?.path ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0]; }
+          catch (error) {
+            if (error instanceof CommandLaunchFailure) launchFailures.add(state);
+            throw error;
+          }
+          if (externalPath !== undefined) {
+            if (!defaultPath && state.hashall !== false && state.variables.PATH !== "") {
+              const entry = cached ? state.hashedCommands!.get(context.command)! : {
+                path: externalPath, hits: 0, checkDot: this.pathSearchChecksCwd(context.command, externalPath, state),
+              };
+              writableCommandHash(state).set(context.command, { ...entry, hits: entry.hits + 1 });
+            }
+            if (this.virtualExecutable(pathOf(state, externalPath)) === undefined) {
+              ensureRuntimeContext();
+              return { exitCode: await this.scriptFile(context, state, io, externalPath, context.args, true) };
+            }
+          }
+        }
         const virtualName = externalPath !== undefined ? this.virtualExecutable(pathOf(state, externalPath))
           : context.command.includes("/") ? this.virtualExecutable(pathOf(state, context.command)) : undefined;
         const definition = disabled && virtualName === undefined ? undefined : this.commands.get(virtualName ?? context.command);
@@ -8491,26 +8519,6 @@ export class Runtime {
             return { exitCode: await this.interpreter(virtualName ? this.virtualExecutionContext(context, virtualName) : context, state, io) };
           }
           if (context.command.includes("/") || !defaultPath && (state.variables.PATH === undefined && state.pathUnset)) return { exitCode: await this.scriptFile(context, state, io, context.command, context.args, true) };
-          let cached = defaultPath ? undefined : await this.cachedCommandPath(context.command, state);
-          if (cached && !cached.validated && (state.checkhash || state.posix) && !(await this.searchPaths(pathOf(state, cached.path), state, false, true)).length) {
-            writableCommandHash(state).delete(context.command);
-            cached = undefined;
-          }
-          let target: string | undefined;
-          try { target = cached?.path ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0]; }
-          catch (error) {
-            if (error instanceof CommandLaunchFailure) launchFailures.add(state);
-            throw error;
-          }
-          if (target !== undefined) {
-            if (!defaultPath && state.hashall !== false && state.variables.PATH !== "") {
-              const entry = cached ? state.hashedCommands!.get(context.command)! : {
-                path: target, hits: 0, checkDot: this.pathSearchChecksCwd(context.command, target, state),
-              };
-              writableCommandHash(state).set(context.command, { ...entry, hits: entry.hits + 1 });
-            }
-            return { exitCode: await this.scriptFile(context, state, io, target, context.args, true) };
-          }
           if (state.functions.has("command_not_found_handle")) {
             const handlerArguments = this.admitArguments([commandName, ...context.argumentValues.values], allocation);
             return await this.invoke("command_not_found_handle", handlerArguments.args, { argumentValues: handlerArguments }, context, state, scope);

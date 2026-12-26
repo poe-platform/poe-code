@@ -1,0 +1,54 @@
+import { createMvCommand } from "./index.js";
+import { CommandRegistry, toByteSource, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
+import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+
+
+export async function fixture(files: Record<string, string | Uint8Array> = {}) {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  for (const [path, contents] of Object.entries(files)) {
+    const absolute = path.startsWith("/") ? path : `/work/${path}`;
+    await mkdirFusePath(fs, absolute.slice(0, absolute.lastIndexOf("/")) || "/", { recursive: true });
+    await writeFuseFile(fs, absolute, typeof contents === "string" ? new TextEncoder().encode(contents) : contents);
+  }
+  return fs;
+}
+
+export interface RunOptions {
+  readonly fs?: FuseFileSystem;
+  readonly stdin?: string | Uint8Array | ByteSource;
+  readonly env?: Record<string, string>;
+  readonly cwd?: string;
+  readonly signal?: AbortSignal;
+  readonly onInternalError?: CommandContext["onInternalError"];
+  readonly execute?: CommandHandler;
+  readonly commands?: readonly CommandDefinition[];
+}
+
+export async function run(command: string, args: readonly string[] = [], options: RunOptions = {}) {
+  const fs = options.fs ?? await fixture();
+  const registry = new CommandRegistry();
+  if (options.commands) for (const command of options.commands) registry.register(command);
+  else registry.register(createMvCommand());
+  const stdout: Uint8Array[] = [];
+  const stderr: Uint8Array[] = [];
+  const context: CommandContext = {
+    command, args, cwd: options.cwd ?? "/work", env: options.env ?? {}, fs,
+    signal: options.signal ?? new AbortController().signal,
+    ...(options.onInternalError === undefined ? {} : { onInternalError: options.onInternalError }),
+    stdin: typeof options.stdin === "string" || options.stdin instanceof Uint8Array || options.stdin === undefined
+      ? toByteSource(options.stdin ?? "") : options.stdin,
+    stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
+    stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
+  };
+  const result = await registry.get(command)!.execute(context);
+  const stdoutBytes = Buffer.concat(stdout);
+  const stderrBytes = Buffer.concat(stderr);
+  return { ...result, stdout: stdoutBytes.toString(), stderr: stderrBytes.toString(), stdoutBytes, stderrBytes, fs, context };
+}
+
+export async function* chunks(text: string | Uint8Array, width = 1): ByteSource {
+  const bytes = typeof text === "string" ? new TextEncoder().encode(text) : text;
+  for (let offset = 0; offset < bytes.length; offset += width) yield bytes.slice(offset, offset + width);
+}

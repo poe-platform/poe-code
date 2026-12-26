@@ -54,7 +54,7 @@ test("negation and left-associative conditional lists retain status", async () =
 test("syntax errors and unsupported expansions are rejected rather than approximated", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["record; ; record", "record &&", "record 'unclosed", "record ${x@Z}",
+  for (const source of ["record; ; record", "record &&", "record 'unclosed", "record ${x@P}",
     'a=(one; two)', 'a=(one & two)', 'a=(one | two)', 'a=([0]=x;)', 'a[]=value', 'a[0]=(value)', 'a=(unclosed']) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }

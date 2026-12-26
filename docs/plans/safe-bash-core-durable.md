@@ -8973,3 +8973,35 @@ restarts**. Its consumer checkout was removed. The deferred-error follow-up
 passes **9,538 source tests**, lint, both typechecks and build. All **22
 fresh-process scenarios / 469 restarts** pass against that build, including
 streamed source. Format is **185**. Commit and remote delivery are next.
+
+Deferred translation errors local **20f42e4a329f** reached remote main as
+**f5f28198f2b6040a9d85823fe067f3cfcaaeb86f**. Root CI **51958833778** passed;
+publisher **51958833857** is running.
+
+Native probes confirmed unknown parameter transforms must inspect their binding
+at expansion time: an unset scalar produces nothing, a set scalar fails, and
+nounset takes precedence. The initial **148 regression cases all failed** at
+parse time. The implementation now uses existing parameter AST frames and
+transform boundaries, including indirect/array lookup, namerefs and EXIT traps.
+Related unset-array indirect transforms and nounset diagnostic names now retain
+valid recovery states. Format is **186**. Full-suite initial result was
+**9,691 / 9,692**, with one obsolete parser-rejection test; newly accepted
+name-prefix suffix cases are being added before final checks. Restart validation
+is underway for direct and streamed source. Nothing in this follow-up has been
+committed or published.
+
+Deferred errors **0.0.259** published successfully. The downloaded artifact
+matched remote main and SHA-512, passed **241 installed tests**, seven
+background-recovery scenarios and **22 fresh-process scenarios / 469 restarts**.
+The consumer checkout was removed.
+
+Invalid-transform follow-up full checks now pass **9,711 tests**, build, lint
+and both typechecks. A selected-input signal test also rejects forged transform
+phases and proves unsetting the variable cannot suppress an already selected
+failure. Final restart qualification remains in progress.
+
+Final local restart qualification passes **172 scenarios / 4684 fresh-process
+restarts**, covering direct, streamed and translated inputs. A raw-byte source
+probe also retained the invalid-transform diagnostic through every restore.
+The final build, lint/typechecks and **9,711-test** suite pass. Commit and
+remote delivery are next.

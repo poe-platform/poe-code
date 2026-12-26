@@ -10,7 +10,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: string }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
-  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true; regex?: { value: Value; quoted: boolean }[] }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement" | "regex";
 export interface Word {
@@ -823,11 +823,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (source[position] === '@') {
               position = advance(position + 1);
               const transform = source[position];
-              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L' && transform !== 'a' && transform !== 'A' && transform !== 'K' && transform !== 'k') return unsupported('parameter transform');
-              position = advance(position + 1);
+              if (indirect && !identifier(name) && transform === '}') { badParameter(dollar); continue; }
+              if (transform === 'P' && source[advance(position + 1)] === '}') return unsupported('prompt parameter transform');
+              const valid = (transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
+              if (valid) position = advance(position + 1);
+              else word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
               if (source[position] !== '}') syntax('Unclosed parameter transform');
               position++;
-              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: `@${transform}`, colon: false,
+              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: valid ? `@${transform}` : '@invalid',
+                ...(!valid ? { invalidTransform: joinValues(source.slice(dollar, position)) } : {}), colon: false,
                 quoted: here || quote !== undefined || parameterQuote === true, word: { parts: [], assignment: null, plain: null } });
               if (quote === '"') quotedContent = true;
               continue;

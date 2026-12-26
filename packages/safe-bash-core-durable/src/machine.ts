@@ -190,7 +190,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 185;
+  version: 186;
   processId: string;
   subshellLevel: number;
   aliases: Alias[];
@@ -458,7 +458,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 185, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 186, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2933,7 +2933,7 @@ export class DurableExecution {
               const sample: Expansion = { fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false };
               expand({ ...operand, quoted: true }, variables, state.status, positionals, 'scalar', sample, this.#state.argv0, amount => this.#patternWork(amount), [], implicitReferences);
               this.#patternWork(name.length + sample.value.length + 1);
-              frame.target = set ? sample.value : null; frame.phase = 'reference';
+              frame.target = set ? sample.value : null; frame.phase = !set && isArrayVariable(variable) && parameter.operator.startsWith('@') ? 'enter' : 'reference';
               return { kind: 'parameter-reference', sequence: ++this.#state.sequence, offset: command.offset, name, target: frame.target };
             }
             if (frame.phase === 'reference' && !frame.indirect && !indirectVector && frame.target !== null && frame.target !== undefined && indexValue(frame.target, '[') > 0 && sliceValue(frame.target, -1) === ']') {
@@ -2956,6 +2956,14 @@ export class DurableExecution {
             if (frame.phase === 'reference' && !invalidReference) frame.phase = 'enter';
             if (frame.phase === "match" || frame.phase === "transform") {
               const operator = parameter.operator;
+              if (operator === '@invalid') {
+                await this.#diagnostic(joinValues([parameter.invalidTransform!, ': bad substitution\n']));
+                state.status = this.#unboundStatus();
+                const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') ||
+                  entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+                state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: state.status, target, interrupt: 'parameter' });
+                continue;
+              }
               this.#patternWork(frame.operands!.length);
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount), implicitReferences) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount), implicitReferences) || readVariable(variables, 'LANG', amount => this.#patternWork(amount), implicitReferences);
               const unicode = locale !== 'C' && locale !== 'POSIX';
@@ -3133,6 +3141,12 @@ export class DurableExecution {
               const { name } = parameter;
               if (parameter.indirect && frame.nameref !== undefined) {
                 if (frame.nameref === null) { frame.target = null; frame.phase = 'reference'; continue; }
+                if (parameter.operator === '@invalid') {
+                  frame.operands = [frame.nameref]; frame.phase = 'transform'; frame.mode = 'pattern';
+                  frame.fields = []; frame.patterns = []; frame.pattern = ''; frame.value = ''; frame.present = false; frame.whitespace = false;
+                  delete frame.quotedEmpty; delete frame.regex;
+                  return { kind: 'before-parameter-transform', sequence: ++this.#state.sequence, offset: command.offset, name };
+                }
                 expand({ kind: 'value', value: frame.nameref, quoted: parameter.quoted }, variables, state.status, state.positional, frame.mode, frame, this.#state.argv0, amount => this.#patternWork(amount), [], implicitReferences);
                 frame.phase = 'finish';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
@@ -3166,12 +3180,12 @@ export class DurableExecution {
                 frame.phase = 'finish';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
               }
-              const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a' || parameter.operator === '@A' || parameter.operator === '@K' || parameter.operator === '@k';
+              const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a' || parameter.operator === '@A' || parameter.operator === '@K' || parameter.operator === '@k' || parameter.operator === '@invalid';
               const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
               const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
               if (transform || replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
                 if (!set && state.nounset && frame.indirect?.pass !== 2 && (missingReference || name !== "@" && name !== "*")) {
-                  const diagnosticName = parameter.indirect && sourceParameter?.kind === 'parameter' ? '!' + sourceParameter.name : name;
+                  const diagnosticName = sourceParameter?.kind === 'parameter' ? (sourceParameter.indirect ? '!' : '') + sourceParameter.name : name;
                   frame.phase = "unbound";
                   state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name: diagnosticName });
                   return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name: diagnosticName };

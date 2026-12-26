@@ -729,11 +729,22 @@ test("sed backup on a caller filesystem isolates its snapshot from retained orig
 });
 
 
-test("sed refuses symlink edits and directory traversal through a regular file", async () => {
+test("sed replaces operand symlinks but refuses unsafe backups and directory traversal", async () => {
+  // GNU sed 4.9 replaces the operand link without editing its target.
+  for (const suffix of ["", ".bak"]) {
+    const bash = new RustWasmBash({cwd:"/",forceNative:true,files:{"/file":"old"},symlinks:{"/alias":"/file"}});
+    try {
+      const result = await bash.exec(`sed -i${suffix} s/old/new/ alias`);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,"",""]);
+      assert.equal((await statFusePath(bash.fs, "/alias", {followFinal:false})).type, "file");
+      assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "new");
+      assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "old");
+      if (suffix) assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias.bak")).toString(), "old");
+    } finally { await bash.dispose(); }
+  }
   const bash = new RustWasmBash({cwd:"/",forceNative:true,files:{"/file":"old"},symlinks:{"/alias":"/file","/file.bak":"/file"}});
   try {
-    for (const script of ["sed -i s/old/new/ alias","sed -i.bak s/old/new/ alias","sed -i.bak s/old/new/ file",
-      "sed -i s/old/new/ file/.","sed -i s/old/new/ file/"]) {
+    for (const script of ["sed -i.bak s/old/new/ file", "sed -i s/old/new/ file/.", "sed -i s/old/new/ file/"]) {
       const result = await bash.exec(script);
       assert.notEqual(result.exitCode, 0, script);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "old", script);

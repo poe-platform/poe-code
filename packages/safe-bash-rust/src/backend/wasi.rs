@@ -1,6 +1,6 @@
 use crate::budget::{ExecutionBudget, alloc::AllocationScope};
 use crate::vfs::{VfsEntryKind, fuse::*, fuse_runtime::*};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use wasmi::{
@@ -10,6 +10,9 @@ use wasmi::{
 
 const TRANSFER: usize = 64 * 1024;
 const FILE_BYTES: u64 = 32 * 1024 * 1024;
+
+#[cfg(test)]
+mod tests;
 
 enum Descriptor<'a> {
     File {
@@ -30,6 +33,9 @@ pub(super) struct Host<'a> {
     admitted_memory: usize,
     admitted_table: usize,
     descriptors: BTreeMap<u32, Descriptor<'a>>,
+    // Providers may retire inode numbers after the last reference. Own one
+    // lookup per observed inode until the guest can no longer compare it.
+    inodes: HashSet<FuseInode>,
     args: Vec<Vec<u8>>,
     pub env: Vec<Vec<u8>>,
     input: Vec<u8>,
@@ -118,6 +124,7 @@ impl<'a> Host<'a> {
             admitted_memory: 0,
             admitted_table: 0,
             descriptors: [(3, Descriptor::Directory { path, handle })].into(),
+            inodes: HashSet::new(),
             args: args.into_iter().map(String::into_bytes).collect(),
             env: Vec::new(),
             input,
@@ -156,6 +163,41 @@ impl<'a> Host<'a> {
         options.root = Some(directory.entry.ino);
         options.follow_final = follow;
         Ok(options)
+    }
+
+    /// Take ownership of a lookup, releasing duplicates and rejected admissions.
+    fn remember_inode(&mut self, ino: FuseInode) -> Result<(), String> {
+        if self.inodes.contains(&ino) {
+            return self.fs.forget(ino, 1);
+        }
+        // Cover hash-table capacity, control bytes and growth slack per entry.
+        let admission = self
+            .allocations
+            .reserve(8 * size_of::<FuseInode>())
+            .and_then(|()| {
+                self.inodes
+                    .try_reserve(1)
+                    .map_err(|_| "ENOSPC: WASI inode memory exhausted".to_owned())
+            });
+        if let Err(error) = admission {
+            return combine_cleanup(Err(error), self.fs.forget(ino, 1));
+        }
+        self.inodes.insert(ino);
+        Ok(())
+    }
+
+    fn remember_path(&mut self, path: &mut ResolvedFusePath<'a>) -> Result<(), String> {
+        let mut references = path.take_lookups().into_iter();
+        while let Some(ino) = references.next() {
+            if let Err(error) = self.remember_inode(ino) {
+                let mut result = Err(error);
+                for remaining in references {
+                    result = combine_cleanup(result, self.fs.forget(remaining, 1));
+                }
+                return result;
+            }
+        }
+        Ok(())
     }
 
     pub fn call(
@@ -349,23 +391,9 @@ impl<'a> Host<'a> {
                 put(memory, a(1), &stat)?;
             }
             "fd_filestat_get" => {
-                let stat = match self.descriptors.get(&a(0)) {
-                    Some(Descriptor::Directory { path, .. }) => self.fs.getattr(
-                        path.entry.ino,
-                        None,
-                        &FuseGetattrOptions {
-                            operation: controls,
-                            ..Default::default()
-                        },
-                    )?,
-                    Some(Descriptor::File { file, .. }) => self.fs.getattr(
-                        file.path.entry.ino,
-                        Some(file.fh),
-                        &FuseGetattrOptions {
-                            operation: controls,
-                            ..Default::default()
-                        },
-                    )?,
+                let (ino, fh) = match self.descriptors.get(&a(0)) {
+                    Some(Descriptor::Directory { path, .. }) => (path.entry.ino, None),
+                    Some(Descriptor::File { file, .. }) => (file.path.entry.ino, Some(file.fh)),
                     None if a(0) < 3 => {
                         let mut stat = [0u8; 64];
                         stat[16] = 2;
@@ -374,13 +402,26 @@ impl<'a> Host<'a> {
                     }
                     None => return Err("EBADF: descriptor".into()),
                 };
-                put(memory, a(1), &filestat(&stat))?;
+                let stat = self.fs.getattr(
+                    ino,
+                    fh,
+                    &FuseGetattrOptions {
+                        operation: controls,
+                        ..Default::default()
+                    },
+                )?;
+                put(memory, a(1), &filestat(ino, &stat))?;
             }
             "path_filestat_get" => {
                 let path = get(memory, a(2), a(3) as usize)?;
-                let resolved =
+                let mut resolved =
                     resolve_fuse_path(self.fs, path, &self.resolution(a(0), path, a(1) & 1 != 0)?)?;
-                put(memory, a(4), &filestat(&resolved.entry.stat))?;
+                self.remember_path(&mut resolved)?;
+                put(
+                    memory,
+                    a(4),
+                    &filestat(resolved.entry.ino, &resolved.entry.stat),
+                )?;
             }
             "path_open" => {
                 let slot = (4..256)
@@ -399,7 +440,8 @@ impl<'a> Host<'a> {
                     if oflags & 9 != 0 {
                         return Err("EISDIR: cannot write directory".into());
                     }
-                    let path = resolve_fuse_path(self.fs, path, &options)?;
+                    let mut path = resolve_fuse_path(self.fs, path, &options)?;
+                    self.remember_path(&mut path)?;
                     let handle = self.fs.opendir(path.entry.ino, &controls)?;
                     Descriptor::Directory { path, handle }
                 } else {
@@ -417,7 +459,7 @@ impl<'a> Host<'a> {
                     } else {
                         FuseWriteOperation::Write
                     });
-                    let file = if oflags & 1 != 0 {
+                    let mut file = if oflags & 1 != 0 {
                         run_fuse_future(open_fuse_output(
                             self.fs,
                             path,
@@ -466,6 +508,7 @@ impl<'a> Host<'a> {
                         }
                         file
                     };
+                    self.remember_path(&mut file.path)?;
                     Descriptor::File {
                         file,
                         position: 0,
@@ -713,13 +756,21 @@ impl<'a> Host<'a> {
                 let page = self
                     .fs
                     .readdir(path.entry.ino, *handle, wide(3), 128, &controls)?;
+                let parent = path.entry.ino;
                 let mut bytes = Vec::new();
                 let limit = (a(2) as usize).min(TRANSFER);
                 for entry in page.entries {
+                    if bytes.len() >= limit {
+                        break;
+                    }
+                    self.budget.tick_fs_op()?;
+                    let observed = self.fs.lookup(parent, &entry.name, &controls)?;
+                    self.remember_inode(observed.ino)?;
                     let mut header = [0u8; 24];
                     header[0..8].copy_from_slice(&entry.cookie.to_le_bytes());
+                    header[8..16].copy_from_slice(&observed.ino.id.to_le_bytes());
                     header[16..20].copy_from_slice(&(entry.name.len() as u32).to_le_bytes());
-                    header[20] = filetype(entry.kind);
+                    header[20] = filetype(observed.stat.metadata.kind);
                     bytes.extend_from_slice(&header);
                     bytes.extend_from_slice(&entry.name);
                     if bytes.len() >= limit {
@@ -861,6 +912,9 @@ impl Drop for Host<'_> {
         while let Some(fd) = self.descriptors.keys().next().copied() {
             let _ = self.close(fd);
         }
+        for ino in self.inodes.drain() {
+            let _ = self.fs.forget(ino, 1);
+        }
     }
 }
 
@@ -889,8 +943,10 @@ fn filetype(kind: VfsEntryKind) -> u8 {
         _ => 0,
     }
 }
-fn filestat(stat: &FuseStat) -> [u8; 64] {
+fn filestat(ino: FuseInode, stat: &FuseStat) -> [u8; 64] {
     let mut bytes = [0u8; 64];
+    bytes[0..8].copy_from_slice(&ino.scope.to_le_bytes());
+    bytes[8..16].copy_from_slice(&ino.id.to_le_bytes());
     bytes[16] = filetype(stat.metadata.kind);
     bytes[24..32].copy_from_slice(&(stat.metadata.nlink.unwrap_or(1) as u64).to_le_bytes());
     bytes[32..40].copy_from_slice(&stat.metadata.size.to_le_bytes());

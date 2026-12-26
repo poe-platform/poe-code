@@ -306,6 +306,65 @@ fn native_python_keeps_file_handles_after_rename_and_unlink() {
 }
 
 #[test]
+fn native_python_file_identity_survives_aliases_and_replacement() {
+    let (mut shell, _) = native_shell();
+    let result = shell.exec(r#"printf A > a; printf B > b; python -c 'import os; print(os.path.samefile("a", "b")); print(os.stat("a").st_ino != os.stat("b").st_ino); os.link("a", "hardlink"); print(os.path.samefile("a", "hardlink")); print(os.stat("a").st_ino == os.stat("hardlink").st_ino); print(os.path.samefile("a", "a"))'"#).unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, "False\nTrue\nTrue\nTrue\nTrue\n");
+    assert!(!result.used_typescript_bridge);
+
+    let result = shell
+        .exec_with_options(
+            "python -",
+            ExecOptions {
+                stdin: Some(
+                    r#"import os
+def identity(stat):
+    return stat.st_dev, stat.st_ino
+with open("a") as f:
+    original = identity(os.stat("a"))
+    assert identity(os.fstat(f.fileno())) == original
+    assert identity(os.stat("b")) != original
+    os.rename("a", "moved")
+    assert identity(os.stat("moved")) == original
+    assert identity(os.fstat(f.fileno())) == original
+    os.unlink("moved")
+    os.unlink("hardlink")
+    with open("moved", "w") as replacement:
+        replacement.write("new")
+    assert identity(os.fstat(f.fileno())) == original
+    assert identity(os.stat("moved")) != original
+os.mkdir("entries")
+for i in range(127):
+    open("entries/" + str(i), "w").close()
+with os.scandir("entries") as scan:
+    entries = list(scan)
+assert len({entry.inode() for entry in entries}) == 127
+for entry in entries:
+    assert entry.inode() == os.stat(entry.path).st_ino
+entry = entries[0]
+original = entry.inode()
+os.unlink(entry.path)
+assert entry.inode() == original
+open(entry.path, "w").close()
+assert entry.inode() == original
+assert os.stat(entry.path).st_ino != original
+print("identity preserved")
+"#
+                    .into(),
+                ),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, "identity preserved\n");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
 fn native_python_has_no_ambient_host_files_processes_or_network() {
     let (mut shell, _) = native_shell();
     let result = shell.exec("python -c 'import os; print(os.path.exists(\"/etc/passwd\")); print(hasattr(os, \"fork\")); print(hasattr(os, \"system\")); import socket; socket.socket()'").unwrap();

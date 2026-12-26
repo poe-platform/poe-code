@@ -30,7 +30,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-    "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.63",
+    "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.65",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.52",
     "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.53",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.46"

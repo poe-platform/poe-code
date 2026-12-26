@@ -9,13 +9,13 @@ import type { InputScope } from './io.js';
 import { parseSelection, resolveSelection } from './selector.js';
 import { boundedSort } from './sort.js';
 import type { Writer } from './writer.js';
-import { emitted, textRow, cellText, compareBytes, decimalNumber } from './cells.js';
+import { emitted, textRow, cellText, compareBytes, decimalValue } from './cells.js';
 import { summarize } from './summary.js';
 
-function numericCell(bytes: Uint8Array, budget: Budget): number {
+function numericCell(bytes: Uint8Array, budget: Budget): number | bigint {
   budget.hold(bytes.length * 4);
   try {
-    const value = decimalNumber(cellText(bytes, budget), budget);
+    const value = decimalValue(cellText(bytes, budget), budget);
     if (value === undefined) throw new XanError('could not parse cell as number');
     return value;
   } finally { budget.release(bytes.length * 4); }
@@ -90,7 +90,8 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
         const a = left.cells[position]!.decoded.view(), b = right.cells[position]!.decoded.view();
         let order: number;
         if (options.has('numeric') || args.command === 'top') {
-          order = Math.sign(numericCell(a, budget) - numericCell(b, budget));
+          const x = numericCell(a, budget), y = numericCell(b, budget);
+          order = x < y ? -1 : x > y ? 1 : 0;
         } else order = await compareBytes(a, b, budget);
         if (order) return options.has('reverse') !== (args.command === 'top') ? -order : order;
       }

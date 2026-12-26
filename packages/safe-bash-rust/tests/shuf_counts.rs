@@ -13,6 +13,36 @@ fn shell() -> Shell {
 }
 
 #[test]
+fn head_counts_reject_unicode_whitespace_with_c_locale_diagnostics() {
+    // Recorded Debian GNU coreutils 9.7-3, LC_ALL=C (2026-12-25):
+    // argv ["-n\u{a0}1", "-e", "single"] => exit 1, empty stdout,
+    // stderr "shuf: invalid line count: '\\302\\2401'\n".
+    // shuf SHA256: 52647111f4861c91afd020ca5672adab6b193776840259694750924427604cb8.
+    for args in ["-n'\u{a0}1'", "-n '\u{a0}1'", "--head-count='\u{a0}1'"] {
+        let result = shell().exec(&format!("shuf {args} -e single")).unwrap();
+        assert_eq!(result.exit_code, 1, "{args}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert_eq!(result.stderr, "shuf: invalid line count: '\\302\\2401'\n");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn head_counts_accept_ascii_whitespace_before_digits_and_plus() {
+    for whitespace in [' ', '\t', '\n', '\r', '\u{b}', '\u{c}'] {
+        for count in ["1", "+1", "+18446744073709551616"] {
+            let result = shell()
+                .exec(&format!("shuf -n '{whitespace}{count}' -e single"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{whitespace:?}{count}: {result:?}");
+            assert_eq!(result.stdout, "single\n");
+            assert_eq!(result.stderr, "");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
 fn head_counts_saturate_and_repeated_options_select_the_minimum() {
     for count in [
         "1",

@@ -20964,6 +20964,13 @@ fn cmd_shuf<'a>(
     let mut random_source: Option<String> = None;
     let mut operands: Vec<String> = Vec::new();
     let posix = env.contains_key("POSIXLY_CORRECT");
+    let unicode = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .find_map(|k| env.get(*k).filter(|s| !s.is_empty()))
+        .is_some_and(|s| {
+            let s = s.to_ascii_lowercase();
+            s.ends_with("utf-8") || s.ends_with("utf8")
+        });
 
     let parse_dec = |val: &str| -> Option<u64> {
         if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
@@ -20978,10 +20985,16 @@ fn cmd_shuf<'a>(
             "r" => repeat = true,
             "z" => zero_terminated = true,
             "n" => {
-                let trimmed = val.trim_start();
+                let trimmed = val.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
                 let clean = trimmed.strip_prefix('+').unwrap_or(trimmed);
                 if clean.is_empty() || !clean.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(err_out(&format!("shuf: invalid line count: '{val}'\n"), 1));
+                    return Err(err_out(
+                        &format!(
+                            "shuf: invalid line count: {}\n",
+                            fmt_quote::quote(val, false, unicode)
+                        ),
+                        1,
+                    ));
                 }
                 let n = clean.parse::<u64>().unwrap_or(u64::MAX);
                 if n < count {
@@ -21191,13 +21204,6 @@ fn cmd_shuf<'a>(
     }
 
     let sep = if zero_terminated { b'\0' } else { b'\n' };
-    let unicode = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .find_map(|k| env.get(*k).filter(|s| !s.is_empty()))
-        .is_some_and(|s| {
-            let s = s.to_ascii_lowercase();
-            s.ends_with("utf-8") || s.ends_with("utf8")
-        });
     let fail_open = |name: &str, e: &str| {
         err_out(
             &format!(

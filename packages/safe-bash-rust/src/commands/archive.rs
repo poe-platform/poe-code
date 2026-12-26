@@ -794,8 +794,8 @@ fn cmd_hash(
     }
     if tag_mode && check_mode {
         return err_out(
-            &format!("{cmd_name}: the --tag option is meaningless when verifying checksums\n"),
-            2,
+            &format!("{cmd_name}: the --tag option is meaningless when verifying checksums\nTry '{cmd_name} --help' for more information.\n"),
+            1,
         );
     }
     if tag_mode && !binary_mode {
@@ -804,10 +804,16 @@ fn cmd_hash(
             2,
         );
     }
-    if check_mode && (zero_delim || explicit_mode) {
+    if check_mode && zero_delim {
         return err_out(
-            &format!("{cmd_name}: --zero, --binary and --text are not supported with --check\n"),
-            2,
+            &format!("{cmd_name}: the --zero option is not supported when verifying checksums\nTry '{cmd_name} --help' for more information.\n"),
+            1,
+        );
+    }
+    if check_mode && explicit_mode {
+        return err_out(
+            &format!("{cmd_name}: the --binary and --text options are meaningless when verifying checksums\nTry '{cmd_name} --help' for more information.\n"),
+            1,
         );
     }
 

@@ -872,8 +872,10 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
             previous = t.text;
             continue;
         }
-        can_end = matches!(t.kind, Kind::Name | Kind::Number)
-            || matches!(t.text, "." | ".." | ")" | "]" | "}" | "?");
+        // A minus after try/catch starts its operand; property names still end one.
+        can_end = (property || !matches!(t.text, "try" | "catch"))
+            && (matches!(t.kind, Kind::Name | Kind::Number)
+                || matches!(t.text, "." | ".." | ")" | "]" | "}" | "?"));
         previous = t.text;
     }
     let root = root.filter(|_| lowest >= 3)?;

@@ -207,21 +207,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }
         return Ok(Continue(()));
     }
-    if let Some(rest) = s.strip_prefix("try ") {
-        let pair = split_jq_binary(rest, " catch ");
-        let body = pair.as_ref().map_or(rest, |(body, _)| body);
-        return protected(body, input, vars, emit, |fault, emit| {
-            let e = match fault {
-                JqFault::Error(_, e) | JqFault::Input(_, e) => e,
-                _ => unreachable!("protected catches evaluation errors"),
-            };
-            if let Some((_, handler)) = &pair {
-                visit_jq(handler, &e, vars, emit)
-            } else {
-                Ok(Continue(()))
-            }
-        });
-    }
     if s.starts_with('(') && s.ends_with(')') && is_matching_outer_delim(s, '(', ')') {
         return visit_jq(&s[1..s.len() - 1], input, vars, emit);
     }
@@ -348,6 +333,25 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         };
         return visit_jq(right, input, vars, &mut |r| {
             visit_jq(left, input, vars, &mut |l| emit_pair(&l, &r))
+        });
+    }
+    // try/catch binds more tightly than binary operators, including fallback.
+    if let Some(rest) = s
+        .strip_prefix("try")
+        .filter(|rest| rest.starts_with(|c: char| !c.is_ascii_alphanumeric() && c != '_'))
+    {
+        let pair = split_jq_binary(rest, " catch ");
+        let body = pair.as_ref().map_or(rest, |(body, _)| body);
+        return protected(body, input, vars, emit, |fault, emit| {
+            let e = match fault {
+                JqFault::Error(_, e) | JqFault::Input(_, e) => e,
+                _ => unreachable!("protected catches evaluation errors"),
+            };
+            if let Some((_, handler)) = &pair {
+                visit_jq(handler, &e, vars, emit)
+            } else {
+                Ok(Continue(()))
+            }
         });
     }
     if let Some(inner) = s.strip_prefix('-') {

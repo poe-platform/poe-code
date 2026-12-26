@@ -415,7 +415,7 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    fn attachments(&mut self, qpdf: bool, include_pages: bool) -> Option<Vec<Attachment<'a>>> {
+    fn attachments(&mut self, qpdf: bool, include_pages: bool, include_associated_files: bool) -> Option<Vec<Attachment<'a>>> {
         let names = self
             .catalog
             .get(b"Names")
@@ -455,17 +455,19 @@ impl<'a> PageSource<'a> {
                 _ => {}
             }
         };
-        associated(
-            &mut self.objects,
-            &self.catalog,
-            "catalog".into(),
-            &mut specs,
-        );
+        if include_associated_files {
+            associated(
+                &mut self.objects,
+                &self.catalog,
+                "catalog".into(),
+                &mut specs,
+            );
+        }
         for (index, id) in self.pages.iter().enumerate() {
             if !include_pages { break; }
             let page = self.objects.page_dict(*id, &self.tree)?;
             let prefix = format!("page{}", index + 1);
-            if !qpdf {
+            if !qpdf && include_associated_files {
                 associated(&mut self.objects, &page, prefix.clone(), &mut specs);
             }
             if let Some(Value::Array(items)) =
@@ -521,7 +523,7 @@ impl<'a> PageSource<'a> {
     ) -> Option<Option<String>> {
         let mut seen = BTreeSet::new();
         let mut listing = String::new();
-        for file in self.attachments(true, true)? {
+        for file in self.attachments(true, true, true)? {
             if !self.objects.xref.contains_key(&file.stream) {
                 continue;
             }
@@ -565,13 +567,13 @@ impl<'a> PageSource<'a> {
         Some(show.is_none().then_some(listing))
     }
 
-    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool,mut select:impl FnMut(usize, &str) -> bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
+    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool,include_associated_files:bool,mut select:impl FnMut(usize, &str) -> bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
         let result = (|| {
         let mut locations = BTreeMap::new();
         let mut filespecs = BTreeSet::new();
         let mut result: Vec<(String,Vec<u8>)> = Vec::new();
         let mut index = 0;
-        for file in self.attachments(false, include_pages)? {
+        for file in self.attachments(false, include_pages, include_associated_files)? {
             self.objects.tokens.reserve(file.filename.len().saturating_mul(4).saturating_add(256))?;
             let name = super::pdf_string::decode(&file.filename);
             if !pdftk && file.filespec.reference().is_some_and(|id| !filespecs.insert(id)) { continue; }
@@ -1162,7 +1164,7 @@ impl PageOutput {
                 .get_mut(key.as_str())
                 .ok_or(INVALID)?
                 .0
-                .read_attachments(true, false, |_, _| true)?
+                .read_attachments(true, false, true, |_, _| true)?
             {
                 let encoded = crate::commands::codecs::zlib_compress(&bytes);
                 output.remaining = output
@@ -1275,7 +1277,7 @@ impl PageOutput {
                 filename: name,
                 stream: id,
                 ..
-            } in source.attachments(false, true)?
+            } in source.attachments(false, true, true)?
             {
                 if !self
                     .attachment_names
@@ -2236,7 +2238,7 @@ mod attachment_selection_tests {
                     let mut source = PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
                     let before = source.objects.remaining_bytes;
                     let mut names = Vec::new();
-                    let files = source.read_attachments(false, true, |index, name| {
+                    let files = source.read_attachments(false, true, false, |index, name| {
                         names.push(name.to_owned());
                         match selection {
                             "list" => false,

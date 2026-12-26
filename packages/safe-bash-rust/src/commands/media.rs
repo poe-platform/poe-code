@@ -10290,7 +10290,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 let Ok(mut source) = pdf_reader::PageSource::open(bytes, password, false, Some(memory.clone()), &budget.limits, None) else {
                     return err_out("Error: Invalid attachment source\n", 1);
                 };
-                let Ok(files) = source.read_attachments(true, true, |_, _| true) else {
+                let Ok(files) = source.read_attachments(true, true, true, |_, _| true) else {
                     return err_out("Error: Invalid embedded attachment\n", 1);
                 };
                 files
@@ -10602,7 +10602,8 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         matches
     };
     let attachments = match pdf_reader::PageSource::open(&b, password, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
-        Ok(mut source) => match source.read_attachments(false, true, &mut select) {
+        // Poppler enumerates EmbeddedFiles and FileAttachment annotations, not /AF.
+        Ok(mut source) => match source.read_attachments(false, true, false, &mut select) {
             Ok(files) => files,
             Err(error) => return failure(error),
         },

@@ -10771,19 +10771,8 @@ fn resolve_csv_col_indices_ext(
             } else {
                 default_end
             };
-            if start <= end {
-                for idx in start..=end.min(headers.len().saturating_sub(1)) {
-                    out.push(idx);
-                }
-            } else {
-                let mut idx = start.min(headers.len().saturating_sub(1));
-                loop {
-                    out.push(idx);
-                    if idx <= end {
-                        break;
-                    }
-                    idx -= 1;
-                }
+            for idx in start..=end.min(headers.len().saturating_sub(1)) {
+                out.push(idx);
             }
         } else if let Some(idx) = resolve_single(p) {
             out.push(idx);
@@ -12466,7 +12455,7 @@ fn cmd_csvgrep(
                 };
             }
         };
-        let mut matched = !use_any && !col_indices.is_empty();
+        let mut matched = !use_any;
         for &c_idx in &col_indices {
             let (cell, numeric) = row
                 .get(c_idx)

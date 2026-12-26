@@ -10659,3 +10659,59 @@ typechecks and build. The initial build caught the stale literal snapshot-versio
 type; updating it to 225 resolved the check without changing execution behavior.
 The **52-case format-225 source fresh-process sweep** is active (0:26, 26:52).
 Do not rebuild dist while these workers run.
+
+
+Descriptor integer local commit `80882c657613` is verified on remote main as
+`7da6eb4a319f2feb49538a4c6397a6f140f92901`. Root CI **52024676660** passed;
+package publisher **52024676667** and Pages **52024676607** are running.
+The source fresh-process sweep remains active. An exploratory installed yes
+0.0.42 command correctly rejected registration with the core's different
+Contracts instance; a real-command integration check must explicitly install
+both packages against one shared Contracts runtime, as the public API requires.
+
+
+The format-225 source sweep passed **52 cases / 1,642 fresh-process restarts**,
+with one host-key invocation across three recovery handoffs and the retained
+file marker intact. The initial signal fixture targeted declaration rather than
+descriptor publication; the runner now selects value 10, matching the maintained
+recovery tests. Cases 49:52 were rerun cleanly; totals use only passing rows.
+
+A real-command integration check passed **six installed scenarios** with the
+exact downloaded core **0.0.302** and yes **0.0.42**, explicitly sharing Contracts
+**0.0.73** through the host consumer's npm override. Pipe capacities 1, 3 and 16
+all produced the expected line and pipefail status 141, uninterrupted and with
+restore at each boundary (63/55/53 steps). No tasks, pipes or file handles
+remained. The normal mixed-runtime registration correctly rejected the earlier
+setup. No package dependency or consumer integration changed, and the temporary
+consumer was removed.
+
+
+Descriptor integer publisher **52024676667** succeeded with **0.0.303**; Pages
+and root CI passed too. The exact downloaded artifact matched its source revision
+and SHA-512, passed payload/install checks, **118 Node and Bun installed tests**,
+and seven background-recovery scenarios. Its **52-case installed fresh sweep**
+is active; retain `out/durable-descriptor-integer-artifact` until it finishes.
+
+A subsequent direct-descriptor audit confirmed `{ref[0]}` incorrectly replaced
+the nameref itself instead of writing the referenced array. Descriptor-target
+frames now retain their resolved scalar binding, hidden local ownership, invalid
+referent or circular-reference selection. Direct writes preserve original
+diagnostic labels; close operations skip invalid/unassigned subscript expansion.
+Local self-references retain their warning order and hidden outer attributes.
+Format **226** validates these additional retained fields.
+
+The focused suite passed **45 recorded scripts in both modes** plus four recovery
+tests (**94 checks**), covering chained/invalid/circular references, readonly
+errors, local and child scopes, streaming/lastpipe stages, signal retargeting,
+rejected snapshot metadata, one host-key call and retained file effects.
+Full package checks and a new source fresh-process sweep follow.
+
+
+The **0.0.303 installed sweep** passed **52 cases / 1,642 restarts**, matching
+source with one host-key invocation, three recovery handoffs and retained file
+effects. Its installed consumer was removed after both workers completed.
+
+Direct nameref-root verification passed **16,985 full-suite tests**, lint, both
+typechecks and build. The original red regression run failed **62 / 66 checks**.
+The **49-case format-226 source sweep** is active (0:25 and 25:49); keep dist
+unchanged until both workers finish. The change is ready for delivery.

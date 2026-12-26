@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 225 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 226 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -638,7 +638,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
     if (frame.binding !== undefined) {
-      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding'].includes(String(frame.kind))) return invalid();
+      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf', 'descriptor-binding', 'descriptor-target'].includes(String(frame.kind))) return invalid();
+      if (frame.kind === 'descriptor-target' && (frame.phase === 'expand' || !record(frame.binding) || frame.binding.reference !== null)) return invalid();
       if (frame.kind === 'coproc' && !['pid', 'finish'].includes(String(frame.phase))) return invalid();
       if (frame.kind === 'select' && !['assign', 'reply', 'next', 'prompt-value', 'columns'].includes(String(frame.phase))) return invalid();
       const binding = frame.binding;
@@ -675,7 +676,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
         !['expand', 'subscript', 'evaluate', 'write', 'error'].includes(String(frame.phase)) || frame.prefix !== (frame.kind === 'read-target') || !integer(frame.reference) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.expression) ||
-        frame.descriptorInteger !== undefined && (frame.descriptorInteger !== true || frame.kind !== 'descriptor-target' || frame.fd === null || frame.phase === 'expand')) return invalid();
+        frame.descriptorInteger !== undefined && (frame.descriptorInteger !== true || frame.kind !== 'descriptor-target' || frame.fd === null || frame.phase === 'expand') ||
+        frame.descriptorError !== undefined && (!shellValue(frame.descriptorError) || identifier(frame.descriptorError) || frame.descriptorInteger !== undefined || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || frame.binding !== undefined || frame.descriptorCircular !== undefined) ||
+        frame.descriptorCircular !== undefined && (frame.descriptorCircular !== true || frame.kind !== 'descriptor-target' || frame.phase === 'expand' || !record(frame.binding) || frame.binding.name !== frame.name || frame.binding.local !== undefined)) return invalid();
       if (frame.kind === 'read-target') {
         if (parent.kind !== 'read' || parent.phase !== 'target' || frame.fd !== undefined || !integer(parent.index) || !values(parent.names) || parent.index >= parent.names.length ||
           !references.get(JSON.stringify(joinValues([parent.names[parent.index]!, '='])))?.has(frame.reference)) return invalid();

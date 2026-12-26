@@ -135,3 +135,161 @@ test('Readable.toWeb handles zero-sized queues and failing queue accounting', as
     `,fs),'queues settled\n');
   } finally {await fs.destroy();}
 });
+
+test('Writable adapters preserve bytes and finish asynchronous sinks in both directions', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Readable,Writable}=require('stream'),a=require('assert/strict');
+      const bytes=[new Uint8Array([0,255]),Buffer.from('café')],out=[];
+      const sink=new Writable({write(chunk,encoding,callback){out.push(Buffer.from(chunk));setImmediate(callback);},
+        final(callback){setImmediate(callback);}});
+      const writer=Writable.toWeb(sink).getWriter();
+      for(const chunk of bytes)await writer.write(chunk);await writer.close();
+      console.log(Buffer.concat(out).toString('hex'),sink.writableFinished);
+      const received=[];let closed=false;
+      const web=new WritableStream({async write(chunk){await new Promise(resolve=>setImmediate(resolve));received.push(Buffer.from(chunk));},
+        async close(){await new Promise(resolve=>setImmediate(resolve));closed=true;}});
+      const node=Writable.fromWeb(web);a.ok(node instanceof Writable);
+      await require('stream/promises').pipeline(Readable.from(bytes),node);
+      console.log(Buffer.concat(received).toString('hex'),closed,node.writableFinished);
+    `, fs), '00ff636166c3a9 true\n00ff636166c3a9 true true\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable adapters apply backpressure until asynchronous writes complete', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable}=require('stream'),a=require('assert/strict');
+      let complete,writes=0,settled=false;
+      const sink=new Writable({highWaterMark:1,write(chunk,encoding,callback){writes++;complete=callback;}});
+      const writer=Writable.toWeb(sink).getWriter();
+      const first=writer.write(Buffer.from('a')).then(()=>{settled=true;});
+      const second=writer.write(Buffer.from('b'));
+      await new Promise(resolve=>setImmediate(resolve));a.equal(writes,1);a.equal(settled,false);a.ok(writer.desiredSize<=0);
+      complete();await first;await new Promise(resolve=>setImmediate(resolve));a.equal(writes,2);
+      complete();await second;await writer.close();
+      let release,callback=false;
+      const node=Writable.fromWeb(new WritableStream({write(){return new Promise(resolve=>{release=resolve;});}}),{highWaterMark:1});
+      a.equal(node.write(Buffer.from('a'),()=>{callback=true;}),false);
+      await new Promise(resolve=>setImmediate(resolve));a.equal(callback,false);a.equal(node.writableLength,1);
+      const drained=new Promise(resolve=>node.once('drain',resolve));release();await drained;a.equal(callback,true);
+      node.end();await require('stream/promises').finished(node);console.log('backpressure');
+    `, fs), 'backpressure\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable.toWeb propagates write, final, idle and premature-close errors', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable}=require('stream'),a=require('assert/strict');
+      const reason=new Error('sink failed');
+      for(const stage of ['write','final','idle','premature']){
+        const node=new Writable({highWaterMark:1,
+          write(chunk,encoding,callback){if(stage==='premature')this.destroy();else setImmediate(()=>callback(stage==='write'?reason:null));},
+          final(callback){setImmediate(()=>callback(stage==='final'?reason:null));}});
+        const writer=Writable.toWeb(node).getWriter(),closed=writer.closed.catch(error=>error);
+        let failed;
+        try{if(stage==='idle')node.destroy(reason);else {await writer.write(Buffer.from('a'));await writer.close();}}
+        catch(error){failed=error;}
+        const error=await closed;
+        if(stage==='premature'){a.equal(error.code,'ABORT_ERR');a.equal(error.cause.code,'ERR_STREAM_PREMATURE_CLOSE');}
+        else a.equal(error,reason);
+        if(stage!=='idle')a.equal(failed,error);
+        a.equal(node.listenerCount('drain'),0);
+      }
+      console.log('sink errors');
+    `, fs), 'sink errors\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable.toWeb abort destroys the Node sink and completed sinks stay closed', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable}=require('stream'),a=require('assert/strict');
+      for(const reason of [undefined,new Error('abort'),'stop']){
+        let received;const node=new Writable({write(c,e,cb){cb();},destroy(error,callback){received=error;setImmediate(()=>callback(error));}});
+        const writer=Writable.toWeb(node).getWriter();const closed=writer.closed.catch(error=>error);
+        await writer.abort(reason);a.ok(node.destroyed);a.equal(received,reason===undefined?null:reason);await closed;
+        await new Promise(resolve=>setImmediate(resolve));a.equal(node.listenerCount('drain'),0);
+      }
+      for(const ended of [false,true]){
+        const node=new Writable({write(c,e,cb){cb();}});if(ended){node.end();await require('stream/promises').finished(node);}else node.destroy();
+        const writer=Writable.toWeb(node).getWriter();await writer.closed;
+        await a.rejects(writer.write(Buffer.from('a')),TypeError);
+      }
+      console.log('aborted and closed');
+    `, fs), 'aborted and closed\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable.fromWeb propagates sink failures and Node destruction to the Web sink', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable}=require('stream'),{finished}=require('stream/promises'),a=require('assert/strict');
+      for(const stage of ['write','close','idle']){
+        const reason=new Error(stage);let controller;
+        const web=new WritableStream({start(value){controller=value;},write(){if(stage==='write')return Promise.reject(reason);},
+          close(){if(stage==='close')return Promise.reject(reason);}});
+        const node=Writable.fromWeb(web),done=finished(node).catch(error=>error);
+        if(stage==='idle')controller.error(reason);else node.end(Buffer.from('a'));
+        a.equal(await done,reason);a.ok(node.destroyed);
+      }
+      for(const reason of [undefined,new Error('destroy')]){
+        let aborted,closed=false;
+        const web=new WritableStream({abort(error){aborted=error;},close(){closed=true;}});
+        const node=Writable.fromWeb(web),done=finished(node).catch(error=>error);node.destroy(reason);await done;
+        a.equal(aborted,reason);a.equal(closed,reason===undefined);
+      }
+      const controller=new AbortController();let aborted;
+      const node=Writable.fromWeb(new WritableStream({abort(reason){aborted=reason;}}),{signal:controller.signal});
+      const done=finished(node).catch(error=>error);controller.abort();const error=await done;
+      a.equal(error.code,'ABORT_ERR');a.equal(aborted,error);console.log('web errors and abort');
+    `, fs), 'web errors and abort\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable adapters preserve object mode, string options and reject invalid streams', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable,Readable}=require('stream'),a=require('assert/strict');
+      const object={value:42};let received;
+      const writer=Writable.toWeb(new Writable({objectMode:true,write(chunk,encoding,callback){received=chunk;callback();}})).getWriter();
+      await writer.write(object);await writer.close();a.equal(received,object);
+      for(const options of [{objectMode:true},{decodeStrings:false},{decodeStrings:true}]){
+        const node=Writable.fromWeb(new WritableStream({write(chunk){received=chunk;}}),options);
+        const value=options.objectMode?object:'café';node.end(value);await require('stream/promises').finished(node);
+        if(options.decodeStrings)a.equal(Buffer.from(received).toString(),'café');else a.equal(received,value);
+      }
+      for(const value of [null,undefined,{},new Readable({read(){}})])a.throws(()=>Writable.toWeb(value),{code:'ERR_INVALID_ARG_TYPE'});
+      for(const value of [null,undefined,{},new Writable({write(c,e,cb){cb();}})])a.throws(()=>Writable.fromWeb(value),{code:'ERR_INVALID_ARG_TYPE'});
+      const locked=new WritableStream(),lock=locked.getWriter();a.throws(()=>Writable.fromWeb(locked),TypeError);lock.releaseLock();
+      for(const options of [null,[],{objectMode:1},{decodeStrings:1},{highWaterMark:-1}]){
+        const web=new WritableStream();a.throws(()=>Writable.fromWeb(web,options));a.equal(web.locked,false);
+      }
+      console.log('options and validation');
+    `, fs), 'options and validation\n');
+  } finally { await fs.destroy(); }
+});
+
+test('Writable adapters detect externally closed sinks and finish the writable half of Duplex streams', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    assert.equal(await run(`
+      const {Writable,Duplex}=require('stream'),{finished}=require('stream/promises'),a=require('assert/strict');
+      const node=new Writable({write(c,e,cb){cb();}}),writer=Writable.toWeb(node).getWriter();
+      const closed=writer.closed.catch(error=>error);node.end();a.equal((await closed).code,'ABORT_ERR');
+      const web=new WritableStream();await web.close();
+      a.equal((await finished(Writable.fromWeb(web)).catch(error=>error)).code,'ERR_STREAM_PREMATURE_CLOSE');
+      const duplex=new Duplex({read(){},write(c,e,cb){setImmediate(cb);}});
+      const output=Writable.toWeb(duplex).getWriter();await output.write(Buffer.from('a'));await output.close();
+      a.equal(duplex.writableFinished,true);a.equal(duplex.readableEnded,false);duplex.destroy();
+      console.log('external close and duplex');
+    `, fs), 'external close and duplex\n');
+  } finally { await fs.destroy(); }
+});

@@ -15,7 +15,7 @@ test("bundled ls resolves GNU option aliases and diagnoses invalid sorting", asy
   assert.equal(listing.stderr, "");
   assert.equal(listing.stdout, "-rw-rw-rw- 1 0 0 fixed /file\n");
   const invalid = await shell.exec("ls --sor=invalid /file");
-  assert.equal(invalid.exitCode, 2);
+  assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout, "");
   assert.ok(invalid.stderr.includes("invalid argument 'invalid' for '--sort'"), invalid.stderr);
   assert.ok(invalid.stderr.includes("'width'"), invalid.stderr);

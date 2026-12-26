@@ -5,6 +5,14 @@ import type { ClassificationOptions } from "./classify.js";
 export function elfDescription(bytes: Uint8Array, parameters: ClassificationOptions["parameters"] = {}): string {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const wide = bytes[4] === 2, little = bytes[5] === 1;
+  const abis: Record<number, string> = { 0: "SYSV", 1: "HP-UX", 2: "NetBSD", 3: "GNU/Linux", 6: "Solaris", 7: "AIX", 8: "IRIX", 9: "FreeBSD", 12: "OpenBSD" };
+  if (bytes.length < 18) {
+    let description = "ELF";
+    if ([1, 2].includes(bytes[4]!)) description += ` ${wide ? 64 : 32}-bit`;
+    if ([1, 2].includes(bytes[5]!)) description += ` ${little ? "LSB" : "MSB"}`;
+    if (bytes.length >= 8) description += ` (${abis[bytes[7]!] ?? `unknown OS ABI ${bytes[7]}`})`;
+    return description;
+  }
   const type = view.getUint16(16, little);
   const kinds: Record<number, string> = { 0: "no file type", 1: "relocatable", 2: "executable", 3: "shared object", 4: "core file" };
   let description = `ELF ${wide ? 64 : 32}-bit ${little ? "LSB" : "MSB"} ${kinds[type] ?? "processor-specific"}`;
@@ -16,7 +24,6 @@ export function elfDescription(bytes: Uint8Array, parameters: ClassificationOpti
   };
   description += `, ${machines[machine] ?? `unknown arch 0x${machine.toString(16)}`}`;
   if (bytes.length < 24) return description;
-  const abis: Record<number, string> = { 0: "SYSV", 1: "HP-UX", 2: "NetBSD", 3: "GNU/Linux", 6: "Solaris", 7: "AIX", 8: "IRIX", 9: "FreeBSD", 12: "OpenBSD" };
   description += `, version ${view.getUint32(20, little)} (${abis[bytes[7]!] ?? `unknown OS ABI ${bytes[7]}`})`;
   if (bytes.length < (wide ? 64 : 52)) return description;
   const word = (offset: number): number => wide ? Number(view.getBigUint64(offset, little)) : view.getUint32(offset, little);

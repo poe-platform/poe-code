@@ -468,6 +468,11 @@ function* magic(bytes: Uint8Array, options: ClassificationOptions): Generator<Cl
     }
   }
   if (!options.exclude?.has("soft")) {
+    if (bytes.length < 18 && matches(bytes, [127, 69, 76, 70])) {
+      // libmagic's bare ELF signature is EBCDIC text until header bytes make it binary.
+      yield result(elfDescription(bytes), bytes.length === 4 ? "text/plain" : "application/octet-stream",
+        bytes.length === 4 && !options.exclude?.has("encoding") ? "ebcdic" : "binary");
+    }
     if (bytes.length >= 18 && matches(bytes, [127, 69, 76, 70]) && [1, 2].includes(bytes[4]!) && [1, 2].includes(bytes[5]!) && bytes[6] === 1) {
       const type = view.getUint16(16, bytes[5] === 1);
       const mime = type === 1 ? "application/x-object" : type === 2 ? "application/x-executable" : type === 3 ? "application/x-sharedlib" : "application/octet-stream";

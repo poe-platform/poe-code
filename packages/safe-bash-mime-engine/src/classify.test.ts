@@ -15,6 +15,28 @@ test("SVG recognition preserves text encoding and XML precedence", () => {
   assert.equal(classify(Buffer.from("<svg/>\0"), true).mime, "application/octet-stream");
 });
 
+test("truncated ELF signatures retain only the metadata present in the sample", () => {
+  const bytes = Buffer.alloc(64);
+  bytes.set([127, 69, 76, 70, 2, 1, 1]);
+  bytes.writeUInt16LE(2, 16); bytes.writeUInt16LE(62, 18); bytes.writeUInt32LE(1, 20);
+  bytes.writeUInt16LE(64, 52);
+  for (const complete of [false, true]) {
+    for (let length = 4; length < 18; length++) {
+      assert.deepEqual(classify(bytes.subarray(0, length), complete), {
+        description: "ELF" + (length >= 5 ? " 64-bit" : "") + (length >= 6 ? " LSB" : "") + (length >= 8 ? " (SYSV)" : ""),
+        mime: length === 4 ? "text/plain" : "application/octet-stream",
+        encoding: length === 4 ? "ebcdic" : "binary",
+      });
+    }
+    assert.deepEqual(classify(bytes, complete), {
+      description: "ELF 64-bit LSB executable, x86-64, version 1 (SYSV)",
+      mime: "application/x-executable", encoding: "binary",
+    });
+  }
+  for (let length = 0; length < 4; length++) assert.doesNotMatch(classify(bytes.subarray(0, length), true).description, /^ELF/u);
+  assert.doesNotMatch(classify(bytes.subarray(0, 4), true, { exclude: new Set(["soft"]) }).description, /^ELF/u);
+});
+
 test("short ELF headers retain type, word size and byte order", () => {
   for (const wordSize of [1, 2]) {
     for (const byteOrder of [1, 2]) {

@@ -1141,7 +1141,7 @@ interface DecodedSubject {
   readonly length: number;
 }
 
-function* decodeUtf8Subject(bytes: Uint8Array, binaryText: boolean, budget: VmBudget): Generator<Promise<void> | undefined, DecodedSubject> {
+function* decodeUtf8Subject(bytes: Uint8Array, binaryText: boolean, budget: VmBudget): Generator<Promise<void>, DecodedSubject> {
   // Empty matches may start at any byte; consuming matches must step across
   // complete UTF-8 scalars. Continuation and invalid bytes remain nonconsuming.
   const len = bytes.length;
@@ -1153,7 +1153,10 @@ function* decodeUtf8Subject(bytes: Uint8Array, binaryText: boolean, budget: VmBu
   let i = 0;
   while (i < len) {
     budget.ledger?.chargeWork(1, budget.signal);
-    if (budget.ledger && i % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
+    if (budget.ledger && i % 256 === 0) {
+      const checkpoint = budget.ledger.checkpoint(budget.signal);
+      if (checkpoint) yield checkpoint;
+    }
     const b0 = bytes[i]!;
     const width = b0 < 0x80 ? 1 : b0 >= 0xc2 && b0 <= 0xdf ? 2
       : b0 >= 0xe0 && b0 <= 0xef ? 3 : b0 >= 0xf0 && b0 <= 0xf4 ? 4 : 0;
@@ -1294,7 +1297,7 @@ export class ErgonomicVmMatcher {
   private *findNextBacktracking(
     subject: DecodedSubject, from: number, anchored: boolean, requiredEnd: number | undefined,
     budget: VmBudget, initialSlots: readonly number[] | undefined,
-  ): Generator<Promise<void> | undefined, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
+  ): Generator<Promise<void>, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
     const { cps, widths, length } = subject;
     // Capture-dependent states cannot use the NFA's state-only deduplication.
     // Bound all backtracking and scalar comparisons across the entire search.
@@ -1317,12 +1320,14 @@ export class ErgonomicVmMatcher {
       const visited = new Set<string>();
       let best: { start: number; end: number; slots: readonly number[] } | undefined;
       while (stack.length) {
-        yield chargeVmWork(budget, 1);
+        const threadCheckpoint = chargeVmWork(budget, 1);
+        if (threadCheckpoint) yield threadCheckpoint;
         const thread = stack.pop()!;
         let { pos } = thread;
         const { state, slots } = thread;
         const units = slots.length + thread.atomic.length + thread.calls.reduce((work, call) => work + call.slots.length + 4, 0);
-        yield chargeVmWork(budget, units);
+        const stateCheckpoint = chargeVmWork(budget, units);
+        if (stateCheckpoint) yield stateCheckpoint;
         budget.ledger?.charge("allocationUnits", units + 16, budget.signal);
         budget.ledger?.charge("states", 1, budget.signal);
         const key = `${state}:${pos}:${thread.start}:${slots.join(",")}:${thread.calls.map(call => `${call.target},${call.pos},${call.out},${call.slots.join(",")}`).join(";")}:${thread.atomic.join(",")}`;
@@ -1386,7 +1391,8 @@ export class ErgonomicVmMatcher {
           if (behind) {
             let lookStart = pos;
             for (let n = 0; n < behind.max && lookStart > 0; n++) {
-              yield chargeVmWork(budget, 1);
+              const checkpoint = chargeVmWork(budget, 1);
+              if (checkpoint) yield checkpoint;
               lookStart--;
               while (lookStart >= 0 && cps[lookStart]! < 0) lookStart--;
               if (lookStart < 0) break;
@@ -1405,7 +1411,8 @@ export class ErgonomicVmMatcher {
           if (begin === undefined || end === undefined) continue;
           let cursor = begin;
           while (cursor < end && pos < length) {
-            yield chargeVmWork(budget, 1);
+            const checkpoint = chargeVmWork(budget, 1);
+            if (checkpoint) yield checkpoint;
             const a = cps[cursor]!, b = cps[pos]!;
             if (a < 0 || b < 0 || (inst.insensitive ? foldCp(a) !== foldCp(b) : a !== b)) break;
             cursor += widths[cursor]!;
@@ -1436,7 +1443,7 @@ export class ErgonomicVmMatcher {
     requiredEnd?: number,
     budget: VmBudget = { remaining: 100_000, depth: 0 },
     initialSlots?: readonly number[],
-  ): Generator<Promise<void> | undefined, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
+  ): Generator<Promise<void>, { start: number; end: number; slots: readonly number[] | undefined } | undefined> {
     budget.ledger?.charge("states", this.insts.length, budget.signal);
     budget.ledger?.charge("allocationUnits", this.insts.length * 7, budget.signal);
     if (this.needsBacktracking || initialSlots) {
@@ -1516,18 +1523,25 @@ export class ErgonomicVmMatcher {
 
     for (let pos = from; pos <= length; pos++) {
       budget.ledger?.chargeWork(1, budget.signal);
-      if (budget.ledger) yield budget.ledger.checkpoint(budget.signal);
+      const checkpoint = budget.ledger?.checkpoint(budget.signal);
+      if (checkpoint) yield checkpoint;
       if (!anchored && clistLen === 0 && matchedStart < 0 && lead !== undefined && pos < length) {
         if (!lead.insensitive) {
           while (pos < length && cps[pos] !== lead.cp) {
             budget.ledger?.chargeWork(1, budget.signal);
-            if (budget.ledger && pos % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
+            if (budget.ledger && pos % 256 === 0) {
+              const checkpoint = budget.ledger.checkpoint(budget.signal);
+              if (checkpoint) yield checkpoint;
+            }
             pos++;
           }
         } else {
           while (pos < length && cps[pos] !== lead.cp && foldCp(cps[pos]!) !== lead.foldedCp) {
             budget.ledger?.chargeWork(1, budget.signal);
-            if (budget.ledger && pos % 256 === 0) yield budget.ledger.checkpoint(budget.signal);
+            if (budget.ledger && pos % 256 === 0) {
+              const checkpoint = budget.ledger.checkpoint(budget.signal);
+              if (checkpoint) yield checkpoint;
+            }
             pos++;
           }
         }
@@ -1603,7 +1617,7 @@ export class ErgonomicVmMatcher {
     return matchedStart >= 0 ? { start: matchedStart, end: matchedEnd, slots: matchedSlots } : undefined;
   }
 
-  private *matchSteps(bytes: Uint8Array, all: boolean, ledger?: EreLedger, signal?: AbortSignal, maxMatches = Infinity): Generator<Promise<void> | undefined, Match[]> {
+  private *matchSteps(bytes: Uint8Array, all: boolean, ledger?: EreLedger, signal?: AbortSignal, maxMatches = Infinity): Generator<Promise<void>, Match[]> {
     const budget = { remaining: 100_000, depth: 0, ledger, signal };
     const subject = yield* decodeUtf8Subject(bytes, this.binaryText, budget);
     const matches: Match[] = [];
@@ -1673,7 +1687,7 @@ export class ErgonomicVmMatcher {
         const execution = this.matchSteps(row.bytes, row.all, ledger, signal, maxMatches);
         let step = execution.next();
         while (!step.done) {
-          if (step.value) await step.value;
+          await step.value;
           step = execution.next();
         }
         signal.throwIfAborted();

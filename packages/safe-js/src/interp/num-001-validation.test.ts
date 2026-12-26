@@ -145,7 +145,7 @@ describe("NUM-001 independent validation", () => {
       const snapshot = serialize({
         source,
         currentAstNodeId: statement.expression.nodeId,
-        scopeChain: [{ id: "module", bindings: { target: descriptor } }],
+        scopeChain: [{ id: "module", bindings: { target: { ...descriptor, call: () => undefined } } }],
         callStack: [],
         pendingPromises: [],
         moduleBindings: {}

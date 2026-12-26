@@ -48,8 +48,10 @@
     if (op === "fileWrite") {
       const size = args[1],
         chunks = [];
-      for (let offset = 0; offset < size; offset += 65536)
-        chunks.push(...new Uint8Array(binary(offset)));
+      for (let offset = 0; offset < size; offset += 65536) {
+        const chunk = new Uint8Array(binary(offset));
+        for (let i = 0; i < chunk.length; i++) chunks[offset + i] = chunk[i];
+      }
       args[1] = chunks;
     } else if (binary !== undefined) args.push(Array.from(new Uint8Array(binary, 0, length)));
     const result = host(op, args);

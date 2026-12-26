@@ -867,6 +867,7 @@ export function* cloneStructuredGraph(
   const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(Object.getPrototypeOf(value) === null);
   const prototype = getSandboxPrototype(copy, budget);
   if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+  else if (plain) Object.setPrototypeOf(copy, Object.prototype);
   state.seen.set(value, copy);
   const errorType = sandboxErrorTypes.get(value);
   let pending: unknown;

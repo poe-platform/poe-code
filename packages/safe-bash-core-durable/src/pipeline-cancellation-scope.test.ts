@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
-for (const body of ['( trap "record inner" EXIT; gate; ); record after', 'record "$(trap "record inner" EXIT; gate)"', '( trap "gate; record inner" EXIT; exit 7; ); record after']) test('TERM cancellation recovers across a nested pipeline scope: ' + body, async () => {
+for (const lastpipe of [false, true]) for (const body of ['( trap "record inner" EXIT; gate; ); record after', 'record "$(trap "record inner" EXIT; gate)"', '( trap "gate; record inner" EXIT; exit 7; ); record after']) test(`TERM cancellation recovers across a nested pipeline scope (lastpipe=${lastpipe}): ` + body, async () => {
   const fs = createMemoryFuseFileSystem(), stops: (() => void)[] = [], records: string[] = [];
   let calls = 0, aborted = 0, terminated = false, validated = false;
   const commands = new CommandRegistry([
@@ -15,7 +15,7 @@ for (const body of ['( trap "record inner" EXIT; gate; ); record after', 'record
     } },
     { name: 'record', execute: context => { records.push(context.args.join(':')); return { exitCode: 0 }; } },
   ]);
-  const source = `trap 'record root "$?"' EXIT; { trap 'record stage "$?"' EXIT; ${body.replace('"record inner"', `'record inner "$?"'`)}; } | gate; record after`;
+  const source = `${lastpipe ? 'shopt -s lastpipe; ' : ''}trap 'record root "$?"' EXIT; { trap 'record stage "$?"' EXIT; ${body.replace('"record inner"', `'record inner "$?"'`)}; } | gate; record after`;
   let execution = new DurableExecution(source, { fs, commands });
   try {
     for (let count = 0; count < 600 && execution.executionState !== 'finished'; count++) {

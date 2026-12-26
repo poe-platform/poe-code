@@ -29,7 +29,8 @@ export function descriptorReferences(state: Snapshot): Set<string> {
   for (const task of [state, ...Object.values(state.tasks)]) {
     table(task.fds);
     for (const frame of task.frames) {
-      if (frame.kind === 'redirect') table(frame.saved);
+      if (frame.kind === 'pipeline-join' && frame.last?.stdin) references.add(frame.last.stdin);
+      else if (frame.kind === 'redirect') table(frame.saved);
       else if ((frame.kind === 'subshell' || frame.kind === 'substitution' || frame.kind === 'pipeline' || frame.kind === 'background') && frame.saved) table(frame.saved.fds);
       else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.fds); table(frame.cleanup.saved); }
       else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
@@ -49,7 +50,8 @@ export function taskDescriptorReferences(state: Snapshot, owner: string): Set<st
   const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
   table(task.fds);
   for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
-    if (frame.kind === 'redirect') table(frame.saved);
+    if (frame.kind === 'pipeline-join' && frame.last?.stdin) references.add(frame.last.stdin);
+    else if (frame.kind === 'redirect') table(frame.saved);
     else if ((frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved) table(frame.saved.fds);
     else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
     else if (frame.kind === 'source' && frame.stream) references.add(frame.stream.descriptor);

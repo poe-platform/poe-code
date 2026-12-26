@@ -331,7 +331,7 @@ pub(crate) fn render_history(
     let decorations = collect_decorations(fs, gitdir, effective_decorate);
     for (i, c) in commits.iter().enumerate() {
         if i > 0
-            && (matches!(output.format, "short" | "medium" | "full")
+            && (matches!(output.format, "short" | "medium" | "full" | "fuller" | "raw")
                 || output.format.starts_with("format:"))
         {
             out.push('\n');
@@ -809,7 +809,7 @@ fn render(
     decorations: Option<&BTreeMap<String, Vec<String>>>,
 ) -> String {
     let mut out = String::new();
-    let preset = matches!(format, "oneline" | "short" | "medium" | "full");
+    let preset = matches!(format, "oneline" | "short" | "medium" | "full" | "fuller" | "raw");
     for (i, c) in commits.iter().enumerate() {
         let deco_raw = decorations
             .and_then(|m| m.get(&c.oid))
@@ -836,32 +836,52 @@ fn render(
             }
             out.push_str(&format!(
                 "commit {}{}\n",
-                if abbrev { &c.oid[..7] } else { &c.oid },
+                if abbrev && format != "raw" { &c.oid[..7] } else { &c.oid },
                 deco_suffix,
             ));
-            if c.commit.parent.len() > 1 {
+            if format == "raw" {
+                out.push_str(&format!("tree {}\n", c.commit.tree));
+                for parent in &c.commit.parent {
+                    out.push_str(&format!("parent {parent}\n"));
+                }
                 out.push_str(&format!(
-                    "Merge: {}\n",
-                    c.commit
-                        .parent
-                        .iter()
-                        .map(|oid| &oid[..7])
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                    "author {}\ncommitter {}\n",
+                    crate::utils::format_author(&c.commit.author),
+                    crate::utils::format_author(&c.commit.committer),
                 ));
-            }
-            out.push_str(&format!(
-                "Author: {} <{}>\n",
-                c.commit.author.name, c.commit.author.email
-            ));
-            if format == "medium" {
-                out.push_str(&format!("Date:   {}\n", date(&c.commit.author)));
-            }
-            if format == "full" {
+            } else {
+                if c.commit.parent.len() > 1 {
+                    out.push_str(&format!(
+                        "Merge: {}\n",
+                        c.commit
+                            .parent
+                            .iter()
+                            .map(|oid| &oid[..7])
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    ));
+                }
                 out.push_str(&format!(
-                    "Commit: {} <{}>\n",
-                    c.commit.committer.name, c.commit.committer.email
+                    "Author: {}{} <{}>\n",
+                    if format == "fuller" { "    " } else { "" },
+                    c.commit.author.name, c.commit.author.email
                 ));
+                if format == "medium" {
+                    out.push_str(&format!("Date:   {}\n", date(&c.commit.author)));
+                }
+                if format == "fuller" {
+                    out.push_str(&format!("AuthorDate: {}\n", date(&c.commit.author)));
+                }
+                if matches!(format, "full" | "fuller") {
+                    out.push_str(&format!(
+                        "Commit: {}{} <{}>\n",
+                        if format == "fuller" { "    " } else { "" },
+                        c.commit.committer.name, c.commit.committer.email
+                    ));
+                }
+                if format == "fuller" {
+                    out.push_str(&format!("CommitDate: {}\n", date(&c.commit.committer)));
+                }
             }
             out.push('\n');
             let message = if format == "short" {

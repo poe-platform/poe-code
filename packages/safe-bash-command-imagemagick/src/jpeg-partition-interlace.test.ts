@@ -1,10 +1,9 @@
-import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
 
 import { runMagickCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const pixels = Uint8Array.from({ length: 3 * 9 * 4 }, (_, i) => i % 4 === 3 ? 255 : (7 * (i - Math.floor(i / 4)) + 1) % 256);
 const input = encodeImage({ width: 3, height: 9, data: pixels, format: "png", channels: 3, hasAlpha: false, space: "srgb", depth: "uchar", density: 72 }, { format: "png" }).data;
 

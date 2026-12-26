@@ -1,9 +1,8 @@
-import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 
 import { runConvertCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFCAAAAACs8akEAAAAAmJLR0QA/4ePzL8AAAAHdElNRQfqCwcVLDJ6B8BZAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTA3VDIxOjQ0OjUwKzAwOjAw/Du/rQAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0wN1QyMTo0NDo1MCswMDowMI1mBxEAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMDdUMjE6NDQ6NTArMDA6MDDacybOAAAAMElEQVQI12NcIF9pKGdoyChlKGdokGHAOFnewEXO0IDxSKWhvMGLKuZ3GoZWhb9CAcFJC1hpeueNAAAAAElFTkSuQmCC", "base64");
 
 // ImageMagick 7.1.2-35 Q16-HDRI: gray.png +dither -posterize <levels> out.png.

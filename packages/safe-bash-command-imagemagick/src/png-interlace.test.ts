@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
 
 import { runConvertCli } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 for (const retained of [false, true]) {
   for (const [width, height] of [[17, 13], [1, 1], [1, 9], [9, 1], [2051, 3]] as const) {
     it(`writes independently decodable Adam7 pixels (${width}x${height}, retained=${retained})`, async () => {

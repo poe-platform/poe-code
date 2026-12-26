@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { createRequire } from "node:module";
 import { expect, it, onTestFinished } from "vitest";
 import { runConvertCli, runMagickCli } from "./index.js";
 import fixture from "./gif-optimized-black-fixture.json" with { type: "json" };
 
-const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import nativeSharp from "sharp";
 
 for (const retained of [false, true]) {
     it.each([2, 3, 4, 5])(`preserves transparent and opaque black after %i Previous frames (retained=${retained})`, async previous => {

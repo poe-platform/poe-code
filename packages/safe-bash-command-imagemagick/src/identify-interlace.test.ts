@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, describe, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runConvertCli, runIdentifyCli } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const pixels = Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
 
 describe.each([false, true])("identify interlace, ping=%s", ping => {

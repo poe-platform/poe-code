@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 
 for (const mode of ["buffered", "command"] as const) for (const format of ["png", "gif", "jpg"]) {
   it(`${mode} distinguishes undefined interlace from None for ${format}`, async () => {

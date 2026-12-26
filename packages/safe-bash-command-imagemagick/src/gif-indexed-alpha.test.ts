@@ -1,13 +1,12 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
-const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import nativeSharp from "sharp";
 const input = readFileSync(new URL("./fixtures/image-ast/palette-8-tRNS.png", import.meta.url));
 const source = decodeImage(input);
 

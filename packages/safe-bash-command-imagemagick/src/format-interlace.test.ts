@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, describe, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const pixels = Buffer.from(Array.from({ length: 36 }, (_, i) => (7 * i + 1) % 256));
 
 // Formatting-only observations from ImageMagick 7.1.2-35 Q16-HDRI.

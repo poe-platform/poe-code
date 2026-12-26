@@ -1,10 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 
 import { runConvertCli } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const source = Buffer.from("R0lGODlhCQALAIEAABEhMf8AAADIAAAA3CH/C05FVFNDQVBFMi4wAwEEAAAh/gtzb3VyY2Ugbm90ZQAh+QQFBwAAACwAAAAACQALAAAIJgABBBAwQCBBAAcHFhxocOHBhBAbSoToUKJChA4rXrxI0aDFgwEBACH5BAkTAAAALAAAAAAJAAsAgREhMf8AAADIAAAA3AgmAAMIGABAIMEABwcWHGhw4cGEEBtKhOhQokKEDitevEjRoMWDAQEAOw==", "base64");
 function frames(bytes: Uint8Array) {
   let at = 13 + (bytes[10]! & 128 ? 3 * (1 << ((bytes[10]! & 7) + 1)) : 0);

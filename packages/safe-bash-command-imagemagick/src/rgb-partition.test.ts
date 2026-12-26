@@ -1,9 +1,8 @@
-import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 
 import { runMagickCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 const keep = new TextEncoder().encode("KEEP");
 
 {

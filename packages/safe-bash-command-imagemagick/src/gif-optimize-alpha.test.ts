@@ -1,10 +1,9 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { expect, it, onTestFinished } from "vitest";
 import { runMagickCli } from "./index.js";
 import fixture from "./gif-optimize-alpha-fixture.json" with { type: "json" };
 
-const nativeSharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import nativeSharp from "sharp";
 
 for (const retained of [false, true]) {
     for (const loop of [0, 3]) {

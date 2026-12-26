@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 
 // Native ImageMagick 7.1.2-35: 24x16 PPM inputs, RMSE 16011.7 (0.244323).
 function ppm(changed: boolean): Uint8Array {

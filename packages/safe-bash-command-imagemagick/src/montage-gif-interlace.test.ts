@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 
 import { runMontageCliSync } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
+import sharp from "sharp";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: image descriptor interlace bit and decoded RGBA hash.
 

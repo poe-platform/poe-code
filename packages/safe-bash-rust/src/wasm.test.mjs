@@ -451,6 +451,7 @@ import "./xlsx-booleans.wasm.test.mjs";
 import "./xlsx-selection.wasm.test.mjs";
 
 import "./jq-recursion.wasm.test.mjs";
+import "./jq-log2.wasm.test.mjs";
 
 import assert from "node:assert/strict";
 

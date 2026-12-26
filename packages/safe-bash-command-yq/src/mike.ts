@@ -180,6 +180,13 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
       for (const [fileIndex, filename] of (operands.length ? operands : ["-"]).entries()) {
         const accept = async (document: NativeDocument) => {
           hasDocument = true;
+          const node = document.doc.contents;
+          if (options.headerPreprocess && document.documentIndex === 0 && yaml.isScalar(node) && node.commentBefore) {
+            // A preprocessed scalar header belongs to the document, including
+            // when unwrapping bypasses the YAML serializer or embeds the value.
+            work.documentContentComments.set(document.doc, node.commentBefore);
+            node.commentBefore = null;
+          }
           if (options.verbose) await writeVerbose(`Parsed ${filename}, document ${document.documentIndex}`, work);
           if (options.all) { if (all.length >= limits.maxDocuments) throw new MikeError("yq limit exceeded: maxDocuments"); all.push(root(document)); }
           else await print(await evaluator.run(program, [root(document)]));

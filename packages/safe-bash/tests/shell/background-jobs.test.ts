@@ -36,7 +36,7 @@ wait "$bgpid"
 printf 'wait_after_disown=%s\\n' "$?"
 `);
     assert.equal(disownRes.exitCode, 0);
-    assert.equal(disownRes.stdout, "1\n0\nwait_after_disown=127\n");
+    assert.equal(disownRes.stdout, "1\n0\nwait_after_disown=0\n");
   } finally {
     await shell.dispose();
   }

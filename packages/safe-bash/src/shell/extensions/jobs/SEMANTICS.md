@@ -64,6 +64,14 @@ statuses have been collected. Explicit numeric operands return the last
 selected child's status; an unknown numeric child returns 127. A retained
 completed child can be waited for again until the relevant registry is cleared.
 
+`disown` removes jobs from listings and implicit waits, but ordinary numeric
+`wait PID` returns zero for a known disowned PID. `wait %N` and `wait -n` do not
+select disowned jobs. `disown -h` keeps the job and its actual wait status.
+The extension remembers the latest 4096 disowned PIDs as numbers only, without
+retaining child handles, outcomes, or cleanup records. Successful bare `wait`
+clears this history; session turns share it, while forked shells do not.
+The focused `disown-reference.json` fixture records GNU Bash 5.2 on Linux.
+
 The qualified reference has a non-obvious direct-command boundary: waiting for
 `! true &` returns0 and waiting for `! false &` returns1. In contrast, waiting for
 `: && ! true &` returns1 and `: && ! false &` returns0. The directly asynchronous

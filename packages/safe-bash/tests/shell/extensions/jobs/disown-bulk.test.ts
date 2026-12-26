@@ -38,7 +38,7 @@ for (const count of [32, 64]) test(`bulk disown visits child PIDs linearly for $
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
   assert.equal((await session.exec("jobs -p")).stdout, "");
-  assert.equal((await session.exec("wait 1001")).exitCode, 127);
+  assert.equal((await session.exec("wait 1001")).exitCode, 0);
   assert.ok(visited <= count, `visited ${visited} child entries for ${count} jobs`);
 });
 
@@ -49,8 +49,8 @@ test("bulk disown preserves saved children outside the listed selection", async 
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.equal((await session.exec("wait 1002")).exitCode, 127);
-  assert.equal((await session.exec("wait 1003")).exitCode, 127);
+  assert.equal((await session.exec("wait 1002")).exitCode, 0);
+  assert.equal((await session.exec("wait 1003")).exitCode, 0);
 });
 
 test("bulk running-only disown preserves completed jobs and their saved status", async context => {
@@ -62,8 +62,8 @@ test("bulk running-only disown preserves completed jobs and their saved status",
   assert.equal(result.stdout, "1001\n");
   assert.equal(result.stderr, "");
   assert.equal((await session.exec("wait 1001")).exitCode, 1);
-  assert.equal((await session.exec("wait 1002")).exitCode, 127);
-  assert.equal((await session.exec("wait 1003")).exitCode, 127);
+  assert.equal((await session.exec("wait 1002")).exitCode, 0);
+  assert.equal((await session.exec("wait 1003")).exitCode, 0);
 });
 
 test("bulk nohup marks selected jobs without removing their PIDs or wait status", async context => {

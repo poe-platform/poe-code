@@ -9,6 +9,7 @@ import { createJobState } from "./state.js";
 import type { JobHandle, JobOutcome, JobSnapshot, JobState, JobTarget } from "./state.js";
 
 const maximumWaitProcessId = 2147483647;
+const maximumDisownedProcessIds = 4096;
 
 function waitProcessId(operand: string, flexible = false): number | undefined {
   let value = 0;
@@ -38,6 +39,7 @@ interface SessionJobs {
   readonly owner: ShellExtensionSession;
   readonly jobs: JobState;
   readonly children: Map<number, JobHandle>;
+  readonly disowned: Set<number>;
   readonly commands: Map<JobHandle, string>;
   readonly reported: WeakMap<JobHandle, "Running" | "Done">;
   latest?: number;
@@ -51,6 +53,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
   let listingVersion = -1;
   let failure: { reason: unknown } | undefined;
   const children = session?.children ?? new Map<number, JobHandle>();
+  const disowned = session?.disowned ?? new Set<number>();
   const commands = session?.commands ?? new Map<JobHandle, string>();
   const reported = session?.reported ?? new WeakMap<JobHandle, "Running" | "Done">();
   const owned: JobHandle[] = [];
@@ -228,7 +231,12 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       for (const handle of handles) jobs!.disown(handle, nohupOnly);
       if (nohupOnly) return;
       for (const [pid, child] of children) {
-        if (handles.has(child)) children.delete(pid);
+        if (!handles.has(child)) continue;
+        children.delete(pid);
+        // Numeric wait succeeds after disown, without retaining a child or its
+        // outcome. Bound this history independently of live job ownership.
+        disowned.add(pid);
+        if (disowned.size > maximumDisownedProcessIds) disowned.delete(disowned.values().next().value!);
       }
     };
     if (offset === context.args.length) {
@@ -352,6 +360,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       if (offset === context.args.length) {
         const result = await ordinaryWait();
         if (result.kind === "interrupted") return result.status;
+        disowned.clear();
         const retained = new Set(jobs!.snapshot().map(entry => entry.handle));
         for (const [processId, handle] of children) if (!retained.has(handle)) children.delete(processId);
         return status(result.value.outcome);
@@ -378,7 +387,10 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
             result = 1;
             continue;
           }
-          if (!handle) {
+          if (processId !== undefined && disowned.has(processId)) {
+            result = 0;
+            returnedProcessId = processId;
+          } else if (!handle) {
             await context.diagnostic(`wait: pid ${processId} is not a child of this shell`);
             result = 127;
           } else {
@@ -516,7 +528,7 @@ export function jobsExtension(): ShellExtension {
       if (!session) return instance();
       let state = sessions.get(session);
       if (!state) {
-        state = { owner: session, jobs: createJobState({ signal: session.signal }), children: new Map(), commands: new Map(), reported: new WeakMap() };
+        state = { owner: session, jobs: createJobState({ signal: session.signal }), children: new Map(), disowned: new Set(), commands: new Map(), reported: new WeakMap() };
         sessions.set(session, state);
       }
       return instance(undefined, undefined, state);

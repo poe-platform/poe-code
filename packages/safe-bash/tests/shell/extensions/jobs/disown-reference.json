@@ -1,0 +1,82 @@
+{
+  "bash": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+  "cases": [
+    {
+      "name": "numeric PID after disown",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; jobs -p; wait \"$p\"; printf \"%s\" \"$?\"",
+      "stdout": "0",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "repeated numeric PID after disown",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait \"$p\"; printf \"%s:\" \"$?\"; wait \"$p\"; printf \"%s\" \"$?\"",
+      "stdout": "0:0",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "implicit wait excludes disowned jobs",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; jobs -p; wait; printf \"%s\" \"$?\"",
+      "stdout": "0",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "implicit wait clears disowned PID history",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait; wait \"$p\" 2>/dev/null; printf \"%s\" \"$?\"",
+      "stdout": "127",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "nohup-only retains the child status",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown -h \"$p\"; wait \"$p\"; printf \"%s\" \"$?\"",
+      "stdout": "7",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "unknown PID remains an error",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait 999999; printf \"%s\" \"$?\"",
+      "stdout": "127",
+      "stderr": "shell: line 1: wait: pid 999999 is not a child of this shell\n",
+      "exitCode": 0
+    },
+    {
+      "name": "jobspec after disown remains an error",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait %1 2>/dev/null; printf \"%s\" \"$?\"",
+      "stdout": "127",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "next wait excludes disowned jobs",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait -n; printf \"%s:\" \"$?\"; wait \"$p\"; printf \"%s\" \"$?\"",
+      "stdout": "127:0",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "wait destination receives the disowned PID",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait -p result \"$p\"; status=$?; [ \"$result\" = \"$p\" ]; printf \"%s:%s\" \"$status\" \"$?\"",
+      "stdout": "0:0",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "final unknown operand overrides a disowned PID",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait \"$p\" 999999; printf \"%s\" \"$?\"",
+      "stdout": "127",
+      "stderr": "shell: line 1: wait: pid 999999 is not a child of this shell\n",
+      "exitCode": 0
+    },
+    {
+      "name": "final disowned PID overrides an unknown operand",
+      "source": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait 999999 \"$p\"; printf \"%s\" \"$?\"",
+      "stdout": "0",
+      "stderr": "shell: line 1: wait: pid 999999 is not a child of this shell\n",
+      "exitCode": 0
+    }
+  ]
+}

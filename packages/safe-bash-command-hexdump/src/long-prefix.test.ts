@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { run } from "./test-helpers.js";
@@ -14,7 +16,9 @@ for (const length of ["l", "le", "len", "leng", "lengt", "length"]) {
 }
 
 test("hd combines unique skip and length prefixes", async () => {
-  const result = await run(["--sk=1", "--len=2"], Buffer.from("ABC"), { dialect: "util-linux" }, {}, "hd");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("ABC"));
+  const result = await run(["--sk=1", "--len=2", "/input"], undefined, { dialect: "util-linux" }, { fs }, "hd");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdout, "hex").toString(), "00000001  42 43                                             |BC|\n00000003\n");

@@ -27,9 +27,11 @@ for (const [long, short] of [
   ['--format=4/1 "%02x" "\\n"', '-e4/1 "%02x" "\\n"'],
 ] as const) test(`long option ${long} matches ${short}`, async () => {
   const input = Buffer.from("abcdefgh".repeat(5));
-  const actual = await run([long], input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", input);
+  const actual = await run([long, "/input"], undefined, {}, { fs });
   assert.equal(actual.exitCode, 0);
-  assert.deepEqual(actual, await run([short], input));
+  assert.deepEqual(actual, await run([short, "/input"], undefined, {}, { fs }));
 });
 
 for (const args of [["--length"], ["--skip"], ["--format"], ["--unknown"], ["--canonical=yes"], ["--length="], ["--skip="]]) {

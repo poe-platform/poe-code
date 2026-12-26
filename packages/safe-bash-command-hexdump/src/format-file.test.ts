@@ -111,7 +111,8 @@ test("format lines survive short reads without applying data skip and length", a
   await writeFuseFile(fs, "/layout", Buffer.from(`# ignored\n${hex}\r\n${chars}`));
   const read = fs.read.bind(fs);
   fs.read = (ino, fh, offset, size, controls) => read(ino, fh, offset, Math.min(size, 3), controls);
-  assert.deepEqual(await run(["-s1", "-n2", "-f", "layout"], input, {}, { fs }), {
+  await writeFuseFile(fs, "/input", input);
+  assert.deepEqual(await run(["-s1", "-n2", "-f", "layout", "/input"], undefined, {}, { fs }), {
     exitCode: 0, stdout: Buffer.from("4243\nBC\n").toString("hex"), stderr: "",
   });
 });

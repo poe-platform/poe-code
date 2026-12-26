@@ -40,7 +40,7 @@ for (const size of [32, 52_000, 5_200_000]) {
 }
 
 for (const capability of ["absent", "false", "unsupported"] as const) {
-  test(`unknown or unseekable regular file stays sequential: ${capability}`, async () => {
+  test(`skipping an unknown or unseekable regular file fails: ${capability}`, async () => {
     const { fs, reads, releases } = await measuredFile(20_000);
     if (capability === "absent") delete fs.fileInfo;
     else fs.fileInfo = async () => {
@@ -48,10 +48,10 @@ for (const capability of ["absent", "false", "unsupported"] as const) {
       return { seekable: false, wholeFile: true };
     };
     const result = await run(["-C", "-s19984", "-n16", "/input"], undefined, {}, { fs });
-    assert.equal(result.exitCode, 0);
-    assert.equal(Buffer.from(result.stdout, "hex").toString(), "00004e10" + row + "00004e20\n");
-    assert.deepEqual(reads.map(read => read.offset), [0n, 16384n]);
-    assert.equal(reads.reduce((sum, read) => sum + read.bytes, 0), 20_000);
+    assert.deepEqual(result, {
+      exitCode: 1, stdout: "", stderr: Buffer.from("hexdump: /input: Illegal seek\n").toString("hex"),
+    });
+    assert.deepEqual(reads, []);
     assert.equal(releases(), 1);
   });
 }
@@ -96,18 +96,17 @@ test("custom widths and partial rows preserve native addresses", async () => {
   assert.deepEqual(reads, [{ offset: 19993n, requested: 7, bytes: 7 }]);
 });
 
-test("stdin remains sequential and closes after the selected range", async () => {
+test("stdin without skipping remains sequential and closes after the selected count", async () => {
   let pulls = 0, closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     try {
-      pulls++; yield new Uint8Array(20_000);
       pulls++; yield new Uint8Array(16).fill(65);
       assert.fail("must not read beyond requested count");
     } finally { closed++; }
   } };
-  const result = await run(["-C", "-s20000", "-n16"], undefined, {}, { stdin });
-  assert.deepEqual(result, { exitCode: 0, stderr: "", stdout: Buffer.from("00004e20" + row + "00004e30\n").toString("hex") });
-  assert.equal(pulls, 2);
+  const result = await run(["-C", "-n16"], undefined, {}, { stdin });
+  assert.deepEqual(result, { exitCode: 0, stderr: "", stdout: Buffer.from("00000000" + row + "00000010\n").toString("hex") });
+  assert.equal(pulls, 1);
   assert.equal(closed, 1);
 });
 
@@ -206,3 +205,28 @@ test("cancellation during positioned read releases without emitting bytes", asyn
   assert.deepEqual(reads, [{ offset: 16n, requested: 16, bytes: 16 }]);
   assert.equal(releases(), 1);
 });
+
+for (const dialect of [undefined, "bsd", "util-linux"] as const) {
+  for (const name of ["hexdump", "hd"]) {
+    for (const skip of ["-s1", "-s99", "--skip=1"]) {
+      test(`${dialect ?? "default"} ${name} rejects ${skip} on stdin without consuming it`, async () => {
+        let opened = 0;
+        const stdin = { async *[Symbol.asyncIterator]() { opened++; yield Buffer.from("abc"); } };
+        assert.deepEqual(await run([skip], undefined, dialect ? { dialect } : {}, { stdin }, name), {
+          exitCode: 1, stdout: "", stderr: Buffer.from(`${name}: stdin: Illegal seek\n`).toString("hex"),
+        });
+        assert.equal(opened, 0);
+      });
+    }
+    test(`${dialect ?? "default"} ${name} accepts a zero skip on stdin`, async () => {
+      assert.deepEqual(await run(["-s0"], Buffer.from("abc"), dialect ? { dialect } : {}, {}, name),
+        await run([], Buffer.from("abc"), dialect ? { dialect } : {}, {}, name));
+    });
+    test(`${dialect ?? "default"} ${name} with zero count never opens stdin`, async () => {
+      const stdin = { async *[Symbol.asyncIterator]() { assert.fail("must not open stdin"); yield Buffer.from("abc"); } };
+      assert.deepEqual(await run(["-s1", "-n0"], undefined, dialect ? { dialect } : {}, { stdin }, name), {
+        exitCode: 0, stdout: "", stderr: "",
+      });
+    });
+  }
+}

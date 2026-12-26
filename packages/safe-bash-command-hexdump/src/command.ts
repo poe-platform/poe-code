@@ -158,7 +158,6 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
           break;
         }
         if (byte < 0) break;
-        if (skip > 0) { skip--; address++; continue; }
         block[used++] = byte;
         count--;
         if (used === blockSize) { const p = emit(); if (p) await p; }

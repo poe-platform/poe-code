@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { run } from "./test-helpers.js";
@@ -25,8 +27,11 @@ for (const [code, offset] of [["x", "c"], ["o", "14"], ["d", "12"]] as const) {
 
   for (const skip of [false, true]) {
     test(`custom _A${code} retains the final offset after ${skip ? "skipping all input" : "reading input"}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", Buffer.alloc(12, 0x61));
       let completed = false;
-      const result = await run(["-v", "-e", format, ...(skip ? ["-s", "20"] : [])], undefined, {}, {
+      const result = await run(["-v", "-e", format, ...(skip ? ["-s", "20", "/input"] : [])], undefined, {}, {
+        fs,
         stdin: (async function* () {
           yield Buffer.alloc(12, 0x61);
           completed = true;
@@ -35,7 +40,7 @@ for (const [code, offset] of [["x", "c"], ["o", "14"], ["d", "12"]] as const) {
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(Buffer.from(result.stdout, "hex").toString(), `${skip ? "" : "61".repeat(12)}end=${offset}\n`);
-      assert.equal(completed, true);
+      assert.equal(completed, !skip);
     });
   }
 
@@ -62,7 +67,9 @@ for (const [limits, diagnostic] of [
   [{ maxOutputBytes: 10 }, "output bytes limit"],
   [{ maxWork: 1000 }, "work limit"],
 ] as const) test(`nonempty final addresses retain the ${diagnostic}`, async () => {
-  const result = await run(["-s", "1", "-e", '1/1 "%02x" "%10000_Ax\\n"'], Buffer.from("a"), { limits });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a"));
+  const result = await run(["-s", "1", "-e", '1/1 "%02x" "%10000_Ax\\n"', "/input"], undefined, { limits }, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.ok(Buffer.from(result.stderr, "hex").toString().includes(diagnostic));

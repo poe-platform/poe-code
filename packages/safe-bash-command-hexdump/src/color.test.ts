@@ -52,7 +52,8 @@ test("color disabled strips units without validating their conditions", async ()
 test("color format files and cumulative offsets after skip", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/format", Buffer.from('1/1 "%02x_L[red@1]\\n"'));
-  const result = await run(["-f", "/format", "--color=always", "-s1"], Buffer.from("AB"), options, { fs });
+  await writeFuseFile(fs, "/input", Buffer.from("AB"));
+  const result = await run(["-f", "/format", "--color=always", "-s1", "/input"], undefined, options, { fs });
   assert.deepEqual(result, { exitCode: 0, stdout: Buffer.from(red("42") + "\n").toString("hex"), stderr: "" });
 });
 

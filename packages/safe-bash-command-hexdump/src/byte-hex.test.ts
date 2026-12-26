@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -103,11 +105,16 @@ test('byte hex yields to cancellation before flushing buffered output', async ()
 
 test('byte hex preserves squeezing, skip/count, and chunk boundaries', async () => {
   const data = Uint8Array.of(0, 0, 0, 1, 2, 2, 255);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', data);
+  const read = fs.read.bind(fs);
+  fs.read = (ino, fh, offset, size, controls) => read(ino, fh, offset, Math.min(size, 1), controls);
   for (const [args, expected] of [
     [[], '00*\n0102*\nff'],
     [['-v', '-s', '2', '-n', '4'], '00010202'],
   ] as const) {
-    const result = await run([...args, '-e', '1/1 "%02x"'], undefined, {}, {
+    const result = await run([...args, '-e', '1/1 "%02x"', ...(args.length ? ['/input'] : [])], undefined, {}, {
+      fs,
       stdin: { async *[Symbol.asyncIterator]() { for (const byte of data) yield Uint8Array.of(byte); } },
     });
     assert.equal(result.exitCode, 0);

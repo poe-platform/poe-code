@@ -145,7 +145,10 @@ export class Reader {
     return this.lifecycle.operation(async () => {
       let source: ByteSource;
       let skipped = 0;
-      if (this.name === undefined) source = budget.context.stdin;
+      if (this.name === undefined) {
+        if (skip > 0) throw new FsError("ESPIPE");
+        source = budget.context.stdin;
+      }
       else {
         if (this.name === "") throw new FsError("ENOENT", { path: this.name });
         const cwd = budget.context.cwd;
@@ -200,6 +203,7 @@ export class Reader {
         this.lifecycle.assertOpen();
         // Only a capable regular handle supplies a size for skipping whole operands.
         positioned &&= attr.type === "file";
+        if (skip > 0 && !positioned) throw new FsError("ESPIPE");
         if (positioned) skipped = Number(attr.size < BigInt(skip) ? attr.size : BigInt(skip));
         let position = BigInt(skipped);
         let remaining = positioned ? (skipped < skip ? 0 : count) : Infinity;
@@ -287,7 +291,7 @@ export function fsDetail(error: FsError): string {
   const details: Partial<Record<FsError["code"], string>> = {
     EACCES: "Permission denied", EPERM: "Operation not permitted", ENOENT: "No such file or directory",
     EISDIR: "Is a directory", ENOTDIR: "Not a directory", EIO: "Input/output error", ELOOP: "Too many levels of symbolic links",
-    ENAMETOOLONG: "File name too long", ENOTSUP: "Operation not supported",
+    ENAMETOOLONG: "File name too long", ENOTSUP: "Operation not supported", ESPIPE: "Illegal seek",
   };
   return details[error.code] ?? error.message;
 }

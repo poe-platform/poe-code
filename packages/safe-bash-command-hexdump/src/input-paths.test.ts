@@ -36,9 +36,9 @@ for (const name of [Buffer.from("é"), Uint8Array.of(255)]) {
   });
 }
 
-for (const type of ["character", "fifo", "socket"] as const) {
+for (const skip of [0, 1]) for (const type of ["character", "fifo", "socket"] as const) {
   for (const mode of ["read", "denied", "limited"] as const) {
-    test(`${type} input respects provider access, byte limits and cleanup: ${mode}`, async () => {
+    test(`${type} input respects provider access, byte limits and cleanup: ${mode}, skip=${skip}`, async () => {
       const memory = createMemoryFuseFileSystem();
       const input = Uint8Array.of(65, 66, 67, 68);
       await writeFuseFile(memory, "/input", input);
@@ -63,16 +63,17 @@ for (const type of ["character", "fifo", "socket"] as const) {
         async release(...args) { releases++; await memory.release(...args); },
         async fileInfo() { return { seekable: false }; },
       };
-      const result = await run(["-C", "-s1", "-n2", "/input"], undefined,
+      const result = await run(["-C", `-s${skip}`, "-n2", "/input"], undefined,
         mode === "limited" ? { limits: { maxInputBytes: 3 } } : {}, { fs });
       const diagnostic = type === "socket" ? "/input: Operation not supported"
         : mode === "denied" ? "/input: Permission denied"
+        : skip ? "/input: Illegal seek"
         : mode === "limited" ? "input bytes limit exceeded" : undefined;
       assert.deepEqual(result, diagnostic === undefined
-        ? { exitCode: 0, stdout: excerpt, stderr: "" }
+        ? { exitCode: 0, stdout: Buffer.from("00000000  41 42                                             |AB|\n00000002\n").toString("hex"), stderr: "" }
         : { exitCode: 1, stdout: "", stderr: Buffer.from(`hexdump: ${diagnostic}\n`).toString("hex") });
       assert.deepEqual(opened, type === "socket" ? [] : [type]);
-      assert.equal(reads, type === "socket" || mode === "denied" ? 0 : 1);
+      assert.equal(reads, type === "socket" || mode === "denied" || skip ? 0 : 1);
       assert.equal(releases, type === "socket" || mode === "denied" ? 0 : 1);
       assert.deepEqual(await readFuseFile(memory, "/input"), input);
     });

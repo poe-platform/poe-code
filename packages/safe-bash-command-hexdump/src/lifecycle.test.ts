@@ -80,7 +80,7 @@ for (const reason of [false, 0, '', null]) {
     let checkpoints = 0, extraPulls = 0, returns = 0, writes = 0;
     registerYieldCheckpoint(setup.caller.signal, () => { checkpoints++; consumer.abort(reason); });
     Object.assign(setup.context, {
-      args: ['-C', '-s10000'],
+      args: ['-C'],
       stdin: { async *[Symbol.asyncIterator]() { try { yield new Uint8Array(10000); extraPulls++; yield Uint8Array.of(65); } finally { returns++; } } },
       stdout: { async write() { assert.fail('opaque stdout route'); }, ownedOutput: { consumerClosed: consumer.signal, async write() { writes++; } } },
     });

@@ -22,6 +22,7 @@ export class NativeWork {
   readonly commentEdits = new WeakMap<Node, { head_comment?: string; line_comment?: string; foot_comment?: string }>();
   readonly headComments = new WeakMap<object, string>();
   readonly documentContentComments = new WeakMap<Document<Node>, string>();
+  readonly documentFootCommentKeys = new WeakMap<Document<Node>, Node>();
   readonly controller = new AbortController();
   readonly signal: AbortSignal = this.controller.signal;
   readonly #cleanup = new Set<InvocationCleanup>();

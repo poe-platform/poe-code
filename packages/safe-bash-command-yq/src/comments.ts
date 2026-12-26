@@ -1,5 +1,5 @@
-import type { CST, Node } from "yaml";
-import type { Candidate, YamlModule } from "./nodes.js";
+import type { CST, Node, YAMLMap } from "yaml";
+import type { Candidate, NativeDocument, YamlModule } from "./nodes.js";
 import type { NativeWork } from "./native-work.js";
 
 // The YAML library and Mike yq attach block collection headers differently.
@@ -109,6 +109,36 @@ export function readComment(candidate: Candidate, name: string, yaml: YamlModule
   const text = name === "foot_comment" ? footer(candidate, yaml)?.text ?? ""
     : yaml.isCollection(candidate.node) && !candidate.node.flow ? "" : candidate.node.comment ?? "";
   return text ? text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n") : "";
+}
+
+// Before removing entries, keep each footer on its owning key. The existing
+// comment metadata follows clones and is rendered only for surviving keys.
+export async function detachMapFootComments(parent: YAMLMap, document: NativeDocument, yaml: YamlModule, work: NativeWork): Promise<void> {
+  for (let slot = 0; slot < parent.items.length; slot++) {
+    { const t = work.tick(); if (t) await t; }
+    const key = parent.items[slot]!.key;
+    if (!yaml.isNode(key) || work.commentEdits.get(key)?.foot_comment !== undefined) continue;
+    const next = parent.items[slot + 1]?.key;
+    if (yaml.isNode(next)) {
+      if (next.spaceBefore) continue;
+    } else if (parent === document.doc.contents) {
+      if (work.documentFootCommentKeys.get(document.doc) !== key) continue;
+    } else {
+      const token = parent.srcToken;
+      if (token?.type !== "block-map" || token.items.at(-2)?.key !== key.srcToken
+        || token.items.at(-1)?.start.find(token => token.type !== "space")?.type !== "comment") continue;
+    }
+    const source = footer({ node: key, parent, slot, document }, yaml);
+    if (!source) continue;
+    const text = source.text.split("\n\n", 1)[0]!;
+    { const t = work.tick(text.length + 1); if (t) await t; }
+    source.owner[source.field] = (source.owner[source.field] ?? "").slice(text.length).replace(/^\n+/, "") || null;
+    work.commentEdits.set(key, {
+      ...work.commentEdits.get(key),
+      foot_comment: text.split("\n").map(line => line.startsWith(" ") ? line.slice(1) : `#${line}`).join("\n"),
+    });
+    if (parent === document.doc.contents && !next) work.documentFootCommentKeys.delete(document.doc);
+  }
 }
 
 export async function assignComment(candidate: Candidate, name: string, text: string, yaml: YamlModule, work: NativeWork): Promise<void> {

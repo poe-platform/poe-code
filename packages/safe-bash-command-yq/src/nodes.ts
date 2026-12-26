@@ -488,6 +488,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     }
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
+    // A blank line before the trailing comment makes it a document footer.
+    if (yaml.isMap(doc.contents) && source?.token.end?.find(token => token.type !== "space")?.type === "comment") {
+      const key = doc.contents.items.at(-1)?.key;
+      if (yaml.isNode(key)) work.documentFootCommentKeys.set(doc, key);
+    }
     if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
     if (firstOnly) {
       // Env headers belong to the document. The YAML library may put them on

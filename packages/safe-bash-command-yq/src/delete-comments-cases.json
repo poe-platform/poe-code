@@ -1,0 +1,104 @@
+[
+  {
+    "name": "last scalar",
+    "input": "a: 1\nb: 2\n# footer\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n"
+  },
+  {
+    "name": "last block",
+    "input": "a: 1\nb:\n  x: 2\n# footer\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n"
+  },
+  {
+    "name": "middle key",
+    "input": "a: 1\nb: 2\n# b footer\n\nc: 3\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\nc: 3\n"
+  },
+  {
+    "name": "no footer",
+    "input": "a: 1\nb: 2\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n"
+  },
+  {
+    "name": "document footer",
+    "input": "a: 1\nb: 2\n\n# document footer\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# document footer\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "block document footer",
+    "input": "a: 1\nb:\n  x: 2\n\n# document footer\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# document footer\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "foot and document comments",
+    "input": "a: 1\nb: 2\n# b footer\n\n# document footer\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# document footer\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "following head and line comments",
+    "input": "# document head\na: 1 # a line\nb: 2\n# b footer\n\n# c head\nc: 3 # c line\n",
+    "expression": "del(.b)",
+    "expected": "# document head\na: 1 # a line\n# c head\nc: 3 # c line\n"
+  },
+  {
+    "name": "following head only",
+    "input": "a: 1\nb: 2\n# c head\nc: 3\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# c head\nc: 3\n"
+  },
+  {
+    "name": "separated following head",
+    "input": "a: 1\nb: 2\n\n# c head\nc: 3\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# c head\nc: 3\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "separated multiline following head",
+    "input": "a: 1\nb: 2\n\n# c head\n\n# c more\nc: 3\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# c head\n\n# c more\nc: 3\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "nested middle",
+    "input": "outer:\n  a: 1\n  b: 2\n  # b footer\n\n  c: 3\n",
+    "expression": "del(.outer.b)",
+    "expected": "outer:\n  a: 1\n  c: 3\n"
+  },
+  {
+    "name": "nested last",
+    "input": "outer:\n  a: 1\n  b: 2\n  # b footer\nc: 3\n",
+    "expression": "del(.outer.b)",
+    "expected": "outer:\n  a: 1\nc: 3\n"
+  },
+  {
+    "name": "successive deletions",
+    "input": "a: 1\nb: 2\nc: 3\n# c footer\n\n# document footer\n",
+    "expression": "del(.c) | del(.b)",
+    "expected": "a: 1\n# document footer\n",
+    "ignoreBlankLines": true
+  },
+  {
+    "name": "multiple deletions",
+    "input": "a: 1\nb: 2\n# b footer\n\nc: 3\n# c footer\n\nd: 4\n",
+    "expression": "del(.b, .c)",
+    "expected": "a: 1\nd: 4\n"
+  },
+  {
+    "name": "preceding footer",
+    "input": "a: 1\n# a footer\n\nb: 2\nc: 3\n",
+    "expression": "del(.b)",
+    "expected": "a: 1\n# a footer\n\nc: 3\n"
+  }
+]

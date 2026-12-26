@@ -1,6 +1,52 @@
-use safe_bash_rust::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
+use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file};
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
+
+#[test]
+fn spreadsheetml_count_excludes_numeric_text_when_recalculating() {
+    let input = r#"<?xml version='1.0' encoding='utf-8'?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1"><Data ss:Type="Number">2</Data></Cell><Cell ss:Index="2"><Data ss:Type="String">3</Data></Cell><Cell ss:Index="3"><Data ss:Type="String">x</Data></Cell><Cell ss:Index="4" ss:Formula="=COUNT(RC[-3]:RC[-1])"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#;
+    // The first case is the exact Gnumeric 1.12.61 reference fixture. The
+    // controls change only the declared types, keeping the cell text identical.
+    for (input, recalculated) in [
+        (input.to_owned(), b"2,3,x,1\n".as_slice()),
+        (
+            input.replace(r#"ss:Type="String">3"#, r#"ss:Type="Number">3"#),
+            b"2,3,x,2\n".as_slice(),
+        ),
+        (
+            input.replace(r#"ss:Type="Number">2"#, r#"ss:Type="String">2"#),
+            b"2,3,x,0\n".as_slice(),
+        ),
+    ] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            &*fs,
+            b"/input.xml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for (option, expected) in [("", b"2,3,x,-777\n".as_slice()), ("--recalc", recalculated)] {
+            let result = shell.exec(&format!("ssconvert {option} -I Gnumeric_Excel:excel_xml -T Gnumeric_stf:stf_csv /input.xml /output.csv")).unwrap();
+            assert!(!result.used_typescript_bridge, "{result:?}");
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "");
+            let output =
+                run_fuse_future(read_fuse_file(&*fs, b"/output.csv", &Default::default())).unwrap();
+            assert_eq!(output, expected, "{option}");
+        }
+    }
+}
 
 #[test]
 fn spreadsheetml_boolean_values_and_refusals_stay_native() {

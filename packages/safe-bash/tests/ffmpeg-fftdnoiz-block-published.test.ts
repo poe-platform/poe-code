@@ -9,6 +9,7 @@ import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 // Scalar CPU recordings are byte-identical to the default CPU recordings.
 // One filter thread reproduces the recordings: overlapping in-place blocks
 // otherwise depend on slice scheduling in both native FFmpeg and Wasm.
+// Copy first so decoder-held references cannot select the separate-output path.
 const cases = JSON.parse(gunzipSync(readFileSync(new URL(
   "./fixtures/ffmpeg-fftdnoiz-block.json.gz", import.meta.url
 ))).toString()) as {
@@ -25,7 +26,7 @@ for (const fixture of cases) {
     const outputs: Buffer[] = [];
     for (const profile of [{ block: 0, expectedHex: fixture.inputHex }, ...fixture.profiles]) {
       const args = [...fixture.args];
-      args[args.indexOf("-vf") + 1] = profile.block ? `fftdnoiz=sigma=40:block=${profile.block}` : "null";
+      args[args.indexOf("-vf") + 1] = profile.block ? `copy,fftdnoiz=sigma=40:block=${profile.block}` : "null";
       let stderr = "", reserved = 0, peak = 0, checks = 0;
       const result = await createFfmpegCommand().execute({
         command: "ffmpeg", args: ["-y", "-filter_threads", "1", ...args], fs, cwd: "/", env: {},

@@ -2765,7 +2765,10 @@ export class DurableExecution {
           state.frames.pop();
           const pending = state.frames.at(-1);
           if (frame.signal === "EXIT" && pending?.kind === "unwind") pending.status = frame.status;
-          if (frame.failure) return this.#completed(frame.failure, frame.failure.redirectFailure, frame.failure.statuses, true);
+          if (frame.failure) {
+            this.#eventSource = this.#source(frame.failure.script);
+            return this.#completed(frame.failure, frame.failure.redirectFailure, frame.failure.statuses, true);
+          }
           continue;
         }
         if (frame.kind === "redirect") {
@@ -6204,6 +6207,7 @@ export class DurableExecution {
       state.status !== 0 && !tested && !command.negate && state.frames.at(-1)?.kind !== 'unwind' &&
       (redirectFailure || ['simple', 'conditional', 'arithmetic-command', 'subshell', 'pipeline'].includes(command.kind))) {
       const trap = state.traps.ERR;
+      this.#eventSource = this.#source(trap.script);
       state.frames.push({ ...trap, kind: 'trap', signal: 'ERR', phase: 'enter', body: null, status: state.status,
         pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null), failure: { script: frame.script, list: frame.list, command: frame.command, redirectFailure,
           ...(frame.status === undefined ? {} : { status: frame.status }), ...(statuses === undefined ? {} : { statuses }) } });

@@ -9437,6 +9437,18 @@ format-196 dist tree; preserve that build until both ranges finish. The tests
 include completed host-effect counters and handler checkpoints. Delivery can
 proceed while this additional recovery qualification continues.
 
-Downloaded **0.0.269** matched revision/SHA-512 and passed **69 installed tests**,
+Downloaded **0.0.269** matched revision/SHA-512 and passed **59 installed tests**,
 seven background scenarios and **22 fresh cases / 251 restarts**. Its consumer
 was removed. Native RETURN-trap fixtures are being recorded for the next scope.
+
+Format **196** local `d25976449e9a0` was delivered as verified remote main
+`f757fa45339bcba5696a236913dfa3f412d6bb18`. Source fresh-process testing is
+still running; the dist tree must remain format 196. The next RETURN-trap
+fixtures cover ordinary and explicit returns, local bindings, sources, nested
+functions, handler changes, handler returns and status preservation. Native
+unbounded return-in-RETURN recursion is probed with an explicit small counter.
+
+An ERR event-origin follow-up reproduces and fixes dynamic trap-entry and
+failed-command completion source identities. It passed **375 focused tests**,
+lint, both typechecks, a separate build, and **one fresh case / 22 restarts**.
+The original format-196 source matrix still uses its unchanged dist tree.

@@ -617,3 +617,20 @@ test('ERR checkpoints reject a changed failure owner before invoking the handler
     assert.equal(failures, 1); assert.equal(handlers, 1);
   } finally { await fs.destroy(); }
 });
+
+test('ERR entry and completion events retain their own dynamic source after restore', async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand(), { name: 'false', execute: () => ({ exitCode: 1 }) }]);
+  const definition = "trap 'printf handled' ERR", source = `eval "${definition}"; false`;
+  let execution = new DurableExecution(source, { fs, commands });
+  const events: { kind: string; source: unknown; offset: number }[] = [];
+  try {
+    for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
+      const event = await execution.step();
+      if (event.kind === 'trap-enter' || event.kind === 'after-command' && event.offset === source.indexOf('false')) events.push({ kind: event.kind, source: event.source, offset: event.offset });
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'handled');
+    assert.deepEqual(events, [{ kind: 'trap-enter', source: definition, offset: 0 }, { kind: 'after-command', source, offset: source.indexOf('false') }]);
+  } finally { await fs.destroy(); }
+});

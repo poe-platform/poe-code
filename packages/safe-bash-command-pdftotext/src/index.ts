@@ -1212,7 +1212,8 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const navigationTitle = escapeHtmlXml(meta.title ?? stem.slice(stem.lastIndexOf("/") + 1));
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>${index ? "" : navigationTitle}</title></head>\n`
+                const author = !index && parsed.complex && meta.author ? `\n<meta name="author" content="${escapeHtmlXml(meta.author)}"/>\n` : "";
+                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>${index ? "" : navigationTitle}</title>${author}</head>\n`
                     + [...htmlNavigationBody(stem, firstPage, endPage, index, parsed.complex, outlineTree.length > 0)].join("");
                 files.set(name, encodeHtmlOutput(navigation, encoding));
             }

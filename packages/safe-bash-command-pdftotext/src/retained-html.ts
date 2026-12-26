@@ -194,7 +194,17 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     async function* navigation(index: boolean, hasOutline = false) {
       yield `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>`;
       if (!index) yield* title(plan.outPath.slice(plan.outPath.lastIndexOf("/") + 1, -5));
-      yield '</title></head>\n';
+      yield '</title>';
+      if (!index && plan.complex) {
+        let opened = false;
+        for await (const part of doc.streamInfoValue("Author")) {
+          if (!part) continue;
+          if (!opened) { yield '\n<meta name="author" content="'; opened = true; }
+          yield escapeHtmlXml(part);
+        }
+        if (opened) yield '"/>\n';
+      }
+      yield '</head>\n';
       yield* htmlNavigationBody(plan.outPath.slice(0, -5), plan.firstPage, endPage, index, plan.complex, hasOutline);
     }
     async function* markup(pages: AsyncIterable<PdfRetainedPage> | Iterable<PdfRetainedPage> = doc.pages()) {

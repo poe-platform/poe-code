@@ -12,6 +12,21 @@ import { SourceModuleGraph } from "./source-graph.js";
 
 afterEach(() => vi.restoreAllMocks());
 
+it("keeps unused declarations deferred through source graph evaluation", async () => {
+  const budget = new Budget();
+  const lease = budget.acquireCompileOwner();
+  const compilation = new CompileScope(lease.owner);
+  const scope = new Scope(createBuiltinBindings({budget, compileOwner: lease.owner}));
+  const graph = new SourceModuleGraph({scope, budget, compilation,
+    modules: createModuleEnvironment(undefined, {budget, compileOwner: lease.owner}),
+    resolver: () => ({id: "entry", source: "function unused(){return 1} export const value=2;"})});
+  const create = vi.spyOn(asyncInterpreter, "createInterpretedClosure");
+  try {
+    expect((await graph.import("entry", "<host>")).value).toBe(2);
+    expect(create.mock.calls.length).toBe(0);
+  } finally {graph.close(); compilation.dispose(); lease.release();}
+});
+
 it.each(["ordinary", "source-reference"] as const)(
   "keeps %s function hoisting eager",
   async (mode) => {

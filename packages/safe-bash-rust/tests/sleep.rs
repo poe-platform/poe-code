@@ -14,12 +14,16 @@ fn shell() -> Shell {
 }
 
 #[test]
-fn sleep_bare_terminator_matches_recorded_reference() {
-    // Recorded GNU coreutils 9.7-3 result: status 0 and empty output for ["--"].
-    // Keep the original missing-argument refusal distinct; no native command in CI.
+fn sleep_missing_operand_and_bare_terminator_match_recorded_reference() {
+    // Recorded GNU coreutils 9.7-3 C-locale results for [] and ["--"].
+    // No live native command in CI.
     for (command, exit_code, stderr) in [
         ("sleep --", 0, ""),
-        ("sleep", 1, "sleep: missing operand\n"),
+        (
+            "sleep",
+            1,
+            "sleep: missing operand\nTry 'sleep --help' for more information.\n",
+        ),
     ] {
         let result = shell().exec(command).unwrap();
         assert_eq!(result.exit_code, exit_code, "{command}");

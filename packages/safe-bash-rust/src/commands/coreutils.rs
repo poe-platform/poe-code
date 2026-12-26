@@ -27446,7 +27446,10 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         operands.push(a.as_str());
     }
     if args.is_empty() {
-        return err_out("sleep: missing operand\n", 1);
+        return err_out(
+            "sleep: missing operand\nTry 'sleep --help' for more information.\n",
+            1,
+        );
     }
 
     let mut parsed = Vec::with_capacity(operands.len());

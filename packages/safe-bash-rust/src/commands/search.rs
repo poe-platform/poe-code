@@ -1555,7 +1555,13 @@ impl ZeroRegex {
         } else {
             (self.literal.as_deref(), text)
         };
-        let literal = literal.filter(|_| !self.unicode_word_regexp || text.is_ascii());
+        // Text-mode matching decodes invalid bytes as U+FFFD. A raw byte
+        // literal search cannot find those replacement characters.
+        let literal = literal.filter(|_| {
+            (!self.unicode_word_regexp || text.is_ascii())
+                && !(matches!(self.search, RxSearch::Rg { binary_text: true, .. })
+                    && std::str::from_utf8(text).is_err())
+        });
         if self.word_regexp
             && let Some(literal) = literal
         {

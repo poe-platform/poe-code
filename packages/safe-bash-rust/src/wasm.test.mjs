@@ -15158,7 +15158,7 @@ test("rg searches invalid UTF-8 at its original byte offsets and writes original
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/blob",data);
   const js = new Shell({cwd:"/",fs}).use(agentCommands());
-  const rs = new RustWasmBash({cwd:"/",files:{"/blob":data}});
+  const rs = new RustWasmBash({cwd:"/",forceNative:true,files:{"/blob":data}});
   try {
     for (const [options,expected,filter] of [
       ["-ob .",[49,58,97,10,50,58,195,169,10]],

@@ -725,12 +725,21 @@ export async function evaluateNode(
     if (!resumingCheckpoint) emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
     const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
-    if (completion.type === "throw") throw completion.value;
+    if (completion.type === "throw") {
+      if (isFatalSandboxError(completion.value) || completion.value instanceof HostCallResumabilityError) throw completion.value;
+      return createThrowCompletion(completion.value, context.budget, context.callStack, node.span);
+    }
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
   }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
     ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
-  if (checkpoint !== undefined) await checkpoint;
+  if (checkpoint !== undefined) {
+    try {await checkpoint;}
+    catch (error) {
+      if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
+      return createThrowCompletion(error, context.budget, context.callStack, node.span);
+    }
+  }
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
   if (context.inferredName !== undefined && node.type !== "ClassExpression" &&

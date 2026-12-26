@@ -1,0 +1,9 @@
+{
+  "reference": "Recorded LibreOffice WASM port 0.2.0, LO commit 7528c0d406012e10c6ce34c3f24bf277302ec695. Only paragraph text/order and next-page section properties are compared; no live reference execution.",
+  "reference_docx_sha256": "954cf066902226128e9e5455a7057a4b93c6f70483a23b740f90621266895d6e",
+  "input": "{\\rtf1\\ansi First\\sect\\sectd\\sbkpage Second}",
+  "paragraphs": [
+    { "text": "First", "section": "nextPage" },
+    { "text": "Second", "section": null }
+  ]
+}

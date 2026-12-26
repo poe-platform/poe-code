@@ -184,7 +184,30 @@ pub(super) enum Block {
     Preformatted(String),
     Table(Vec<Vec<String>>),
     PageBreak,
+    SectionBreak(&'static str),
 }
+pub(super) fn rtf_blocks(input: &str, budget: &crate::ExecutionBudget) -> Result<Vec<Block>, String> {
+    let rendered = crate::commands::structured::read_rtf_text(input, budget)?;
+    let mut blocks = Vec::new();
+    let mut start = 0;
+    for (end, kind) in rendered.sections {
+        // A section terminates the current paragraph, including an empty one
+        // after an explicit \par. Keep its metadata separate from visible text.
+        for line in rendered.text[start..end].split('\n') {
+            blocks.push(Block::Text(line.trim().to_owned(), blocks.is_empty()));
+        }
+        blocks.push(Block::SectionBreak(kind));
+        start = end;
+    }
+    for line in rendered.text[start..].lines() {
+        blocks.push(Block::Text(line.trim().to_owned(), blocks.is_empty()));
+    }
+    if matches!(blocks.last(), Some(Block::SectionBreak(_))) {
+        blocks.push(Block::Text(String::new(), false));
+    }
+    Ok(blocks)
+}
+
 fn html_blocks(source: &str) -> Option<Vec<Block>> {
     #[derive(Default)]
     struct Table {
@@ -628,7 +651,7 @@ pub(super) fn text(blocks: &[Block], separator: &str) -> String {
                 .map(|r| r.join("\t"))
                 .collect::<Vec<_>>()
                 .join("\n"),
-            Block::PageBreak => return None,
+            Block::PageBreak | Block::SectionBreak(_) => return None,
         }))
         .collect::<Vec<_>>();
     lines.join(separator) + "\n"
@@ -640,7 +663,7 @@ pub(super) fn html(blocks: &[Block], title: &str) -> String {
     );
     for b in blocks {
         match b {
-            Block::PageBreak => {}
+            Block::PageBreak | Block::SectionBreak(_) => {}
             Block::Preformatted(t) => {
                 writeln!(out, "<pre>{}</pre>", html_escape_str(t)).unwrap();
             }
@@ -675,9 +698,9 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
         r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
     );
     let mut page_break = false;
-    let paragraph = |xml: &mut String, heading, page_break: &mut bool| {
+    let paragraph = |xml: &mut String, heading, page_break: &mut bool, section: Option<&str>| {
         xml.push_str("<w:p>");
-        if heading || *page_break {
+        if heading || *page_break || section.is_some() {
             xml.push_str("<w:pPr>");
             if heading {
                 xml.push_str(r#"<w:pStyle w:val="Heading1"/>"#);
@@ -685,15 +708,23 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
             if std::mem::take(page_break) {
                 xml.push_str("<w:pageBreakBefore/>");
             }
+            if let Some(kind) = section {
+                write!(xml, "<w:sectPr><w:type w:val=\"{kind}\"/></w:sectPr>").unwrap();
+            }
             xml.push_str("</w:pPr>");
         }
     };
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
         let heading = matches!(block, Block::Text(_, true));
         match block {
             Block::PageBreak => page_break = true,
+            Block::SectionBreak(_) => {}
             Block::Text(t, _) => {
-                paragraph(&mut xml, heading, &mut page_break);
+                let section = match blocks.get(index + 1) {
+                    Some(Block::SectionBreak(kind)) => Some(*kind),
+                    _ => None,
+                };
+                paragraph(&mut xml, heading, &mut page_break, section);
                 xml.push_str("<w:r>");
                 for (index, line) in t.split('\n').enumerate() {
                     if index > 0 {
@@ -708,7 +739,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
             }
             Block::Preformatted(t) => {
                 for line in t.split('\n') {
-                    paragraph(&mut xml, false, &mut page_break);
+                    paragraph(&mut xml, false, &mut page_break, None);
                     write!(
                         xml,
                         "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
@@ -726,7 +757,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     xml.push_str("<w:tr>");
                     for c in row {
                         xml.push_str("<w:tc>");
-                        paragraph(&mut xml, false, &mut page_break);
+                        paragraph(&mut xml, false, &mut page_break, None);
                         write!(
                             xml,
                             "<w:r><w:t>{}</w:t></w:r></w:p></w:tc>",

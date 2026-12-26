@@ -9804,6 +9804,11 @@ fn gnu_latex_remap(code: u32) -> Option<&'static str> {
     }
 }
 
+pub(super) struct RenderedRtf {
+    pub(super) text: String,
+    pub(super) sections: Vec<(usize, &'static str)>,
+}
+
 fn render_rtf_events(
     events: &[RtfEvent],
     format: &str,
@@ -9811,7 +9816,7 @@ fn render_rtf_events(
     quiet: bool,
     noremap: bool,
     inline: bool,
-) -> Result<String, String> {
+) -> Result<RenderedRtf, String> {
     if gnu_profile {
         let mut out = String::new();
         let mut started = false;
@@ -9962,7 +9967,10 @@ fn render_rtf_events(
                 _ => {}
             }
         }
-        return Ok(out);
+        return Ok(RenderedRtf {
+            text: out,
+            sections: Vec::new(),
+        });
     }
 
     let html = format == "html";
@@ -9992,6 +10000,7 @@ fn render_rtf_events(
     let mut run_style = Style::default();
     let mut out = String::new();
     let mut has_event = false;
+    let mut sections = Vec::new();
 
     let styled = |text: &str,
                   st: &Style,
@@ -10204,6 +10213,20 @@ fn render_rtf_events(
                     )?);
                 }
                 match name.as_str() {
+                    "sect" if !html => sections.push((out.len(), "nextPage")),
+                    "sectd" | "sbkpage" | "sbknone" | "sbkcol" | "sbkeven" | "sbkodd" if !html => {
+                        // RTF section properties after \sect describe the new
+                        // section's start; DOCX stores it on the preceding paragraph.
+                        if let Some((_, kind)) = sections.last_mut() {
+                            *kind = match name.as_str() {
+                                "sbknone" => "continuous",
+                                "sbkcol" => "nextColumn",
+                                "sbkeven" => "evenPage",
+                                "sbkodd" => "oddPage",
+                                _ => "nextPage",
+                            };
+                        }
+                    }
                     "plain" => style = Style::default(),
                     "f" | "deff" => {
                         if let Some(p) = parameter {
@@ -10303,7 +10326,22 @@ fn render_rtf_events(
         }
         out.push_str("</body></html>");
     }
-    Ok(out)
+    Ok(RenderedRtf {
+        text: out,
+        sections,
+    })
+}
+
+pub(super) fn read_rtf_text(input: &str, budget: &ExecutionBudget) -> Result<RenderedRtf, String> {
+    if input.len() > budget.limits.max_memory_bytes {
+        return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+            "maxMemoryBytes",
+            budget.limits.max_memory_bytes,
+        )));
+    }
+    let tokens = tokenize_rtf_bytes(input.as_bytes())?;
+    let events = extract_rtf_events(&tokens)?;
+    render_rtf_events(&events, "text", false, false, false, false)
 }
 
 fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
@@ -10463,7 +10501,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         Ok(s) => s,
         Err(e) => return err_out(&format!("unrtf: {e}\n"), 1),
     };
-    ok_out(&out)
+    ok_out(&out.text)
 }
 
 fn parse_csv_rows(text: &str, delim: char) -> Vec<Vec<String>> {

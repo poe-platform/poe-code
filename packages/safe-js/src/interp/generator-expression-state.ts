@@ -6,7 +6,7 @@ import type { SandboxIterator, IteratorSnapshot, IteratorAwaitState } from "./it
 export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIterator | IteratorSnapshot> =
   | { kind: "class"; phase: "heritage" | "keys"; scope: S; parent: T; prototypeParent: T; keys: T[]; index: number }
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
-  | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I;
+  | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T};
       phase?: "await" | "close" | "return"; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
   | { kind: "declaration"; index: number }
   | { kind: "pattern-source"; value: T }

@@ -714,7 +714,7 @@ export async function evaluateNode(
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  const resumingCall = resumedExpression !== undefined && (resumedExpression.kind === "for-of-iterator"
+  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate")
     ? resumedExpression.call?.frame !== undefined : "frame" in resumedExpression && resumedExpression.frame !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
@@ -2342,7 +2342,7 @@ async function evaluateForOfIterator(
   const iterator = saved === undefined
     ? await acquireSandboxIterator(value, context.budget, createCoercionContext(context), node.await, context.signal)
     : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
-        saved.phase === "close" ? saved.call?.callee : undefined) : saved.iterator;
+        saved.phase === "close" && saved.call !== undefined ? {method: "return", callee: saved.call.callee} : undefined) : saved.iterator;
   if (iterator === undefined) {
     throw new TypeError(`${String(value)} is not a supported iterable`);
   }
@@ -3120,6 +3120,7 @@ async function evaluateYieldDelegate(
     return argument;
   }
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
+  const savedMethod = saved?.phase === "close" ? "return" : saved?.completion?.type;
   const iterator = saved === undefined ? await acquireSandboxIterator(
     argument.value,
     context.budget,
@@ -3127,7 +3128,9 @@ async function evaluateYieldDelegate(
     context.asyncGenerator,
     context.signal
   ) : "kind" in saved.iterator
-    ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal)
+    ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
+        saved.call !== undefined && (savedMethod === "return" || savedMethod === "throw")
+          ? {method: savedMethod, callee: saved.call.callee} : undefined)
     : saved.iterator;
   if (iterator === undefined) {
     throw new TypeError(`${String(argument.value)} is not a supported iterable`);
@@ -3140,6 +3143,19 @@ async function evaluateYieldDelegate(
   };
   if (node.nodeId !== undefined) context = { ...context,
     generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
+  let restoredCall = saved?.call;
+  if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
+    iterator.invokeOperation = async (callee, thisValue, args) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args]} : {...restoredCall};
+      restoredCall = undefined;
+      if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid delegated iterator call continuation.");
+      state.call = call;
+      try {
+        return await invokeSandboxClosure(call.callee, call.args, context,
+          [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
+          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame);
+      } finally {delete state.call;}
+    };
   if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined)
     iterator.awaitValue = (value, awaitState) => {
       state.awaitState = awaitState;
@@ -3170,7 +3186,7 @@ async function evaluateYieldDelegate(
     while (true) {
       const method = completion.type === "normal" ? "next" : completion.type;
       let result: IteratorResult<SandboxValue>;
-      if (resumeOperation) {
+      if (resumeOperation && saved?.call === undefined) {
         resumeOperation = false;
         if (iterator.resumeAwait === undefined || iterator.awaitValue === undefined || saved?.awaitState === undefined)
           throw new TypeError("Missing delegated iterator await continuation.");
@@ -3178,10 +3194,12 @@ async function evaluateYieldDelegate(
         if (saved.phase === "close") throw new TypeError("Delegated iterator does not provide a throw method.");
         context.generatorResume = undefined;
       } else {
-        const iteratorMethod = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
+        const closing = resumeOperation && saved?.phase === "close";
+        resumeOperation = false;
+        const iteratorMethod = closing ? undefined : iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
         if (iteratorMethod === undefined) {
           if (completion.type === "throw") {
-            if (iterator.awaitValue !== undefined) {state.phase = "close"; state.completion = completion;}
+            state.phase = "close"; state.completion = completion;
             await closeIterator(iterator, false, context.asyncGeneratorFrame === undefined ? suspendJob
               : async pending => await suspendAsyncFunctionValue(createSandboxPromise(pending as Promise<SandboxValue>), node, context, undefined, createCoercionContext(context)) as Awaited<typeof pending>);
             throw new TypeError("Delegated iterator does not provide a throw method.");
@@ -3196,7 +3214,7 @@ async function evaluateYieldDelegate(
           }
           return generatorCompletionResult(completion);
         }
-        if (iterator.awaitValue !== undefined) {state.phase = "await"; state.completion = completion;}
+        state.phase = "await"; state.completion = completion;
         const pendingResult = Promise.resolve(iteratorMethod(completion.value));
         result = context.asyncGeneratorFrame !== undefined && iterator.awaitValue === undefined
           ? await suspendAsyncFunctionValue(createSandboxPromise(pendingResult as unknown as Promise<SandboxValue>), node, context, undefined, createCoercionContext(context)) as unknown as IteratorResult<SandboxValue>
@@ -3232,6 +3250,7 @@ async function evaluateYieldDelegate(
       context.generatorResume = undefined;
     }
   } finally {
+    delete iterator.invokeOperation;
     delete iterator.awaitValue;
     releaseIterator();
   }
@@ -5125,7 +5144,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number}
@@ -5135,7 +5154,7 @@ function createCallFrameExecutor(
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
-  const evalCall = node.type !== "ForOfStatement" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
+  const evalCall = node.type !== "ForOfStatement" && node.type !== "YieldExpression" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.has(callee);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
@@ -5149,7 +5168,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "ForOfStatement") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

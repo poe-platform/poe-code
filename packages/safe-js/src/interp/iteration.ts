@@ -76,10 +76,10 @@ export function mapIteratorSnapshot<T, U>(snapshot: IteratorSnapshot<T>, map: (v
     : { ...snapshot, value: map(snapshot.value) };
 }
 
-export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedReturn?: SandboxValue): Promise<SandboxIterator> {
+export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedOperation?: {method: "return" | "throw"; callee: SandboxValue}): Promise<SandboxIterator> {
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be restored.");
-  if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal, savedReturn);
-  if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal, savedReturn), budget, signal, context);
+  if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal, savedOperation);
+  if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal, savedOperation), budget, signal, context);
   if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
     ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),
@@ -175,7 +175,7 @@ export async function getSandboxIteratorFromMethod(
   return guestIterator(iterator, next, asyncProtocol, budget, context, signal);
 }
 
-function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol: boolean, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedReturn?: SandboxValue): SandboxIterator {
+function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol: boolean, budget: Budget, context: SandboxCallContext, signal?: AbortSignal, savedOperation?: {method: "return" | "throw"; callee: SandboxValue}): SandboxIterator {
   const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
     if (state.kind !== "result") throw new TypeError("Invalid async iterator await state.");
     const result = await value();
@@ -206,10 +206,10 @@ function guestIterator(iterator: SandboxValue, next: SandboxValue, asyncProtocol
     snapshot: () => ({ kind: "guest", value: iterator, next, async: asyncProtocol }),
     next: (...args) => invoke(next, args),
     getOperation: async (method) => {
-      // A suspended close has already read the observable return property.
-      const operation = method === "next" ? next : method === "return" && savedReturn !== undefined
-        ? savedReturn : await context.getProperty!(iterator, method);
-      if (method === "return") savedReturn = undefined;
+      // A suspended operation has already read its observable method property.
+      const operation = method === "next" ? next : method === savedOperation?.method
+        ? savedOperation.callee : await context.getProperty!(iterator, method);
+      if (method === savedOperation?.method) savedOperation = undefined;
       return method !== "next" && (operation === undefined || operation === null)
         ? undefined
         : (...args) => invoke(operation, args);

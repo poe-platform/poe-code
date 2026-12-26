@@ -1489,16 +1489,34 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           if (Object.hasOwn(expression, "referenceObject") && expression.phase !== "binding") throw new TypeError("Invalid prepared object pattern reference.");
         } else if (expression.kind === "for-of-array" || expression.kind === "for-of-iterator" || expression.kind === "array-pattern" || expression.kind === "yield-delegate") {
           if (expression.kind === "yield-delegate") {
-            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion"]);
+            fields(expression, ["kind", "async", "value", "current", "iterator"], ["phase", "awaitState", "completion", "call"]);
             if (typeof expression.async !== "boolean") throw new TypeError("Invalid delegated yield protocol.");
             if (expression.phase !== undefined) {
-              if (!["await", "close", "return"].includes(String(expression.phase)) || expression.async !== true || node.awaitPhase !== "await" || node.yieldNodeId !== Number(id))
+              if (!["await", "close", "return"].includes(String(expression.phase)) || (expression.call === undefined && (expression.async !== true || node.awaitPhase !== "await")) || node.yieldNodeId !== Number(id))
                 throw new TypeError("Invalid delegated iterator wait position.");
               const completion = record(expression.completion);
               fields(completion, ["type", "value"]);
               if (!["normal", "return", "throw"].includes(String(completion.type)) || (expression.phase === "close" && completion.type !== "throw") || (expression.phase === "return" && completion.type !== "return"))
                 throw new TypeError("Invalid delegated iterator completion.");
-              if (expression.phase === "return") {
+              if (expression.call !== undefined) {
+                if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
+                const call = record(expression.call);
+                fields(call, ["callee", "thisValue", "args", "frame"]);
+                callable(call.callee);
+                const args = array(reference(call.args, ["array"]).items);
+                if (expression.phase === "close" ? args.length !== 0 : args.length !== 1)
+                  throw new TypeError("Invalid delegated call arguments.");
+                if (expression.phase !== "close" && !Object.is(args[0], completion.value)) {
+                  const actual = record(args[0]);
+                  const expected = record(completion.value);
+                  const entries = Object.entries(expected);
+                  if (entries.length !== Object.keys(actual).length || entries.some(([key, value]) => !Object.is(actual[key], value)))
+                    throw new TypeError("Invalid delegated call argument value.");
+                }
+                const frame = reference(call.frame, ["guest-generator"]);
+                if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
+                  throw new TypeError("Invalid delegated call frame.");
+              } else if (expression.phase === "return") {
                 if (expression.awaitState !== undefined) throw new TypeError("Unexpected delegated return iterator state.");
               } else {
               const awaiting = record(expression.awaitState);
@@ -1511,7 +1529,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
                   throw new TypeError("Invalid delegated async-from-sync continuation.");
               } else throw new TypeError("Invalid delegated iterator await kind.");
               }
-            } else if (expression.awaitState !== undefined || expression.completion !== undefined)
+            } else if (expression.awaitState !== undefined || expression.completion !== undefined || expression.call !== undefined)
               throw new TypeError("Unexpected delegated iterator continuation fields.");
           } else if (expression.kind === "array-pattern") {
             fields(expression, ["kind", "phase", "index", "done", "current", "iterator"], ["referenceObject", "referenceKey", "privateName", "referenceScope", "referenceUnresolvable", "superReceiver"]);
@@ -1566,7 +1584,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               protocol = true;
             }
             if (((expression.kind === "for-of-iterator" && expression.awaitState !== undefined && (expression.phase === "next" || expression.phase === "close")) ||
-                 (expression.kind === "yield-delegate" && expression.phase !== undefined && expression.phase !== "return")) &&
+                 (expression.kind === "yield-delegate" && expression.call === undefined && expression.phase !== undefined && expression.phase !== "return")) &&
                 record(expression.awaitState).kind !== (depth === 1 ? "value" : "result"))
               throw new TypeError("Iterator await state does not match its adapter.");
             if (iterator.kind === "guest") {
@@ -1836,7 +1854,7 @@ export function validateGuestHeapGraphs(
     if (node.kind !== "guest-generator") continue;
     if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
-      const frame = expression.kind === "for-of-iterator" ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
+      const frame = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate") ? (expression.call as {frame?: unknown} | undefined)?.frame : expression.frame;
       if (frame === undefined) continue;
       const child = String(record(frame).id);
       if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");

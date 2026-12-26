@@ -131,6 +131,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         });
       } finally { stopListening?.(); }
       check();
+      // UTF-8 uses at least one byte per UTF-16 code unit, including lone surrogates.
+      bound(library.source.length, limits.sourceBytes - sourceBytes, 'source');
       sourceBytes += encoder.encode(library.source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
       loadedLibraries.set(name, library);

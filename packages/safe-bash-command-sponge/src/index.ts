@@ -1,5 +1,6 @@
 import { spongeDiagnostic } from "./diagnostics.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { resolveFuseParent, scopeFuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { FsError } from "safe-bash-contracts";
@@ -9,14 +10,17 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
+  concatShellValues,
   getCommandArguments,
   readBytes,
+  shellValueBytes,
   writeBytes,
   writeText,
   type ByteSource,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
+  type ShellValue,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
@@ -55,12 +59,12 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         context.inputBudget?.check(inputBytes += bytes);
       };
       context.signal.throwIfAborted();
-      const args = getCommandArguments(context).args;
+      const args = getCommandArguments(context);
       let append = false;
-      const files: string[] = [];
+      const files: ShellValue[] = [];
       let endOfOptions = false;
 
-      for (const arg of args) {
+      for (const [index, arg] of args.args.entries()) {
         if (!endOfOptions && arg === "--") {
           endOfOptions = true;
           continue;
@@ -79,7 +83,7 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
           }
           continue;
         }
-        files.push(arg);
+        files.push(args.values[index]!);
         if (context.env.POSIXLY_CORRECT !== undefined) break;
       }
 
@@ -124,14 +128,15 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         }
 
         const target = files[0]!;
+        const targetBytes = shellValueBytes(target);
         // Keep traversal components so the filesystem checks each directory before writing.
-        const targetPath = target.startsWith("/") ? target : `${context.cwd}/${target}`;
+        const targetPath = new BytePath(targetBytes[0] === 47 ? targetBytes : shellValueBytes(concatShellValues([`${context.cwd}/`, target])));
         const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
         context.registerCleanup?.(() => fs.destroy());
         try {
           operation = "error opening output file";
           const parent = await resolveFuseParent(fs, targetPath, { signal: context.signal });
-          if (parent.trailingSlash) throw new FsError("ENOTDIR", { path: targetPath });
+          if (parent.trailingSlash) throw new FsError("ENOTDIR");
           let existing: FuseEntry | undefined;
           try { existing = await fs.lookup(parent.ino, parent.name, { signal: context.signal }); }
           catch (error) {

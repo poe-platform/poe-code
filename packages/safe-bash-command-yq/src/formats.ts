@@ -79,33 +79,42 @@ async function properties(text: string, work: NativeWork): Promise<Value> {
       if (state === "key") key += char;
       else value += char;
     }
-    // A path needs a root plus a key and value node for every component.
-    // Check its minimum size before materializing any part of that path.
+    // Check the whole path's depth before materializing it.
     let depth = 1;
     work.depth(depth);
-    if (1 + 2 * depth > work.limits.maxParserNodes) throw new MikeError("yq limit exceeded: maxParserNodes");
     for (let index = 0; index < key.length; index++) {
       { const t = work.tick(); if (t) await t; }
       if (key[index] !== ".") continue;
       work.depth(++depth);
-      if (1 + 2 * depth > work.limits.maxParserNodes) throw new MikeError("yq limit exceeded: maxParserNodes");
     }
-    let target = result;
+    let target: Value[] | { [key: string]: Value } = result;
     let start = 0;
     while (true) {
       { const t = work.tick(); if (t) await t; }
       const dot = key.indexOf(".", start);
       const component = key.slice(start, dot < 0 ? key.length : dot);
-      if (dot < 0) {
-        admit(Object.hasOwn(target, component) ? 1 : 2);
-        target[component] = value;
-        break;
+      let child: Value | undefined = Array.isArray(target) ? target[Number(component)] : target[component];
+      if (dot < 0 || child == null || typeof child !== "object") {
+        if (Array.isArray(target)) {
+          if (!/^\d+$/.test(component)) throw new MikeError(`invalid props array index: ${component}`);
+          const index = Number(component);
+          // Admit every sparse slot before growing the array.
+          admit(Math.max(1, index + 1 - target.length));
+          if (!Number.isSafeInteger(index) || index >= 0xffffffff) throw new MikeError(`invalid props array index: ${component}`);
+          while (target.length < index) {
+            { const t = work.tick(); if (t) await t; }
+            target.push(null);
+          }
+        } else admit(Object.hasOwn(target, component) ? 1 : 2);
+        const nextDot = key.indexOf(".", dot + 1);
+        child = dot < 0 ? value
+          : /^\d+$/.test(key.slice(dot + 1, nextDot < 0 ? key.length : nextDot)) ? []
+          : Object.create(null) as { [key: string]: Value };
+        if (Array.isArray(target)) target[Number(component)] = child;
+        else target[component] = child;
       }
-      if (!mapping(target[component] ?? null)) {
-        admit(Object.hasOwn(target, component) ? 1 : 2);
-        target[component] = Object.create(null) as Value;
-      }
-      target = target[component] as { [key: string]: Value };
+      if (child === null || typeof child !== "object") break;
+      target = child;
       start = dot + 1;
     }
   }

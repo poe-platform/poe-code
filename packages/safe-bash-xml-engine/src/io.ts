@@ -48,11 +48,13 @@ export async function* readXmlChunks(
         while (offset < (bytes?.length ?? 0)) {
           pending += String.fromCharCode(bytes![offset++]!);
           if (pending.length === 1 && (pending.charCodeAt(0) === 0xff || pending.charCodeAt(0) === 0xfe)) continue;
-          if (pending.charCodeAt(0) === 0xff && pending.charCodeAt(1) === 0xfe) {
+          // XML's four-byte signatures identify BOMless explicit-endian UTF-16.
+          if (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending))) continue;
+          if (pending === "<\0?\0" || (pending.charCodeAt(0) === 0xff && pending.charCodeAt(1) === 0xfe)) {
             budget.inputEncoding = "UTF-16LE";
             break;
           }
-          if (pending.charCodeAt(0) === 0xfe && pending.charCodeAt(1) === 0xff) {
+          if (pending === "\0<\0?" || (pending.charCodeAt(0) === 0xfe && pending.charCodeAt(1) === 0xff)) {
             budget.inputEncoding = "UTF-16BE";
             break;
           }
@@ -80,6 +82,7 @@ export async function* readXmlChunks(
         }
         if (bytes && offset === bytes.length &&
           ("<?xml".startsWith(pending) ||
+           (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending))) ||
            (pending.startsWith("<?xml") && " \t\r\n".includes(pending[5]!) && !pending.endsWith("?>")) ||
            (pending.length === 1 && (pending.charCodeAt(0) === 0xff || pending.charCodeAt(0) === 0xfe)))) return "";
         decoder = new TextDecoder(budget.inputEncoding, { fatal: true });

@@ -12,23 +12,32 @@ const runtime: XmlCommandRuntime = {
   writeDiagnostic: async () => {}
 };
 
-for (const little of [true, false]) test(`XML decodes split UTF-16 BOM and code units (little=${little})`, async () => {
-  const text = '<?xml version="1.0" encoding="UTF-16"?><r>é😀</r>';
-  const bytes = new Uint8Array(2 + text.length * 2);
+for (const little of [true, false]) for (const bom of [true, false]) for (const size of [1, 3]) {
+test(`XML decodes fragmented UTF-16 (little=${little}, bom=${bom}, size=${size})`, async () => {
+  const encoding = little ? "UTF-16LE" : "UTF-16BE";
+  const text = `<?xml version="1.0" encoding="${bom ? "UTF-16" : encoding}"?><r>café Ł € 日本 😀</r>`;
+  const offset = bom ? 2 : 0;
+  const bytes = new Uint8Array(offset + text.length * 2);
   const view = new DataView(bytes.buffer);
-  view.setUint16(0, 0xfeff, little);
-  for (let i = 0; i < text.length; i++) view.setUint16(2 + i * 2, text.charCodeAt(i), little);
+  if (bom) view.setUint16(0, 0xfeff, little);
+  for (let i = 0; i < text.length; i++) view.setUint16(offset + i * 2, text.charCodeAt(i), little);
   const context = {
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
-      const reused = new Uint8Array(1);
-      for (const byte of bytes) { reused[0] = byte; yield reused; }
+      const reused = new Uint8Array(size);
+      for (let i = 0; i < bytes.length; i += size) {
+        const part = bytes.subarray(i, i + size);
+        reused.set(part);
+        yield reused.subarray(0, part.length);
+      }
     } }
   } as unknown as CommandContext;
   const budget = new XmlBudget(resolveXmlQueryLimits(), context.signal, runtime.yieldTurn);
   assert.equal(await readXmlInput(context, undefined, budget, runtime), text);
   assert.equal(budget.inputBytes, bytes.length);
+  assert.equal(budget.inputEncoding, encoding);
 });
+}
 
 for (const bytes of [[0xff], [0xff, 0xfe, 0x3c], [0xfe, 0xff, 0xd8, 0x00], [0xc3]]) {
   test(`XML rejects incomplete encoded input ${bytes}`, async () => {

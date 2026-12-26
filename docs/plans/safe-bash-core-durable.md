@@ -9539,3 +9539,26 @@ fixtures. **521 focused tests** passed. Lint/typechecks and separate build passe
 `out/durable-variable-trace-reference-runtime`. Snapshot format stays **199**.
 Native DEBUG scope/status/control probes were recorded for the next work; no
 DEBUG implementation has been claimed.
+
+Format **199** nameref follow-up local `111e9ebf9e9b9` was delivered as verified
+remote main `9d4f06fc11837e7c0b008f751fd22c4dc59a3a6e`. Root **51979852997**,
+publisher **51979853082** and Pages **51979853015** passed. Its **15 cases / 336
+fresh-process restarts** passed against the separate source runtime. Downloaded
+**0.0.275** qualification is running. Downloaded **0.0.274** matched revision and
+SHA-512, passed **138 installed tests**, seven background scenarios and **35
+cases / 772 restarts**; its consumer was removed. Downloaded **0.0.272** completed
+**553 installed tests**, seven background scenarios and **94 cases / 4,277
+restarts**, matching source evidence; its consumer was removed.
+
+Format **200** implements DEBUG handlers using AST frame observations. Hooks run
+before expansions, at function entry, loop headers, conditional/arithmetic
+commands and case selection. Pipeline simple-stage hooks run in the parent before
+launch; lastpipe and background launches retain whether the hook already ran.
+Function/source hiding, functrace inheritance, handler replacement, nested
+substitution suppression and deferred break/continue transfers are covered by
+native fixtures. Observed commands and deferred transfers are checked on restore.
+**228 focused tests**, **11,618 full tests**, lint, both typechecks and build pass.
+The **114-case** fresh-process matrix is running against normal dist (200); do not
+rebuild that tree until it completes. The runner carries redirected file bytes
+and borrowed file bindings across processes. BASH_COMMAND and extdebug remain
+unimplemented; native BASH_COMMAND evidence is ready for the next scope.

@@ -133,7 +133,7 @@ export type Frame = (
   | { kind: 'kill'; script: number; list: number; command: number; phase: 'select' | 'deliver' | 'finish'; args: Value[]; index: number; selected: string[]; cursor: number; status: number }
   | { kind: 'signal-list'; script: number; list: number; command: number; phase: 'write' | 'finish'; args: Value[]; index: number; status: number }
   | { kind: 'trap-command'; script: number; list: number; command: number; phase: 'apply' | 'finish';
-      args: Value[]; index: number; action: Value | null; names: (Signal | 'EXIT' | 'ERR' | 'RETURN')[] | null; status: number }
+      args: Value[]; index: number; action: Value | null; names: (Signal | 'EXIT' | 'ERR' | 'RETURN' | 'DEBUG')[] | null; status: number }
   | { kind: 'declaration'; reference?: number; script: number; list: number; command: number; phase: 'next' | 'apply' | 'function' | 'array' | 'error' | 'listing' | 'finish';
       indexedUnset?: true; associativeUnset?: true;
       visible?: { name: string; base: Value | null; local?: number };
@@ -156,12 +156,12 @@ export type Frame = (
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; script: number; list: number; origin?: number; reading?: true; translating?: number }
-  | { kind: "and-or"; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
+  | { kind: "and-or"; debugFlow?: { script: number; list: number; command: number; action: "break" | "continue"; target: number }; invertedErrexit?: true; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
-  | { kind: "call"; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "call"; debugTrap?: TrapDefinition | null; traced: boolean; returning?: { status: number; prior: number; handled: boolean }; returnTrap?: TrapDefinition | null; errorTrap?: TrapDefinition | null; stacked?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }>; callback?: true }
-  | { kind: "source"; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }> }
-  | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
+  | { kind: "source"; debugTrap?: TrapDefinition | null; emptyStatus?: number; returning?: { status: number; prior: number; handled: boolean }; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; nameref: boolean }> }
+  | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null; failure?: { script: number; list: number; command: number; redirectFailure: boolean; status?: number | null; statuses?: number[] } })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
@@ -191,9 +191,9 @@ export type Frame = (
       assignmentTargets?: { word: number; name: string; local?: number }[];
       close?: string;
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
-      invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
+      invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 199;
+  version: 200;
   processId: string;
   subshellLevel: number;
   aliases: Alias[];
@@ -211,7 +211,7 @@ export interface Snapshot {
   rootLocale: boolean;
   rootTranslation?: TranslationLocale & Translation;
   sources: ({ prompt?: true; translation?: TranslationLocale & Translation; translatedFrom?: number; lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
-  traps: Partial<Record<Signal | "EXIT" | "ERR" | "RETURN", TrapDefinition>>;
+  traps: Partial<Record<Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
   childSignals: number;
@@ -370,7 +370,7 @@ type FrameBoundary = (
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-source-read" | "source-enter" | "source-leave"; sequence: number; offset: number; path: Value }
-  | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" | "ERR" | "RETURN" }
+  | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" | "ERR" | "RETURN" | "DEBUG" }
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" | "stop" | "continue" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: 'before-pipe-close'; sequence: number; offset: number; descriptor: string }
@@ -467,7 +467,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 199, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 200, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -996,6 +996,17 @@ export class DurableExecution {
             state.status = pending.status;
             return { kind: 'prompt-leave', sequence: ++this.#state.sequence, offset: compound!.offset, index: pending.values.length };
           }
+          if (pending.kind === 'trap' && pending.signal === 'DEBUG' && (frame.action === 'break' || frame.action === 'continue')) {
+            const observed = state.frames.at(-3);
+            if (observed && ['simple', 'conditional', 'arithmetic-command'].includes(observed.kind)) {
+              const owner = state.frames.slice(0, -3).findLast(entry => entry.kind === 'and-or');
+              if (owner?.kind !== 'and-or') throw new Error('Invalid DEBUG transfer owner');
+              owner.debugFlow = { script: frame.script, list: frame.list, command: frame.command, action: frame.action, target: frame.target };
+              state.frames.pop(); pending.phase = 'finish';
+              this.#eventSource = this.#source(pending.script);
+              return { kind: 'trap-leave', sequence: ++this.#state.sequence, offset: compound!.offset, signal: 'DEBUG' };
+            }
+          }
           if (target && pending.kind === "trap") {
             state.frames.pop();
             if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration" && frame.interrupt !== "array" && frame.interrupt !== "let" && !(frame.interrupt === "failglob" && !state.errexit)) pending.status = frame.status;
@@ -1048,6 +1059,8 @@ export class DurableExecution {
             if ((pending.kind === "while" || pending.kind === "until") && pending.phase === "condition") frame.status = pending.status;
             if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "select" || pending.kind === "arithmetic-for" || pending.kind === "while" || pending.kind === "until")) {
               pending.status = frame.status;
+              if (pending.kind === 'for' && pending.phase === 'assign') pending.index++;
+              if (pending.kind === 'for') delete pending.debugged;
               if (pending.kind === 'arithmetic-for') { pending.phase = 'header'; pending.word = 2; }
               else if (pending.kind === "select") pending.phase = "body";
               else pending.phase = pending.kind === "for" ? "iterate" : "test";
@@ -1133,6 +1146,8 @@ export class DurableExecution {
           continue;
         }
         if (frame.kind === 'background-start') {
+          const list = this.#program[frame.script]!.lists[frame.list]!;
+          if (list.commands.length === 1 && list.commands[0]!.kind === 'simple') { const event = this.#startDebugTrap(frame); if (event) return event; }
           const child = this.#forkJob(frame);
           state.frames.pop(); state.status = 0;
           return { kind: 'background-started', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[0]!.offset, child };
@@ -1147,6 +1162,11 @@ export class DurableExecution {
         }
         if (frame.kind === "and-or") {
           const event = this.#releaseProcesses(frame); if (event) return event;
+          if (frame.debugFlow) {
+            const flow = frame.debugFlow; delete frame.debugFlow;
+            state.frames.push({ ...flow, kind: 'unwind', phase: 'before', status: state.status, interrupt: 'handler' });
+            continue;
+          }
           const list = this.#program[frame.script]!.lists[frame.list]!;
           if (frame.command === list.commands.length) { state.frames.pop(); continue; }
           delete frame.invertedErrexit;
@@ -1225,6 +1245,11 @@ export class DurableExecution {
         if (subshell !== undefined && typeof subshell === 'object' && !Array.isArray(subshell) && subshell.kind === 'subshell') state.variables.BASH_SUBSHELL = { ...subshell, level: state.subshellLevel };
         const lineNumber = state.variables.LINENO;
         if (lineNumber !== undefined && typeof lineNumber === 'object' && !Array.isArray(lineNumber) && lineNumber.kind === 'line') lineNumber.value = String(line);
+        if (frame.kind === 'simple' && frame.phase === 'arguments' || frame.kind === 'conditional' && frame.phase === 'enter' ||
+          frame.kind === 'arithmetic-command' && frame.phase === 'enter' || frame.kind === 'case' && frame.phase === 'subject' ||
+          frame.kind === 'select' && frame.phase === 'expand' || frame.kind === 'for' && frame.phase === 'assign' || frame.kind === 'arithmetic-for' && frame.phase === 'expand') {
+          const event = this.#startDebugTrap(frame); if (event) return event;
+        }
         const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1);
         if (frame.kind === 'coproc-cleanup') {
           const job = state.jobs.find(job => job.id === frame.child)!, coprocess = job.coprocess!;
@@ -1778,10 +1803,10 @@ export class DurableExecution {
         if (frame.kind === 'trap-command') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
           const operand = (frame.names ?? frame.args)[frame.index]!;
-          let signal: Signal | 'EXIT' | 'ERR' | 'RETURN' | undefined;
+          let signal: Signal | 'EXIT' | 'ERR' | 'RETURN' | 'DEBUG' | undefined;
           if (frame.action !== null) state.inheritedTraps = null;
           if (typeof operand === 'string') {
-            try { signal = operand.toUpperCase() === 'ERR' ? 'ERR' : operand.toUpperCase() === 'RETURN' ? 'RETURN' : signalName(operand); }
+            try { signal = operand.toUpperCase() === 'DEBUG' ? 'DEBUG' : operand.toUpperCase() === 'ERR' ? 'ERR' : operand.toUpperCase() === 'RETURN' ? 'RETURN' : signalName(operand); }
             catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
           }
           if (signal === undefined) {
@@ -1793,7 +1818,7 @@ export class DurableExecution {
             const definition = (state.inheritedTraps ?? state.traps)[signal];
             if (definition) {
               this.#patternWork(definition.source.length + 1);
-              const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'RETURN' || signal === 'ERR' || signal === 'EXIT' || signal === '32' || signal === '33' ? signal : 'SIG' + signal, '\n']);
+              const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'DEBUG' || signal === 'RETURN' || signal === 'ERR' || signal === 'EXIT' || signal === '32' || signal === '33' ? signal : 'SIG' + signal, '\n']);
               try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -3757,7 +3782,7 @@ export class DurableExecution {
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };
             state.inheritedTraps ??= state.traps;
-            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([name, trap]) => trap.source === "" || name === "ERR" && state.errtrace || name === "RETURN" && state.functrace));
+            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([name, trap]) => trap.source === "" || name === "ERR" && state.errtrace || (name === "RETURN" || name === "DEBUG") && state.functrace));
             state.exitTrapFired = false;
             state.signals = []; state.childSignals = 0;
             state.inheritedJobs = structuredClone([...state.inheritedJobs, ...state.jobs]);
@@ -4012,6 +4037,7 @@ export class DurableExecution {
           if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'header'; }
           if (frame.phase === 'body') { frame.status = state.status; frame.word = 2; frame.phase = 'header'; }
           if (frame.phase === 'header') {
+            delete frame.debugged;
             frame.phase = 'expand';
             return { kind: frame.word === 0 ? 'loop-initialize' : frame.word === 1 ? 'loop-condition' : 'loop-increment', sequence: ++this.#state.sequence, offset: command.offset, index: frame.index };
           }
@@ -4200,7 +4226,10 @@ export class DurableExecution {
               frame.positional = state.positional;
               state.positional = [...frame.args];
             }
-            if (frame.kind === 'source') this.#enterCallStack(frame, 'source');
+            if (frame.kind === 'source') {
+              this.#enterCallStack(frame, 'source');
+              if (!state.functrace) { frame.debugTrap = state.traps.DEBUG ?? null; delete state.traps.DEBUG; }
+            }
             if (frame.kind === 'source' && frame.stream) {
               frame.emptyStatus = state.status;
               frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.stream.translation = null; frame.phase = 'input';
@@ -4252,7 +4281,14 @@ export class DurableExecution {
             state.positional = [...frame.args];
             this.#enterCallStack(frame, frame.name);
             if (!state.errtrace) { frame.errorTrap = state.traps.ERR ?? null; delete state.traps.ERR; }
-            if (!state.functrace && !frame.traced) { frame.returnTrap = state.traps.RETURN ?? null; delete state.traps.RETURN; }
+            if (!state.functrace && !frame.traced) {
+              frame.returnTrap = state.traps.RETURN ?? null; delete state.traps.RETURN;
+              frame.debugTrap = state.traps.DEBUG ?? null; delete state.traps.DEBUG;
+            }
+            frame.phase = "start";
+          }
+          if (frame.phase === 'start') {
+            const event = this.#startDebugTrap(frame); if (event) return event;
             frame.phase = "body";
             state.frames.push({ kind: "script", script: frame.body, list: 0 });
             continue;
@@ -4467,7 +4503,7 @@ export class DurableExecution {
               continue;
             }
           }
-          if (frame.phase === "body") { frame.status = state.status; frame.phase = "iterate"; }
+          if (frame.phase === "body") { delete frame.debugged; frame.status = state.status; frame.phase = "iterate"; }
           if (frame.phase === "iterate") {
             if (frame.index === frame.values.length) {
               state.frames.pop();
@@ -4526,6 +4562,9 @@ export class DurableExecution {
             return { kind: 'pipeline-stage-enter', sequence: ++this.#state.sequence, offset: command.offset, index: 0 };
           }
           if (frame.phase === 'start') {
+            if (this.#program[command.stages[frame.index]!]!.lists[0]?.commands[0]?.kind === 'simple') {
+              const event = this.#startDebugTrap(frame); if (event) return event;
+            }
             if (frame.last && frame.index === command.stages.length - 1) {
               if (state.jobs.length + state.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
               const done = frame.stages.every(stage => stage.status !== null);
@@ -4650,7 +4689,7 @@ export class DurableExecution {
             state.fds = { ...state.fds };
             for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) { delete state.fds[String(job.coprocess.read)]; delete state.fds[String(job.coprocess.write)]; }
             state.inheritedTraps ??= state.traps;
-            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([name, trap]) => trap.source === "" || name === "ERR" && state.errtrace || name === "RETURN" && state.functrace));
+            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([name, trap]) => trap.source === "" || name === "ERR" && state.errtrace || (name === "RETURN" || name === "DEBUG") && state.functrace));
             state.exitTrapFired = false;
             state.signals = []; state.childSignals = 0;
             state.jobControl = false;
@@ -5887,7 +5926,7 @@ export class DurableExecution {
             return { kind: 'before-signal-list', sequence: ++this.#state.sequence, offset: command.offset, signal, number: signalNumbers[signal] };
           } else {
             const names = options.action === null && options.start === frame.args.length
-              ? (Object.keys(state.inheritedTraps ?? state.traps) as (Signal | 'EXIT' | 'ERR' | 'RETURN')[]).sort((left, right) => (left === 'EXIT' ? 0 : left === 'ERR' ? 66 : left === 'RETURN' ? 67 : signalNumbers[left]) - (right === 'EXIT' ? 0 : right === 'ERR' ? 66 : right === 'RETURN' ? 67 : signalNumbers[right])) : null;
+              ? (Object.keys(state.inheritedTraps ?? state.traps) as (Signal | 'EXIT' | 'ERR' | 'RETURN' | 'DEBUG')[]).sort((left, right) => (left === 'EXIT' ? 0 : left === 'DEBUG' ? 65 : left === 'ERR' ? 66 : left === 'RETURN' ? 67 : signalNumbers[left]) - (right === 'EXIT' ? 0 : right === 'DEBUG' ? 65 : right === 'ERR' ? 66 : right === 'RETURN' ? 67 : signalNumbers[right])) : null;
             if (names === null || names.length) {
               const index = names ? 0 : options.start;
               state.frames[state.frames.length - 1] = { kind: 'trap-command', script: frame.script, list: frame.list, command: frame.command,
@@ -6178,6 +6217,30 @@ export class DurableExecution {
     }
     frame.phase = 'finish';
     if (output.length) await this.#diagnostic(output);
+  }
+
+  #startDebugTrap(frame: Frame & { command: number }): FrameBoundary | undefined {
+    const state = this.#task;
+    if (frame.debugged) return;
+    const scope = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background');
+    const child = state.frames[scope];
+    const lastpipe = state.frames.findLast(entry => entry.kind === 'pipeline-join' && entry.last?.phase === 'body');
+    if (frame.kind === 'simple' && lastpipe?.kind === 'pipeline-join' && lastpipe.debugged && frame.list === 0 && frame.command === 0) {
+      const pipeline = this.#program[lastpipe.script]!.lists[lastpipe.list]!.commands[lastpipe.command]!;
+      if (pipeline.kind === 'pipeline' && pipeline.stages.at(-1) === frame.script) { frame.debugged = true; return; }
+    }
+    if (frame.kind === 'simple' && child?.kind === 'background' && child.debugged && frame.script === child.script && frame.list === child.list && frame.command === child.command) { frame.debugged = true; return; }
+
+    if (frame.kind === 'simple' && child?.kind === 'pipeline' && child.debugged && frame.list === 0 && frame.command === 0) {
+      const pipeline = this.#program[child.script]!.lists[child.list]!.commands[child.command]!;
+      if (pipeline.kind === 'pipeline' && pipeline.stages[child.index] === frame.script) { frame.debugged = true; return; }
+    }
+    const trap = state.traps.DEBUG;
+    if (!trap?.source.length || state.frames.some(entry => entry.kind === 'trap' && entry.signal === 'DEBUG')) return;
+    frame.debugged = true;
+    state.frames.push({ ...trap, kind: 'trap', signal: 'DEBUG', phase: 'enter', body: null, status: state.status, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) });
+    this.#eventSource = this.#source(trap.script);
+    return { kind: 'trap-enter', sequence: ++this.#state.sequence, offset: this.#program[trap.script]!.lists[trap.list]!.commands[trap.command]!.offset, signal: 'DEBUG' };
   }
 
   #startReturnTrap(frame: Extract<Frame, { kind: 'call' | 'source' }>): FrameBoundary | undefined {
@@ -7200,7 +7263,7 @@ export class DurableExecution {
     frames.push({ kind: 'script', script: command.body, list: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), processId: id, subshellLevel: (saved.subshellLevel + 1) | 0, kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null,
       fds, status: state.status, frames, signals: [], childSignals: 0, writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
-      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || name === 'RETURN' && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || (name === 'RETURN' || name === 'DEBUG') && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     for (const job of [...state.jobs, ...state.inheritedJobs]) delete job.coprocess;
     state.jobs.push({ id, script: frame.script, list: frame.list, command: frame.command, coprocess: { name: frame.name, read: slots[0]!, write: slots[3]!, ready: false },
       number: [...state.inheritedJobs, ...state.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1,
@@ -7257,7 +7320,7 @@ export class DurableExecution {
     this.#state.tasks[child] = { ...structuredClone(saved), processId: child, subshellLevel: (saved.subshellLevel + 1) | 0, variables: structuredClone(variables),
       exported: [...new Set([...saved.exported, ...(expansion.prefix && command.kind === 'simple' && command.args.length ? Object.keys(command.assignments) : [])])], kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null,
       fds, status: state.status, frames, signals: [], childSignals: 0, writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
-      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || name === 'RETURN' && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || (name === 'RETURN' || name === 'DEBUG') && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     state.jobs.push({ id: child, script: frame.script, list: frame.list, command: frame.command, substitution: frame.body,
       number: [...state.inheritedJobs, ...state.jobs].reduce((maximum, job) => Math.max(maximum, job.number), 0) + 1,
       controlled: false, listed: false, notified: true, status: null, completed: null });
@@ -7307,11 +7370,11 @@ export class DurableExecution {
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
     const group = saved.jobControl ? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
-    frames[scope] = { kind: 'background', group, ...(foreground ? { foreground: true } as const : {}), script: frame.script, list: frame.list, command: frame.command, phase: 'body', saved,
+    frames[scope] = { kind: 'background', group, ...(frame.debugged ? { debugged: true } as const : {}), ...(foreground ? { foreground: true } as const : {}), script: frame.script, list: frame.list, command: frame.command, phase: 'body', saved,
       locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push(foreground ? structuredClone(frame) : { kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), processId: id, subshellLevel: (saved.subshellLevel + Number(processes === undefined)) | 0, kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], childSignals: 0, writes: [], boundary: null,
-      parent: this.#taskId, scope, endpoints, traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || name === 'RETURN' && saved.functrace)),
+      parent: this.#taskId, scope, endpoints, traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || (name === 'RETURN' || name === 'DEBUG') && saved.functrace)),
       inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     this.#task.jobs.push({ id, script: frame.script, list: frame.list, ...(foreground ? { command: frame.command } : {}), number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, controlled: this.#task.jobControl, listed: true, notified: false, status: null, completed: null, ...(processes ? { processes } : {}) });
     if (foreground) this.#task.frames[this.#task.frames.length - 1] = { kind: 'foreground-wait', script: frame.script, list: frame.list, command: frame.command, phase: 'wait', selected: id, status: 0, statuses: null };
@@ -7360,12 +7423,12 @@ export class DurableExecution {
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
     const group = saved.jobControl ? frame.stages[0]?.id ?? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
     const expanding = this.#program[script]!.lists[0]?.commands[0]?.kind === 'simple' && !(job?.processes && this.#program[job.script]!.lists[job.list]!.background && job.script === frame.script && job.list === frame.list);
-    frames[scope] = { kind: 'pipeline', ...(expanding ? { expanding: true } as const : {}), group, script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
+    frames[scope] = { kind: 'pipeline', ...(frame.debugged ? { debugged: true } as const : {}), ...(expanding ? { expanding: true } as const : {}), group, script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
       input, output, saved, locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'script', script, list: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), processId: id, subshellLevel: (saved.subshellLevel + Number(!expanding)) | 0, kind: 'pipeline', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: frame.status, frames, signals: [], childSignals: 0, writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
-      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || name === 'RETURN' && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
-    frame.stages.push({ id, status: null }); this.#notify();
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([name, trap]) => trap.source === '' || name === 'ERR' && saved.errtrace || (name === 'RETURN' || name === 'DEBUG') && saved.functrace)), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
+    frame.stages.push({ id, status: null }); delete frame.debugged; this.#notify();
   }
 
   async #readSource(frame: Extract<Frame, { kind: "source" }>): Promise<void> {
@@ -7739,6 +7802,7 @@ export class DurableExecution {
   #leaveCall(frame: Extract<Frame, { kind: "call" | "eval" | "source" | "mapfile" }>): void {
     const state = this.#task;
     if (frame.kind === 'call' && frame.errorTrap && !state.traps.ERR) state.traps.ERR = frame.errorTrap;
+    if ((frame.kind === 'call' || frame.kind === 'source') && frame.debugTrap && !state.traps.DEBUG) state.traps.DEBUG = frame.debugTrap;
     if (frame.kind === 'call' && frame.returnTrap && !state.traps.RETURN) state.traps.RETURN = frame.returnTrap;
     if ((frame.kind === 'call' || frame.kind === 'source') && frame.stacked) {
       delete frame.stacked;

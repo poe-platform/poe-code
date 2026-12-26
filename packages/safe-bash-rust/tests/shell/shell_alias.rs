@@ -172,6 +172,80 @@ fn alias_names_still_reject_blanks_newlines_and_metacharacters() {
 }
 
 #[test]
+fn hyphen_leading_alias_names_print_option_terminators() {
+    // Recorded Bash 5.3 output; alias payloads are stored and inspected, never run.
+    for (seed, script, stdout, aliases) in [
+        (
+            ":",
+            "alias -- -x=payload -=dash -x -",
+            "alias -- -x='payload'\nalias -- -='dash'\n",
+            &[("-", "dash"), ("-x", "payload")][..],
+        ),
+        (
+            "alias -- --help=literal a=v",
+            "alias -- --help a",
+            "alias -- --help='literal'\nalias a='v'\n",
+            &[("--help", "literal"), ("a", "v")][..],
+        ),
+    ] {
+        let mut shell = shell();
+        assert_eq!(shell.exec(seed).unwrap().exit_code, 0);
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.stdout, stdout, "{script}");
+        assert_eq!(result.stderr, "", "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            shell
+                .env()
+                .iter()
+                .filter_map(|(key, value)| key
+                    .strip_prefix("\0alias__")
+                    .map(|name| (name, value.as_str())))
+                .collect::<Vec<_>>(),
+            aliases,
+            "{script}"
+        );
+    }
+}
+
+#[test]
+fn hyphen_leading_alias_listing_preserves_quoted_payloads() {
+    let mut shell = shell();
+    let result = shell
+        .exec(r#"alias -- '-x=it'\''s $(printf unexpected)' 'a=it'\''s $(printf unexpected)'"#)
+        .unwrap();
+    assert_eq!(result.stdout, "");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.exit_code, 0);
+    for script in ["alias -- -x a", "alias", "alias -p"] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(
+            result.stdout,
+            "alias -- -x='it'\\''s $(printf unexpected)'\nalias a='it'\\''s $(printf unexpected)'\n",
+            "{script}"
+        );
+        assert_eq!(result.stderr, "", "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            shell
+                .env()
+                .iter()
+                .filter_map(|(key, value)| key
+                    .strip_prefix("\0alias__")
+                    .map(|name| (name, value.as_str())))
+                .collect::<Vec<_>>(),
+            [
+                ("-x", "it's $(printf unexpected)"),
+                ("a", "it's $(printf unexpected)")
+            ],
+            "{script}"
+        );
+    }
+}
+
+#[test]
 fn invalid_alias_names_are_quoted_and_later_definitions_still_run() {
     // Recorded Bash 5.3 output, with the reference script's diagnostic prefix removed.
     for value in ["last", "$(printf unexpected)"] {
@@ -208,6 +282,7 @@ fn alias_operands_preserve_cancellation_and_command_admission() {
         "alias '' =value 'a\rb=value' 'a\rb'",
         "alias -p a=new new=value missing",
         "alias good=first 'bad name=no' 'bad/name=no' good=last good",
+        "alias -- -x=payload -=dash -x -",
     ] {
         let mut shell = shell();
         let token = CancellationToken::new();

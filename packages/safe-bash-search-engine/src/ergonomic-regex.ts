@@ -197,6 +197,7 @@ interface ParseOutcome {
   readonly translatedEre: string;
   readonly needsVm: boolean;
   readonly hasCrossLinePotential: boolean;
+  readonly hasLiteral: boolean;
   readonly hasUppercaseLiteral: boolean;
   readonly captureCount: number;
   readonly captureNames: ReadonlyMap<string, number>;
@@ -235,6 +236,7 @@ function parsePattern(
   let classOperations = 0;
   let needsVm = false;
   let hasCrossLinePotential = dotall;
+  let hasLiteral = false;
   let hasUppercaseLiteral = false;
   let captureCount = captureOffset;
   const closedCaptures = new Set<number>();
@@ -438,12 +440,14 @@ function parsePattern(
       }
       first = false;
       const startAtom = readClassAtom();
+      if (startAtom.isSingleChar) hasLiteral = true;
       skipIgnored(true);
       if (pos + 1 < pattern.length && pattern[pos] === "-" && pattern[pos + 1] !== "]"
         && !(kind === "rg" && !perl && pattern[pos + 1] === "-")) {
         pos++;
         skipIgnored(true);
         if (pattern[pos] === "]") {
+          hasLiteral = true;
           items.push(startAtom.item, { kind: "char", cp: 45 });
           ereInner += `${startAtom.ereText}-`;
           continue;
@@ -875,6 +879,8 @@ function parsePattern(
         atomEre = escapeEreLiteral(charStr);
       }
 
+      if (atomNode.type === "literal") hasLiteral = true;
+
       while (pos < pattern.length) {
         skipIgnored();
         let min = -1;
@@ -963,6 +969,7 @@ function parsePattern(
     translatedEre: parsed.ere,
     needsVm,
     hasCrossLinePotential,
+    hasLiteral,
     hasUppercaseLiteral,
     captureCount,
     captureNames,
@@ -1774,7 +1781,7 @@ export function prepareErgonomicRegex(
     const provisionalInsensitive = config.caseMode === "insensitive";
     const firstParse = parsePattern(pat, config.kind, bre, grepEre, provisionalInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl);
     const effectiveInsensitive =
-      config.caseMode === "insensitive" || (config.caseMode === "smart" && !firstParse.hasUppercaseLiteral);
+      config.caseMode === "insensitive" || (config.caseMode === "smart" && firstParse.hasLiteral && !firstParse.hasUppercaseLiteral);
     const outcome =
       effectiveInsensitive !== provisionalInsensitive
         ? parsePattern(pat, config.kind, bre, grepEre, effectiveInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl)

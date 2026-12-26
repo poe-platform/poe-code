@@ -73,7 +73,7 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-    "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.66"
+    "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.77"
   },
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"

@@ -72,13 +72,14 @@ class Walker {
     using memory = this.budget.memory(512);
     using dateMemory = new DateFormatMemory(this.budget.context.memoryBudget ? { reserve: size => memory.reserve(size)! } : undefined);
     const formattedTime = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
-      { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }, "C", undefined, () => this.budget.active(), dateMemory) : "";
+      { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }, "C", undefined, () => this.budget.active(), dateMemory) : new Uint8Array();
     memory.reserve(formattedTime.length * 8 + 512);
-    const timestamp = this.timeZone ? formattedTime.slice(0, -1) + "\t" : "";
-    const prefix = new TextEncoder().encode(`${this.args.inodes && !this.args.format.human ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t${timestamp}`);
-    this.budget.check(prefix.length + display.length + 1, this.budget.limits.maxOutputBytes, "output");
-    memory.reserve(prefix.length + display.length + 1);
-    await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
+    // The date formatter appends a newline; du separates the time and path with a tab.
+    if (this.timeZone) formattedTime[formattedTime.length - 1] = 9;
+    const prefix = new TextEncoder().encode(`${this.args.inodes && !this.args.format.human ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t`);
+    this.budget.check(prefix.length + formattedTime.length + display.length + 1, this.budget.limits.maxOutputBytes, "output");
+    memory.reserve(prefix.length + formattedTime.length + display.length + 1);
+    await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, formattedTime, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
   }
 
   private async children(path: Uint8Array, display: Uint8Array, memory: ReturnType<Budget["memory"]>, observed?: readonly FuseTreeNode[]): Promise<(FuseDirectoryEntry | FuseTreeNode)[] | undefined> {

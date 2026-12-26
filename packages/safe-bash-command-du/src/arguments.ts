@@ -22,7 +22,7 @@ export interface Arguments {
   readonly threshold: bigint;
   readonly files0From: string | undefined;
   readonly time: "mtimeNs" | "atimeNs" | "ctimeNs" | undefined;
-  readonly timeFormat: string;
+  readonly timeFormat: Uint8Array;
 }
 
 export function parse(budget: Budget): Arguments | { readonly information: string } {
@@ -58,12 +58,11 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
   let options = true;
   let files0From: string | undefined;
   let time: Arguments["time"];
-  let timeStyle: string | undefined;
+  let timeStyle: Uint8Array | undefined;
   const valueOptions = ["block-size", "max-depth", "exclude", "exclude-from", "threshold", "files0-from", "time-style"];
   const longOptions = [...valueOptions, "all", "summarize", "total", "human-readable", "si", "bytes", "apparent-size", "count-links", "null", "help", "version", "inodes", "dereference-args", "dereference", "no-dereference", "separate-dirs", "one-file-system", "time"];
   const valueOption = (flag: string, value: string): void => {
     if (flag === "files0-from") { files0From = value; return; }
-    if (flag === "time-style") { timeStyle = value; return; }
     if (flag === "time") {
       const clocks = { atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs", mtime: "mtimeNs", modification: "mtimeNs" } as const;
       const matches = Object.keys(clocks).filter(name => name === value);
@@ -123,7 +122,8 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
       } else if (valueOptions.includes(flag)) {
         const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
         if (value === undefined) throw new UsageError(`option '--${flag}' requires an argument`);
-        valueOption(flag, value);
+        if (flag === "time-style") timeStyle = values.bytes(index)!.subarray(equals >= 0 ? equals + 1 : 0);
+        else valueOption(flag, value);
       } else {
         if (equals >= 0) throw new UsageError(`option '--${flag}' does not accept an argument`);
         if (flag === "help") return { information: helpText };
@@ -164,19 +164,23 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     } else format = blockSize(Object.hasOwn(env, "POSIXLY_CORRECT") ? "512" : "1024");
   }
   if (files0From !== undefined && operands.length) throw new UsageError("file operands cannot be combined with --files0-from");
-  let timeFormat = "%Y-%m-%d %H:%M";
+  let timeFormat: Uint8Array = new TextEncoder().encode("%Y-%m-%d %H:%M");
   if (time) {
-    const style = timeStyle ?? env.TIME_STYLE ?? "long-iso";
-    budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
-    budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
-    memory.reserve(style.length * 4);
-    budget.step(style.length + 1);
-    if (style.startsWith("+")) timeFormat = style.slice(1);
+    if (timeStyle === undefined) {
+      const style = env.TIME_STYLE ?? "long-iso";
+      budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
+      budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
+      memory.reserve(style.length * 4);
+      timeStyle = new TextEncoder().encode(style);
+    }
+    budget.step(timeStyle.length + 1);
+    if (timeStyle[0] === 43) timeFormat = timeStyle.subarray(1);
     else {
+      const style = new TextDecoder().decode(timeStyle);
       const styles = { "full-iso": "%Y-%m-%d %H:%M:%S.%N %z", "long-iso": "%Y-%m-%d %H:%M", iso: "%Y-%m-%d" };
       const matches = Object.keys(styles).filter(name => name.startsWith(style));
       if (matches.length !== 1) throw new UsageError(`invalid argument '${style}' for '--time-style'`);
-      timeFormat = styles[matches[0] as keyof typeof styles];
+      timeFormat = new TextEncoder().encode(styles[matches[0] as keyof typeof styles]);
     }
   }
   if (operands.length === 0 && files0From === undefined) operands.push(Uint8Array.of(46));

@@ -15445,7 +15445,7 @@ export class RootShellState implements State {
   }
 }
 Object.assign(RootShellState.prototype, {
-  [monitorSymbol]: undefined, umask: 0o022, extensions: undefined, cwd: "/", variables: undefined, _exported: undefined, _positional: undefined, _locals: undefined, _functions: undefined, getopts: undefined, directoryStack: undefined, dotglob: false, globstar: false, status: 0, substitutionStatus: 0, depth: 0, loopDepth: 0, functionDepth: 0, pipefail: false, profile: "bash", });
+  umask: 0o022, extensions: undefined, cwd: "/", variables: undefined, _exported: undefined, _positional: undefined, _locals: undefined, _functions: undefined, getopts: undefined, directoryStack: undefined, dotglob: false, globstar: false, status: 0, substitutionStatus: 0, depth: 0, loopDepth: 0, functionDepth: 0, pipefail: false, profile: "bash", });
 export function hasShellFunction(state: State, name: string): boolean {
   if (state instanceof RootShellState) return state._functions !== undefined && state._functions.has(name);
   return state.functions.has(name);

@@ -8863,3 +8863,84 @@ Timing publisher **51952206688** released **0.0.255**; its installed qualificati
 is running. The fatal-signal fix passed all **six local fresh-process scenarios /
 171 restarts**. Publisher **51952520397** is running. Empty-timer lint and both
 typechecks pass; its build is running.
+
+
+Empty-timer local **fa001eeedb75** reached remote main as
+**0ff67cfe22b3ab5ef4d0176c6e5e5de7db9a7475**. Exact package/plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. All **five
+local fresh-process scenarios / 127 restarts** pass. Timing **0.0.255** passed
+its downloaded revision/SHA-512 check, **113 installed tests** and seven
+background-recovery scenarios. Its 39-scenario installed restart run is ongoing.
+
+### Locale-quoted strings (2026-12-26, investigation)
+
+The next remaining parser gap is `$"…"`. A native probe using a generated GNU MO
+catalogue confirmed translation happens using the input unit’s locale/domain
+settings, before variable and command expansion. Changes on the same input line
+do not affect that line’s translation; following input units use the new values.
+`noexpand_translation` selects literal translated text, and translated command
+substitutions otherwise execute. The probe’s catalogue directory was removed.
+A full implementation needs captured translation settings, bounded catalogue
+reads with checkpoints, saved translated source and ordinary AST expansion
+frames. There is no locale-quoting implementation yet.
+
+
+Timing **0.0.255** passed all **39 installed fresh-process scenarios / 957
+restarts**, including the controlled clock and single host invocation. Its
+consumer was removed. Fatal-signal publisher **51952520397** passed; installed
+verification is next. Empty-timer root CI **51953121852** passed, and publisher
+**51953121863** is running. Locale-quoting’s 12 native catalogue cases now have
+**24 failing tests** against the current code, using only the in-memory filesystem.
+
+Fatal-signal timing **0.0.256** passed downloaded revision/SHA-512 verification,
+**125 installed tests**, seven background-recovery scenarios and all **six
+installed fresh-process scenarios / 171 restarts**. Its consumer was removed.
+
+Empty-timer publisher **51953121863** passed and published **0.0.257**.
+Downloaded revision/SHA-512 verification, **134 installed tests**, seven
+background-recovery scenarios and **five installed fresh-process scenarios /
+127 restarts** pass. Its consumer was removed.
+
+Locale quoting now has an uncommitted implementation. Parsed units suspend on
+translation requests, retain locale/domain/noexpand settings and selected
+messages, and resume through the existing AST stack. GNU MO table validation,
+endianness, charset conversion and locale fallback use bounded work. Translation
+reads have before/after boundaries and input/read budgets. Streamed source can
+translate a here-document delimiter before the rest of the document arrives.
+Native probes additionally established exported LANGUAGE materialization and
+original-versus-alias translation behavior inside deferred substitutions.
+Those cases now pass through ordinary execution and per-event restoration.
+The first full suite passed 9,413 / 9,416; the three failures were obsolete
+assertions that locale quoting must reject. Those assertions have been updated.
+The final full gate and fresh-process validation remain pending; nothing from
+this locale implementation has been committed or published yet.
+
+The final locale full suite passes **9,504 tests**. Build passes; lint/typechecks
+are finishing. The 100-scenario fresh-process runner is now running against the
+completed build, covering both direct source and streamed source for 50 recorded
+native cases. Format is **184**.
+
+A subsequent catalogue-path test exposed lexical removal of `..` across
+symlinks. Paths now retain filesystem traversal and raw byte-valued domain/
+directory operands; three focused path tests pass, including restored raw
+FUSE lookups. Final lint/typechecks and the focused locale suite are rerunning.
+
+All **243 locale tests** now pass, including raw/symlink catalogue paths and a
+trap delivered at the translation boundary. A further recorded export test
+showed foreground job-control launches must refresh LANGUAGE in the parent;
+that has been fixed. Missing commands correctly leave its cached value intact.
+Native malformed-catalogue-string probes found a separate follow-up: a
+translated unclosed command substitution should fail during expansion after
+preceding commands, whereas the new parser currently rejects while reparsing
+the unit. `out/durable-gettext-malformed.py` records this case; investigate and
+reproduce it against the durable runtime before the follow-up fix.
+
+The final source suite passes **9,516 tests**, and lint plus both typechecks pass.
+The completed build passed **100 fresh-process scenarios / 2580 restarts**.
+The final build will include the subsequent path/foreground-export corrections;
+four added fresh scenarios cover the latter.
+
+The final build passes. All four added command-launch scenarios passed **121
+fresh-process restarts**; together with the initial 100 scenarios, local restart
+qualification covers **104 scenarios / 2,701 restarts**. Local commit and remote
+delivery are next. Published-artifact verification remains outstanding.

@@ -1,3 +1,5 @@
+import { cataloguePaths, catalogueTranslation, type TranslationLocale } from './locale.js';
+import type { Translation } from './parse.js';
 import { callerContext } from './caller.js';
 import { invocationEnvironments } from './environment.js';
 import { selectValue, selectMenu } from './select.js';
@@ -91,7 +93,7 @@ export interface ExecutionOptions {
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
   fileReadRecoveries?: ReadonlyMap<string, FileReadRecovery>;
 }
-type Environment = Pick<Snapshot, "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
+type Environment = Pick<Snapshot, "processId" | "subshellLevel" | "aliases" | "expand_aliases" | "disabledBuiltins" | "namerefs" | "readonlyVariables" | "integers" | "getopts" | "umask" | "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "patsub_replacement" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "globignore" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "extglob" | "lastpipe" | "localvar_inherit" | "localvar_unset" | "noexpand_translation" | "messageLanguage" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "notify" | "jobControl" | "signals" | "childSignals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -150,12 +152,12 @@ export type Frame = (
   | (MapfileOptions & { kind: 'mapfile'; script: number; list: number; command: number; phase: 'enter' | 'clear' | 'input' | 'callback' | 'callback-body' | 'assign' | 'next' | 'finish';
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
-  | { kind: "script"; script: number; list: number; origin?: number; reading?: true }
+  | { kind: "script"; script: number; list: number; origin?: number; reading?: true; translating?: number }
   | { kind: "and-or"; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; stacked?: true; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: Value; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; callback?: true }
-  | { kind: "source"; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
+  | { kind: "source"; name: Value; stacked?: true; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null; extglob: boolean | null; disabledBuiltins: string[] | null; aliases: Alias[] | null; translation: (TranslationLocale & Translation) | null; translationRequest?: { message: Value; offset: number; index: number } }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -188,7 +190,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 183;
+  version: 184;
   processId: string;
   subshellLevel: number;
   aliases: Alias[];
@@ -203,7 +205,8 @@ export interface Snapshot {
   argv0: string;
   source: Value;
   rootLocale: boolean;
-  sources: ({ lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
+  rootTranslation?: TranslationLocale & Translation;
+  sources: ({ translation?: TranslationLocale & Translation; translatedFrom?: number; lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -231,6 +234,8 @@ export interface Snapshot {
   lastpipe: boolean;
   localvar_inherit: boolean;
   localvar_unset: boolean;
+  noexpand_translation: boolean;
+  messageLanguage: string;
   physical: boolean;
   allexport: boolean;
   inherit_errexit: boolean;
@@ -284,6 +289,7 @@ export interface Snapshot {
 type FrameBoundary = (
   | { kind: 'before-time' | 'before-time-report'; sequence: number; offset: number }
   | { kind: 'before-coprocess' | 'before-coprocess-array' | 'before-coprocess-pid' | 'before-coprocess-cleanup'; sequence: number; offset: number; name: Value }
+  | { kind: 'before-translation' | 'after-translation'; sequence: number; offset: number; message: Value; path: Value | null }
   | { kind: 'before-source-unit'; sequence: number; offset: number }
   | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
   | { kind: 'select-input'; sequence: number; offset: number; exitCode: number }
@@ -452,7 +458,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 183, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 184, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -469,6 +475,7 @@ export class DurableExecution {
       this.#state.fds['0'] = id; this.#state.retained.push(id);
     }
     this.#task = this.#state;
+    if (this.#program[0]!.translation) this.#state.rootTranslation = this.#translationLocale();
     this.#state.variables.OPTIND = '1'; this.#state.variables.OPTERR = '1';
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
   }
@@ -1067,6 +1074,7 @@ export class DurableExecution {
         }
         if (frame.kind === "script") {
           const script = this.#program[frame.script]!;
+          if (script.translation) return this.#translateUnit(frame);
           if (script.error && frame.list === 0) {
             frame.list = 1; state.status = 2;
             await this.#diagnostic(`${script.error}\n`);
@@ -3468,6 +3476,8 @@ export class DurableExecution {
             // Reading the dynamic PID later does not invalidate that cached string.
             const pid = state.variables.BASHPID;
             if (state.exported.includes('BASHPID') && pid !== undefined && typeof pid === 'object' && !Array.isArray(pid) && pid.kind === 'pid') pid.exported ??= pid.value;
+            const language = state.exported.includes('LANGUAGE') && !isArrayVariable(state.variables.LANGUAGE) ? readVariable(state.variables, 'LANGUAGE', amount => this.#patternWork(amount)) : '';
+            state.messageLanguage = typeof language === 'string' ? language : '';
             frame.saved = this.#environment();
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             const localOptions = this.#localOptionScope()?.localOptions;
@@ -3542,7 +3552,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch; state.patsub_replacement = frame.saved.patsub_replacement;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.globignore = frame.saved.globignore; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.extglob = frame.saved.extglob; state.lastpipe = frame.saved.lastpipe; state.localvar_inherit = frame.saved.localvar_inherit; state.localvar_unset = frame.saved.localvar_unset; state.physical = frame.saved.physical; state.allexport = frame.saved.allexport; state.inherit_errexit = frame.saved.inherit_errexit; state.monitor = frame.saved.monitor; state.notify = frame.saved.notify; state.jobControl = frame.saved.jobControl;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.globignore = frame.saved.globignore; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.extglob = frame.saved.extglob; state.lastpipe = frame.saved.lastpipe; state.localvar_inherit = frame.saved.localvar_inherit; state.localvar_unset = frame.saved.localvar_unset; state.noexpand_translation = frame.saved.noexpand_translation; state.messageLanguage = frame.saved.messageLanguage; state.physical = frame.saved.physical; state.allexport = frame.saved.allexport; state.inherit_errexit = frame.saved.inherit_errexit; state.monitor = frame.saved.monitor; state.notify = frame.saved.notify; state.jobControl = frame.saved.jobControl;
           state.processId = frame.saved.processId; state.subshellLevel = frame.saved.subshellLevel; state.signals = frame.saved.signals; state.childSignals = frame.saved.childSignals; state.jobs = frame.saved.jobs; state.inheritedJobs = frame.saved.inheritedJobs; state.currentJob = frame.saved.currentJob; state.previousJob = frame.saved.previousJob; state.lastBackground = frame.saved.lastBackground;
           if (descriptorReferences(this.#state).has(frame.capture)) this.#state.retained.push(frame.capture);
           else delete this.#state.descriptions[frame.capture];
@@ -3865,16 +3875,37 @@ export class DurableExecution {
           if (stream.byteLocale === null) {
             this.#cleanupJobs();
             const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
+            stream.translation = this.#translationLocale();
             stream.byteLocale = locale === 'C' || locale === 'POSIX'; stream.extglob = state.extglob; stream.disabledBuiltins = [...state.disabledBuiltins]; stream.aliases = state.expand_aliases ? [...state.aliases] : [];
           }
           const source = [...valueBytes(frame.source!), ...stream.bytes];
+          if (stream.translationRequest) {
+            const pending = stream.translationRequest;
+            const paths = pending.message.length ? cataloguePaths(stream.translation!, amount => this.#patternWork(amount)) : [];
+            if (pending.index % 2) {
+              pending.index++;
+              return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path: paths[pending.index / 2] ?? null };
+            }
+            const path = paths[pending.index / 2] ?? null;
+            const value = path === null ? null : await this.#readCatalogue(path, pending.message);
+            if (value === null && pending.index / 2 + 1 < paths.length) pending.index++;
+            else { stream.translation!.values.push({ message: pending.message, value }); delete stream.translationRequest; }
+            return { kind: 'after-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path };
+          }
           const body = this.#program.length;
-          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases!, ...(!stream.eof ? { partial: true } as const : {}) }); }
+          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases!, translation: stream.translation!, ...(!stream.eof ? { partial: true } as const : {}) }); }
           catch (reason) {
             if (reason instanceof IncompleteSource) { frame.phase = 'input'; return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
             if (!(reason instanceof SyntaxError)) throw reason;
             await this.#diagnostic(`source: ${reason.message}\n`); state.status = 2; frame.phase = 'finish';
             return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+          }
+          const pending = this.#program[body]!.translation;
+          if (pending) {
+            this.#program.length = body;
+            stream.translationRequest = { ...pending, index: 0 };
+            const paths = pending.message.length ? cataloguePaths(stream.translation!, amount => this.#patternWork(amount)) : [];
+            return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: pending.offset, message: pending.message, path: paths[0] ?? null };
           }
           if (stream.origin === null) {
             stream.origin = body;
@@ -3883,6 +3914,7 @@ export class DurableExecution {
             this.#state.sources.find(entry => entry.script === stream.origin)!.source = source;
             this.#state.sources.push({ lineOffset: 0, filename: frame.name, origin: stream.origin, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases! });
           }
+          if (stream.translation!.values.length) this.#state.sources.at(-1)!.translation = structuredClone(stream.translation!);
           frame.source = source; stream.bytes = []; stream.offset = source.length;
           frame.body = body; frame.phase = 'body';
           state.frames.push({ kind: 'script', script: body, list: 0 }); continue;
@@ -3904,7 +3936,7 @@ export class DurableExecution {
             }
             if (frame.kind === 'source') this.#enterCallStack(frame, 'source');
             if (frame.kind === 'source' && frame.stream) {
-              frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.phase = 'input'; state.status = 0;
+              frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.stream.translation = null; frame.phase = 'input'; state.status = 0;
               return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
             if (frame.source!.length) this.#cleanupJobs();
@@ -3924,7 +3956,7 @@ export class DurableExecution {
           }
           if (frame.phase === "body") {
             if (frame.kind === 'source' && frame.stream && !this.#program[frame.body!]!.error) {
-              frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.phase = 'input';
+              frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.stream.translation = null; frame.phase = 'input';
               return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
             frame.phase = "finish";
@@ -4377,7 +4409,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch; state.patsub_replacement = frame.saved!.patsub_replacement;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.globignore = frame.saved!.globignore; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.extglob = frame.saved!.extglob; state.lastpipe = frame.saved!.lastpipe; state.localvar_inherit = frame.saved!.localvar_inherit; state.localvar_unset = frame.saved!.localvar_unset; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit; state.monitor = frame.saved!.monitor; state.notify = frame.saved!.notify; state.jobControl = frame.saved!.jobControl;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.globignore = frame.saved!.globignore; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.extglob = frame.saved!.extglob; state.lastpipe = frame.saved!.lastpipe; state.localvar_inherit = frame.saved!.localvar_inherit; state.localvar_unset = frame.saved!.localvar_unset; state.noexpand_translation = frame.saved!.noexpand_translation; state.messageLanguage = frame.saved!.messageLanguage; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit; state.monitor = frame.saved!.monitor; state.notify = frame.saved!.notify; state.jobControl = frame.saved!.jobControl;
           state.processId = frame.saved!.processId; state.subshellLevel = frame.saved!.subshellLevel; state.signals = frame.saved!.signals; state.childSignals = frame.saved!.childSignals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.currentJob = frame.saved!.currentJob; state.previousJob = frame.saved!.previousJob; state.lastBackground = frame.saved!.lastBackground;
           state.frames.pop();
           this.#childChanged(state, state.frames.length - 1);
@@ -5789,6 +5821,10 @@ export class DurableExecution {
           const name = frame.args[frame.exec?.index ?? 0]!;
           const external = frame.exec !== undefined || !this.#builtin(name);
           const definition = typeof name === 'string' ? this.#options.commands.get(name) : undefined;
+          if (external && definition) {
+            const language = state.exported.includes('LANGUAGE') && !isArrayVariable(state.variables.LANGUAGE) ? readVariable(state.variables, 'LANGUAGE', amount => this.#patternWork(amount)) : '';
+            state.messageLanguage = typeof language === 'string' ? language : '';
+          }
           if (!definition) {
             if (external) this.#cleanupJobs();
             await this.#diagnostic(joinValues([name, ': command not found\n']));
@@ -6654,7 +6690,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { processId: state.processId, subshellLevel: state.subshellLevel, aliases: state.aliases, expand_aliases: state.expand_aliases, disabledBuiltins: state.disabledBuiltins, jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, integers: state.integers, readonlyVariables: state.readonlyVariables, namerefs: state.namerefs, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, patsub_replacement: state.patsub_replacement, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, globignore: state.globignore, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, extglob: state.extglob, lastpipe: state.lastpipe, localvar_inherit: state.localvar_inherit, localvar_unset: state.localvar_unset, physical: state.physical, allexport: state.allexport, monitor: state.monitor, notify: state.notify, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals, childSignals: state.childSignals };
+      positional: state.positional, integers: state.integers, readonlyVariables: state.readonlyVariables, namerefs: state.namerefs, getopts: state.getopts, cwd: state.cwd, umask: state.umask, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, patsub_replacement: state.patsub_replacement, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, globignore: state.globignore, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, extglob: state.extglob, lastpipe: state.lastpipe, localvar_inherit: state.localvar_inherit, localvar_unset: state.localvar_unset, noexpand_translation: state.noexpand_translation, messageLanguage: state.messageLanguage, physical: state.physical, allexport: state.allexport, monitor: state.monitor, notify: state.notify, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals, childSignals: state.childSignals };
   }
 
   #ownedJob(id: string): { job: Snapshot['jobs'][number]; environment: Environment; owner: TaskState; scope: number } | undefined {
@@ -7035,7 +7071,7 @@ export class DurableExecution {
         if (description && description.kind !== 'file') {
           if (!['empty', 'input', 'document', 'pipe'].includes(description.kind)) throw new FsError('EACCES');
           frame.name = candidate; frame.path = path; frame.source = [];
-          frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null, extglob: null, disabledBuiltins: null, aliases: null }; return;
+          frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null, extglob: null, disabledBuiltins: null, aliases: null, translation: null }; return;
         }
         file = description ? await this.#openDescriptorFile(inherited!, 'r', false) : await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures });
       }
@@ -7055,7 +7091,7 @@ export class DurableExecution {
         this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
         this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
         frame.name = candidate; frame.path = path; frame.source = [];
-        frame.stream = { descriptor: id, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null, extglob: null, disabledBuiltins: null, aliases: null }; return;
+        frame.stream = { descriptor: id, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null, extglob: null, disabledBuiltins: null, aliases: null, translation: null }; return;
       }
       try {
         if (file.attr.type !== "file") throw new FsError('EISDIR');
@@ -7093,6 +7129,82 @@ export class DurableExecution {
     return entry.origin === 0 ? this.#state.source : this.#state.sources.find(source => source.script === entry.origin)!.source!;
   }
 
+  #translationLocale(): TranslationLocale & Translation {
+    const variable = (name: string): string => {
+      const value = readVariable(this.#task.variables, name, amount => this.#patternWork(amount), this.#task.namerefs);
+      return typeof value === 'string' ? value : '';
+    };
+    return { locale: variable('LC_ALL') || variable('LC_MESSAGES') || variable('LANG'), language: this.#task.messageLanguage, domain: readVariable(this.#task.variables, 'TEXTDOMAIN', amount => this.#patternWork(amount), this.#task.namerefs) ?? '',
+      directory: readVariable(this.#task.variables, 'TEXTDOMAINDIR', amount => this.#patternWork(amount), this.#task.namerefs) ?? '', cwd: this.#task.cwd, literal: this.#task.noexpand_translation, values: [] };
+  }
+
+  async #readCatalogue(path: Value, message: Value): Promise<Value | null> {
+    let translated: Value | null = null;
+    const fs = this.#options.fs, controls = this.#options.signal ? { signal: this.#options.signal } : {};
+    const cleanupFailures: unknown[] = [];
+    let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+    try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: 'r', ...controls, cleanupFailures }); }
+    catch (reason) {
+      this.#options.signal?.throwIfAborted();
+      if (cleanupFailures.length) throw new AggregateError([reason, ...cleanupFailures], 'Translation acquisition and cleanup failed');
+      if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EISDIR'].includes(reason.code)) throw reason;
+    }
+    if (file) try {
+      if (file.attr.type === 'file') {
+        const bytes: number[] = [];
+        for (;;) {
+          this.#options.signal?.throwIfAborted();
+          const remaining = Math.min(this.#state.limits.maxReadBytes! - bytes.length,
+            this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes);
+          const length = Math.min(65536, remaining + 1);
+          const chunk = await fs.read(file.ino, file.fh, BigInt(bytes.length), length, controls);
+          if (chunk.length > length) throw new Error('Translation read exceeded its requested size');
+          if (chunk.length > remaining) throw new Error('Translation input byte limit exceeded');
+          this.#state.inputBytes += chunk.length;
+          if (!chunk.length) break;
+          for (const byte of chunk) bytes.push(byte);
+        }
+        translated = catalogueTranslation(Uint8Array.from(bytes), message, amount => this.#patternWork(amount));
+      }
+    } finally { await file.release(); }
+    return translated;
+  }
+
+  async #translateUnit(frame: Extract<Frame, { kind: 'script' }>): Promise<FrameBoundary> {
+    const request = this.#program[frame.script]!.translation!;
+    const entry = this.#state.sources.find(entry => entry.script === frame.script);
+    const settings = entry?.translation ?? this.#state.rootTranslation!;
+    const paths = request.message.length ? cataloguePaths(settings, amount => this.#patternWork(amount)) : [];
+    if (frame.translating === undefined) {
+      frame.translating = 0;
+      return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: request.offset, message: request.message, path: paths[0] ?? null };
+    }
+    if (frame.translating % 2) {
+      frame.translating++;
+      return { kind: 'before-translation', sequence: ++this.#state.sequence, offset: request.offset, message: request.message, path: paths[frame.translating / 2] ?? null };
+    }
+    const path = paths[frame.translating / 2] ?? null;
+    let translated: Value | null = null;
+    if (path !== null) translated = await this.#readCatalogue(path, request.message);
+    if (translated === null && frame.translating / 2 + 1 < paths.length) frame.translating++;
+    else {
+      const translation = { ...settings, values: [...settings.values, { message: request.message, value: translated }] };
+      const original: Snapshot['sources'][number] = entry ?? { script: 0, source: this.#state.source, lineOffset: 0, filename: null, offset: 0, byteLocale: this.#state.rootLocale,
+        aliasLocale: this.#state.rootLocale, extglob: false, disabledBuiltins: [], aliases: [] };
+      let script = this.#state.sources.find(unit => unit.translatedFrom === frame.script && JSON.stringify(unit.translation) === JSON.stringify(translation))?.script;
+      if (script === undefined) {
+        const source = this.#source(frame.script); script = this.#program.length;
+        this.#patternWork(source.length + 1);
+        const { backtick, ...options } = original;
+        parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { ...options, translation,
+          ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
+        this.#state.sources.push({ ...original, script, translation, translatedFrom: frame.script });
+      }
+      frame.origin ??= frame.script; frame.script = script; delete frame.translating;
+    }
+    return { kind: 'after-translation', sequence: ++this.#state.sequence, offset: request.offset, message: request.message, path };
+  }
+
   #compile(source: Value, reference = false, offset = 0, backtick?: number, filename?: Value | null, lineOffset?: number): number {
     lineOffset ??= offset > 0 || backtick !== undefined ? this.#state.sources.findLast(entry => entry.script <= (backtick ?? this.#task.frames.at(-1)?.script ?? 0))?.lineOffset ?? 0 : 0;
     filename ??= this.#state.sources.findLast(entry => entry.script <= (this.#task.frames.at(-1)?.script ?? 0))?.filename ?? null;
@@ -7100,12 +7212,14 @@ export class DurableExecution {
     const aliasLocale = locale === 'C' || locale === 'POSIX';
     const byteLocale = (backtick === undefined ? undefined : this.#program[backtick]!.backtick!.byteLocale) ?? aliasLocale;
     const aliases = this.#task.expand_aliases ? [...this.#task.aliases] : [];
-    const existing = this.#state.sources.find(entry => entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
+    let translation: (TranslationLocale & Translation) | undefined;
+    const existing = this.#state.sources.find(entry => entry.translatedFrom === undefined && (entry.translation === undefined || JSON.stringify(entry.translation) === JSON.stringify(translation ??= this.#translationLocale())) && entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
     parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
     const origin = offset > 0 || backtick !== undefined ? lineOffset === 0 && filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => entry.lineOffset === lineOffset && entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
     this.#state.sources.push({ lineOffset, filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
+    if (this.#program[script]!.translation) this.#state.sources.at(-1)!.translation = translation ?? this.#translationLocale();
     return script;
   }
 

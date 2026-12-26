@@ -20,6 +20,8 @@ import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
 import { validatePipe } from "./pipe.js";
 import { readValues, type ReadOptions, type ReadProgress } from './read.js';
+import { cataloguePaths, type TranslationLocale } from './locale.js';
+import type { Translation } from './parse.js';
 
 export function readSnapshot(source: Value, snapshot: string, program: Script[], limits: Limits = {}): Snapshot {
   const invalid = (): never => { throw new TypeError("Invalid durable shell snapshot"); };
@@ -34,6 +36,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const shellValue = (value: unknown): value is Value => typeof value === 'string' || Array.isArray(value) && value.length > 0 &&
     value.every(byte => integer(byte) && byte <= 255) && typeof valueFromBytes(Uint8Array.from(value)) !== 'string';
   const values = (value: unknown): value is Value[] => Array.isArray(value) && value.every(shellValue);
+  const translation = (value: unknown): value is TranslationLocale & Translation => record(value) &&
+    ['locale', 'language', 'cwd'].every(name => typeof value[name] === 'string' && !(value[name] as string).includes('\0')) &&
+    ['domain', 'directory'].every(name => shellValue(value[name]) && indexValue(value[name] as Value, '\0') === -1) &&
+    typeof value.cwd === 'string' && value.cwd.startsWith('/') && typeof value.literal === 'boolean' && Array.isArray(value.values) &&
+    value.values.every(entry => record(entry) && shellValue(entry.message) && (entry.value === null || shellValue(entry.value))) &&
+    new Set(value.values.map(entry => JSON.stringify((entry as { message: Value }).message))).size === value.values.length;
   const regex = (value: unknown): value is { value: Value; quoted: boolean }[] => Array.isArray(value) && value.every(entry => record(entry) && shellValue(entry.value) && typeof entry.quoted === 'boolean');
   const listings = (value: unknown): value is { name: Value; format: string }[] => Array.isArray(value) && value.every(entry =>
     record(entry) && shellValue(entry.name) && ['declaration', 'assignment', 'function', 'function-attributes', 'function-name', 'function-declaration'].includes(String(entry.format)));
@@ -121,7 +129,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     strings(value.directoryStack) && value.directoryStack.every(path => !path.includes("\0")) &&
     values(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     Array.isArray(value.functions) && new Set(value.functions.map(entry => record(entry) ? JSON.stringify(entry.name) : null)).size === value.functions.length && value.functions.every(entry => record(entry) && Object.keys(entry).length === 4 && shellValue(entry.name) && integer(entry.body) && functions.has(entry.body) && equalValues(functions.get(entry.body)!, entry.name) && typeof entry.exported === 'boolean' && typeof entry.readonly === 'boolean') && fds(value.fds) &&
-    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.braceexpand === "boolean" && typeof value.patsub_replacement === "boolean" && typeof value.nocasematch === "boolean" && typeof value.nullglob === "boolean" && typeof value.dotglob === "boolean" && typeof value.nocaseglob === "boolean" && values(value.globignore) && typeof value.globskipdots === "boolean" && typeof value.failglob === "boolean" && typeof value.globstar === "boolean" && typeof value.noclobber === "boolean" && typeof value.varredir_close === "boolean" && typeof value.execfail === "boolean" && typeof value.extglob === "boolean" && typeof value.lastpipe === "boolean" && typeof value.localvar_inherit === "boolean" && typeof value.localvar_unset === "boolean" && typeof value.jobControl === "boolean" && (!value.jobControl || value.monitor === true) && typeof value.monitor === "boolean" && typeof value.notify === "boolean" && typeof value.inherit_errexit === "boolean" && typeof value.allexport === "boolean" && typeof value.physical === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && traps(value.traps) && (value.inheritedTraps === null || traps(value.inheritedTraps));
+    typeof value.nounset === "boolean" && typeof value.noglob === "boolean" && typeof value.braceexpand === "boolean" && typeof value.patsub_replacement === "boolean" && typeof value.nocasematch === "boolean" && typeof value.nullglob === "boolean" && typeof value.dotglob === "boolean" && typeof value.nocaseglob === "boolean" && values(value.globignore) && typeof value.globskipdots === "boolean" && typeof value.failglob === "boolean" && typeof value.globstar === "boolean" && typeof value.noclobber === "boolean" && typeof value.varredir_close === "boolean" && typeof value.execfail === "boolean" && typeof value.extglob === "boolean" && typeof value.lastpipe === "boolean" && typeof value.localvar_inherit === "boolean" && typeof value.localvar_unset === "boolean" && typeof value.noexpand_translation === "boolean" && typeof value.messageLanguage === "string" && typeof value.jobControl === "boolean" && (!value.jobControl || value.monitor === true) && typeof value.monitor === "boolean" && typeof value.notify === "boolean" && typeof value.inherit_errexit === "boolean" && typeof value.allexport === "boolean" && typeof value.physical === "boolean" && typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && traps(value.traps) && (value.inheritedTraps === null || traps(value.inheritedTraps));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || variable(previous.value, name)) && typeof previous.exported === "boolean" && (previous.declared === undefined || previous.declared === true) && typeof previous.integer === 'boolean' && typeof previous.readonly === 'boolean' && typeof previous.nameref === 'boolean' && (previous.getopts === undefined || name === 'OPTIND' && getopts(previous.getopts)));
   const bytes = (value: unknown): value is number[] => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
@@ -199,6 +207,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const maxSyntaxDepth = syntaxLimit === undefined ? limits.maxSyntaxDepth : limits.maxSyntaxDepth === undefined ? syntaxLimit : Math.min(syntaxLimit, limits.maxSyntaxDepth);
   program.length = 0;
   parse(source, maxSyntaxDepth, program, false, { offset: 0, byteLocale: value.rootLocale });
+  if (program[0]!.translation ? !translation(value.rootTranslation) || value.rootTranslation.literal || value.rootTranslation.values.length !== 0 : value.rootTranslation !== undefined) return invalid();
   const sources = new Map<string, Set<number>>(), references = new Map<string, Set<number>>();
   const units = new Map<number, { source: Value; filename: Value | null; lineOffset: number; offset: number; byteLocale: boolean; reference: boolean; backtick?: number }>([[0, { source, filename: null, lineOffset: 0, offset: 0, byteLocale: value.rootLocale, reference: false }]]);
   const retainedSources = new Map<number, Value>([[0, source]]);
@@ -209,6 +218,19 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (!record(entry) || !integer(entry.lineOffset) || entry.stream && entry.lineOffset !== 0 || entry.filename !== null && (!shellValue(entry.filename) || !entry.filename.length || indexValue(entry.filename, '\0') !== -1) || entry.reference !== undefined && entry.reference !== true || entry.script !== program.length ||
       !integer(entry.offset) || typeof entry.byteLocale !== 'boolean' || typeof entry.aliasLocale !== 'boolean' || typeof entry.extglob !== 'boolean' || !disabledBuiltins(entry.disabledBuiltins) || !aliases(entry.aliases) || entry.reference && entry.offset !== 0 ||
       entry.stream !== undefined && (entry.stream !== true || entry.origin !== undefined || entry.reference || entry.backtick !== undefined || entry.offset !== 0)) return invalid();
+    if (entry.translation !== undefined && !translation(entry.translation)) return invalid();
+    if (entry.translatedFrom !== undefined) {
+      if (!integer(entry.translatedFrom) || entry.translatedFrom >= program.length || !translation(entry.translation)) return invalid();
+      const previous = entry.translatedFrom === 0 ? undefined : (value.sources as Record<string, unknown>[]).find(unit => unit.script === entry.translatedFrom);
+      const selected = previous?.translation ?? value.rootTranslation;
+      const pending = program[entry.translatedFrom]?.translation;
+      if (!pending || !translation(selected) || entry.translation.values.length !== selected.values.length + 1 ||
+        JSON.stringify({ ...entry.translation, values: selected.values }) !== JSON.stringify(selected) ||
+        JSON.stringify(entry.translation.values.slice(0, -1)) !== JSON.stringify(selected.values) ||
+        !equalValues(entry.translation.values.at(-1)!.message, pending.message) ||
+        ['lineOffset', 'filename', 'offset', 'byteLocale', 'aliasLocale', 'extglob', 'disabledBuiltins', 'aliases', 'backtick', 'end', 'stream', 'origin', 'source'].some(key =>
+          JSON.stringify(entry[key]) !== JSON.stringify(previous ? previous[key] : ({ lineOffset: 0, filename: null, offset: 0, byteLocale: value.rootLocale, aliasLocale: value.rootLocale, extglob: false, disabledBuiltins: [], aliases: [], source } as Record<string, unknown>)[key]))) return invalid();
+    } else if (translation(entry.translation) && entry.translation.values.length && !entry.stream && !streamOrigins.has(Number(entry.origin))) return invalid();
     if (entry.origin !== undefined) {
       const filename = integer(entry.origin) ? units.get(entry.origin)?.filename : undefined;
       if (filename === undefined || units.get(Number(entry.origin))?.lineOffset !== entry.lineOffset || (filename === null ? entry.filename !== null : entry.filename === null || !equalValues(filename, entry.filename as Value))) return invalid();
@@ -228,7 +250,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (entry.offset !== begin && (entry.offset >= end || ![...units].some(([script, unit]) => !unit.reference && unit.lineOffset === entry.lineOffset && unit.backtick === entry.backtick && equalValues(unit.source, input) && program[script]!.next === entry.offset))) return invalid();
     const key = JSON.stringify(input);
     if (!sourceIds.has(key)) sourceIds.set(key, sourceIds.size);
-    const identity = JSON.stringify([entry.lineOffset, entry.filename, sourceIds.get(key), entry.offset, entry.byteLocale, entry.aliasLocale, entry.extglob, entry.disabledBuiltins, entry.aliases, entry.reference === true, entry.backtick,
+    const identity = JSON.stringify([entry.lineOffset, entry.filename, sourceIds.get(key), entry.offset, entry.byteLocale, entry.aliasLocale, entry.extglob, entry.disabledBuiltins, entry.aliases, entry.reference === true, entry.backtick, entry.translation, entry.translatedFrom,
       entry.stream ? entry.script : streamOrigins.has(Number(entry.origin)) ? entry.origin : null]);
     if (identities.has(identity)) return invalid();
     identities.add(identity);
@@ -238,7 +260,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       table.get(key)!.add(program.length);
     }
     units.set(program.length, { source: input, filename: entry.filename as Value | null, lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, reference: entry.reference === true, ...(integer(entry.backtick) ? { backtick: entry.backtick } : {}) });
-    try { parse(input, maxSyntaxDepth, program, entry.reference === true, { lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, aliasLocale: entry.aliasLocale, extglob: entry.extglob, disabledBuiltins: entry.disabledBuiltins, aliases: entry.aliases, ...(integer(entry.end) ? { end: entry.end } : {}), ...(backtick ? { backtick } : {}) }); } catch (error) { if (error instanceof Error && error.message === 'Syntax depth limit exceeded') throw error; return invalid(); }
+    try { parse(input, maxSyntaxDepth, program, entry.reference === true, { lineOffset: entry.lineOffset, offset: entry.offset, byteLocale: entry.byteLocale, aliasLocale: entry.aliasLocale, extglob: entry.extglob, disabledBuiltins: entry.disabledBuiltins, aliases: entry.aliases, ...(translation(entry.translation) ? { translation: entry.translation } : {}), ...(integer(entry.end) ? { end: entry.end } : {}), ...(backtick ? { backtick } : {}) }); } catch (error) { if (error instanceof Error && error.message === 'Syntax depth limit exceeded') throw error; return invalid(); }
+    if (entry.translatedFrom === undefined && !entry.stream && !streamOrigins.has(Number(entry.origin)) && Boolean(program[entry.script as number]!.translation) !== (entry.translation !== undefined)) return invalid();
     if (entry.stream || streamOrigins.has(Number(entry.origin))) {
       const end = program[entry.script as number]!.next ?? input.length;
       const prefix = JSON.stringify(input.slice(0, end));
@@ -319,7 +342,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 183 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 184 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -409,7 +432,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     let scope = 0;
     if (id !== '0') {
       if (Object.keys(task).some(key => !['kind', 'processId', 'subshellLevel', 'aliases', 'expand_aliases', 'disabledBuiltins', 'namerefs', 'readonlyVariables', 'integers', 'getopts', 'umask', 'jobs', 'inheritedJobs', 'currentJob', 'previousJob', 'lastBackground', 'variables', 'globalWrites', 'exported', 'functions', 'positional', 'cwd', 'directoryStack', 'fds', 'traps', 'inheritedTraps', 'exitTrapFired',
-        'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'patsub_replacement', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'globignore', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'execfail', 'extglob', 'lastpipe', 'localvar_inherit', 'localvar_unset', 'physical', 'allexport', 'inherit_errexit', 'monitor', 'notify', 'jobControl', 'frames', 'status', 'signals', 'childSignals', 'stopped', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
+        'errexit', 'pipefail', 'nounset', 'noglob', 'braceexpand', 'nocasematch', 'patsub_replacement', 'nullglob', 'dotglob', 'nocaseglob', 'globskipdots', 'globignore', 'failglob', 'globstar', 'noclobber', 'varredir_close', 'execfail', 'extglob', 'lastpipe', 'localvar_inherit', 'localvar_unset', 'noexpand_translation', 'messageLanguage', 'physical', 'allexport', 'inherit_errexit', 'monitor', 'notify', 'jobControl', 'frames', 'status', 'signals', 'childSignals', 'stopped', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
       if (task.kind !== 'pipeline' && task.kind !== 'background' || !decimal(id) || Number(id) < 3 || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
         !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();
       scope = task.scope;
@@ -1218,13 +1241,20 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     if (frame.kind === "script") {
       if (frame.list > script.lists.length + Number(script.error !== undefined)) return invalid();
+      if (frame.translating !== undefined) {
+        const selected = frame.script === 0 ? root.rootTranslation : (root.sources as Snapshot['sources']).find(unit => unit.script === frame.script)?.translation;
+        if (!script.translation || frame.list !== 0 || !integer(frame.translating) || !translation(selected) ||
+          frame.translating >= Math.max(1, cataloguePaths(selected, () => {}).length) * 2) return invalid();
+      }
       const owner = frame.origin ?? frame.script;
       if (!integer(owner)) return invalid();
       if (frame.origin !== undefined) {
         if (!integer(frame.origin) || frame.origin === frame.script) return invalid();
         const original = units.get(frame.origin), current = units.get(frame.script);
         const begin = original?.backtick === undefined ? 0 : program[original.backtick]!.backtick!.offsets[0];
-        if (!original || original.offset !== begin || !current || current.offset === begin || current.reference || current.backtick !== original.backtick || !equalValues(original.source, current.source)) return invalid();
+        let translatedFrom: number | undefined = frame.script;
+        while (translatedFrom !== undefined && translatedFrom !== frame.origin) translatedFrom = (root.sources as Snapshot['sources']).find(unit => unit.script === translatedFrom)?.translatedFrom;
+        if (!original || original.offset !== begin || !current || current.offset === begin && translatedFrom !== frame.origin || current.reference || current.backtick !== original.backtick || !equalValues(original.source, current.source)) return invalid();
       }
       const unit = units.get(frame.script);
       const end = unit?.backtick === undefined ? unit?.source.length : program[unit.backtick]!.backtick!.offsets.at(-1);
@@ -1631,7 +1661,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             const source = frame.source;
             if (!record(stream) || !record(description) || !['empty', 'input', 'document', 'pipe', 'file'].includes(String(description.kind)) ||
               description.kind === 'pipe' && description.mode === 'w' || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' ||
-              !bytes(stream.bytes) || typeof stream.eof !== 'boolean' || !integer(stream.offset) || stream.byteLocale !== null && typeof stream.byteLocale !== 'boolean' || (stream.byteLocale === null ? stream.extglob !== null || stream.disabledBuiltins !== null || stream.aliases !== null : typeof stream.extglob !== 'boolean' || !disabledBuiltins(stream.disabledBuiltins) || !aliases(stream.aliases)) ||
+              !bytes(stream.bytes) || typeof stream.eof !== 'boolean' || !integer(stream.offset) || stream.byteLocale !== null && typeof stream.byteLocale !== 'boolean' || (stream.byteLocale === null ? stream.extglob !== null || stream.disabledBuiltins !== null || stream.aliases !== null || stream.translation !== null : typeof stream.extglob !== 'boolean' || !disabledBuiltins(stream.disabledBuiltins) || !aliases(stream.aliases) || !translation(stream.translation)) ||
               !(typeof source === 'string' || Array.isArray(source) && bytes(source)) || stream.offset !== source.length ||
               stream.origin !== null && (!integer(stream.origin) || !streamOrigins.has(stream.origin)) ||
               !['enter', 'input', 'parse', 'body', 'finish'].includes(String(frame.phase)) || command.kind !== 'simple' ||
@@ -1643,6 +1673,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
                 !equalValues(sliceValue(retainedSources.get(stream.origin as number)!, 0, source.length), source)) ||
               frame.phase === 'body' && (stream.byteLocale === null || frame.body === null || (stream.bytes as number[]).length !== 0) ||
               frame.phase === 'parse' && !stream.eof && (stream.bytes as number[]).at(-1) !== 10) return invalid();
+            if (stream.translationRequest !== undefined) {
+              const pending = stream.translationRequest;
+              if (frame.phase !== 'parse' || !record(pending) || !shellValue(pending.message) || !integer(pending.offset) || !integer(pending.index) || !translation(stream.translation) ||
+                pending.index >= Math.max(1, pending.message.length ? cataloguePaths(stream.translation, () => {}).length : 0) * 2) return invalid();
+              const input = [...valueBytes(source as Value), ...(stream.bytes as number[])], parsed: Script[] = [];
+              try { parse(input, maxSyntaxDepth, parsed, false, { offset: Number(stream.offset), byteLocale: stream.byteLocale as boolean, aliasLocale: stream.byteLocale as boolean,
+                extglob: stream.extglob as boolean, disabledBuiltins: stream.disabledBuiltins as string[], aliases: stream.aliases as Snapshot['aliases'], translation: stream.translation,
+                ...(!stream.eof ? { partial: true } as const : {}) }); } catch { return invalid(); }
+              if (!parsed[0]?.translation || !equalValues(parsed[0].translation.message, pending.message) || parsed[0].translation.offset !== pending.offset) return invalid();
+            }
           } else if (command.kind !== "simple" || !["read", "enter", "body", "finish"].includes(String(frame.phase)) ||
             !shellValue(frame.path) || !values(frame.args) || !variables(frame.assignments) || !locals(frame.locals) ||
             frame.positional !== null && !values(frame.positional) || frame.args.length === 0 && frame.positional !== null ||

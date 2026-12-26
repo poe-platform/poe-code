@@ -11,7 +11,7 @@ import { retainValues } from "../resources.js";
 import { createDataCheckpoint } from "../data-checkpoint.js";
 import { sandboxString } from "../string-coercion.js";
 import {
-  allocateProducedSandboxValue, cloneSandboxValue, cloneStructuredGraph, createSandboxClosure,
+  allocateProducedSandboxValue, cloneStructuredGraph, createSandboxClosure,
   isSandboxClosure, isSandboxMap, isSandboxPromise, isSandboxSet, reconcileCompiledValues,
   type SandboxCallContext, type SandboxClosure, type SandboxValue, type StructuredCloneRequest
 } from "../values.js";
@@ -98,7 +98,7 @@ function cloneStructuredValue(value: SandboxValue, transfers: ArrayBuffer[], bud
       budget.provisionDataUsage(transferSize)();
       for (const buffer of transfers) buffers.set(buffer, Reflect.construct(ArrayBuffer, [arrayBufferLength(buffer), arrayBufferOptions(buffer)]) as ArrayBuffer);
       const state = { seen: new WeakMap<object, SandboxValue>(), compilation, resetRegexLastIndex: true, structuredClone: true, float32Buffers: buffers };
-      clone = context?.invokeClosure === undefined ? cloneSandboxValue(value, state) : yield* cloneStructuredGraph(value, state, budget);
+      clone = yield* cloneStructuredGraph(value, state, budget);
       // A transferred buffer is serialized as a reference, not an early byte copy.
       // Getter writes and resizes must be reflected in its eventual destination.
       transferSize = 0;

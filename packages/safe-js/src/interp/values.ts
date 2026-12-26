@@ -849,12 +849,24 @@ export function* cloneStructuredGraph(
   const plain = isPlainObject(value) && !isSandboxRegex(value) && !isRawJson(value) && nativeBoxedValue(value) === undefined;
   if (!map && !set && !array && !plain) {
     const copy = copyToSandbox(value, state, "<root>", true, depth);
+    if (typeof copy === "object" && copy !== null) {
+      const prototype = getSandboxPrototype(copy, budget);
+      if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+      const buffer = isNumericTypedArray(copy) ? typedArrayStorage(copy).buffer
+        : isSandboxDataView(copy) ? dataViewBuffer(copy) : undefined;
+      if (buffer !== undefined) {
+        const prototype = getSandboxPrototype(buffer, budget);
+        if (prototype !== null) setSandboxPrototype(buffer, prototype, budget);
+      }
+    }
     allocateProducedSandboxValue(copy, budget);
     return copy;
   }
   if (array) budget.allocateArrayLength(value.length);
   budget.provisionDataUsage(1)();
-  const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(Object.getPrototypeOf(value) === null);
+  const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(false);
+  const prototype = getSandboxPrototype(copy, budget);
+  if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
   state.seen.set(value, copy);
   const errorType = sandboxErrorTypes.get(value);
   let pending: unknown;

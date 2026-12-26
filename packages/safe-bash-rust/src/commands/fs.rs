@@ -4890,7 +4890,7 @@ fn cmd_du(
 
     let excludes: Vec<_> = excludes
         .iter()
-        .map(|s| du_exclude::Pattern::new(&crate::vfs::host_text(s)))
+        .map(|s| du_exclude::Pattern::new(&stream_string_to_bytes(s)))
         .collect();
     let input_memory = budget.alloc_guard.scope();
     let names = if let Some(source) = files0_from {
@@ -5092,7 +5092,7 @@ fn cmd_du(
                 }
                 Visit::Entry(full, disp) => {
                     if !excludes.is_empty() {
-                        let units: Vec<_> = crate::vfs::host_text(&disp).encode_utf16().collect();
+                        let units = stream_string_to_bytes(&disp);
                         if excludes.iter().any(|pat| pat.matches(&units)) {
                             continue;
                         }
@@ -5211,22 +5211,18 @@ fn cmd_du(
                     let amount = Usage { amount, time };
                     if is_dir {
                         let listing = directory_entries(fs, budget, &full)
-                            .map(|entries| {
+                            .map(|mut entries| {
+                                entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
                                 entries
                                     .into_iter()
                                     .map(|entry| bytes_to_stream_string(&entry.name))
                                     .collect::<Vec<_>>()
                             })
                             .map_err(|e| copy_error(&e, "readdir", &full))
-                            .and_then(|mut names| {
-                                names.sort_unstable_by(|a, b| {
-                                    crate::vfs::host_text(a)
-                                        .encode_utf16()
-                                        .cmp(crate::vfs::host_text(b).encode_utf16())
-                                });
+                            .and_then(|names| {
                                 if names.iter().any(|n| {
                                     matches!(n.as_str(), "" | "." | "..")
-                                        || n.contains(['/', '\\', '\0'])
+                                        || n.contains(['/', '\0'])
                                 }) || names.windows(2).any(|pair| pair[0] == pair[1])
                                 {
                                     return Err("invalid or duplicate directory entry name".into());

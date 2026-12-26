@@ -1,0 +1,38 @@
+[
+  {
+    "pattern": "?",
+    "stdout": "1\tsample/𐀀\n1\tsample/[]\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "??",
+    "stdout": "1\tsample/𐀀\n1\tsample/x\n1\tsample/5\n1\tsample/*\n1\tsample/@(x|5)\n1\tsample/a-b\n"
+  },
+  {
+    "pattern": "????",
+    "stdout": "1\tsample/x\n1\tsample/5\n1\tsample/[]\n1\tsample/*\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "[!5]",
+    "stdout": "1\tsample/𐀀\n1\tsample/5\n1\tsample/[]\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "[*]",
+    "stdout": "1\tsample/𐀀\n1\tsample/x\n1\tsample/5\n1\tsample/[]\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "@(x|5)",
+    "stdout": "1\tsample/𐀀\n1\tsample/x\n1\tsample/5\n1\tsample/[]\n1\tsample/*\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "[[:digit:]]",
+    "stdout": "1\tsample/𐀀\n1\tsample/x\n1\tsample/[]\n1\tsample/*\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "sample/?",
+    "stdout": "1\tsample/𐀀\n1\tsample/[]\n1\tsample/@(x|5)\n1\tsample/a-b\n1\tsample/é\n"
+  },
+  {
+    "pattern": "a\\-b",
+    "stdout": "1\tsample/𐀀\n1\tsample/x\n1\tsample/5\n1\tsample/[]\n1\tsample/*\n1\tsample/@(x|5)\n1\tsample/é\n"
+  }
+]

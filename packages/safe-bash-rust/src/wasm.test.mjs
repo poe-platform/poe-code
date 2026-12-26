@@ -4266,7 +4266,7 @@ test("native readlink resolves parent components and charges before filtering li
 });
 
 
-test("native du exclusions match UTF-16 units and literal extended-glob syntax", async () => {
+test("native du exclusions match filename bytes and literal extended-glob syntax", async () => {
   const {Shell, duCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({fs,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
   try {
@@ -4283,7 +4283,7 @@ test("native du exclusions match UTF-16 units and literal extended-glob syntax",
 });
 
 
-test("native du validates a whole directory before reporting sorted children", async () => {
+test("native du reports legal names in byte order and retains directory errors", async () => {
   const {Shell, duCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({fs,cwd:"/"}).use(duCommands()), rust = new RustWasmBash({cwd:"/"});
   try {

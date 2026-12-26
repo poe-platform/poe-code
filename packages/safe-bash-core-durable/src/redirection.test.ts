@@ -482,6 +482,6 @@ test("closed stderr suppresses shell diagnostics without stopping later commands
     const execution = new DurableExecution('missing 2>&-; status "$?"; < /absent 2>&-; status "$?"; 2>&- < /absent; status "$?"', { commands, fs });
     await execution.run();
     assert.deepEqual(statuses, ["127", "1", "1"]);
-    assert.equal(new TextDecoder().decode(execution.result.stderr).split("redirection:").length, 2);
+    assert.equal(new TextDecoder().decode(execution.result.stderr), '/absent: No such file or directory\n');
   } finally { await fs.destroy(); }
 });

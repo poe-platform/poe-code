@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 222 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 223 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -585,7 +585,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (frame.argumentRebased !== undefined && (frame.argumentRebased !== true || frame.kind !== 'source' || !Array.isArray(frame.args) || frame.args.length !== 0 || frame.argumentCount === undefined || counts.argumentStack !== undefined)) return invalid();
     if (frame.stacked !== undefined && (frame.stacked !== true || frame.kind !== 'call' && frame.kind !== 'source' || ['read', 'enter'].includes(String(frame.phase)))) return invalid();
     if (frame.visible !== undefined && frame.kind !== 'declaration') return invalid();
-    if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined) && frame.kind !== 'subshell') return invalid();
+    if ((frame.redirecting !== undefined || frame.redirectFailure !== undefined || frame.redirectionOnly !== undefined) && frame.kind !== 'subshell') return invalid();
     if (frame.removedLocals !== undefined) {
       if (frame.kind !== 'subshell' && frame.kind !== 'substitution' || !frame.saved || !Array.isArray(frame.removedLocals) || !frame.removedLocals.length) return invalid();
       const removed = new Set<string>();
@@ -2080,14 +2080,14 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "subshell-body") {
           const child = value.frames[index - 2];
-          if (command.kind !== "subshell" || !["start", "body"].includes(String(frame.phase)) || parent.kind !== "redirect" ||
+          if ((command.kind !== "subshell" && (command.kind !== 'simple' || child?.redirectionOnly !== true)) || !["start", "body"].includes(String(frame.phase)) || parent.kind !== "redirect" ||
             child?.kind !== "subshell" || child.phase !== "body" || child.script !== frame.script || child.list !== frame.list || child.command !== frame.command ||
             child.redirectFailure !== undefined || (frame.phase === "start" ? child.redirecting !== true : child.redirecting !== undefined || parent.phase !== "body" || parent.index !== command.redirects.length || parent.target !== null)) return invalid();
         } else if (frame.kind === "subshell") {
           if (frame.redirecting !== undefined && (frame.redirecting !== true || !["body", "finish"].includes(String(frame.phase)) || !command.redirects.length)) return invalid();
           if (frame.redirectFailure !== undefined && (frame.redirectFailure !== true || frame.redirecting !== true)) return invalid();
           if (parent.kind === "redirect") return invalid();
-          if (command.kind !== "subshell" || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
+          if ((command.kind === 'simple' ? !command.redirects.some(redirect => redirect.variable !== undefined) || frame.redirectionOnly !== true : command.kind !== 'subshell' || frame.redirectionOnly !== undefined) || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
             (frame.phase === "enter" ? frame.saved !== null || Object.keys(frame.locals as object).length !== 0 : !environment(frame.saved))) return invalid();
         } else if (frame.kind === 'pipeline-join') {
           if (frame.cancelling !== undefined) {

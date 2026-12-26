@@ -441,7 +441,7 @@ const cases = [
   {
     "source": "trap 'printf E' ERR; false > /missing/file; printf after",
     "stdout": "Eafter",
-    "stderr": "redirection: ENOENT: no such file or directory, lookup '/missing/file'\n",
+    "stderr": "/missing/file: No such file or directory\n",
     "status": 0
   },
   {

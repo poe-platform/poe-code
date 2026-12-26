@@ -10457,3 +10457,74 @@ redirection sequence, retaining child errors and external file effects while
 restoring parent variables/descriptors while retaining the explicit simple assignments.
 Do not solve it by skipping reference evaluation: negative-index diagnostics and
 side effects inside the child still need checkpoint/recovery coverage.
+
+Redirection-only baseline expanded to **34 failures / 42 checks**. Explicit
+assignments are visible to child redirection expansions and persist even when
+redirects fail; the recordings include function locals, arithmetic effects,
+substitution depth, multiple redirects and readonly failure. No isolation fix
+has begun. Descriptor local commit is `9269dd5d6d0`; its source sweep still runs.
+
+Live qualification sessions: descriptor source **59213** (0:29), **42748**
+(29:58); installed 0.0.297 export-special **86303**, declaration-special **81101**,
+input/option **18938**, select **18111**. These use `out/durable-*-installed-297.mjs`
+and matching logs; descriptor uses `out/durable-descriptor-reference-fresh.mjs`.
+The 0.0.297 installed test gate passed **588 tests**. No installed consumer was
+removed while its fresh sweeps are active.
+
+Descriptor references passed **58 source cases / 2,065 restarts**.
+The file marker survived recovery, with one host call for opening and one for
+closing the name reference. Local `9269dd5d6d0` is being delivered.
+
+
+Descriptor delivery is verified on remote main as
+`8f8de95dcfe35b70e1a19b5d267a05ce2e523906`. Owning publisher **52018098147**
+is running; no descriptor release has been verified. Coprocess **0.0.298**
+passed downloaded revision/integrity/payload/install checks, **105 installed
+tests** and seven background recovery scenarios. Its installed fresh sweep now
+runs in two parts (0:27 and 27:54), using the original format-221 runner and
+`out/durable-coprocess-reference-installed-fresh-{0,1}.log`.
+
+The only pending implementation regression is the uncommitted
+`redirection-only.test.ts` (34/42 red); source and dist remain at tested format
+222. No redirection-only fix has begun. Four 0.0.297 sweeps and the 0.0.298
+sweep are still active. Keep their consumers until verification finishes, then
+purge them. Continue with redirection-only isolation after collecting receipts.
+
+
+### Redirection-only command isolation — 2026-12-26
+
+The 0.0.297 installed sweeps completed: export-special **57 cases / 1,592
+restarts**, declaration-special **110 / 2,849**, input/option **75 / 2,523**,
+and select **53 / 2,391**. Coprocess **0.0.298** passed **54 cases / 3,792
+restarts**. Descriptor **0.0.299** passed the downloaded source/integrity/payload
+and install gate, scoped tests and seven background-recovery cases, followed by
+**58 installed cases / 2,065 restarts**. Its two host key invocations and six
+recovery handoffs retained the file marker. All installed consumers were removed.
+Coprocess and descriptor root CI and Pages completed successfully.
+
+The new format **223** uses existing subshell AST frames for empty commands with
+named descriptors. Explicit assignment operands are committed before redirection
+expansion and survive child failure; descriptor assignments and subscript
+arithmetic remain in the child. Ordinary redirections execute in the current
+scope, preserving arithmetic side effects and command-substitution status. A
+broader reference corpus caught this distinction before delivery. Child entry
+and exit are checkpoint boundaries; foreground empty-command redirections retain
+Bash's subshell-depth behavior. Fatal descriptor subscript errors under `set -e`
+unwind their active scope even in tested contexts. Missing-file redirection
+diagnostics identify the operand rather than leaking the filesystem lookup path.
+
+**81 recorded Bash cases** pass uninterrupted and with restore at every boundary.
+**11 recovery tests** cover live pause before file effects, retained parent
+assignments, one file truncate and one host key invocation, root/pipeline/background
+fatal and signal cleanup, marker rejection, and cumulative command budgets.
+Full package checking reached **16,544 / 16,545**; the sole failure was an existing
+assertion for the replaced missing-file diagnostic, now updated to the exact
+operand diagnostic. Final lint/typecheck and focused confirmation are running.
+The format-223 source fresh-process sweep runs in two parts, **0:41 and 41:82**,
+including a retained-file host-key recovery case. Keep dist unchanged until done.
+
+
+Final redirection-only local checks passed **16,545 tests**, build, lint and both
+typechecks. The source fresh-process sweep remains active against unchanged
+format-223 dist. The change is ready for delivery; installed qualification will
+verify the exact published artifact independently.

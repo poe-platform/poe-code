@@ -92,7 +92,7 @@ for (const target of ['/dev/fd/99', '/dev/fd/999999999999999999999999']) test('s
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; return { exitCode: 0 }; } }]);
   try {
     const execution = new DurableExecution('effect >' + target, { fs, commands }); await execution.run();
-    assert.equal(execution.result.exitCode, 1); assert.equal(calls, 0); assert.match(new TextDecoder().decode(execution.result.stderr), /ENOENT/);
+    assert.equal(execution.result.exitCode, 1); assert.equal(calls, 0); assert.match(new TextDecoder().decode(execution.result.stderr), /No such file or directory/);
     assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });

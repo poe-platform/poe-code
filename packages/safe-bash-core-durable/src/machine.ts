@@ -176,7 +176,7 @@ export type Frame = (
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
-  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectionOnly?: true; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
   | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; traced: boolean; caseAttribute: "l" | "u" | "c" | null; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
@@ -194,7 +194,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 222;
+  version: 223;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -484,7 +484,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 222, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 223, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1253,7 +1253,7 @@ export class DurableExecution {
             }
             const redirect = state.frames.at(-2);
             if (redirect?.kind !== 'redirect' || redirect.phase === 'body' || !args.length || this.#builtin(args[0]!) || functions && this.#function(args[0]!)) {
-              state.subshellLevel = (state.subshellLevel + 1) | 0; delete scope.expanding;
+              if (args.length || !command.redirects.length) state.subshellLevel = (state.subshellLevel + 1) | 0; delete scope.expanding;
             }
           }
         }
@@ -1373,6 +1373,12 @@ export class DurableExecution {
             else if (unassigned) {
               const body = state.frames.at(-2);
               await this.#diagnostic(joinValues([body?.kind === 'simple' && body.args.length ? joinValues([body.args[0]!, ': ']) : '', '`', String(frame.fd), "': not a valid identifier\n"]));
+            }
+            if (binding?.unreadable && state.errexit) {
+              state.status = 1;
+              const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+              state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic', reference: binding.reference! });
+              continue;
             }
             delete state.fds[String(frame.fd)]; delete wrapper.selected;
             await this.#diagnostic(`${variable}: cannot assign fd to variable\n`);
@@ -4136,6 +4142,18 @@ export class DurableExecution {
               return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor };
             }
           }
+          if (frame.kind === 'simple' && frame.args.length === 0 && wrapper.index === 0 && wrapper.phase === 'targets') {
+            let failed: string | undefined;
+            for (const name of Object.keys(frame.assignments)) if (this.#readonlyAttribute(name, false, frame.assignmentTargets?.findLast(target => target.name === name)?.local)) { failed = name; break; }
+            if (failed !== undefined) { await this.#readonlyExit(frame, failed); continue; }
+            for (const [name, value] of Object.entries(frame.assignments)) this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount));
+            frame.assignments = {};
+            if (command.redirects.some(redirect => redirect.variable !== undefined)) {
+              state.frames.splice(-2, 2, { kind: 'subshell', script: frame.script, list: frame.list, command: frame.command,
+                phase: 'enter', saved: null, locals: {}, redirectionOnly: true });
+              continue;
+            }
+          }
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
             const redirect = command.redirects[wrapper.index]!;
@@ -4256,11 +4274,9 @@ export class DurableExecution {
                   await this.#diagnostic(`${redirect.variable}: readonly variable\n`); throw new Error(`${redirect.variable}: cannot assign fd to variable`);
                 }
                 if (state.namerefs.includes(redirect.variable)) {
-                  if (frame.kind !== 'simple' || frame.args.length > 0) {
-                    wrapper.phase = 'variable'; wrapper.selected = fd;
-                    state.frames.push({ kind: 'descriptor-binding', script: frame.script, list: frame.list, command: frame.command, phase: 'bind', fd });
-                    return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd };
-                  }
+                  wrapper.phase = 'variable'; wrapper.selected = fd;
+                  state.frames.push({ kind: 'descriptor-binding', script: frame.script, list: frame.list, command: frame.command, phase: 'bind', fd });
+                  return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd };
                 } else {
                   this.#writeVariable(state.variables, redirect.variable, String(fd), amount => this.#patternWork(amount));
                   this.#autoexport(redirect.variable);
@@ -4278,7 +4294,8 @@ export class DurableExecution {
           } catch (reason) {
             if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();
-            await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
+            if (reason instanceof FsError && reason.code === 'ENOENT') await this.#diagnostic(joinValues([target, ': No such file or directory\n']));
+            else await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
             state.frames.pop();
             wrapper.phase = "body";
             state.status = negate ? 0 : 1;
@@ -4919,13 +4936,14 @@ export class DurableExecution {
           }
           delete this.#state.tasks[this.#taskId]; this.#notify(); return;
         }
-        if (frame.kind === "subshell-body" && command.kind === "subshell") {
+        if (frame.kind === "subshell-body" && (command.kind === "subshell" || command.kind === "simple")) {
           if (frame.phase === "start") {
             const child = state.frames.at(-3);
             if (child?.kind !== 'subshell') throw new Error('Invalid subshell body owner');
             delete child.redirecting;
             frame.phase = "body";
-            state.frames.push({ kind: "script", script: command.body, list: 0 });
+            if (command.kind === 'simple') state.status = 0;
+            else state.frames.push({ kind: "script", script: command.body, list: 0 });
             continue;
           }
           const event = this.#startExitTrap();
@@ -4933,7 +4951,7 @@ export class DurableExecution {
           state.frames.pop();
           continue;
         }
-        if (frame.kind === "subshell" && command.kind === "subshell") {
+        if (frame.kind === "subshell" && (command.kind === "subshell" || command.kind === "simple")) {
           if (frame.phase === "enter") {
             this.#admitCommand();
             frame.saved = this.#environment();
@@ -4951,7 +4969,10 @@ export class DurableExecution {
             const enclosing = scope && (scope.kind === 'pipeline' || scope.kind === 'background') ? this.#program[scope.script]!.lists[scope.list]!.commands[scope.command]! : undefined;
             const shared = scope?.kind === 'background' && scope.script === frame.script && scope.list === frame.list && scope.command === frame.command ||
               scope?.kind === 'pipeline' && enclosing?.kind === 'pipeline' && enclosing.stages[scope.index] === frame.script && frame.list === 0 && frame.command === 0;
-            if (!shared) { state.random = { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }; state.processId = String(this.#state.nextTask++); state.subshellLevel = (state.subshellLevel + 1) | 0; }
+            if (!shared) {
+              state.random = { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }; state.processId = String(this.#state.nextTask++);
+              if (frame.redirectionOnly === undefined) state.subshellLevel = (state.subshellLevel + 1) | 0;
+            }
             state.variables = { ...state.variables };
             for (const name of ['RANDOM', 'SRANDOM', 'SECONDS', 'EPOCHSECONDS', 'EPOCHREALTIME']) {
               const random = state.variables[name];
@@ -4977,7 +4998,7 @@ export class DurableExecution {
                 phase: "targets", index: 0, target: null, admitted: true, resources: [], saved: state.fds, undo: [] });
               state.fds = { ...state.fds };
               state.frames.push({ kind: "subshell-body", script: frame.script, list: frame.list, command: frame.command, phase: "start" });
-            } else state.frames.push({ kind: "script", script: command.body, list: 0 });
+            } else if (command.kind === 'subshell') state.frames.push({ kind: "script", script: command.body, list: 0 });
             continue;
           }
           if (frame.phase === "body") {
@@ -5011,9 +5032,9 @@ export class DurableExecution {
           this.#notifyCompletedJobs();
           state.status &= 255;
           const owner = state.frames.at(-1);
-          const status = state.status;
+          const status = frame.redirectionOnly && frame.redirectFailure ? 1 : state.status;
           const foreground = owner?.kind === 'background' && owner.foreground;
-          const redirectFailure = frame.redirectFailure === true && !foreground;
+          const redirectFailure = frame.redirectFailure === true && !foreground && !frame.redirectionOnly;
           state.status = redirectFailure ? 1 : negate && !foreground ? Number(status === 0) : status;
           return this.#completed(frame, redirectFailure, redirectFailure ? undefined : [status]);
         }

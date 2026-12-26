@@ -10018,3 +10018,23 @@ extending the existing case state. Invalid declaration options also still throw
 an internal Unsupported-attribute SyntaxError instead of Bash diagnostics;
 readonly accepts `-n` but rejects `-x`/`-i`, and local outside a function reports
 its scope error before examining invalid options. Keep this follow-up explicit.
+
+Prefix retention is local commit `37838476a2719` and passed **100 source cases /
+1,955 fresh-process restarts**. Delivery is running. Capitalization (`-c`)
+reproduced **142 failures / 142 tests** before implementation and now passes
+**574 focused checks** with existing lower/upper case tests. The same case state
+and bounded conversion handle first-character capitalization, Unicode/raw bytes,
+clearing/combinations, arrays, locals/globals, functions, temporary declarations
+and namerefs. Snapshot format **212**. A capitalization-to-uppercase signal
+case was added; full checks and the **72-case source sweep** are next.
+
+Capitalization passes **14,419 full-suite tests**, lint, both typechecks and
+build. Its **72-case source sweep** is running against format-212 `dist`; do not
+rebuild until it completes. The declaration-option regression is a separate
+uncommitted file, with **72 failures / 100 tests** before implementation.
+
+Case attributes **0.0.288** completed CI/publication/Pages. Its downloaded
+artifact matches source/hash, passes installed tests and seven background
+scenarios; its 215-case installed sweep is running. Prefix retention is verified
+on remote main as `b6e5e18818847438d879e9379280920326a9458c`; root CI
+**52004995600**, publisher **52004995608**, Pages **52004995436** are running.

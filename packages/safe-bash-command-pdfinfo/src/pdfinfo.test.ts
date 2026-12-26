@@ -270,9 +270,7 @@ describe("safe-bash-command-pdfinfo", () => {
 
     const structRes = inspectPdfBytes(pdfBytes, ["-struct-text"]);
     assert.equal(structRes.exitCode, 0);
-    assert.match(structRes.stdout, /Document/);
-    assert.match(structRes.stdout, /H1/);
-    assert.match(structRes.stdout, /Quarterly Financial Report - Page 1/);
+    assert.equal(structRes.stdout, "Document\n  H1 (block)\n");
 
     const destsRes = inspectPdfBytes(pdfBytes, ["-dests"]);
     const destsPage2Only = inspectPdfBytes(pdfBytes, ["-dests", "-f", "2", "-l", "2"]);

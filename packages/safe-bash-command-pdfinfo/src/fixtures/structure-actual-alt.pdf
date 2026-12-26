@@ -1,0 +1,49 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /StructParents 0  >>
+endobj
+4 0 obj
+<< /Length 110  >>
+stream
+/P << /MCID 0 >> BDC BT /F1 12 Tf 10 100 Td (Visible) Tj ET EMC
+/Figure << /MCID 1 >> BDC 10 10 20 20 re f EMC
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /StructTreeRoot /K [7 0 R] /ParentTree << /Nums [0 [8 0 R 9 0 R]] >> /ParentTreeNextKey 1 >>
+endobj
+7 0 obj
+<< /Type /StructElem /S /Document /P 6 0 R /Pg 3 0 R /K [8 0 R 9 0 R] >>
+endobj
+8 0 obj
+<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /ActualText (Replacement) /K 0 >>
+endobj
+9 0 obj
+<< /Type /StructElem /S /Figure /P 7 0 R /Pg 3 0 R /Alt (Figure description) /K 1 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000109 00000 n 
+0000000166 00000 n 
+0000000310 00000 n 
+0000000472 00000 n 
+0000000567 00000 n 
+0000000684 00000 n 
+0000000772 00000 n 
+0000000867 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R  >>
+startxref
+967
+%%EOF

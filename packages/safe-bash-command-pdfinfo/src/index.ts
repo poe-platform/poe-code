@@ -797,13 +797,6 @@ function dumpStructTree(
     while (!step.done) step = element.next(cos.resolve(step.value));
     out += step.value;
     const currentPg = cos.resolveDict(dictGet(deref, "Pg")) ?? inheritedPg;
-    if (includeText) {
-      const actual = cos.resolve(dictGet(deref, "ActualText") ?? dictGet(deref, "Alt"));
-      if (actual?.kind === "string") {
-        const text = decodePdfString(actual);
-        if (text) out += `${pad}  "${text}"\n`;
-      }
-    }
     const kids = dictGet(deref, "K");
     if (kids) {
       out += dumpStructTree(cos, kids, includeText, indent + 1, activeRoleMap, currentPg);

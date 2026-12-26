@@ -38,7 +38,6 @@ for (const flag of ["-struct", "-struct-text"]) {
           stdout: 'Document\n  P <para-1> "Intro" r2 (block):\n' +
             '     /Placement /Block\n     /SpaceBefore 0.24\n     /TextAlign /Center\n' +
             (indirect ? '     /BBox [0 10 20 30]\n' : '') +
-            (flag === "-struct-text" ? '    "Body text"\n' : '') +
             '  Span <> "" (inline)\n  P (block)\n',
         };
         if (!retained) {

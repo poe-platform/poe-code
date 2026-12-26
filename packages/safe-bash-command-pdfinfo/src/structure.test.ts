@@ -33,7 +33,6 @@ for (const flag of ["-struct", "-struct-text"]) {
           }));
           bytes = doc.save();
           if (fixture === "roles") stdout = "Sect\n  H1 (block)\n" +
-            (flag === "-struct-text" ? '    "Heading text"\n' : "") +
             "  Span (inline)\n  P (block)\n  P (block)\n  Figure\n  Table (block)\n    TR\n  Figure\nP (block)\n";
         }
         const expected = { exitCode: 0, stdout, stderr: "" };

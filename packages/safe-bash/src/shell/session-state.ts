@@ -368,6 +368,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     functionSources,
     exportedFunctions: state.exportedFunctions ? [...state.exportedFunctions] : [],
     readonlyFunctions: state.readonlyFunctions ? [...state.readonlyFunctions] : [],
+    tracedFunctions: state.tracedFunctions ? [...state.tracedFunctions] : [],
     directoryStack: state.directoryStack ? [...directoryStackEntries(state.directoryStack)] : [],
     options,
     status: exitCode,
@@ -639,6 +640,12 @@ export async function restoreShellSessionState(
     state.readonlyFunctions ??= new Set();
     for (const name of snapshot.readonlyFunctions) {
       state.readonlyFunctions.add(name);
+    }
+  }
+  if (snapshot.tracedFunctions && snapshot.tracedFunctions.length > 0) {
+    state.tracedFunctions ??= new Set();
+    for (const name of snapshot.tracedFunctions) {
+      if (state.functions.has(name)) state.tracedFunctions.add(name);
     }
   }
 

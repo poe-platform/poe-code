@@ -2955,6 +2955,7 @@ const syncExtraRuntimeMethods = {
       monitor.lazyPipeStatus = singleStatusZero;
     }
     if (rawRoot._functions?.size) state.functions = new Map();
+    delete rawRoot.tracedFunctions;
     rawRoot.variableAttributes = new VariableAttributes([["OPTIND", "i"]]);
     if (rawRoot._exported && (rawRoot._exported.size > 1 || (rawRoot._exported.size === 1 && !rawRoot._exported.has("PWD")))) {
       rawRoot._exported.clear();

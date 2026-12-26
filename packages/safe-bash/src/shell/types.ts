@@ -205,6 +205,7 @@ export interface ShellSessionState {
   }>> | undefined;
   readonly exportedFunctions?: readonly string[] | undefined;
   readonly readonlyFunctions?: readonly string[] | undefined;
+  readonly tracedFunctions?: readonly string[] | undefined;
   readonly directoryStack?: readonly string[] | undefined;
   readonly dirstackDisabled?: boolean | undefined;
   /** Whether GLOBIGNORE was activated by assignment in this interpreter. */

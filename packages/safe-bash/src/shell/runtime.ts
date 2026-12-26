@@ -1208,6 +1208,7 @@ export interface State extends DynamicVariableState {
   exported: Set<string>;
   functions: Map<string, Command>;
   exportedFunctions?: Set<string>;
+  tracedFunctions?: Set<string>;
   positional: string[];
   /** Consumed prefix; compacted after at least half the backing array is shifted. */
   positionalOffset?: number;
@@ -1959,6 +1960,7 @@ function cloneRawState(raw: State, hasLocals: boolean): State {
     functionPrefixFrames.set(cloned.locals, prefixes.map(frame => cloned.locals[raw.locals.indexOf(frame)]!));
   }
   if (raw.exportedFunctions) cloned.exportedFunctions = new Set(raw.exportedFunctions);
+  if (raw.tracedFunctions) cloned.tracedFunctions = new Set(raw.tracedFunctions);
   if (raw.readonlyVariables) cloned.readonlyVariables = new Set(raw.readonlyVariables);
   if (raw.readonlyFunctions) cloned.readonlyFunctions = new Set(raw.readonlyFunctions);
   if (raw.variableAttributes) sharedVariableAttributes.add(raw.variableAttributes);
@@ -4582,6 +4584,7 @@ export class Runtime {
     const createInput = this.extensionInput.bind(this, state, io);
     return {
       bufferedFileOutput: this.bufferedFileOutput.bind(this, io),
+      get functionTrace() { return state.tracedFunctions?.has(state.functionNames?.[0] ?? "") ?? false; },
       command, args, argumentValues, status: state.status, functionDepth: state.functionDepth, sourceDepth: state.sourceDepth ?? 0, stdin: io.stdin, stdout: io.stdout, stderr: io.stderr, signal, scope: frame, get bindings() { return bindings ??= createBindings(); }, get input() { return input ??= createInput(); }, variable: name => state.variables[name], accountSource: source => this.budget.source(shellValueByteLength(source)), diagnostic: message => this.diagnostic(io, message), evaluate: async (source, options) => {
         this.signal.throwIfAborted();
         if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
@@ -11539,7 +11542,11 @@ export class Runtime {
               this.signal.throwIfAborted();
               const body = state.functions.get(name);
               if (!body) { status = 1; continue; }
-              if (enabled.has("t")) continue;
+              if (declarationArgs.length && (enabled.has("t") || disabled.has("t"))) {
+                if (disabled.has("t")) state.tracedFunctions?.delete(name);
+                else (state.tracedFunctions ??= new Set()).add(name);
+                continue;
+              }
               await writeText(output ?? stdout, enabled.has("F") ? `${name}\n` : functionDisplay(name, body));
             }
             return status;
@@ -12217,6 +12224,7 @@ export class Runtime {
           } else {
             writableFunctions(state).delete(name);
             state.exportedFunctions?.delete(name);
+            state.tracedFunctions?.delete(name);
           }
           continue;
         }

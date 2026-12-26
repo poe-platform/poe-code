@@ -85,6 +85,8 @@ export interface ShellExtensionContext {
   readonly argumentValues: readonly ShellValue[];
   readonly status: number;
   readonly functionDepth: number;
+  /** Trace attribute of the current function, independent of global functrace. */
+  readonly functionTrace?: boolean;
   readonly sourceDepth: number;
   readonly stdin: ByteSource;
   readonly stdout: ByteSink;

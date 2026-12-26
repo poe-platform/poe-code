@@ -217,7 +217,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
           const hidden = new Map<number, Action>();
           for (const [number, action] of actions ?? []) {
             const name = names.get(number);
-            if (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled || functions.at(-1)?.get(number) === action) hidden.set(number, action);
+            if (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled && !context.functionTrace || functions.at(-1)?.get(number) === action) hidden.set(number, action);
           }
           functions.push(hidden);
           return;

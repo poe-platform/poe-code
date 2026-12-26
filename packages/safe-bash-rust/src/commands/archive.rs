@@ -315,6 +315,7 @@ fn sum_entry<'a>(
     line: &str,
     selected: &'a str,
     allow_base64: bool,
+    reversed: &mut Option<bool>,
 ) -> Option<(&'a str, usize, String, String)> {
     let text = line.trim_start_matches([' ', '\t']);
     let escaped = text.starts_with('\\');
@@ -350,7 +351,7 @@ fn sum_entry<'a>(
         },
         _ => None,
     };
-    let (algo, bits, fname, encoded) = if let Some((algo, bits)) = tagged {
+    let (algo, bits, mut fname, encoded) = if let Some((algo, bits)) = tagged {
         if selected != "crc" && selected != algo {
             return None;
         }
@@ -373,7 +374,7 @@ fn sum_entry<'a>(
             _ => return None,
         };
         let (encoded, tail) = text.split_once([' ', '\t'])?;
-        (selected, bits, tail.strip_prefix([' ', '*'])?, encoded)
+        (selected, bits, tail, encoded)
     };
     if encoded.is_empty() || encoded.len() > 128 {
         return None;
@@ -399,6 +400,22 @@ fn sum_entry<'a>(
         || (algo == "sha3" && !matches!(size, 224 | 256 | 384 | 512))
     {
         return None;
+    }
+    if tagged.is_none() {
+        if fname.is_empty() {
+            return None;
+        }
+        // GNU selects the untagged format only after validating the digest.
+        // Once reversed, leading spaces and stars belong to the filename.
+        if fname.len() == 1 || !fname.starts_with([' ', '*']) {
+            if *reversed == Some(false) {
+                return None;
+            }
+            *reversed = Some(true);
+        } else if *reversed != Some(true) {
+            *reversed = Some(false);
+            fname = &fname[1..];
+        }
     }
     let name = if escaped {
         unescape_sum_name(fname)?
@@ -428,6 +445,8 @@ impl ChecksumInputs<'_, '_> {
             }
         };
         let mut result = ok_out("");
+        // GNU 9.4 retains this selection across every manifest operand.
+        let mut reversed = None;
         'manifest: for manifest in manifests {
             let disp = escape_sum_name(manifest).1;
             let mut source = match self.open(manifest) {
@@ -473,7 +492,7 @@ impl ChecksumInputs<'_, '_> {
                     let entry = if skip {
                         None
                     } else {
-                        line.and_then(|s| sum_entry(s, algo, cmd == "cksum"))
+                        line.and_then(|s| sum_entry(s, algo, cmd == "cksum", &mut reversed))
                     };
                     pending.clear();
                     if skip {
@@ -551,7 +570,7 @@ impl ChecksumInputs<'_, '_> {
                 for (n, reason) in [
                     (malformed, "improperly formatted checksum line(s)"),
                     (failures, if failures == 1 { "listed file could not be read" } else { "listed files could not be read" }),
-                    (mismatched, "computed checksum(s) did NOT match"),
+                    (mismatched, if mismatched == 1 { "computed checksum did NOT match" } else { "computed checksums did NOT match" }),
                 ] {
                     if n != 0 && !write(2, &format!("{cmd}: WARNING: {n} {reason}\n"), &mut result)
                     {

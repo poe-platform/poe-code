@@ -3253,6 +3253,44 @@ export class SqliteDatabase {
       }
       return { columns: ["seqno", "cid", "name"], rows: [] };
     }
+    if (name === "foreign_key_check") {
+      const database = (schema ?? "main").toLowerCase();
+      if (!["main", "temp"].includes(database)) throw new Error(`unknown database ${schema}`);
+      const selected = arg === undefined ? undefined : this.findTable(arg, schema);
+      if (arg !== undefined && !selected) throw new Error(`no such table: ${arg}`);
+      const rows: SqlValue[][] = [];
+      for (const child of selected ? [selected] : this.tables.values()) {
+        yield;
+        if (!selected && !!child.temporary !== (database === "temp")) continue;
+        const keys = [];
+        for (const key of child.foreignKeys ?? []) {
+          yield;
+          const parent = this.findTable(key.table, child.temporary ? "temp" : "main");
+          keys.push({key, parent, columns: parent ? this.foreignKeyColumns(parent, key) : []});
+        }
+        if (!keys.length) continue;
+        for (const row of child.rows) {
+          yield;
+          for (const [id, {key, parent, columns}] of keys.entries()) {
+            yield;
+            if (key.columns.some(name => {
+              const column = child.columns.find(column => column.name.toLowerCase() === name.toLowerCase());
+              return column && row.data[column.name] == null;
+            })) continue;
+            let found = false;
+            for (const target of parent?.rows ?? []) {
+              yield;
+              if (this.foreignKeyMatches(child, row, key, columns, target.data)) { found = true; break; }
+            }
+            if (!found) {
+              this.checkRowCount(rows.length + 1);
+              rows.push([child.name, child.withoutRowId ? null : row.rowid, key.table, id]);
+            }
+          }
+        }
+      }
+      return {columns: ["table", "rowid", "parent", "fkid"], rows};
+    }
     if (name === "foreign_key_list") {
       return {
         columns: ["id", "seq", "table", "from", "to", "on_update", "on_delete", "match"],

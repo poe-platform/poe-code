@@ -12,6 +12,19 @@ const fs = createMountFuseFileSystem([
 ]);
 let shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands()).register(createNodeCommand()).use(sqlite3Commands());
 try {
+  const orphanSetup = await shell.exec(`sqlite3 /orphans.db 'PRAGMA foreign_keys=OFF;
+CREATE TABLE parent(id TEXT COLLATE NOCASE PRIMARY KEY);
+CREATE TABLE child(id INTEGER PRIMARY KEY,pid REFERENCES parent);
+INSERT INTO parent VALUES("valid"); INSERT INTO child VALUES(4,"VALID"),(9,"missing"),(12,NULL);'`);
+  assert.deepEqual([orphanSetup.exitCode, orphanSetup.stdout, orphanSetup.stderr], [0, "", ""]);
+  const violation = '[{"table":"child","rowid":9,"parent":"parent","fkid":0}]\n';
+  for (const script of [
+    "sqlite3 -json /orphans.db 'PRAGMA foreign_key_check;'",
+    "sqlite3 -json /orphans.db <<'SQL'\nPRAGMA foreign_key_check(child);\nSQL"
+  ]) {
+    const checked = await shell.exec(script);
+    assert.deepEqual([checked.exitCode, checked.stdout, checked.stderr], [0, violation, ""]);
+  }
   for (const [operation, sql] of [["ATTACH", "ATTACH ':memory:' AS extra;"], ["DETACH", "DETACH missing;"]]) {
     const rejected = await shell.exec(`sqlite3 :memory: "${sql} SELECT 'should not run';"`);
     assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr],

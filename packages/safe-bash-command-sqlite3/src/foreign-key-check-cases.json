@@ -1,0 +1,260 @@
+[
+  {
+    "name": "stored orphan",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "table argument",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2); CREATE TABLE other(id REFERENCES p); INSERT INTO other VALUES(3);",
+    "query": "PRAGMA foreign_key_check(c);",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "case insensitive table argument",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2);",
+    "query": "PRAGMA foreign_key_check=\"C\";",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "composite affinity and parent collation",
+    "setup": "CREATE TABLE p(a INTEGER,b TEXT COLLATE NOCASE,PRIMARY KEY(a,b)); CREATE TABLE c(a TEXT,b TEXT COLLATE BINARY,FOREIGN KEY(a,b) REFERENCES p); INSERT INTO p VALUES(1,'Alpha'); INSERT INTO c VALUES('01','ALPHA'),('1','missing'),(NULL,'missing'),('2',NULL);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        2,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "parent RTRIM collation",
+    "setup": "CREATE TABLE p(id TEXT COLLATE RTRIM PRIMARY KEY); CREATE TABLE c(id REFERENCES p); INSERT INTO p VALUES('a'); INSERT INTO c VALUES('a  '),('A'),(NULL);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        2,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "WITHOUT ROWID child",
+    "setup": "CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(id PRIMARY KEY,pid REFERENCES p) WITHOUT ROWID; INSERT INTO c VALUES('a',2),('b',NULL);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        null,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "constraint ids and explicit rowids",
+    "setup": "CREATE TABLE p(id PRIMARY KEY); CREATE TABLE q(id PRIMARY KEY); CREATE TABLE c(a REFERENCES p,b REFERENCES q); INSERT INTO c(rowid,a,b) VALUES(4,7,8),(9,9,10);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        4,
+        "q",
+        0
+      ],
+      [
+        "c",
+        4,
+        "p",
+        1
+      ],
+      [
+        "c",
+        9,
+        "q",
+        0
+      ],
+      [
+        "c",
+        9,
+        "p",
+        1
+      ]
+    ]
+  },
+  {
+    "name": "missing parent",
+    "setup": "CREATE TABLE c(x REFERENCES missing); INSERT INTO c VALUES(1),(NULL);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "missing",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "valid and NULL controls",
+    "setup": "CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(id REFERENCES p); INSERT INTO p VALUES(1); INSERT INTO c VALUES(1),(NULL);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": []
+  },
+  {
+    "name": "enforcement enabled after orphan",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2); PRAGMA foreign_keys=ON;",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "default schema excludes temp",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2); CREATE TEMP TABLE c(x REFERENCES absent); INSERT INTO temp.c VALUES(9);",
+    "query": "PRAGMA foreign_key_check;",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "p",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "temp table argument",
+    "setup": "PRAGMA foreign_keys=OFF; CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id REFERENCES p(id)); INSERT INTO c VALUES(2); CREATE TEMP TABLE c(x REFERENCES absent); INSERT INTO temp.c VALUES(9);",
+    "query": "PRAGMA temp.foreign_key_check(c);",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "c",
+        1,
+        "absent",
+        0
+      ]
+    ]
+  },
+  {
+    "name": "quoted table",
+    "setup": "CREATE TABLE p(id PRIMARY KEY); CREATE TABLE \"child table\"(id REFERENCES p); INSERT INTO \"child table\" VALUES(2);",
+    "query": "PRAGMA foreign_key_check(\"child table\");",
+    "columns": [
+      "table",
+      "rowid",
+      "parent",
+      "fkid"
+    ],
+    "rows": [
+      [
+        "child table",
+        1,
+        "p",
+        0
+      ]
+    ]
+  }
+]

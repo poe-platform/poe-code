@@ -313,7 +313,7 @@ function lengthDec(x: DecimalValue): DecimalValue {
 
 function parseLiteralInBase(raw: string, ibase: number): DecimalValue {
   const dot = raw.indexOf(".");
-  const intPart = dot >= 0 ? raw.slice(0, dot) : raw;
+  const intPart = (dot >= 0 ? raw.slice(0, dot) : raw).replace(/^0+/, "");
   const fracPart = dot >= 0 ? raw.slice(dot + 1) : "";
   const scale = fracPart.length;
   const baseBig = BigInt(ibase);
@@ -323,12 +323,14 @@ function parseLiteralInBase(raw: string, ibase: number): DecimalValue {
     if (code >= 65 && code <= 90) return BigInt(code - 55);
     return 0n;
   };
-  // POSIX single-digit integers retain their value regardless of ibase.
-  if (raw.length === 1 && dot < 0) return { coeff: digitVal(raw), scale: 0 };
+  // GNU bc preserves a single integral digit after leading zeros. Base 10
+  // includes fractional digits in that decision; other bases convert the
+  // integral part separately, even when fractional digits follow.
+  if (intPart.length === 1 && scale === 0) return { coeff: digitVal(intPart), scale: 0 };
   let intVal = 0n;
   for (const ch of intPart) {
     const d = digitVal(ch);
-    intVal = intVal * baseBig + (d >= baseBig ? baseBig - 1n : d);
+    intVal = intVal * baseBig + (d >= baseBig && (ibase === 10 || intPart.length > 1) ? baseBig - 1n : d);
   }
   if (scale === 0) return { coeff: intVal, scale: 0 };
   let fracNum = 0n;

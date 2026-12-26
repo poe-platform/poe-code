@@ -6795,6 +6795,11 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
             _ => default_filter,
         };
         let target_ext = &requested_ext;
+        let encoded_text = input_ext == "rtf" && target_ext == "txt"
+            && filter_name_raw == Some("Text (encoded)");
+        if encoded_text && filter_opts != Some("UTF8,CRLF") {
+            return err_out("Error: conversion failed: unsupported Text (encoded) options; expected UTF8,CRLF\n", 1);
+        }
         let mut numeric_cells = std::collections::BTreeSet::new();
         let infer_cells = input_ext == "csv" && target_ext == "xlsx";
         let converted_output = match (input_ext, target_ext.as_str()) {
@@ -6995,7 +7000,31 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
         let explicit_charset = filter_opts.and_then(|options| options.split(',').next())
             .is_some_and(|charset| matches!(charset.to_ascii_uppercase().as_str(),
                 "UTF8" | "UTF-8" | "UNICODE" | "UTF-16" | "UTF-16LE" | "MS_1252" | "ISO_8859_1"));
-        if target_ext == "txt" && matches!(filter_name_raw, None | Some("") | Some("Text"))
+        let text_memory = budget.alloc_guard.scope();
+        if encoded_text {
+            let length = output.len().saturating_add(3)
+                .saturating_add(output.iter().filter(|&&byte| byte == b'\n').count());
+            if length > budget.remaining_output_bytes() {
+                return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)), 1);
+            }
+            if let Err(error) = text_memory.reserve(output.capacity().saturating_add(length)) {
+                return err_out(&format!("Error: conversion failed: {error}\n"), 1);
+            }
+            let mut encoded = Vec::with_capacity(length);
+            encoded.extend_from_slice(b"\xef\xbb\xbf");
+            for line in output.split_inclusive(|&byte| byte == b'\n') {
+                if let Err(error) = budget.tick_loop() {
+                    return err_out(&error, 1);
+                }
+                if let Some(text) = line.strip_suffix(b"\n") {
+                    encoded.extend_from_slice(text);
+                    encoded.extend_from_slice(b"\r\n");
+                } else {
+                    encoded.extend_from_slice(line);
+                }
+            }
+            output = encoded;
+        } else if target_ext == "txt" && matches!(filter_name_raw, None | Some("") | Some("Text"))
             && !matches!(input_ext, "pdf" | "xlsx" | "csv" | "ods" | "pptx" | "odp")
             && !explicit_charset && locale.is_some_and(|value| matches!(value.as_str(), "C" | "POSIX")) {
             let text = String::from_utf8_lossy(&output);

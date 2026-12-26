@@ -4,6 +4,40 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
+fn jq_returns_last_error_when_all_destructuring_patterns_fail() {
+    // Recorded jq 1.8.2 expectation; execute only Rust with in-memory stdin.
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let result = shell
+        .exec_with_options(
+            "jq -c '. as {x:$x} ?// {y:$y} | [$x,$y]'",
+            ExecOptions {
+                stdin: Some("[1]".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (
+            5,
+            "",
+            "jq: error (at <stdin>:0): Cannot index array with string (\"y\")\n"
+        )
+    );
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
 fn jq_retries_destructuring_alternative_after_body_error() {
     // The reduced case was recorded with jq 1.8.2; companion cases with jq 1.7.
     // Tests execute only the Rust implementation, with in-memory stdin.

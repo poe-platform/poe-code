@@ -242,6 +242,15 @@ pub fn parse_document(
         }
         Err(error) => {
             let mut document = empty_document(body_start);
+            if error.reason == "Cyclic YAML alias cannot be cloned into configuration" {
+                let message = "Cannot parse cyclic frontmatter.";
+                document.errors.push(Diagnostic {
+                    message: message.into(),
+                    position: None,
+                    parse_message: message.into(),
+                });
+                return document;
+            }
             let at_eof = error.offset >= raw.len();
             let offset = start + diagnostic_offset(raw, error.offset);
             document.errors.push(Diagnostic {

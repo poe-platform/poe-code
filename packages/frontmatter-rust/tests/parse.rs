@@ -87,3 +87,20 @@ fn missing_flow_closers_show_sdk_root_or_block_reasons_and_source_context() {
         );
     }
 }
+
+#[test]
+fn cyclic_aliases_report_frontmatter_errors_without_syntax_positions() {
+    for yaml in ["a: &a {self: *a}", "a: &a [*a]", "a: &a {items: [*a]}"] {
+        let source = u(&format!("---\n{yaml}\n---\nBody"));
+        let parsed = parse_document(&source, false, None);
+        assert_eq!(parsed.yaml.value, Value::Object(vec![]));
+        assert_eq!(&source[parsed.body_start..], u("Body"));
+        assert_eq!(parsed.errors.len(), 1);
+        assert_eq!(parsed.errors[0].message, "Cannot parse cyclic frontmatter.");
+        assert_eq!(
+            parsed.errors[0].parse_message,
+            "Cannot parse cyclic frontmatter."
+        );
+        assert_eq!(parsed.errors[0].position, None);
+    }
+}

@@ -10,7 +10,7 @@ test("soxi with no operands prints its owning usage and succeeds through Rust-WA
   try {
     const result = await shell.exec("soxi");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
-      0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n", "",
+      0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
     ]);
     assert.equal(shell._companion, null);
   } finally {
@@ -22,7 +22,7 @@ test("soxi valid empty inspections succeed silently through Rust-WASM", async ()
   const shell = await createRustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const command of ["soxi", "sox --i"]) {
-      for (const options of ["-r", "-t", "-c", "-s", "-d", "-D", "-b", "-B", "-p", "-a", "-rs", "-V", "-V0", "-V3 -r"]) {
+      for (const options of ["-r", "-t", "-c", "-s", "-d", "-D", "-b", "-B", "-p", "-e", "-a", "-rs", "-V", "-V0", "-V3 -r"]) {
         const script = `${command} ${options}`;
         const result = await shell.exec(script);
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""], script);

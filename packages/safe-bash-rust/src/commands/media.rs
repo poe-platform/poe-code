@@ -3503,7 +3503,7 @@ fn run_audio_info(
                     };
                     break;
                 }
-                if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'p' | 'a') {
+                if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'p' | 'e' | 'a') {
                     return err_out(&format!("{prefix}: Unsupported info option {arg}\n"), 1);
                 }
                 flag = Some(selector);
@@ -3564,6 +3564,13 @@ fn run_audio_info(
                 return Ok(());
             }
             let info = probe_wav_info(&data, true)?;
+            let encoding = if info.codec == "pcm_float" {
+                "Floating Point PCM"
+            } else if info.bits_per_sample == 8 {
+                "Unsigned Integer PCM"
+            } else {
+                "Signed Integer PCM"
+            };
             // SoX signal precision counts the floating-point significand and
             // sign bit, independently of the sample's encoded storage width.
             let precision = match (info.codec.as_str(), info.bits_per_sample) {
@@ -3609,6 +3616,7 @@ fn run_audio_info(
                     'D' => format!("{:.6}", info.duration),
                     'b' => info.bits_per_sample.to_string(),
                     'p' => precision.to_string(),
+                    'e' => encoding.to_string(),
                     'B' => bitrate_str,
                     _ => String::new(),
                 };
@@ -3617,13 +3625,6 @@ fn run_audio_info(
             } else {
                 file_count += 1;
                 total_duration += info.duration;
-                let encoding = if info.codec == "pcm_float" {
-                    "Floating Point PCM"
-                } else if info.bits_per_sample == 8 {
-                    "Unsigned Integer PCM"
-                } else {
-                    "Signed Integer PCM"
-                };
                 let sectors = info.duration * 75.0;
                 let relation = if info.sample_rate == 44100 { "=" } else { "~" };
                 let mut size = data.len() as f64;
@@ -18396,7 +18397,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() || args.iter().take_while(|a| a.as_str() != "--").any(|a| a == "--help" || a == "-h") {
-        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n");
+        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)
 }

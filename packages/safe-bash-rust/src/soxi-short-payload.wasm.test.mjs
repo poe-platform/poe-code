@@ -50,7 +50,7 @@ test("WAV metadata requires complete headers and valid chunk bounds", async () =
   const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files });
   try {
     for (const name of Object.keys(files)) {
-      for (const command of ["soxi -s", "sox --i -s"]) {
+      for (const command of ["soxi -s", "sox --i -s", "soxi -e", "sox --i -e"]) {
         const result = await shell.exec(`${command} ${name}`);
         assert.equal(result.exitCode, 1, `${command} ${name}`);
         assert.equal(result.stdout, "", name);
@@ -71,11 +71,15 @@ test("WAV metadata does not allocate declared samples and keeps input limits", a
   const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files: { "/header.wav": header, "/huge.wav": huge } });
   try {
     for (const [name, samples] of [["header.wav", 128], ["huge.wav", 1073741824]]) {
-      const result = await shell.exec(`soxi -s ${name}`, { limits: { maxInputBytes: 44, maxMemoryBytes: 4096 } });
-      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, `${samples}\n`, ""]);
+      for (const [flag, stdout] of [["-s", `${samples}\n`], ["-e", "Signed Integer PCM\n"]]) {
+        const result = await shell.exec(`soxi ${flag} ${name}`, { limits: { maxInputBytes: 44, maxMemoryBytes: 4096 } });
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);
+      }
     }
-    await assert.rejects(shell.exec("soxi -s header.wav", { limits: { maxInputBytes: 43 } }),
-      { name: "ShellLimitError", limit: "maxInputBytes" });
+    for (const flag of ["-s", "-e"]) {
+      await assert.rejects(shell.exec(`soxi ${flag} header.wav`, { limits: { maxInputBytes: 43 } }),
+        { name: "ShellLimitError", limit: "maxInputBytes" });
+    }
     assert.equal(shell._companion, null);
   } finally {
     await shell.dispose();

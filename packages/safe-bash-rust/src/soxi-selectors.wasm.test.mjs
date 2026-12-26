@@ -37,7 +37,7 @@ test("soxi retains owning help and unknown-option errors before the terminator",
     for (const options of ["-h", "--help", "-r -h -- missing.wav", "-r --help -- missing.wav"]) {
       const result = await shell.exec(`soxi ${options}`);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
-        0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n", "",
+        0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
       ], options);
     }
     for (const options of ["-x", "--rate", "-rx"]) {
@@ -66,21 +66,21 @@ test("soxi terminated operands retain read errors and the input-file bound", asy
   }
 });
 
-// Recorded SoX 14.4.2 precision values also retained in
+// Recorded SoX 14.4.2 precision and encoding values also retained in
 // safe-bash-command-sox/src/info-reference.json and report.test.ts.
 // Float precision includes the sign bit; it is not the WAV storage width.
-for (const [name, format, bits, channels, precision, extensible] of [
-  ["pcm8", 1, 8, 1, 8, false],
-  ["pcm16-mono", 1, 16, 1, 16, false],
-  ["pcm16-stereo", 1, 16, 2, 16, false],
-  ["pcm24", 1, 24, 1, 24, false],
-  ["pcm32", 1, 32, 1, 32, false],
-  ["float32", 3, 32, 1, 25, false],
-  ["float64", 3, 64, 1, 54, false],
-  ["extensible-pcm32", 1, 32, 1, 32, true],
-  ["extensible-float32", 3, 32, 1, 25, true],
+for (const [name, format, bits, channels, precision, extensible, encoding] of [
+  ["pcm8", 1, 8, 1, 8, false, "Unsigned Integer PCM"],
+  ["pcm16-mono", 1, 16, 1, 16, false, "Signed Integer PCM"],
+  ["pcm16-stereo", 1, 16, 2, 16, false, "Signed Integer PCM"],
+  ["pcm24", 1, 24, 1, 24, false, "Signed Integer PCM"],
+  ["pcm32", 1, 32, 1, 32, false, "Signed Integer PCM"],
+  ["float32", 3, 32, 1, 25, false, "Floating Point PCM"],
+  ["float64", 3, 64, 1, 54, false, "Floating Point PCM"],
+  ["extensible-pcm32", 1, 32, 1, 32, true, "Signed Integer PCM"],
+  ["extensible-float32", 3, 32, 1, 25, true, "Floating Point PCM"],
 ]) {
-  test(`soxi signal precision and storage width match recorded SoX: ${name}`, async () => {
+  test(`soxi encoding, signal precision and storage width match recorded SoX: ${name}`, async () => {
     const headerSize = extensible ? 68 : 44;
     const align = channels * bits / 8;
     const wav = Buffer.alloc(headerSize + 8 * align);
@@ -104,7 +104,10 @@ for (const [name, format, bits, channels, precision, extensible] of [
     const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files: { "/in.wav": wav } });
     try {
       for (const command of ["soxi", "sox --i"]) {
-        for (const [options, expected] of [["-p", precision], ["-b", bits], ["-bp", precision], ["-pb", bits]]) {
+        for (const [options, expected] of [
+          ["-e", encoding], ["-p", precision], ["-b", bits], ["-bp", precision], ["-pb", bits],
+          ["-re", encoding], ["-e -r", 8000], ["-er", 8000],
+        ]) {
           for (const operand of ["in.wav", "- < in.wav", "in.wav in.wav"]) {
             const line = `${command} ${options} ${operand}`;
             const result = await shell.exec(line);
@@ -115,7 +118,7 @@ for (const [name, format, bits, channels, precision, extensible] of [
         const report = await shell.exec(`${command} in.wav`);
         assert.deepEqual([report.exitCode, report.stderr], [0, ""]);
         assert.ok(report.stdout.includes(`\nPrecision      : ${precision}-bit\n`), report.stdout);
-        assert.ok(report.stdout.includes(`\nSample Encoding: ${bits}-bit `), report.stdout);
+        assert.ok(report.stdout.includes(`\nSample Encoding: ${bits}-bit ${encoding}\n`), report.stdout);
       }
       assert.equal(shell._companion, null);
     } finally {

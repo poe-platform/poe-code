@@ -24401,17 +24401,17 @@ test("magick writes native pixel and alpha values into PDF files", async () => {
     assert.equal((await wasm.exec("magick -size 64x48 gradient:red-blue -depth 8 f8.png")).exitCode, 0);
     // ImageMagick 7.1.2-35 Q16-HDRI, exported as 8-bit RGB and alpha.
     // Compare decoded pixels: PDF compression and metadata are not image semantics.
-    // Resize records: ImageMagick 7.1.2-31 Q16-HDRI on these exact RGBA PNGs.
-    // Default/Mitchell gray rows are 52,47,42,36,31,26,21; Lanczos uses 41
-    // in the third row. Keep explicit Lanczos controls alongside the default.
+    // Resize records: ImageMagick 7.1.2-38 Q16-HDRI on these exact RGB pixels
+    // exported to PPM without alpha. Default/Lanczos gray rows are
+    // 52,47,41,36,31,26,21; explicit Mitchell uses 42 in the third row.
     for (const [operands, width, height, rgb, alpha] of [
       ["f.png", 64, 48, "1e0dcf2838fb942082b901fb4c13f7d2ba1794ea6244ea9407cf194cd5fd5487", "1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3"],
       ["f8.png", 64, 48, "1e0dcf2838fb942082b901fb4c13f7d2ba1794ea6244ea9407cf194cd5fd5487", "1a7493ff2f2bde5f78405d46eb01abfeaea9b0a95fa5b6cec211b05faa0cf1d3"],
       ["-size 3x2 xc:none", 3, 2, "60daa3a5f7dbfa200f8c82840ecf5b42640b70f3b7218a4c6bbd67db542e75a4", "b0f66adc83641586656866813fd9dd0b8ebb63796075661ba45d1aa8089e1d44"],
-      ["f.png -resize 11x7! -colorspace Gray", 11, 7, "e2ca2f3f6b032a061650f485480732c231dce60f1429b3c026e92db8e7ec59a5", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
+      ["f.png -resize 11x7! -colorspace Gray", 11, 7, "7351a66fbdfc0df32b2a78dbe92d6fcc33cf032bb38f49888bada97fdfcf9619", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
       ["f.png -filter Mitchell -resize 11x7! -colorspace Gray", 11, 7, "e2ca2f3f6b032a061650f485480732c231dce60f1429b3c026e92db8e7ec59a5", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
       ["f.png -filter Lanczos -resize 11x7! -colorspace Gray", 11, 7, "7351a66fbdfc0df32b2a78dbe92d6fcc33cf032bb38f49888bada97fdfcf9619", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
-      ["f8.png -resize 11x7! -colorspace Gray", 11, 7, "e2ca2f3f6b032a061650f485480732c231dce60f1429b3c026e92db8e7ec59a5", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
+      ["f8.png -resize 11x7! -colorspace Gray", 11, 7, "7351a66fbdfc0df32b2a78dbe92d6fcc33cf032bb38f49888bada97fdfcf9619", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
       ["f8.png -filter Mitchell -resize 11x7! -colorspace Gray", 11, 7, "e2ca2f3f6b032a061650f485480732c231dce60f1429b3c026e92db8e7ec59a5", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
       ["f8.png -filter Lanczos -resize 11x7! -colorspace Gray", 11, 7, "7351a66fbdfc0df32b2a78dbe92d6fcc33cf032bb38f49888bada97fdfcf9619", "a225e0ca0f48807bd41b222873c5f835780f632acbdefa397ab1281d5c782d6f"],
       ["-size 9x3 xc:'#aabbcc77'", 9, 3, "7f02ed4220ad40af3fcd957a1f1ede4b1c46cd46dc810d1e8ce4a516b94e8049", "306fd87ca0fdc303262923e88c47c0432a1fd533aacf695ab108cec34b272bd5"],

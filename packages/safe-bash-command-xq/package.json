@@ -36,14 +36,14 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.49",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.89",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.67",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
   },
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.89",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
   }
 }

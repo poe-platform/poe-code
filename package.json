@@ -489,7 +489,7 @@
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.49",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.42",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.38",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.80",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.81",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.47",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.40",

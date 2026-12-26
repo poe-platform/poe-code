@@ -12,6 +12,19 @@ const fs = createMountFuseFileSystem([
 ]);
 let shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands()).register(createNodeCommand()).use(sqlite3Commands());
 try {
+  for (const [operation, sql] of [["ATTACH", "ATTACH ':memory:' AS extra;"], ["DETACH", "DETACH missing;"]]) {
+    const rejected = await shell.exec(`sqlite3 :memory: "${sql} SELECT 'should not run';"`);
+    assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr],
+      [1, "", `Error: ${operation} is unsupported by the built-in SQLite engine\n`]);
+    const preserved = await shell.exec(`sqlite3 :memory: <<'SQL'
+CREATE TABLE kept(v); INSERT INTO kept VALUES('main');
+CREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES('temp');
+${sql}
+SELECT v FROM main.kept; SELECT v FROM temp.scratch; PRAGMA database_list;
+SQL`);
+    assert.deepEqual([preserved.exitCode, preserved.stdout, preserved.stderr],
+      [1, "main\ntemp\n0|main|\n1|temp|\n", `Error: ${operation} is unsupported by the built-in SQLite engine\n`]);
+  }
   const strict = await shell.exec(`sqlite3 :memory: "CREATE TABLE t(n INTEGER) STRICT; INSERT INTO t VALUES('wrong'); SELECT n FROM t;"`);
   assert.equal(strict.exitCode, 19);
   assert.equal(strict.stdout, "");

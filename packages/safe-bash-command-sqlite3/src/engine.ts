@@ -2976,12 +2976,14 @@ export class SqliteDatabase {
       return null;
     }
 
+    if (first === "ATTACH" || first === "DETACH") {
+      throw new Error(`${first} is unsupported by the built-in SQLite engine`);
+    }
+
     if (
       first === "VACUUM" ||
       first === "ANALYZE" ||
-      first === "REINDEX" ||
-      first === "ATTACH" ||
-      first === "DETACH"
+      first === "REINDEX"
     ) {
       return null;
     }

@@ -2532,6 +2532,7 @@ pub fn execute_git_cli_with_input(
             let mut paths = Vec::new();
             let mut staged_only = false;
             let mut include_untracked = false;
+            let mut quiet = false;
             let mut i = usize::from(sub_args.first() == Some(&"push"));
             while i < sub_args.len() {
                 match sub_args[i] {
@@ -2541,6 +2542,7 @@ pub fn execute_git_cli_with_input(
                     }
                     "--staged" | "-S" => staged_only = true,
                     "--include-untracked" | "-u" => include_untracked = true,
+                    "-q" | "--quiet" => quiet = true,
                     "-m" | "--message" if i + 1 < sub_args.len() => {
                         i += 1;
                         msg = Some(sub_args[i]);
@@ -2560,6 +2562,7 @@ pub fn execute_git_cli_with_input(
                 op
             };
             match stash(fs, &repo_root, Some(&gitdir), op, msg, ref_idx, if paths.is_empty() { None } else { Some(&paths) }) {
+                Ok(Some(_)) if quiet && matches!(op, Some("push" | "push-staged" | "push-untracked")) => CliResult::ok(""),
                 Ok(Some(out)) => CliResult::ok(format!("{out}\n")),
                 Ok(None) => CliResult::ok(""),
                 Err(e) => CliResult::err(1, format!("error: {}\n", e.message)),

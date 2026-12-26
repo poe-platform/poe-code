@@ -112,7 +112,7 @@ Exit status:
   otherwise the exit status of COMMAND
 "
                 } else {
-                    "stdbuf (safe-bash)\n"
+                    concat!("stdbuf (safe-bash) ", env!("CARGO_PKG_VERSION"), "\n")
                 }
                 .into(),
                 stderr: String::new(),

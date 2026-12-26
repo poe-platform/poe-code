@@ -89,7 +89,11 @@ fn stdbuf_information_does_not_run_child_or_read_input() {
         assert_eq!(result.stderr, "");
         assert!(!result.used_typescript_bridge);
         if "--version".starts_with(option) {
-            assert_eq!(result.stdout, "stdbuf (safe-bash)\n");
+            assert_eq!(
+                result.stdout,
+                format!("stdbuf (safe-bash) {}\n", env!("CARGO_PKG_VERSION")),
+                "{option}"
+            );
         } else {
             assert!(result.stdout.starts_with("Usage: stdbuf "));
         }

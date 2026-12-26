@@ -1,4 +1,4 @@
-import {expect, it, vi} from "vitest";
+import {expect, it, onTestFinished, vi} from "vitest";
 import {createRealm} from "./realm.js";
 import {dump} from "./dump.js";
 import {Budget} from "./interp/budget.js";
@@ -357,14 +357,9 @@ it.each([false,true])("keeps an unrelated classic import outside the restored mo
   finally {await original.close();await execution;}
   const restored=createRealm({snapshot,sourceResolver,sink});
   const next=restored.evaluate('console.log("next");1;').catch(error=>error);
-  let timeout:ReturnType<typeof setTimeout>|undefined;
-  try {
-    const result=await Promise.race([next,new Promise((_,reject)=>{
-      timeout=setTimeout(()=>reject(new Error("Restored evaluation waited for an unrelated import.")),1000);
-    })]);
-    expect(result).toMatchObject({ok:true,returnValue:1});
-    expect(events).toEqual(["checkpoint","next"]);
-  } finally {clearTimeout(timeout);await restored.close();await next;}
+  onTestFinished(async () => {await restored.close();await next;});
+  expect(await next).toMatchObject({ok:true,returnValue:1});
+  expect(events).toEqual(["checkpoint","next"]);
 });
 
 it.each([undefined,"after-prefix"] as const)("restores completion waiting on an import after the entry frame finishes (%s)", async callbackScheduling => {

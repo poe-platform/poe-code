@@ -12998,6 +12998,9 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     };
 
     if operands.is_empty() {
+        if show_cat || show_kw {
+            return ok_out("");
+        }
         let lang = env.get("LANG").map(|s| s.as_str()).unwrap_or("");
         let mut out = String::new();
         let mut assignment = |name: &str, value: &str, quoted: bool| {

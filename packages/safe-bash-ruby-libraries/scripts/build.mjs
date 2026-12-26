@@ -31,6 +31,17 @@ for (const [name, pin] of Object.entries(catalog)) {
   specifications.set(name, dependencies.map(dependency => dependency.name));
   const gemRoot = `gems/${name}-${pin.version}/`;
   const files = await entries(gunzipSync(archive.get('data.tar.gz')));
+  if (name === 'rubyzip') {
+    const path = 'lib/zip/file.rb';
+    const source = new TextDecoder().decode(files.get(path));
+    const chmod = '          ::File.chmod(@file_permissions, name) unless @create';
+    if (!source.includes(chmod)) throw new Error('Rubyzip permission restoration step changed');
+    files.set(path, Buffer.from(source.replace(chmod, `          begin
+  ${chmod}
+          rescue Errno::ENOSYS
+            # WASI cannot restore permissions; the archive was already replaced.
+          end`)));
+  }
   const payload = [];
   for (const [path, content] of files) {
     if (path.split('/').some(part => !part || part === '.' || part === '..') || path.includes('\0')) throw new Error(`Invalid gem path: ${name}/${path}`);

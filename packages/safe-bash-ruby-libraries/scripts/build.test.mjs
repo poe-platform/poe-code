@@ -6,8 +6,9 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { csv, kramdown, rexml, mustache, chunkyPng, baseline } from '../dist/index.js';
 
-test('all Ruby loaders preserve gem bytes and return independently mutable Uint8Arrays', async () => {
+test('all Ruby loaders preserve selected payloads and return independently mutable Uint8Arrays', async () => {
   const hash = createHash('sha256');
+  const specifications = createHash('sha256');
   const loaders = Object.assign({}, ...baseline);
   assert.equal(Object.keys(loaders).length, 7);
   for (const load of Object.values(loaders)) {
@@ -21,6 +22,7 @@ test('all Ruby loaders preserve gem bytes and return independently mutable Uint8
       assert.deepEqual(bytes, fresh);
       assert.notEqual(bytes.buffer, fresh.buffer);
       hash.update(path).update(bytes);
+      if (path.startsWith('specifications/')) specifications.update(path).update(bytes);
       if (bytes.length) {
         const original = fresh[0];
         bytes[0] ^= 255;
@@ -29,9 +31,11 @@ test('all Ruby loaders preserve gem bytes and return independently mutable Uint8
     }
     assert.deepEqual(await load(), second);
   }
-  // Original pinned payloads, removing only Mustache's test/ and ChunkyPNG's spec/.
-  // This also preserves the complete original gem specifications byte for byte.
-  assert.equal(hash.digest('hex'), 'fa1ee57c37ba963b85e670ac8f9fd971c57689febfbc2159e583ce05fbd50afe');
+  // Original gem specifications remain byte for byte identical to upstream.
+  assert.equal(specifications.digest('hex'), 'e63f780f8c567d3e757e89f33902309321b707b0f85a04d5f03463d26e2b31d5');
+  // Pinned payloads omit Mustache's test/ and ChunkyPNG's spec/ and adapt only
+  // Rubyzip's permission restoration after replacing an existing archive.
+  assert.equal(hash.digest('hex'), '8457750d3eeefba4a6b39b6b34feea39f36d7adff112cf08531745ae39d3000e');
 });
 
 for (const [name, version, load, excluded, bytes, retained] of [

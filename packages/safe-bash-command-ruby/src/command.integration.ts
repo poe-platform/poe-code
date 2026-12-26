@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
 import { createRubyCommand, type RubyCommandsOptions } from './index.js';
-import { baseline, mustache } from '../../safe-bash-ruby-libraries/dist/index.js';
+import { baseline, mustache, rubyzip } from '../../safe-bash-ruby-libraries/dist/index.js';
 
 async function execute(args: string[], options: RubyCommandsOptions = {}, stdin = '', suppliedFs?: ReturnType<typeof createMemoryFuseFileSystem>) {
   const fs = suppliedFs ?? createMemoryFuseFileSystem();
@@ -138,6 +138,71 @@ Zip::File.open('/archive.zip') { |z| puts z.read('a.txt') }`], { libraries: base
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, 'hello zip\n');
 });
+
+for (const [name, edit, options, expected] of [
+  ['read-only', '', '', { one: 'old' }],
+  ['add', "z.get_output_stream('two') { |out| out.write('added') }", '', { one: 'old', two: 'added' }],
+  ['replace', "z.get_output_stream('one') { |out| out.write('new') }", '', { one: 'new' }],
+  ['remove', "z.remove('one')", '', {}],
+  ['without restoring permissions', "z.get_output_stream('one') { |out| out.write('new') }", ', restore_permissions: false', { one: 'new' }],
+] as const) {
+  test(`selected rubyzip completes ${name} on an existing virtual archive`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const created = await execute(['-e', `require 'zip'
+Dir.mkdir('/scratch'); ENV['TMPDIR'] = '/scratch'
+Zip::File.open('/archive.zip', create: true) { |z| z.get_output_stream('one') { |out| out.write('old') } }
+puts 'created'`], { libraries: [rubyzip] }, '', fs);
+      assert.equal(created.exitCode, 0, created.stderr);
+      assert.equal(created.stdout, 'created\n');
+      const original = await readFuseFile(fs, '/archive.zip');
+
+      const updated = await execute(['-e', `require 'zip'; ENV['TMPDIR'] = '/scratch'
+Zip::File.open('/archive.zip'${options}) { |z| ${edit} }
+puts 'done'
+puts Dir.children('/scratch').length`], { libraries: [rubyzip] }, '', fs);
+      assert.equal(updated.exitCode, 0, updated.stderr);
+      assert.equal(updated.stdout, 'done\n0\n');
+      if (name === 'read-only') assert.deepEqual(await readFuseFile(fs, '/archive.zip'), original);
+
+      const readback = await execute(['-e', `require 'zip'; require 'json'
+contents = {}
+Zip::File.open('/archive.zip') { |z| z.each { |entry| contents[entry.name] = entry.get_input_stream.read } }
+puts JSON.generate(contents)`], { libraries: [rubyzip] }, '', fs);
+      assert.equal(readback.exitCode, 0, readback.stderr);
+      assert.deepEqual(JSON.parse(readback.stdout), expected);
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const [operation, error, expected] of [
+  ['chmod', 'ENOSYS', 'done'],
+  ['chmod', 'EACCES', 'EACCES'],
+  ['rename', 'ENOSYS', 'ENOSYS'],
+]) {
+  test(`rubyzip handles ${operation} ${error} only at the unsupported permission step`, async () => {
+    const result = await execute(['-e', `require 'zip'
+Dir.mkdir('/scratch'); ENV['TMPDIR'] = '/scratch'
+Zip::File.open('/archive.zip', create: true) { |z| z.get_output_stream('one') { |out| out.write('old') } }
+def File.${operation}(*)
+  raise Errno::${error}
+end
+begin
+  Zip::File.open('/archive.zip') { |z| z.get_output_stream('one') { |out| out.write('new') } }
+  puts 'done'
+rescue Errno::${error}
+  puts '${error}'
+end
+begin
+  File.${operation}('/archive.zip', '/other.zip')
+rescue Errno::${error}
+  puts 'unchanged File API'
+end
+puts Dir.children('/scratch').length`], { libraries: [rubyzip] });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, `${expected}\nunchanged File API\n0\n`);
+  });
+}
 
 test('cancellation retires a Ruby worker blocked on cooperative stdin', async () => {
   const fs = createMemoryFuseFileSystem();

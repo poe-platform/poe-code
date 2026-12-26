@@ -14,7 +14,7 @@ flowchart LR
 | ----------- | ----------- | --------------------------------------------- |
 | `csv`       | 3.3.7       | Read and write quoted CSV files               |
 | `chunkyPng` | 1.4.0       | Create and reopen PNG images                  |
-| `rubyzip`   | 3.7.1       | Create and read ZIP buffers and virtual files |
+| `rubyzip`   | 3.7.1       | Create, update and read ZIP buffers and virtual files |
 | `mustache`  | 1.1.3       | Render templates                              |
 | `kramdown`  | 2.6.1       | Render Markdown as HTML                       |
 | `rouge`     | 4.6.1       | Highlight source code in Markdown             |
@@ -42,6 +42,8 @@ These gems target the bundled Ruby 4.0.0 WASI runtime. Native extensions and uns
 
 For rubyzip's path-based writer, supply a writable virtual temporary directory and set `TMPDIR` to it. Buffer workflows use `Zip::OutputStream.write_buffer` and `File.binwrite`.
 
-Pinned upstream artifacts are verified with SHA-256 during package build. The bundle retains genuine runtime files, original gem specifications, and upstream notices in `dist/LICENSES.txt`. Mustache's `test/` and ChunkyPNG's `spec/` trees are excluded from runtime payloads and source-byte accounting.
+When Rubyzip replaces an existing archive, the bundle tolerates `Errno::ENOSYS` from its final permission-restoration step because WASI does not implement `chmod`. Archive updates complete normally; other permission and rename errors still propagate.
+
+Pinned upstream artifacts are verified with SHA-256 during package build. The bundle retains upstream runtime files with the Rubyzip adaptation above, original gem specifications, and upstream notices in `dist/LICENSES.txt`. Mustache's `test/` and ChunkyPNG's `spec/` trees are excluded from runtime payloads and source-byte accounting.
 
 See [Ruby](../safe-bash-command-ruby/README.md) for runtime limits. [Python libraries](../safe-bash-python-libraries/README.md) and [Node libraries](../safe-bash-node-libraries/README.md) use the same `libraries` and `baseline` pattern with different runtime artifacts.

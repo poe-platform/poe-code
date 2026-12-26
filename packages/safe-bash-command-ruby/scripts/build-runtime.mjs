@@ -28,6 +28,17 @@ if (current !== revision) {
   for (const path of ['usr/local/lib/libruby-static.a', 'usr/local/lib/ruby/gems/4.0.0/cache']) {
     await rm(new URL(path, target), { recursive: true, force: true });
   }
+  // PStore 0.2.0 caches its platform check in a Proc bound to the mutable
+  // store, which Ractor.make_shareable rejects. Keep the check itself and
+  // leave the existing atomic rename, locking and cleanup strategy intact.
+  const pstore = new URL('usr/local/lib/ruby/gems/4.0.0/gems/pstore-0.2.0/lib/pstore.rb', target);
+  const source = await readFile(pstore, 'utf8');
+  const platformCheck = / {2}def on_windows\?\n[\s\S]*?\n {2}end\n/;
+  if (!platformCheck.test(source)) throw new Error('Unexpected bundled PStore platform check');
+  await writeFile(pstore, source.replace(platformCheck, `  def on_windows?
+    RUBY_PLATFORM =~ /mswin|mingw|bccwin|wince/
+  end
+`));
   const wasm = new URL('ruby.wasm', target);
   const original = await readFile(wasm);
   const stripped = stripWasmDebug(original);

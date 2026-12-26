@@ -22,7 +22,36 @@ try {
   // Rescue and ensure must not catch or postpone host interruption.
   const loop = '$stdout.sync=true; puts "loop-started"; begin; loop {}; rescue Exception; retry; ensure; loop {}; end';
   const scenario = process.argv[2];
-  assert.ok(['deadline', 'abort', 'threads', 'filesystem', 'stdin', 'empty-stdin', 'shared', 'repeated'].includes(scenario));
+  assert.ok(['deadline', 'abort', 'threads', 'filesystem', 'stdin', 'empty-stdin', 'shared', 'repeated', 'pstore'].includes(scenario));
+  if (scenario === 'pstore') {
+    for (const ultraSafe of [false, true]) {
+      const setup = `require 'pstore'; p = PStore.new('/records-${ultraSafe}.pstore'); p.ultra_safe = ${ultraSafe}`;
+      assert.deepEqual(await execute(`${setup}
+p.transaction { p['value'] = 42 }
+p.transaction(true) { puts p['value'] }
+p.transaction { p['value'] += 1 }
+p.transaction(true) { puts p['value'] }
+`), { exitCode: 0, stdout: '42\n43\n', stderr: '' });
+      const saved = await readFuseFile(memory, `/records-${ultraSafe}.pstore`);
+      assert.ok(saved.length > 0);
+      // A fresh interpreter must reopen the committed store and roll back both
+      // explicit aborts and exceptions without changing the saved bytes.
+      assert.deepEqual(await execute(`${setup}
+p.transaction(true) { puts p['value'] }
+p.transaction { p['value'] = 99; p.abort }
+begin
+  p.transaction { p['value'] = 100; raise 'rollback' }
+rescue RuntimeError => error
+  raise unless error.message == 'rollback'
+end
+p.transaction(true) { puts p['value'] }
+puts Dir.glob('/records-${ultraSafe}.pstore*').join(',')
+`), { exitCode: 0, stdout: `43\n43\n/records-${ultraSafe}.pstore\n`, stderr: '' });
+      assert.deepEqual(await readFuseFile(memory, `/records-${ultraSafe}.pstore`), saved);
+      assert.deepEqual(await execute(`${setup}; p.transaction { p['value'] += 1 }; p.transaction(true) { puts p['value'] }`),
+        { exitCode: 0, stdout: '44\n', stderr: '' });
+    }
+  }
   if (scenario === 'deadline') {
     const deadline = await execute(loop, { command: createRubyCommand({ limits: { timeoutMs: 3000 } }) });
     assert.equal(deadline.exitCode, 1);

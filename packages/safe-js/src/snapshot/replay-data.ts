@@ -1,4 +1,6 @@
 import { MAX_DATA_DEPTH } from "../graph-depth.js";
+import { getClosureOrigin } from "../interp/closure-origin.js";
+import { classOrigins } from "../interp/classes.js";
 import { dataCopyIterable, runDataCopy, type DataCopyOperation } from "../interp/data-copy.js";
 import { importedPromises, importedPromiseSnapshots, importedPromisePropertySnapshots, promiseStates } from "../interp/promise-state.js";
 import { Budget } from "../interp/budget.js";
@@ -227,7 +229,8 @@ export function encodeReplayData(
       capabilityId = options.identifyCapability?.(entry, path);
       if (typeof capabilityId !== "string" || capabilityId.length === 0)
         throw new MissingReplayCapabilityError("A callable needs an explicit resume capability.");
-      if (!options.captureCapabilityProperties) return { tag: "capability", id: capabilityId };
+      if (!options.captureCapabilityProperties || getClosureOrigin(entry) !== undefined || classOrigins.has(entry))
+        return { tag: "capability", id: capabilityId };
     }
     if (typeof entry === "object" && entry !== null && hasGuestObjectState(entry) && !isSandboxModuleNamespace(entry) &&
         !(!hasExplicitSandboxPrototype(entry) && (capabilityProperties || hostFunctionPropertyTables.has(entry) || (isSandboxClosure(entry) && !isGuestClosure(entry))))) {

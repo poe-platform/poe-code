@@ -1,4 +1,6 @@
 import {internalSymbols} from "./internal-symbols.js";
+import {getClosureOrigin} from "./closure-origin.js";
+import {classOrigins} from "./classes.js";
 import { captureJobContext, captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue } from "./promise.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
@@ -1385,7 +1387,8 @@ function* copyHostValueNode(
         const entry = pending.pop()!;
         if (seen.has(entry.value)) continue;
         seen.add(entry.value);
-        options.hostCalls.registerHostCapability(JSON.stringify([options.moduleId ?? "<bindings>", ...entry.path]), entry.value, entry.value);
+        if (getClosureOrigin(entry.value) === undefined && !classOrigins.has(entry.value))
+          options.hostCalls.registerHostCapability(JSON.stringify([options.moduleId ?? "<bindings>", ...entry.path]), entry.value, entry.value);
         for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(entry.value.properties ?? {}))) {
           if ("value" in descriptor && isSandboxClosure(descriptor.value))
             pending.push({value: descriptor.value, path: [...entry.path, key]});

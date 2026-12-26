@@ -126,6 +126,108 @@ fn reversed_ranges_and_invalid_templates_publish_nothing() {
 }
 
 #[test]
+fn duplicate_number_patterns_preserve_destinations_and_publish_nothing() {
+    for (pattern, destination) in [
+        ("/split-%d-%d.pdf", "/split-1-%d.pdf"),
+        ("/split-%03d-%02d.pdf", "/split-001-%02d.pdf"),
+        ("/split-%%-%d-%%%d.pdf", "/split-%-1-%%d.pdf"),
+    ] {
+        for selection in ["", "-f 1 -l 1"] {
+            let (fs, mut shell) = shell();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                destination.as_bytes(),
+                b"destination sentinel",
+                &Default::default(),
+            ))
+            .unwrap();
+            let before = shell.exec("ls -1 /").unwrap().stdout;
+            let result = shell
+                .exec(&format!("pdfseparate {selection} /a.pdf {pattern}"))
+                .unwrap();
+            assert_eq!(result.exit_code, 99, "{result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(
+                result.stderr,
+                format!("Syntax Error: '{pattern}' can only contain one '%d' pattern.\n")
+            );
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(shell.exec("ls -1 /").unwrap().stdout, before);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    destination.as_bytes(),
+                    &Default::default(),
+                ))
+                .unwrap(),
+                b"destination sentinel"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.pdf", &Default::default()))
+                    .unwrap(),
+                INPUT
+            );
+        }
+    }
+}
+
+#[test]
+fn valid_number_patterns_and_single_page_literals_remain_supported() {
+    for (selection, pattern, outputs) in [
+        (
+            "",
+            "/split-%d.pdf",
+            vec!["split-1.pdf", "split-2.pdf", "split-3.pdf"],
+        ),
+        (
+            "",
+            "/split-%03d.pdf",
+            vec!["split-001.pdf", "split-002.pdf", "split-003.pdf"],
+        ),
+        (
+            "",
+            "/split-%%d-%d-%%d.pdf",
+            vec![
+                "split-%d-1-%d.pdf",
+                "split-%d-2-%d.pdf",
+                "split-%d-3-%d.pdf",
+            ],
+        ),
+        (
+            "",
+            "/split-%%%d.pdf",
+            vec!["split-%1.pdf", "split-%2.pdf", "split-%3.pdf"],
+        ),
+        ("-f 2 -l 2", "/literal.pdf", vec!["literal.pdf"]),
+        ("-f 2 -l 2", "/literal-%%d.pdf", vec!["literal-%d.pdf"]),
+    ] {
+        let (_, mut shell) = shell();
+        let result = shell
+            .exec(&format!("pdfseparate {selection} /a.pdf {pattern}"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{pattern}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert_eq!(result.stderr, "");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            shell.exec("ls -1 /").unwrap().stdout,
+            format!("a.pdf\ndev\n{}\n", outputs.join("\n"))
+        );
+        for output in outputs {
+            let result = shell.exec(&format!("pdfinfo /{output}")).unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert!(
+                result
+                    .stdout
+                    .lines()
+                    .any(|line| { line.split_whitespace().collect::<Vec<_>>() == ["Pages:", "1"] }),
+                "{result:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn oversized_selection_respects_output_quota_before_publication() {
     let (_, mut shell) = shell();
     shell.set_limits(ShellLimits {

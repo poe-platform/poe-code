@@ -7367,7 +7367,14 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
             99,
         );
     }
-    if last_p.unwrap_or(total) > first_p && filename_number_spec(pat).is_none() {
+    let number_spec = filename_number_spec(pat);
+    if number_spec.is_some_and(|(_, _, suffix)| filename_number_spec(suffix).is_some()) {
+        return err_out(
+            &format!("Syntax Error: '{pat}' can only contain one '%d' pattern.\n"),
+            99,
+        );
+    }
+    if last_p.unwrap_or(total) > first_p && number_spec.is_none() {
         return err_out(
             &format!(
                 "Error: '{pat}' must contain '%d' if more than one page should be extracted\n"

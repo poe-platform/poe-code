@@ -477,6 +477,7 @@ export class Pattern {
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
 
   private readonly recordSeparator: string;
+  private readonly rustRegex: boolean;
 
   constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "nl" | "awk" | "jq" | "jq-utf16" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
     // GNU nl leaves RE_NO_EMPTY_RANGES unset in its basic syntax profile.
@@ -485,7 +486,7 @@ export class Pattern {
     this.utf16 = dialect === "jq-utf16";
     if (this.utf16) this.dialect = dialect = "jq";
     this.recordSeparator = dialect === "sed" && modifiers.includes("z") ? "\0" : "\n";
-    const rustRegex = dialect === "rust-regex";
+    const rustRegex = this.rustRegex = dialect === "rust-regex";
     if (rustRegex) this.dialect = dialect = "rust";
     this.sourceLength = source.length;
     const prefix = dialect === "jq" || dialect === "rust" ? dialect + " " : "";
@@ -893,7 +894,7 @@ export class Pattern {
     if (!this.parsed) return;
     const { root, counts } = this.parsed;
     this.compiledSteps = counts.get(root)! + 1;
-    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk");
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex);
     let result = compilation.next();
     while (!result.done) result = compilation.next();
     this.finalizeCompiledCode(result.value, root);
@@ -915,7 +916,7 @@ export class Pattern {
     await (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
     // Each preparation owns its program until every branch is patched and the
     // final checkpoint succeeds. Cancellation leaves the parsed tree reusable.
-    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk");
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex);
     let result = compilation.next();
     let work = 0;
     while (!result.done) {

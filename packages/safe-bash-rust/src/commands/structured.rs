@@ -12536,6 +12536,7 @@ fn cmd_csvgrep(
     };
 
     let rx = match regex_str
+        .filter(|p| !p.is_empty())
         .map(|p| ZeroRegex::csvgrep(&p, budget))
         .transpose()
     {
@@ -12582,10 +12583,8 @@ fn cmd_csvgrep(
             let (cell, numeric) = row
                 .get(c_idx)
                 .map_or(("", false), |(s, n)| (s.as_str(), *n));
-            let cell_matches = if let Some(ref mset) = match_set {
-                !numeric && mset.contains(cell)
-            } else if numeric {
-                let error = if match_str.is_some() {
+            if numeric && (rx.is_some() || match_set.is_none()) {
+                let error = if rx.is_none() && match_str.is_some() {
                     "TypeError: argument of type 'float' is not iterable\n"
                 } else {
                     "TypeError: expected string or bytes-like object, got 'float'\n"
@@ -12595,10 +12594,13 @@ fn cmd_csvgrep(
                     stderr: error.into(),
                     exit_code: 1,
                 };
+            }
+            let cell_matches = if let Some(ref r) = rx {
+                r.is_match(cell)
+            } else if let Some(ref mset) = match_set {
+                !numeric && mset.contains(cell)
             } else if let Some(ref m) = match_str {
                 cell.contains(m.as_str())
-            } else if let Some(ref r) = rx {
-                r.is_match(cell)
             } else {
                 false
             };

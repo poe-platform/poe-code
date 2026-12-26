@@ -6592,6 +6592,11 @@ export class Runtime {
         } else if (command.kind === "arithmetic-for") {
           const rawArithState = stateMonitor(state)?.raw ?? state;
           const evaluate = async (program: ArithmeticProgram | undefined): Promise<bigint | undefined> => {
+            if (hasActiveExtensions(rawArithState)) {
+              const description = `((${program?.source.trimStart() ?? "1"}))`;
+              if (!rawArithState.extensions.eventDepth) publishCommandSpelling(state, description);
+              if (await this.extensionEvent("command", state, io, state.status, description)) return 0n;
+            }
             if (!program) return 1n;
             try { return await this.expandedArithmeticValue(program, state, io); }
             catch (error) {
@@ -6601,6 +6606,7 @@ export class Runtime {
               return undefined;
             }};
           const evaluateSyncNonZero = (program: ArithmeticProgram | undefined): boolean | Promise<bigint | undefined> => {
+            if (hasActiveExtensions(rawArithState)) return evaluate(program);
             if (!program) return true;
             if (!program.error && !guestArrays(rawArithState) && (!program.hasMutation || !arithTreeTouchesArray(program.tree, arrayStore(rawArithState))) && !program.hasSubscript && !hasActiveVariableAttributes(rawArithState)) {
               const snap = this.budget.parsing.snapshot();

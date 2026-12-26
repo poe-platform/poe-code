@@ -8,6 +8,7 @@ import { idCommands } from "../../src/commands/id/index.js";
 
 test("id bounds account reads through the bundled command", async t => {
   for (const path of ["/etc/passwd", "/etc/group"]) {
+    const command = path === "/etc/passwd" ? "id -un" : "id -gn";
     const fs = createMemoryFuseFileSystem();
     await mkdirFusePath(fs, "/etc", { recursive: true });
     await writeFuseFile(fs, path, new TextEncoder().encode("oversized"));
@@ -18,12 +19,12 @@ test("id bounds account reads through the bundled command", async t => {
       return bytes;
     } } }).use(idCommands({ limits: { maxPasswdBytes: 2 } }));
     t.after(() => shell.dispose());
-    assert.partialDeepStrictEqual(await shell.exec("id -un"), {
+    assert.partialDeepStrictEqual(await shell.exec(command), {
       exitCode: 1, stdout: "", stderr: `id: ${path} exceeds size limit\n`,
     });
     assert.equal(readBytes, 0);
     await writeFuseFile(fs, path, new TextEncoder().encode("#\n"));
-    assert.partialDeepStrictEqual(await shell.exec("id -un"), { exitCode: 0, stdout: "sandbox\n", stderr: "" });
+    assert.partialDeepStrictEqual(await shell.exec(command), { exitCode: 0, stdout: "sandbox\n", stderr: "" });
   }
 });
 
@@ -42,7 +43,7 @@ test("published id skips account files for process IDs and context", async t => 
   assert.equal(lookups, 0);
 });
 
-test("published id resolves numeric account IDs without reading groups", async t => {
+test("published id resolves numeric IDs and usernames without reading groups", async t => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/etc", { recursive: true });
   await writeFuseFile(fs, "/etc/passwd", new TextEncoder().encode("alice:x:2000:20::/:/bin/sh\n"));
@@ -55,8 +56,10 @@ test("published id resolves numeric account IDs without reading groups", async t
       }
       return fs.lookup(...args);
     },
-  } }).use(idCommands());
+  } }).use(idCommands({ uid: 2000 }));
   t.after(() => shell.dispose());
-  assert.partialDeepStrictEqual(await shell.exec("id -g alice"), { exitCode: 0, stdout: "20\n", stderr: "" });
+  assert.partialDeepStrictEqual(await shell.exec("id -g alice && id -un alice && id -un"), {
+    exitCode: 0, stdout: "20\nalice\nalice\n", stderr: "",
+  });
   assert.equal(groupLookups, 0);
 });

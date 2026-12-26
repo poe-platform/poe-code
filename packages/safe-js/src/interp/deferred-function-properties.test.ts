@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { encodeReplayData } from "../snapshot/replay-data.js";
+import { decodeReplayData, encodeReplayData } from "../snapshot/replay-data.js";
 import { restoreSandboxArrayIterator } from "./array-iterator.js";
 import {
   deferFunctionProperties,
@@ -40,7 +40,11 @@ it("recognizes reserved function properties as guest state before reflection", (
 
 it("keeps unobserved class method properties out of capability-only replay", () => {
   const value = method();
-  expect(() => encodeReplayData(value, { identifyCapability: () => "method" })).toThrow(
+  const encoded = encodeReplayData(value, { identifyCapability: () => "method" });
+  expect(decodeReplayData(encoded, { resolveCapability: () => value })).toBe(value);
+  expect(() => encodeReplayData(value, {
+    identifyCapability: () => "method", captureCapabilityProperties: true
+  })).toThrow(
     "Guest function properties and prototype links cannot be serialized."
   );
 });

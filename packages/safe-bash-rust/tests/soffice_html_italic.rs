@@ -136,7 +136,6 @@ fn italic_scopes_survive_list_markers_and_collapsed_whitespace() {
     assert_eq!(
         runs(&fs, &mut shell),
         [
-            ("1. ".into(), false, false, false),
             ("é Ω".into(), false, true, false),
             (" tail".into(), false, false, false),
             ("終".into(), false, true, false),

@@ -6906,7 +6906,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
         if matches!(target_ext.as_str(),"xlsx"|"csv") && matches!(input_ext,"html"|"htm") {
             let mut rows=Vec::new();
             for b in &blocks { if let office::Block::Table(t, _)=b { rows.extend(t.iter().cloned()); } }
-            if rows.is_empty() { rows.extend(blocks.iter().filter(|b| !matches!(b, office::Block::PageBreak)).map(|b|vec![match b {office::Block::Text(t,_,_)|office::Block::Preformatted(t)=>t.clone(),office::Block::Bullet(t,_,_,_)=>format!("• {t}"),_=>String::new()}])); }
+            if rows.is_empty() { rows.extend(blocks.iter().filter(|b| !matches!(b, office::Block::PageBreak)).map(|b|vec![match b {office::Block::Text(t,_,_)|office::Block::Preformatted(t)=>t.clone(),office::Block::List(t,_,item,_)=>format!("{} {t}", item.marker()),_=>String::new()}])); }
             rows_opt=Some(rows);
         }
         if rows_opt.is_none() && matches!(target_ext.as_str(),"xlsx"|"csv") && !matches!(input_ext,"rtf"|"docx"|"odt"|"odp"|"pptx"|"pdf") {
@@ -6938,7 +6938,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
                     let text = |value| office::DocumentText { value, html: String::new(), styles: Vec::new() };
                     let document: Vec<_> = blocks.into_iter().filter_map(|block| Some(match block {
                         office::Block::Text(value, heading, _) => office::DocumentBlock::Paragraph { text: text(value), heading, list: None },
-                        office::Block::Bullet(value, heading, _, _) => office::DocumentBlock::Paragraph { text: text(format!("• {value}")), heading, list: None },
+                        office::Block::List(value, heading, item, _) => office::DocumentBlock::Paragraph { text: text(format!("{} {value}", item.marker())), heading, list: None },
                         office::Block::Preformatted(value) => office::DocumentBlock::Paragraph { text: text(value), heading: false, list: None },
                         office::Block::Table(rows, _) => office::DocumentBlock::Table(rows.into_iter().map(|row| row.into_iter().map(text).collect()).collect()),
                         office::Block::PageBreak | office::Block::SectionBreak(_) => return None,

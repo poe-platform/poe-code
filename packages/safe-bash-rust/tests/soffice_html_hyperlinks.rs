@@ -156,7 +156,7 @@ fn links_preserve_scope_styles_whitespace_and_numbering_relationships() {
     let doc = parse(&xml, None, None).unwrap();
     assert_eq!(
         text(&doc.nodes),
-        "Before α bolditalic & Ω afterMail tail1. é ΩAgain Plain"
+        "Before α bolditalic & Ω afterMail tailé ΩAgain Plain"
     );
     let links = elements(&doc.nodes, "w:hyperlink");
     assert_eq!(
@@ -168,7 +168,7 @@ fn links_preserve_scope_styles_whitespace_and_numbering_relationships() {
     assert_eq!(elements(&links[0].children, "w:br").len(), 1);
     assert_eq!(elements(&links[1].children, "w:u").len(), 1);
     assert_eq!(elements(&doc.nodes, "w:pStyle").len(), 1);
-    assert_eq!(elements(&doc.nodes, "w:numPr").len(), 1);
+    assert_eq!(elements(&doc.nodes, "w:numPr").len(), 2);
     assert_eq!(attr(links[2], "r:id"), attr(links[3], "r:id"));
     assert_eq!(read(&fs, b"/input.html"), input.as_bytes());
 }

@@ -198,9 +198,23 @@ pub(super) struct TableProperties {
     row_spans: Vec<Vec<usize>>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct ListItem {
+    id: usize,
+    level: usize,
+    number: Option<i32>,
+}
+
+impl ListItem {
+    pub(super) fn marker(&self) -> String {
+        self.number
+            .map_or_else(|| "•".into(), |number| format!("{number}."))
+    }
+}
+
 pub(super) enum Block {
     Text(String, bool, Vec<(Range<usize>, InlineStyle)>),
-    Bullet(String, bool, usize, Vec<(Range<usize>, InlineStyle)>),
+    List(String, bool, ListItem, Vec<(Range<usize>, InlineStyle)>),
     Preformatted(String),
     Table(Vec<Vec<String>>, TableProperties),
     PageBreak,
@@ -282,16 +296,16 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
     let mut preformatted = false;
     let mut pre_start = false;
     let mut body_started = false;
-    let mut lists: Vec<Option<usize>> = Vec::new();
-    let mut marker = String::new();
-    let mut bullet_level = None;
+    let mut lists: Vec<ListItem> = Vec::new();
+    // All bullets share numId 1; each ordered list/restart has its own counter.
+    let mut next_list_id = 2;
+    let mut item = None;
     let flush = |blocks: &mut Vec<Block>,
                  buf: &mut String,
                  styles: &mut Vec<(Range<usize>, InlineStyle)>,
                  heading,
                  preformatted,
-                 marker: &mut String,
-                 bullet_level: &mut Option<usize>| {
+                 item: &mut Option<ListItem>| {
         let value = if preformatted {
             let mut text = String::with_capacity(buf.len());
             let mut column = 0;
@@ -335,7 +349,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                     if let Some((range, style)) = spans.peek()
                         && range.contains(&original)
                     {
-                        let start = marker.len() + offset;
+                        let start = offset;
                         let end = start + ch.len_utf8();
                         if let Some((previous, previous_style)) = normalized.last_mut()
                             && previous.end == start
@@ -348,18 +362,17 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                     }
                 }
             }
-            let text = std::mem::take(marker) + &value;
-            let level = bullet_level.take();
+            let item = item.take();
             blocks.push(if preformatted {
-                Block::Preformatted(if level.is_some() {
-                    format!("• {text}")
+                Block::Preformatted(if let Some(item) = item {
+                    format!("{} {value}", item.marker())
                 } else {
-                    text
+                    value
                 })
-            } else if let Some(level) = level {
-                Block::Bullet(text, heading, level, normalized)
+            } else if let Some(item) = item {
+                Block::List(value, heading, item, normalized)
             } else {
-                Block::Text(text, heading, normalized)
+                Block::Text(value, heading, normalized)
             });
         }
         buf.clear();
@@ -458,8 +471,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                         &mut styles,
                         heading,
                         preformatted,
-                        &mut marker,
-                        &mut bullet_level,
+                        &mut item,
                     );
                 }
                 tables.push(Table::default());
@@ -590,8 +602,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 &mut styles,
                 heading,
                 preformatted,
-                &mut marker,
-                &mut bullet_level,
+                &mut item,
             );
             preformatted = !exit;
             pre_start = !exit;
@@ -607,8 +618,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 &mut styles,
                 heading,
                 preformatted,
-                &mut marker,
-                &mut bullet_level,
+                &mut item,
             );
             let property = if exit {
                 "page-break-after"
@@ -633,21 +643,37 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 blocks.push(Block::PageBreak);
             }
             heading = title && !exit;
+            let ordinal = |name| {
+                el.attrs.iter().find(|(key, _)| key == name)
+                    .and_then(|(_, value)| value.trim().parse::<i32>().ok())
+            };
             if matches!(tag, "ul" | "ol") {
                 if exit {
                     lists.pop();
                 } else {
-                    lists.push((tag == "ol").then_some(1));
+                    let ordered = tag == "ol";
+                    lists.push(ListItem {
+                        id: if ordered { next_list_id } else { 1 },
+                        level: lists.len(),
+                        number: ordered.then(|| ordinal("start").unwrap_or(1)),
+                    });
+                    if ordered {
+                        next_list_id += 1;
+                    }
                 }
             } else if tag == "li" {
-                marker.clear();
-                bullet_level = None;
+                item = None;
                 if !exit && let Some(list) = lists.last_mut() {
-                    if let Some(next) = list {
-                        marker = format!("{next}. ");
-                        *next += 1;
-                    } else {
-                        bullet_level = Some(lists.len() - 1);
+                    if list.number.is_some()
+                        && let Some(number) = ordinal("value")
+                    {
+                        list.number = Some(number);
+                        list.id = next_list_id;
+                        next_list_id += 1;
+                    }
+                    item = Some(*list);
+                    if let Some(number) = &mut list.number {
+                        *number = number.saturating_add(1);
                     }
                 }
             }
@@ -668,8 +694,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
         &mut styles,
         heading,
         preformatted,
-        &mut marker,
-        &mut bullet_level,
+        &mut item,
     );
     Some(blocks)
 }
@@ -887,7 +912,7 @@ pub(super) fn text(blocks: &[Block], separator: &str) -> String {
         .iter()
         .filter_map(|b| Some(match b {
             Block::Text(t, _, _) | Block::Preformatted(t) => t.clone(),
-            Block::Bullet(t, _, _, _) => format!("• {t}"),
+            Block::List(t, _, item, _) => format!("{} {t}", item.marker()),
             Block::Table(rows, _) => rows
                 .iter()
                 .map(|r| r.join("\t"))
@@ -913,9 +938,9 @@ pub(super) fn html(blocks: &[Block], title: &str) -> String {
                 let tag = if *h { "h1" } else { "p" };
                 writeln!(out, "<{tag}>{}</{tag}>", html_escape_str(t)).unwrap();
             }
-            Block::Bullet(t, h, _, _) => {
+            Block::List(t, h, item, _) => {
                 let tag = if *h { "h1" } else { "p" };
-                writeln!(out, "<{tag}>• {}</{tag}>", html_escape_str(t)).unwrap();
+                writeln!(out, "<{tag}>{} {}</{tag}>", item.marker(), html_escape_str(t)).unwrap();
             }
             Block::Table(rows, _) => {
                 out.push_str("<table>\n");
@@ -945,15 +970,16 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     );
     let mut relationships = String::new();
     let mut hyperlinks = BTreeMap::new();
+    let mut lists: BTreeMap<usize, ListItem> = BTreeMap::new();
     let default_style = InlineStyle::default();
     let mut page_break = false;
     let paragraph = |xml: &mut String,
                      heading,
                      page_break: &mut bool,
                      section: Option<&str>,
-                     bullet: Option<usize>| {
+                     item: Option<&ListItem>| {
         xml.push_str("<w:p>");
-        if heading || *page_break || section.is_some() || bullet.is_some() {
+        if heading || *page_break || section.is_some() || item.is_some() {
             xml.push_str("<w:pPr>");
             if heading {
                 xml.push_str(r#"<w:pStyle w:val="Heading1"/>"#);
@@ -961,9 +987,9 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
             if std::mem::take(page_break) {
                 xml.push_str("<w:pageBreakBefore/>");
             }
-            if let Some(level) = bullet {
+            if let Some(item) = item {
                 // WordprocessingML supports nine numbering levels.
-                write!(xml, "<w:numPr><w:ilvl w:val=\"{}\"/><w:numId w:val=\"1\"/></w:numPr>", level.min(8)).unwrap();
+                write!(xml, "<w:numPr><w:ilvl w:val=\"{}\"/><w:numId w:val=\"{}\"/></w:numPr>", item.level.min(8), item.id).unwrap();
             }
             if let Some(kind) = section {
                 write!(xml, "<w:sectPr><w:type w:val=\"{kind}\"/></w:sectPr>").unwrap();
@@ -972,20 +998,25 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
         }
     };
     for (index, block) in blocks.iter().enumerate() {
-        let heading = matches!(block, Block::Text(_, true, _) | Block::Bullet(_, true, _, _));
+        let heading = matches!(block, Block::Text(_, true, _) | Block::List(_, true, _, _));
         match block {
             Block::PageBreak => page_break = true,
             Block::SectionBreak(_) => {}
-            Block::Text(t, _, styles) | Block::Bullet(t, _, _, styles) => {
+            Block::Text(t, _, styles) | Block::List(t, _, _, styles) => {
                 let section = match blocks.get(index + 1) {
                     Some(Block::SectionBreak(kind)) => Some(*kind),
                     _ => None,
                 };
-                let bullet = match block {
-                    Block::Bullet(_, _, level, _) => Some(*level),
+                let item = match block {
+                    Block::List(_, _, item, _) => {
+                        // Retain the first ordinal and every used bullet level.
+                        let list = lists.entry(item.id).or_insert(*item);
+                        list.level = list.level.max(item.level);
+                        Some(item)
+                    }
                     _ => None,
                 };
-                paragraph(&mut xml, heading, &mut page_break, section, bullet);
+                paragraph(&mut xml, heading, &mut page_break, section, item);
                 let mut position = 0;
                 let mut spans = styles.iter().peekable();
                 let mut href = None;
@@ -1161,21 +1192,44 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     xml.push_str(r#"</w:body></w:document>"#);
     let mut types = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>"#);
     let mut numbering = String::new();
-    if let Some(level) = blocks
-        .iter()
-        .filter_map(|block| match block {
-            Block::Bullet(_, _, level, _) => Some((*level).min(8)),
-            _ => None,
-        })
-        .max()
-    {
+    if !lists.is_empty() {
         types.push_str(r#"<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>"#);
-        numbering.push_str(r#"<?xml version="1.0" encoding="UTF-8"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>"#);
-        for level in 0..=level {
-            let left = (level + 1) * 720;
-            write!(numbering, r#"<w:lvl w:ilvl="{level}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="{left}"/></w:tabs><w:ind w:left="{left}" w:hanging="360"/></w:pPr></w:lvl>"#).ok()?;
+        numbering.push_str(r#"<?xml version="1.0" encoding="UTF-8"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#);
+        for (ordered, id, format) in [(false, 0, "bullet"), (true, 1, "decimal")] {
+            let Some(level) = lists.values()
+                .filter(|item| item.number.is_some() == ordered)
+                .map(|item| item.level.min(8))
+                .max()
+            else {
+                continue;
+            };
+            write!(numbering, r#"<w:abstractNum w:abstractNumId="{id}"><w:multiLevelType w:val="multilevel"/>"#).ok()?;
+            for level in 0..=level {
+                let left = (level + 1) * 720;
+                let marker = if ordered {
+                    format!("%{}.", level + 1)
+                } else {
+                    "•".into()
+                };
+                write!(numbering, r#"<w:lvl w:ilvl="{level}"><w:start w:val="1"/><w:numFmt w:val="{format}"/><w:lvlText w:val="{marker}"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="{left}"/></w:tabs><w:ind w:left="{left}" w:hanging="360"/></w:pPr></w:lvl>"#).ok()?;
+                if xml.len() + relationships.len() + numbering.len() > limit {
+                    return None;
+                }
+            }
+            numbering.push_str("</w:abstractNum>");
         }
-        numbering.push_str(r#"</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#);
+        for (id, item) in lists {
+            let abstract_id = if item.number.is_some() { 1 } else { 0 };
+            write!(numbering, r#"<w:num w:numId="{id}"><w:abstractNumId w:val="{abstract_id}"/>"#).ok()?;
+            if let Some(number) = item.number {
+                write!(numbering, r#"<w:lvlOverride w:ilvl="{}"><w:startOverride w:val="{number}"/></w:lvlOverride>"#, item.level.min(8)).ok()?;
+            }
+            numbering.push_str("</w:num>");
+            if xml.len() + relationships.len() + numbering.len() > limit {
+                return None;
+            }
+        }
+        numbering.push_str("</w:numbering>");
     }
     types.push_str("</Types>");
     let mut entries: Vec<(&str, &[u8])> = vec![

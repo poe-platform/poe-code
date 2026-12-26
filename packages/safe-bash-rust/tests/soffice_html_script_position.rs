@@ -118,7 +118,6 @@ fn nested_script_scopes_preserve_styles_text_order_and_whitespace() {
         .flat_map(|(s, pos, b, i, u)| s.chars().map(move |c| (c, pos.as_str(), *b, *i, *u)))
         .collect();
     let expected: Vec<_> = [
-        ("1. ", "", false, false, false),
         ("H", "", true, false, false),
         ("é ", "subscript", true, false, false),
         ("β", "subscript", true, true, false),

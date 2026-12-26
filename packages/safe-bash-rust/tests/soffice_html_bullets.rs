@@ -56,7 +56,11 @@ fn attr<'a>(el: &'a Element, name: &str) -> &'a str {
     &el.attrs.iter().find(|(key, _)| key == name).unwrap().1
 }
 
-fn document(fs: &MemoryVfs, shell: &mut Shell, expected: &[(&str, Option<usize>)]) -> String {
+fn document(
+    fs: &MemoryVfs,
+    shell: &mut Shell,
+    expected: &[(&str, Option<(usize, &str)>)],
+) -> String {
     let result = shell.exec(COMMAND).unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(!result.used_typescript_bridge);
@@ -88,7 +92,7 @@ fn document(fs: &MemoryVfs, shell: &mut Shell, expected: &[(&str, Option<usize>)
             .collect();
         assert_eq!(&actual, text);
         let properties = elements(&p.children, "w:numPr");
-        let Some(level) = level else {
+        let Some((level, format)) = level else {
             assert!(properties.is_empty());
             continue;
         };
@@ -115,7 +119,7 @@ fn document(fs: &MemoryVfs, shell: &mut Shell, expected: &[(&str, Option<usize>)
             .unwrap();
         assert_eq!(
             attr(elements(&definition.children, "w:numFmt")[0], "w:val"),
-            "bullet"
+            *format
         );
         assert!(!attr(elements(&definition.children, "w:lvlText")[0], "w:val").is_empty());
         assert!(
@@ -149,7 +153,11 @@ fn nested_bullets_match_recorded_libreoffice_docx() {
     document(
         &fs,
         &mut shell,
-        &[("Outer", Some(0)), ("Inner", Some(1)), ("End", Some(0))],
+        &[
+            ("Outer", Some((0, "bullet"))),
+            ("Inner", Some((1, "bullet"))),
+            ("End", Some((0, "bullet"))),
+        ],
     );
     assert_eq!(read(&fs, b"/input.html"), INPUT.as_bytes());
 }
@@ -170,14 +178,14 @@ fn bullets_preserve_inline_styles_and_surrounding_blocks() {
         &mut shell,
         &[
             ("Heading", None),
-            ("Outer & é", Some(0)),
-            ("Innerline", Some(1)),
-            ("Deep", Some(2)),
+            ("Outer & é", Some((0, "bullet"))),
+            ("Innerline", Some((1, "bullet"))),
+            ("Deep", Some((2, "bullet"))),
             ("tail", None),
-            ("End", Some(0)),
+            ("End", Some((0, "bullet"))),
             ("After", None),
-            ("1. Numbered", None),
-            ("New list", Some(0)),
+            ("Numbered", Some((0, "decimal"))),
+            ("New list", Some((0, "bullet"))),
             ("A       B", None),
             ("Cell", None),
         ],

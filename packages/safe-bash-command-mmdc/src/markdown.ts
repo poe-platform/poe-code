@@ -44,7 +44,8 @@ export function* findMermaidFencesSteps(source: string, budget: MermaidBudget) {
 }
 
 export function markdownImage(output: string, image: string, title?: string, description?: string): string {
-  const url = "./" + relativePath(dirname(output), image);
+  const url = "./" + relativePath(dirname(output), image).split("/").map(encodeURIComponent).join("/")
+    .replace(/\(/g, "%28").replace(/\)/g, "%29");
   const alt = (description || "diagram").split("").map(char => "[]\\".includes(char) ? "\\" + char : char).join("");
   const escapedTitle = title?.split("").map(char => '"\\'.includes(char) ? "\\" + char : char).join("");
   return `![${alt}](${url}${escapedTitle ? ` "${escapedTitle}"` : ""})`;

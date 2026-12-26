@@ -552,6 +552,36 @@ it("supports artefact directories, image formats, accessibility text, and typed 
   assert.equal(parseMmdcArguments(["--artefacts=images"]).artefacts, "images");
 });
 
+for (const format of ["svg", "png", "pdf"]) {
+  it(`links two ${format} images with punctuation in filenames and artefact directories`, async () => {
+    const fence = '```mermaid\nflowchart LR\n accTitle: A "title"\n accDescr: A [diagram]\n A --> B\n```';
+    const source = `# Notes\n\n${fence}\n\nBetween\n\n${fence}\n`;
+    const vfs = await createTestVfs({ "/vfs/input.md": source });
+    await mkdirFusePath(vfs.fs, "/vfs/docs");
+    await mkdirFusePath(vfs.fs, "/vfs/images #%)");
+    const run = createMockContext([
+      "-i", "input.md", "-o", "docs/report #%) café.md", "--artefacts", "images #%)",
+      "-e", format, "-s", "0.1", "-q"
+    ], vfs);
+    assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
+    const links = [1, 2].map(number =>
+      `![A \\[diagram\\]](./../images%20%23%25%29/report%20%23%25%29%20caf%C3%A9-${number}.${format} "A \\"title\\"")`);
+    const markdown = new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/docs/report #%) café.md"));
+    assert.equal(markdown, `# Notes\n\n${links[0]}\n\nBetween\n\n${links[1]}\n`);
+    const destinations = [...markdown.matchAll(/\]\((\S+) "/g)];
+    assert.equal(destinations.length, 2);
+    for (const [index, match] of destinations.entries()) {
+      const url = new URL(match[1]!, "https://example.test/vfs/docs/report.md");
+      assert.equal(url.hash, "");
+      assert.equal(url.search, "");
+      const path = decodeURIComponent(url.pathname);
+      assert.equal(path, `/vfs/images #%)/report #%) café-${index + 1}.${format}`);
+      assert.ok((await readFuseFile(vfs.fs, path)).byteLength > 0);
+    }
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/input.md")), source);
+  });
+}
+
 it("uses image templates and default output names without writing the template itself", async () => {
   const vfs = await createTestVfs({ "/vfs/notes.md": "```mermaid\nflowchart LR; A-->B\n```\n" });
   for (const argv of [["-i", "notes.md"], ["-i", "notes.md", "-o", "picture.png", "-e", "svg"]]) {

@@ -51,7 +51,7 @@ test("file never raises the caller's SGI sniff cap", async () => {
     const result = await run(["-b", "-P", "bytes=1000", "/sample"],
       { limits: { maxSniffBytes: maximum } }, { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, maximum === 2 ? "SGI image data\n" : "data\n");
+    assert.equal(result.stdout, maximum === 2 ? "SGI image data\n" : "very short file (no magic)\n");
     assert.equal(readBytes, maximum);
   }
 });

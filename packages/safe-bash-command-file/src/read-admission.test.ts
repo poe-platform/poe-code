@@ -41,7 +41,7 @@ for (const scenario of [
     assert.equal(result.stderr, scenario.error ? `file: ${scenario.error} limit exceeded\n` : "");
     assert.ok(result.stderrBytes.length <= 64);
     if (!scenario.error) assert.equal(result.stdout, scenario.limits.maxSniffBytes === 1
-      ? "input: ASCII text, with no line terminators\n" : "input: ASCII text\n");
+      ? "input: very short file (no magic)\n" : "input: ASCII text\n");
   });
 }
 

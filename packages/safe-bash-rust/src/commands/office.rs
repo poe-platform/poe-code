@@ -730,9 +730,19 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     if index > 0 {
                         xml.push_str("<w:br/>");
                     }
-                    write!(xml, "<w:t>{}</w:t>", escape(line)).ok()?;
-                    if xml.len() > limit {
-                        return None;
+                    for (index, text) in line.split('\t').enumerate() {
+                        if index > 0 {
+                            xml.push_str("<w:tab/>");
+                        }
+                        let space = if text.starts_with(' ') || text.ends_with(' ') {
+                            " xml:space=\"preserve\""
+                        } else {
+                            ""
+                        };
+                        write!(xml, "<w:t{space}>{}</w:t>", escape(text)).ok()?;
+                        if xml.len() > limit {
+                            return None;
+                        }
                     }
                 }
                 xml.push_str("</w:r></w:p>");

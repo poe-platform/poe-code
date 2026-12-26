@@ -38,7 +38,7 @@ const expectedNames = [
   "gh", "trash-put", "trash-list", "trash-restore", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch", "cp",
   "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail", "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[",
   "cmp", "fmt", "shuf", "numfmt", "env", "xargs", "find", "sed", "awk", "jq", "rg", "base64", "base32", "basenc", "xxd", "od", "sha512sum",
-  "sha384sum", "sha256sum", "sha224sum", "sha1sum", "md5sum", "cksum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp",
+  "sha384sum", "sha256sum", "sha224sum", "sha1sum", "md5sum", "cksum", "sum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp",
   "zless", "zmore", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "dd", "diff",
   "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip", "paste", "comm", "join", "tac", "expand", "fold", "strings",
   "seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column",
@@ -53,7 +53,7 @@ const expectedNames = [
 assert.deepEqual(names, expectedNames);
 assert.equal(names.length, expectedNames.length);
 assert.equal(new Set(names).size, expectedNames.length);
-assert.equal(names.at(114), "expr");
+assert.equal(names.at(115), "expr");
 assert.deepEqual(names.slice(92, 96), ["tac", "expand", "fold", "strings"]);
 assert.deepEqual(names.slice(96, 115), ["seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column", "html-to-markdown", "du", "expr"]);
 assert.equal(names.includes("curl"), false);

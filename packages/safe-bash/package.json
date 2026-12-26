@@ -3430,6 +3430,24 @@
             "sharp": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz"
           },
           "portable": true
+        },
+        "safe-bash-command-sum": {
+          "version": "0.0.1",
+          "dependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.57",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.46",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.57",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -4758,6 +4776,11 @@
       "types": "./dist/commands/jpegtran/index.d.ts",
       "browser": "./dist/commands/jpegtran/index.js",
       "import": "./dist/commands/jpegtran/index.js"
+    },
+    "./commands/sum": {
+      "types": "./dist/commands/sum/index.d.ts",
+      "browser": "./dist/commands/sum/index.js",
+      "import": "./dist/commands/sum/index.js"
     }
   },
   "sideEffects": [
@@ -5050,7 +5073,8 @@
     "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.17",
     "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.9",
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.330",
-    "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.18"
+    "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.18",
+    "safe-bash-command-sum": "npm:@poe-platform/safe-bash-command-sum@0.0.1"
   },
   "main": "./dist/index.js",
   "imports": {

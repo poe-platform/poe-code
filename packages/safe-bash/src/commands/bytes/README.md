@@ -37,6 +37,7 @@ Register a family once. If a broader plugin already installed these names, use i
 - [od](../../../../safe-bash-command-od/README.md)
 - [md5sum](../../../../safe-bash-command-md5sum/README.md)
 - [sha1sum](../../../../safe-bash-command-sha1sum/README.md)
+- [sum](../../../../safe-bash-command-sum/README.md)
 - [sha256sum](../../../../safe-bash-command-sha256sum/README.md)
 - [gzip](../../../../safe-bash-command-gzip/README.md)
 - [bzip2](../../../../safe-bash-command-bzip2/README.md)

@@ -73,6 +73,8 @@ export { createMd5sumCommand, createMd5sumCommands, md5sumCommands } from "./com
 export type { Md5sumCommandsOptions, Md5sumLimits } from "./commands/md5sum/index.js";
 export { createSha1sumCommand, createSha1sumCommands, sha1sumCommands } from "./commands/sha1sum/index.js";
 export type { Sha1sumCommandsOptions, Sha1sumLimits } from "./commands/sha1sum/index.js";
+export { createSumCommand, createSumCommands, sumCommands } from "./commands/sum/index.js";
+export type { SumCommandsOptions, SumLimits } from "./commands/sum/index.js";
 export { createSha256sumCommand, createSha256sumCommands, sha256sumCommands } from "./commands/sha256sum/index.js";
 export type { Sha256sumCommandsOptions, Sha256sumLimits } from "./commands/sha256sum/index.js";
 export { createSeqCommand, createSeqCommands, seqCommands } from "./commands/seq/index.js";

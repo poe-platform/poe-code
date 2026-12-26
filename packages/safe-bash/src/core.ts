@@ -206,6 +206,7 @@ export { rgCommands, createRgCommand, createRgCommands, type RgCommandsOptions }
 export { rgrepCommands, createRgrepCommand, createRgrepCommands, type RgrepCommandsOptions, type RgrepLimits } from "./commands/rgrep/index.js";
 export { seqCommands, createSeqCommand, createSeqCommands, type SeqCommandsOptions } from "./commands/seq/index.js";
 export { sha1sumCommands, createSha1sumCommand, createSha1sumCommands, type Sha1sumCommandsOptions } from "./commands/sha1sum/index.js";
+export { sumCommands, createSumCommand, createSumCommands, type SumCommandsOptions, type SumLimits } from "./commands/sum/index.js";
 export { sha256sumCommands, createSha256sumCommand, createSha256sumCommands, type Sha256sumCommandsOptions } from "./commands/sha256sum/index.js";
 export { sleepCommands, createSleepCommand, createSleepCommands, type SleepCommandsOptions } from "./commands/sleep/index.js";
 export { statCommands, createStatCommand, createStatCommands, type StatCommandsOptions } from "./commands/stat/index.js";

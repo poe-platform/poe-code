@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 const root = new URL("../", import.meta.url);
-const names = "zgrep zegrep zfgrep zdiff zcmp zless zmore col colrm sort cp bc fd sponge less more xxd od pandoc ssconvert op htmlq csvkit dd shuf yes xmllint apply-patch cmp column csplit du expr factor file getopt hexdump html-to-markdown iconv install pr split timeout tree truncate tsort which xan nl rev tac readlink realpath strings paste join comm expand unexpand date env printenv sleep touch egrep fgrep rgrep rg zip base64 md5sum sha1sum sha256sum".split(" ");
+const names = "zgrep zegrep zfgrep zdiff zcmp zless zmore col colrm sort cp bc fd sponge less more xxd od pandoc ssconvert op htmlq csvkit dd shuf yes xmllint apply-patch cmp column csplit du expr factor file getopt hexdump html-to-markdown iconv install pr split timeout tree truncate tsort which xan nl rev tac readlink realpath strings paste join comm expand unexpand date env printenv sleep touch egrep fgrep rgrep rg zip base64 md5sum sha1sum sha256sum sum".split(" ");
 const manifest = path => JSON.parse(readFileSync(new URL(path, root), "utf8"));
 test("admitted command profiles name exact published versions", () => {
   const shell = manifest("package.json");

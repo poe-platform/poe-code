@@ -37,7 +37,7 @@ const expectedNames = [
   "gh", "trash-put", "trash-list", "trash-restore", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch", "cp",
   "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail", "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[",
   "cmp", "fmt", "shuf", "numfmt", "env", "xargs", "find", "sed", "awk", "jq", "rg", "base64", "base32", "basenc", "xxd", "od", "sha512sum",
-  "sha384sum", "sha256sum", "sha224sum", "sha1sum", "md5sum", "cksum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp",
+  "sha384sum", "sha256sum", "sha224sum", "sha1sum", "md5sum", "cksum", "sum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp",
   "zless", "zmore", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "dd", "diff",
   "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip", "paste", "comm", "join", "tac", "expand", "fold", "strings",
   "seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column",
@@ -51,7 +51,7 @@ const expectedNames = [
 ];
 assert.deepEqual(createAgentCommands(aggregate).map(command => command.name), expectedNames);
 assert.equal(createAgentCommands(aggregate).length, expectedNames.length);
-assert.equal(createAgentCommands(aggregate).at(114)?.name, "expr");
+assert.equal(createAgentCommands(aggregate).at(115)?.name, "expr");
 
 const instance = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands(aggregate));
 try {

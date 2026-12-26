@@ -41,6 +41,7 @@ import "./soxi-wav-annotations.wasm.test.mjs";
 import "./soxi-short-payload.wasm.test.mjs";
 import "./soxi-selectors.wasm.test.mjs";
 import "./soxi-summary.wasm.test.mjs";
+import "./soxi-totals.wasm.test.mjs";
 import "./soxi-verbosity.wasm.test.mjs";
 import "./soxi-empty.wasm.test.mjs";
 import "./git-hash-object.wasm.test.mjs";

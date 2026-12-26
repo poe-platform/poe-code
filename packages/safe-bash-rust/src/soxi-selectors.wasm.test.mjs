@@ -37,7 +37,7 @@ test("soxi retains owning help and unknown-option errors before the terminator",
     for (const options of ["-h", "--help", "-r -h -- missing.wav", "-r --help -- missing.wav"]) {
       const result = await shell.exec(`soxi ${options}`);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
-        0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
+        0, "Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
       ], options);
     }
     for (const options of ["-x", "--rate", "-rx"]) {

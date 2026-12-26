@@ -10,7 +10,7 @@ test("soxi with no operands prints its owning usage and succeeds through Rust-WA
   try {
     const result = await shell.exec("soxi");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
-      0, "Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
+      0, "Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n", "",
     ]);
     assert.equal(shell._companion, null);
   } finally {

@@ -3482,6 +3482,7 @@ fn run_audio_info(
     fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut flag = None;
+    let mut totals = false;
     let mut verbosity = 2u32;
     let mut files: Vec<&str> = Vec::new();
     let mut options = true;
@@ -3491,6 +3492,10 @@ fn run_audio_info(
         } else if options && arg.starts_with('-') && arg != "-" {
             let mut selectors = arg[1..].chars();
             while let Some(selector) = selectors.next() {
+                if selector == 'T' {
+                    totals = true;
+                    continue;
+                }
                 if selector == 'V' {
                     let level = selectors.as_str();
                     verbosity = if level.is_empty() {
@@ -3518,8 +3523,13 @@ fn run_audio_info(
     let failure = |message: String| err_out(if verbosity == 0 { "" } else { &message }, 1);
     let mut file_count = 0;
     let mut stderr = String::new();
+    if totals && flag.is_some_and(|flag| !matches!(flag, 's' | 'd' | 'D')) {
+        stderr.push_str("soxi: ignoring -T; n/a with other given option");
+        totals = false;
+    }
     let mut exit_code = 0;
     let mut total_duration = 0.0;
+    let mut total_samples = 0.0;
     let mut text = String::new();
     for file in files {
         if let Err(error) = budget.check_cancelled() {
@@ -3564,6 +3574,11 @@ fn run_audio_info(
                 return Ok(());
             }
             let info = probe_wav_info(&data, true)?;
+            if totals && flag.is_some() {
+                total_samples += info.samples as f64;
+                total_duration += info.duration;
+                return Ok(());
+            }
             let encoding = if info.codec == "pcm_float" {
                 "Floating Point PCM"
             } else if info.bits_per_sample == 8 {
@@ -3664,7 +3679,17 @@ fn run_audio_info(
             }
         }
     }
-    if flag.is_none() && file_count > 1 && total_duration > 0.0 {
+    if totals && flag.is_some() {
+        if flag == Some('d') {
+            let hh = (total_duration / 3600.0).floor() as u64;
+            let mm = ((total_duration / 60.0).floor() as u64) % 60;
+            let ss = total_duration % 60.0;
+            text.push_str(&format!("{hh:02}:{mm:02}:{ss:05.2}\n"));
+        } else {
+            let total = if flag == Some('s') { total_samples } else { total_duration };
+            text.push_str(&format!("{total:.6}\n"));
+        }
+    } else if flag.is_none() && file_count > 1 && total_duration > 0.0 {
         let hundredths = (total_duration * 100.0).round() as u64;
         text.push_str(&format!(
             "Total Duration of {file_count} files: {:02}:{:02}:{:02}.{:02}\n",
@@ -18397,7 +18422,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() || args.iter().take_while(|a| a.as_str() != "--").any(|a| a == "--help" || a == "-h") {
-        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n");
+        return ok_out("Usage: soxi [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)
 }

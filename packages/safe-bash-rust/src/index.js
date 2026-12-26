@@ -1261,11 +1261,15 @@ export class RustWasmBash extends WasmShell {
       const waitMs = Math.min(elapsedMs, 50);
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
+    const signal = options.signal ?? this.#lifetime.signal;
+    signal.throwIfAborted();
     if (options.stdout && typeof options.stdout.write === "function" && res.stdoutBytes.byteLength > 0) {
-      await options.stdout.write(res.stdoutBytes);
+      await untilAbort(options.stdout.write(res.stdoutBytes), signal);
+      signal.throwIfAborted();
     }
     if (options.stderr && typeof options.stderr.write === "function" && res.stderrBytes.byteLength > 0) {
-      await options.stderr.write(res.stderrBytes);
+      await untilAbort(options.stderr.write(res.stderrBytes), signal);
+      signal.throwIfAborted();
     }
     if (options.captureOutput === false) {
       res.stdout = res.stderr = "";

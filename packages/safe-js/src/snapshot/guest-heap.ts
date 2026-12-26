@@ -17,11 +17,11 @@ import { isSandboxModuleNamespace, moduleNamespaceBindings, moduleNamespaceScope
 import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
-import { getIntrinsicIdentity } from "../interp/intrinsics.js";
+import { getIntrinsicIdentity, getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
 import { getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, isGuestClosure, materializeFunctionProperties } from "../interp/object-model.js";
 import { isLiveCapability } from "../interp/host-capabilities.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
-import { templateOrigins, templateCookedArrays } from "../interp/template-objects.js";
+import { templateOrigins, templateCookedArrays, templateRealmIdentities } from "../interp/template-objects.js";
 import { isSandboxBox, boxedValue } from "../interp/boxed.js";
 import { isRawJson } from "../interp/raw-json.js";
 import { isSandboxDate, dateTime } from "../interp/date.js";
@@ -211,6 +211,22 @@ export type GuestHeapNode<T> =
         { initialized: false } | { initialized: true; value: T }
       )>;
       restoredBindings?: Array<[string, T]> };
+
+export function captureGuestHeapRealm(node: GuestHeapNode<unknown>, value: object, realms: Map<object, number>): void {
+  if (node.kind === "intrinsic" || node.kind === "guest-function" || node.kind === "guest-class" || node.kind === "guest-generator" || node.kind === "guest-array") {
+    const realmValue = node.kind === "intrinsic" ? value
+      : isSandboxClosure(value) ? getFunctionRealmPrototype(value, "Object", undefined) : undefined;
+    const origin = node.kind === "guest-array" ? templateRealmIdentities.get(value)
+      : node.kind === "guest-generator" ? getGeneratorOrigin(value)?.realmIdentity
+      : realmValue === undefined ? undefined : getIntrinsicRealmIdentity(realmValue);
+    if (origin === undefined && node.kind === "intrinsic") throw new TypeError("Missing intrinsic realm identity.");
+    if (origin !== undefined) {
+      let realm = realms.get(origin);
+      if (realm === undefined) realms.set(origin, realm = realms.size + 1);
+      node.realm = realm;
+    }
+  }
+}
 
 // The enclosing graph serializer allocates the reference before calling this
 // function, so self-referential properties and captured environments can cycle.

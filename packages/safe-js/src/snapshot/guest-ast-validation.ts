@@ -1,3 +1,4 @@
+import {dynamicNodeSources} from "../parse/function-source.js";
 import {createEntryPointAwait} from "../parse/execution-root.js";
 export function isConstructibleGuestFunction(origin: Record<string, unknown>, record: Record<string, unknown>): boolean {
   return origin.type !== "ArrowFunctionExpression" && !origin.generator &&
@@ -70,7 +71,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "yield-delegate"; async: boolean }
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; superReceiver: boolean; key: boolean; privateName?: string }
-    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean }
+    | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
@@ -113,7 +114,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         : frame.expressions;
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
-          : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super"}]]);
+          : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
+              directEval: node.optional !== true && (node.callee as Record<string, unknown>).type === "Identifier" && (node.callee as Record<string, unknown>).name === "eval"}]]);
       if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
@@ -319,11 +321,28 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (!scopes.has(construction.thisScope.id))
           throw new TypeError("Invalid class construction frame scope.");
       }
-      if (Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
+      const evalFrame = child.syncFrame !== undefined && child.executionRoot !== undefined;
+      if (evalFrame) {
+        const source = heap[String((child.dynamicSource as {id: number}).id)] as {body: string};
+        const args = heap[String((expression.args as {id: number}).id)] as {items: unknown[]};
+        const scope = heap[String((child.scope as {id: number}).id)] as {parent: {id: number}; functionBoundary: boolean};
+        const parentId = (child.closureScope as {id: number}).id;
+        const compiled = dynamicNodeSources.get(resolveOrigin(child) as object);
+        if (args.items[0] !== source.body || compiled?.kind !== "eval" ||
+            (child.executionRoot as {strict: boolean}).strict !== compiled.strict || scope.functionBoundary !== compiled.strict)
+          throw new TypeError("Invalid eval frame source or strictness.");
+        const direct = expected?.kind === "call" && expected.directEval && callee?.realm === record.realm;
+        const parent = heap[String(parentId)] as {globalEnvironment?: boolean; parent: {id?: number}};
+        if (scope.parent.id !== parentId || (direct ? parentId !== (record.suspendedScope as {id: number}).id
+            : parent.globalEnvironment !== true && parent.parent.id !== undefined))
+          throw new TypeError("Invalid eval frame scope.");
+      }
+      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
           (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
-          (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||
-          (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
-          (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id ||
+          (evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
+            (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||
+            (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
+            (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id) ||
           child.realm !== callee.realm)
         throw new TypeError("Invalid synchronous call frame ownership.");
     }

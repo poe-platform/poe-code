@@ -18,7 +18,7 @@ import { isSandboxRegExpIterator, regexpIteratorState } from "../interp/regexp-i
 import { hasCustomRegexProperties, serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
 export const EXECUTION_SEMANTICS = "jobs-v9";
 import { assertSnapshotGraphDepth, assertSnapshotDataDepth } from "../graph-depth.js";
-import { captureGuestHeapNode, type GuestHeapNode } from "./guest-heap.js";
+import { captureGuestHeapNode, captureGuestHeapRealm, type GuestHeapNode } from "./guest-heap.js";
 import { hasGuestObjectState, hasNullObjectPrototype, isGuestClosure } from "../interp/object-model.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getSandboxArgumentEntries, isSandboxArguments } from "../interp/arguments.js";
@@ -82,6 +82,7 @@ type DumpState = {
   weakEntries: Map<object, Array<[WeakCollectionKey, unknown]>>;
   weakTargets: Map<object, object | symbol>;
   finalizationTargets: Map<object, Array<{target?: object | symbol; token?: object | symbol}>>;
+  intrinsicRealms: Map<object, number>;
   pendingGuests: Array<{ value: object; path: string; id: number }>;
 };
 
@@ -158,6 +159,7 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
     heap: {},
     ...indexHeapContainers(snapshot),
     serializedHeapIds: new Set(),
+    intrinsicRealms: new Map(),
     pendingGuests: []
   };
   const dumped: Record<string, DumpValue> = {
@@ -187,9 +189,13 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
       return serialized;
     }, state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
     if (node === undefined) throw new TypeError(`Missing guest heap node at ${path}.`);
+    captureGuestHeapRealm(node, value, state.intrinsicRealms);
     state.heap[String(id)] = node;
   }
 
+  if (state.intrinsicRealms.size === 1) {
+    for (const node of Object.values(state.heap)) if ("realm" in node) delete node.realm;
+  }
   if (Object.keys(state.heap).length > 0) {
     dumped.heap = state.heap;
   }

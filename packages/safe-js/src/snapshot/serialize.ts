@@ -1,7 +1,5 @@
 import { createWeakSnapshotGraph } from "./weak-graph.js";
 import { types } from "#safe-js-platform";
-import { getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
-import { getFunctionRealmPrototype } from "../interp/function-realm.js";
 import { hashSource } from "../parse/hash.js";
 import { type WeakCollectionKey } from "../interp/weak-collection.js";
 import type { PropertyDescriptorData } from "./property-descriptors.js";
@@ -13,11 +11,11 @@ import { isSandboxRegExpIterator, regexpIteratorState, type SandboxRegExpIterato
 import { hasGuestObjectState, hasNullObjectPrototype, isGuestClosure } from "../interp/object-model.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { assertSnapshotDataDepth, assertSnapshotGraphDepth } from "../graph-depth.js";
-import { captureGuestHeapNode, type GuestHeapNode, type GuestObjectState, type PrivateElementData } from "./guest-heap.js";
+import { captureGuestHeapNode, captureGuestHeapRealm, type GuestHeapNode, type GuestObjectState, type PrivateElementData } from "./guest-heap.js";
 import { getClosureOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
 import { classOrigins } from "../interp/classes.js";
 import { functionSources, templateSources } from "../parse/function-source.js";
-import { templateOrigins, templateRealmIdentities } from "../interp/template-objects.js";
+import { templateOrigins } from "../interp/template-objects.js";
 import { serializeArguments, type SerializedArguments } from "./arguments.js";
 import { requiresArrayEntries, serializeArray, type SerializedArray } from "./arrays.js";
 import { typedArrayStorage, isNumericTypedArray, type NumericTypedArray } from "../interp/typed-array.js";
@@ -403,19 +401,7 @@ function serializeValue(
           node.dynamicSource = { kind: "ref", id: sourceId };
         }
       }
-      if (node.kind === "intrinsic" || node.kind === "guest-function" || node.kind === "guest-class" || node.kind === "guest-generator" || node.kind === "guest-array") {
-        const realmValue = node.kind === "intrinsic" ? value
-          : isSandboxClosure(value) ? getFunctionRealmPrototype(value, "Object", undefined) : undefined;
-        const origin = node.kind === "guest-array" ? templateRealmIdentities.get(value)
-          : node.kind === "guest-generator" ? getGeneratorOrigin(value)?.realmIdentity
-          : realmValue === undefined ? undefined : getIntrinsicRealmIdentity(realmValue);
-        if (origin === undefined && node.kind === "intrinsic") throw new TypeError("Missing intrinsic realm identity.");
-        if (origin !== undefined) {
-          let realm = state.intrinsicRealms.get(origin);
-          if (realm === undefined) state.intrinsicRealms.set(origin, realm = state.intrinsicRealms.size + 1);
-          node.realm = realm;
-        }
-      }
+      captureGuestHeapRealm(node, value, state.intrinsicRealms);
       state.heap[String(id)] = node;
     }
     return { kind: "ref", id };

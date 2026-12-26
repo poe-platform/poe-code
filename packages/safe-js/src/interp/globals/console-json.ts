@@ -44,10 +44,35 @@ export type ConsoleJsonGlobalsOptions = {
   hostCalls?: HostCallJournal;
 };
 
+const journalConsoles = new WeakMap<HostCallJournal, Record<string, SandboxValue>>();
+
 export function createConsoleJsonGlobals(
   options: ConsoleJsonGlobalsOptions
 ): Record<"JSON" | "console", SandboxObject> {
   const sink = options.sink ?? console;
+
+  let journalConsole = options.hostCalls === undefined ? undefined : journalConsoles.get(options.hostCalls);
+  if (options.hostCalls !== undefined && journalConsole === undefined) {
+    journalConsole = wrapCallerInjectedBindings(
+      {
+        error: (...args: unknown[]) => {
+          sink.error(...args);
+          return undefined;
+        },
+        log: (...args: unknown[]) => {
+          sink.log(...args);
+          return undefined;
+        }
+      },
+      {
+        budget: options.budget,
+        compileOwner: options.compileOwner,
+        hostCalls: options.hostCalls,
+        moduleId: "<console>"
+      }
+    );
+    journalConsoles.set(options.hostCalls, journalConsole);
+  }
 
   const globals = {
     JSON: createIntrinsicObject({
@@ -94,64 +119,48 @@ export function createConsoleJsonGlobals(
         name: "stringify"
       })
     }),
-    console:
-      options.hostCalls === undefined
-        ? {
-            error: createSandboxClosure({
-              sandbox: true,
-              call: async (args, context) => {
-                const operation = options.budget.acquireCompileOwner(
-                  false,
-                  options.compileOwner ?? context?.compilation?.owner
-                );
-                const compilation = new CompileScope(operation.owner);
-                try {
-                  sink.error(...args.map((value) => deepCopyFromSandbox(value, { compilation })));
-                  return undefined;
-                } finally {
-                  compilation.dispose();
-                  operation.release();
-                }
-              },
-              name: "error"
-            }),
-            log: createSandboxClosure({
-              sandbox: true,
-              call: async (args, context) => {
-                const operation = options.budget.acquireCompileOwner(
-                  false,
-                  options.compileOwner ?? context?.compilation?.owner
-                );
-                const compilation = new CompileScope(operation.owner);
-                try {
-                  sink.log(...args.map((value) => deepCopyFromSandbox(value, { compilation })));
-                  return undefined;
-                } finally {
-                  compilation.dispose();
-                  operation.release();
-                }
-              },
-              name: "log"
-            })
+    console: {
+      error: createSandboxClosure({
+        sandbox: true,
+        retainedValues: () => journalConsole === undefined ? [] : [journalConsole.error],
+        call: async (args, context) => {
+          if (journalConsole !== undefined) return (journalConsole.error as SandboxClosure).call(args, context);
+          const operation = options.budget.acquireCompileOwner(
+            false,
+            options.compileOwner ?? context?.compilation?.owner
+          );
+          const compilation = new CompileScope(operation.owner);
+          try {
+            sink.error(...args.map((value) => deepCopyFromSandbox(value, { compilation })));
+            return undefined;
+          } finally {
+            compilation.dispose();
+            operation.release();
           }
-        : wrapCallerInjectedBindings(
-            {
-              error: (...args: unknown[]) => {
-                sink.error(...args);
-                return undefined;
-              },
-              log: (...args: unknown[]) => {
-                sink.log(...args);
-                return undefined;
-              }
-            },
-            {
-              budget: options.budget,
-              compileOwner: options.compileOwner,
-              hostCalls: options.hostCalls,
-              moduleId: "<console>"
-            }
-          )
+        },
+        name: "error"
+      }),
+      log: createSandboxClosure({
+        sandbox: true,
+        retainedValues: () => journalConsole === undefined ? [] : [journalConsole.log],
+        call: async (args, context) => {
+          if (journalConsole !== undefined) return (journalConsole.log as SandboxClosure).call(args, context);
+          const operation = options.budget.acquireCompileOwner(
+            false,
+            options.compileOwner ?? context?.compilation?.owner
+          );
+          const compilation = new CompileScope(operation.owner);
+          try {
+            sink.log(...args.map((value) => deepCopyFromSandbox(value, { compilation })));
+            return undefined;
+          } finally {
+            compilation.dispose();
+            operation.release();
+          }
+        },
+        name: "log"
+      })
+    }
   };
   for (const method of Object.values(globals.console)) {
     const properties = materializeFunctionProperties(method as SandboxClosure);

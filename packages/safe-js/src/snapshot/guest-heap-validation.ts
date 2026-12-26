@@ -1371,7 +1371,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.syncFrame !== undefined) {
       const frame = record(node.syncFrame);
       fields(frame, ["stack"]);
-      if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false || node.asyncFunction !== undefined || node.executionRoot !== undefined ||
+      if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false || node.asyncFunction !== undefined ||
           node.state !== "suspended" || array(node.sent).length !== 0 || node.driver !== undefined || node.awaitPhase !== undefined ||
           node.objectState !== undefined || node.resultPrototype !== undefined)
         throw new TypeError("Invalid synchronous function frame.");
@@ -1383,7 +1383,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         throw new TypeError("Invalid execution checkpoint.");
       if (root.entryPointArgs !== undefined && (integer(root.entryPointArgs) < 0 || node.astNodeId !== 0))
         throw new TypeError("Invalid entry point frame.");
-      if (node.asyncFunction !== true || (root.strict !== undefined && typeof root.strict !== "boolean") ||
+      if (node.syncFrame !== undefined) {
+        reference(node.dynamicSource, ["guest-script"]);
+        if (node.astNodeId !== 0 || root.script !== true || typeof root.strict !== "boolean" ||
+            root.moduleInstantiated !== undefined || root.entryPointArgs !== undefined)
+          throw new TypeError("Invalid eval execution frame.");
+      }
+      if ((node.syncFrame === undefined && node.asyncFunction !== true) || (root.strict !== undefined && typeof root.strict !== "boolean") ||
           (root.script !== undefined && root.script !== true) || (root.moduleInstantiated !== undefined && typeof root.moduleInstantiated !== "boolean"))
         throw new TypeError("Invalid execution root frame.");
     }

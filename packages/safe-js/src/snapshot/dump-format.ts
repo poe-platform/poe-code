@@ -99,8 +99,9 @@ export type DumpableSnapshot = {
 
 export function serializeSafeJSSnapshot(snapshot: DumpableSnapshot): string {
   if (Object.hasOwn(snapshot, "heap") && !inMemoryRunSnapshots.has(snapshot)) {
-    validateDumpEnvelope(snapshot);
-    return JSON.stringify(snapshot, null, 2);
+    const serialized = { version: DUMP_FORMAT_VERSION, ...snapshot };
+    validateDumpEnvelope(serialized);
+    return JSON.stringify(serialized, null, 2);
   }
   const replayError = Object.getOwnPropertyDescriptor(snapshot, "replayError");
   if (replayError !== undefined) {
@@ -308,8 +309,9 @@ function serializeHeapReference(
         if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp iterator property in public dump.");
         entries[key] = serialized;
       }
-    } else if (isSandboxRegex(value) && hasCustomRegexProperties(value)) {
+    } else if (isSandboxRegex(value)) {
       const encode = (entry: unknown): DumpValue => {
+        if (entry === undefined) return { kind: "undefined" };
         const serialized = serializeDumpValue(entry, `${path}.<regex-property>`, state);
         if (serialized === SKIP_VALUE) throw new TypeError("Unsupported RegExp property in public dump.");
         return serialized;
@@ -434,12 +436,17 @@ function indexHeapContainers(snapshot: DumpableSnapshot): Pick<DumpState, "heapI
     }
 
     collectContainerStats(value, stats, ancestors, guestValues, trusted, 0, weakGraph.reached);
+    if (key === "bindings" && value !== null && typeof value === "object") {
+      for (const entry of getEnumerableDataValues(value))
+        collectContainerStats(entry, stats, ancestors, guestValues, trusted, 0, weakGraph.reached, true);
+    }
   }
 
   const weakState = weakGraph.finish(guestValues);
   const heapIds = new Map<object | symbol, number>();
   let nextId = 1;
   for (const [value, stat] of stats.entries()) {
+    if (trusted && !guestValues.has(value) && (isSandboxClosure(value) || isSandboxPromise(value))) continue;
     if (
       stat.count > 1 ||
       stat.forceHeap === true ||
@@ -474,9 +481,10 @@ function collectContainerStats(
   guestValues: Set<object>,
   trustedRunReplay: boolean,
   depth = 0,
-  reached?: (value: WeakCollectionKey, depth: number) => void
+  reached?: (value: WeakCollectionKey, depth: number) => void,
+  forceHeap = false
 ): void {
-  const pending: Array<{ value: unknown; depth: number; exiting?: boolean; forceHeap?: boolean }> = [{ value, depth }];
+  const pending: Array<{ value: unknown; depth: number; exiting?: boolean; forceHeap?: boolean }> = [{ value, depth, forceHeap }];
   while (pending.length > 0) {
     const frame = pending.pop()!;
     const { value, depth } = frame;

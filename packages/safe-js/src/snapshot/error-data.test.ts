@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Budget } from "../interp/budget.js";
 import { createSubsetErrorValue, isSandboxErrorConstructorInstance } from "../interp/exceptions.js";
-import { deepCopyToSandbox } from "../interp/values.js";
+import { createSandboxRegex, deepCopyToSandbox, isSandboxRegex } from "../interp/values.js";
 import { markDescriptorObject } from "../interp/object-model.js";
 import { parseModule } from "../parse/parser.js";
 import { hashSource } from "../parse/hash.js";
@@ -14,6 +14,32 @@ import { serialize } from "./serialize.js";
 import { SnapshotValidationError, validateDumpEnvelope } from "./validation.js";
 
 describe("error identity in snapshot data", () => {
+  it.each(["interpreter", "dump"].flatMap(format => ["object", "array", "regex", "regex-undefined"].map(kind => ({format, kind}))))("preserves unaliased $kind binding data through $format", ({format, kind}) => {
+    const source = "return 0;";
+    const value = kind === "array" ? Object.assign([1], {kind: "ref", id: 12345})
+      : kind === "regex" || kind === "regex-undefined" ? createSandboxRegex("a", "g")
+      : { child: { value: 42 }, ["__proto__"]: "own data",
+      reference: { kind: "ref", id: 12345 }, promise: { kind: "promise", id: "guest data" },
+      empty: { kind: "undefined" } };
+    if (kind === "regex-undefined" && isSandboxRegex(value)) value.lastIndex = undefined;
+    const encoded = encodeReplayData(value);
+    let current = value;
+    for (let cycle = 0; cycle < 2; cycle++) {
+      let snapshot = serialize({ source, currentAstNodeId: 1,
+        scopeChain: [{ id: "module", bindings: { value: current } }],
+        callStack: [], pendingPromises: [], moduleBindings: {} });
+      if (format === "dump") {
+        const dumped = restoreDump(JSON.parse(serializeSafeJSSnapshot({ sourceHash: snapshot.sourceHash,
+          bindings: { value: current } })), { source });
+        snapshot = { ...snapshot, heap: dumped.heap, scopeChain: [{ id: "module", bindings: dumped.bindings }] };
+      }
+      const binding = restore(JSON.parse(JSON.stringify(snapshot)), { source }).currentScope.lookup("value");
+      if (!binding.found) throw new Error("Missing restored value");
+      expect(encodeReplayData(binding.value)).toEqual(encoded);
+      current = binding.value as typeof value;
+    }
+  });
+
   it.each(["interpreter", "dump"].flatMap(format => [false, true].flatMap(nullPrototype => [false, true].flatMap(descriptors =>
     [false, true].map(error => ({ format, nullPrototype, descriptors, error }))))))(
     "preserves replay provenance through heap restore: %j", ({ format, nullPrototype, descriptors, error }) => {

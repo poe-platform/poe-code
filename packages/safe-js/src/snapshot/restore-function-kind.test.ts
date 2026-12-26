@@ -27,7 +27,7 @@ function fixture(declaration: string, nodeType: ParseResult["type"], bindings = 
         id: "module",
         bindings: {
           ...bindings,
-          target: { kind: "fn", astNodeId: nodeId(module, nodeType)!, capturedScopeId: "module" }
+          target: { kind: "fn", call: () => undefined, astNodeId: nodeId(module, nodeType)!, capturedScopeId: "module" }
         }
       }
     ],

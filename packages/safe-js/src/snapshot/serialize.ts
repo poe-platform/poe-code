@@ -1,4 +1,5 @@
 import { createWeakSnapshotGraph } from "./weak-graph.js";
+import { types } from "#safe-js-platform";
 import { getIntrinsicRealmIdentity } from "../interp/intrinsics.js";
 import { getFunctionRealmPrototype } from "../interp/function-realm.js";
 import { hashSource } from "../parse/hash.js";
@@ -676,6 +677,7 @@ function isRuntimeClosureValue(value: unknown): value is RuntimeClosureValue {
     value !== null &&
     hasOwnProperty(value, "kind") &&
     value.kind === "fn" &&
+    hasOwnProperty(value, "call") && typeof value.call === "function" &&
     hasOwnProperty(value, "astNodeId") &&
     typeof value.astNodeId === "number" &&
     hasOwnProperty(value, "capturedScopeId") &&
@@ -689,7 +691,8 @@ function isRuntimePromiseValue(value: unknown): value is RuntimePromiseValue {
     value !== null &&
     hasOwnProperty(value, "kind") &&
     value.kind === "promise" &&
-    hasOwnProperty(value, "id")
+    hasOwnProperty(value, "id") &&
+    hasOwnProperty(value, "promise") && types.isPromise(value.promise)
   );
 }
 
@@ -766,6 +769,7 @@ function indexHeapContainers(input: SerializeInput): Pick<SerializationState, "h
       stat.forceHeap === true ||
       guestValues.has(value) ||
       stat.cyclic ||
+      isPlainObject(value) ||
       hasNullObjectPrototype(value) ||
       ownSerializableSymbolKeys(value).length > 0 ||
       (isSandboxRegex(value) && (hasCustomRegexProperties(value) || !Number.isSafeInteger(value.lastIndex) ||

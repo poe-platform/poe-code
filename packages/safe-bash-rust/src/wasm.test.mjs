@@ -10269,8 +10269,7 @@ test("install directory failures and symbolic mode masks match production", asyn
 
 
 test("pdfdetach consumes option values in order and extracts only the selected attachments", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { pdfinfoCommands } = await import("@poe-platform/safe-bash/commands/pdfinfo");
+  const { pdfinfoCommands } = await import("safe-bash-command-pdfinfo");
   const { PdfDocument, cosStream, cosArray, cosDict, cosName, cosString, dictSet } = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create();
   doc.addPage([10, 10]);
@@ -10278,7 +10277,11 @@ test("pdfdetach consumes option values in order and extracts only the selected a
     const data = doc.cos.allocateObject(cosStream(Uint8Array.of(i, 255)));
     return doc.cos.allocateObject(cosDict({ Type: cosName("Filespec"), UF: cosString(name), EF: cosDict({ UF: data }) }));
   });
-  dictSet(doc.cos.resolveDict(doc.cos.rootRef), "AF", cosArray(attachments));
+  const root = doc.cos.resolveDict(doc.cos.rootRef);
+  dictSet(root, "AF", cosArray(attachments));
+  dictSet(root, "Names", cosDict({EmbeddedFiles: cosDict({Names: cosArray([
+    cosString("one"), attachments[0], cosString("two"), attachments[1],
+  ])})}));
   const bytes = doc.save();
   for (const args of ["--bogus", "--bogus in.pdf", "-o --help in.pdf", "-enc --version", "-h -v",
     "-enc bogus -h", "in.pdf -save", "in.pdf -savefile", "in.pdf -o", "-save -h in.pdf", "-save nope in.pdf",
@@ -10288,7 +10291,7 @@ test("pdfdetach consumes option values in order and extracts only the selected a
     "-save 1 -savefile two -o selected in.pdf", "-savefile missing in.pdf", "'' in.pdf", "-"]) {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/in.pdf", bytes);
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(pdfinfoCommands({ replace: true }));
+    const shell = new RustWasmBash({forceNative:true, fs, cwd: "/" }).use(pdfinfoCommands({ replace: true }));
     const wasm = new RustWasmBash({ cwd: "/", files: { "/in.pdf": bytes } });
     try {
       const script = "pdfdetach " + args;
@@ -10297,7 +10300,7 @@ test("pdfdetach consumes option values in order and extracts only the selected a
       for (const path of ["/one", "/two", "/selected", "/--help"]) {
         assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), script + ": " + path);
       }
-    } finally { await wasm.dispose(); }
+    } finally { await shell.dispose(); await wasm.dispose(); }
   }
 });
 
@@ -24130,49 +24133,38 @@ test("ffmpeg and ffprobe list the production media registry and codecs", async (
 
 
 test("pdfdetach validates all arguments before pulling stdin", {skip: !WebAssembly.Suspending},async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdfinfoCommands}=await import("@poe-platform/safe-bash/commands/pdfinfo");
   const invalid=[
     '--bogus -','- extra.pdf','extra.pdf -',
     ...['-save','-savefile','-o','-upw','-opw','-enc'].map(flag=>'- '+flag),
     ...['x','1x','1.5','', '+','-',' 1','0x1','0','-0','-1','9007199254740992'].map(value=>`-save '${value}' -`),
   ];
-  const js=new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash();
+  const rust = new RustWasmBash({forceNative:true});
   try {
     for(const command of invalid) {
-      const results=[];
-      for(const sh of [js,rust]) {
-        const stdin={[Symbol.asyncIterator](){return {async next(){throw Error('stdin must remain unread');}};}};
-        const result=await sh.exec('pdfdetach '+command,{stdin});
-        results.push([result.exitCode,result.stdout,result.stderr]);
-      }
-      assert.deepEqual(results[1],results[0],command);
-      assert.equal(results[1][0],99,command);
+      let reads = 0;
+      const stdin = {[Symbol.asyncIterator]() { return {async next() { reads++; throw Error("stdin must remain unread"); }}; }};
+      const result = await rust.exec("pdfdetach " + command, {stdin});
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr,reads],
+        [99,"",command === "-save '-1' -" ? "Command Line Error: Invalid file number\n" : "Usage: pdfdetach [options] <PDF-file>\n",0],command);
     }
-  } finally {await js.dispose();await rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 
 test("pdfdetach reads stdin only for an input dash and consumes it once", {skip: !WebAssembly.Suspending},async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdfinfoCommands}=await import("@poe-platform/safe-bash/commands/pdfinfo");
   const {PdfDocument}=await import("@poe-code/pdf-ast");
   const doc=PdfDocument.create();doc.addPage([8,8]);const bytes=doc.save();
-  const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/in.pdf',bytes);
-  const js=new Shell({fs,cwd:'/'}).use(agentCommands()).use(pdfinfoCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
+  const rust = new RustWasmBash({forceNative:true,cwd:'/',files:{'/in.pdf':bytes}});
   try {
     for(const command of ['pdfdetach -list in.pdf','pdfdetach -list -; pdfdetach -list -']) {
-      const results=[];
-      for(const sh of [js,rust]) {
-        let reads=0;
-        const stdin={async *[Symbol.asyncIterator](){reads++;yield bytes;}};
-        const result=await sh.exec(command,{stdin});
-        results.push([result.exitCode,result.stdout,result.stderr,reads]);
-      }
-      assert.deepEqual(results[1],results[0],command);
-      assert.equal(results[1][3],command.includes('in.pdf')?0:1);
+      let reads = 0;
+      const stdin = {async *[Symbol.asyncIterator]() { reads++; yield bytes; }};
+      const result = await rust.exec(command, {stdin});
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr,reads],command.includes("in.pdf")
+        ? [0,"0 embedded files\n","",0]
+        : [1,"0 embedded files\n","I/O Error: Couldn't open file '-'\n",1],command);
     }
-  } finally {await js.dispose();await rust.dispose();}
+  } finally {await rust.dispose();}
 });
 
 

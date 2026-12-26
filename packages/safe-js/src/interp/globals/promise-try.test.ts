@@ -25,18 +25,18 @@ it("uses the subclass capability", async () => {
     return pending instanceof Child && (await pending)===42;`)).returnValue).toBe(true);
 });
 
-it("constructs the capability before calling the callback per ECMAScript 2026", async () => {
+it("calls the callback before constructing its result promise", async () => {
   expect((await run(`const events=[];function Custom(executor){events.push("construct");
       executor(value=>events.push(value),reason=>events.push("reject"));}
     const result=Promise.try.call(Custom,()=>{events.push("callback");return 42});
-    return result instanceof Custom && events.join(",")==="construct,callback,42";`)).returnValue).toBe(true);
+    return result instanceof Custom && events.join(",")==="callback,construct,42";`)).returnValue).toBe(true);
 });
 
-it("does not call the callback if capability construction fails", async () => {
+it("calls the callback before capability construction fails", async () => {
   expect((await run(`if(typeof Promise.try!=="function")return false;
     let called=false;function Invalid(){throw 17}
     try{Promise.try.call(Invalid,()=>{called=true});return false}
-    catch(error){return error===17 && !called}`)).returnValue).toBe(true);
+    catch(error){return error===17 && called}`)).returnValue).toBe(true);
 });
 
 it("assimilates callback thenables", async () => {
@@ -50,9 +50,9 @@ it("exposes standard method metadata", async () => {
       descriptor.writable && descriptor.configurable && !descriptor.enumerable;`)).returnValue).toBe(true);
 });
 
-it("creates a fresh promise even when the callback returns an intrinsic promise", async () => {
+it("reuses a callback promise with the same constructor", async () => {
   expect((await run(`const value=Promise.resolve(42),result=Promise.try(()=>value);
-    return result!==value && (await result)===42;`)).returnValue).toBe(true);
+    return result===value && (await result)===42;`)).returnValue).toBe(true);
 });
 
 it("passes raw callback values to generic resolvers", async () => {
@@ -81,8 +81,9 @@ it("runs the callback before already queued Promise jobs", async () => {
     return events.join(",");`)).returnValue).toBe("callback,after,job");
 });
 
-it.each(["pending", "completed"])("replays Promise.try across %s checkpoints", async mode => {
-  const source = `const result=Promise.try(()=>42);await 0;return await result;`;
+it.each(["pending", "completed"])("preserves Promise.try identity across %s checkpoints", async mode => {
+  const source = `class Child extends Promise {};const value=Child.resolve(42);
+    const result=Child.try(()=>value);await 0;return result===value ? await result : -1;`;
   const pending = run(source);
   const completed = pending.catch(error => error);
   try {
@@ -91,4 +92,15 @@ it.each(["pending", "completed"])("replays Promise.try across %s checkpoints", a
     expect(await completed).toMatchObject({ ok: true, returnValue: 42 });
     expect(await run(source, { snapshot })).toMatchObject({ ok: true, returnValue: 42 });
   } finally { await completed; }
+});
+
+it("reuses a matching subclass promise without constructing another one", async () => {
+  expect((await run(`let calls=0;class Child extends Promise{constructor(executor){super(executor);calls++}}
+    const value=Child.resolve(42);const result=Child.try(()=>value);
+    return result===value && calls===1 && (await result)===42;`)).returnValue).toBe(true);
+});
+
+it("reuses a promise with a matching object constructor without calling mutable Promise.resolve", async () => {
+  expect((await run(`const value=Promise.resolve(42),receiver={};value.constructor=receiver;
+    Promise.resolve=()=>{throw 17};return Promise.try.call(receiver,()=>value)===value;`)).returnValue).toBe(true);
 });

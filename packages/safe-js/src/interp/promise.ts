@@ -219,6 +219,24 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     guest: true, sandbox: true, name: "get [Symbol.species]", length: 0,
     call: (_args, context) => context?.thisValue
   });
+  const resolveValue = (constructor: SandboxValue, value: SandboxValue, context?: SandboxCallContext): SandboxValue | Promise<SandboxValue> => {
+    if (typeof constructor !== "object" || constructor === null) {
+      throw new TypeError("Promise.resolve requires an object receiver.");
+    }
+    const finish = (actualConstructor: SandboxValue) => {
+      if (isSandboxPromise(value) && actualConstructor === constructor) return value;
+      if (constructor === promiseConstructor) {
+        const capability = createPendingPromiseCapability(options.budget, context);
+        const prefix = capability.resolve.call([value], context);
+        return prefix instanceof Promise ? prefix.then(() => capability.promise) : capability.promise;
+      }
+      return settleConstructedPromise(constructor, value, "fulfilled", options.budget, context);
+    };
+    if (!isSandboxPromise(value)) return finish(undefined);
+    const actualConstructor = readPromiseProperty(value, "constructor", prototype, options.budget, context);
+    return actualConstructor instanceof Promise
+      ? actualConstructor.then(finish) : finish(actualConstructor);
+  };
   const properties: SandboxObject = {
       prototype,
       all: createSandboxClosure({
@@ -273,25 +291,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
         sandbox: true,
         call: ([value], context) => {
           const constructor = context === undefined ? promiseConstructor : context.thisValue;
-          if (typeof constructor !== "object" || constructor === null) {
-            throw new TypeError("Promise.resolve requires an object receiver.");
-          }
-          const finish = (actualConstructor: SandboxValue) => {
-            if (isSandboxPromise(value) && actualConstructor === constructor) return value;
-            if (constructor === promiseConstructor) {
-              const capability = createPendingPromiseCapability(options.budget, context);
-              const prefix = capability.resolve.call([value], context);
-              return prefix instanceof Promise ? prefix.then(() => capability.promise) : capability.promise;
-            }
-            return settleConstructedPromise(constructor, value, "fulfilled", options.budget, context);
-          };
-          if (!isSandboxPromise(value)) return finish(undefined);
-          const descriptor = getSandboxPropertyDescriptor(value, "constructor", options.budget);
-          const actualConstructor = descriptor === undefined
-            ? hasExplicitSandboxPrototype(value) ? undefined : getPromiseMember("constructor", options.budget)
-            : readPropertyDescriptor(descriptor, value, context, true);
-          return actualConstructor instanceof Promise
-            ? actualConstructor.then(finish) : finish(actualConstructor);
+          return resolveValue(constructor, value, context);
         },
         guest: true, name: "resolve", length: 1
       }),
@@ -308,9 +308,9 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       try: createSandboxClosure({
         sandbox: true, guest: true, name: "try", length: 1,
         call: async ([callback, ...args], context) => {
-          const capability = await createPromiseCapability(
-            context === undefined ? promiseConstructor : context.thisValue, options.budget, context
-          );
+          const constructor = context === undefined ? promiseConstructor : context.thisValue;
+          if (typeof constructor !== "object" || constructor === null)
+            throw new TypeError("Promise.try requires an object receiver.");
           let result: SandboxValue;
           let rejected = false;
           try {
@@ -321,9 +321,9 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
             rejected = true;
             result = error as SandboxValue;
           }
-          await callPromiseClosure(
-            rejected ? capability.reject : capability.resolve, [result], undefined, options.budget, context
-          );
+          if (!rejected) return resolveValue(constructor, result, context);
+          const capability = await createPromiseCapability(constructor, options.budget, context);
+          await callPromiseClosure(capability.reject, [result], undefined, options.budget, context);
           return capability.promise;
         }
       }),

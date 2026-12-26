@@ -25,3 +25,18 @@ it("returns a same-constructor promise without creating a new capability", async
     return Promise.resolve.call(receiver,value)===value`;
   expect((await run(source)).returnValue).toBe(true);
 });
+
+it.each(["resolve", "try"])("Promise.%s reads a constructor through a proxy prototype", async method => {
+  expect((await run(`const value=Promise.resolve(1),seen=[];
+    Object.setPrototypeOf(value,new Proxy(Promise.prototype,{get(target,key,receiver){
+      seen.push(key);if(receiver!==value)throw 17;return Reflect.get(target,key,receiver)}}));
+    const result=Promise.${method}(${method === "try" ? "()=>value" : "value"});
+    return [result===value,seen.join(",")];`)).returnValue).toEqual([true,"constructor"]);
+});
+
+it.each(["resolve", "try"])("Promise.%s propagates a constructor proxy trap failure", async method => {
+  expect((await run(`const value=Promise.resolve(1),reason={};
+    Object.setPrototypeOf(value,new Proxy(Promise.prototype,{get(){throw reason}}));
+    try{Promise.${method}(${method === "try" ? "()=>value" : "value"});return false}
+    catch(error){return error===reason}`)).returnValue).toBe(true);
+});

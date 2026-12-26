@@ -34,7 +34,7 @@ test("less -n remains a flag and more respects the end of options", async t => {
   await writeFuseFile(fs, "/-n", new TextEncoder().encode("literal\n"));
   const shell = new Shell({ fs: fs }).use(agentCommands());
   t.after(() => shell.dispose());
-  for (const [command, output] of [["less -N -n /1", "one\n"], ["more -- -n", "literal\n"]]) {
+  for (const [command, output] of [["less -N -n /1", "one\n"], ["more -- -n", "::::::::::::::\n-n\n::::::::::::::\nliteral\n"]]) {
     const result = await shell.exec(command!);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, output);

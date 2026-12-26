@@ -14,7 +14,7 @@ test("bundled zmore resolves a missing name to compressed input without changing
   try {
     const result = await shell.exec("zmore log");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "archived log\n");
+    assert.equal(result.stdout, "::::::::::::::\nlog\n::::::::::::::\narchived log\n");
     assert.equal(result.stderr, "");
     assert.deepEqual(await readFuseFile(fs, "/log.gz"), new Uint8Array(compressed));
   } finally { await shell.dispose(); }

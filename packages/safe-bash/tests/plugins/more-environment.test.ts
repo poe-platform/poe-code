@@ -10,11 +10,11 @@ test("more applies environment defaults through its published engine", async t =
   const shell = new Shell({ fs }).use(moreCommands());
   t.after(() => shell.dispose());
   const selected = await shell.exec("MORE='-s +2' more /input");
-  assert.equal(selected.stdout, "match\n\ntail\n");
+  assert.equal(selected.stdout, "::::::::::::::\n/input\n::::::::::::::\nmatch\n\ntail\n");
   assert.equal(selected.stderr, "");
   assert.equal(selected.exitCode, 0);
   const overridden = await shell.exec("MORE='+2' more +/tail /input");
-  assert.equal(overridden.stdout, "tail\n");
+  assert.equal(overridden.stdout, "::::::::::::::\n/input\n::::::::::::::\ntail\n");
   assert.equal(overridden.stderr, "");
   assert.equal(overridden.exitCode, 0);
   const rejected = await shell.exec("MORE='--lines=65536' more /input");

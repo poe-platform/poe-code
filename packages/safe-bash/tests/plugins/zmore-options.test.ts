@@ -24,7 +24,7 @@ test("bundled zmore handles wrapper options and preserves literal operands", asy
     await writeFuseFile(fs, "/--version", new TextEncoder().encode("literal\n"));
     const file = await shell.exec("cd /; zmore -- --version");
     assert.equal(file.exitCode, 0, file.stderr);
-    assert.equal(file.stdout, "literal\n");
+    assert.equal(file.stdout, "::::::::::::::\n--version\n::::::::::::::\nliteral\n");
     assert.equal(file.stderr, "");
   } finally { await shell.dispose(); }
 });

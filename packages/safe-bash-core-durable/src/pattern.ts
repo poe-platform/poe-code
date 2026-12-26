@@ -42,6 +42,15 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
     }
     let selected: { start: number; end: number } | undefined;
     if (tokens.some(token => token.kind === 'extended')) {
+      work(tokens.length + pattern.length + characters.length + 2);
+      // Bash's multibyte replacement search admits a match anywhere first;
+      // its byte search also anchors this admission for /# and /%.
+      const wide = unicode && (valueBytes(pattern).some(byte => byte > 127) || characters.some((character, index) => index >= cursor &&
+        (typeof character === 'string' ? character.codePointAt(0)! > 127 : character.length > 1)));
+      const admission = [...tokens];
+      if ((wide || operator !== '/#') && admission[0]?.kind !== 'star') admission.unshift({ kind: 'star' });
+      if ((wide || operator !== '/%') && admission.at(-1)?.kind !== 'star') admission.push({ kind: 'star' });
+      if (!matchExtended(characters, admission, work, unicode, insensitive, cursor, false, true).has(characters.length)) break;
       for (let start = cursor; start <= characters.length; start++) {
         if (start === characters.length && operator !== '/%' && !(characters.length === 0 && (tokens[0]?.kind === 'star' || tokens[0]?.kind === 'extended' && tokens[0].operator === '*'))) break;
         work(1);
@@ -256,70 +265,110 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
   return groups.length ? [{ kind: 'never' }] : tokens;
 }
 
-/** Cache endpoint sets on an explicit stack; repetitions never revisit an empty edge. */
-function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void, unicode: boolean, insensitive: boolean, start = 0, period = false): Set<number> {
-  type Group = Extract<Token, { kind: 'extended' }>;
-  type Frame = { kind: 'sequence'; tokens: Token[]; start: number; index: number; positions: number[]; cursor: number; next: Set<number> }
-    | { kind: 'group'; token: Group; start: number; positions: number[]; cursor: number; alternative: number; ends: Set<number>; visited: Set<number> };
-  const memo = new Map<Token[] | Group, Map<number, Set<number>>>();
-  const frames: Frame[] = [];
-  function push(pattern: Token[] | Group, start: number): void {
+/** Resolve bounded range queries on an explicit stack; repeated groups must advance. */
+function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void, unicode: boolean, insensitive: boolean, start = 0, period = false, whole = false): Set<number> {
+  type Frame = { tokens: Token[]; index: number; start: number; end: number; candidate: number; alternative: number; scan: number; position: number; searching: boolean };
+  const memo = new Map<Token[], Map<string, boolean>>(), frames: Frame[] = [];
+  const key = (index: number, start: number, end: number): string => `${index}:${start}:${end}`;
+  function ask(tokens: Token[], index: number, start: number, end: number): boolean | undefined {
     work(1);
-    frames.push(Array.isArray(pattern)
-      ? { kind: 'sequence', tokens: pattern, start, index: 0, positions: [start], cursor: 0, next: new Set() }
-      : { kind: 'group', token: pattern, start, positions: [start], cursor: 0, alternative: 0, ends: new Set(), visited: new Set([start]) });
+    const result = memo.get(tokens)?.get(key(index, start, end));
+    if (result === undefined) frames.push({ tokens, index, start, end, candidate: start, alternative: 0, scan: index + 1, position: start, searching: false });
+    return result;
   }
-  function finish(pattern: Token[] | Group, start: number, ends: Set<number>): void {
+  function finish(frame: Frame, result: boolean): void {
     work(1);
-    let entries = memo.get(pattern);
-    if (!entries) { entries = new Map(); memo.set(pattern, entries); }
-    entries.set(start, ends); frames.pop();
+    let entries = memo.get(frame.tokens);
+    if (!entries) { entries = new Map(); memo.set(frame.tokens, entries); }
+    entries.set(key(frame.index, frame.start, frame.end), result); frames.pop();
   }
-  push(tokens, start);
-  while (frames.length) {
-    work(1);
-    const frame = frames.at(-1)!;
-    if (frame.kind === 'sequence') {
-      if (frame.index === frame.tokens.length || frame.positions.length === 0) {
-        work(frame.positions.length); finish(frame.tokens, frame.start, new Set(frame.positions)); continue;
+  const ends = new Set<number>();
+  for (let end = whole ? input.length : start; end <= input.length; end++) {
+    ask(tokens, 0, start, end);
+    while (frames.length) {
+      work(1);
+      const frame = frames.at(-1)!;
+      const token = frame.tokens[frame.index];
+      if (!token) { finish(frame, frame.start === frame.end); continue; }
+      if (token.kind === 'never') { finish(frame, false); continue; }
+      if (period && frame.start === 0 && input[0] === '.' && (token.kind === 'star' || token.kind === 'any' || token.kind === 'class' || token.kind === 'extended' && token.operator === '!')) {
+        finish(frame, false); continue;
       }
-      if (frame.cursor === frame.positions.length) {
-        work(frame.next.size); frame.positions = [...frame.next]; frame.next.clear(); frame.cursor = 0; frame.index++; continue;
+      if (token.kind === 'star') {
+        const next = frame.tokens[frame.scan];
+        if (!frame.searching) {
+          if (!next) { finish(frame, true); continue; }
+          if (next.kind === 'star') { frame.scan++; continue; }
+          if (next.kind === 'any') {
+            if (frame.position === frame.end) { finish(frame, false); continue; }
+            frame.position++; frame.candidate = frame.position; frame.scan++; continue;
+          }
+          if (next.kind === 'extended' && (next.operator === '?' || next.operator === '*')) {
+            const position = next.operator === '?' ? frame.position : frame.candidate;
+            if (next.operator === '?' || position < frame.end) {
+              const matched = ask(frame.tokens, frame.scan, position, frame.end);
+              if (matched === undefined) continue;
+              if (matched) { finish(frame, true); continue; }
+              if (next.operator === '*') { frame.candidate++; continue; }
+            }
+            frame.scan++; frame.candidate = frame.position; continue;
+          }
+          // Bash admits a negated group immediately when a preceding ordinary
+          // star starts at the input endpoint, including any following suffix.
+          if (frame.position === frame.end && next.kind === 'extended' && next.operator === '!') { finish(frame, true); continue; }
+          frame.searching = true; frame.candidate = frame.position;
+        }
+        // An ordinary star's general search does not retry at the endpoint.
+        if (frame.candidate === frame.end) { finish(frame, false); continue; }
+        const matched = ask(frame.tokens, frame.scan, frame.candidate, frame.end);
+        if (matched === undefined) continue;
+        if (matched) finish(frame, true);
+        else frame.candidate++;
+        continue;
       }
-      const token = frame.tokens[frame.index]!, position = frame.positions[frame.cursor]!;
       if (token.kind === 'extended') {
-        const ends = memo.get(token)?.get(position);
-        if (!ends) { push(token, position); continue; }
-        for (const end of ends) { work(1); frame.next.add(end); }
-      } else if (token.kind === 'star' && !(period && position === 0 && input[0] === '.')) {
-        for (let end = position; end <= input.length; end++) { work(1); frame.next.add(end); }
-      } else if (position < input.length && !(period && position === 0 && input[0] === '.' && token.kind !== 'literal') && (token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, input[position]!, unicode, insensitive) ||
-        token.kind === 'class' && matchesClass(token, input[position]!, work, unicode, insensitive))) frame.next.add(position + 1);
-      frame.cursor++;
-    } else {
-      if (period && frame.start === 0 && input[0] === '.' && frame.token.operator === '!') { finish(frame.token, frame.start, new Set()); continue; }
-      if (frame.cursor === frame.positions.length) {
-        if (frame.token.operator === '?' || frame.token.operator === '*') frame.ends.add(frame.start);
-        if (frame.token.operator === '!') {
-          const excluded = frame.ends; frame.ends = new Set();
-          for (let end = frame.start; end <= input.length; end++) { work(1); if (!excluded.has(end)) frame.ends.add(end); }
+        if (token.operator === '?' || token.operator === '*') {
+          const empty = ask(frame.tokens, frame.index + 1, frame.start, frame.end);
+          if (empty === undefined) continue;
+          if (empty) { finish(frame, true); continue; }
         }
-        finish(frame.token, frame.start, frame.ends); continue;
-      }
-      if (frame.alternative === frame.token.alternatives.length) { frame.cursor++; frame.alternative = 0; continue; }
-      const alternative = frame.token.alternatives[frame.alternative]!, position = frame.positions[frame.cursor]!;
-      const ends = memo.get(alternative)?.get(position);
-      if (!ends) { push(alternative, position); continue; }
-      for (const end of ends) {
-        work(1); frame.ends.add(end);
-        if ((frame.token.operator === '+' || frame.token.operator === '*') && !frame.visited.has(end)) {
-          frame.visited.add(end); frame.positions.push(end);
+        if (frame.candidate > frame.end) { finish(frame, false); continue; }
+        if (frame.alternative < token.alternatives.length) {
+          const matched = ask(token.alternatives[frame.alternative]!, 0, frame.start, frame.candidate);
+          if (matched === undefined) continue;
+          if (token.operator === '!') {
+            if (matched) { frame.candidate++; frame.alternative = 0; }
+            else frame.alternative++;
+            continue;
+          }
+          if (matched) {
+            const tail = ask(frame.tokens, frame.index + 1, frame.candidate, frame.end);
+            if (tail === undefined) continue;
+            if (tail) { finish(frame, true); continue; }
+            if ((token.operator === '+' || token.operator === '*') && frame.candidate > frame.start) {
+              const repeated = ask(frame.tokens, frame.index, frame.candidate, frame.end);
+              if (repeated === undefined) continue;
+              if (repeated) { finish(frame, true); continue; }
+            }
+          }
+          frame.alternative++; continue;
         }
+        if (token.operator === '!') {
+          const tail = ask(frame.tokens, frame.index + 1, frame.candidate, frame.end);
+          if (tail === undefined) continue;
+          if (tail) { finish(frame, true); continue; }
+        }
+        frame.candidate++; frame.alternative = 0; continue;
       }
-      frame.alternative++;
+      const character = input[frame.start];
+      if (frame.start === frame.end || !(token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, character!, unicode, insensitive) ||
+        token.kind === 'class' && matchesClass(token, character!, work, unicode, insensitive))) { finish(frame, false); continue; }
+      const tail = ask(frame.tokens, frame.index + 1, frame.start + 1, frame.end);
+      if (tail !== undefined) finish(frame, tail);
     }
+    if (memo.get(tokens)!.get(key(0, start, end))) ends.add(end);
   }
-  return memo.get(tokens)!.get(start)!;
+  return ends;
 }
 
 export function hasPattern(pattern: Value, work: (amount: number) => void, extended = false): boolean {
@@ -332,7 +381,7 @@ export function matchPattern(value: Value, pattern: Value, work: (amount: number
   unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const input = valueCharacters(value, unicode);
   const tokens = parsePattern(pattern, work, unicode, extended);
-  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work, unicode, insensitive, 0, period).has(input.length);
+  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work, unicode, insensitive, 0, period, true).has(input.length);
   if (period && input[0] === '.' && !(tokens[0]?.kind === 'literal' && tokens[0].value === '.')) return false;
   let position = 0;
   let index = 0;

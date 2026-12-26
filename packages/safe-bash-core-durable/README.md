@@ -1215,6 +1215,12 @@ Positional-vector forms transform each argument separately, then apply the outer
 quoting and `IFS` rules. An empty pattern does nothing except in anchored forms,
 which insert at the selected edge.
 
+Empty extended groups follow Bash's wildcard rules. For an empty value,
+`${value/%@()/X}` stays empty while `${value/%?(a)/X}` yields `X`. Ordinary stars
+before extended groups also retain Bash's endpoint behavior in `case`, `[[ … ]]`
+and pathname filters. Byte and multibyte replacement searches preserve their
+respective empty-match behavior.
+
 The AST frame saves the original value, expanded search pattern and partial
 replacement. It selects literal or reference interpretation when the replacement
 operand begins and retains that choice through signals and restoration. Nested

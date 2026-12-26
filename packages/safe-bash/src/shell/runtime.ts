@@ -4242,6 +4242,7 @@ export class Runtime {
       const associativePairs = isAssociative && assignment.kind === "compound" && assignment.entries.length > 0 && !assignment.entries[0]!.index;
       let initialMaximum = local ? -1 : current?.maximum ?? (state.variables[name] === undefined ? -1 : 0);
       let selectedIndex: ArrayIndex | undefined;
+      let selectedKey: ShellValue | undefined;
       let planned: ArrayIndex | null = assignment.append && assignment.kind === "compound" ? arrayIndexValue(BigInt(initialMaximum) + 1n) : 0;
       if (assignment.kind === "element") {
         operation.reserve({ work: assignment.index.decimal.length + 1 }).release();
@@ -4289,9 +4290,27 @@ export class Runtime {
         // Expand the value before evaluating a potentially side-effecting subscript.
         current = store.get(name);
         if (!(associative ?? current?.associative)) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, current?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
-        if (selectedIndex !== undefined && state.variableAttributes?.get(name)?.includes("i")) {
-          const previous = assignment.append ? store.get(name)?.getValue(selectedIndex)
-            ?? (selectedIndex === 0 ? state.variables[name] : undefined) ?? "" : undefined;
+        else {
+          const word = assignment.index.word ?? parseArraySubscript(assignment.index.source ?? assignment.index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
+          const fastKey = this.fastValueWord(word, state, io, false, false, false, false);
+          selectedKey = fastKey !== undefined ? fastKey : await (async () => {
+            const keyFields = await this.valueWord(word, state, io, false);
+            return keyFields.length === 1 ? keyFields[0]! : concatShellValues(keyFields, io[valueScope]);
+          })();
+          if (shellValueByteLength(selectedKey) === 0) {
+            if (builtin) throw new ArrayFailure("empty associative subscript");
+            await this.diagnostic(io, "associative array: bad array subscript");
+            throw completedExit(1);
+          }
+        }
+        if ((selectedIndex !== undefined || selectedKey !== undefined) && state.variableAttributes?.get(name)?.includes("i")) {
+          // Key expansion and integer conversion can change this table. Resolve
+          // the previous value now, but choose the publication slot afterward.
+          const binding = store.get(name);
+          const previousIndex = selectedKey === undefined ? selectedIndex
+            : assignment.append ? await binding?.keyIndex(selectedKey, operation, this.signal) : undefined;
+          const previous = assignment.append ? binding?.getValue(previousIndex ?? -1)
+            ?? (selectedKey === undefined && selectedIndex === 0 ? state.variables[name] : undefined) ?? "" : undefined;
           attributedElement = await this.attributeValue(state, name, concatShellValues(elementFields, io[valueScope]), io, "assignment", previous);
         }
       } else if (associativePairs) {
@@ -4413,7 +4432,7 @@ export class Runtime {
         && (assignment.kind === "compound"
           ? assignment.append && !current.associative && !state.variableAttributes?.get(name)
             && expandedEntries.every(({ entry }) => !entry.index)
-          : current.associative ? !state.variableAttributes?.get(name)
+          : current.associative ? selectedKey !== undefined && (!state.variableAttributes?.get(name) || attributedElement !== undefined)
             : selectedIndex !== undefined && attributedElement !== undefined);
       const pendingInPlace: Array<{ index: ArrayIndex; token: import("./arrays/bindings.js").OwnedText; slot: Admission }> = [];
       const pendingKeys: Array<{
@@ -4463,21 +4482,13 @@ export class Runtime {
           ? this.arrayJoin(operation, values as readonly string[], "") : concatShellValues(values, io[valueScope]);
         if (assignment.kind === "element") {
           let index: ArrayIndex;
-          if (selectedIndex !== undefined) index = selectedIndex; else if (canReviseInPlace && targetBinding.associative) {
-            const word = assignment.index.word ?? parseArraySubscript(assignment.index.source ?? assignment.index.decimal, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob);
-            const fastKey = this.fastValueWord(word, state, io, false, false, false, false);
-            const keyValue = fastKey !== undefined ? fastKey : await (async () => {
-              const keyFields = await this.valueWord(word, state, io, false);
-              return keyFields.length === 1 ? keyFields[0]! : concatShellValues(keyFields, io[valueScope]);
-            })();
-            if (shellValueByteLength(keyValue) === 0) {
-              if (builtin) throw new ArrayFailure("empty associative subscript");
-              await this.diagnostic(io, "associative array: bad array subscript");
-              throw completedExit(1);
-            }
-            const stagedKey = await targetBinding.stageKeyIndex(keyValue, operation, this.signal);
-            if (stagedKey.pendingKey) pendingKeys.push(stagedKey.pendingKey);
-            index = stagedKey.index;
+          if (selectedIndex !== undefined) index = selectedIndex;
+          else if (selectedKey !== undefined) {
+            if (canReviseInPlace) {
+              const stagedKey = await targetBinding.stageKeyIndex(selectedKey, operation, this.signal);
+              if (stagedKey.pendingKey) pendingKeys.push(stagedKey.pendingKey);
+              index = stagedKey.index;
+            } else index = (await targetBinding.keyIndex(selectedKey, operation, this.signal, true))!;
           } else index = (await this.arrayIndex(targetBinding, assignment.index, state, io, operation, builtin ? "builtin" : true))!;
           const value = await join(elementFields!);
           // Expansion can initialize the unset target as a scalar. Preserve that

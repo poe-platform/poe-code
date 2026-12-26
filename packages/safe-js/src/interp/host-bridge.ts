@@ -135,7 +135,7 @@ export type CallbackExports = {ids: number[]; index?: number};
 export type RealmBridge = {
   readonly owner: object;
   hostCalls?: HostCallJournal;
-  inputPromises?: WeakMap<object, SandboxValue>;
+  inputPromises?: WeakMap<object, SandboxPromise>;
   prepareInputPromise?(create: () => SandboxPromise, id: string): SandboxPromise | undefined;
   assertActive(): void;
   wrapCallback(closure: SandboxClosure, owned?: boolean, queued?: boolean, journal?: HostCallbacks, exports?: CallbackExports): (...args: readonly unknown[]) => Promise<unknown>;
@@ -161,6 +161,7 @@ export type HostBridgeOptions = {
   lifecycle?: RunLifecycle;
   proofFunctions?: WeakMap<object, SandboxClosure>;
   promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
+  nativePromises?: WeakMap<object, SandboxPromise>;
 };
 
 export type HostCallbacks = {
@@ -1597,9 +1598,22 @@ function* copyHostValueNode(
     if (options.proofFunctions !== undefined)
       throw new TypeError(`Unsupported proof value at ${path}: promise`);
     const promiseIdentities = state.promiseIdentities ??= options.registerCapabilities
-      ? options.realm?.inputPromises ?? new WeakMap<object, SandboxValue>() : new WeakMap<object, SandboxValue>();
+      ? options.nativePromises ?? options.realm?.inputPromises ?? new WeakMap<object, SandboxValue>() : new WeakMap<object, SandboxValue>();
     const existing = state.seen.get(value) ?? promiseIdentities.get(value);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      if (isSandboxPromise(existing) && existing.hostCall === undefined && options.registerCapabilities && options.realm?.prepareInputPromise !== undefined) {
+        const path = options.moduleId === undefined
+          ? ["bindings", ...(options.capabilityPath ?? [])]
+          : ["moduleNamespaces", options.moduleId, ...(options.capabilityPath ?? [])];
+        const prepared = options.realm.prepareInputPromise(() => existing, JSON.stringify(path));
+        if (prepared !== undefined) {
+          state.seen.set(value, prepared);
+          promiseIdentities.set(value, prepared);
+        }
+        return prepared;
+      }
+      return isSandboxPromise(existing) ? options.promiseReplacements?.get(existing) ?? existing : existing;
+    }
     let imported: SandboxPromise | undefined;
     let descriptors: ReturnType<typeof nativePromiseDataProperties> = [];
     const create = () => {
@@ -1633,7 +1647,9 @@ function* copyHostValueNode(
             return Promise.reject(reason);
           }
 
-          return Promise.reject(createHostErrorValue(reason, stackFrames, budget));
+          return Promise.reject(options.registerCapabilities
+            ? copyHostValueToSandbox(reason, stackFrames, options, {seen: new WeakMap(), promiseIdentities}, "<root>")
+            : createHostErrorValue(reason, stackFrames, budget));
         }
       );
       imported = createSandboxPromise(promise, { importCompileOwner: options.compileOwner });

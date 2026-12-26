@@ -761,7 +761,7 @@ export function isSandboxRegex(value: unknown): value is SandboxRegex {
   return typeof value === "object" && value !== null && hasPropertyBrand(value, sandboxRegexBrand);
 }
 
-export function deepCopyToSandbox(value: unknown, options: { compilation?: CompileScope } = {}): SandboxValue {
+export function deepCopyToSandbox(value: unknown, options: { compilation?: CompileScope; nativePromises?: WeakMap<object, SandboxPromise> } = {}): SandboxValue {
   return copyToSandbox(value, {
     seen: new WeakMap(),
     ...options

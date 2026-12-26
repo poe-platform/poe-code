@@ -319,6 +319,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             random: random?.generator.next,
             clock: options.clock
           }) : {};
+          const nativePromises = new WeakMap<object, SandboxPromise>();
+          const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
+          const restoredInputPromises = new Map<SandboxPromise, string>();
           const callerBindings = convertInitialInput(() =>
             options.bindings === undefined
               ? {}
@@ -328,11 +331,12 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   hostCalls,
                   moduleId: "<bindings>",
                   signal: options.signal,
-                  lifecycle
+                  lifecycle,
+                  nativePromises
                 })
           );
           const importMeta = convertInitialInput(
-            () => deepCopyToSandbox(options.importMeta ?? {}, { compilation }) as Record<string, SandboxValue>
+            () => deepCopyToSandbox(options.importMeta ?? {}, { compilation, nativePromises }) as Record<string, SandboxValue>
           );
           if (restoredSnapshot?.migration !== undefined) {
             if (Object.hasOwn(importMeta, "migration"))
@@ -346,22 +350,23 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               writable: true
             });
           }
-          const inputPromiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
           const prepareInputPromise = (promise: SandboxPromise | undefined, id: string): SandboxPromise => {
             const binding = createInputPromiseBinding(promise, id, {
               budget, hostCalls, compileOwner: compilation.owner, signal: options.signal, lifecycle,
               promiseReplacements: inputPromiseReplacements
             });
             // The saved heap reconnects this operation. Preparing legacy inputs must not issue it again.
-            if (durable)
+            if (durable) {
+              if (promise !== undefined) restoredInputPromises.set(promise, id);
               return createSandboxPromise(Promise.resolve(undefined), {trackReplay: false});
+            }
             const prepared = binding.call([]) as SandboxPromise;
             hostCalls.registerInputPromise(prepared);
             if (promise !== undefined) inputPromiseReplacements.set(promise, prepared);
             return prepared;
           };
           let moduleEnvironment: ModuleEnvironment | undefined;
-          const moduleOptions: ModuleEnvironmentOptions = {budget,compileOwner:operation.owner,hostCalls,signal:options.signal};
+          const moduleOptions: ModuleEnvironmentOptions = {budget,compileOwner:operation.owner,hostCalls,signal:options.signal,nativePromises};
           const moduleInputOwner = {};
           let moduleInputSize = 0;
           const initialInputs = prepareReplayInputs<ReplayInputs>(
@@ -382,7 +387,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               entryPointArgs: convertInitialInput(() =>
                 options.entryPointArgs === undefined
                   ? undefined
-                  : (deepCopyToSandbox([...options.entryPointArgs], { compilation }) as SandboxValue[])
+                  : (deepCopyToSandbox([...options.entryPointArgs], { compilation, nativePromises }) as SandboxValue[])
               ),
               importMeta
             },
@@ -532,8 +537,15 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
-            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules, signal: options.signal, jobs,
+            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules,
+              moduleOptions: {nativePromises,promiseReplacements:inputPromiseReplacements}, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
+            for (const [promise, id] of restoredInputPromises) {
+              const record = hostCalls.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
+              const saved = record === undefined ? undefined : hostCalls.resolvePromise(`${record.id}/promise`);
+              if (saved !== undefined) inputPromiseReplacements.set(promise, saved);
+            }
+            restoredInputPromises.clear();
             const unobserved = restored.currentScope.lookup("unobservedPromises");
             if (unobserved.found) {
               if (!Array.isArray(unobserved.value) || !unobserved.value.every(isSandboxPromise))

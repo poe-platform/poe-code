@@ -172,6 +172,7 @@ import {
 import {
   createUnknownModuleMessage,
   type ModuleExports,
+  type ModuleEnvironmentOptions,
   type ModuleRegistry
 } from "../modules/registry.js";
 import { interpret } from "../interp/interpreter.js";
@@ -207,6 +208,7 @@ export type RestoreOptions = {
   source: string;
   importSpecifiers?: readonly string[];
   modules?: ModuleRegistry;
+  moduleOptions?: Pick<ModuleEnvironmentOptions, "nativePromises" | "promiseReplacements">;
   budget?: Budget;
   signal?: AbortSignal;
 };
@@ -339,7 +341,7 @@ export function restore(
       resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],
-      moduleFunctions: createModuleEnvironment(options.modules, {budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm}),
+      moduleFunctions: createModuleEnvironment(options.modules, {...options.moduleOptions,budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm}),
       promiseReactionRecords: new Map(),
       constructionEnvironments: new Map(),
       thenableBridges: new Map(),
@@ -358,6 +360,7 @@ export function restore(
       heapValueById: new Map(),
       resolvingStorage: new Set(),
       moduleBindings: restoreModuleBindings(snapshot.moduleBindings, options.modules, {
+        ...options.moduleOptions,
         budget,
         compileOwner: operation.owner,
         signal: options.signal,
@@ -381,7 +384,7 @@ export function restore(
     for (const scope of state.guestScopes.values()) {
       if (scope.moduleEnvironment !== undefined) {
         scope.moduleEnvironment = createModuleEnvironment(options.modules,{
-          budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm
+          ...options.moduleOptions, budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm
         },scope.moduleEnvironment);
       }
     }

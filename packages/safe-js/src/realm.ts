@@ -284,18 +284,6 @@ class RealmState {
     this.bridge = {
       owner: this,
       inputPromises: new WeakMap(),
-      prepareInputPromise: (create, id) => {
-        // Before heap restoration only callable bindings need registration.
-        if (this.options.snapshot !== undefined && this.scope === undefined) return undefined;
-        const saved = this.options.snapshot === undefined ? undefined
-          : this.hostCalls!.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
-        if (saved !== undefined) {
-          return this.hostCalls!.resolvePromise(`${saved.id}/promise`);
-        }
-        const prepared = createInputPromiseBinding(create(), id, {...this.bridgeOptions(), hostCalls: this.hostCalls}).call([]) as SandboxPromise;
-        this.hostCalls!.registerInputPromise(prepared);
-        return prepared;
-      },
       assertActive: this.assertOpen,
       wrapCallback: this.wrapCallback,
       captureArguments: this.captureArguments,
@@ -1110,11 +1098,28 @@ class RealmState {
     this.hostCalls.resumeExecution();
     const promiseReplacements = new WeakMap<SandboxPromise, SandboxPromise>();
     const inputOptions = {...this.bridgeOptions(), hostCalls: this.hostCalls, promiseReplacements};
+    this.bridge.prepareInputPromise = (create, id) => {
+      // Before heap restoration only callable bindings need registration.
+      if (snapshot !== undefined && this.scope === undefined) return undefined;
+      const saved = snapshot === undefined ? undefined
+        : this.hostCalls!.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
+      if (saved !== undefined) return this.hostCalls!.resolvePromise(`${saved.id}/promise`);
+      const promise = create();
+      const existing = promiseReplacements.get(promise);
+      if (existing !== undefined) return existing;
+      const prepared = createInputPromiseBinding(promise, id, inputOptions).call([]) as SandboxPromise;
+      this.hostCalls!.registerInputPromise(prepared);
+      promiseReplacements.set(promise, prepared);
+      return prepared;
+    };
+    const bindings = snapshot === undefined ? wrapCallerInjectedBindings(this.globals, this.bridgeOptions()) : undefined;
     if (snapshot !== undefined) {
       for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, inputOptions);
     } else if (this.entryPointArgs !== undefined) {
       this.entryPointArgs = prepareReplayInputs({bindings: {}, imports: {}, entryPointArgs: this.entryPointArgs, importMeta: undefined},
         undefined, (promise, id) => {
+          const existing = promise === undefined ? undefined : promiseReplacements.get(promise);
+          if (existing !== undefined) return existing;
           const prepared = createInputPromiseBinding(promise, id, inputOptions).call([]) as SandboxPromise;
           this.hostCalls!.registerInputPromise(prepared);
           if (promise !== undefined) promiseReplacements.set(promise, prepared);
@@ -1122,9 +1127,8 @@ class RealmState {
         }, undefined, this.compilation, this.hostCalls.registerInputSymbols.bind(this.hostCalls)).values.entryPointArgs;
     }
     if (this.options.snapshot === undefined) {
-      const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
       this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(
-        bindings,
+        bindings!,
         this.options.classicScripts ? { globalEnvironment: true } : { functionBoundary: true }
       );
       if (this.options.classicScripts)
@@ -1765,7 +1769,9 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
       if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
         state.snapshotScheduler = createSnapshotScheduler(options);
       if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
-        state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {compilation: state.compilation}) as SandboxValue[];
+        state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {
+          compilation: state.compilation, nativePromises: state.bridge.inputPromises
+        }) as SandboxValue[];
         allocateProducedSandboxValue(state.entryPointArgs, state.budget);
         state.budget.chargeDataUsage(measureSandboxData([state.entryPointArgs]));
       }

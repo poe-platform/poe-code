@@ -50,6 +50,8 @@ export type ModuleEnvironmentOptions = {
   wrappedModules?: Map<string, Record<string, SandboxValue>>;
   compileOwner?: CompileOwner;
   hostCalls?: HostCallJournal;
+  nativePromises?: WeakMap<object, SandboxPromise>;
+  promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
   signal?: AbortSignal;
   prepareNamespace?: (namespace: Record<string,SandboxValue>, moduleName: string) => Record<string,SandboxValue>;
 };
@@ -107,7 +109,8 @@ export function resolveModuleNamespace(environment: ModuleEnvironment, moduleNam
     wrapCallerInjectedBindings(Object.fromEntries(exports), {
       resources: backend.resources, realm: options.realm, budget: options.budget, compileOwner: options.compileOwner,
       hostCalls: options.hostCalls, moduleId: moduleName, signal: options.signal,
-      moduleCapabilities: backend.capabilities
+      moduleCapabilities: backend.capabilities, nativePromises: options.nativePromises,
+      promiseReplacements: options.promiseReplacements
     }),options.signal
   ));
   if (prepare && options.prepareNamespace !== undefined) {

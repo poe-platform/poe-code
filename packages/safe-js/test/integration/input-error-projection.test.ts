@@ -348,7 +348,8 @@ describe("O12 exact modeled Error proof projection", () => {
     expect(captured.model.reason).toBe(captured.model.reasonGraph[0]);
     expect(captured.model.reason).toBe(captured.model.reasonGraph[1].reason);
     const reasonGraph = captured.model.capturedReasonGraph;
-    expect(reasonGraph.nodes[reasonGraph.root.id].errorType).toBe("Error");
+    expect(reasonGraph.nodes[reasonGraph.root.id].errorType).toBeUndefined();
+    expect(reasonGraph.nodes[reasonGraph.root.id].nullPrototype).toBe(true);
     expect(captured.calls).toEqual(profile.expectedCalls);
     expect(captured.hostTrace).toEqual(profile.expectedHostTrace);
     expect(captured.acknowledgements).toEqual(profile.expectedAcks);
@@ -443,8 +444,8 @@ describe("O12 exact modeled Error proof projection", () => {
         const expectedMinimalOutcome = expectedMinimalJournal.calls.find(
           (call: Observation) => call.id === recorded.id
         ).outcome.data;
-        delete expectedMinimalOutcome.nodes[0].errorType;
         delete expectedMinimalOutcome.nodes[0].properties.stack;
+        expectedMinimalOutcome.nodes[0].nullPrototype = false;
         expect(expectedMinimalOutcome).toEqual(expectedMinimalData);
         expect(resumed.completed.replay).toEqual(expectedMinimalJournal);
         expect(resumed.completed.replay).not.toEqual(captured.completed.replay);
@@ -537,11 +538,14 @@ describe("O12 exact modeled Error proof projection", () => {
     });
   }
 
-  it("rejects raw Error inputs while retaining the pending snapshot", async () => {
+  it("accepts aliased raw Error inputs while retaining the pending snapshot", async () => {
     const raw = await observe("raw");
-    expect(raw.status).toBe("error");
-    expect(raw.errorProperties.name).toBe("UnhandledRejectionError");
-    expect(raw.error.message).toContain("Unsupported sandbox value at <root>: Error");
+    expect(raw.status).toBe("ok");
+    expect(raw.value).toEqual(profile.expected);
+    expect(raw.calls).toEqual(profile.expectedCalls);
+    expect(raw.hostTrace).toEqual(profile.expectedHostTrace);
+    const reasonGraph = raw.model.capturedReasonGraph;
+    expect(reasonGraph.nodes[reasonGraph.root.id].errorType).toBe("Error");
     expect(raw.saved.executionSemantics).toBe("jobs-v9");
     expect(raw.model.actualError).toBeInstanceOf(Error);
     expect(raw.requests).toEqual([]);

@@ -85,10 +85,10 @@ for (const limit of ["cpu", "memory", "output"] as const) {
         } }
       };
       const execution = createSoxCommand({ limits: limit === "output" ? { maxFileBytes: 1 } : {} }).execute(context);
-      if (limit === "cpu") await assert.rejects(async () => execution, error => error === failure);
+      if (limit !== "output") await assert.rejects(async () => execution, error => error === failure);
       else {
         assert.equal((await execution).exitCode, 1);
-        assert.ok(Buffer.concat(errors).toString().includes(limit === "memory" ? failure.message : "file write limit exceeded"));
+        assert.ok(Buffer.concat(errors).toString().includes("file write limit exceeded"));
       }
       assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
     } finally {

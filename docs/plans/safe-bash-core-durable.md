@@ -7945,3 +7945,48 @@ commands and the established hosted-builtin ownership model.
 
 Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
 The 96-hour goal remains active; do not mark it complete.
+
+### Visible declaration receipt and durable printf (2026-12-26)
+
+Visible declaration commit **1fabfe4c33** reached remote main as
+**bcd67d6855220e03432237c4f97bcac885840732**. Publisher **51908421582 passed**
+and published **0.0.228** (not the initially assumed 0.0.227). The downloaded
+65-member archive matched the source revision and SHA-512:
+`iFV2KBlO6NL9+0hzZakmNJkmcK96Pycaqk2mNm2hQFNYwfsqAZrVh3KEZUZ48evx6sM0MPBHsiBeeiTy8XHHRA==`.
+It passed **87 installed tests**, seven background-recovery scenarios and
+**298 fresh-process restarts**. Pages **51908421573 passed**; root
+**51908421661 is still running**. The temporary consumer was removed.
+
+Printf factory ownership and immutable configured limits were delivered as
+local **720c1f1dca**, remote **ba389edafb89df95b541a31415ad8b46f607ea1d**;
+publisher **51909105392 passed**, releasing **0.0.48**. Serializable formatting
+steps followed as local **8c8034d4e0**, remote
+**dc368e762e89a17ca32f3582227db128bcab3a23**. Publisher **51909503400 passed**,
+releasing **0.0.49**. Both delivery checkouts and the isolated validation checkout
+were removed after verification. The formatter's **101 TypeScript tests**, Rust
+tests, three installed-runtime script tests, lint, typechecks and build passed.
+Its downloaded 28-member archive matched its source and SHA-512:
+`P6racgOnI10ckMS0RtOpyN3zH2vCAyiQ6AZ8v9RrY3X0IC2BcA8gzxNzRt9xHGyhYPxIhYB/tDyE3oJGd8A3dQ==`.
+An empty consumer with a fresh cache passed **24 installed tests** and was removed.
+
+The durable core now pins printf **0.0.49** and implements explicit formatting,
+count-assignment and output-assignment frames. Each literal/directive advances
+the shared formatter cursor once; completed output and `%n` assignments are not
+replayed. `-v` retains bounded bytes, including NUL truncation; subscript and
+integer evaluation use AST continuations. Selected destinations survive signals.
+Factory/plugin limits and custom command ownership remain intact. Shell start
+time and locale selections survive restore. Format is now **160**.
+
+**293 new tests** cover recorded Bash assignments, prefixes, scalar/indexed/
+associative destinations, namerefs, readonly/integer attributes, raw formatting,
+help, malformed snapshots, lowered restore budgets, failed subscript unwinds,
+custom handlers and streaming recovery. **5,507 package tests**, lint, both
+typechecks and build passed. Nine scenarios passed **374 fresh-process restarts**,
+including tiny streaming pipes, early reader exit, signal retargeting and exactly
+one side-effecting subscript invocation. All fifteen remaining recorded global
+write failures now pass across every checkpoint. One native associative-prefix
+case produced nondeterministic memory bytes; those bytes are not used as an
+expected result. Deterministic conversion cases remain covered.
+
+Next: deliver this printf implementation, verify its publisher and downloaded
+artifact, and continue compatibility/recovery work within the active window.

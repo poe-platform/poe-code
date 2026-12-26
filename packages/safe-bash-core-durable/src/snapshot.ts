@@ -304,7 +304,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 159 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 160 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -489,13 +489,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !(value.frames[index + 1]?.kind === 'unwind' && (value.frames[index + 1]?.interrupt === 'parameter' || value.frames[index + 1]?.interrupt === 'readonly') && value.frames[index + 1]?.reference !== undefined)) return invalid();
     }
     if (frame.integer !== undefined) {
-      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts'].includes(String(frame.kind)) ||
+      if (!['word', 'array-assignment', 'parameter', 'read', 'read-target', 'mapfile', 'for', 'select', 'declaration', 'export', 'getopts', 'printf'].includes(String(frame.kind)) ||
         !record(frame.integer) || !shellValue(frame.integer.source) || frame.integer.value !== null && !number(frame.integer.value)) return invalid();
       const child = value.frames[index + 1];
       if (frame.integer.value === null && child?.kind !== 'integer-value') return invalid();
     }
     if (frame.binding !== undefined) {
-      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc'].includes(String(frame.kind))) return invalid();
+      if (!['word', 'array-assignment', 'declaration', 'export', 'read', 'mapfile', 'getopts', 'select', 'simple', 'coproc', 'printf'].includes(String(frame.kind))) return invalid();
       if (frame.kind === 'coproc' && !['pid', 'finish'].includes(String(frame.phase))) return invalid();
       if (frame.kind === 'select' && !['assign', 'reply', 'next', 'prompt-value', 'columns'].includes(String(frame.phase))) return invalid();
       const binding = frame.binding;
@@ -558,7 +558,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !integer(frame.local) || frame.local >= index || !record(value.frames[frame.local]?.locals) || typeof frame.name !== 'string' || !Object.hasOwn(value.frames[frame.local]!.locals as object, frame.name))) return invalid();
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
         !['expand', 'subscript', 'evaluate', 'warning', ...(frame.kind !== 'arithmetic-reference' ? ['error'] : [])].includes(String(frame.phase)) || typeof frame.unreadable !== 'boolean' ||
-        (frame.phase === 'warning' ? !arithmeticReference(frame) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind !== 'arithmetic-reference' && (frame.phase === 'evaluate' || frame.phase === 'error') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
+        (frame.phase === 'warning' ? !(arithmeticReference(frame) || frame.kind === 'binding-reference' && parent.kind === 'printf' && (frame.key === '@' || frame.key === '*') && frame.expression === frame.key && frame.arrayKind === 'indexed' && frame.evaluation === null) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind !== 'arithmetic-reference' && (frame.phase === 'evaluate' || frame.phase === 'error') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||
         frame.prefix !== (parent.kind === 'array-assignment' || parent.prefix === true) ||
         typeof frame.name !== 'string' || !identifier(frame.name) || !shellValue(frame.subscript) || !shellValue(frame.expression) || !integer(frame.reference) ||
         !references.get(JSON.stringify(joinValues([frame.name, '[', frame.subscript, ']='])))?.has(frame.reference)) return invalid();
@@ -1266,6 +1266,27 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (!record(description) || description.kind !== "file" && description.kind !== "document" || owned.has(id) || Object.values(frame.saved as object).includes(id)) return invalid();
             owned.add(id);
           }
+        } else if (frame.kind === 'printf') {
+          if (command.kind !== 'simple' || !['format', 'assign', 'write', 'finish'].includes(String(frame.phase)) || frame.prefix !== true ||
+            !values(frame.args) || frame.args.length === 0 || !variables(frame.assignments) || !record(frame.env) ||
+            Object.entries(frame.env).some(([name, value]) => !['LC_ALL', 'LC_CTYPE', 'LC_NUMERIC', 'LC_TIME', 'LANG', 'TZ'].includes(name) || typeof value !== 'string') ||
+            !record(frame.limits) || !integer(frame.limits.maxWidth) || frame.limits.maxWidth > 1_000_000 || !integer(frame.limits.maxPrecision) || frame.limits.maxPrecision > 1000 ||
+            !record(frame.cursor) || !integer(frame.cursor.offset) || !integer(frame.cursor.argument) || frame.cursor.argument < 1 ||
+            !integer(frame.cursor.passStart) || frame.cursor.passStart < 1 || frame.cursor.passStart > frame.cursor.argument ||
+            !integer(frame.cursor.count) || frame.cursor.count > Number(root.outputBytes) || frame.cursor.exitCode !== 0 && frame.cursor.exitCode !== 1 || typeof frame.cursor.stopped !== 'boolean' ||
+            frame.destination !== null && (!shellValue(frame.destination) || !identifier(frame.destination) && !references.has(JSON.stringify(joinValues([frame.destination, '='])))) ||
+            !bytes(frame.output) || !integer(frame.bytes) || frame.bytes > Number(root.outputBytes) || frame.bytes > Number(root.limits && (root.limits as Record<string, unknown>).maxReadBytes) || frame.output.length > frame.bytes ||
+            typeof frame.terminated !== 'boolean' || frame.output.includes(0) || !frame.terminated && frame.output.length !== frame.bytes ||
+            frame.destination === null && (frame.bytes !== 0 || frame.terminated) || !integer(frame.status) || frame.status > 1) return invalid();
+          const format = frame.args[frame.args[0] === '--' ? 1 : 0];
+          if (format === undefined || frame.cursor.offset > format.length || frame.cursor.passStart > Math.max(1, frame.args.length) || frame.cursor.argument > Math.max(frame.args.length, frame.cursor.passStart) + 3 * format.length ||
+            frame.args[0] !== '--' && indexValue(format, '-') === 0 && format !== '-') return invalid();
+          if (frame.target !== null && (!record(frame.target) || !shellValue(frame.target.name) || !shellValue(frame.target.value) || typeof frame.target.count !== 'boolean' ||
+            (frame.target.count ? frame.target.value !== String(frame.cursor.count) : frame.destination === null || !equalValues(frame.target.name, frame.destination) ||
+              !equalValues(frame.target.value, valueFromBytes(Uint8Array.from(frame.output)))))) return invalid();
+          if ((frame.phase === 'assign' || frame.phase === 'write') && frame.target === null || frame.phase === 'format' && frame.target !== null ||
+            frame.phase === 'write' && (!record(frame.binding) || !frame.binding.ready) || frame.integer !== undefined && frame.phase !== 'write' ||
+            frame.binding !== undefined && !['assign', 'write', 'finish'].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === 'unset') {
           if (command.kind !== 'simple' || !['subscript', 'evaluate', 'remove', 'error', 'finish'].includes(String(frame.phase)) || !values(frame.args) ||
             !integer(frame.index) || frame.index > frame.args.length || frame.mode !== null && frame.mode !== 'v' && frame.mode !== 'f' && frame.mode !== 'n' || typeof frame.options !== 'boolean' ||
@@ -2022,7 +2043,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     state.globEntries > state.limits.maxGlobEntries! || state.globBytes > state.limits.maxGlobBytes! ||
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
     state.patternSteps > state.limits.maxPatternSteps! ||
-    state.frames.reduce((sum, frame) => sum + (frame.kind === "read" || frame.kind === 'mapfile' ? frame.bytes.length : frame.kind === 'source' && frame.stream ? frame.stream.bytes.length : 0), 0) > state.limits.maxReadBytes! ||
+    [state, ...Object.values(state.tasks)].some(task => task.frames.some(frame => frame.kind === 'printf' && frame.bytes > state.limits.maxReadBytes!) || task.frames.reduce((sum, frame) => sum + (frame.kind === 'printf' ? frame.output.length : frame.kind === "read" || frame.kind === 'mapfile' ? frame.bytes.length : frame.kind === 'source' && frame.stream ? frame.stream.bytes.length : 0), 0) > state.limits.maxReadBytes!) ||
     Object.keys(state.tasks).length > state.limits.maxTasks! || state.pendingBytes > state.limits.maxPendingBytes! || state.pendingOperations > state.limits.maxPendingOperations! ||
     Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0) > state.limits.maxHereDocumentBytes! ||
     state.outputBytes < state.stdout.length + state.stderr.length + Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "capture" ? description.bytes.length : 0), 0)) return invalid();

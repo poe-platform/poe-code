@@ -96,12 +96,14 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     const char = String.fromCodePoint(source.codePointAt(at)!); at += char.length; return char;
   };
   const literal = (char: string): Node => {
-    const insensitive = flags.has("i"), folded = simpleCaseFold(char);
+    const unicode = flags.has("u"), insensitive = flags.has("i") && (unicode || char.codePointAt(0)! < 128), folded = simpleCaseFold(char);
+    if (!unicode && insensitive) return { type: "character", accepts: candidate => candidate.codePointAt(0)! < 128 && candidate.toLowerCase() === folded };
     return { type: "character", ...(insensitive ? {} : { literal: char }), accepts: candidate => insensitive ? simpleCaseFold(candidate) === folded : candidate === char };
   };
   const classEscape = (): ((char: string) => boolean) | undefined => {
     const char = source[at];
     if (char === "p" || char === "P") {
+      if (!flags.has("u")) fail("Unicode not allowed when Unicode mode is disabled");
       at++; let name: string;
       if (source[at] === "{") {
         const end = source.indexOf("}", ++at);
@@ -118,6 +120,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if (char === undefined || !"dDsSwWhH".includes(char)) return;
     at++;
     const unicode = dialect !== "yq" && flags.has("u"), lower = char.toLowerCase(), insensitive = flags.has("i");
+    if (!flags.has("u") && char !== lower) fail("pattern can match invalid UTF-8");
     const accepts = lower === "h" ? (value: string) => /^[0-9A-Fa-f]$/u.test(value) : lower === "w" ? unicode ? word : dialect === "yq" && insensitive ? (value: string) => asciiWord(simpleCaseFold(value)) : asciiWord
       : lower === "d" ? unicode ? (value: string) => /^\p{Nd}$/u.test(value) : (value: string) => value >= "0" && value <= "9"
       : unicode ? (value: string) => /^\p{White_Space}$/u.test(value) : (value: string) => (dialect === "yq" ? " \t\n\r\f" : " \t\n\r\f\v").includes(value);
@@ -148,6 +151,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       while (at < source.length && "0123456789abcdefABCDEF".includes(source[at]!) && (braced || at - begin < count)) at++;
       const hex = source.slice(begin, at), value = Number.parseInt(hex, 16);
       if (!hex || braced && source[at++] !== "}" || !braced && hex.length !== count || value > 0x10ffff || value >= 0xd800 && value <= 0xdfff) fail("Invalid hex escape", escapeStart);
+      if (!flags.has("u") && char === "x" && !braced && value > 127) fail("pattern can match invalid UTF-8", escapeStart);
       return String.fromCodePoint(value);
     }
     if (char >= "A" && char <= "Z" || char >= "a" && char <= "z") fail(`Invalid escape: \\${char}`, at - 2);
@@ -156,7 +160,10 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
   const bracket = (): Node => {
     enter(); skip();
     const negate = source[at] === "^"; if (negate) at++;
-    const insensitive = flags.has("i");
+    const insensitive = flags.has("i"), unicode = flags.has("u");
+    // Byte classes in Rust string Regex must contain only ASCII. Negation
+    // includes invalid UTF-8 bytes, including in nested bracket expressions.
+    if (!unicode && negate) fail("pattern can match invalid UTF-8");
     const token = (): { accepts: (char: string) => boolean; scalar?: string } => {
       skip();
       if (source[at] === "[") {
@@ -170,6 +177,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           };
           const negative = name.startsWith("^"), accepts = classes[negative ? name.slice(1) : name];
           if (end < 0 || !accepts) throw new ProgramError("invalid ASCII character class");
+          if (!unicode && negative) fail("pattern can match invalid UTF-8");
           const folded = dialect === "yq" && insensitive ? (c: string): boolean => accepts(c) || accepts(simpleCaseFold(c)) || c !== "ı" && [...c.toUpperCase()].length === 1 && accepts(c.toUpperCase()) : accepts;
           at = end + 2; return { accepts: negative ? c => !folded(c) : folded };
         }
@@ -184,6 +192,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           char = escaped();
         }
       } else char = scalar();
+      if (!unicode && char.codePointAt(0)! > 127) fail("Unicode not allowed in byte character classes");
       return { accepts: candidate => candidate === char, scalar: char };
     };
     const union = (): ((char: string) => boolean) => {
@@ -212,6 +221,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     at++;
     depth--;
     return { type: "character", accepts: char => {
+      if (!unicode && char.codePointAt(0)! > 127) return false;
       const lower = char.toLowerCase(), upper = char.toUpperCase();
       const found = accepts(char) || insensitive && (accepts(simpleCaseFold(char)) || char !== "ı" && [...upper].length === 1 && accepts(upper) || [...lower].length === 1 && accepts(lower));
       return negate ? !found : found;
@@ -313,7 +323,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           while (at < source.length && source[at] !== ")" && source[at] !== ":") {
             const flag = source[at++]!;
             if (flag === "-") { enabled = false; continue; }
-            if (flag === "u" && !enabled) fail("Disabling Unicode not supported", at - 1);
+            if (flag === "u" && !enabled && dialect !== "rust-regex") fail("Disabling Unicode not supported", at - 1);
             if (!"imsxUu".includes(flag)) fail(`Unknown group flag: ${source.slice(atomStart, at)}`, atomStart + 2);
             changed = true; if (enabled) flags.add(flag); else flags.delete(flag);
           }
@@ -338,7 +348,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       if (dialect === "rust-regex" && escapedChar !== undefined && "0123456789kgGKZ<>".includes(escapedChar)) {
         fail("unsupported Rust regular expression escape", at - 1);
       }
-      if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: dialect === "yq" ? asciiWord : word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
+      if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: dialect === "yq" || !flags.has("u") ? asciiWord : word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
       if (escapedChar === "A" || escapedChar === "z" || escapedChar === "Z") { at++; return { type: escapedChar === "A" ? "begin" : "end", strict: true, ...(escapedChar === "Z" ? { trailingNewlines: true } : {}) }; }
       if (escapedChar === "G" || escapedChar === "K") { at++; return { type: escapedChar === "G" ? "continue" : "reset" }; }
       if (escapedChar && escapedChar >= "0" && escapedChar <= "9") {
@@ -361,7 +371,10 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       }
       return literal(escaped());
     }
-    if (char === ".") { const all = flags.has("s"); return { type: "character", accepts: value => all || value !== "\n" }; }
+    if (char === ".") {
+      if (!flags.has("u")) fail("pattern can match invalid UTF-8", atomStart);
+      const all = flags.has("s"); return { type: "character", accepts: value => all || value !== "\n" };
+    }
     if (char === "^" || char === "$") return { type: char === "^" ? "begin" : "end", multiline: flags.has("m"), strict: true };
     if (dialect === "yq" && ("*+?".includes(char) || char === "{" && yqInterval(atomStart))) {
       let end = char === "{" ? yqInterval(atomStart)!.end : at;

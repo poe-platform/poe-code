@@ -215,6 +215,11 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
       unix.accessed ??= view.getInt32(offset, true) * 1000;
       unix.modified ??= view.getInt32(offset + 4, true) * 1000;
       unix.timestampResolution = 1000;
+      // Explicit Info-ZIP ownership takes precedence over PKWARE's legacy IDs.
+      if (!central && identifier === 0x000d && length >= 12) {
+        unix.uid = view.getUint16(offset + 8, true);
+        unix.gid = view.getUint16(offset + 10, true);
+      }
     }
     if (identifier === 0x5455) {
       if (!length) fail("ZIP truncated timestamp extra field");

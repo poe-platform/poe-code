@@ -8,6 +8,7 @@ const invoke=createComponentPolicy(native.designHtmlPolicy,{
   same:(a,b)=>a===b,gt:(a,b)=>a>b,lt:(a,b)=>a<b,ge:(a,b)=>a>=b,le:(a,b)=>a<=b,
   undefined:()=>undefined,null:()=>null,at:(value,index)=>value[index],string:value=>String(value),
   add:(a,b)=>a+b,trim:value=>value.trim(),startsWith:(value,prefix)=>value.startsWith(prefix),lower:value=>value.toLowerCase(),code:char=>char.charCodeAt(0),
+  hasControl(trimmed){for(const char of trimmed)if(invoke("urlControl",[char]))return true;return false;},
   hasChildren:node=>"children" in node,escape:escapeHtml,
   wrap:(tag,content)=>`<${tag}>${content}</${tag}>`,attribute:(key,value)=>` ${key}="${value}"`,
   heading:(node,content)=>`<h${node.depth}>${content}</h${node.depth}>`,

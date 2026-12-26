@@ -36,6 +36,7 @@ type CommandBody = (
   | { kind: "arithmetic-command"; expression: Word }
   | { kind: "arithmetic-for"; expressions: Word[]; body: number }
   | { kind: "group"; body: number }
+  | { kind: "time"; body: number; portable: boolean }
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
   | { kind: 'coproc'; words: Word[]; body: number }
@@ -925,7 +926,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (scripts[body]!.backtick) scripts[body]!.backtick!.lines = [...lines].map(([command]) => [command.offset, command.line - (inputUnit?.lineOffset ?? 0), command.endLine - (inputUnit?.lineOffset ?? 0), (command.callLine ?? command.line) - (inputUnit?.lineOffset ?? 0)]);
   }
 
-  function command(depth: number): Command {
+  function command(depth: number, timed = false): Command {
     whitespace();
     expandAlias(true);
     const offset = locations.get(offsets[position]!) ?? offsets[position]!;
@@ -937,6 +938,24 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const redirects: Redirection[] = [];
     while (keyword('!')) {
       negate = !negate; position += keyword('!'); whitespace(); expandAlias(true);
+    }
+    if (timed && keyword('time')) {
+      let portable = false;
+      while (keyword('time') || keyword('!')) {
+        if (keyword('!')) { negate = !negate; position += keyword('!'); }
+        else {
+          position += keyword('time'); whitespace();
+          if (keyword('-p')) { portable = true; position += keyword('-p'); whitespace(); }
+          if (keyword('--')) { portable = true; position += keyword('--'); }
+        }
+        whitespace(); expandAlias(true);
+      }
+      if (token('|') || token('&&')) syntax('Expected timed command');
+      const empty = position === source.length || typeof source[position] === 'string' && ';\n&)'.includes(source[position] as string) ||
+        ['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}'].some(keyword);
+      const child = empty ? null : pipeline(depth + 1), body = scripts.length;
+      scripts.push({ lists: child ? [{ commands: [child], operators: [] }] : [] });
+      return { kind: 'time', body, portable, offset, line, callLine, endLine: endLine(), negate, redirects: [] };
     }
     function redirect(): boolean {
       const combined = Boolean(token('&>'));
@@ -1417,7 +1436,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (words.length === 1 && source[position] === "(") return definition(words[0]!, functionStart, functionEnd, true);
     const reserved = words[0]?.plain ?? null;
     if (reserved === '}') syntax("Unexpected closing brace");
-    if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
+    if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[["].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (typeof source[position] === 'string' && "<>(".includes(source[position] as string)) unsupported("redirection or compound command");
     if (simpleLine !== line) {
       const pending = [...words];
@@ -1439,7 +1458,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function pipeline(depth: number): Command {
-    const commands = [command(depth)];
+    const commands = [command(depth, true)];
     while (token('|') && !token('||')) {
       position += token('|');
       if (source[position] === "&") {

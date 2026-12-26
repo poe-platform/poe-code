@@ -86,6 +86,7 @@ export function formatShell(target: { name: Value | null; body: number; substitu
         };
         put('[[ '); condition(value.root, 0); put(' ]]'); break;
       }
+      case 'time': put(value.portable ? 'time -p ' : 'time '); script(value.body, indent, false, true); break;
       case 'group':
         if ('substitution' in target && target.substitution && !functionDepth) { put('{ '); script(value.body, indent, true, true); put(' }'); }
         else { put('{ '); newline(nested); script(value.body, nested, job); newline(indent); put('}'); }

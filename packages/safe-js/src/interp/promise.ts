@@ -4,7 +4,7 @@ import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
 import { getFunctionRealmPrototype } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
-import { constructGuestProxy } from "./guest-proxy-construct.js";
+import { invokeBuiltinClosure } from "./builtin-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
 import { asyncGeneratorHandlers, rejectGeneratorQueue } from "./async-generator-driver.js";
@@ -410,24 +410,12 @@ async function createPromiseCapability(
   }
   const state: PromiseCapabilityExecutorState = {resolve: undefined, reject: undefined};
   const executor = createPromiseCapabilityExecutor(state);
-  const leaveCall = budget.enterCall();
-  try {
-    const promise = await (guestProxyStates.has(constructor)
-      ? constructGuestProxy(constructor, [executor], budget, context, constructor)
-      : constructor.construct([executor], {
-      ...context,
-      stack: context?.stack ?? [],
-      thisValue: undefined,
-      newTarget: constructor
-    }));
-    const {resolve, reject} = state;
-    if (!isSandboxClosure(resolve) || !isSandboxClosure(reject)) {
-      throw new TypeError("Promise capability requires callable resolve and reject functions.");
-    }
-    return { promise, resolve, reject };
-  } finally {
-    leaveCall();
+  const promise = await invokeBuiltinClosure(constructor, [executor], budget, context, undefined, true, constructor);
+  const {resolve, reject} = state;
+  if (!isSandboxClosure(resolve) || !isSandboxClosure(reject)) {
+    throw new TypeError("Promise capability requires callable resolve and reject functions.");
   }
+  return { promise, resolve, reject };
 }
 
 export function createPromiseCapabilityExecutor(state: PromiseCapabilityExecutorState): SandboxClosure {

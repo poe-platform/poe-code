@@ -2369,7 +2369,7 @@ export class SqliteDatabase {
   public totalChanges = 0;
   private statementChanges: { count: number; started: boolean; published: boolean } | undefined;
   public get inTransaction(): boolean {
-    return this.txSnapshot !== null || this.savepoints.size > 0;
+    return this.txSnapshot !== null || this.savepoints.length > 0;
   }
   private foreignKeyDepth = 0;
   private outerRows: Record<string, SqlValue>[] = [];
@@ -2377,7 +2377,7 @@ export class SqliteDatabase {
   private indirectSqlDepth = 0;
   private readonly preparingViews = new Set<string>();
   private txSnapshot: SnapshotState | null = null;
-  private savepoints = new Map<string, SnapshotState>();
+  private savepoints: {name: string; snapshot: SnapshotState}[] = [];
 
   private *captureSnapshot(): SqlSteps<SnapshotState> {
     const tables = new Map<string, TableDef>();
@@ -2929,7 +2929,7 @@ export class SqliteDatabase {
 
     if (first === "COMMIT" || first === "END") {
       this.txSnapshot = null;
-      this.savepoints.clear();
+      this.savepoints.length = 0;
       return null;
     }
 
@@ -2943,36 +2943,40 @@ export class SqliteDatabase {
           spIdx += 1;
         }
         const spName = (tokens[spIdx]?.value ?? "").toLowerCase();
-        const snap = this.savepoints.get(spName);
-        if (!snap) {
+        let index = this.savepoints.length - 1;
+        while (index >= 0 && this.savepoints[index]!.name !== spName) index--;
+        const savepoint = this.savepoints[index];
+        if (!savepoint) {
           throw new Error(`no such savepoint: ${spName}`);
         }
-        yield* this.restoreSnapshot(snap);
+        yield* this.restoreSnapshot(savepoint.snapshot);
+        this.savepoints.length = index + 1;
         return null;
       }
-      const snapshot = this.txSnapshot ?? this.savepoints.values().next().value;
+      const snapshot = this.txSnapshot ?? this.savepoints[0]?.snapshot;
       if (snapshot) {
         yield* this.restoreSnapshot(snapshot);
       }
       this.txSnapshot = null;
-      this.savepoints.clear();
+      this.savepoints.length = 0;
       return null;
     }
 
     if (first === "SAVEPOINT") {
       const spName = (tokens[1]?.value ?? "").toLowerCase();
-      this.savepoints.set(spName, yield* this.captureSnapshot());
+      this.savepoints.push({name: spName, snapshot: yield* this.captureSnapshot()});
       return null;
     }
 
     if (first === "RELEASE") {
       const spIdx = tokens[1]?.value.toUpperCase() === "SAVEPOINT" ? 2 : 1;
       const spName = (tokens[spIdx]?.value ?? "").toLowerCase();
-      let releasing = false;
-      for (const name of this.savepoints.keys()) {
-        if (name === spName) releasing = true;
-        if (releasing) this.savepoints.delete(name);
+      let index = this.savepoints.length - 1;
+      while (index >= 0 && this.savepoints[index]!.name !== spName) index--;
+      if (index < 0) {
+        throw new Error(`no such savepoint: ${spName}`);
       }
+      this.savepoints.length = index;
       return null;
     }
 
@@ -3016,7 +3020,7 @@ export class SqliteDatabase {
       const rollbackOnConflict = first === "INSERT" && tokens[1]?.value.toUpperCase() === "OR" &&
         tokens[2]?.value.toUpperCase() === "ROLLBACK";
       const rollbackSnapshot = rollbackOnConflict
-        ? this.txSnapshot ?? this.savepoints.values().next().value ?? (yield* this.captureSnapshot())
+        ? this.txSnapshot ?? this.savepoints[0]?.snapshot ?? (yield* this.captureSnapshot())
         : null;
       const failOnConflict = tokens[1]?.value.toUpperCase() === "OR" && tokens[2]?.value.toUpperCase() === "FAIL";
       const snapshot = this.foreignKeyDepth === 0 ? yield* this.captureSnapshot() : null;
@@ -3049,13 +3053,13 @@ export class SqliteDatabase {
           }
         }
         if (snapshot && error instanceof SqliteRaiseError && error.action === "ROLLBACK") {
-          yield* this.restoreSnapshot(this.txSnapshot ?? this.savepoints.values().next().value ?? snapshot);
+          yield* this.restoreSnapshot(this.txSnapshot ?? this.savepoints[0]?.snapshot ?? snapshot);
           this.txSnapshot = null;
-          this.savepoints.clear();
+          this.savepoints.length = 0;
         } else if (rollbackSnapshot && !(error instanceof SqliteRaiseError) && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed") {
           yield* this.restoreSnapshot(rollbackSnapshot);
           this.txSnapshot = null;
-          this.savepoints.clear();
+          this.savepoints.length = 0;
         } else if (snapshot && !(keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed")) {
           yield* this.restoreSnapshot(snapshot);
         }
@@ -3122,7 +3126,7 @@ export class SqliteDatabase {
     if (name === "foreign_keys") {
       if (arg !== undefined) {
         const u = arg.toUpperCase();
-        if (!this.inTransaction && this.savepoints.size === 0) this.foreignKeys = u === "1" || u === "ON" || u === "TRUE";
+        if (!this.inTransaction) this.foreignKeys = u === "1" || u === "ON" || u === "TRUE";
         return null;
       }
       return { columns: ["foreign_keys"], rows: [[this.foreignKeys ? 1 : 0]] };

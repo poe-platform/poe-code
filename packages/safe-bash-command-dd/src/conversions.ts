@@ -60,12 +60,16 @@ export class DdConverter {
     if (size === 1) this.buffer[this.used] = byte;
     else this.buffer.fill(byte, this.used, this.used + size);
     this.used += size;
-    if (this.used === this.buffer.length) {
-      return this.emit(this.buffer).then(() => {
-        this.used = 0;
-        return this.output(byte, count - size);
-      });
-    }
+    if (this.used === this.buffer.length) return this.flush(byte, count - size);
+  }
+
+  private async flush(byte: number, remaining: number): Promise<void> {
+    do {
+      await this.emit(this.buffer);
+      this.used = Math.min(remaining, this.buffer.length);
+      this.buffer.fill(byte, 0, this.used);
+      remaining -= this.used;
+    } while (this.used === this.buffer.length);
   }
 
   private record(byte: number): void | Promise<void> {

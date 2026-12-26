@@ -6,6 +6,41 @@ import { parseDd } from "./options.js";
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+test("padding keeps pending promises bounded across output flushes", async () => {
+  const plan = parseDd(["conv=block", "cbs=256"]);
+  assert.ok(typeof plan !== "string");
+  const stats = { inputFull: 0n, inputPartial: 0n, outputFull: 0n, outputPartial: 0n, truncated: 0n, bytes: 0n };
+  let emitted = 0;
+  const converter = new DdConverter(plan, stats, async chunk => {
+    assert.deepEqual(chunk, Uint8Array.of(32));
+    emitted++;
+  }, 1, new AbortController().signal);
+  const pending = new Set<number>();
+  let peak = 0;
+  const counting = new AsyncLocalStorage<boolean>();
+  const hook = createHook({
+    init(id, type) {
+      if (type === "PROMISE" && counting.getStore()) {
+        pending.add(id);
+        peak = Math.max(peak, pending.size);
+      }
+    },
+    promiseResolve(id) { pending.delete(id); },
+  });
+  hook.enable();
+  try {
+    await counting.run(true, async () => {
+      await converter.push(bytes("\n"));
+      await converter.finish();
+    });
+  } finally {
+    hook.disable();
+    counting.disable();
+  }
+  assert.equal(emitted, 256);
+  assert.ok(peak < 32, `retained ${peak} pending promises while flushing padding`);
+});
+
 for (const size of [64, 4096]) {
   for (const [conversion, input, output, width, truncated] of [
     ["swab", "ab".repeat(size / 2), "ba".repeat(size / 2), 0, 0n],

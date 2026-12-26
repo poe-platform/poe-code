@@ -28,17 +28,26 @@ const TYPES: [&str; 7] = [
 
 impl CompiledSchema {
     pub fn compile(schema: Value, options: CompileOptions) -> Result<Self, CompileError> {
+        let schema = Arc::new(schema);
         let mut builder = Builder::new(options)?;
-        builder.document(schema, Dialect::Modern, "https://toolcraft.invalid/root", 0)?;
-        let registry = std::mem::take(&mut builder.registry);
+        builder.document(
+            &schema,
+            Dialect::Modern,
+            "https://toolcraft.invalid/root",
+            0,
+        )?;
+        let registry: Vec<_> = std::mem::take(&mut builder.registry)
+            .into_iter()
+            .map(|(uri, schema)| (uri, Arc::new(schema)))
+            .collect();
         for (uri, schema) in &registry {
             for dialect in [Dialect::Modern, Dialect::Draft7] {
                 let document = builder.next_document;
                 builder.next_document += 1;
-                builder.document(schema.clone(), dialect, uri, document)?;
+                builder.document(schema, dialect, uri, document)?;
             }
         }
-        builder.finish().map_err(Into::into)
+        builder.finish()
     }
 }
 
@@ -49,11 +58,23 @@ struct Scope {
     pointer: Vec<u16>,
     validation_vocabulary: bool,
     document: usize,
+    document_pointer: Vec<Vec<u16>>,
 }
 
-struct Builder {
+// Borrow source trees only during compilation; runtime nodes own shallow schemas.
+struct Source<'a> {
+    schema: &'a Value,
+    pointer: Vec<u16>,
+    depth: usize,
+    validation_vocabulary: bool,
+}
+
+struct Builder<'a> {
     nodes: Vec<Node>,
     registry: Vec<(String, Value)>,
+    sources: Vec<Source<'a>>,
+    documents: HashMap<usize, Arc<Value>>,
+    pending: HashMap<usize, Vec<(usize, &'static str)>>,
     resources: HashMap<Dialect, HashMap<Arc<str>, usize>>,
     locations: HashMap<usize, HashMap<Vec<u16>, usize>>,
     anchors: HashMap<usize, HashMap<Vec<u16>, usize>>,
@@ -62,7 +83,7 @@ struct Builder {
     next_document: usize,
 }
 
-impl Builder {
+impl<'a> Builder<'a> {
     fn new(options: CompileOptions) -> Result<Self, String> {
         let mut registry = built_in_registry();
         for (uri, value) in options.registry {
@@ -94,6 +115,9 @@ impl Builder {
         Ok(Self {
             nodes: Vec::new(),
             registry,
+            sources: Vec::new(),
+            documents: HashMap::new(),
+            pending: HashMap::new(),
             resources: HashMap::new(),
             locations: HashMap::new(),
             anchors: HashMap::new(),
@@ -105,13 +129,14 @@ impl Builder {
 
     fn document(
         &mut self,
-        schema: Value,
+        schema: &'a Arc<Value>,
         dialect: Dialect,
         retrieval_uri: &str,
         document: usize,
     ) -> Result<(), CompileError> {
         let base_uri: Arc<str> =
             uri::resolve(retrieval_uri, "https://toolcraft.invalid/root")?.into();
+        self.documents.insert(document, schema.clone());
         let root = self.scan(
             schema,
             Scope {
@@ -121,6 +146,7 @@ impl Builder {
                 pointer: Vec::new(),
                 validation_vocabulary: true,
                 document,
+                document_pointer: Vec::new(),
             },
             0,
         )?;
@@ -131,7 +157,12 @@ impl Builder {
         Ok(())
     }
 
-    fn scan(&mut self, schema: Value, scope: Scope, depth: usize) -> Result<usize, CompileError> {
+    fn scan(
+        &mut self,
+        schema: &'a Value,
+        scope: Scope,
+        depth: usize,
+    ) -> Result<usize, CompileError> {
         if depth > 128 || self.nodes.len() >= 262_144 {
             return Err("Schema resource limit exceeded".into());
         }
@@ -145,7 +176,7 @@ impl Builder {
                 dialect = Dialect::Modern;
             }
         }
-        validate(&schema, dialect)?;
+        validate(schema, dialect)?;
         let declared_id = schema.get("$id").or_else(|| {
             if dialect == Dialect::Draft7 {
                 schema.get("id")
@@ -264,8 +295,22 @@ impl Builder {
                 .collect::<Result<Vec<_>, CompileError>>()?,
             _ => Vec::new(),
         };
+        self.sources.push(Source {
+            schema,
+            pointer: pointer.clone(),
+            depth,
+            validation_vocabulary: next_vocabulary,
+        });
+        for keyword in ["$ref", "$dynamicRef", "$recursiveRef"] {
+            if schema.get(keyword).is_some() {
+                self.pending
+                    .entry(scope.document)
+                    .or_default()
+                    .push((index, keyword));
+            }
+        }
         self.nodes.push(Node {
-            schema: shallow_schema(&schema),
+            schema: shallow_schema(schema),
             dialect,
             children: HashMap::new(),
             reference: None,
@@ -275,22 +320,24 @@ impl Builder {
             resource_uri,
             base_uri: base_uri.clone(),
             document: scope.document,
+            source_pointer: scope.document_pointer.clone(),
             validation_vocabulary: scope.validation_vocabulary,
             pattern,
             property_patterns,
         });
         if let Value::Object(properties) = schema {
             for (key, value) in properties {
-                let keyword = String::from_utf16_lossy(&key);
+                let keyword = String::from_utf16_lossy(key);
                 let mut children = Vec::new();
                 if MAPS.contains(&keyword.as_ref()) {
                     if let Value::Object(entries) = value {
                         for (name, child) in entries {
                             if !matches!(child, Value::Array(_)) {
                                 children.push((
-                                    child_key(&keyword, &name),
-                                    pointer_child(&pointer_child(&pointer, &key), &name),
+                                    child_key(&keyword, name),
+                                    pointer_child(&pointer_child(&pointer, key), name),
                                     child,
+                                    vec![key.clone(), name.clone()],
                                 ));
                             }
                         }
@@ -299,19 +346,27 @@ impl Builder {
                     || (keyword == "items" && matches!(value, Value::Array(_)))
                 {
                     if let Value::Array(entries) = value {
-                        for (position, child) in entries.into_iter().enumerate() {
+                        for (position, child) in entries.iter().enumerate() {
                             let name = units(&position.to_string());
                             children.push((
                                 child_key(&keyword, &name),
-                                pointer_child(&pointer_child(&pointer, &key), &name),
+                                pointer_child(&pointer_child(&pointer, key), &name),
                                 child,
+                                vec![key.clone(), name.clone()],
                             ));
                         }
                     }
                 } else if SINGLE.contains(&keyword.as_ref()) {
-                    children.push((key.clone(), pointer_child(&pointer, &key), value));
+                    children.push((
+                        key.clone(),
+                        pointer_child(&pointer, key),
+                        value,
+                        vec![key.clone()],
+                    ));
                 }
-                for (child_key, child_pointer, child) in children {
+                for (child_key, child_pointer, child, suffix) in children {
+                    let mut document_pointer = scope.document_pointer.clone();
+                    document_pointer.extend(suffix);
                     let child = self.scan(
                         child,
                         Scope {
@@ -321,6 +376,7 @@ impl Builder {
                             pointer: child_pointer,
                             validation_vocabulary: next_vocabulary,
                             document: scope.document,
+                            document_pointer,
                         },
                         depth + 1,
                     )?;
@@ -361,7 +417,11 @@ impl Builder {
             .copied()
     }
 
-    fn resolve(&self, index: usize, reference: &[u16]) -> Result<(usize, Vec<u16>), String> {
+    fn resolve(
+        &mut self,
+        index: usize,
+        reference: &[u16],
+    ) -> Result<(usize, Vec<u16>), CompileError> {
         let node = &self.nodes[index];
         let start = reference
             .iter()
@@ -407,33 +467,84 @@ impl Builder {
             if let Some(target) = target {
                 return Ok((*target, fragment));
             }
-        }
-        Err(format!(
-            "Unresolvable $ref: {}",
-            String::from_utf16_lossy(reference)
-        ))
-    }
-
-    fn finish(mut self) -> Result<CompiledSchema, String> {
-        let mut pending: HashMap<usize, Vec<(usize, &'static str)>> = HashMap::new();
-        for (index, node) in self.nodes.iter().enumerate() {
-            for keyword in ["$ref", "$dynamicRef", "$recursiveRef"] {
-                if node.schema.get(keyword).is_some() {
-                    pending
-                        .entry(node.document)
-                        .or_default()
-                        .push((index, keyword));
+            if key.first() == Some(&47) {
+                let mut value = self.sources[root].schema;
+                let mut document_pointer = self.nodes[root].source_pointer.clone();
+                let mut scope = root;
+                let mut pointer = Vec::new();
+                let mut depth = self.sources[root].depth;
+                for segment in key[1..].split(|unit| *unit == 47) {
+                    let name = unescape_pointer(segment);
+                    document_pointer.push(name.clone());
+                    value = match value {
+                        Value::Object(entries) => entries
+                            .iter()
+                            .find(|(key, _)| *key == name)
+                            .map(|(_, value)| value),
+                        Value::Array(entries) => String::from_utf16(&name)
+                            .ok()
+                            .and_then(|text| {
+                                text.parse::<usize>()
+                                    .ok()
+                                    .filter(|index| index.to_string() == text)
+                            })
+                            .and_then(|index| entries.get(index)),
+                        _ => None,
+                    }
+                    .ok_or_else(|| {
+                        format!("Unresolvable $ref: {}", String::from_utf16_lossy(reference))
+                    })?;
+                    pointer = pointer_child(&pointer, &name);
+                    if let Some(indexed) = self
+                        .locations
+                        .get(&self.nodes[scope].resource_root)
+                        .and_then(|locations| locations.get(&pointer))
+                        .copied()
+                    {
+                        scope = indexed;
+                        pointer = self.sources[indexed].pointer.clone();
+                        depth = self.sources[indexed].depth;
+                    } else {
+                        depth += 1;
+                    }
+                }
+                if schema(value) {
+                    let target = if std::ptr::eq(value, self.sources[scope].schema) {
+                        scope
+                    } else {
+                        let inherited = &self.nodes[scope];
+                        self.scan(
+                            value,
+                            Scope {
+                                dialect: inherited.dialect,
+                                base_uri: inherited.base_uri.clone(),
+                                resource_root: Some(inherited.resource_root),
+                                pointer,
+                                validation_vocabulary: self.sources[scope].validation_vocabulary,
+                                document: inherited.document,
+                                document_pointer,
+                            },
+                            depth,
+                        )?
+                    };
+                    self.locations.entry(root).or_default().insert(key, target);
+                    return Ok((target, fragment));
                 }
             }
         }
+        Err(format!("Unresolvable $ref: {}", String::from_utf16_lossy(reference)).into())
+    }
+
+    fn finish(mut self) -> Result<CompiledSchema, CompileError> {
         let mut reachable = HashSet::from([0]);
         let mut documents = std::collections::VecDeque::from([0]);
         while let Some(document) = documents.pop_front() {
-            for (index, keyword) in pending.remove(&document).unwrap_or_default() {
+            for (index, keyword) in self.pending.remove(&document).unwrap_or_default() {
                 let Some(Value::String(reference)) = self.nodes[index].schema.get(keyword) else {
                     unreachable!("validated reference");
                 };
-                let (target, fragment) = self.resolve(index, reference)?;
+                let reference = reference.clone();
+                let (target, fragment) = self.resolve(index, &reference)?;
                 let anchor = if keyword == "$dynamicRef"
                     && !fragment.is_empty()
                     && fragment.first() != Some(&47)
@@ -444,20 +555,25 @@ impl Builder {
                 } else {
                     None
                 };
-                let recursive = reference == &[35];
+                let recursive = reference == [35];
                 match keyword {
                     "$ref" => self.nodes[index].reference = Some(target),
                     "$dynamicRef" => self.nodes[index].dynamic_reference = Some((target, anchor)),
                     _ => self.nodes[index].recursive_reference = Some((target, recursive)),
                 }
                 let target_document = self.nodes[target].document;
-                if reachable.insert(target_document) {
+                if reachable.insert(target_document) || self.pending.contains_key(&target_document)
+                {
                     documents.push_back(target_document);
                 }
+            }
+            if self.pending.contains_key(&document) {
+                documents.push_back(document);
             }
         }
         Ok(CompiledSchema {
             nodes: self.nodes,
+            documents: self.documents,
             dynamic_anchors: self.dynamic_anchors,
         })
     }
@@ -470,25 +586,29 @@ fn fragment(uri: &str) -> &str {
     uri.split_once('#').map_or("", |(_, fragment)| fragment)
 }
 
+fn unescape_pointer(segment: &[u16]) -> Vec<u16> {
+    let mut unescaped = Vec::new();
+    let mut index = 0;
+    while index < segment.len() {
+        if segment[index] == 126 && matches!(segment.get(index + 1), Some(48 | 49)) {
+            unescaped.push(if segment[index + 1] == 48 { 126 } else { 47 });
+            index += 2;
+        } else {
+            unescaped.push(segment[index]);
+            index += 1;
+        }
+    }
+    unescaped
+}
+
 fn canonical_fragment(fragment: &[u16]) -> Result<Vec<u16>, String> {
-    if fragment.first() != Some(&47) {
-        return decode_segment(fragment);
+    let decoded = decode_segment(fragment)?;
+    if decoded.first() != Some(&47) {
+        return Ok(decoded);
     }
     let mut result = Vec::new();
-    for segment in fragment[1..].split(|unit| *unit == 47) {
-        let decoded = decode_segment(segment)?;
-        let mut unescaped = Vec::new();
-        let mut index = 0;
-        while index < decoded.len() {
-            if decoded[index] == 126 && matches!(decoded.get(index + 1), Some(48 | 49)) {
-                unescaped.push(if decoded[index + 1] == 48 { 126 } else { 47 });
-                index += 2;
-            } else {
-                unescaped.push(decoded[index]);
-                index += 1;
-            }
-        }
-        result = pointer_child(&result, &unescaped);
+    for segment in decoded[1..].split(|unit| *unit == 47) {
+        result = pointer_child(&result, &unescape_pointer(segment));
     }
     Ok(result)
 }
@@ -615,6 +735,14 @@ fn shallow_schema(schema: &Value) -> Value {
                         _ => unreachable!("validated array"),
                     }
                 } else if SINGLE.contains(&keyword.as_str()) {
+                    Value::Bool(true)
+                } else if matches!(value, Value::Array(_) | Value::Object(_))
+                    && !matches!(
+                        keyword.as_str(),
+                        "type" | "required" | "dependentRequired" | "const" | "enum" | "default"
+                    )
+                {
+                    // Original documents preserve these containers for projection annotations.
                     Value::Bool(true)
                 } else {
                     value.clone()
@@ -790,4 +918,58 @@ fn validate(value: &Value, dialect: Dialect) -> Result<(), String> {
         return Err("pattern must be a string.".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mcp_protocol_rust::json;
+
+    #[test]
+    fn referenced_unknown_containers_do_not_multiply_retained_payloads() {
+        let payload = "retained-pointer-payload".repeat(64);
+        let mut schema = Value::Object(vec![(units("const"), Value::String(units(&payload)))]);
+        for depth in (0..20).rev() {
+            schema = Value::Object(vec![
+                (
+                    units("$ref"),
+                    Value::String(units(&format!("#{}", "/custom".repeat(depth + 1)))),
+                ),
+                (units("custom"), schema),
+            ]);
+        }
+        let compiled = CompiledSchema::compile(schema, CompileOptions::default()).unwrap();
+        assert!(
+            compiled
+                .validate(
+                    &Value::String(units(&payload)),
+                    ValidationOptions::default()
+                )
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            !compiled
+                .validate(&Value::Bool(true), ValidationOptions::default())
+                .unwrap()
+                .is_empty()
+        );
+        let copies: usize = compiled
+            .nodes
+            .iter()
+            .map(|node| json::stringify(&node.schema).matches(&payload).count())
+            .sum();
+        assert_eq!(
+            copies, 1,
+            "compiled nodes must retain the assertion payload once"
+        );
+        let mut documents = HashSet::new();
+        let originals: usize = compiled
+            .documents
+            .values()
+            .filter(|source| documents.insert(Arc::as_ptr(source)))
+            .map(|source| json::stringify(source).matches(&payload).count())
+            .sum();
+        assert_eq!(originals, 1, "annotations must share one original document");
+    }
 }

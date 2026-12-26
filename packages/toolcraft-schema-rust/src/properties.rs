@@ -193,6 +193,25 @@ impl CompiledSchema {
         }
         *budget -= 1;
         let node = &self.nodes[id];
+        let mut original = self.documents[&node.document].as_ref();
+        for segment in &node.source_pointer {
+            original = match original {
+                Value::Object(entries) => {
+                    &entries
+                        .iter()
+                        .find(|(key, _)| key == segment)
+                        .expect("source property")
+                        .1
+                }
+                Value::Array(entries) => {
+                    &entries[String::from_utf16(segment)
+                        .expect("source index")
+                        .parse::<usize>()
+                        .expect("source index")]
+                }
+                _ => unreachable!("source container"),
+            };
+        }
         let mut value = node.schema.clone();
         if let Value::Object(entries) = &mut value {
             for (key, value) in entries {
@@ -222,6 +241,13 @@ impl CompiledSchema {
                     && let Some(child) = node.children.get(key)
                 {
                     *value = self.schema_snapshot(*child, budget)?;
+                } else if let Value::Object(properties) = original {
+                    *value = properties
+                        .iter()
+                        .find(|(name, _)| name == key)
+                        .expect("source annotation")
+                        .1
+                        .clone();
                 }
             }
         }

@@ -876,7 +876,7 @@ fn render(
             } else {
                 template.to_string()
             };
-            out.push_str(&format_commit(c, &expanded_template));
+            out.push_str(&format_commit(c, &expanded_template, None));
             if terminate {
                 out.push('\n');
             }

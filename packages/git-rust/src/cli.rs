@@ -2297,6 +2297,44 @@ pub fn execute_git_cli_with_input(
             CliResult::ok(out)
         }
         "stash" => {
+            if sub_args.first() == Some(&"list") {
+                let mut format = None;
+                let mut args = sub_args[1..].iter().copied();
+                while let Some(arg) = args.next() {
+                    if arg == "--format" {
+                        let Some(value) = args.next() else {
+                            return CliResult::err(129, "error: --format requires a value\n");
+                        };
+                        format = Some(value);
+                    } else if let Some(value) = arg.strip_prefix("--format=") {
+                        format = Some(value);
+                    }
+                }
+                if let Some(format) = format {
+                    let terminate = !format.starts_with("format:");
+                    let template = format.strip_prefix("format:")
+                        .or_else(|| format.strip_prefix("tformat:"))
+                        .unwrap_or(format);
+                    let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))
+                        .read_stash_reflogs(fs, false);
+                    let mut out = String::new();
+                    for (index, entry) in entries.iter().enumerate() {
+                        let oid = entry.split_whitespace().nth(1).unwrap_or("");
+                        let commit = match crate::read_commit(fs, &gitdir, oid) {
+                            Ok(commit) => commit,
+                            Err(e) => return CliResult::err(1, format!("error: {}\n", e.message)),
+                        };
+                        if index > 0 && !terminate {
+                            out.push('\n');
+                        }
+                        out.push_str(&format_commit(&commit, template, Some(&format!("stash@{{{index}}}"))));
+                        if terminate {
+                            out.push('\n');
+                        }
+                    }
+                    return CliResult::ok(out);
+                }
+            }
             if get_config(fs, &gitdir, "user.name").is_none() {
                 let _ = set_config(fs, &gitdir, "user.name", Some("Git User"), false);
             }
@@ -5652,6 +5690,7 @@ pub(crate) fn reset_repository(
 pub(crate) fn format_commit(
     c: &crate::commands::plumbing::ReadCommitResult,
     format: &str,
+    reflog: Option<&str>,
 ) -> String {
     let mut out = String::new();
     let mut chars = format.chars();
@@ -5664,6 +5703,10 @@ pub(crate) fn format_commit(
             Some('%') => out.push('%'),
             Some('n') => out.push('\n'),
             Some('H') => out.push_str(&c.oid),
+            Some('g') if reflog.is_some() && chars.as_str().starts_with('d') => {
+                chars.next();
+                out.push_str(reflog.unwrap());
+            }
             Some('h') => out.push_str(&c.oid[..7]),
             Some('s') => out.push_str(&crate::cli_history::subject(&c.commit.message)),
             Some(selector @ ('P' | 'p')) => out.push_str(

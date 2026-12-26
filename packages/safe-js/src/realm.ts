@@ -58,6 +58,7 @@ import {
 } from "./interp/host-capabilities.js";
 import {
   deepCopyFromSandbox,
+  allocateProducedSandboxValue,
   deepCopyToSandbox,
   cloneSandboxValue,
   isSandboxClosure,
@@ -1120,6 +1121,7 @@ class RealmState {
       const args = restored.currentScope.lookup("entryPointArgs");
       if (args.found) {
         if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
+        allocateProducedSandboxValue(args.value, this.budget);
         this.entryPointArgs = args.value;
       }
       const unobserved = restored.currentScope.lookup("unobservedPromises");
@@ -1697,6 +1699,7 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
       state = new RealmState(readRealmOptions(options, true), jobs, source, options.sourceType);
       if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
         state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {compilation: state.compilation}) as SandboxValue[];
+        allocateProducedSandboxValue(state.entryPointArgs, state.budget);
         state.budget.chargeDataUsage(measureSandboxData([state.entryPointArgs]));
       }
       if (options.sourceLocation !== undefined) state.resources.sourceLocation = options.sourceLocation;

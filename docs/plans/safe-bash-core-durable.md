@@ -7498,3 +7498,87 @@ cancellation, retained descriptors, pipe backpressure, and `yes | head -1`.
 The package remains standalone at verified release **0.0.212**; this follow-up
 changed no consumer pins. Continue monitoring CI and implementing/testing the
 core through at least **2026-12-28 04:51:24 UTC**. The goal is still active.
+
+
+### Current-shell pipeline stages (2026-12-26)
+
+Root CI **51887093366 passed** for the pointer-resolution receipt. Lastpipe
+implementation commit **1352e60f05** reached remote main as
+**b5e6713f346178e5e2f36ca8086960ffb80d7ae9**, with ancestry and package-tree
+equality verified. Delivery checkout removed. The package remains standalone;
+no consumer was changed.
+
+Snapshot format **152** retains current-shell final-stage AST frames, stdin
+restoration and producer ownership after function return or ordinary exit.
+Preceding stages still stream concurrently. Native recordings distinguish return
+(which lets the caller proceed) from break/continue (which wait). Endpoint,
+redirection, signal and nested-scope cleanup survive every-checkpoint restoration.
+The exact dependency lock now matches its already-declared published pins.
+
+**4,832 package tests**, lint, both type checks and build passed. Eight scenarios
+passed **578 fresh Node restarts**, including two-byte partial pipes and retained
+budgets. Publisher **51889599611 passed**, releasing **0.0.213** from the remote
+commit above. Downloaded SHA-512:
+`ixJ0dsuw2b02NgzRS7WchJHwn3AQY48HpWljLx4SM9NsJ/7tjaNUQ2cQGR8TnyiJ8yVxTDEemqaF210Da4N52A==`.
+The 65-member archive contains runtime output, manifest, README and license.
+Fresh-cache installation passed **115 installed tests** and the same eight
+scenarios across another **578 Node restarts**. The consumer checkout was removed.
+Root **51889599820 passed**.
+
+Follow-up native comparisons exposed producer job visibility: `jobs` can list
+lastpipe producers during the final stage and after return; explicit `wait %1`
+waits for them, while plain wait and wait-next skip them. Four tests reproduced
+missing receipts before the current uncommitted correction. Expanded checks also
+cover all-stage statuses, signals after the first stage exits, and a signal
+handler consuming job capacity between stage-admission events. That capacity
+case reproduced an invalid snapshot before adding the runtime quota check.
+Format **153**, fresh-process recovery and full verification are now delivered below.
+The 96-hour goal remains active through **2026-12-28 04:51:24 UTC**.
+
+
+### Producer job receipts and extended-pattern follow-up (2026-12-26)
+
+Job-receipt commit **4858ffecbc** reached remote main as
+**6ad9131505de4b0cf2206946410c6a63c77b7106**, with ancestry and package-tree
+equality verified. Delivery checkout removed. Lastpipe producers appear in jobs
+without becoming the current background job; explicit waits observe their saved
+statuses and pipefail rule. Whole-job signals reach remaining stages after the
+first exits. Nine focused tests cover listings, waits, status aggregation, forged
+receipts, signal cleanup, quota races and command-substitution ownership.
+
+**4,841 package tests**, lint, both type checks and build passed. Nine scenarios
+passed **707 fresh Node restarts**. Publisher **51890732405 passed**, releasing
+**0.0.214** from the remote commit above. Downloaded SHA-512:
+`R9Zi0st/QzpzsQynjI/WpHvzvow4nrun+NWtKKXc4fJj62uvD6Hn5Me0sEsD8qe1f7so22HPxUkqZl+oVsQ2jA==`.
+The 65-member archive contains runtime output, manifest, README and license.
+Fresh-cache installation passed **124 installed tests** and nine scenarios across
+another **707 Node restarts**, retaining limits and exact host-effect counts.
+The consumer directory was removed. Root **51890732744** is still running with
+no failed job observed; publication success does not establish root CI success.
+No consumer pin was changed. The 96-hour goal remains active.
+
+Next validated gap: general extended glob patterns. Added uncommitted
+`src/extglob-recovery.test.ts`, with **32 failing tests** from 16 compact Bash
+recordings, each uninterrupted and restored after every event. Cases cover
+prefix/suffix removal, replacement, empty matches, nested alternatives, case
+selection/conversion, quoted operators, option scope, pathname expansion and
+hidden files. No implementation changes yet. Reference recordings are temporarily
+in `out/durable-extglob-reference.json` and `out/durable-extglob-path-reference.json`;
+fixtures are already embedded in the test file. Purge the recordings after use.
+
+Implementation should extend the existing matcher and AST parser, retain extglob
+in shell environments and per-source parsing metadata (including streamed source),
+and retain it in glob frames. The next snapshot version is **154**. Preserve
+Bash's parse-time grammar selection separately from runtime matching: `shopt -s
+extglob` affects following input units, while an already-parsed function's patterns
+use the option current at execution. Conditional comparisons retain their implicit
+extended matching. Reuse the matcher endpoint sets for leftmost-longest replacement
+without replay or unbounded backtracking; keep all work charged to pattern limits.
+
+Pathname period rules need branch-aware matching: `@(.hidden|*)` includes `.hidden`
+and ordinary files but excludes `.other`; `?(a).hidden` and `*(a).hidden` can match
+`.hidden`; `!(a).hidden`, `*@(a|.hidden)` and `[.]hidden` cannot. Quoted fragments are
+already escaped character-by-character in `parse.ts` expansion. Do not add a loose
+"pattern contains dot" shortcut. Add tests for those period rules, malformed and
+oversized nesting, signal option changes after glob selection, sourced/evaluated
+input and fresh-process restore before delivery.

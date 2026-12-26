@@ -20,7 +20,7 @@ class Buffer extends Uint8Array {
   static from(value, encodingOrOffset, length) {
     if (typeof value === "string") return new Buffer(__safeBashBuffer.encode(value, encodingOrOffset));
     if (value instanceof ArrayBuffer) return new Buffer(value, encodingOrOffset, length);
-    if (Array.isArray(value) || value instanceof Uint8Array) return new Buffer(value);
+    if (Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView))) return new Buffer(value);
     if (value && value.type === "Buffer" && Array.isArray(value.data)) return new Buffer(value.data);
     throw new TypeError("Buffer.from requires a string, byte array or ArrayBuffer");
   }

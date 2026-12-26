@@ -4,7 +4,7 @@ import {AsyncLocalStorage} from "#safe-js-platform";
 import type { Module } from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
-import {createModuleNamespace, moduleNamespaceBindings} from "../interp/module-namespace.js";
+import {createModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes} from "../interp/module-namespace.js";
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
@@ -206,6 +206,9 @@ export class SourceModuleGraph {
       this.evaluationStack.push(record);
     }
     for (const [key, result] of snapshot.requests) {
+      const requestDataSize = this.requestDataSize + key.length + 1;
+      this.options.budget?.setRetainedDataUsage(this.requests, requestDataSize);
+      this.requestDataSize = requestDataSize;
       const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
       void request.catch(() => undefined);
       this.requests.set(key, request);
@@ -302,6 +305,7 @@ export class SourceModuleGraph {
       await this.loadGraph(entry);
       if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
       else await this.link(entry);
+      this.resume();
       await this.evaluate(entry);
       await this.jobs.drain();
       return this.namespace(entry);
@@ -371,7 +375,6 @@ export class SourceModuleGraph {
   }
 
   async evaluateSource(source: SourceModule, beforeEvaluation?: (module: Module) => void): Promise<SandboxObject> {
-    if (this.restored && this.entry !== undefined) source = {id: this.entry, source: source.source};
     this.entry = source.id;
     this.resume();
     const entry = this.options.serializePreparation
@@ -632,6 +635,7 @@ export class SourceModuleGraph {
         ...[...bindings.values()].flatMap(binding => "namespace" in binding ? [binding.namespace] : [])];
     });
     moduleNamespaceBindings.set(record.namespace, links);
+    moduleNamespaceScopes.set(record.namespace, record.scope);
     return record.namespace;
   }
 

@@ -5,6 +5,7 @@ import type { SandboxObject, SandboxValue } from "./values.js";
 
 const namespaces = new WeakSet<object>();
 export const moduleNamespaceBindings = new WeakMap<object, Map<string, {scope: Scope; name: string}>>();
+export const moduleNamespaceScopes = new WeakMap<object, Scope>();
 export const moduleNamespaceRetainedValues = new WeakMap<object, () => Iterable<unknown>>();
 
 export function isSandboxModuleNamespace(value: unknown): value is SandboxObject {

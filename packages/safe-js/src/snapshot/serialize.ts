@@ -235,6 +235,7 @@ export type SerializeInput = {
 
 export type SerializedSnapshot = {
   sourceHash: string;
+  rootScope?: SerializedReferenceValue;
   sourceType?: "module";
   currentAstNodeId: number;
   scopeChain: SerializedScopeFrame[];

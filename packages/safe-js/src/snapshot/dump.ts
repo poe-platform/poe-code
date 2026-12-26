@@ -1,6 +1,7 @@
 import type { HostCallbackContext } from "../interp/host-callback-context.js";
 
 import type { RunResult, RunSnapshot } from "../run.js";
+import type { SafeJSRealm } from "../realm.js";
 import { serializeSafeJSSnapshot } from "./dump-format.js";
 import { SandboxError } from "../interp/budget.js";
 import { SnapshotNotReadyError } from "./not-ready.js";
@@ -25,14 +26,14 @@ export type RunLifecycle = {
   hostCallbackDepth: number;
 };
 
-type DumpableRunResult = Promise<RunResult> & {
-  [RUN_DUMP_CONTROLLER]?: DumpController;
+type DumpableRunResult = {
+  [RUN_DUMP_CONTROLLER]?: Pick<DumpController, "requestSnapshot" | "requestCurrentSnapshot">;
 };
 
-export function attachDumpController(
-  result: Promise<RunResult>,
-  controller: DumpController
-): Promise<RunResult> {
+export function attachDumpController<T extends object>(
+  result: T,
+  controller: Pick<DumpController, "requestSnapshot" | "requestCurrentSnapshot">
+): T {
   Object.defineProperty(result, RUN_DUMP_CONTROLLER, {
     configurable: false,
     enumerable: false,
@@ -231,7 +232,7 @@ function isDataBudgetError(error: unknown): boolean {
 }
 
 export function dump(
-  result: Pick<RunResult, "snapshot"> | PromiseLike<RunResult>,
+  result: Pick<RunResult, "snapshot"> | PromiseLike<RunResult> | SafeJSRealm,
   options: DumpOptions = {}
 ): Promise<string> {
   const controller = readDumpController(result);
@@ -258,7 +259,7 @@ export function dump(
 }
 
 export function dumpCurrent(
-  result: Pick<RunResult, "snapshot"> | PromiseLike<RunResult>
+  result: Pick<RunResult, "snapshot"> | PromiseLike<RunResult> | SafeJSRealm
 ): Promise<string> {
   const controller = readDumpController(result);
 
@@ -281,7 +282,7 @@ function hasSnapshot(value: unknown): value is Pick<RunResult, "snapshot"> {
   );
 }
 
-function readDumpController(value: unknown): DumpController | undefined {
+function readDumpController(value: unknown): DumpableRunResult[typeof RUN_DUMP_CONTROLLER] {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }

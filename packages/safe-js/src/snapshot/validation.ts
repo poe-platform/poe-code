@@ -320,12 +320,12 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expressions" ? "expression" : "data";
-    const scopeField = (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
+    const scopeField = (role === "root" && key === "rootScope") || (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
       (record.kind === "scope-frame" && key === "parent") ||
-      (record.kind === "source-module-graph" && key === "scope") ||
+      ((record.kind === "source-module-graph" || record.kind === "module-namespace") && key === "scope") ||
       (record.kind === "construction-environment" && key === "thisScope") ||
       ((record.kind === "guest-function" || record.kind === "guest-class" || record.kind === "mapped-arguments") && key === "scope") ||
       (record.kind === "guest-generator" && ["scope", "closureScope", "suspendedScope"].includes(key))
@@ -444,6 +444,13 @@ export function validateInterpreterSnapshot(
   const promises = requireArray(root.pendingPromises, "$.pendingPromises", state);
   const moduleBindings = requireRecord(root.moduleBindings, "$.moduleBindings");
   const heap = root.heap === undefined ? Object.create(null) : requireRecord(root.heap, "$.heap");
+
+  if (root.rootScope !== undefined) {
+    const reference = requireRecord(root.rootScope, "$.rootScope");
+    const id = requireSafeInteger(reference.id, "$.rootScope.id", 1);
+    if (reference.kind !== "ref" || (heap[String(id)] as {kind?: unknown} | undefined)?.kind !== "scope-frame")
+      fail("invalidValue", "$.rootScope", "expected a scope frame reference");
+  }
 
   if (calls.length > limits.maxCallDepth) {
     fail("budgetExceeded", "$.callStack", `exceeds call-depth limit ${limits.maxCallDepth}`);

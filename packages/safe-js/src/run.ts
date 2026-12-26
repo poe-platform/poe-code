@@ -249,6 +249,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           ? undefined
           : restore(options.snapshot, { source,
             ...(options.importSpecifiers ? { importSpecifiers: options.importSpecifiers } : {}) }, operation.owner);
+      if (restoredSnapshot?.realm !== undefined)
+        throw new TypeError("Use createRealm to restore a persistent realm snapshot.");
       if ((options.sourceType ?? restoredSnapshot?.sourceType) === "module") {
         moduleController = new AbortController();
         if (parentSignal?.aborted) abortModule();
@@ -534,6 +536,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
           let snapshotIteration = 0;
           let restoredEntryPoint = false;
+          let moduleEntryId = filename;
           const onRestoredYield: NonNullable<import("./interp/async.js").AsyncEvaluationContext["onYield"]> = point => {
             const capture = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
               bindings: executionScope.snapshot().bindings, execution: executionFrame,
@@ -562,7 +565,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
             const graphBinding = restored.currentScope.lookup("moduleGraph");
             if (sourceGraph !== undefined && graphBinding.found) {
-              sourceGraph.restore(graphBinding.value as unknown as SourceModuleGraphSnapshot);
+              const graph = graphBinding.value as unknown as SourceModuleGraphSnapshot;
+              sourceGraph.restore(graph);
+              moduleEntryId = graph.entry ?? filename;
             }
             const binding = restored.currentScope.lookup("execution");
             if (sourceGraph === undefined) {
@@ -591,7 +596,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           }
 
           if (sourceGraph !== undefined && !durable) sourceGraph.register({id: filename, source}, parsedSource);
-          const moduleEvaluation = sourceGraph?.evaluateSource({id: filename, source});
+          const moduleEvaluation = sourceGraph?.evaluateSource({id: moduleEntryId, source});
           if (sourceGraph !== undefined) publishCheckpoint(() => createRunSnapshot({executionSemantics,
             bindings: {}, clock: options.clock, hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random, sourceHash}));
           const topLevelResult: InterpreterResult = sourceGraph === undefined ? await interpret(createExecutableNode(module), {

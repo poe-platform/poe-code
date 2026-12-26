@@ -579,7 +579,7 @@ export async function interpret(
             notify?.(checkpoint);
           });
           if (driver.phase === "waiting" && driver.generator !== undefined &&
-            getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint !== true) options.onSuspend();
+            getGeneratorOrigin(driver.generator)?.checkpoint !== true) options.onSuspend();
         }
       }
       execution ??= startAsyncFunction(async () => {
@@ -711,14 +711,13 @@ export async function evaluateNode(
 ): Promise<EvaluationResult> {
   const checkpointRoot = context.checkpointRoot;
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
-    context.functionEnvironment?.classInitializer !== true &&
-    (context.asyncFunctionFrame === undefined || getGeneratorOrigin(context.asyncFunctionFrame)?.syncFrame !== undefined);
+    context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   const resumingCall = resumedExpression !== undefined && "frame" in resumedExpression && resumedExpression.frame !== undefined;
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
-      (node === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
+      (node === checkpointRoot || context.activeExpressionRoot === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions);
@@ -729,7 +728,7 @@ export async function evaluateNode(
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
   }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint || context.activeExpressionRoot === checkpointRoot);
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -753,8 +752,8 @@ export async function evaluateNode(
     };
   }
 
-  // Parameter initialization can still reach the body-entry checkpoint. Once an
-  // expression root starts, its children need native pauses between effects.
+  // Expression bodies use the same saved continuations between effects as
+  // statement bodies, including after an await resumes the frame.
   if (node === checkpointRoot && !node.type.endsWith("Statement") &&
       node.type !== "VariableDeclaration" && node.type !== "ClassDeclaration")
     context = {...context, activeExpressionRoot: node};
@@ -5073,7 +5072,6 @@ function createCallContinuation(
   const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      (context.asyncFunctionFrame !== undefined && getGeneratorOrigin(context.asyncFunctionFrame)?.syncFrame === undefined) ||
       node.nodeId === undefined || (!evalCall && functionNode === undefined)
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;

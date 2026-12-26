@@ -5,7 +5,7 @@ import { invokeBuiltinClosure } from "./builtin-call.js";
 import { awaitSandboxValue } from "./cancel.js";
 import { createSandboxPromise, createSandboxClosure, getPromiseProperties, isSandboxClosure, isSandboxPromise, measureSandboxData } from "./values.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability } from "./promise.js";
-import { promiseContinuations, promiseReactionResults, promiseProducers, trackPromiseContinuation, promiseAdoptions, promiseAdoptionBridges, promiseAdoptionResolvers } from "./promise-continuations.js";
+import { promiseContinuations, promiseReactionResults, promiseProducers, trackPromiseContinuation, thenableContinuations } from "./promise-continuations.js";
 
 it("records pending capabilities and their reaction links, then releases settled metadata", async () => {
   const budget = new Budget();
@@ -119,22 +119,14 @@ it("records the locked resolution input while adoption is pending", async () => 
       const [first, second, resolve] = values;
       assert(isSandboxPromise(first) && isSandboxPromise(second) && isSandboxClosure(resolve));
       expect(promiseContinuations.get(first)).toMatchObject({kind: "capability", state: {settled: true}, resolution: {status: "fulfilled", value: second}});
-      const token = promiseAdoptions.get(first);
-      assert(token !== undefined);
-      const bridge = promiseAdoptionBridges.get(token);
-      assert(bridge !== undefined);
-      expect(bridge.source).toBe(second);
-      expect(bridge.owner).toBe(first);
-      expect(bridge.settled).toBe(false);
-      expect(promiseAdoptionResolvers.get(bridge.resolve)).toEqual({bridge: token, action: "fulfilled"});
-      expect(promiseAdoptionResolvers.get(bridge.reject)).toEqual({bridge: token, action: "rejected"});
-      expect(Object.keys(token)).toEqual([]);
+      const adoption = thenableContinuations.get(first);
+      assert(adoption !== undefined);
+      expect(adoption).toMatchObject({source: second, owner: first, completed: false});
+      expect(adoption.settlement).toBeUndefined();
       await invokeBuiltinClosure(resolve, [7], budget, undefined, undefined);
       expect(await awaitSandboxValue(first, undefined, budget)).toBe(7);
-      expect(promiseAdoptions.has(first)).toBe(false);
-      expect(promiseAdoptionBridges.has(token)).toBe(false);
-      expect(promiseAdoptionResolvers.has(bridge.resolve)).toBe(false);
-      expect(promiseAdoptionResolvers.has(bridge.reject)).toBe(false);
+      expect(thenableContinuations.has(first)).toBe(false);
+      expect(adoption).toMatchObject({completed: true, settlement: {state: "fulfilled", value: 7}});
       return true;
     })())
   });

@@ -21,14 +21,15 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
 
 export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState): Value {
   work(name.length + 1);
-  if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || variable.kind === 'srandom' && variable.value === undefined)) return '';
+  if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined)) return '';
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && format === 'declaration') sampleDynamic(variable, environment);
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
-    const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
+    const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
     const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
     return joinValues([prefix, '=', output, '\n']);
   }

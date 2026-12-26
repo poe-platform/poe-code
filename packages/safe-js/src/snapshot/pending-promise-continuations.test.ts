@@ -1,4 +1,6 @@
 import { assert, expect, it } from "vitest";
+import legacyAdoption from "../../test/fixtures/promise-adoption-v236.json" with {type: "json"};
+import type {SerializedSnapshot} from "./serialize.js";
 import { run } from "../run.js";
 import { Budget } from "../interp/budget.js";
 import { invokeBuiltinClosure } from "../interp/builtin-call.js";
@@ -38,12 +40,8 @@ it.each([
 });
 
 it.each(["missing-callbacks", "wrong-action"])("rejects incomplete adoption bridges: %s", async mutation => {
-  const source = "const first=Promise.withResolvers();const second=Promise.withResolvers();first.resolve(second.promise);return ()=>[first,second]";
-  const result = await run(source);
-  assert(result.ok);
-  const snapshot = serialize({source, currentAstNodeId: 1,
-    scopeChain: [{id: "module", bindings: {read: result.returnValue as RuntimeSnapshotValue}}],
-    callStack: [], pendingPromises: [], moduleBindings: {}});
+  const source = legacyAdoption.source;
+  const snapshot = structuredClone(legacyAdoption.snapshot) as SerializedSnapshot;
   assert(snapshot.heap !== undefined);
   const reaction = Object.values(snapshot.heap).find(node => node.kind === "promise-reaction");
   assert(reaction?.kind === "promise-reaction");
@@ -89,4 +87,13 @@ it.each([1, 2])("rejects a cyclic graph of %i promise reactions", async count =>
   }
   expect(() => restore(JSON.parse(JSON.stringify(snapshot)), {source, budget: new Budget()}))
     .toThrow("Cyclic promise reaction source graph");
+});
+
+
+it("restores a promise adoption captured by the published 1.0.236 runtime",async()=>{
+  const {source,snapshot}=legacyAdoption;
+  const budget=new Budget();
+  const read=restore(snapshot as SerializedSnapshot,{source,budget}).currentScope.lookup("read").value;
+  assert(isSandboxClosure(read));
+  expect(await awaitSandboxValue(await invokeBuiltinClosure(read,[],budget,undefined,undefined),undefined,budget)).toBe(7);
 });

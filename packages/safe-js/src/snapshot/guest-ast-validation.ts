@@ -50,6 +50,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const entryPointArgs = (record.executionRoot as {entryPointArgs?: number} | undefined)?.entryPointArgs;
   const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
+  const checkpoint = record.checkpoint === true || (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true;
+  const expressionBody = record.executionRoot === undefined && (functionNode.body as {type?: string} | undefined)?.type !== "BlockStatement";
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
       ? (functionNode.generator === true
@@ -90,7 +92,6 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const frame = pending.pop()!;
     if (frame.value === null || typeof frame.value !== "object") continue;
     const node = frame.value as Record<string, unknown>;
-    if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String(node.type))) continue;
     let blocks = frame.blocks;
     if (node.type === "BlockStatement" && typeof node.nodeId === "number") blocks = new Set([...blocks, node.nodeId]);
     const cases = node.type === "SwitchStatement" ? node.cases as Array<{consequent:unknown[]}> : undefined;
@@ -102,14 +103,15 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
-    const checkpointBoundary = ((record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true || record.syncFrame !== undefined) &&
-      (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
-        (record.syncFrame !== undefined && node === functionNode.body));
+    const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
+      (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
+        (node === functionNode.body));
     const iteratorBoundary = representedAsync && node.type === "ForOfStatement" && node.await === true &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
-    if ((node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
+    if ((checkpoint ? checkpointBoundary || callBoundary :
+        node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
         (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
@@ -139,6 +141,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (iteratorBoundary && typeof node.nodeId === "number")
         yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:(record.expressionStates as Record<string, {phase:string}>)[String(node.nodeId)]!.phase,async:true}]]);
     }
+    if (["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String(node.type))) continue;
     if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && typeof node.nodeId === "number") {
       const id = node.nodeId;
       let parentClassId: number | undefined;
@@ -370,7 +373,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid eval frame scope.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
-          (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
+          (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
             (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||

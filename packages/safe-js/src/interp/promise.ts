@@ -992,7 +992,12 @@ export function enqueueThenableInvocation(
   const job = callInPromiseJob(then, bridge.resolvers, bridge.state.source, bridge.invocation,
     options.context, options.budget, undefined, bridge.state);
   if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);
-  void job.catch(bridge.rejectNative);
+  void job.then(({value}) => {
+    if (isSandboxPromise(value)) void value.promise.catch(error => {
+      if (error instanceof SandboxError && (error.code === "budgetExceeded" || error.code === "reentry"))
+        bridge.rejectNative(error);
+    });
+  }, bridge.rejectNative);
 }
 
 export function createThenableBridge(
@@ -1301,31 +1306,7 @@ function resolvePromiseResult(
   }
   const then = getSandboxPropertyDescriptor(result, "then", budget)?.value ?? getPromiseMember("then", budget);
   if (!isSandboxClosure(then)) return Promise.resolve(result);
-  const {bridge} = createPromiseAdoptionBridge(result, budget, self, context);
-  runPromiseJob(async () => {
-      try {
-        const completion = await callPromiseClosure(
-          then,
-          [bridge.resolve, bridge.reject],
-          result,
-          budget,
-          context
-        );
-        if (isSandboxPromise(completion)) {
-          completion.promise.catch((reason: unknown) => {
-            if (
-              reason instanceof SandboxError &&
-              (reason.code === "budgetExceeded" || reason.code === "reentry")
-            ) {
-              bridge.rejectNative(reason);
-            }
-          });
-        }
-      } catch (error) {
-        bridge.reject.call([error as SandboxValue]);
-      }
-    }).catch(bridge.rejectNative);
-  return bridge.promise;
+  return resolveThenable(result, then, {budget, self, context});
 }
 
 function isSelfResolution(result: SandboxValue, self: SandboxPromise | undefined): boolean {

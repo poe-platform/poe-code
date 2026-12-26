@@ -126,7 +126,6 @@ export type AsyncEvaluationContext = {
   asyncGenerator?: boolean;
   asyncGeneratorFrame?: SandboxGenerator;
   asyncFunction?: boolean;
-  asyncFunctionFrame?: SandboxGenerator;
   captureGeneratorScope?: (scope: Scope, blocks?: ReadonlyMap<number, Scope>, completions?: ReadonlyMap<number, import("./exceptions.js").CompletionResult>, expressions?: ReadonlyMap<number, import("./generator-expression-state.js").GeneratorExpressionState>, statements?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>) => void;
   statementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
   restoredStatementCompletions?: ReadonlyMap<number, import("./statement-completion.js").StatementCompletionState>;
@@ -235,8 +234,8 @@ export function createInterpretedClosure(
   let ownsCaptureContext = false;
   // Calls install their own callee. Keeping the creating invocation's callee
   // would retain its properties outside this closure's lexical captures.
-  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined || context.asyncFunctionFrame !== undefined)
-    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined, asyncFunctionFrame: undefined};
+  if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
+    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined};
   if (node.type !== "ArrowFunctionExpression") {
     context = { ...context, functionEnvironment: { homeObject } };
     ownsCaptureContext = true;
@@ -330,8 +329,7 @@ export function createInterpretedClosure(
           const frameContext: AsyncEvaluationContext = {
             ...executionContext, asyncFunction: true, asyncGenerator: false, asyncGeneratorFrame: undefined,
             ...(callContext?.executeSyncFrame === undefined ? {} : {
-              rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint,
-              asyncFunctionFrame: generator
+              rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint
             }),
             functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
             generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
@@ -346,7 +344,8 @@ export function createInterpretedClosure(
           };
           const scope = await createClosureScope(node, args, callContext?.thisValue, frameContext, evaluateNode, origin);
           origin.scope = scope;
-          const result = await evaluateNode(node.body, {...frameContext, scope});
+          const result = await evaluateNode(node.body, {...frameContext, scope, rootNode: node.body, checkpointRoot: node.body,
+            shouldCheckpoint: callContext?.shouldCheckpoint ?? executionContext.shouldCheckpoint});
           const value = "hasValue" in result && result.hasValue ? result.value : undefined;
           if (invocationContext.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
             reconcileCompiledValues(invocationContext.budget, [...scope.retainedDataRoots(), value], compilation, parent, [value]);

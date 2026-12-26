@@ -462,7 +462,7 @@ export function restore(
         for (const value of state.heapValueById.values()) {
           const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
           if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
-          if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint) {
+          if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.checkpoint) {
             bindAsyncFunctionSignal(driver, state.signal, budget);
             void runPromiseJob(() => {
               const aborted = state.signal?.aborted === true;
@@ -2160,7 +2160,7 @@ function restoreGuestGenerator(
     scriptScope: serialized.executionRoot?.script && serialized.syncFrame === undefined ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
     onYield: state.onYield, onAwaitReady: state.onAwaitReady,
-    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame ? body : state.rootNode,
+    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction ? body : state.rootNode,
     callStack: serialized.syncFrame === undefined ? [] : [...serialized.syncFrame.stack], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
@@ -2178,13 +2178,12 @@ function restoreGuestGenerator(
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
       const evaluationContext: AsyncEvaluationContext = {
-        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
         asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
-        asyncFunctionFrame: serialized.asyncFunction && serialized.syncFrame !== undefined ? generator : undefined,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),
-        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.syncFrame !== undefined || serialized.executionRoot?.checkpoint } } : {}),
+        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.syncFrame !== undefined || serialized.checkpoint || serialized.executionRoot?.checkpoint } } : {}),
         captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
           origin.suspendedScope = current; origin.blockScopes = blocks; origin.finallyCompletions = completions;
           origin.expressionStates = expressions; origin.statementCompletions = statements;
@@ -2220,7 +2219,11 @@ function restoreGuestGenerator(
     origin.resultPrototype = deserializeValue(serialized.resultPrototype, state) as object | null;
   origin.asyncFunction = serialized.asyncFunction;
   origin.syncFrame = serialized.syncFrame === undefined ? undefined : {stack: [...serialized.syncFrame.stack]};
-  origin.executionRoot = serialized.executionRoot === undefined ? undefined : {...serialized.executionRoot};
+  origin.checkpoint = serialized.checkpoint ?? serialized.executionRoot?.checkpoint;
+  if (serialized.executionRoot !== undefined) {
+    const {checkpoint: ignoredCheckpoint, ...root} = serialized.executionRoot;
+    origin.executionRoot = root;
+  }
   origin.awaitPhase = serialized.awaitPhase;
   origin.suspendedScope = suspendedScope;
   origin.blockScopes = blockScopes;

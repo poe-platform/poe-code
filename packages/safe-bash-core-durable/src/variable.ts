@@ -9,7 +9,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'seconds'; value: string; unassigned?: true; integer?: false } | { kind: 'srandom'; value?: Value; unassigned?: true; integer?: false } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
+export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'seconds'; value: string; unassigned?: true; integer?: false } | { kind: 'srandom'; value?: Value; unassigned?: true; integer?: false } | { kind: 'epoch-seconds'; value?: string; unassigned?: true } | { kind: 'epoch-realtime'; value?: string; unassigned?: true } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
 export interface VariableState {
   random: { seed: number; last: number };
@@ -38,14 +38,20 @@ function nextRandom(random: { seed: number; last: number }): string {
 }
 
 /** Sampling updates the cached binding before an execution boundary can be exposed. */
-export function sampleDynamic(variable: Extract<Variable, { kind: 'random' | 'srandom' | 'seconds' }>, environment?: VariableState): string {
+export function sampleDynamic(variable: Extract<Variable, { kind: 'random' | 'srandom' | 'seconds' | 'epoch-seconds' | 'epoch-realtime' }>, environment?: VariableState): string {
+  if (variable.kind === 'epoch-seconds') return variable.value = String(Math.floor(Date.now() / 1000));
+  if (variable.kind === 'epoch-realtime') {
+    const origin = performance.timeOrigin, milliseconds = Math.floor(origin);
+    const microseconds = BigInt(milliseconds) * 1000n + BigInt(Math.floor((origin - milliseconds + performance.now()) * 1000));
+    return variable.value = String(microseconds / 1000000n) + '.' + String(microseconds % 1000000n).padStart(6, '0');
+  }
   delete variable.integer;
   return variable.value = variable.kind === 'seconds' ? String(BigInt.asIntN(64, BigInt(environment!.seconds.initial) + BigInt(Math.floor(Date.now() / 1000) - environment!.seconds.origin)))
     : variable.kind === 'random' ? nextRandom(environment!.random) : String(crypto.getRandomValues(new Uint32Array(1))[0]!);
 }
 
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void, environment?: VariableState): [Value, Value][] {
-  if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? [] : [['0', sampled]]; }
+  if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds' || value.kind === 'epoch-seconds' || value.kind === 'epoch-realtime')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? [] : [['0', sampled]]; }
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.unassigned)) return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
   if (value.kind === 'pid') return [['0', value.value = value.pid]];
@@ -91,13 +97,13 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  if (typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? undefined : sampled; }
+  if (typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds' || value.kind === 'epoch-seconds' || value.kind === 'epoch-realtime')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? undefined : sampled; }
   return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'command' ? value.value = value.current : value.kind === 'shell-name' || value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void, environment?: VariableState): void {
   let previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
-  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'seconds')) previous = sampleDynamic(previous, environment);
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'seconds' || previous.kind === 'epoch-seconds' || previous.kind === 'epoch-realtime')) previous = sampleDynamic(previous, environment);
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
@@ -163,6 +169,9 @@ export function writeVariable(variables: Variables, name: string, value: Variabl
   }
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'srandom' && (typeof value === 'string' || Array.isArray(value))) {
     previous.value = value; delete previous.unassigned; return;
+  }
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'epoch-seconds' || previous.kind === 'epoch-realtime') && (typeof value === 'string' || Array.isArray(value))) {
+    delete previous.unassigned; return;
   }
   if (isArrayVariable(previous) && previous.callStack) return;
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'shell-name' && (typeof value === 'string' || Array.isArray(value))) value = { kind: 'shell-name', value };

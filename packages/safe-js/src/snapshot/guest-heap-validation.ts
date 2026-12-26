@@ -1170,7 +1170,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   } else if (node.kind === "async-function-driver") {
     fields(node, ["kind", "generator", "capability", "phase", "generation"]);
     const generator = reference(node.generator, ["guest-generator"]);
-    if (generator.asyncFunction !== true || generator.syncFrame !== undefined || !["waiting", "done"].includes(String(node.phase))) throw new TypeError("Invalid async function frame.");
+    if (generator.asyncFunction !== true || generator.syncFrame !== undefined || !["waiting", "done"].includes(String(node.phase)) ||
+        (node.phase === "done" && generator.state !== "done") ||
+        ((generator.checkpoint === true || (generator.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true) && node.phase !== "waiting"))
+      throw new TypeError("Invalid async function frame.");
     integer(node.generation);
     const capability = record(node.capability);
     fields(capability, ["promise", "resolve", "reject"]);
@@ -1184,6 +1187,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     fields(node, ["kind", "driver", "action", "generation", "state"]);
     const driver = reference(node.driver, ["async-function-driver"]);
     if ((node.action !== "fulfilled" && node.action !== "rejected") || integer(node.generation) > integer(driver.generation)) throw new TypeError("Invalid async function handler.");
+    const generator = reference(driver.generator, ["guest-generator"]);
+    if (node.generation === driver.generation && (generator.checkpoint === true || (generator.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true))
+      throw new TypeError("Checkpoint frame has an active await reaction.");
     state(node.state);
   } else if (node.kind === "async-cleanup-handler") {
     fields(node, ["kind", "cleanup", "action", "generation", "state"]);
@@ -1358,7 +1364,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "checkpoint", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
     sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
@@ -1393,6 +1399,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.objectState !== undefined || node.resultPrototype !== undefined)
         throw new TypeError("Invalid synchronous function frame.");
     }
+    if (node.checkpoint !== undefined && (node.checkpoint !== true || node.asyncFunction !== true || node.state !== "suspended" || node.syncFrame !== undefined))
+      throw new TypeError("Invalid execution checkpoint.");
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
       fields(root, [], ["strict", "script", "moduleInstantiated", "entryPointArgs", "checkpoint"]);

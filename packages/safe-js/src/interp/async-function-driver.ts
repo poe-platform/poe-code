@@ -140,22 +140,22 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     const generator = driver.generator;
     if (generator === undefined) throw new TypeError("Missing async function frame.");
     let result: GeneratorChannelResult;
-    const root = getGeneratorOrigin(generator)?.executionRoot;
-    let record = root?.checkpoint !== true;
-    if (root !== undefined) delete root.checkpoint;
+    const origin = getGeneratorOrigin(generator);
+    let record = origin?.checkpoint !== true;
+    if (origin !== undefined) delete origin.checkpoint;
     for (;;) {
       generator.state = "running";
       result = firstStep ?? await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
       firstStep = undefined;
       if (result.done || result.yieldedResult !== executionCheckpoint) break;
-      if (root === undefined) throw new TypeError("Missing execution checkpoint owner.");
+      if (origin === undefined) throw new TypeError("Missing execution checkpoint owner.");
       generator.state = "suspended";
       driver.phase = "waiting";
-      root.checkpoint = true;
+      origin.checkpoint = true;
       try {
         asyncFunctionSuspensionNotifications.get(driver)?.(true);
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
-      } finally {delete root.checkpoint;}
+      } finally {delete origin.checkpoint;}
       driver.phase = "running";
       action = "fulfilled";
       value = undefined;

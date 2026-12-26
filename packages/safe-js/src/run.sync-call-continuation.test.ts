@@ -152,7 +152,7 @@ it.each(["ancestor call", "different callee", "different lexical scope"])("rejec
   try {snapshot = JSON.parse(await dump(original));}
   finally {original.resume();}
   expect(await original).toMatchObject({ok: true, returnValue: 7});
-  const root = Object.values(snapshot.heap).find((value: any) => value.executionRoot?.checkpoint) as any;
+  const root = Object.values(snapshot.heap).find((value: any) => value.checkpoint) as any;
   const calls = Object.values(root.expressionStates) as any[];
   const active = calls.find(value => value.frame !== undefined);
   const parent = calls.find(value => value.kind === "call" && value.frame === undefined);

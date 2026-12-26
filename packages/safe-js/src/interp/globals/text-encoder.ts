@@ -66,6 +66,7 @@ export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
         }
         checkTypedArrayAllocation(length, budget, 1);
         const bytes = encoder.encode(text);
+        setSandboxPrototype(bytes.buffer, getSandboxPrototype(bytes.buffer, budget), budget);
         const bytePrototype = typedArrayPrototypes.get(budget.realm)?.get(Uint8Array);
         if (bytePrototype !== undefined) setSandboxPrototype(bytes, bytePrototype, budget);
         return bytes;

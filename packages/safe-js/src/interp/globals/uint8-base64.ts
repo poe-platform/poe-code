@@ -1,7 +1,7 @@
 import type { Budget } from "../budget.js";
 import { requireUint8Array, typedArrayStorage } from "../typed-array.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
-import { getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
+import { getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { retainValues } from "../resources.js";
 
@@ -24,6 +24,7 @@ export function installUint8Base64(realmBudget: Budget, constructor: SandboxClos
         if (result.error !== undefined) throw result.error;
         budget.provisionDataUsage(result.bytes.length * 2 + 3)();
         const value = new Uint8Array(result.bytes);
+        setSandboxPrototype(value.buffer, getSandboxPrototype(value.buffer, budget), budget);
         setSandboxPrototype(value, prototype, budget);
         return value;
       } finally { release(); }

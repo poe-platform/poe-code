@@ -127,7 +127,7 @@ export function createNumericTypedArrayGlobal(realmBudget: Budget, nativePrototy
                 throw new RangeError("Invalid Float32Array view length.");
             }
             budget.allocateArrayLength(length);
-            const result = createOwnedTypedArray(Native, [buffer, offset, args[2] === undefined ? undefined : length]);
+            const result = createOwnedTypedArray(Native, [buffer, offset, args[2] === undefined ? undefined : length], budget);
             if (arrayBufferOptions(buffer) !== undefined)
               typedArrayViewLayouts.set(result, { byteOffset: offset, ...(args[2] === undefined ? {} : { length }) });
             setSandboxPrototype(result, prototype, budget);
@@ -183,7 +183,7 @@ async function allocateTypedArrayInput(source: SandboxValue, budget: Budget, Nat
       length = Number.isNaN(number) || number <= 0 ? 0 : Math.min(Math.trunc(number), Number.MAX_SAFE_INTEGER);
     }
     checkTypedArrayAllocation(length, budget, Native.BYTES_PER_ELEMENT);
-    result = createOwnedTypedArray(Native, [length]);
+    result = createOwnedTypedArray(Native, [length], budget);
     checkData(result, 0, true);
     for (let index = 0; index < length; index++) {
       budget.visitNode();
@@ -207,11 +207,11 @@ function allocateTypedArray(source: SandboxValue, budget: Budget, Native: Numeri
         checkTypedArrayAllocation(length, budget, Native.BYTES_PER_ELEMENT);
         if (isNumericTypedArray(source)) {
           typedArrayStorage(source, true);
-          const result = createOwnedTypedArray(Native, [length]);
+          const result = createOwnedTypedArray(Native, [length], budget);
           copyTypedArrayElements(result, source, 0, budget);
           return result;
         }
-        const result = createOwnedTypedArray(Native, [length]);
+        const result = createOwnedTypedArray(Native, [length], budget);
         for (let index = 0; index < length; index += 1) {
           budget.visitNode();
           const descriptor = Object.getOwnPropertyDescriptor(source, index);
@@ -224,7 +224,7 @@ function allocateTypedArray(source: SandboxValue, budget: Budget, Native: Numeri
       }
       const length = typedArrayLength(source);
       checkTypedArrayAllocation(length, budget, Native.BYTES_PER_ELEMENT);
-      return createOwnedTypedArray(Native, [length]);
+      return createOwnedTypedArray(Native, [length], budget);
 }
 
 export function createNumericTypedArrayPrototypes(realmBudget: Budget, bindings: Record<keyof typeof numericTypedArrayConstructors, SandboxClosure>): void {
@@ -469,7 +469,7 @@ export function getTypedArrayMember(
         const release = retainValues(budget, () => [receiver, result, ...args]);
         try {
           checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-          result = createOwnedTypedArray(storage.Native, [storage.length]);
+          result = createOwnedTypedArray(storage.Native, [storage.length], budget);
           if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
           createDataCheckpoint(budget, context)(result, 0, true);
           for (let index = 0; index < storage.length; index++) {
@@ -515,7 +515,7 @@ export function getTypedArrayMember(
           const checkData = createDataCheckpoint(budget, bridge);
           try {
             checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            items = createOwnedTypedArray(storage.Native, [storage.length]);
+            items = createOwnedTypedArray(storage.Native, [storage.length], budget);
             if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(items, resultPrototype, budget);
             checkData(items, 0, true);
             for (let index = 0; index < storage.length; index++) {
@@ -524,7 +524,7 @@ export function getTypedArrayMember(
             }
             if (storage.length < 2) return items;
             checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            scratch = createOwnedTypedArray(storage.Native, [storage.length]);
+            scratch = createOwnedTypedArray(storage.Native, [storage.length], budget);
             checkData(scratch, 0, true);
             for (let width = 1; width < storage.length; width *= 2) {
               for (let start = 0; start < storage.length; start += width * 2) {
@@ -666,7 +666,7 @@ export function getTypedArrayMember(
             if (index < 0 || index >= typedArrayStorage(receiver).length)
               throw new RangeError("Float32Array#with index is out of bounds.");
             checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
-            result = createOwnedTypedArray(storage.Native, [storage.length]);
+            result = createOwnedTypedArray(storage.Native, [storage.length], budget);
             if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
             createDataCheckpoint(budget, bridge)(result, 0, true);
             for (let offset = 0; offset < storage.length; offset++) {
@@ -819,7 +819,7 @@ export function getTypedArrayMember(
           }
           if (key === "subarray") {
             if (result === undefined) {
-              result = createOwnedTypedArray(storage.Native, [storage.buffer, offset, tracking ? undefined : length]);
+              result = createOwnedTypedArray(storage.Native, [storage.buffer, offset, tracking ? undefined : length], budget);
               if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
               if (arrayBufferOptions(storage.buffer) !== undefined)
                 typedArrayViewLayouts.set(result, { byteOffset: offset, ...(tracking ? {} : { length }) });
@@ -828,7 +828,7 @@ export function getTypedArrayMember(
           }
           if (result === undefined) {
             checkTypedArrayAllocation(length, budget, storage.elementSize);
-            result = createOwnedTypedArray(storage.Native, [length]);
+            result = createOwnedTypedArray(storage.Native, [length], budget);
             if (resultPrototype !== undefined) setSandboxPrototype(result, resultPrototype, budget);
           }
           if (!isNumericTypedArray(result)) throw new TypeError("TypedArray species must return typed storage.");

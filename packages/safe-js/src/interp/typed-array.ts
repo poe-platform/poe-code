@@ -3,6 +3,7 @@ import type { Budget } from "./budget.js";
 import { arrayBufferLength, arrayBufferOptions, copyArrayBufferStorage } from "./array-buffer.js";
 import { float16BackingViews, Float16Array } from "./float16-array.js";
 import { isSandboxSharedArrayBuffer } from "./shared-array-buffer.js";
+import { getSandboxPrototype, setSandboxPrototype } from "./object-model.js";
 
 import { numericTypedArrayConstructors, type NumericTypedArrayConstructor, type NumericTypedArray } from "./typed-array-constructors.js";
 export { numericTypedArrayConstructors, type NumericTypedArrayConstructor, type NumericTypedArray } from "./typed-array-constructors.js";
@@ -24,8 +25,12 @@ const ownedViews = new WeakMap<
 export function createOwnedTypedArray(
   Native: NumericTypedArrayConstructor,
   args: unknown[],
+  budget?: Budget,
 ): NumericTypedArray {
   const view = Reflect.construct(Native, args) as NumericTypedArray;
+  const buffer = typedArrayStorage(view).buffer;
+  if (budget !== undefined && buffer !== args[0])
+    setSandboxPrototype(buffer, getSandboxPrototype(buffer, budget), budget);
   const keys = new Set<PropertyKey>();
   const methods = new WeakMap<object, (...args: unknown[]) => unknown>();
   const owned = createTrackedProxy(view, {

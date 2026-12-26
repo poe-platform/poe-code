@@ -17,6 +17,7 @@ export function createGroupBy(realmBudget: Budget, keyMode: "property" | "identi
       const iterator = context === undefined ? getSandboxIterator(items, budget) : await acquireSandboxIterator(items, budget, context);
       if (iterator === undefined) throw new TypeError("groupBy requires an iterable.");
       const groups = createSandboxMap([]);
+      if (keyMode === "identity") setSandboxPrototype(groups, getSandboxPrototype(groups, budget), budget);
       let value: SandboxValue;
       let key: SandboxValue;
       const release = retainValues(budget, () => [groups, callback, iterator.retainedValue, value, key]);

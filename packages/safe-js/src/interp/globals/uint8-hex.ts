@@ -1,7 +1,7 @@
 import type { Budget } from "../budget.js";
 import { checkTypedArrayAllocation, requireUint8Array, typedArrayStorage } from "../typed-array.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject } from "../values.js";
-import { materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
+import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 
 const hexDigits = "0123456789abcdef";
 
@@ -14,6 +14,7 @@ export function installUint8Hex(realmBudget: Budget, constructor: SandboxClosure
       if (text.length % 2 !== 0) throw new SyntaxError("Hex input must have an even length.");
       checkTypedArrayAllocation(text.length / 2, budget, 1);
       const value = new Uint8Array(text.length / 2);
+      setSandboxPrototype(value.buffer, getSandboxPrototype(value.buffer, budget), budget);
       decodeHexInto(text, value, budget);
       setSandboxPrototype(value, prototype, budget);
       return value;

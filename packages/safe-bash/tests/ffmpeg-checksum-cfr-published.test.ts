@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixture from "./fixtures/ffmpeg-checksum-cfr.json" with { type: "json" };
 
-// Recorded native FFmpeg 8.0.1 outputs: duplicate PTS and six numbered PNGs.
-// strip_fps=1 also matches the FFmpeg 7.0.2 recordings (five frames at -r 5).
-// FFmpeg 8 retains the input rate by default; -r synchronization differs from fps=.
+// Recorded native FFmpeg 7.0.2/8.0.1 outputs: duplicate PTS and six numbered PNGs.
+// The selected runtime preserves FFmpeg 7 setpts rate stripping by default.
+// Explicit -r synchronization differs from fps=; both retain complete checksum rows.
 for (const item of [...fixture.cases, ...fixture.sequenceCases]) {
   test(`bundled ffmpeg checksum synchronization: ${item.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

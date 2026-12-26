@@ -7127,3 +7127,59 @@ monitored killed 38, killed pipeline 51, monitored killed pipeline 66. Every sto
 crossed a process boundary before CONT/KILL; commands ran once or zero times on
 termination, and original quotas survived. This change is ready for delivery;
 its publication is not yet claimed. The 96-hour goal remains active.
+
+### 2026-12-26 01:08 UTC: stop release and root parser correction
+
+Stopped-child local `73847da6bf` reached remote main as
+`966b4601faafceb5cdf2a021a4bd65af0a75b5eb`; package equality and remote ancestry
+verified, checkout removed. Publisher **51874703405 passed**, publishing
+**0.0.208**. Source and SHA-512 of the downloaded 63-file artifact matched:
+`y0HwVaE6hiXNdZXp58Loyh3FBaD95bxs+5soLcDCr05UzWQZP3CXBcF35QkGv6argpyRz5WwTZ+LJztilW2rlg==`.
+Its **127 tests**, seven background recovery scenarios and all **346 fresh-process
+restarts passed**. Consumer removed. Root **51874703385** and Pages **51874703435**
+were still running at this record.
+
+Root **51873736440 failed**. Downloading individual job logs with
+`gh api .../actions/jobs/<id>/logs --allow-escape-sequences` worked after the
+whole-run log download was rate-limited. Confirmed failures: Markdown-reader's
+cross-package mock and stale parser pin; auth-store-rust UTF-8 BOM preservation;
+frontmatter-rust cyclic YAML diagnostics; toolcraft-design-rust URL controls and
+lazy blockquote behavior. These latter Rust implementation failures remain open.
+
+Markdown-reader's installed parser 0.0.2 reproduced **five failures** locally.
+Removing its source mock exposed **two more**, confirming that simply deleting
+the mock would not be a fix. Pinned only that consumer to published
+**toolcraft-design 0.0.42** (source `fdb43f931e2971eac8e639dc6ea3b24019c4b968`,
+containing the parser fixes), regenerated the root lock and removed the mock.
+Build closure, ESLint, repository cross-package-import rule and all **81 tests**
+passed; maintained coverage gate passed with **91.3% lines**. No rendering source
+or visual behavior was changed in the CLI. Root parser local worktree commit
+`f0e876fd20` reached remote main as `6e7c021d8bb232a8468f260e94eddb4c95b1dabf`;
+consumer package equality and remote ancestry verified. This does not claim
+success for the unrelated Rust parity failures or the repository-wide CI run.
+
+### 2026-12-26 01:18 UTC: overlapping child handlers
+
+Bash comparisons reproduced suppression of an existing child's completion while
+its CHLD handler is running. A long handler and a handler that waits for the child
+both receive one callback; a short handler can return before the child completes
+and receive a second callback later. Two new stop/resume/termination regressions
+failed first with duplicate callbacks. The owner-environment lookup now suppresses
+new transitions during that environment's selected CHLD signal/handler frames.
+Already selected batches remain intact. Other signal handlers and nested shells'
+independent CHLD handlers remain independent. Checkpoint format stays **149**.
+
+Updated exact counts in the concurrent fixtures: their cooperative schedule places
+later completions inside the first handler. Added a serial `: & wait; : & wait`
+fixture to require two notifications when the first handler has returned. Kept
+explicit assertions for pending stop counts, nested owner scope, invocation counts
+and budgets. All **133 focused tests** passed. Full isolated build, lint, types
+and **4,666 tests passed**. All **282 fresh-process restarts** passed: normal
+completion 50, termination 50, later notification 72, nested shell 66, unrelated
+signal handler 44. Effects run once (zero on termination), handlers and statuses
+match the expected scope, and saved limits survive every process restart.
+
+Stop-release Pages **51874703435 passed**, root **51874703385 failed**. Parser-fix
+Pages **51875265507 passed**. Parser-fix root **51875265720** remains running and
+has an auth-store-rust failure. That implementation still uses a BOM-stripping
+TextDecoder for decrypted plaintext; investigation is continuing separately.

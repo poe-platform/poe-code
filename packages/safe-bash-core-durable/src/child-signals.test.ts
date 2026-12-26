@@ -3,15 +3,17 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { CommandRegistry, DurableExecution } from './index.js';
 
-// Counts recorded with Bash. echo models a hosted builtin; effect models an external command.
+// Foreground counts follow Bash. In the concurrent fixtures the second child finishes during
+// the first handler, so that notification is suppressed. echo models a hosted builtin.
 for (const [body, count] of [
   [': & wait', 1],
-  [': & : & wait', 2],
+  [': & : & wait', 1],
+  [': & wait; : & wait', 2],
   [': | :', 2],
   [': | : | :', 3],
-  [': | : & wait', 2],
+  [': | : & wait', 1],
   ['set -m; : | :', 2],
-  ['set -m; : | : & wait', 2],
+  ['set -m; : | : & wait', 1],
   ['(:)', 1],
   ['set -m; (:)', 1],
   ['value=$(:)', 1],

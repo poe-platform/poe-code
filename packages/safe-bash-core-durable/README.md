@@ -667,7 +667,10 @@ stage, subshells, command/process substitutions and external commands notify
 their owning shell. A counted queue preserves separate completions through
 checkpoints, including while the parent is in a nested shell. `CHLD` preserves
 `wait` results. Children created inside a `CHLD` handler do not recursively
-trigger that handler. Hosted builtins and shell functions do not create children.
+trigger that handler. New child transitions observed while that handler runs
+are also suppressed, including children started earlier. Later completions still
+notify once the handler returns; nested shells retain their own handlers.
+Hosted builtins and shell functions do not create children.
 Failed external-command lookup and redirection also produce one completion.
 Handlers run after the command's temporary descriptors are restored; a surrounding
 group's redirections remain in effect.

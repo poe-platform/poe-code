@@ -5785,7 +5785,9 @@ export class DurableExecution {
       else if (index > scope && isolated && frame.saved) { environment = frame.saved; end = index; break; }
     }
     const originScope = origin.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'background' || frame.kind === 'pipeline');
-    if (!environment.traps.CHLD?.source || start >= end || origin.slice(originScope + 1).some(frame => frame.kind === 'trap' && frame.signal === 'CHLD')) return;
+    if (!environment.traps.CHLD?.source || start >= end ||
+      owner.frames.slice(start, end).some(frame => (frame.kind === 'trap' || frame.kind === 'signal') && frame.signal === 'CHLD') ||
+      origin.slice(originScope + 1).some(frame => frame.kind === 'trap' && frame.signal === 'CHLD')) return;
     environment.childSignals++;
   }
 

@@ -24,7 +24,9 @@ for (const monitor of [false, true]) for (const signal of ['STOP', 'TSTP', 'TTIN
         if (event.kind === 'signal' && event.action === 'stop') {
           stops++;
           const saved = JSON.parse(execution.snapshot()) as Snapshot;
-          assert.ok(!monitor || saved.childSignals > 0, 'the parent retains a notification before the stopped child resumes');
+          assert.ok(!monitor || saved.childSignals > 0 || saved.frames.some(frame =>
+            (frame.kind === 'trap' || frame.kind === 'signal') && frame.signal === 'CHLD'),
+          'a stop queues a notification unless the owner is already handling CHLD');
           if (!monitor) assert.equal(saved.childSignals, 0);
           execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
           execution.deliverSignal('CONT', event.task); execution.deliverSignal('CONT', event.task);
@@ -37,7 +39,8 @@ for (const monitor of [false, true]) for (const signal of ['STOP', 'TSTP', 'TTIN
       assert.equal(execution.executionState, 'finished');
       const children = pipeline ? 2 : 1;
       assert.equal(stops, children); assert.equal(effects, children);
-      assert.deepEqual(rows, Array.from({ length: children * (monitor ? 2 : 1) }, () => ['child']));
+      // The remaining child transitions occur while this handler runs.
+      assert.deepEqual(rows, [['child']]);
       assert.equal(execution.result.exitCode, 7);
     } finally { await fs.destroy(); }
   });
@@ -92,7 +95,7 @@ for (const monitor of [false, true]) test(`a child's stop targets the suspended 
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(queued, true);
     assert.equal(rows.filter(row => row[0] === 'inner').length, 0);
-    assert.equal(rows.filter(row => row[0] === 'outer').length, monitor ? 4 : 2);
+    assert.equal(rows.filter(row => row[0] === 'outer').length, monitor ? 3 : 1);
   } finally { await fs.destroy(); }
 });
 
@@ -157,6 +160,7 @@ test('pausing before a stopped-child handler restores its effect once and retain
     const restored = DurableExecution.restore(source, snapshot, { fs, commands, limits: { maxCommands: 1000 } });
     assert.equal((JSON.parse(restored.snapshot()) as Snapshot).limits.maxCommands, 8);
     restored.deliverSignal('CONT', child); await restored.run();
-    assert.equal(effects, 2); assert.equal(restored.result.exitCode, 0);
+    // The child completes inside the restored handler, which suppresses another notification.
+    assert.equal(effects, 1); assert.equal(restored.result.exitCode, 0);
   } finally { abort.abort(); await completed; await fs.destroy(); }
 });

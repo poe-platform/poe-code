@@ -478,7 +478,9 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
         jobs = createJobState({ signal: ownerSignal });
       } catch (reason) { void finish(); throw reason; }
     },
-    fork: () => instance(session?.latest ?? latest, () => ({ jobs, children, commands, reported })),
+    // Parenthesized and asynchronous subshells clear listings; substitutions
+    // and pipeline commands retain Bash's inherited listing visibility.
+    fork: scope => instance(session?.latest ?? latest, scope === "subshell" ? undefined : () => ({ jobs, children, commands, reported })),
     checkpoint() {
       jobs!.retireNotified();
       if (listingVersion === jobs!.listingVersion) return;

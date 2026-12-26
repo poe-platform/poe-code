@@ -27,6 +27,10 @@ shells inherit the visible `$!` value but do not acquire the parent's waitable
 children. Explicit `bash` and `sh` execution uses the virtual filesystem and
 the same opt-in extension, without a host-shell fallback.
 
+Parenthesized and asynchronous subshells start with empty `jobs` listings.
+Groups keep the current shell's listings. Command/process substitutions and
+pipeline commands can list inherited jobs, without acquiring wait ownership.
+
 Asynchronous default stdin is empty. An explicit input redirection overrides
 that default. Shared input cursors and surviving descriptor aliases keep their
 normal ownership and byte behavior.

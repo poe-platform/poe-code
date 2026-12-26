@@ -38,13 +38,39 @@ test("jobs selects unique prefixes, substrings, numeric, current and previous jo
   assert.equal((await session.exec('printf "%s" "$(jobs -p %?second)"')).stdout, "1002");
 });
 
-test("jobs selects the sole job as both current and previous, including in subshells", async context => {
+test("jobs selects the sole job as both current and previous in the current shell", async context => {
   const { session } = fixture(context);
   await session.exec("alpha &");
-  const result = await session.exec("jobs %-; jobs -p %- %+ %1 %al; (jobs -p %-)");
+  const result = await session.exec("jobs %-; jobs -p %- %+ %1 %al; { jobs -p %-; }");
   assert.equal(result.stdout, "[1]+  Running                 alpha &\n" + "1001\n".repeat(5));
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
+});
+
+for (const source of ["(jobs)", "(jobs -p)", "(jobs -l)", "(jobs -n)", 'jobs -p & wait "$!"', 'echo "$( (jobs -p) )"']) {
+  test(`subshell jobs do not list parent jobs: ${source}`, async context => {
+    const { session } = fixture(context);
+    await session.exec("alpha &");
+    const result = await session.exec(source);
+    assert.equal(result.stdout, source.startsWith("echo") ? "\n" : "");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  });
+}
+
+test("subshells inherit the latest PID without acquiring the parent's jobs", async context => {
+  const { session, release } = fixture(context);
+  await session.exec("alpha &");
+  const result = await session.exec('(echo "$!"; jobs -p); { jobs -p; }; echo "$!"');
+  assert.equal(result.stdout, "1001\n1001\n1001\n");
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+  const selected = await session.exec("(jobs -p %1)");
+  assert.equal(selected.stdout, "");
+  assert.equal(selected.stderr, "shell: line 1: jobs: %1: no such job\n");
+  assert.equal(selected.exitCode, 1);
+  release();
+  assert.equal((await session.exec('wait "$!"')).exitCode, 0);
 });
 
 for (const count of [1, 2]) test(`wait selects the previous job with ${count} listed jobs`, async context => {
@@ -154,11 +180,11 @@ test("missing job and invalid option retain failure statuses", async context => 
   assert.equal((await session.exec("jobs -z")).exitCode, 2);
 });
 
-test("jobs -n inherits reported state but subshell listing does not notify the parent", async context => {
+test("jobs -n in a subshell does not list or notify the parent's jobs", async context => {
   const { session } = fixture(context);
   await session.exec("alpha &");
   assert.equal((await session.exec('(jobs -n); jobs -n; (jobs -n)')).stdout,
-    "[1]+  Running                 alpha &\n[1]+  Running                 alpha &\n");
+    "[1]+  Running                 alpha &\n");
 });
 
 test("jobs -x preserves non-UTF-8 argument bytes", async context => {
@@ -203,14 +229,14 @@ for (const completed of [false, true]) test(`jobs traverses children once per li
   assert.ok(visited <= count * repetitions, `visited ${visited} child entries for ${count * repetitions} output lines`);
 });
 
-test("jobs preserves listing order, markers, parent fallback and repeated operands", async context => {
+test("jobs preserves listing order, markers and repeated operands without subshell listings", async context => {
   const { session } = fixture(context);
   await session.exec("alpha first & beta second & alpha third &");
   const listing = "[1]  1001 Running                 alpha first &\n"
     + "[2]- 1002 Running                 beta second &\n"
     + "[3]+ 1003 Running                 alpha third &\n";
   const result = await session.exec("jobs -l; (jobs -l); jobs -l %3 %1 %3");
-  assert.equal(result.stdout, listing.repeat(2)
+  assert.equal(result.stdout, listing
     + "[3]+ 1003 Running                 alpha third &\n"
     + "[1]  1001 Running                 alpha first &\n"
     + "[3]+ 1003 Running                 alpha third &\n");

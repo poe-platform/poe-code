@@ -65,7 +65,7 @@ test("empty jobs listings neither traverse nor snapshot saved wait statuses", as
   assert.equal(childEntries, 0);
 });
 
-test("listed jobs preserve markers and parent fallback after saved job numbers are reused", async context => {
+test("listed jobs preserve markers without subshell fallback after saved job numbers are reused", async context => {
   const shell = new Shell({ fs: createMemoryFuseFileSystem(), backgroundJobs: true });
   for (const command of basicCommands()) shell.register(command);
   const session = shell.createSession();
@@ -79,7 +79,7 @@ test("listed jobs preserve markers and parent fallback after saved job numbers a
   const listing = "[1]- 1002 Running                 hold first &\n"
     + "[2]+ 1003 Running                 hold second &\n";
   const result = await session.exec('jobs -l; (false & wait "$!"; jobs -l); jobs -p %- %+ %1; wait "$saved"');
-  assert.equal(result.stdout, listing.repeat(2) + "1002\n1003\n1002\n");
+  assert.equal(result.stdout, listing + "1002\n1003\n1002\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 1);
 });

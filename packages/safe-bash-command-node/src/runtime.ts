@@ -3,6 +3,7 @@ import { bufferSource } from './commands/node/buffer.js';
 import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
 import { webStreamAdaptersSource } from './web-stream-adapters.js';
+import { readlineSource } from './readline.js';
 import { cryptoSource, cryptoSigningSource } from './crypto.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
@@ -427,6 +428,7 @@ function __setup(config, platformSource) {
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);
   builtins.events.EventEmitter.call(process);
   ${webStreamAdaptersSource}
+  ${readlineSource}
   ${stdioSource}
   ${childProcessSource}
   ${fileDescriptorsSource}

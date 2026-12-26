@@ -81,6 +81,41 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
     if (id === undefined) { id = 100 + custom.size; custom.set(format, id); }
     return id;
   }
+  function components(style: (typeof styles)[number], comparable = false) {
+    charge(); const a = style.node?.attributes ?? {}, f = style.node?.children.find(n => n.name === "Font"), fa = f?.attributes ?? {};
+    const font = xml("font", {}, xml("b", { val: Number(fa.Bold ?? 0) }) + xml("i", { val: Number(fa.Italic ?? 0) }) +
+      xml("u", { val: ["none", "single", "double", "singleAccounting", "doubleAccounting"][Number(fa.Underline ?? 0)] ?? "none" }) +
+      xml("color", { rgb: rgb(a.Fore, "FF000000") }) + xml("name", { val: encodeXlsxString(f?.text || "Sans") }) +
+      (fa.Charset === undefined ? "" : xml("charset", { val: fa.Charset })) +
+      xml("vertAlign", { val: Number(fa.Script) > 0 ? "superscript" : Number(fa.Script) < 0 ? "subscript" : "baseline" }) +
+      xml("sz", { val: Number(fa.Unit ?? 10) }) + xml("strike", { val: Number(fa.StrikeThrough ?? 0) }));
+    const shade = Number(a.Shade ?? 0);
+    const fill = xml("fill", {}, xml("patternFill", { patternType: fillPattern(shade) }, shade || !comparable && (a.Back !== undefined || a.PatternColor !== undefined)
+      ? xml("fgColor", { rgb: rgb(a.Back, "FFFFFFFF") }) + xml("bgColor", { rgb: rgb(a.PatternColor, "FF000000") }) : ""));
+    const edges = style.node?.children.find(n => n.name === "StyleBorder")?.children ?? [];
+    const border = xml("border", { diagonalUp: edges.some(n => n.name === "Rev-Diagonal") ? 1 : 0, diagonalDown: edges.some(n => n.name === "Diagonal") ? 1 : 0 },
+      [["Left", edition === "2006" ? "left" : "start"], ["Right", edition === "2006" ? "right" : "end"], ["Top", "top"], ["Bottom", "bottom"], ["Diagonal", "diagonal"], ["Rev-Diagonal", "diagonal"]].map(([source, target]) => {
+        const edge = edges.find(n => n.name === source); if (!edge && target === "diagonal") return "";
+        return xml(target!, { style: borderStyles[Number(edge?.attributes.Style ?? 0)] ?? "none" }, xml("color", { rgb: rgb(edge?.attributes.Color, "FFC7C7C7") }));
+      }).join(""));
+    const properties = xml("alignment", { horizontal: alignment(a.HAlign, "general"), vertical: alignment(a.VAlign, "bottom"),
+      wrapText: Number(a.WrapText ?? 0), shrinkToFit: Number(a.ShrinkToFit ?? 0), textRotation: Number(a.Rotation ?? 0) < 0 ? 90 - Number(a.Rotation) : Number(a.Rotation ?? 0), indent: Number(a.Indent ?? 0) }) +
+      xml("protection", { locked: Number(a.Locked ?? 1), hidden: Number(a.Hidden ?? 0) });
+    return { font, fill, border, properties };
+  }
+  const comparableKeys = new Map<number, string>();
+  function equivalent(left: number, right: number): boolean {
+    function key(index: number): string {
+      let key = comparableKeys.get(index);
+      if (key === undefined) {
+        const style = styles[index]!;
+        key = JSON.stringify([style.format, components(style, true)]);
+        comparableKeys.set(index, key);
+      }
+      return key;
+    }
+    charge(); return left === right || key(left) === key(right);
+  }
   function serialize(): string {
     for (const style of styles) numberFormat(style.format);
     const fonts: string[] = [], fills = [xml("fill", {}, xml("patternFill", { patternType: "none" })), xml("fill", {}, xml("patternFill", { patternType: "gray125" }))], borders: string[] = [];
@@ -91,26 +126,8 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
     };
     const xfs: string[] = []; let defaultXf = "";
     for (const [index, style] of styles.entries()) {
-      charge(); const a = style.node?.attributes ?? {}, f = style.node?.children.find(n => n.name === "Font"), fa = f?.attributes ?? {};
-      const font = xml("font", {}, xml("b", { val: Number(fa.Bold ?? 0) }) + xml("i", { val: Number(fa.Italic ?? 0) }) +
-        xml("u", { val: ["none", "single", "double", "singleAccounting", "doubleAccounting"][Number(fa.Underline ?? 0)] ?? "none" }) +
-        xml("color", { rgb: rgb(a.Fore, "FF000000") }) + xml("name", { val: encodeXlsxString(f?.text || "Sans") }) +
-        (fa.Charset === undefined ? "" : xml("charset", { val: fa.Charset })) +
-        xml("vertAlign", { val: Number(fa.Script) > 0 ? "superscript" : Number(fa.Script) < 0 ? "subscript" : "baseline" }) +
-        xml("sz", { val: Number(fa.Unit ?? 10) }) + xml("strike", { val: Number(fa.StrikeThrough ?? 0) }));
-      const shade = Number(a.Shade ?? 0);
-      const fill = xml("fill", {}, xml("patternFill", { patternType: fillPattern(shade) }, shade || a.Back !== undefined || a.PatternColor !== undefined
-        ? xml("fgColor", { rgb: rgb(a.Back, "FFFFFFFF") }) + xml("bgColor", { rgb: rgb(a.PatternColor, "FF000000") }) : ""));
-      const edges = style.node?.children.find(n => n.name === "StyleBorder")?.children ?? [];
-      const border = xml("border", { diagonalUp: edges.some(n => n.name === "Rev-Diagonal") ? 1 : 0, diagonalDown: edges.some(n => n.name === "Diagonal") ? 1 : 0 },
-        [["Left", edition === "2006" ? "left" : "start"], ["Right", edition === "2006" ? "right" : "end"], ["Top", "top"], ["Bottom", "bottom"], ["Diagonal", "diagonal"], ["Rev-Diagonal", "diagonal"]].map(([source, target]) => {
-          const edge = edges.find(n => n.name === source); if (!edge && target === "diagonal") return "";
-          return xml(target!, { style: borderStyles[Number(edge?.attributes.Style ?? 0)] ?? "none" }, xml("color", { rgb: rgb(edge?.attributes.Color, "FFC7C7C7") }));
-        }).join(""));
+      const { font, fill, border, properties } = components(style);
       const attrs = { fontId: intern(font, fonts, fontIds), fillId: intern(fill, fills, fillIds), borderId: intern(border, borders, borderIds), numFmtId: builtinFormats.get(style.format) ?? custom.get(style.format)! };
-      const properties = xml("alignment", { horizontal: alignment(a.HAlign, "general"), vertical: alignment(a.VAlign, "bottom"),
-        wrapText: Number(a.WrapText ?? 0), shrinkToFit: Number(a.ShrinkToFit ?? 0), textRotation: Number(a.Rotation ?? 0) < 0 ? 90 - Number(a.Rotation) : Number(a.Rotation ?? 0), indent: Number(a.Indent ?? 0) }) +
-        xml("protection", { locked: Number(a.Locked ?? 1), hidden: Number(a.Hidden ?? 0) });
       if (index === 0) defaultXf = xml("xf", attrs, properties);
       xfs.push(xml("xf", { applyAlignment: 1, applyBorder: 1, applyFont: 1, applyFill: 1, applyNumberFormat: 1, ...attrs, xfId: 0 }, properties));
     }
@@ -167,7 +184,7 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
     if (existing !== undefined) return existing;
     differentialIds.set(key, dxfs.length); dxfs.push(node); return dxfs.length - 1;
   }
-  return { register, differential, serialize, numberFormat, retainedDifferentialCount: retained.length };
+  return { register, equivalent, differential, serialize, numberFormat, retainedDifferentialCount: retained.length };
 }
 export function styleRecord(style: Readonly<Record<string, ImportedValue>> | undefined): MetadataNode | undefined {
   const node = metadataNode(style?.gnumeric);

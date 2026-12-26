@@ -1605,6 +1605,40 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       // are reconstructed from indexed coordinates during bounded traversal.
       const styled: Omit<Cell, "row" | "column">[] = [];
       let columnDefaultStyle = 0;
+      async function* blankStyleExceptions(range: Range, style: number): AsyncGenerator<Range> {
+        async function* columnExceptions(startRow: number, endRow: number): AsyncGenerator<Range> {
+          let startColumn = range.startColumn;
+          for await (const run of columnInfo.values()) {
+            if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+            charge();
+            const end = Math.min(range.endColumn, run.index + (run.repetitions ?? 1) - 1);
+            if (end < startColumn) continue;
+            if (run.index > range.endColumn) break;
+            if (run.index > startColumn && !styles.equivalent(style, columnDefaultStyle))
+              yield { startRow, endRow, startColumn, endColumn: run.index - 1 };
+            const inherited = styleRecord(run.style) ? styles.register({ style: run.style! }) : columnDefaultStyle;
+            if (!styles.equivalent(style, inherited))
+              yield { startRow, endRow, startColumn: Math.max(startColumn, run.index), endColumn: end };
+            startColumn = end + 1;
+          }
+          if (startColumn <= range.endColumn && !styles.equivalent(style, columnDefaultStyle))
+            yield { startRow, endRow, startColumn, endColumn: range.endColumn };
+        }
+        let startRow = range.startRow;
+        for await (const run of rowInfo.values()) {
+          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+          charge();
+          const endRow = Math.min(range.endRow, run.index + (run.repetitions ?? 1) - 1);
+          if (endRow < startRow) continue;
+          if (run.index > range.endRow) break;
+          if (!hasRowStyle(run)) continue;
+          if (run.index > startRow) yield* columnExceptions(startRow, run.index - 1);
+          if (!styles.equivalent(style, styles.register({ style: run.style! })))
+            yield { ...range, startRow: Math.max(startRow, run.index), endRow };
+          startRow = endRow + 1;
+        }
+        if (startRow <= range.endRow) yield* columnExceptions(startRow, range.endRow);
+      }
       for (const record of sheet.unsupportedRecords ?? []) {
         charge();
         let regions = record.kind === "Styles" ? metadataNode(record.data, charge)?.children ?? [] : [];
@@ -1636,18 +1670,25 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
             columnDefaultStyle = styles.register({ style: { gnumeric: node as unknown as ImportedValue } }); continue;
           }
           if (record.kind === "Styles" && (r.startRow === 0 && r.endRow === rows - 1 || r.startColumn === 0 && r.endColumn === columns - 1)) continue;
-          const count = (r.endRow - r.startRow + 1) * (r.endColumn - r.startColumn + 1);
-          if (count > context.limits.cells) limit("styled cells");
-          charge(count);
-          const template = BigInt(inputCellCount + styled.length);
-          styled.push({ value: { kind: "blank" }, format: a.Format ?? node.attributes.Format ?? "General", style: { gnumeric: node as unknown as ImportedValue } });
-          for (let row = r.startRow; row <= r.endRow; row++) for (let column = r.startColumn; column <= r.endColumn; column++) {
-            if (++coordinateWork % 256 === 0) await yieldEventLoop();
-            context.signal.throwIfAborted();
-            const key = coordinate(row, column);
-            if (await addresses.get(key) === undefined) {
-              if (++totalCells > context.limits.cells) limit("styled cells");
-              await addresses.set(key, template);
+          const blank: Omit<Cell, "row" | "column"> = { value: { kind: "blank" }, format: a.Format ?? node.attributes.Format ?? "General", style: { gnumeric: node as unknown as ImportedValue } };
+          // ODS repeats default blanks through interior gaps. Compare axis spans
+          // before expanding coordinates, preserving explicit style overrides.
+          const exceptions = record.source === "Gnumeric_OpenCalc:openoffice" && record.kind !== "Styles"
+            ? blankStyleExceptions(r, styles.register(blank)) : [r];
+          for await (const range of exceptions) {
+            const count = (range.endRow - range.startRow + 1) * (range.endColumn - range.startColumn + 1);
+            if (count > context.limits.cells) limit("styled cells");
+            charge(count);
+            const template = BigInt(inputCellCount + styled.length);
+            styled.push(blank);
+            for (let row = range.startRow; row <= range.endRow; row++) for (let column = range.startColumn; column <= range.endColumn; column++) {
+              if (++coordinateWork % 256 === 0) await yieldEventLoop();
+              context.signal.throwIfAborted();
+              const key = coordinate(row, column);
+              if (await addresses.get(key) === undefined) {
+                if (++totalCells > context.limits.cells) limit("styled cells");
+                await addresses.set(key, template);
+              }
             }
           }
         }

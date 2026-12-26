@@ -7955,7 +7955,7 @@ and published **0.0.228** (not the initially assumed 0.0.227). The downloaded
 `iFV2KBlO6NL9+0hzZakmNJkmcK96Pycaqk2mNm2hQFNYwfsqAZrVh3KEZUZ48evx6sM0MPBHsiBeeiTy8XHHRA==`.
 It passed **87 installed tests**, seven background-recovery scenarios and
 **298 fresh-process restarts**. Pages **51908421573 passed**; root
-**51908421661 is still running**. The temporary consumer was removed.
+**51908421661 passed**. The temporary consumer was removed.
 
 Printf factory ownership and immutable configured limits were delivered as
 local **720c1f1dca**, remote **ba389edafb89df95b541a31415ad8b46f607ea1d**;
@@ -7990,3 +7990,24 @@ expected result. Deterministic conversion cases remain covered.
 
 Next: deliver this printf implementation, verify its publisher and downloaded
 artifact, and continue compatibility/recovery work within the active window.
+
+
+### Raw printf destinations (2026-12-26)
+
+Printf implementation local **08a7197b61** reached remote main as
+**f78a5a9581fd19722072fd9dea023cbea128a019** with complete package/plan tree
+equality and ancestry verified. Its delivery checkout was removed. Publisher
+**51911337407**, root **51911337428**, and Pages **51911337321** are still running.
+
+Four new byte-preservation tests failed: `%n` passed its display-decoded name to
+the shell instead of the original operand. The core now retains the consumed
+argument directly, including dynamic width/precision operands and `--` offsets.
+Invalid names keep their original bytes and Bash's identifier diagnostic quoting.
+Snapshot validation binds the pending count destination to that consumed operand;
+checkpoint format is **161**. Two additional tests cover raw format/capture bytes,
+NUL truncation, byte counts, forged destinations and old-format rejection.
+
+**5,513 package tests**, lint, both typechecks and build passed. Three raw-byte
+scenarios passed **88 fresh-process restarts**, including a bounded streaming
+pipeline. Continue artifact verification for the prior printf implementation and
+this follow-up; the 96-hour goal remains active.

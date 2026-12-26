@@ -304,7 +304,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 160 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 161 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1282,7 +1282,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (format === undefined || frame.cursor.offset > format.length || frame.cursor.passStart > Math.max(1, frame.args.length) || frame.cursor.argument > Math.max(frame.args.length, frame.cursor.passStart) + 3 * format.length ||
             frame.args[0] !== '--' && indexValue(format, '-') === 0 && format !== '-') return invalid();
           if (frame.target !== null && (!record(frame.target) || !shellValue(frame.target.name) || !shellValue(frame.target.value) || typeof frame.target.count !== 'boolean' ||
-            (frame.target.count ? frame.target.value !== String(frame.cursor.count) : frame.destination === null || !equalValues(frame.target.name, frame.destination) ||
+            (frame.target.count ? frame.target.value !== String(frame.cursor.count) || !shellValue(frame.args[frame.cursor.argument - 1 + Number(frame.args[0] === '--')]) || !equalValues(frame.target.name, frame.args[frame.cursor.argument - 1 + Number(frame.args[0] === '--')]!) : frame.destination === null || !equalValues(frame.target.name, frame.destination) ||
               !equalValues(frame.target.value, valueFromBytes(Uint8Array.from(frame.output)))))) return invalid();
           if ((frame.phase === 'assign' || frame.phase === 'write') && frame.target === null || frame.phase === 'format' && frame.target !== null ||
             frame.phase === 'write' && (!record(frame.binding) || !frame.binding.ready) || frame.integer !== undefined && frame.phase !== 'write' ||

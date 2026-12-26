@@ -13,6 +13,7 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
   const limits = { maxArgumentBytes: 1024 * 1024, maxAliasBytes: 1024 * 1024, ...options.limits };
   for (const value of Object.values(limits)) if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError("Invalid alias limit");
   return { name: "alias", async execute(context) {
+    context.signal.throwIfAborted();
     const encoder = new TextEncoder();
     let argumentBytes = 0;
     for (const arg of context.args) {

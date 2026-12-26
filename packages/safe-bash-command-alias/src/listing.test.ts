@@ -3,6 +3,32 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAliasCommand } from "./index.js";
 
+for (const populated of [false, true]) {
+  test(`alias rejects preaborted empty arguments: populated=${populated}`, async (t) => {
+    const aliases = new Map(populated ? [["a", "old"]] : []);
+    const before = [...aliases];
+    const reason = { cancelled: true };
+    const stdout = { write: t.mock.fn() };
+    const stderr = { write: t.mock.fn() };
+    const context = { args: [], signal: AbortSignal.abort(reason), stdout, stderr } as CommandContext;
+    await assert.rejects(async () => createAliasCommand({ aliases }).execute(context), error => error === reason);
+    assert.equal(stdout.write.mock.callCount(), 0);
+    assert.equal(stderr.write.mock.callCount(), 0);
+    assert.deepEqual([...aliases], before);
+  });
+}
+
+test("alias with empty arguments and an empty map succeeds without output", async (t) => {
+  const aliases = new Map<string, string>();
+  const stdout = { write: t.mock.fn() };
+  const stderr = { write: t.mock.fn() };
+  const context = { args: [], signal: new AbortController().signal, stdout, stderr } as CommandContext;
+  assert.equal((await createAliasCommand({ aliases }).execute(context)).exitCode, 0);
+  assert.equal(stdout.write.mock.callCount(), 0);
+  assert.equal(stderr.write.mock.callCount(), 0);
+  assert.deepEqual([...aliases], []);
+});
+
 for (const reverse of [false, true]) {
   for (const args of [[], ["-p"], ["z", "a\u{10000}", "a\uE000", "a"]]) {
     test(`alias listing uses UTF-8 order: reverse=${reverse}, args=${JSON.stringify(args)}`, async () => {

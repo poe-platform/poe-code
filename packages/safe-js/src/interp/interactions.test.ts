@@ -67,6 +67,7 @@ describe("language feature interactions", () => {
           bindings: {
             factorial: {
               kind: "fn",
+              call: () => undefined,
               astNodeId: getNodeId(module, "FunctionExpression"),
               capturedScopeId: "module"
             }

@@ -37,6 +37,10 @@ test('published Git engine renders annotated and lightweight tag formats', async
     assert.equal((await run(['tag', '-l'])).stdout, 'light\nv1\n');
     assert.equal((await run(['tag', '-l', 'v*'])).stdout, 'v1\n');
     assert.equal((await run(['tag', '-l', '--format=%(unsupported)', 'absent*'])).exitCode, 128);
+    const created = await run(['tag', '--format', '%(subject)', 'new-tag']);
+    assert.equal(created.exitCode, 0, created.stderr);
+    assert.equal(created.stdout, '');
+    assert.equal((await run(['tag', '-l', 'new-tag'])).stdout, 'new-tag\n');
   } finally {
     await fs.destroy();
   }

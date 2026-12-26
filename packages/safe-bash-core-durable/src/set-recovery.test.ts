@@ -45,7 +45,7 @@ test('set queries the current option at its listing boundary without repeating c
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o allexport\nset -o braceexpand\nset +o errexit\nset +o monitor\nset +o noclobber\nset -o noglob\nset +o nounset\nset +o physical\nset +o pipefail\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'set +o allexport\nset -o braceexpand\nset +o errexit\nset +o monitor\nset +o noclobber\nset -o noglob\nset +o notify\nset +o nounset\nset +o physical\nset +o pipefail\n');
   } finally { await fs.destroy(); }
 });
 
@@ -59,7 +59,7 @@ test('set listings keep their output cursor under backpressure and early reader 
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 141);
-    assert.deepEqual(rows, [['set', '+o', 'allexport'], ['set', '-o', 'braceexpand'], ['set', '+o', 'errexit'], ['set', '+o', 'monitor'], ['set', '+o', 'noclobber'], ['set', '+o', 'noglob'], ['set', '+o', 'nounset'], ['set', '+o', 'physical'], ['set', '+o', 'pipefail']]);
+    assert.deepEqual(rows, [['set', '+o', 'allexport'], ['set', '-o', 'braceexpand'], ['set', '+o', 'errexit'], ['set', '+o', 'monitor'], ['set', '+o', 'noclobber'], ['set', '+o', 'noglob'], ['set', '+o', 'notify'], ['set', '+o', 'nounset'], ['set', '+o', 'physical'], ['set', '+o', 'pipefail']]);
   } finally { await fs.destroy(); }
 });
 

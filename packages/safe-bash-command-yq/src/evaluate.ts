@@ -1452,7 +1452,7 @@ export class Evaluator {
           if (candidate.keyNode === false) break;
           node.items.push(candidate.keyNode ? scalar(yaml, this.work, scalarText(candidate.node, yaml))
             : typeof key === "number" ? scalar(yaml, this.work, BigInt(key))
-              : yaml.isScalar(key) ? scalar(yaml, this.work, key.value) : await cloneNode(key, yaml, this.work));
+              : yaml.isScalar(key) ? scalar(yaml, this.work, nodeTag(key, yaml) === "!!int" ? key.value : scalarText(key, yaml)) : await cloneNode(key, yaml, this.work));
           candidate = parent;
         }
         node.items.reverse();

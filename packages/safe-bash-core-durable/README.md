@@ -1648,6 +1648,12 @@ selected job while waiting; `foreground-leave` captures its result. Completed
 jobs lose their wait receipts, while newly stopped jobs remain available to `bg`.
 `fg` preserves `$!`. A final quoted `&` requests background continuation instead.
 
+A foreground `%job` command uses the same selection, waiting and recovery
+boundaries as `fg`. `command %job` also uses this shorthand, even when `fg` is
+disabled or a function has the same name. `builtin %job` keeps builtin lookup.
+Direct pipeline stages and background launches retain ordinary command lookup;
+a final `lastpipe` stage executing in the current shell keeps the shorthand.
+
 Caught signals delivered to the waiting shell run after its foreground job
 settles. Terminating that shell cancels its selected process group, including
 pipeline stages, and waits for cleanup. Each launch retains its process-group

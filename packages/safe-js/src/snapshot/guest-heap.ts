@@ -123,7 +123,7 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
   | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<({status: "fulfilled" | "rejected"; value: T} | {pending: T}) & {callbackIds?: number[]}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
   | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
@@ -441,8 +441,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
           hostCall.callbacks.length !== (value.hostCall?.callbacks?.length ?? hostCall.callbacks.length))
         throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
       return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
-        callbacks: hostCall.callbacks.map(callback => "pending" in callback! ? {pending: encode(callback.pending)}
-          : {status: callback!.status, value: encode(callback!.value)})},
+        callbacks: hostCall.callbacks.map(callback => ({...("pending" in callback! ? {pending: encode(callback.pending)}
+          : {status: callback!.status, value: encode(callback!.value)}),
+          ...(callback!.callbackIds === undefined ? {} : {callbackIds: [...callback!.callbackIds]})}))},
         ...ownerState, ...producerState, ...cancellationState, ...observationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].filter(retainedReaction).map(encode), state: captureObjectState(value, encode)!};
     }

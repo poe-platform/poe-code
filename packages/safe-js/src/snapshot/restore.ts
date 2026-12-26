@@ -1631,9 +1631,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             if ("pending" in callback) {
               const pending = deserializeValue(callback.pending, state);
               if (!isSandboxPromise(pending)) throw new TypeError("Invalid pending host callback.");
-              return {pending};
+              return {pending, ...(callback.callbackIds === undefined ? {} : {callbackIds: [...callback.callbackIds]})};
             }
-            return {status: callback.status, value: deserializeValue(callback.value, state) as SandboxValue};
+            return {status: callback.status, value: deserializeValue(callback.value, state) as SandboxValue,
+              ...(callback.callbackIds === undefined ? {} : {callbackIds: [...callback.callbackIds]})};
           })};
           hostCallInvocations.set(capability.promise, invocation);
           journal.pendingPromises.set(saved.id, capability.promise);

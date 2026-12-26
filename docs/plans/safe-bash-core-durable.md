@@ -8213,3 +8213,32 @@ Next validated gap: six native/current probes show missing `LINENO`, `FUNCNAME`,
 `BASH_SOURCE`, `BASH_LINENO` and `caller` behavior in nested functions, eval and
 substitution. Native recordings and current outputs are retained in `out/` for
 the next TDD slice; implementation has not started.
+
+
+### Job shorthand and recovery (2026-12-26)
+
+Function-name local **ff2fca05211** reached remote main as
+**6da042da3283a06a080be8ecf43f3b9f27892754**, with tree equality and ancestry
+verified. Publisher **51922906034** released **0.0.236**; root **51922906118**
+passed. The downloaded artifact matched its source and SHA-512, passing
+**226 installed tests**, seven background-recovery scenarios and **274 fresh
+process restarts**. Both temporary checkouts were removed.
+
+Recorded Bash comparisons reproduced missing `%job` command shorthand. The
+implementation now enters existing checkpointable foreground/background frames,
+including `command` wrappers, function and disabled-builtin shadowing, current
+shell lastpipe stages, and negated asynchronous commands. Direct asynchronous
+commands and ordinary pipeline stages preserve their distinct lookup rules.
+The nearest AST execution scope determines dispatch. Snapshot format is **168**.
+
+**71 focused tests**, **6,075 package tests**, lint, both typechecks and build
+passed on Node **26.15.0**. Ten recovery scenarios passed **265 fresh-process
+restarts**, including bounded streaming, stopped-job continuation, and pending
+host commands reconciled without repeat execution. Snapshot validation rejects
+malformed selectors, phases, job ownership and old versions. Publication and
+downloaded-artifact verification follow.
+
+Remaining validated work includes call-stack reporting and completed-job
+notification cleanup. The new shorthand uses the existing fg/bg cleanup behavior;
+its signal test checks recovery without claiming native notification timing.
+The 96-hour goal remains active.

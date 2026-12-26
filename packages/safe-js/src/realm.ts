@@ -1,3 +1,4 @@
+import {coerceThrownValue} from "./interp/exceptions.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
 import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
@@ -27,6 +28,9 @@ import {
 } from "./interp/promise-tracker.js";
 import {
   copyHostValueToSandbox,
+  invokeJournaledCallback,
+  type HostCallbacks,
+  type CallbackExports,
   schedulesHostCallbacks,
   wrapHostConstructor,
   wrapCallerInjectedBindings,
@@ -53,6 +57,7 @@ import {
 } from "./interp/host-capabilities.js";
 import {
   deepCopyFromSandbox,
+  cloneSandboxValue,
   isSandboxClosure,
   isSandboxPromise,
   measureSandboxData,
@@ -175,7 +180,8 @@ class RealmState {
   readonly referenceReleases = new Set<() => void>();
   readonly resources: RunResources;
   readonly callbacks = new Map<Callback, SandboxClosure>();
-  readonly pendingCallbacks = new Set<{ closure: SandboxClosure; prefixComplete: boolean; promise?: Promise<unknown> }>();
+  readonly callbackJournals = new WeakMap<Callback, {callbacks: HostCallbacks; id: number}>();
+  readonly pendingCallbacks = new Set<{ closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown> }>();
   readonly pendingWork = new Set<Promise<unknown>>();
   releaseReconciliation?: () => void;
   readonly callbackCache = new WeakMap<SandboxClosure, Callback>();
@@ -381,11 +387,11 @@ class RealmState {
       // One copy preserves aliases within this call. Separate calls receive
       // separate revocation handles, even when they capture the same closure.
       const values = copy(args.slice(0, from), owned === undefined
-        ? queued ? closure => this.wrapCallback(closure, false, true) : undefined
-        : closure => {
+        ? queued ? (closure, _owned, _queued, journal) => this.wrapCallback(closure, false, true, journal) : undefined
+        : (closure, _owned, _queued, journal) => {
         let callback = owned.get(closure);
         if (callback === undefined) {
-          callback = this.wrapCallback(closure, true, queued);
+          callback = this.wrapCallback(closure, true, queued, journal);
           owned.set(closure, callback);
         }
         return callback;
@@ -648,10 +654,11 @@ class RealmState {
     );
   }
 
-  exportValue(value: SandboxValue): unknown {
+  exportValue(value: SandboxValue, journal?: HostCallbacks, callbackIds?: number[]): unknown {
     return deepCopyFromSandbox(value, {
       compilation: this.compilation,
-      wrapClosure: this.wrapCallback,
+      wrapClosure: closure => this.wrapCallback(closure, false, false, journal, callbackIds === undefined ? undefined : {ids: callbackIds}),
+      onSharedBuffer: journal?.journal?.markSharedCallbackExport.bind(journal.journal),
       unwrapHostObject: (object) => exportHostCapability(object, this)
     });
   }
@@ -723,18 +730,44 @@ class RealmState {
     }
   };
 
-  wrapCallback = (closure: SandboxClosure, owned = false, queued = false): Callback => {
+  wrapCallback = (closure: SandboxClosure, owned = false, queued = false, journal?: HostCallbacks, exports?: CallbackExports): Callback => {
     this.assertOpen();
     const cache = queued ? this.queuedCallbackCache : this.callbackCache;
-    const existing = owned ? undefined : cache.get(closure);
-    if (existing !== undefined && this.callbacks.has(existing)) return existing;
+    const restoredId = exports?.index === undefined ? undefined : exports.ids[exports.index++];
+    if (exports?.index !== undefined && (restoredId === undefined || journal === undefined))
+      throw new TypeError("Invalid exported callback identity.");
+    const existing = restoredId === undefined
+      ? journal?.seen.get(closure) ?? (owned || journal !== undefined ? undefined : cache.get(closure))
+      : journal!.hostFunctions.get(restoredId);
+    if (existing !== undefined && (restoredId !== undefined || this.callbacks.has(existing))) {
+      if (restoredId !== undefined && journal!.sourceFunctions.get(restoredId) !== closure)
+        throw new TypeError("Conflicting exported callback identity.");
+      if (exports !== undefined && exports.index === undefined) exports.ids.push(this.callbackJournals.get(existing)!.id);
+      return existing;
+    }
     this.checkCollection(this.callbacks.size + 1, this.limits.callbacks, "callback");
     const invokeCallback = this.invokeCallback;
     const callback = function (this: unknown, ...args: readonly unknown[]) {
       return invokeCallback(callback, { args, thisValue: this });
     };
     this.callbacks.set(callback, closure);
-    if (!owned) cache.set(closure, callback);
+    if (journal === undefined) {
+      if (!owned) cache.set(closure, callback);
+    } else {
+      let id = restoredId ?? 1;
+      if (restoredId === undefined) {
+        for (const known of journal.sourceFunctions.keys()) id = Math.max(id, known + 1);
+        if (exports !== undefined) for (const known of journal.record?.functions ?? []) id = Math.max(id, known + 1);
+      }
+      if (exports !== undefined && exports.index === undefined) exports.ids.push(id);
+      journal.sourceFunctions.set(id, closure);
+      journal.hostFunctions.set(id, callback);
+      journal.seen.set(closure, callback);
+      journal.proofFunctions.set(callback, closure);
+      if (journal.record !== undefined)
+        journal.journal?.registerCallbackFunction(journal.record, id, closure, callback);
+      this.callbackJournals.set(callback, {callbacks: journal, id});
+    }
     if (queued) this.queuedCallbacks.add(callback);
     registerGuestCallback(callback, {
       owner: this,
@@ -793,7 +826,7 @@ class RealmState {
     const closure = readGuestCallback(callback, this);
     this.checkCollection(this.pendingCallbacks.size + 1, this.limits.callbacks, "pending callback");
     const scheduled = this.options.callbackScheduling === "after-prefix" || this.queuedCallbacks.has(callback as Callback);
-    const record: { closure: SandboxClosure; prefixComplete: boolean; promise?: Promise<unknown> } = {
+    const record: { closure: SandboxClosure; prefixComplete: boolean; continuation?: SandboxPromise; promise?: Promise<unknown> } = {
       closure, prefixComplete: false
     };
     this.pendingCallbacks.add(record);
@@ -813,31 +846,72 @@ class RealmState {
           options.thisValue,
           [...(options.args ?? [])]
         ]) as SandboxValue[];
-        const callerContext: SandboxCallContext = {
-          thisValue: values[0],
-          compilation: this.compilation,
-          stack: [],
-          getProperty: (object, key) => sandboxGetProperty(object, key, object, this.budget, bridge)
+        const journal = this.callbackJournals.get(callback as Callback);
+        const invokeGuest = async (token?: string) => {
+          const index = token === undefined ? undefined : Number(token.slice(token.lastIndexOf("/") + 1)) - 1;
+          const capture = (status: "fulfilled" | "rejected", value: SandboxValue) => {
+            if (journal === undefined || index === undefined) return;
+            const outcome: NonNullable<HostCallbacks["outcomes"][number]> = {status, value: cloneSandboxValue(value, {compilation: this.compilation})};
+            journal.callbacks.outcomes[index] = outcome;
+            return outcome;
+          };
+          let status: "fulfilled" | "rejected" = "fulfilled";
+          let settled: SandboxValue;
+          try {
+            const callerContext: SandboxCallContext = {
+              thisValue: values[0],
+              compilation: this.compilation,
+              stack: [],
+              getProperty: (object, key) => sandboxGetProperty(object, key, object, this.budget, bridge)
+            };
+            const bridge: SandboxCallContext = {
+              ...callerContext,
+              invokeClosure: (target, args, receiver, construct, newTarget) =>
+                invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
+            };
+            const value = await (guestProxyStates.has(closure)
+              ? callGuestProxy(closure, values[1] as SandboxValue[], this.budget, bridge, values[0])
+              : closure.call(values[1] as SandboxValue[], {
+                thisValue: values[0], compilation: this.compilation, stack: []
+              }));
+            if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
+              journal.callbacks.outcomes[index] = {pending: value};
+              record.continuation = value;
+            }
+            const settlement = awaitSandboxValue(value, this.controller.signal, this.budget, undefined, record.continuation !== undefined);
+            void settlement.catch(() => undefined);
+            if (isSandboxPromise(value) && value.synchronousPrefix !== undefined)
+              await value.synchronousPrefix;
+            this.assertOpen();
+            record.prefixComplete = true;
+            completeSynchronous?.();
+            settled = await suspendJob(settlement);
+          } catch (error) {
+            if (error instanceof SandboxError || this.controller.signal.aborted && error === this.controller.signal.reason) throw error;
+            status = "rejected";
+            settled = coerceThrownValue(error, this.budget, []);
+          }
+          const outcome = capture(status, settled);
+          const callbackIds: number[] = [];
+          const exported = this.exportValue(settled, journal?.callbacks, journal === undefined ? undefined : callbackIds);
+          if (outcome !== undefined && callbackIds.length > 0) outcome.callbackIds = callbackIds;
+          if (status === "rejected") throw exported;
+          return exported;
         };
-        const bridge: SandboxCallContext = {
-          ...callerContext,
-          invokeClosure: (target, args, receiver, construct, newTarget) =>
-            invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
-        };
-        const value = await (guestProxyStates.has(closure)
-          ? callGuestProxy(closure, values[1] as SandboxValue[], this.budget, bridge, values[0])
-          : closure.call(values[1] as SandboxValue[], {
-            thisValue: values[0], compilation: this.compilation, stack: []
-          }));
-        const settlement = awaitSandboxValue(value, this.controller.signal, this.budget);
-        void settlement.catch(() => undefined);
-        if (isSandboxPromise(value) && value.synchronousPrefix !== undefined)
-          await value.synchronousPrefix;
-        this.assertOpen();
-        record.prefixComplete = true;
-        completeSynchronous?.();
-        const settled = await suspendJob(settlement);
-        return this.exportValue(settled);
+        if (journal === undefined) return await invokeGuest();
+        const args = values[1] as SandboxValue[];
+        const hasReceiver = options.thisValue !== undefined;
+        const next = journal.callbacks.nextReissuedInvocation;
+        const restored = next === undefined ? undefined : journal.callbacks.restored[next];
+        const pending = invokeJournaledCallback(journal.callbacks, journal.id,
+          hasReceiver ? [values[0], ...args] : args, hasReceiver, invokeGuest);
+        if (restored !== undefined) {
+          const outcome = journal.callbacks.outcomes[next!];
+          if (outcome !== undefined && "pending" in outcome) record.continuation = outcome.pending;
+          record.prefixComplete = true;
+          completeSynchronous?.();
+        }
+        return await (restored === undefined ? pending : suspendJob(pending));
       } finally {
         leaveCall();
         leave();
@@ -1125,12 +1199,21 @@ class RealmState {
     }
   }
 
+  private hasActiveCallbackWork(): boolean {
+    const represented = new Set<Promise<unknown>>();
+    for (const record of this.pendingCallbacks) {
+      if (!record.prefixComplete || record.continuation === undefined) return true;
+      if (record.promise !== undefined) represented.add(record.promise);
+    }
+    return [...this.pendingWork].some(work => work !== this.active && work !== this.restoration && !represented.has(work));
+  }
+
   dump = async (): Promise<string> => {
     this.assertOpen();
     const active = this.active !== undefined || this.execution !== undefined || this.evaluatingModule;
     const executionPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
     const pendingImport = this.execution === undefined && (this.sourceGraph?.sourceModuleStatus().pendingImports ?? 0) > 0;
-    if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration) ||
+    if (this.hasActiveCallbackWork() ||
         active && !this.evaluatingModule && !pendingImport && executionPhase !== "waiting" && executionPhase !== "done")
       throw new SnapshotNotReadyError("Cannot snapshot a realm during an active evaluation or callback.");
     const pending = Promise.resolve().then(() => withSandboxPromiseRejectionTracker(this.tracker, () =>
@@ -1155,9 +1238,12 @@ class RealmState {
         const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
         if (this.execution !== undefined && capturedPhase !== "waiting" && capturedPhase !== "done")
           throw new SnapshotNotReadyError("Cannot snapshot a realm while its evaluation is completing.");
-        if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration))
+        if (this.hasActiveCallbackWork())
           throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
-        if (this.callbacks.size > 0 || this.guestReferences.size > 0 || this.hostObjects.size > 0)
+        if ([...this.callbacks.keys()].some(callback => {
+          const record = this.callbackJournals.get(callback)?.callbacks.record;
+          return record === undefined || !this.hostCalls!.pendingPromises.has(record.id);
+        }) || this.guestReferences.size > 0 || this.hostObjects.size > 0)
           throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
         const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
           if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;

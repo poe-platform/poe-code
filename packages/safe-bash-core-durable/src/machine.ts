@@ -184,7 +184,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 167;
+  version: 168;
   aliases: Alias[];
   expand_aliases: boolean;
   disabledBuiltins: string[];
@@ -435,7 +435,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 167, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 168, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -5125,6 +5125,20 @@ export class DurableExecution {
             state.status = negate ? 1 : 0; frame.phase = 'complete'; return this.#completed(frame);
           }
         }
+        if (frame.phase === 'resolve') {
+          const action = this.#jobShorthand(frame, frame.args[0], frame.resolution !== undefined);
+          if (action) {
+            if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
+            if (!state.jobControl) {
+              await this.#diagnostic(action + ': no job control\n');
+              state.status = negate ? 0 : 1; frame.phase = 'complete'; return this.#completed(frame, false, [1]);
+            }
+            state.frames[state.frames.length - 1] = { script: frame.script, list: frame.list, command: frame.command,
+              phase: 'select', args: [frame.args[0]!], index: 0, selected: null, status: 0,
+              ...(action === 'bg' ? { kind: 'bg' } : { kind: 'fg', background: frame.args.at(-1) === '&', resume: false }) };
+            return { kind: action === 'bg' ? 'before-bg' : 'before-fg', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+        }
         if (frame.phase === 'resolve' && frame.args.length > 0 && Object.hasOwn(frame.assignments, 'OPTIND')) {
           const index = getoptsIndex(readVariable(frame.assignments, 'OPTIND', amount => this.#patternWork(amount)), amount => this.#patternWork(amount));
           const name = frame.args[0];
@@ -6396,11 +6410,32 @@ export class DurableExecution {
       (builtinNames.has(name) || hostedBuiltinNames.has(name) && this.#options.commands.has(name));
   }
 
+  #jobShorthand(frame: Extract<Frame, { kind: 'simple' }>, name: Value | undefined, resolved: boolean): 'fg' | 'bg' | null {
+    if (name === undefined || indexValue(name, '%') !== 0 || frame.resolution === 'builtin') return null;
+    for (let index = this.#task.frames.indexOf(frame) - 1; index >= 0; index--) {
+      this.#patternWork(1);
+      const owner = this.#task.frames[index]!;
+      if (owner.kind === 'script' || owner.kind === 'and-or' || owner.kind === 'redirect') continue;
+      if (owner.kind === 'pipeline') {
+        const command = this.#program[owner.script]!.lists[owner.list]!.commands[owner.command]!;
+        if (command.kind === 'pipeline' && command.stages[owner.index] === frame.script && frame.list === 0 && frame.command === 0) return null;
+      }
+      if (owner.kind === 'background' && !owner.foreground && !owner.coprocess && !owner.substitution &&
+        owner.script === frame.script && owner.list === frame.list) {
+        const list = this.#program[frame.script]!.lists[frame.list]!;
+        if (list.commands.length === 1) return list.commands[0]!.negate && !owner.saved.jobControl && !resolved ? 'bg' : null;
+      }
+      break;
+    }
+    return 'fg';
+  }
+
   #externalCommand(frame: Extract<Frame, { kind: 'simple' }>): boolean {
     if (frame.external !== undefined) return frame.external;
     let args = frame.args, resolved = frame.resolution !== undefined;
     while (args.length) {
       const name = args[0]!;
+      if (this.#jobShorthand(frame, name, resolved)) return false;
       if (!resolved && this.#function(name)) return false;
       if (typeof name !== 'string') return true;
       if (name !== 'command' || !this.#builtin(name)) return !this.#builtin(name);

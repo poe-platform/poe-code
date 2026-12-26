@@ -162,19 +162,6 @@ it("rejects a restored host operation whose recovery declaration was removed", a
   expect(read).not.toHaveBeenCalled();
 });
 
-it("does not advertise recovery for a pending operation after its realm callback is released", async () => {
-  let entered!: () => void;
-  const ready = new Promise<void>(resolve => {entered = resolve;});
-  const realm = createRealm({bindings: {read: declareHostOperation(async (callback: () => Promise<unknown>) => {
-    await callback(); realm.releaseCallback(callback); entered();
-    return new Promise(() => {});
-  }, "re-issue")}});
-  const execution = realm.evaluate('let count=0;await read(()=>++count);').catch(error => error);
-  try {
-    await ready; await realm.pause();
-    await expect(dump(realm)).rejects.toThrow(/unrepresented promise continuation/);
-  } finally {await realm.close(); await execution;}
-});
 
 it("preserves function property objects and their intrinsic prototypes on restore", async () => {
   let entered!: () => void;

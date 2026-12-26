@@ -9,7 +9,7 @@ import { types } from "#safe-js-platform";
 import { nativePromiseDataProperties } from "./native-promise-properties.js";
 import { readNativeRegExp } from "./native-regexp.js";
 import { importedPromises } from "./promise-state.js";
-import { observeSandboxPromise, unrepresentedPromiseContinuations } from "./promise-tracker.js";
+import { observeSandboxPromise } from "./promise-tracker.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
@@ -30,7 +30,7 @@ import { createIntrinsicObject, getArrayValuesIntrinsic, hasExplicitSandboxProto
 import { copySandboxArgumentPropertiesOperation, createSandboxArguments, isSandboxArguments, unrestrictedArgumentObjects } from "./arguments.js";
 import { boxedDataProperties, createSandboxBox, nativeBoxedValue } from "./boxed.js";
 import { exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
-import { activeCancellation } from "./cancel.js";
+import { activeCancellation, awaitSandboxValue } from "./cancel.js";
 import { ordinaryHasInstance } from "./instanceof.js";
 import { attachErrorSpan, replaceErrorStack, type ErrorSourceSpan } from "../error/shape.js";
 import { SandboxError, type Budget, type CompileOwner } from "./budget.js";
@@ -132,11 +132,13 @@ const hostOperationReplayHandlers = new WeakMap<
   (args: readonly unknown[], outcome: HostCallOutcome) => void
 >();
 
+export type CallbackExports = {ids: number[]; index?: number};
+
 export type RealmBridge = {
   readonly owner: object;
   hostCalls?: HostCallJournal;
   assertActive(): void;
-  wrapCallback(closure: SandboxClosure): (...args: readonly unknown[]) => Promise<unknown>;
+  wrapCallback(closure: SandboxClosure, owned?: boolean, queued?: boolean, journal?: HostCallbacks, exports?: CallbackExports): (...args: readonly unknown[]) => Promise<unknown>;
   invoke(operation: CallerInjectedFunction, call: () => unknown): unknown;
   awaitResult(operation: CallerInjectedFunction): boolean;
   captureArguments(operation: CallerInjectedFunction, args: readonly SandboxValue[], copy: (
@@ -161,7 +163,7 @@ export type HostBridgeOptions = {
   promiseReplacements?: WeakMap<SandboxPromise, SandboxPromise>;
 };
 
-type HostCallbacks = {
+export type HostCallbacks = {
   schedule?: ReturnType<typeof captureJobScheduler>;
   record?: HostCallRecord;
   journal?: HostCallJournal;
@@ -173,7 +175,7 @@ type HostCallbacks = {
   seen: WeakMap<SandboxClosure, (...args: readonly unknown[]) => Promise<unknown>>;
   nextReissuedInvocation?: number;
   outcomes: import("./host-call-state.js").HostCallInvocation["callbacks"];
-  restored: Array<{ id: number; arguments: ReplayData; hasReceiver?: true; result: Promise<unknown> }>;
+  restored: Array<{ id: number; arguments: ReplayData; hasReceiver?: true; start?: () => void; result: Promise<unknown> }>;
 };
 
 export type CallerInjectedBinding =
@@ -371,7 +373,6 @@ function wrapCallerInjectedFunction(
           outcomes: context?.restoredHostCall?.callbacks ?? [],
           restored: []
         };
-        let realmCallback = false;
         const exportedSharedArguments: SharedArrayBuffer[] = [];
         const copyArguments = (values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]) => deepCopyFromSandbox([...values], {
           compilation,
@@ -379,8 +380,7 @@ function wrapCallerInjectedFunction(
           onSharedBuffer: value => { exportedSharedArguments.push(value); },
           unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
           wrapClosure: closure => {
-            if (options.realm !== undefined) realmCallback = true;
-            return wrapClosure?.(closure) ?? options.realm?.wrapCallback(closure) ?? wrapSandboxClosureForHost(
+            return wrapClosure?.(closure, false, false, hostCalls === undefined ? undefined : callbacks) ?? options.realm?.wrapCallback(closure, false, false, hostCalls === undefined ? undefined : callbacks) ?? wrapSandboxClosureForHost(
               closure,
               stackFrames,
               options.budget,
@@ -450,15 +450,52 @@ function wrapCallerInjectedFunction(
           callbacks.restored = (issued.record.callbacks ?? []).map((invocation, index) => {
             const outcome = callbacks.outcomes[index];
             if (outcome === undefined) throw new TypeError("Missing completed host callback result.");
-            const copied = deepCopyFromSandbox("pending" in outcome ? outcome.pending : outcome.value, {compilation,
-              representedPromises: true,
-              wrapClosure: closure => wrapSandboxClosureForHost(closure, stackFrames, options.budget,
-                operationLease.owner, callbacks, options.signal)});
-            const result = "pending" in outcome ? Promise.resolve(copied)
-              : outcome.status === "fulfilled" ? Promise.resolve(copied) : Promise.reject(copied);
+            const exportOutcome = (completed: Extract<NonNullable<HostCallbacks["outcomes"][number]>, {status: string}>) => {
+              const exports: CallbackExports = {ids: completed.callbackIds ?? [], ...(completed.callbackIds === undefined ? {} : {index: 0})};
+              const copied = deepCopyFromSandbox(completed.value, {compilation,
+                representedPromises: true,
+                onSharedBuffer: callbacks.journal?.markSharedCallbackExport.bind(callbacks.journal),
+                unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
+                wrapClosure: closure => {
+                  if (options.realm === undefined) return wrapSandboxClosureForHost(closure, stackFrames, options.budget,
+                    operationLease.owner, callbacks, options.signal);
+                  const wrapped = options.realm.wrapCallback(closure, false, false, callbacks, exports);
+                  completed.callbackIds = exports.ids;
+                  return wrapped;
+                }});
+              if (completed.status === "rejected") throw copied;
+              return copied;
+            };
+            const settlement = (async () => {
+              if (!("pending" in outcome)) return outcome;
+              observeSandboxPromise(outcome.pending, true);
+              let status: "fulfilled" | "rejected" = "fulfilled";
+              let value: SandboxValue;
+              try {
+                value = options.realm === undefined ? await outcome.pending.promise
+                  : await awaitSandboxValue(outcome.pending, options.signal, options.budget, undefined, true);
+              } catch (error) {
+                if (isFatalBridgeError(error) || options.signal?.aborted && error === options.signal.reason) throw error;
+                status = "rejected";
+                value = coerceThrownValue(error, options.budget, stackFrames);
+              }
+              const completed = {status, value: cloneSandboxValue(value, {compilation})};
+              callbacks.outcomes[index] = completed;
+              return completed;
+            })();
+            void settlement.catch(() => undefined);
+            let start!: () => void;
+            const result = new Promise<unknown>((resolve, reject) => {
+              let started = false;
+              start = () => {
+                if (started) return;
+                started = true;
+                void settlement.then(exportOutcome).then(resolve, reject);
+              };
+            });
             callbacks.active.add(result);
             void result.then(() => callbacks.active.delete(result), () => callbacks.active.delete(result));
-            return {...invocation, result};
+            return {...invocation, result, start};
           });
         } else if (issued.restored) {
           promiseReplayContext.getStore()?.registerCallbacks(
@@ -531,9 +568,6 @@ function wrapCallerInjectedFunction(
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
         );
-        // Realm callbacks still own native scheduling/revocation state. Releasing
-        // the handle does not turn a pending call into a represented continuation.
-        if (realmCallback && isSandboxPromise(result)) unrepresentedPromiseContinuations.add(result);
         // The restored promise owns this internal reissue before the async bridge returns it.
         if (context?.restoredHostCall !== undefined && isSandboxPromise(result)) observeSandboxPromise(result, true);
         const closure = state.seen.get(value);
@@ -692,7 +726,10 @@ function executeHostCall(
             callbacks: new Map(callbacks.hostFunctions),
             replayed: callbacks.restored.map((invocation) => ({
               callbackId: invocation.id,
-              result: invocation.result
+              get result() {
+                invocation.start?.();
+                return invocation.result;
+              }
             })),
             async waitForCallbacks() {
               while (callbacks.active.size > 0) await Promise.allSettled([...callbacks.active]);
@@ -947,6 +984,69 @@ function copyHostErrorMetadata(
   }
 }
 
+export function invokeJournaledCallback(
+  callbacks: HostCallbacks | undefined,
+  id: number,
+  invocationValues: SandboxValue[],
+  hasReceiver: boolean,
+  invoke: (token?: string) => Promise<unknown>
+): Promise<unknown> {
+  const restored =
+    callbacks?.nextReissuedInvocation === undefined
+      ? undefined
+      : callbacks.restored[callbacks.nextReissuedInvocation++];
+  if (restored !== undefined) {
+    if (
+      restored.id !== id ||
+      (restored.hasReceiver === true) !== hasReceiver ||
+      JSON.stringify(
+        encodeReplayData(invocationValues, {
+          identifyCapability: callbacks?.journal?.identifyCapability
+        })
+      ) !== JSON.stringify(restored.arguments)
+    ) {
+      const error = new HostCallResumabilityError(
+        callbacks!.record!,
+        "external-reconciliation",
+        "Host callback arguments changed while re-issuing the operation; external reconciliation is required."
+      );
+      promiseReplayContext.getStore()?.fail(error);
+      throw error;
+    }
+    restored.start?.();
+    return restored.result;
+  }
+  return (async () => {
+    const replay = promiseReplayContext.getStore();
+    const catchUp = replay?.waitForLiveExecution();
+    if (catchUp !== undefined) await catchUp;
+    const token =
+      callbacks?.record === undefined
+        ? undefined
+        : callbacks.journal?.recordCallback(
+            callbacks.record,
+            id,
+            invocationValues,
+            replay?.currentStep ?? 0,
+            hasReceiver
+          );
+    if (token !== undefined) replay?.beginCallback(token);
+    const index = callbacks?.record?.callbacks === undefined ? undefined : callbacks.record.callbacks.length - 1;
+    if (index !== undefined) callbacks!.outcomes[index] = undefined;
+    const pending = invoke(token);
+    callbacks?.active.add(pending);
+    void pending.then(
+      () => {
+        callbacks?.active.delete(pending);
+      },
+      () => {
+        callbacks?.active.delete(pending);
+      }
+    );
+    return await pending;
+  })();
+}
+
 function wrapSandboxClosureForHost(
   closure: SandboxClosure,
   stackFrames: readonly string[],
@@ -957,7 +1057,7 @@ function wrapSandboxClosureForHost(
 ): (...args: readonly unknown[]) => Promise<unknown> {
   const existing = callbacks?.seen.get(closure);
   if (existing !== undefined) return existing;
-  const id = (callbacks?.entries.size ?? 0) + 1;
+  const id = (callbacks?.sourceFunctions.size ?? 0) + 1;
   const invocationContext = captureJobContext();
   const invokeNow = async (sandboxArgs: SandboxValue[], token?: string, receiver?: SandboxValue) => {
     const operation = budget.acquireCompileOwner(false, compileOwner);
@@ -1063,59 +1163,10 @@ function wrapSandboxClosureForHost(
       ) as SandboxValue[];
       const receiver = hasReceiver ? invocationValues[0] : undefined;
       const sandboxArgs = hasReceiver ? invocationValues.slice(1) : invocationValues;
-      const restored =
-        callbacks?.nextReissuedInvocation === undefined
-          ? undefined
-          : callbacks.restored[callbacks.nextReissuedInvocation++];
-      if (restored !== undefined) {
-        if (
-          restored.id !== id ||
-          (restored.hasReceiver === true) !== hasReceiver ||
-          JSON.stringify(
-            encodeReplayData(invocationValues, {
-              identifyCapability: callbacks?.journal?.identifyCapability
-            })
-          ) !== JSON.stringify(restored.arguments)
-        ) {
-          const error = new HostCallResumabilityError(
-            callbacks!.record!,
-            "external-reconciliation",
-            "Host callback arguments changed while re-issuing the operation; external reconciliation is required."
-          );
-          promiseReplayContext.getStore()?.fail(error);
-          throw error;
-        }
-        return await restored.result;
-      }
-      const replay = promiseReplayContext.getStore();
-      const catchUp = replay?.waitForLiveExecution();
-      if (catchUp !== undefined) await catchUp;
-      const token =
-        callbacks?.record === undefined
-          ? undefined
-          : callbacks.journal?.recordCallback(
-              callbacks.record,
-              id,
-              invocationValues,
-              replay?.currentStep ?? 0,
-              hasReceiver
-            );
-      if (token !== undefined) replay?.beginCallback(token);
-      const index = callbacks?.record?.callbacks === undefined ? undefined : callbacks.record.callbacks.length - 1;
-      if (index !== undefined) callbacks!.outcomes[index] = undefined;
-      const pending = callbacks?.journal?.disposed === false
-        ? invocationContext(() => invoke(sandboxArgs, token, receiver))
-        : invoke(sandboxArgs, token, receiver);
-      callbacks?.active.add(pending);
-      void pending.then(
-        () => {
-          callbacks?.active.delete(pending);
-        },
-        () => {
-          callbacks?.active.delete(pending);
-        }
-      );
-      return await pending;
+      return await invokeJournaledCallback(callbacks, id, invocationValues, hasReceiver, token =>
+        callbacks?.journal?.disposed === false
+          ? invocationContext(() => invoke(sandboxArgs, token, receiver))
+          : invoke(sandboxArgs, token, receiver));
     } finally {
       operation.release();
     }

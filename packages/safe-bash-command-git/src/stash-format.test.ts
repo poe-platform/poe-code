@@ -32,6 +32,17 @@ test('stash list formats commit IDs and reflog selectors with native line ending
     assert.equal(await ok(['stash', 'list', '--format=%gd']), 'stash@{0}\nstash@{1}\n');
     assert.equal(await ok(['stash', 'list', '--format', '%gd %H']), `stash@{0} ${second}stash@{1} ${first}`);
     assert.equal(await ok(['stash', 'list', '--format=%%gd %gd%n']), '%gd stash@{0}\n\n%gd stash@{1}\n\n');
+    // Recorded native Git count/skip results retain the original reflog selector.
+    for (const options of [['-1'], ['-n', '1'], ['-n1'], ['--max-count=1']]) {
+      assert.equal(await ok(['stash', 'list', ...options, '--format=%gd']), 'stash@{0}\n');
+    }
+    assert.equal(await ok(['stash', 'list', '--max-count=0', '--format=%gd']), '');
+    assert.equal(await ok(['stash', 'list', '--skip=1', '-1', '--format=%gd']), 'stash@{1}\n');
+    assert.equal(await ok(['stash', 'list', '-1', '--skip=1', '--format=format:%gd']), 'stash@{1}');
+    assert.equal(await ok(['stash', 'list', '--skip=8', '--format=%gd']), '');
+    assert.equal(await ok(['stash', 'list', '--max-count=8', '--format=%gd']), 'stash@{0}\nstash@{1}\n');
+    assert.equal(await ok(['stash', 'list', '--skip=1', '-1']), 'stash@{1}: On main: first\n');
+    assert.equal(await ok(['rev-parse', 'refs/stash']), second);
     assert.equal(await ok(['stash', 'list']), display);
   } finally {
     await fs.destroy();

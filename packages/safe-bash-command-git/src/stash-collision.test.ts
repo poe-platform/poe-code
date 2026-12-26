@@ -40,6 +40,6 @@ for (const op of ['apply', 'pop']) {
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/repo/scratch.txt')), 'saved\n');
     assert.equal(await ok(['status', '--porcelain']), '?? scratch.txt\n');
     assert.equal(await ok(['ls-files']), 'a\nb\n');
-    assert.equal(await ok(['stash', 'list']), '\n');
+    assert.equal(await ok(['stash', 'list']), '');
   });
 }

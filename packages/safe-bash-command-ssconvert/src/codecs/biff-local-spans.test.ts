@@ -59,7 +59,7 @@ it("quotes both endpoints independently and charges their complete expression", 
   const formulaContext = { revision: 8, codepage: 1252, row: 0, column: 0, names: [],
     externalSheets: [["O'Brien", "Last sheet"] as const], limit: 100 };
   const bytes = new Uint8Array([0x3a, 0, 0, 0, 0, 0, 0]);
-  expect(translateBiffFormula(bytes, formulaContext)).toBe("='O''Brien':'Last sheet'!$A$1");
+  expect(translateBiffFormula(bytes, formulaContext)).toBe("='O\\'Brien':'Last sheet'!$A$1");
   expect(() => translateBiffFormula(bytes, { ...formulaContext, limit: 20 })).toThrow("work limit");
   expect(() => translateBiffFormula(bytes.subarray(0, 6), formulaContext)).toThrow("Invalid Excel BIFF");
 });

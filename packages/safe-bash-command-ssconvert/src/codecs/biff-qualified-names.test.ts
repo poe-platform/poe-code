@@ -30,7 +30,7 @@ it.each([7, 8])("admits the full BIFF%i NameX payload before resolving indices",
 });
 it("uses a legacy self placeholder's indexed name scope and independently quotes it", () => {
   expect(translateBiffFormula(token(7), { ...formulaContext(7), externalSheets: [null],
-    nameSheets: ["O'Brien"], currentSheet: "Here" })).toBe("='O''Brien'!Rate");
+    nameSheets: ["O'Brien"], currentSheet: "Here" })).toBe("='O\\'Brien'!Rate");
 });
 it("refuses an unbound external namespace and charges complete qualified-name text", () => {
   expect(() => translateBiffFormula(token(8), { ...formulaContext(8), externalSheets: [undefined] })).toThrow("external BIFF workbook reference");

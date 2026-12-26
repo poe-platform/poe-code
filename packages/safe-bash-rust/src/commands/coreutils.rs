@@ -13015,6 +13015,10 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             false,
         ),
         ("numeric-codeset", "LC_NUMERIC", numeric_codeset, true),
+        ("collate-nrules", "LC_COLLATE", "0", false),
+        ("collate-rulesets", "LC_COLLATE", "", true),
+        ("collate-symb-hash-sizemb", "LC_COLLATE", "0", false),
+        ("collate-codeset", "LC_COLLATE", "ANSI_X3.4-1968", true),
         ("yesexpr", "LC_MESSAGES", "^[yY]", true),
         ("noexpr", "LC_MESSAGES", "^[nN]", true),
         ("yesstr", "LC_MESSAGES", "", true),
@@ -13176,6 +13180,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("monetary-thousands-sep-wc", "LC_MONETARY", if monetary_us { "44" } else { "0" }, false),
         ("monetary-codeset", "LC_MONETARY", monetary_codeset.unwrap_or(""), true),
     ];
+
+    // Only the recorded glibc 2.39 C/POSIX collation profile is qualified.
+    let (collate_locale, _) = effective_for_cat("LC_COLLATE");
+    if !matches!(collate_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_COLLATE"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_COLLATE")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_COLLATE profile: '{collate_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
 
     // LC_TIME is the recorded glibc 2.39 C/POSIX profile, including its metadata.
     // Other locale/architecture profiles must be qualified separately.

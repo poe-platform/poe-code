@@ -1,6 +1,18 @@
 import type { Arguments } from './argv.js';
 import { Budget, XanError } from './budget.js';
 
+export function parseJson(text: string, budget: Budget): unknown {
+  return JSON.parse(text, (_key: string, value: unknown, context?: { source?: string }) => {
+    budget.work();
+    // Recover integer digits from the token, before Number rounding can lose them.
+    if (typeof value === 'number' && !Number.isSafeInteger(value) && context?.source !== undefined && /^-?\d+$/.test(context.source)) {
+      budget.work(context.source.length);
+      return BigInt(context.source);
+    }
+    return value;
+  });
+}
+
 export function sampleSize(args: Arguments, fallback: number): number {
   const value = args.options!.get('sample-size');
   if (value === undefined) return fallback;

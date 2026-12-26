@@ -6799,8 +6799,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
             _ => Ok(None),
         };
         let document = match document {Ok(document)=>document,Err(e)=>return err_out(&e,1)};
-        let rtf_docx = input_ext == "rtf" && target_ext == "docx";
-        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() || rtf_docx { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, budget, infer_cells.then_some(&mut numeric_cells), target_ext) } {
+        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, budget, infer_cells.then_some(&mut numeric_cells), target_ext) } {
             Ok(value) => value,
             Err(error) if error == office::SOURCE_LOAD_ERROR => {
                 stderr_msg.push_str(&error);
@@ -6810,13 +6809,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
         };
         let source = String::from_utf8_lossy(&bytes);
         let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
-        let rtf_blocks = if rtf_docx {
-            match super::structured::rtf_office_blocks(source, budget) {
-                Ok(blocks) => Some(blocks),
-                Err(error) => return err_out(&format!("Error: conversion failed: {error}\n"), 1),
-            }
-        } else { None };
-        let Some(blocks) = rtf_blocks.or_else(|| slides.as_ref().map(|slides| office_pptx::blocks(slides))).or_else(|| document.as_ref().map(|blocks| office::plain_blocks(blocks)).or_else(|| office::blocks(source,input_ext,&paras,rows_opt.as_deref()))) else {
+        let Some(blocks) = slides.as_ref().map(|slides| office_pptx::blocks(slides)).or_else(|| document.as_ref().map(|blocks| office::plain_blocks(blocks)).or_else(|| office::blocks(source,input_ext,&paras,rows_opt.as_deref()))) else {
             return err_out("Error: conversion failed: document exceeds nesting limit\n",1);
         };
         if matches!(target_ext.as_str(),"xlsx"|"csv") && matches!(input_ext,"html"|"htm") {
@@ -6856,7 +6849,7 @@ fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &
                         office::Block::Text(value, heading) => office::DocumentBlock::Paragraph { text: text(value), heading, list: None },
                         office::Block::Preformatted(value) => office::DocumentBlock::Paragraph { text: text(value), heading: false, list: None },
                         office::Block::Table(rows) => office::DocumentBlock::Table(rows.into_iter().map(|row| row.into_iter().map(text).collect()).collect()),
-                        office::Block::PageBreak | office::Block::SectionBreak(_) => return None,
+                        office::Block::PageBreak => return None,
                     })).collect();
                     pdf_reader::render_document(&document, stem, filter_opts, budget.limits.max_input_bytes)
                 };

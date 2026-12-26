@@ -1,4 +1,4 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const MD5: &str = "9f9f90dbe3e5ee1218c86b8839db1995";
@@ -24,6 +24,46 @@ fn manifest(shell: &mut Shell, name: &str, text: &str) {
         .exec(&format!("printf '%s' '{text}' > {name}"))
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+}
+
+#[test]
+fn stdin_manifest_matches_recorded_gnu_diagnostics() {
+    let (mut shell, fs) = fixture();
+    let before = fs.export_entries().unwrap();
+    // Recorded GNU coreutils 9.4 output, LC_ALL=C and TZ=UTC.
+    // A manifest on stdin cannot itself name stdin; a file entry still works.
+    for command in ["md5sum -c", "md5sum -c -"] {
+        for (name, code, stdout, stderr) in [
+            (
+                "-",
+                1,
+                "",
+                "md5sum: 'standard input': no properly formatted checksum lines found\n",
+            ),
+            ("f", 0, "f: OK\n", ""),
+        ] {
+            let result = shell
+                .exec_with_options(
+                    command,
+                    ExecOptions {
+                        stdin: Some(format!("{MD5}  {name}\n")),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert!(!result.used_typescript_bridge, "{command}: {name}");
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (code, stdout, stderr),
+                "{command}: {name}"
+            );
+            assert_eq!(fs.export_entries().unwrap(), before, "{command}: {name}");
+        }
+    }
 }
 
 #[test]

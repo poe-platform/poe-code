@@ -448,7 +448,11 @@ impl ChecksumInputs<'_, '_> {
         // GNU 9.4 retains this selection across every manifest operand.
         let mut reversed = None;
         'manifest: for manifest in manifests {
-            let disp = escape_sum_name(manifest).1;
+            let disp = if manifest == "-" {
+                "'standard input'".into()
+            } else {
+                escape_sum_name(manifest).1
+            };
             let mut source = match self.open(manifest) {
                 Ok(reader) => reader,
                 Err(e) => {

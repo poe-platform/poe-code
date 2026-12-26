@@ -706,14 +706,16 @@ export class DurableExecution {
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
         const deferHandler = active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
+          (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
         const childCleanup = active?.kind === 'unwind' && active.cleanup?.phase === 'children';
         const childTemporary = childCleanup && redirect?.script === active.script && redirect.list === active.list && 'command' in redirect && redirect.command === active.command &&
           (redirect.kind === 'simple' || redirect.kind === 'redirect' || redirect.kind === 'foreground-wait');
-        const childSignal = state.childSignals > 0 && !deferHandler && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
+        const childSignal = state.childSignals > 0 && !deferHandler && !closingScope && active?.kind !== 'pipeline-join' && active?.kind !== 'redirect' &&
           !childTemporary &&
           !(redirect?.kind === 'redirect' && redirect.phase === 'body' && (active?.kind === 'simple' && active.phase === 'complete' || active?.kind === 'foreground-wait'));
-        const signalIndex = kill >= 0 ? kill : deferHandler
+        const signalIndex = kill >= 0 ? kill : deferHandler || closingScope
           ? state.signals.findIndex(signal => !state.traps[signal]?.source) : 0;
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "signal" ||
           frame.kind === 'unwind' && !(frame === active && childCleanup && childSignal)))) {

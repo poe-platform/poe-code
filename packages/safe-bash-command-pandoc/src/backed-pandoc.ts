@@ -53,12 +53,18 @@ const shapes: Readonly<Record<string, Rule>> = {
 export async function validateBackedPandoc(tree: BackedJson, scratch: PagedStorage, context: AdapterContext, typedEnum?: (position: number) => Promise<void>, normalized = false, invalidPrototypes?: IntegerTable): Promise<void> {
   const rules: Rule[] = [], ids = new Map<Rule, number>();
   let pending = 0, geometryFirst = 0, geometryLast = 0;
+  // Keep only the next job resident. Sibling continuations still spill, so
+  // neither document size nor nesting depth grows the JavaScript worklist.
+  let current: [number, number, number, number] | undefined;
   const push = async (position: number, rule: Rule, cursor = 0, ordinal = 0): Promise<void> => {
     let id = ids.get(rule);
     if (id === undefined) {id = rules.length; rules.push(rule); ids.set(rule, id);}
-    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
-    [pending, position, id, cursor, ordinal].forEach((value, index) => view.setFloat64(index * 8, value, true));
-    pending = await scratch.append(bytes);
+    if (current) {
+      const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+      [pending, ...current].forEach((value, index) => view.setFloat64(index * 8, value, true));
+      pending = await scratch.append(bytes);
+    }
+    current = [position, id, cursor, ordinal];
   };
   const fail = async (position: number, message = "Invalid shape", suffix = ""): Promise<never> => {
     // Only the returned diagnostic owns its path string; successful traversal
@@ -156,12 +162,15 @@ export async function validateBackedPandoc(tree: BackedJson, scratch: PagedStora
     await push((await tree.property(tree.rootPosition, "meta"))!, {map: "meta"});
     await push((await tree.property(tree.rootPosition, "blocks"))!, blocks);
   } else await push(tree.rootPosition, typedEnum ? {map: "meta"} : "document");
-  while (pending) {
+  while (current || pending) {
     await context.cooperate();
-    const bytes = await scratch.read(pending, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    pending = view.getFloat64(0, true);
-    const position = view.getFloat64(8, true), rule = rules[view.getFloat64(16, true)]!;
-    const cursor = view.getFloat64(24, true), ordinal = view.getFloat64(32, true);
+    if (!current) {
+      const bytes = await scratch.read(pending, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      pending = view.getFloat64(0, true);
+      current = [view.getFloat64(8, true), view.getFloat64(16, true), view.getFloat64(24, true), view.getFloat64(32, true)];
+    }
+    const [position, id, cursor, ordinal] = current, rule = rules[id]!;
+    current = undefined;
     const header = await tree.describe(position);
     if (typeof rule === "string") {
       if (Object.hasOwn(shapes, rule)) {await push(position, shapes[rule]!); continue;}

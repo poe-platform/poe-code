@@ -31,6 +31,7 @@ class HtmlTape {
   private output = emptyText();
   private extractingText = false;
   private top = 0;
+  private current: Job | undefined;
   private readonly reserved: BackedTextSet;
   private readonly headings: BackedTextSet;
   private readonly sectionByNode: IntegerTable;
@@ -74,7 +75,11 @@ class HtmlTape {
     const bytes = await this.storage.read(position, 8), length = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, true);
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position + 8, length))) as T;
   }
-  private async push(job: Job): Promise<void> {this.top = await this.record({parent: this.top, job});}
+  private async push(job: Job): Promise<void> {
+    // Only suspended jobs need a tape record; execute the next job directly.
+    if (this.current) this.top = await this.record({parent: this.top, job: this.current});
+    this.current = job;
+  }
   private async sequence(...jobs: Job[]): Promise<void> {for (let i = jobs.length - 1; i >= 0; i--) await this.push(jobs[i]!);}
   private list(node: number, path: number, mode: string, extra: Partial<Job> = {}): Job {return {op: "list", node, path, mode, ...extra};}
   private literal(value: string): Job {return {op: "literal", node: 0, path: 0, value};}
@@ -116,21 +121,26 @@ class HtmlTape {
       if (output) yield output;
     })());
   }
-  private async escape(value: string | TextRange, attribute = false, code = false): Promise<void> {
-    const range = typeof value === "string" ? await this.text.from([value]) : value;
+  private async escape(value: string | TextRange | number, attribute = false, code = false): Promise<void> {
+    const chunks = typeof value === "number" ? this.tree.scalarChunks(value) : typeof value === "string" ? [value] : this.text.chunks(value);
     const escape = (char: string) => {
       if (char === "\0") throw new PandocError("E_CAPABILITY", "convert", "NUL cannot be represented in HTML", "html5");
       if (this.options.ascii && char.codePointAt(0)! > 127) return `&#${char.codePointAt(0)};`;
       return char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : char === "\r" ? "&#13;" : (attribute || code) && char === '"' ? "&quot;" : code && char === "'" ? "&#39;" : char;
     };
-    if (Number.isFinite(this.context.limits.references) || Number.isFinite(this.context.limits.retainedBytes)) {
-      let fragment = "";
-      for await (const chunk of this.text.unicodeChunks(range)) for (const char of chunk) {
+    const size = Number.isFinite(this.context.limits.references) || Number.isFinite(this.context.limits.retainedBytes) ? 256 : 4096;
+    let fragment = "", pending = "";
+    for await (const chunk of chunks) {
+      const text = pending + chunk, last = text.charCodeAt(text.length - 1);
+      const end = last >= 0xd800 && last <= 0xdbff ? text.length - 1 : text.length;
+      pending = text.slice(end);
+      for (const char of text.slice(0, end)) {
         fragment += escape(char);
-        if (fragment.length >= 256) {await this.add(fragment); fragment = "";}
+        if (fragment.length >= size) {await this.add(fragment); fragment = "";}
       }
-      if (fragment) await this.add(fragment);
-    } else await this.add(await this.map(range, escape));
+    }
+    if (pending) fragment += escape(pending);
+    if (fragment) await this.add(fragment);
   }
   private async attribute(key: string | TextRange, value: string | TextRange): Promise<void> {
     const prefix = await this.text.from([" "]);
@@ -261,6 +271,7 @@ class HtmlTape {
     return values.has(label);
   }
   private async plain(node: number): Promise<TextRange> {
+    if (this.current) {this.top = await this.record({parent: this.top, job: this.current}); this.current = undefined;}
     const previous = this.output, stop = this.top, extracting = this.extractingText;
     this.output = emptyText(); this.extractingText = true;
     try {await this.push(this.list(node, 0, "plainInline")); await this.run(stop); return this.output;}
@@ -318,10 +329,14 @@ class HtmlTape {
     const bytes = new Uint8Array(8); new DataView(bytes.buffer).setFloat64(0, value, true); await this.storage.write(position, bytes);
   }
   private async run(stop = 0): Promise<void> {
-    while (this.top !== stop) {
+    while (this.current || this.top !== stop) {
       await this.context.cooperate();
-      const frame = await this.read<{parent: number; job: Job}>(this.top); this.top = frame.parent;
-      const job = frame.job;
+      let job = this.current;
+      this.current = undefined;
+      if (!job) {
+        const frame = await this.read<{parent: number; job: Job}>(this.top); this.top = frame.parent;
+        job = frame.job;
+      }
       if (job.op === "literal") {if (job.value) await this.add(job.value); continue;}
       if (job.op === "list") {
         if (job.mode === "plainInline" && Number.isFinite(this.context.limits.retainedBytes) && job.start === undefined) job.start = this.output.units;
@@ -424,7 +439,7 @@ class HtmlTape {
         continue;
       }
       if (job.op === "inline") {
-        if (tag === "Str") await this.escape(await this.scalar(content!));
+        if (tag === "Str") await this.escape(content!);
         else if (tag === "Space") await this.add(" ");
         else if (tag === "SoftBreak") await this.add(this.options.wrap === "none" ? " " : "\n");
         else if (tag === "LineBreak") await this.add("<br>");

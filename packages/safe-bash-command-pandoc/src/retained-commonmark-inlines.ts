@@ -39,13 +39,17 @@ export async function parseRetainedCommonMarkInlines(
   let inlineMathEnd = syntax.range.end, displayMathEnd = syntax.range.end;
   const literal = async (range: SourceRange) => ast.string(await ast.text.from(syntax.source.chunks(range)));
   // Nodes: value, literal flag, first child, previous, next.
+  // Literal flag 2 stores source start/end in value/first child until emission.
   const root = await add([0, 0, 0, 0, 0]); let tail = root, delimiter = 0, bracket = 0, bracketCount = 0, delimiterCount = 0, serial = 0;
   let spanStack = 0, spanDepth = 0;
   const append = async (value: RtfValue, text = false, children = 0) => {
     context.charge("nodes", 1); context.charge("retainedBytes", 128 + (text ? (await ast.range(value)).units * 2 : 0));
     const node = await add([value.position, Number(text), children, tail, 0]); await put(tail + 32, [node]); tail = node; return node;
   };
-  const appendRange = async (start: number, end: number) => append(await literal({start, end}), true);
+  const appendRange = async (start: number, end: number) => {
+    context.charge("nodes", 1); context.charge("retainedBytes", 128 + (end - start) * 2);
+    const node = await add([start, 2, end, tail, 0]); await put(tail + 32, [node]); tail = node; return node;
+  };
   const removeNode = async (node: number) => {
     const fields = await get(node, 5), previous = fields[3]!, next = fields[4]!;
     if (previous) await put(previous + 32, [next]);
@@ -82,8 +86,8 @@ export async function parseRetainedCommonMarkInlines(
       const count = open[2]! >= 2 && close[2]! >= 2 ? 2 : 1;
       open[2] = open[2]! - count; close[2] = close[2]! - count;
       await put(opener + 16, [open[2]]); await put(closer + 16, [close[2]]);
-      await put(open[0]!, [(await repeat(String.fromCharCode(open[1]!), open[2])).position]);
-      await put(close[0]!, [(await repeat(String.fromCharCode(close[1]!), close[2])).position]);
+      await put(open[0]!, [(await repeat(String.fromCharCode(open[1]!), open[2])).position, 1, 0]);
+      await put(close[0]!, [(await repeat(String.fromCharCode(close[1]!), close[2])).position, 1, 0]);
       const first = (await get(open[0]!, 5))[4]!, last = (await get(close[0]!, 4))[3]!;
       context.charge("nodes", 1); context.charge("retainedBytes", 128);
       const quote = open[1] === 34 || open[1] === 39;
@@ -426,7 +430,8 @@ export async function parseRetainedCommonMarkInlines(
         context.checkpoint(fragmentLength + 1);
         if (fragmentLength) {context.charge("retainedBytes", fragmentLength * 2 + 16); fragments++; length += fragmentLength; fragmentLength = 0;}
       };
-      for await (const chunk of ast.text.chunks(await ast.range(value))) {
+      const chunks = fields[1] === 2 ? syntax.source.chunks({start: fields[0]!, end: fields[2]!}) : ast.text.chunks(await ast.range(value));
+      for await (const chunk of chunks) {
         let start = 0;
         while (start < chunk.length) {
           let end = start;

@@ -635,6 +635,7 @@ describe("serialize", () => {
     });
     expect(snapshot.heap?.["1"]).toEqual({
       kind: "object",
+      nullPrototype: false,
       entries: {
         nested: {
           self: {
@@ -681,6 +682,7 @@ describe("serialize", () => {
     expect(snapshot.heap).toEqual({
       "1": {
         kind: "object",
+        nullPrototype: false,
         entries: {
           value: 42
         }

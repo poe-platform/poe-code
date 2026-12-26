@@ -1895,7 +1895,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
         stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
       }, evaluateNode, environment?.homeObject, initializeGeneratorPrototype);
-    } else value = serialized.kind === "guest-array" ? [] : Object.create(null) as Record<string, RuntimeSnapshotValue>;
+    } else value = serialized.kind === "guest-array" ? []
+      : Object.create(serialized.kind === "guest-object" && serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
     state.heapValueById.set(id, value);
     if (serialized.kind === "iterator-helper") {
       const cursor = (record: { iterator: SerializedSnapshotValue; next: SerializedSnapshotValue }) => ({
@@ -1993,7 +1994,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
 
-  const object = Object.create(null) as Record<string, RuntimeSnapshotValue>;
+  const object = Object.create(serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
   state.heapValueById.set(id, object);
   if (Object.hasOwn(serialized, "sandboxNullPrototype")) {
     if (serialized.sandboxNullPrototype !== true) throw new TypeError("Invalid object prototype.");
@@ -2003,7 +2004,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
 
   state.initializeIterators.push(() => {
     for (const [key, entry] of Object.entries(serialized.entries)) {
-      object[key] = deserializeValue(entry, state);
+      Object.defineProperty(object, key, { value: deserializeValue(entry, state), writable: true, enumerable: true, configurable: true });
     }
     restoreSymbolProperties(object, serialized.symbolEntries, entry => deserializeValue(entry, state));
   });

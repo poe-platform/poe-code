@@ -256,7 +256,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const privateIdentity = (value: unknown, expected?: string) => {
     const identity = reference(value, ["object"]);
-    fields(identity, ["kind", "entries"]);
+    fields(identity, ["kind", "entries"], ["nullPrototype"]);
     const entries = record(identity.entries);
     fields(entries, ["description"]);
     if (typeof entries.description !== "string" || entries.description.length === 0 ||
@@ -1159,13 +1159,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-object" || node.kind === "guest-array") {
-    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType"]);
+    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype"]);
     if (Object.hasOwn(node, "realm") && (node.templateNodeId === undefined || !Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid template realm identity.");
     if (node.dynamicSource !== undefined) {
       reference(node.dynamicSource, ["guest-source", "guest-script"]);
       if (node.templateNodeId === undefined) throw new TypeError("Dynamic template source requires a template identity.");
     }
+    if (Object.hasOwn(node, "nullPrototype") && node.nullPrototype !== false)
+      throw new TypeError("Invalid object prototype.");
     if (Object.hasOwn(node, "errorType") && !sandboxErrorNames.includes(node.errorType as SandboxErrorName))
       throw new TypeError("Invalid guest error type.");
     if (Object.hasOwn(node, "templateOwner")) reference(node.templateOwner, ["guest-array"]);
@@ -1546,7 +1548,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (available.some(name=>typeof name !== "string") || new Set(available).size !== available.length)
         throw new TypeError("Invalid module environment names.");
       const namespaces = reference(environment.namespaces,["object"]);
-      fields(namespaces,["kind","entries"],["sandboxNullPrototype"]);
+      fields(namespaces,["kind","entries"],["sandboxNullPrototype","nullPrototype"]);
       for (const namespace of Object.values(record(namespaces.entries))) reference(namespace,["module-namespace"]);
     }
     if (node.objectEnvironment !== undefined) {

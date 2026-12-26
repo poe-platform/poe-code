@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { Budget } from "../interp/budget.js";
 import { createSubsetErrorValue, isSandboxErrorConstructorInstance } from "../interp/exceptions.js";
 import { deepCopyToSandbox } from "../interp/values.js";
+import { markDescriptorObject } from "../interp/object-model.js";
 import { parseModule } from "../parse/parser.js";
 import { hashSource } from "../parse/hash.js";
+import { restore as restoreDump } from "../restore.js";
 import { serializeSafeJSSnapshot } from "./dump-format.js";
 import { decodeReplayData, encodeReplayData } from "./replay-data.js";
 import { restore } from "./restore.js";
@@ -12,6 +14,40 @@ import { serialize } from "./serialize.js";
 import { SnapshotValidationError, validateDumpEnvelope } from "./validation.js";
 
 describe("error identity in snapshot data", () => {
+  it.each(["interpreter", "dump"].flatMap(format => [false, true].flatMap(nullPrototype => [false, true].flatMap(descriptors =>
+    [false, true].map(error => ({ format, nullPrototype, descriptors, error }))))))(
+    "preserves replay provenance through heap restore: %j", ({ format, nullPrototype, descriptors, error }) => {
+      const value = error ? createSubsetErrorValue("Error", "failed", [], new Budget()) : { message: "failed" };
+      Object.defineProperty(value, "__proto__", { value: "own data", writable: true, enumerable: true, configurable: true });
+      if (nullPrototype) Object.setPrototypeOf(value, null);
+      if (descriptors) {
+        Object.defineProperty(value, "message", { enumerable: false });
+        markDescriptorObject(value);
+      }
+      const encoded = descriptors ? undefined : encodeReplayData(value);
+      const source = "return 0;";
+      for (let cycle = 0, current = value; cycle < 2; cycle++) {
+        let snapshot = serialize({ source, currentAstNodeId: 1,
+          scopeChain: [{ id: "module", bindings: { value: current, ...(error ? {} : { alias: current }) } }],
+          callStack: [], pendingPromises: [], moduleBindings: {} });
+        if (format === "dump") {
+          const dumped = restoreDump(JSON.parse(serializeSafeJSSnapshot({ sourceHash: snapshot.sourceHash,
+            bindings: { value: current, ...(error ? {} : { alias: current }) } })), { source });
+          snapshot = { ...snapshot, heap: dumped.heap, scopeChain: [{ id: "module", bindings: dumped.bindings }] };
+        }
+        const scope = restore(JSON.parse(JSON.stringify(snapshot)), { source }).currentScope;
+        const binding = scope.lookup("value");
+        if (!binding.found) throw new Error("Missing restored value");
+        if (!error) expect(scope.lookup("alias").value).toBe(binding.value);
+        expect(isSandboxErrorConstructorInstance(binding.value, "Error")).toBe(error);
+        expect(Object.getPrototypeOf(binding.value)).toBe(nullPrototype ? null : Object.prototype);
+        expect(Object.getOwnPropertyDescriptors(binding.value)).toEqual(Object.getOwnPropertyDescriptors(value));
+        if (encoded !== undefined) expect(encodeReplayData(binding.value)).toEqual(encoded);
+        current = binding.value as typeof value;
+      }
+    }
+  );
+
   it.each(["Error", "TypeError", "AgentSpawnError"])(
     "preserves %s identity independently of its mutable name",
     (name) => {

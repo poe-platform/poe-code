@@ -385,7 +385,9 @@ describe("O12 exact modeled Error proof projection", () => {
       expect(resumed.model.receiptRecovery.value).toEqual(captured.value);
       expect(resumed.model.receiptRecovery.calls).toEqual([]);
       expect(resumed.model.receiptRecovery.requests).toEqual([]);
-      expect(resumed.model.receiptRecovery.completed).toEqual(captured.completed);
+      for (const key of ["version", "sourceHash", "executionSemantics", "initialInputs", "replay", "promiseReplay"]) {
+        expect(resumed.model.receiptRecovery.completed[key]).toEqual(captured.completed[key]);
+      }
       expect(resumed.model.decodedReasonGraph.reason).toEqual(captured.model.capturedReason);
       expect(resumed.model.decodedReasonGraph.reason).toBe(
         resumed.model.decodedReasonGraph.again

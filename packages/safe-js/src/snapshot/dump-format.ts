@@ -64,6 +64,7 @@ type DumpHeapValue =
   | SerializedArray<DumpValue>
   | {
       kind: "object";
+      nullPrototype?: false;
       sandboxNullPrototype?: true;
       entries: Record<string, DumpValue>;
       symbolEntries?: Array<SerializedSymbolProperty<DumpValue>>;
@@ -385,6 +386,7 @@ function serializeHeapReference(
       });
       state.heap[String(id)] = {
         kind: "object",
+        ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
         ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
         entries: serializeObjectEntries(value, path, state),
         ...(symbolEntries.length === 0 ? {} : { symbolEntries }),
@@ -404,7 +406,7 @@ function serializeObjectEntries(
   path: string,
   state: DumpState
 ): Record<string, DumpValue> {
-  const serialized: Record<string, DumpValue> = {};
+  const serialized: Record<string, DumpValue> = Object.create(null);
 
   for (const [key, entry] of getEnumerableDataEntries(value)) {
     const dumped = state.heapIds.has(value) && entry === undefined ? {kind: "undefined"}

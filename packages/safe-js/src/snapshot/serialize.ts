@@ -111,6 +111,7 @@ export type SerializedHeapValue =
   | SerializedArray<SerializedSnapshotValue>
   | {
       kind: "object";
+      nullPrototype?: false;
       sandboxNullPrototype?: true;
       entries: Record<string, SerializedSnapshotValue>;
       symbolEntries?: Array<SerializedSymbolProperty<SerializedSnapshotValue>>;
@@ -646,6 +647,7 @@ function serializeHeapReference(
       const errorType = sandboxErrorTypes.get(value);
       const serializedObject: Extract<SerializedHeapValue, { kind: "object" }> = {
         kind: "object",
+        ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
         ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
         entries,
         ...(errorType === undefined ? {} : { errorType })

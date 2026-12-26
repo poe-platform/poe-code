@@ -182,7 +182,7 @@ export type GuestHeapNode<T> =
       expressionStates?: Record<string, GeneratorExpressionState<T, T, IteratorSnapshot<T>>>;
       sent: Array<{ type: "normal" | "return" | "throw"; value: T }>;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true }; objectState?: GuestObjectState<T> }
-  | { kind: "guest-object"; state: GuestObjectState<T>; errorType?: SandboxErrorName }
+  | { kind: "guest-object"; state: GuestObjectState<T>; nullPrototype?: false; errorType?: SandboxErrorName }
   | { kind: "guest-array"; state: GuestObjectState<T>; templateNodeId?: number; templateOwner?: T; dynamicSource?: T; realm?: number }
   | { kind: "intrinsic"; id: string; realm?: number; state?: GuestObjectState<T>; symbolRegistry?: Array<[string, T]> }
   | { kind: "host-function"; capability: string; name?: string; state: GuestObjectState<T> }
@@ -743,6 +743,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
         ((hasExplicitSandboxPrototype(value) && getSandboxPrototype(value) !== null) || hasGuestObjectState(value))) {
       const errorType = sandboxErrorTypes.get(value);
       return { kind: "guest-object", state: captureObjectState(value, encode)!,
+        ...(prototype === Object.prototype ? { nullPrototype: false as const } : {}),
         ...(errorType === undefined ? {} : { errorType }) };
     }
     return undefined;

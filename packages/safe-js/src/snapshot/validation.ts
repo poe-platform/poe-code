@@ -218,6 +218,8 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
       continue;
     }
     if (entry.kind === "object") {
+      if (Object.hasOwn(entry, "nullPrototype") && entry.nullPrototype !== false)
+        fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
       if (Object.hasOwn(entry, "sandboxNullPrototype") && entry.sandboxNullPrototype !== true)
         fail("invalidValue", `${path}.sandboxNullPrototype`, "invalid object prototype");
       requireRecord(entry.entries, `${path}.entries`);
@@ -704,6 +706,8 @@ function validateTaggedValue(
     case "arguments":
       return;
     case "object":
+      if (Object.hasOwn(record, "nullPrototype") && record.nullPrototype !== false)
+        fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
       if (Object.hasOwn(record, "sandboxNullPrototype") && record.sandboxNullPrototype !== true)
         fail("invalidValue", `${path}.sandboxNullPrototype`, "invalid object prototype");
       return;

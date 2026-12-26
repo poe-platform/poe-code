@@ -917,6 +917,26 @@ pub(crate) fn iso_date(author: &crate::utils::Author) -> String {
     )
 }
 
+pub(crate) fn iso_strict_date(author: &crate::utils::Author) -> String {
+    let (year, month, day, _, time, offset) = calendar(author);
+    let zone = if offset == 0 {
+        "Z".to_string()
+    } else {
+        format!(
+            "{}{:02}:{:02}",
+            if offset < 0 { '-' } else { '+' },
+            offset.abs() / 60,
+            offset.abs() % 60
+        )
+    };
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}{zone}",
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
+}
+
 pub(crate) fn body(message: &str) -> &str {
     let mut lines = message.split_inclusive('\n');
     // Ignore leading blank lines and consume the entire subject paragraph.

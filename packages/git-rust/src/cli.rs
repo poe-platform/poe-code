@@ -1978,6 +1978,7 @@ pub fn execute_git_cli_with_input(
         "tag" => {
             let list_flag = sub_args.contains(&"-l") || sub_args.contains(&"--list");
             let mut line_count = None;
+            let mut tag_format = None;
             let mut points_at: Option<&str> = None;
             let mut tag_contains: Option<&str> = None;
             let mut patterns = Vec::new();
@@ -2004,6 +2005,14 @@ pub fn execute_git_cli_with_input(
                     tag_contains = Some(rev);
                 } else if let Some(rev) = arg.strip_prefix("--points-at=") {
                     points_at = Some(rev);
+                } else if arg == "--format" {
+                    ti += 1;
+                    let Some(value) = sub_args.get(ti) else {
+                        return CliResult::err(129, "error: option `format' requires a value\n");
+                    };
+                    tag_format = Some(*value);
+                } else if let Some(value) = arg.strip_prefix("--format=") {
+                    tag_format = Some(value);
                 } else if arg == "--sort" && ti + 1 < sub_args.len() {
                     ti += 1;
                     sort_keys.push(sub_args[ti]);
@@ -2012,7 +2021,11 @@ pub fn execute_git_cli_with_input(
                 } else if !arg.starts_with('-') { patterns.push(arg); }
                 ti += 1;
             }
-            if sub_args.is_empty() || list_flag || line_count.is_some() || points_at.is_some() || tag_contains.is_some() {
+            if sub_args.is_empty() || list_flag || line_count.is_some() || tag_format.is_some() || points_at.is_some() || tag_contains.is_some() {
+                let tag_format = match tag_format.map(crate::cli_refs::parse_format).transpose() {
+                    Ok(format) => format,
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                };
                 let mut tags: Vec<String> = list_tags(fs, &gitdir).into_iter()
                     .filter(|t| patterns.is_empty() || patterns.iter().any(|pat| {
                         glob::Pattern::new(pat).is_ok_and(|pattern| pattern.matches(t))
@@ -2024,7 +2037,7 @@ pub fn execute_git_cli_with_input(
                 }
                 let pa_oid = points_at.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
                 let tc_oid = tag_contains.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
-                let mut out = String::new();
+                let mut out = Vec::new();
                 for full_ref in tags {
                     let t = full_ref.strip_prefix("refs/tags/").unwrap();
                     let raw_oid = resolve_ref(fs, &gitdir, &full_ref, None).unwrap_or_default();
@@ -2046,17 +2059,21 @@ pub fn execute_git_cli_with_input(
                             continue;
                         }
                     }
-                    if let Some(count) = line_count.filter(|&count| count > 0) {
+                    if let Some(ref format) = tag_format {
+                        if let Err(e) = crate::cli_refs::format_ref(fs, &gitdir, &full_ref, &raw_oid, format, &mut out) {
+                            return CliResult::err(128, format!("fatal: {}\n", e.message));
+                        }
+                    } else if let Some(count) = line_count.filter(|&count| count > 0) {
                         let mut lines = message.lines().take(count);
-                        out.push_str(&format!("{t:<16}{}\n", lines.next().unwrap_or("")));
+                        out.extend_from_slice(format!("{t:<16}{}\n", lines.next().unwrap_or("")).as_bytes());
                         for line in lines {
-                            out.push_str(&format!("    {line}\n"));
+                            out.extend_from_slice(format!("    {line}\n").as_bytes());
                         }
                     } else {
-                        out.push_str(&format!("{t}\n"));
+                        out.extend_from_slice(format!("{t}\n").as_bytes());
                     }
                 }
-                CliResult::ok(out)
+                CliResult::ok_bytes(out)
             } else if sub_args[0] == "-d" && sub_args.len() > 1 {
                 match delete_tag(fs, &gitdir, sub_args[1]) {
                     Ok(()) => CliResult::ok(""),

@@ -4392,7 +4392,8 @@ fn eval_jq_splits_regex(
 }
 
 fn jq_gmtime(epoch_f: f64) -> Vec<JVal> {
-    let epoch = epoch_f.floor() as i64;
+    // jq truncates the calendar timestamp but takes its fraction from floor().
+    let epoch = epoch_f as i64;
     let days = epoch.div_euclid(86400);
     let rem = epoch.rem_euclid(86400);
     let hour = rem / 3600;
@@ -4418,7 +4419,7 @@ fn jq_gmtime(epoch_f: f64) -> Vec<JVal> {
         JVal::Number(d as f64, None),
         JVal::Number(hour as f64, None),
         JVal::Number(min as f64, None),
-        JVal::Number(sec as f64, None),
+        JVal::Number(sec as f64 + (epoch_f - epoch_f.floor()), None),
         JVal::Number(wday as f64, None),
         JVal::Number(yday as f64, None),
     ]

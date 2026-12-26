@@ -2272,7 +2272,7 @@ export class DurableExecution {
             if (autoexport && equals === -1 && variables === state.variables) this.#autoexport(name);
             this.#declarationExport(frame, name);
             if (frame.readonlySet && !frame.readonlyUnset) this.#setReadonly(name, true, frame.global);
-            if (frame.traceSet || frame.traceUnset) this.#setTraced(declaredName as string, frame.traceSet && !frame.traceUnset, frame.global);
+            if (frame.traceSet || frame.traceUnset) this.#setTraced(name, frame.traceSet && !frame.traceUnset, frame.global);
             if (frame.namerefSet || frame.namerefUnset) this.#setNameref(declaredName as string, frame.namerefSet && !frame.namerefUnset, frame.global);
             if (name === 'OPTIND') this.#syncGetopts();
             if (name === 'GLOBIGNORE' && (equals !== -1 || builtin !== 'readonly' && !frame.namerefUnset)) this.#syncGlobIgnore();

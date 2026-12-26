@@ -120,7 +120,22 @@ const cases = [
 {"source": "declare -t x=outer; x=temp read x; declare -p x", "stdout": "declare -t x=\"outer\"\n", "stderr": "", "status": 0, "stdin": "value\n"},
 {"source": "declare -aitx a=(1 2); readonly a; printf \"%s|%s\" \"${a[@]@a}\" \"${a[@]@A}\"", "stdout": "airtx|airtxdeclare|-airtxa=([0]=\"1\" [1]=\"2\")|", "stderr": "", "status": 0, "stdin": "value\n"},
 {"source": "declare -t x=outer; f() { local x=inner; declare -g +t x; declare -gi x=3; }; f; declare -p x", "stdout": "declare -i x=\"3\"\n", "stderr": "", "status": 0, "stdin": "value\n"},
-{"source": "declare -t x=outer; f() { local x=inner; declare -g x=new; }; f; declare -p x", "stdout": "declare -t x=\"new\"\n", "stderr": "", "status": 0, "stdin": "value\n"}
+{"source": "declare -t x=outer; f() { local x=inner; declare -g x=new; }; f; declare -p x", "stdout": "declare -t x=\"new\"\n", "stderr": "", "status": 0, "stdin": "value\n"},
+{"source": "declare -t x=outer; f() { shopt -s localvar_inherit; local x; declare -p x; }; f; declare -p x", "stdout": "declare -t x=\"outer\"\ndeclare -t x=\"outer\"\n", "stderr": "", "status": 0},
+{"source": "declare -t x=outer; f() { local x=inner; g; declare -p x; }; g() { declare -g +t x; declare -gi x=7; }; f; declare -p x", "stdout": "declare -- x=\"inner\"\ndeclare -i x=\"7\"\n", "stderr": "", "status": 0},
+{"source": "declare -t x=outer; f() { local -t x=inner; (unset x; declare -p x); declare -p x; }; f; declare -p x", "stdout": "declare -- x\ndeclare -t x=\"inner\"\ndeclare -t x=\"outer\"\n", "stderr": "", "status": 0},
+{"source": "declare -t x=outer; printf -v x changed; declare -p x", "stdout": "declare -t x=\"changed\"\n", "stderr": "", "status": 0},
+{"source": "declare -t x=outer; declare -n ref=x; declare -t ref; declare -p ref x; declare +t ref; declare -p ref x", "stdout": "declare -n ref=\"x\"\ndeclare -t x=\"outer\"\ndeclare -n ref=\"x\"\ndeclare -- x=\"outer\"\n", "stderr": "", "status": 0},
+{"source": "declare -nt ref=x; x=hello; printf \"%s|%s\" \"${ref@a}\" \"${ref@A}\"", "stdout": "|x='hello'", "stderr": "", "status": 0},
+{"source": "declare -t x=outer; f() { local x=inner; export -n x; declare -g -x x=global; }; f; declare -p x", "stdout": "declare -tx x=\"global\"\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=x; declare -t ref; declare -p ref x", "stdout": "declare -n ref=\"x\"\ndeclare -t x\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=x; declare -nt ref; declare -p ref x", "stdout": "declare -nt ref=\"x\"\n", "stderr": "declare: x: not found\n", "status": 1},
+{"source": "declare -nt ref=x; declare +t ref; declare -p ref", "stdout": "declare -nt ref=\"x\"\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=x; declare -t ref=value; declare -p ref x", "stdout": "declare -n ref=\"x\"\ndeclare -t x=\"value\"\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=\"a[2]\"; declare -t ref=value; declare -p ref a", "stdout": "declare -n ref=\"a[2]\"\ndeclare -at a=([2]=\"value\")\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=x; f() { local x=inner; declare -gt ref=global; declare -p x; }; f; declare -p ref x", "stdout": "declare -- x=\"inner\"\ndeclare -n ref=\"x\"\ndeclare -t x=\"global\"\n", "stderr": "", "status": 0},
+{"source": "declare -n ref=x; f() { local -t ref=local; declare -p ref x; }; f; declare -p ref x", "stdout": "declare -t ref=\"local\"\ndeclare -n ref=\"x\"\n", "stderr": "declare: x: not found\ndeclare: x: not found\n", "status": 1},
+{"source": "declare -nt ref=x; declare -n +t ref; declare -p ref", "stdout": "declare -n ref=\"x\"\n", "stderr": "", "status": 0}
 ];
 for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`variable trace ${index}, restore=${restore}`, async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand(),

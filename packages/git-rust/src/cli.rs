@@ -2192,8 +2192,11 @@ pub fn execute_git_cli_with_input(
             let mut message = None;
             let mut targets = Vec::new();
             let mut allow_unrelated_histories = false;
+            let mut quiet = false;
             while let Some(arg) = args.next() {
-                if arg == "--allow-unrelated-histories" {
+                if matches!(arg, "-q" | "--quiet") {
+                    quiet = true;
+                } else if arg == "--allow-unrelated-histories" {
                     allow_unrelated_histories = true;
                 } else if arg == "--no-allow-unrelated-histories" {
                     allow_unrelated_histories = false;
@@ -2295,7 +2298,11 @@ pub fn execute_git_cli_with_input(
                         &[if squash { "1" } else { "0" }],
                         None,
                     );
-                    CliResult::ok(format!("Merged {}\n", r.oid.unwrap_or_default()))
+                    CliResult::ok(if quiet {
+                        String::new()
+                    } else {
+                        format!("Merged {}\n", r.oid.unwrap_or_default())
+                    })
                 }
                 Err(e) if e.code == crate::errors::ErrorCode::UnrelatedHistoriesError => {
                     CliResult::err(128, format!("fatal: {}\n", e.message))

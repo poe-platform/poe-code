@@ -139,6 +139,28 @@ it.each(extendedMath)("imports structured Office Math without loss: %s", async (
   expect(JSON.parse(result.text).blocks).toEqual([{t: "Para", c: [{t: "Math", c: [{t: "InlineMath"}, tex]}]}]);
 });
 
+it.each([
+  [false, "", "nolimits"],
+  [true, "", "limits"],
+  [false, "<m:limLoc/>", "limits"],
+  [true, "<m:limLoc/>", "limits"],
+  [false, '<m:limLoc m:val="subSup"/>', "nolimits"],
+  [true, '<m:limLoc m:val="subSup"/>', "nolimits"],
+  [false, '<m:limLoc m:val="undOvr"/>', "limits"],
+  [true, '<m:limLoc m:val="undOvr"/>', "limits"]
+] as const)("preserves n-ary limit placement (display=%s, property=%s)", async (display, property, placement) => {
+  const math = equation(`<m:nary><m:naryPr><m:chr m:val="∑"/>${property}</m:naryPr><m:sub>${run("i=1")}</m:sub><m:sup>${run("n")}</m:sup><m:e>${run("i")}</m:e></m:nary>`);
+  const bytes = await archive(`<w:p><w:r><w:t>Before</w:t></w:r>${display ? `<m:oMathPara>${math}</m:oMathPara>` : math}<w:r><w:t>after</w:t></w:r></w:p>`);
+  const result = await convert([{bytes}], {from: "docx", to: "json", failIfWarnings: true}, {});
+  expect(result.diagnostics).toEqual([]);
+  if (result.kind !== "text") throw new Error("Expected JSON");
+  expect(JSON.parse(result.text).blocks).toEqual([{t: "Para", c: [
+    {t: "Str", c: "Before"},
+    {t: "Math", c: [{t: display ? "DisplayMath" : "InlineMath"}, `\\sum\\${placement}_{i=1}^{n}{i}`]},
+    {t: "Str", c: "after"}
+  ]}]);
+});
+
 it("imports nested radicals and matrices through the command without changing the input", async () => {
   const source = `<m:rad><m:deg/><m:e>${extendedMath[2][0]}</m:e></m:rad>`;
   const bytes = await archive(`<w:p>${equation(source)}</w:p>`, true);
@@ -162,6 +184,8 @@ it.each([
   `<m:acc><m:accPr><m:chr m:val="unknown"/></m:accPr><m:e>${run("x")}</m:e></m:acc>`,
   `<m:d><m:dPr><m:begChr m:val="&#92;input{file}"/></m:dPr><m:e>${run("x")}</m:e></m:d>`,
   `<m:nary><m:naryPr><m:chr m:val="unknown"/></m:naryPr><m:sub/><m:sup/><m:e>${run("x")}</m:e></m:nary>`,
+  ...['<m:limLoc m:val="invalid"/>', '<m:limLoc m:val=""/>', '<m:limLoc><m:r/></m:limLoc>'].map(property =>
+    `<m:nary><m:naryPr>${property}</m:naryPr><m:sub/><m:sup/><m:e>${run("x")}</m:e></m:nary>`),
   `<m:sSup><m:e>${run("x")}</m:e><m:sup>${run("2")}</m:sup><m:sup>${run("3")}</m:sup></m:sSup>`
 ])("diagnoses unsupported or malformed OMML and honors fail-if-warnings: %s", async source => {
   const bytes = await archive(`<w:p><w:r><w:t>Before</w:t></w:r>${equation(source)}<w:r><w:t>after</w:t></w:r></w:p>`);

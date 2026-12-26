@@ -35,7 +35,8 @@ export async function readDocxMath(root: XmlElement, ctx: AdapterContext, childr
           if (Object.hasOwn(settings, property.localName)) {
             if (property.children.length || property.content.some(token => (token.kind === "text" || token.kind === "cdata") && token.text.trim())) throw unsupported;
             const val = property.attributes.find(a => a.namespace === root.namespace && a.localName === "val");
-            settings[property.localName] = val?.value ?? "1";
+            // A present limLoc without val defaults to under/over in either mode.
+            settings[property.localName] = val?.value ?? (property.localName === "limLoc" ? "undOvr" : "1");
             continue;
           }
           throw unsupported;
@@ -157,7 +158,7 @@ export async function readDocxMath(root: XmlElement, ctx: AdapterContext, childr
             break;
           }
           case "nary": {
-            const settings = {chr: "∫", limLoc: "subSup", subHide: "0", supHide: "0", grow: "1"};
+            const settings = {chr: "∫", limLoc: display ? "undOvr" : "subSup", subHide: "0", supHide: "0", grow: "1"};
             const args = operands(value, ["sub", "sup", "e"], settings);
             const operators: Record<string, string> = {"∫": "int", "∬": "iint", "∭": "iiint", "∮": "oint", "∑": "sum", "∏": "prod", "∐": "coprod", "⋃": "bigcup", "⋂": "bigcap", "⋁": "bigvee", "⋀": "bigwedge", "⨁": "bigoplus", "⨂": "bigotimes", "⨀": "bigodot"};
             if (!Object.hasOwn(operators, settings.chr) || !["subSup", "undOvr"].includes(settings.limLoc)) throw unsupported;

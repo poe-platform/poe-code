@@ -12,7 +12,7 @@ test('readonly function flags stay isolated without restoring between child muta
     assert.equal(result.exitCode, 0);
     assert.equal(new TextDecoder().decode(result.stdout), 'declare -f f\n');
     assert.equal(result.stderr.length, 0);
-    assert.deepEqual(JSON.parse(execution.snapshot()).readonlyFunctions, []);
+    assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { readonly: boolean }) => entry.readonly).map((entry: { name: string }) => entry.name), []);
     assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands }));
   } finally { await fs.destroy(); }
 });
@@ -31,7 +31,7 @@ test('a signal can protect a function after its definition was admitted but befo
     }
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
-    assert.equal(state.variables.selected, 'old'); assert.deepEqual(state.readonlyFunctions, ['f']);
+    assert.equal(state.variables.selected, 'old'); assert.deepEqual(state.functions.filter((entry: { readonly: boolean }) => entry.readonly).map((entry: { name: string }) => entry.name), ['f']);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'f: readonly function\n');
   } finally { await fs.destroy(); }
 });
@@ -51,7 +51,7 @@ test('readonly operand progress survives signal changes without redefining earli
     assert.ok(delivered); assert.equal(execution.executionState, 'finished');
     const state = JSON.parse(execution.snapshot());
     assert.equal(state.variables.selected, 'old'); assert.equal(state.variables.status, '1');
-    assert.deepEqual(state.readonlyFunctions, ['f']); assert.equal(state.functions.g, undefined);
+    assert.deepEqual(state.functions.filter((entry: { readonly: boolean }) => entry.readonly).map((entry: { name: string }) => entry.name), ['f']); assert.equal(state.functions.find((entry: { name: string }) => entry.name === 'g'), undefined);
   } finally { await fs.destroy(); }
 });
 
@@ -71,7 +71,7 @@ test('readonly function attributes survive streaming and background task checkpo
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 0);
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -fr f\n'.repeat(3));
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'f: readonly function\nunset: f: readonly function\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), 'f: readonly function\nunset: f: cannot unset: readonly function\n');
   } finally { await fs.destroy(); }
 });
 
@@ -101,9 +101,9 @@ test('readonly function snapshots reject malformed owners and altered declaratio
     const snapshot = execution.snapshot();
     for (const mutation of ['duplicate', 'missing', 'type', 'readonlySet', 'readonlyUnset', 'functionMode', 'version']) {
       const state = JSON.parse(snapshot), frame = state.frames.at(-1);
-      if (mutation === 'duplicate') state.readonlyFunctions = ['f', 'f'];
-      if (mutation === 'missing') state.readonlyFunctions = ['missing'];
-      if (mutation === 'type') state.readonlyFunctions = {};
+      if (mutation === 'duplicate') state.functions.push({ ...state.functions[0] });
+      if (mutation === 'missing') state.functions[0].name = 'missing';
+      if (mutation === 'type') state.functions[0].readonly = {};
       if (mutation === 'readonlySet') frame.readonlySet = false;
       if (mutation === 'readonlyUnset') frame.readonlyUnset = true;
       if (mutation === 'functionMode') frame.functionMode = null;

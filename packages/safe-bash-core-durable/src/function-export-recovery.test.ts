@@ -12,7 +12,7 @@ test('child function export flags remain isolated without restoring between muta
     const result = await execution.run();
     assert.equal(result.exitCode, 0);
     assert.deepEqual([...result.stdout], []);
-    assert.deepEqual(JSON.parse(execution.snapshot()).exportedFunctions, []);
+    assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { exported: boolean }) => entry.exported).map((entry: { name: string }) => entry.name), []);
     assert.doesNotThrow(() => DurableExecution.restore(source, execution.snapshot(), { fs, commands }));
   } finally { await fs.destroy(); }
 });
@@ -44,7 +44,7 @@ test('function export resumes at the next operand without replaying a flag chang
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.ok(delivered);
-    assert.deepEqual(JSON.parse(execution.snapshot()).exportedFunctions, ['g']);
+    assert.deepEqual(JSON.parse(execution.snapshot()).functions.filter((entry: { exported: boolean }) => entry.exported).map((entry: { name: string }) => entry.name), ['g']);
   } finally { await fs.destroy(); }
 });
 
@@ -144,9 +144,9 @@ test('function export snapshots reject duplicate or unknown owners and altered o
     const snapshot = execution.snapshot();
     for (const mutation of ['duplicate', 'missing', 'type', 'functions', 'remove', 'index', 'phase']) {
       const state = JSON.parse(snapshot), frame = state.frames.at(-1);
-      if (mutation === 'duplicate') state.exportedFunctions = ['f', 'f'];
-      if (mutation === 'missing') state.exportedFunctions = ['missing'];
-      if (mutation === 'type') state.exportedFunctions = {};
+      if (mutation === 'duplicate') state.functions.push({ ...state.functions[0] });
+      if (mutation === 'missing') state.functions[0].name = 'missing';
+      if (mutation === 'type') state.functions[0].exported = {};
       if (mutation === 'functions') frame.functions = false;
       if (mutation === 'remove') frame.remove = true;
       if (mutation === 'index') frame.index = frame.args.length;

@@ -1,7 +1,7 @@
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
 import { readVariable, type Variables } from './variable.js';
-import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, quoteLiteral, type Value } from './value.js';
+import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
@@ -37,7 +37,7 @@ type CommandBody = (
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
   | { kind: 'coproc'; words: Word[]; body: number }
-  | { kind: "function"; name: string; body: number }
+  | { kind: "function"; name: Value; invalidName: boolean; body: number }
   | { kind: "for" | "select"; name: string; words: Word[] | null; body: number }
   | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
@@ -157,7 +157,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let aliases = inputUnit?.aliases ?? [];
   let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
-  function spelling(start: number, end: number): (Value | { script: number; operator?: "<" | ">" })[] {
+  function spelling(start: number, end: number, literal = false): (Value | { script: number; operator?: "<" | ">" })[] {
     const path: number[] = [];
     for (let index = start; index !== end;) {
       if (replacements.has(index)) { index = replacements.get(index)!; continue; }
@@ -172,7 +172,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     for (let index = 0; index < path.length; index++) {
       const offset = path[index]!, replacement = printed.get(offset);
       const target = replacement === undefined ? undefined : positions.get(replacement.end);
-      if (replacement && target !== undefined && target > index) {
+      if (replacement && (!literal || typeof replacement.value === 'string' || Array.isArray(replacement.value)) && target !== undefined && target > index) {
         if (text.length) { parts.push(joinValues(text)); text = []; }
         parts.push(replacement.value); index = target - 1;
       } else text.push(raw.get(offset)!.value);
@@ -947,8 +947,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       while (redirect()) { /* Trailing redirects belong to this compound command. */ }
       return { ...value, redirects };
     }
-    function definition(name: string | null, parentheses: boolean): Command {
-      if (name === null || !identifier(name)) syntax("Invalid function name");
+    function definition(word: Word, start: number, end: number, parentheses: boolean): Command {
+      let name = joinValues(spelling(start, end, true) as Value[]);
+      if (parentheses && word.assignment !== null) syntax("Assignment before function body");
+      const parts = rawWords.get(word)!;
+      const invalidName = parts.some(part => part.kind !== 'text' && part.kind !== 'bytes' || 'quoted' in part && part.quoted) || indexValue(name, '$') >= 0;
+      if (!invalidName) name = joinValues(parts.flatMap(part => part.kind === 'text' || part.kind === 'bytes' ? [part.value] : []));
       if (redirects.length) syntax('Redirection before function body');
       if (source[position] === "(") {
         const opening = position;
@@ -968,7 +972,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         scripts.push({ lists: [{ commands: [scope], operators: [] }] });
       }
       scripts[body]!.functionBody = scope;
-      return { kind: "function", name: name!, body, offset, negate, redirects: [] };
+      return { kind: "function", name, invalidName, body, offset, negate, redirects: [] };
     }
     if (keyword('coproc')) {
       position += keyword('coproc'); whitespace();
@@ -1045,9 +1049,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     if (keyword("function")) {
       position += keyword('function'); whitespace();
-      const name = word(depth).plain;
+      const start = offsets[position]!, value = word(depth);
+      const end = offsets[position]!;
       whitespace();
-      return definition(name, false);
+      return definition(value, start, end, false);
     }
     if (source[position] === "(") {
       if (token('((')) {
@@ -1199,6 +1204,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       return finish({ kind, condition, body, offset, negate });
     }
     const words: Word[] = [];
+    let functionStart = 0, functionEnd = 0;
     let assigning = true, declaration = false;
     while (position < source.length && (!(typeof source[position] === 'string' && ";\n&|()".includes(source[position] as string)) || token('&>'))) {
       expandAlias(assigning);
@@ -1304,7 +1310,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             whitespace(); continue;
           }
         }
-        const value = word(depth);
+        const start = offsets[position]!, value = word(depth);
+        if (!words.length) { functionStart = start; functionEnd = offsets[position]!; }
         words.push(value);
         if (assigning && value.assignment === null) {
           assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly'].includes(value.plain ?? '') && !inputUnit?.disabledBuiltins?.includes(value.plain ?? '');
@@ -1313,8 +1320,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
     }
     if (!words.length && !redirects.length) syntax("Expected command");
-    if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain, true);
+    if (words.length === 1 && source[position] === "(") return definition(words[0]!, functionStart, functionEnd, true);
     const reserved = words[0]?.plain ?? null;
+    if (reserved === '}') syntax("Unexpected closing brace");
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (typeof source[position] === 'string' && "<>(".includes(source[position] as string)) unsupported("redirection or compound command");
     return { kind: "simple", words, offset, negate, redirects };

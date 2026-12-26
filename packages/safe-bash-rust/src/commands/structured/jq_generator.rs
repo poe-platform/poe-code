@@ -775,6 +775,17 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 emit(JVal::Array(rows))
             });
         }
+        if let ("strftime" | "strflocaltime", Some(filter)) = (name, args) {
+            return visit_jq(filter, input, vars, &mut |format| {
+                vars.budget
+                    .check_cancelled()
+                    .map_err(|error| JqFault::Halt(5, error))?;
+                let JVal::Str(format) = format else {
+                    return Err(format!("{name}/1 requires a string format").into());
+                };
+                emit(JVal::Str(super::jq_strftime(input, &format, name)?))
+            });
+        }
         if let ("join", Some(filter)) = (name, args)
             && let JVal::Array(items) = input
         {

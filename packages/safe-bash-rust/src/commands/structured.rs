@@ -3527,15 +3527,6 @@ fn try_eval_jq_builtin(
                     }
                     return Ok(Some(vec![res]));
                 }
-                "strftime" | "strflocaltime" => {
-                    let formats = eval_jq(arg_expr, input, vars)?;
-                    let fmt = match formats.first() {
-                        Some(JVal::Str(fmt)) => fmt.as_str(),
-                        Some(_) => return Err(format!("{fname}/1 requires a string format").into()),
-                        None => "",
-                    };
-                    return Ok(Some(vec![JVal::Str(jq_strftime(input, fmt, fname)?)]));
-                }
                 "strptime" => {
                     let fmt = eval_jq(arg_expr, input, vars)?
                         .first()

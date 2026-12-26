@@ -1,6 +1,6 @@
 import { readFuseDirectory, readFuseFile, removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runNativeOracle } from "../../../scripts/native-oracle.mjs";
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -70,8 +70,7 @@ test("Linux file commands preserve the same bytes, links and permissions in Type
       "rmdir data/empty",
       "stat -c '%a %h' data data/input data/moved",
     ]) {
-      const expected = spawnSync("/bin/sh", ["-c", "umask 022; " + script], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-      assert.notEqual(expected.status, null, expected.error?.message);
+      const expected = await runNativeOracle("/bin/sh", ["-c", "umask 022; " + script], { cwd, reviewed: true });
       for (const shell of [ts.shell, rust]) {
         const result = await shell.exec(script);
         const label = shell.constructor.name + ": " + script;

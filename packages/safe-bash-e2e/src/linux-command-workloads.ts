@@ -1,30 +1,22 @@
 import assert from "node:assert/strict";
 import { hostname, userInfo } from "node:os";
-import { resolve } from "node:path";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { runNativeOracle } from "../../../scripts/native-oracle.mjs";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath,
   setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile, type FuseFileSystem,
 } from "@poe-code/safe-fs/runtime-core";
-import { once } from "node:events";
-import { buffer } from "node:stream/consumers";
 
 export const supportsHostPlugins = typeof Reflect.get(globalThis, "WebAssembly")?.Suspending === "function";
 // Minimal Ed25519 public certificate from GnuPG's distributed distsigkey.gpg.
 export const gpgDistributionKey = Buffer.from("mDMEX0PliRYJKwYBBAHaRw8BAQdAz75Hlekc16JhhfI0MKdEVxLdkxhcMCO0ZG6WMBAmNpe0H1dlcm5lciBLb2NoIChkaXN0IHNpZ25pbmcgMjAyMCmImgQTFgoAQhYhBG2qbmSnbShAVxtJAlKIl7gmQDraBQJfQ+w1AhsDBQkShccRBQsJCAcCAyICAQYVCgkICwIEFgIDAQIeBwIXgAAKCRBSiJe4JkA62nmuAP9uL/HOdB0gvwWrH+FpURJLs4bnaZaPIk9ARrU0EXRgJgD/YCGfHQXpIPT0ZaXuwJexK04Z+qMFR/bM1q1Leo5CjgY=", "base64");
 export const linuxEnv = { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC" };
 export async function runLinuxCommand(cmd: string, args: readonly string[], input: string | Uint8Array, cwd?: string): Promise<readonly [number, Buffer, Buffer]> {
-  const proc = spawn(resolve("/usr/bin", cmd), args, { cwd, env: linuxEnv, argv0: cmd });
-  const finished = once(proc, "close");
-  proc.stdin.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") throw error;
-  });
-  proc.stdin.end(input);
-  const [[code], stdout, stderr] = await Promise.all([finished, buffer(proc.stdout), buffer(proc.stderr)]);
-  assert(typeof code === "number", cmd + " exited without a status");
-  return [code, stdout, stderr];
+  // Callers supply repository-reviewed workloads, never generated probes.
+  const result = await runNativeOracle(cmd, args, { cwd, input, reviewed: true });
+  return [result.status, result.stdout, result.stderr];
 }
 
 // Hand the native files and archives to both virtual filesystems before timing commands.

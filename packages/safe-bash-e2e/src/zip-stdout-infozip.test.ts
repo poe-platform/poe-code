@@ -1,8 +1,6 @@
 import { createMemoryFuseFileSystem, readFuseFile, removeFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { buffer } from "node:stream/consumers";
+import { runNativeOracle } from "../../../scripts/native-oracle.mjs";
 import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -15,17 +13,13 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
   await mkdir(out, { recursive: true });
   const cwd = await mkdtemp(out + "infozip-");
   const native = async (command: "zip" | "unzip" | "funzip", args: string[], stdin?: Uint8Array | "src", fileOutput = false) => {
-    // Node uses a socket pair for child stdin. Info-ZIP records its file type;
-    // use a shell pipe so the reference member has the metadata of a Unix pipe.
+    // Preserve the distinction between pipe, regular-file and redirected I/O.
     const path = "/usr/bin/" + command;
-    const proc = fileOutput ? spawn("/bin/sh", ["-c", 'cat | exec "$@" >reference.zip', "sh", path, ...args], {cwd, env})
-      : stdin === "src" ? spawn("/bin/sh", ["-c", 'exec "$@" <src', "sh", path, ...args], {cwd, env})
-      : stdin ? spawn("/bin/sh", ["-c", 'cat | exec "$@"', "sh", path, ...args], {cwd, env})
-      : spawn(path, args, {cwd, env, stdio:["ignore", "pipe", "pipe"]});
-    if (stdin && stdin !== "src") proc.stdin!.end(stdin);
-    else if (fileOutput) proc.stdin!.end();
-    const [[status], stdout, stderr] = await Promise.all([once(proc, "close"), buffer(proc.stdout!), buffer(proc.stderr!)]);
-    return { status, stdout, stderr };
+    const options = { cwd, reviewed: true, input: stdin === "src" ? undefined : stdin };
+    return fileOutput ? runNativeOracle("/bin/sh", ["-c", 'cat | exec "$@" >reference.zip', "sh", path, ...args], options)
+      : stdin === "src" ? runNativeOracle("/bin/sh", ["-c", 'exec "$@" <src', "sh", path, ...args], options)
+      : stdin ? runNativeOracle("/bin/sh", ["-c", 'cat | exec "$@"', "sh", path, ...args], options)
+      : runNativeOracle(path, args, options);
   };
   const fs = createMemoryFuseFileSystem();
   const js = new Shell({ fs, cwd: "/", env }).use(archiveCommands());

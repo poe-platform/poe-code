@@ -1,0 +1,44 @@
+name: CI native oracle isolation
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/native-oracle.*
+      - scripts/native-oracle.test.mjs
+      - packages/safe-bash-e2e/src/linux-command-workloads.ts
+      - packages/safe-bash-e2e/src/linux-file-command-parity.test.ts
+      - packages/safe-bash-e2e/src/zip-stdout-infozip.test.ts
+      - packages/safe-bash-e2e/src/gnu-diff-patch.test.ts
+      - .github/workflows/ci-native-oracle.yml
+  pull_request:
+    paths:
+      - scripts/native-oracle.*
+      - scripts/native-oracle.test.mjs
+      - packages/safe-bash-e2e/src/linux-command-workloads.ts
+      - packages/safe-bash-e2e/src/linux-file-command-parity.test.ts
+      - packages/safe-bash-e2e/src/zip-stdout-infozip.test.ts
+      - packages/safe-bash-e2e/src/gnu-diff-patch.test.ts
+      - .github/workflows/ci-native-oracle.yml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: native-oracle-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install namespace sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap python3
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Verify native oracle isolation
+        run: node --test scripts/native-oracle.test.mjs

@@ -76,40 +76,63 @@ and environment values and scripts must not contain NUL. This corpus uses text
 only; extending it to arbitrary bytes or richer filesystem entries requires an
 explicit schema decision rather than lossy decoding.
 
-## Reproducible Bash execution
+## Isolated native recording
 
-For each manually reviewed fixture:
+Normal tests consume recorded outputs or in-memory expected results. Native
+reference recording is an explicit Linux-only investigation. Run every native
+shell probe through `scripts/native-oracle.mjs`; never spawn Bash directly on the
+host. Bubblewrap and `/usr/bin/python3` are required. Missing tools or namespace
+permissions fail the operation; there is no host-execution fallback.
 
-1. Create a fresh, private temporary directory and resolve its physical path.
-   Use it as the process working directory and the only fixture data root.
-   Populate `initialFiles` without executing their contents.
-2. Construct a new environment, without inheriting the user's environment.
-   Start with the JSON baseline: `PATH=/usr/bin:/bin`, `LANG=C`, `LC_ALL=C`,
-   and `TZ=UTC`. Set `HOME`, `TMPDIR`, and `PWD` to the temporary root, then
-   add the fixture's `env` entries. Set the child umask to `0022`.
-3. Do not let fixture environment entries override harness controls, including
-   `PATH`, `HOME`, `TMPDIR`, `PWD`, `OLDPWD`, `LANG`, `LC_*`, `TZ`, `IFS`,
-   `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `CDPATH`, `GLOBIGNORE`,
-   `POSIXLY_CORRECT`, or exported function names (`BASH_FUNC_*`). Do not import
-   aliases, functions, startup files, shell options, or host-specific variables.
-4. Invoke `/bin/bash` directly with the recorded argv. Use `--noprofile` and
-   `--norc`, noninteractive execution, and a pipe for stdin. Supply the fixture
-   stdin exactly once, closing the writer at EOF. Do not run the script through
-   a login shell, command-string wrapper, terminal, or the virtual shell.
-5. Capture stdout and stderr separately, enforce the 5,000 ms deadline, and
-   record the exit code. A timeout, signal termination, spawn failure, or output
-   limit breach is a harness failure, not a substitute expected exit code.
-   Use a separate process group so deadline cleanup terminates descendants too.
-6. Enumerate the entire temporary tree, including dotfiles and nested paths,
-   using non-following metadata inspection. Compare regular files and streams
-   exactly with the expected data. Reject links and special files. Clean up the
-   temporary root only after all case processes have exited.
+```js
+import { runNativeOracle } from "../../../scripts/native-oracle.mjs";
 
-Use bounded output capture (a 1 MiB combined stream budget is ample for this
-corpus), a 1 MiB per-file limit, and small total filesystem limits. Every current
-script produces only a small, fixed amount of output; every loop is bounded by
-fixed input or a three-iteration counter. These limits are safeguards, not a
-reason to execute unfamiliar programs.
+const reference = await runNativeOracle("/bin/bash", [
+  "--noprofile", "--norc", "-c", "printf '%s\\n' hello",
+], { reviewed: true });
+```
+
+`reviewed: true` asserts that the entire command and its inputs were manually
+reviewed, including substitutions, heredocs, script files and interpreter
+arguments. Do not apply it automatically to generated programs. Unreviewed
+probes are rejected before a process starts, including destructive commands and
+host-absolute paths. Review is admission policy; OS isolation is the boundary.
+
+```mermaid
+flowchart LR
+  F[Reviewed fixture data] --> S[Disposable root and PID/network namespaces]
+  S --> O[Bounded stdout, stderr and file snapshot]
+  O --> V[Validate paths and entry types]
+  V --> T[Private test fixture directory]
+```
+
+The sandbox has no writable host mounts. System executables and libraries are
+read-only; the root and fixture workspace live in a size-limited tmpfs. Host
+home directories, credentials, sockets, network and devices are absent. Only
+`/dev/null` and the sandbox's own read-only proc filesystem are exposed. The
+child gets a fixed environment and no inherited capabilities or extra file
+descriptors. Further user namespaces are disabled.
+
+An optional `cwd` must name a private test fixture directory. Its regular files,
+directories and links are serialized into the sandbox, never bind-mounted.
+Sockets, devices and FIFOs are rejected. On successful completion the parent
+validates the entire output snapshot, then replaces only that fixture tree,
+creating directories/files before links so it never writes through a returned
+symlink. Do not point `cwd` at a checkout, home directory or shared data.
+
+The runner enforces a five-second maximum wall deadline and process-group
+cancellation. Killing the namespace supervisor destroys every process in its
+PID namespace, including descendants that create a new session. Inherited hard
+limits bound each descendant's CPU time, address space, file size, process count,
+open descriptors and core dumps; output capture, snapshot bytes/entries and the
+sandbox filesystem have separate limits. A timeout, signal, limit breach or
+sandbox startup failure is a harness error, never an expected exit status.
+Fixture effects are not restored after such failures.
+
+Run isolation regressions with `node --test scripts/native-oracle.test.mjs` from
+the repository root. They exercise absolute paths, traversal, symlinks,
+subprocesses, missing isolation, host sockets and timeout cleanup against a host
+canary. Safe Bash tests continue to use the in-memory filesystem.
 
 The stdin pipe is important: sequential `cat` commands must share the same
 consumed stream, not receive fresh copies. `read` consumes one line before
@@ -126,12 +149,10 @@ baseline; they do not require Bash 4/5-only syntax.
 
 ## Safety and portability
 
-A temporary working directory is isolation for deterministic data, **not a
-security sandbox**. Execute only reviewed, repository-authored fixtures. Never
-feed downloaded scripts, user-supplied programs, or generated unknown inputs to
-the host Bash oracle. Review edits before rerunning, including commands hidden
-inside expansions or heredocs. System executables are the only intentional
-outside-root dependencies; fixture data reads and writes stay inside the root.
+A temporary working directory, clean environment, timeout or static command
+filter does not isolate the host. Even reviewed reference programs must use the
+namespace runner above. If it is unavailable, retain the recorded expectations
+and defer native recording; do not execute the probe on the host.
 
 The corpus does not access absolute data paths (including `/dev/null`), traverse
 parent directories, use the network, inspect host files, start background jobs,
@@ -194,8 +215,7 @@ On **2026-08-26**, all 88 fixtures were checked on macOS (`Darwin arm64`) with
   There are 22 cases with initial files, seven with explicit stdin, and five
   with an expected nonzero final exit code. No virtual-shell results are claimed.
 
-The verification scripts are intentionally not shipped: this assignment owns
-the fixture corpus and this document only. Subsequent oracle refreshes must
-repeat independent checks, inspect every changed golden result, and record the
-host and Bash version. Passing the host oracle establishes fixture validity;
-it does not establish that the virtual Bash implementation passes any fixture.
+Those historical verifiers predate the namespace guard and are not shipped.
+Subsequent recordings must use the isolated runner, inspect changed expected
+results and record the reference tool version. Matching the native reference
+does not establish that the virtual implementation passes the fixture.

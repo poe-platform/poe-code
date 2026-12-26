@@ -1,6 +1,6 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runNativeOracle } from "../../../scripts/native-oracle.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -19,7 +19,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
     [rust, rust.fs]
   ] as const;
   const native = (command: string, args: string[], input?: Uint8Array) =>
-    spawnSync("/usr/bin/" + command, args, { cwd, env, input, stdio: ["pipe", "pipe", "pipe"] });
+    runNativeOracle("/usr/bin/" + command, args, { cwd, input, reviewed: true });
   try {
     for (const [before, after] of [
       ["", "new line\n"],
@@ -31,7 +31,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       await writeFile(cwd + "/before", before);
       await writeFile(cwd + "/after", after);
       const args = ["-U1", "--label", "before", "--label", "after", "before", "after"];
-      const reference = native("diff", args);
+      const reference = await native("diff", args);
       assert.equal(reference.status, 1, reference.stderr.toString());
       for (const [shell, view] of backends) {
         await writeFuseFile(view, "/workspace/before", Buffer.from(before));
@@ -46,7 +46,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         );
         await writeFile(cwd + "/delta", generated.stdoutBytes);
         await writeFile(cwd + "/work", before);
-        const applied = native("patch", ["--batch", "-i", "delta", "work"]);
+        const applied = await native("patch", ["--batch", "-i", "delta", "work"]);
         assert.equal(applied.status, 0, applied.stderr.toString());
         assert.deepEqual(await readFile(cwd + "/work"), Buffer.from(after));
         await writeFuseFile(view, "/workspace/work", Buffer.from(before));
@@ -75,7 +75,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
           for (const named of [false, true]) {
             await writeFile(cwd + "/work", initial);
             await writeFile(cwd + "/delta", payload);
-            const reference = native("patch", ["--batch", ...(named ? ["-i", "delta"] : []), "work"], named ? undefined : payload);
+            const reference = await native("patch", ["--batch", ...(named ? ["-i", "delta"] : []), "work"], named ? undefined : payload);
             assert.equal(reference.status, 0, reference.stdout.toString() + reference.stderr.toString());
             assert.deepEqual(await readFile(cwd + "/work"), expected);
             await writeFuseFile(view, "/workspace/work", initial);
@@ -117,7 +117,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       }
       await writeFile(cwd + "/work", valid);
       await writeFile(cwd + "/delta", delta);
-      const reference = native("patch", ["--batch", "-i", "delta", "work"]);
+      const reference = await native("patch", ["--batch", "-i", "delta", "work"]);
       assert.equal(reference.status, 0, reference.stderr.toString());
       assert.deepEqual(await readFile(cwd + "/work"), edited);
       for (const flags of [[], ["--atomic"], ["-o", "-"]]) {
@@ -139,7 +139,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         const eol = flags.includes("--binary") ? "\r\n" : "\n";
         await writeFile(cwd + "/work", "a" + eol);
         const args = ["--batch", ...flags, "-i", "delta", "work"];
-        const reference = native("patch", args);
+        const reference = await native("patch", args);
         assert.equal(reference.status, 0, reference.stderr.toString());
         const expected = await readFile(cwd + "/work");
         assert.deepEqual(expected, Buffer.from("b" + eol));
@@ -164,14 +164,14 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
     const edited = "keep\nnew first\nnew second\nlast";
     await writeFile(cwd + "/before", original);
     await writeFile(cwd + "/after", edited);
-    const normal = native("diff", ["before", "after"]);
+    const normal = await native("diff", ["before", "after"]);
     assert.equal(normal.status, 1, normal.stderr.toString());
     await writeFile(cwd + "/delta", normal.stdout);
     for (const reverse of [false, true]) {
       const before = reverse ? edited : original;
       await writeFile(cwd + "/work", before);
       const args = ["--batch", ...(reverse ? ["-R"] : []), "-i", "delta", "work"];
-      const reference = native("patch", args);
+      const reference = await native("patch", args);
       assert.equal(reference.status, 0, reference.stderr.toString());
       for (const [shell, view] of backends) {
         await writeFuseFile(view, "/workspace/work", Buffer.from(before));
@@ -195,7 +195,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       await writeFile(cwd + "/delta", delta);
       await writeFile(cwd + "/work", before);
       const args = ["--batch", "-i", "delta", "work"];
-      const reference = native("patch", args);
+      const reference = await native("patch", args);
       assert.equal(reference.status, 0, reference.stderr.toString());
       for (const [shell, view] of backends) {
         await writeFuseFile(view, "/workspace/work", Buffer.from(before));
@@ -233,7 +233,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       await writeFile(cwd + "/" + name, before);
       await writeFile(cwd + "/delta", delta);
       const args = ["--batch", ...flags, "-i", "delta", name];
-      const reference = native("patch", args);
+      const reference = await native("patch", args);
       assert.equal(
         reference.status,
         code,
@@ -270,7 +270,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       await writeFile(cwd + "/" + name, before);
       await writeFile(cwd + "/delta", delta);
       const args = ["--batch", ...flags, "-i", "delta", ...(indexed ? [] : [name])];
-      const reference = native("patch", args);
+      const reference = await native("patch", args);
       assert.equal(reference.status, 1, reference.stderr.toString());
       for (const [shell, view] of backends) {
         await writeFuseFile(view, "/workspace/" + name, Buffer.from(before));
@@ -297,7 +297,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
     await writeFile(cwd + "/delta", pair);
     for (const name of ["first", "second"]) await writeFile(cwd + "/" + name, "a\n");
     const args = ["--batch", "-o", "-", "-i", "delta"];
-    const streamed = native("patch", args);
+    const streamed = await native("patch", args);
     assert.equal(streamed.status, 0, streamed.stderr.toString());
     for (const [shell, view] of backends) {
       for (const name of ["first", "second"])

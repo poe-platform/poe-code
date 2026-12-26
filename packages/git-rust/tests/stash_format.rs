@@ -154,20 +154,24 @@ fn stash_list_count_and_skip_match_native_git() {
 #[test]
 fn stash_list_rejects_nonnumeric_maximum_counts() {
     let fs = repo();
-    for options in [
-        vec!["--max-count=oops"],
-        vec!["--max-count=-oops"],
-        vec!["--max-count", "oops"],
-        vec!["-noops"],
-        vec!["-n-oops"],
-        vec!["-n", "oops"],
+    fs.write_str("/repo/a", "saved\n");
+    git(&fs, &["stash", "push", "-m", "saved"]);
+    // Recorded native Git 2.56.1 diagnostics for malformed count values.
+    for (options, value) in [
+        (vec!["--max-count=oops"], "oops"),
+        (vec!["--max-count=-oops"], "-oops"),
+        (vec!["--max-count", "oops"], "oops"),
+        (vec!["-noops"], "oops"),
+        (vec!["-n-oops"], "-oops"),
+        (vec!["-n", "oops"], "oops"),
+        (vec!["--max-count="], ""),
     ] {
         let mut args = vec!["stash", "list"];
         args.extend(options);
         let result = execute_git_cli(&fs, "/repo", &args);
-        assert_eq!(result.exit_code, 129, "{args:?}");
+        assert_eq!(result.exit_code, 128, "{args:?}");
         assert_eq!(result.stdout, "", "{args:?}");
-        assert_eq!(result.stderr, "error: invalid maximum commit count\n", "{args:?}");
+        assert_eq!(result.stderr, format!("fatal: '{value}': not an integer\n"), "{args:?}");
     }
 }
 

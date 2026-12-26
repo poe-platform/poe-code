@@ -2533,7 +2533,7 @@ pub fn execute_git_cli_with_input(
                                 .unwrap_or(&arg[1..])
                         };
                         let Ok(value) = value.parse::<isize>() else {
-                            return CliResult::err(129, "error: invalid maximum commit count\n");
+                            return CliResult::err(128, format!("fatal: '{value}': not an integer\n"));
                         };
                         count = usize::try_from(value).unwrap_or(usize::MAX);
                     } else if arg == "--skip" || arg.starts_with("--skip=") {

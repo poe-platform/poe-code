@@ -5,6 +5,7 @@ use crate::commands::structured::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::ops::Range;
+use std::sync::Arc;
 
 pub(super) const SOURCE_LOAD_ERROR: &str = "Error: source file could not be loaded\n";
 
@@ -181,12 +182,13 @@ pub(super) fn document_html(blocks: &[DocumentBlock], title: &str) -> String {
     out
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct InlineStyle {
     bold: bool,
     italic: bool,
     underline: bool,
     vertical_align: Option<&'static str>,
+    href: Option<Arc<str>>,
 }
 
 #[derive(Default)]
@@ -338,7 +340,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                         {
                             previous.end = end;
                         } else {
-                            normalized.push((start..end, *style));
+                            normalized.push((start..end, (*style).clone()));
                         }
                     }
                 }
@@ -411,6 +413,13 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
             "sup" => Some("superscript"),
             _ => style.vertical_align,
         };
+        if tag == "a" && !exit {
+            style.href = el
+                .attrs
+                .iter()
+                .find(|(key, value)| key == "href" && !value.is_empty())
+                .map(|(_, value)| Arc::from(value.as_str()));
+        }
         if matches!(tag, "head" | "script" | "style" | "template")
             || tag == "title" && !body_started
         {
@@ -641,13 +650,13 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
             }
         } else if tag == "br" && !exit {
             if style != InlineStyle::default() {
-                styles.push((buf.len()..buf.len() + 1, style));
+                styles.push((buf.len()..buf.len() + 1, style.clone()));
             }
             buf.push('\n');
         }
         if !exit {
-            stack.push((node, true, style));
-            stack.extend(el.children.iter().rev().map(|n| (n, false, style)));
+            stack.push((node, true, style.clone()));
+            stack.extend(el.children.iter().rev().map(|n| (n, false, style.clone())));
         }
     }
     flush(
@@ -929,8 +938,11 @@ fn escape(s: &str) -> String {
 
 pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     let mut xml = String::from(
-        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>"#,
     );
+    let mut relationships = String::new();
+    let mut hyperlinks = BTreeMap::new();
+    let default_style = InlineStyle::default();
     let mut page_break = false;
     let paragraph = |xml: &mut String,
                      heading,
@@ -973,17 +985,37 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                 paragraph(&mut xml, heading, &mut page_break, section, bullet);
                 let mut position = 0;
                 let mut spans = styles.iter().peekable();
+                let mut href = None;
                 loop {
                     let (end, style) = match spans.peek() {
                         Some((range, _)) if range.start == position => {
                             let (range, style) = spans.next().unwrap();
-                            (range.end, *style)
+                            (range.end, style)
                         }
-                        Some((range, _)) => (range.start, InlineStyle::default()),
-                        None => (t.len(), InlineStyle::default()),
+                        Some((range, _)) => (range.start, &default_style),
+                        None => (t.len(), &default_style),
                     };
+                    if href != style.href.as_deref() {
+                        if href.is_some() {
+                            xml.push_str("</w:hyperlink>");
+                        }
+                        href = style.href.as_deref();
+                        if let Some(target) = href {
+                            // rId1 is reserved for the numbering relationship.
+                            let next = hyperlinks.len() + 2;
+                            let id = *hyperlinks.entry(target).or_insert_with(|| {
+                                write!(relationships, r#"<Relationship Id="rId{next}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{}" TargetMode="External"/>"#, html_escape_str(target)).unwrap();
+                                next
+                            });
+                            write!(xml, "<w:hyperlink r:id=\"rId{id}\">").ok()?;
+                            if xml.len() + relationships.len() > limit {
+                                return None;
+                            }
+                        }
+                    }
                     xml.push_str("<w:r>");
-                    if style != InlineStyle::default() {
+                    if style.bold || style.italic || style.underline || style.vertical_align.is_some()
+                    {
                         xml.push_str("<w:rPr>");
                         if style.bold {
                             xml.push_str("<w:b/>");
@@ -1013,7 +1045,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                                 ""
                             };
                             write!(xml, "<w:t{space}>{}</w:t>", escape(text)).ok()?;
-                            if xml.len() > limit {
+                            if xml.len() + relationships.len() > limit {
                                 return None;
                             }
                         }
@@ -1023,6 +1055,9 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     if position == t.len() {
                         break;
                     }
+                }
+                if href.is_some() {
+                    xml.push_str("</w:hyperlink>");
                 }
                 xml.push_str("</w:p>");
             }
@@ -1035,7 +1070,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                         escape(line)
                     )
                     .ok()?;
-                    if xml.len() > limit {
+                    if xml.len() + relationships.len() > limit {
                         return None;
                     }
                 }
@@ -1107,7 +1142,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                             escape(c)
                         )
                         .ok()?;
-                        if xml.len() > limit {
+                        if xml.len() + relationships.len() > limit {
                             return None;
                         }
                     }
@@ -1116,7 +1151,7 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                 xml.push_str("</w:tbl>");
             }
         }
-        if xml.len() > limit {
+        if xml.len() + relationships.len() > limit {
             return None;
         }
     }
@@ -1147,7 +1182,12 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     ];
     if !numbering.is_empty() {
         entries.push(("word/numbering.xml", numbering.as_bytes()));
-        entries.push(("word/_rels/document.xml.rels", br#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>"#));
+        relationships.push_str(r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>"#);
+    }
+    if !relationships.is_empty() {
+        relationships.insert_str(0, r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+        relationships.push_str("</Relationships>");
+        entries.push(("word/_rels/document.xml.rels", relationships.as_bytes()));
     }
     let bytes = write_zip_stored(&entries);
     (bytes.len() <= limit).then_some(bytes)

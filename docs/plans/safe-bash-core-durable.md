@@ -6869,3 +6869,230 @@ SafeFS/Bash coordinated publication **51863920246** still awaits the public Bash
 receipt. Those are separate from the successful durable publisher and artifact
 verification. Existing goal was read and remains active; it was neither recreated
 nor marked complete.
+
+
+### 2026-12-26 00:06 UTC: resumable signal catalog
+
+The coordinated SafeFS/Bash release **51863920246 succeeded**, including its
+final anonymous npm verification. This closes the outstanding 1.0.920 release
+monitor from the descriptor work. Descriptor receipt local `4078707afd` reached
+remote main as `6a1d2e1ebfa1820ab9531eddcbdd6cb7c73ddc50`; its sparse delivery
+worktree was removed. Root implementation CI **51866505170 failed** and receipt
+CI **51867064621** was still running when last checked; Pages receipts were
+cancelled. Do not treat package publisher success as repository-wide success.
+
+Implemented the confirmed `trap -l` gap with an explicit `signal-list` AST frame
+and `before-signal-list` boundary per catalog entry. A recorded C-locale Bash
+listing supplies all 62 Linux signal names/numbers; every advertised signal is
+accepted. The cursor survives queued writes, bounded pipes and early reader exit.
+`-lp`/`-pl` preserve handlers and ignore trailing operands like Bash; bad options,
+closed output, pattern ceilings and forged frame metadata fail explicitly.
+ASCII signal case behavior is preserved; numeric real-time `RTMIN+n` operands
+resolve to canonical names. Untrapped host-delivered CHLD/URG/WINCH are ignored.
+This does not yet emit CHLD automatically for child completions.
+
+The initial 13 cases failed before implementation. Three additional real-time
+alias tests failed before their parser correction. Final tests include live pause
+at RTMIN, aborting the old instance, restoration and a handler that runs once
+without repeating completed catalog output. Source snapshot format is now **146**;
+145 snapshots are deliberately rejected. All **4,551 package tests**, build,
+lint and source/test types passed through forced isolated Turbo checks. Source
+fresh-process verification passed **78 normal restarts** (62 catalog entries,
+one external effect, status 0) and **34 early-reader restarts** (one effect,
+status 141), retaining original command and pipeline limits.
+
+Local `2e63612846` reached remote main as
+`aa8cc066128ea86e9e5e838c0a9899c02ad6688a`. Ancestry and identical tested package
+contents were verified and the delivery worktree removed. Publisher
+**51868158416** is running; root **51868158400** is pending and Pages
+**51868158287** is running. Registry monitor writes
+`out/durable-host-trap-listing-metadata.json`; it is not yet a release receipt.
+After publication, run the downloaded artifact's trap suites and
+`out/durable-trap-signals-fresh.mjs`, then update this record and clean consumers.
+
+**Next validated gap:** `trap 'record child' CHLD; : & wait; record done` completes
+with only `done` in the durable core; the equivalent recorded Bash script prints
+`child` then `done`. Evidence: `out/durable-chld-gap.log`. Investigate child/job
+completion scheduling and durable notification ownership; no production change
+for this gap has been made. The 96-hour goal remains active through Dec 28 04:51 UTC.
+
+
+**Artifact qualification:** publisher **51868158416 succeeded** and published
+durable **0.0.203**, revision `aa8cc066128ea86e9e5e838c0a9899c02ad6688a`.
+The downloaded tarball contained 63 allowed files; verified SHA-512:
+`sl+K4ciW4P2wLeD53zn4J089VaXcIqKccmkyDmWGGq05SlgtKc4fd8XSkCoRx3IM5d9hb2yBJsfa/Wz7FlsgtQ==`.
+All 64 installed trap tests, seven background recovery scenarios, and 112 fresh
+process restarts (78 normal, 34 early-reader) passed. Effects remain once and
+original command/pipeline limits survive. Pages **51868158287 succeeded**; root
+**51868158400** was still running at verification.
+
+Automatic CHLD implementation is now in progress. Recorded Bash comparisons
+cover background jobs, each pipeline process, foreground external commands,
+subshells, command/process substitutions, waits and handler recursion. Initial
+23 tests had 22 failures. The first implementation exposed lost completions
+during another handler and duplicate pipeline coordinator notifications; both
+were corrected. Thirty focused tests now pass, including saved parent scopes,
+independent child handlers, statuses, limits, malformed counts and live pause.
+Snapshot format advances to 147. Final isolated checks, delivery and publication
+remain pending. Local checkout lint found older SafeFS declarations; final checks
+will install the exact manifest pins in the isolated delivery checkout.
+
+
+**Isolated verification:** exact SafeFS **1.0.920**, source
+`d25ee1904079af5a01e3edfa91bfe51da938787a`, installed before forced Turbo checks.
+All **4,581 tests**, build, lint and both type checks passed. The stale local
+installation produced four descriptor failures and one type failure; all five
+pass with the pinned dependency. Fresh-process validation passed **315 restarts**:
+92 background/pipeline, 69 monitor, 87 nested scope, 67 handler-recursion.
+Handler counts are 5/3/4/1, each scenario has exactly one external effect, and
+original command/pipeline limits persist. Local implementation commit
+`3c5f1a4008` is prepared for remote delivery. The 0.0.203 artifact consumer was
+removed after qualification. Root CI **51868158400 failed** in root lint and
+package batches 0/1/5/6; detailed log retrieval hit GitHub API rate limiting.
+Do not report repository-wide checks as green.
+
+
+**Automatic CHLD delivery:** local `3c5f1a4008` reached remote main as
+`5103a3cd982a89072ab18c554f4cb7dcb78321c1`; ancestry and identical tested package
+contents were verified and delivery checkout removed. Owning CI **51869729853
+succeeded**, publishing **0.0.204**. Verified its exact revision, 63 allowed
+tarball members and SHA-512
+`1c4WFE6PSLnvv+NCK94mJfhLkQmnvI8bRTACy9RIbya3xSU63dWHq0Jd3tL9wZ0MGJ/jDhSxe0LH7HL+AGWDdQ==`.
+All **80 installed tests**, seven background recovery cuts and **315 fresh-process
+restarts** passed. Root **51869729797** remains running; Pages **51869729759**
+succeeded.
+
+Follow-up regressions validate failed external lookup/redirection notifications
+and handler descriptor cleanup. A Bash reference corrected an initial test
+assumption: closing a readonly named descriptor succeeds without assignment;
+that fixture was removed. The remaining 25 cases exposed 16 failures before
+fixes. Fifty-five combined CHLD tests now pass. The handler waits for command
+redirection cleanup while preserving surrounding group redirections. No snapshot
+format change is needed for this correction. Full isolated verification remains
+pending.
+
+Next confirmed boundary: `set -e; trap 'echo child' CHLD; trap 'echo exit' EXIT;
+external-failure` must deliver CHLD before EXIT. Current unwind handling defers
+it and needs a durable cleanup phase. This is not yet implemented.
+
+
+### 2026-12-26 00:31 UTC: child cleanup and batched delivery
+
+The failed-launch/descriptor correction passed **4,606 package tests**, build,
+lint and both type checks using the exact pinned dependencies. **135 source
+fresh-process restarts** covered successful external redirects (24), monitored
+commands (32), failed redirection (24), failed lookup (23) and redirected groups
+(32). Each has one handler; successful commands have one effect and failed
+commands have none. Descriptor receipts are rebuilt by the host without repeating
+truncation or completed effects.
+
+Local `545226b165` reached remote main as
+`fafa911af66449c6bd40c0aee9a5ce7cf17de24f`; tested package contents and ancestry
+were verified and the delivery checkout removed. Publisher **51870625965 passed**
+and published **0.0.205**. Its downloaded artifact passed **69 installed tests**
+and seven background recovery scenarios. Its 63-file tarball matches the exact
+source and SHA-512
+`p6SyI01oTViKZqpErTrq+CKCJiU3dF7BC1nNIKGfMbUzVfh5rBROV7t2TSI5WLJyGSge8nlf7DGgGNRus+xNiA==`.
+Installed fresh-process verification is running. Root CI **51870626045 passed**,
+and Pages **51870626026 passed**. This supersedes the earlier failing root run
+51869729797 for current delivery; prior root failures were not repaired by this
+package change.
+
+Shutdown reference checks exposed a prerequisite batching rule: Bash captures
+one CHLD action for a batch, even when the action unsets/replaces itself. The
+first handler sees the interrupted status/PIPESTATUS; later handlers see the
+previous handler's results; the full batch restores the original pipeline.
+Seven new tests failed before adding selected batches to signal AST frames.
+Eight focused batch tests now pass, including malformed progress and live pause
+after the first effect with retained command ceilings. Snapshot version is 148;
+147 is rejected. Full isolated verification and six source restart scenarios are
+pending. CHLD-before-errexit remains the next implementation task.
+
+
+**0.0.205 installed fresh verification passed:** all 135 restart scenarios match
+source effects, stdout and retained file contents. The artifact consumer was
+removed.
+
+**Selected child batches:** four additional Bash comparisons showed that exit
+and errexit inside a CHLD handler retain the interrupted status (even explicit
+`exit 9` after status 7 exits 7); `return 8` from an inherited function remains 8.
+Four new tests failed, then passed after applying the saved batch status during
+exit unwinding. KILL remains 137 and skips handlers. Final isolated checks passed
+**4,619 tests**, build, lint and both type checks. Fresh-process source checks
+passed **535 restarts**: selected handler 82, pipeline statuses 57, children 89,
+monitor 68, scopes 87, handler recursion 67, explicit handler exit 40, handler
+errexit 45. The final two probes followed the exit-status correction; the first
+six cover unaffected normal batch paths. Local commit **`a1f8c05f93`** is prepared
+for delivery. Format is **148**.
+
+For the next CHLD-before-errexit fix, preserve function locals and surrounding
+redirections when draining child handlers. Recorded evidence is in
+`out/durable-child-errexit-reference.json` and
+`out/durable-child-errexit-descriptors-reference.json`. A function redirected to
+a file sends its child handler there, while EXIT runs after function cleanup.
+A direct external command's own redirection must be cleaned before CHLD.
+Do not simply drain after all frames unwind: that loses locals and group fds.
+A candidate is an initial cleanup phase on the existing unwind frame: release
+only the failed command's completed simple frame and matching redirect scope;
+then admit the selected child batch before continuing ordinary unwind. Snapshot
+validation must permit only that specific signal/unwind nesting. Handler return
+can replace the pending exit; handler exit must preserve the original batch
+status, and KILL must still bypass handlers. No production code for this phase
+has been written yet. The 96-hour goal remains active through Dec 28 04:51 UTC.
+
+
+### 2026-12-26 00:47 UTC: fatal child cleanup
+
+Selected batches local `a1f8c05f93` reached remote main as
+`f69ae4eff867fe01454578b9b05de3ee8143c59c`; package equality and ancestry were
+verified and checkout removed. Publisher **51871820796 passed**, publishing
+**0.0.206**. Exact source, 63 tarball files and SHA-512 were verified:
+`/UIN8xI7KJx7KU2kwoCPATFZNZ57xr9ZvSigyRzDc8FCPGInrOTc4GlDYO+ClFgrXJ2Yf45+YvkyrgAAxde4WQ==`.
+The downloaded artifact passed **82 tests**, seven background recovery cuts and
+all **535 fresh-process restarts**. Consumer removed. Pages **51871820653 passed**;
+root **51871820767 failed**, so the preceding successful root run does not cover
+this latest revision.
+
+Fatal child cleanup implementation is underway. Fourteen recorded cases failed
+first, including CHLD before errexit, local/descriptor scope, control transfers,
+function-context explicit exits and EXIT override. An explicit `exit 9` in CHLD
+keeps 9 when a function context is active; outside functions it retains the
+interrupted status. An EXIT trap can still override either result. This corrects
+the overly broad exit rule from 0.0.206.
+
+Unwind frames now have an initial `children` cleanup phase. Only the failed
+command's completed simple frame and its own redirect scope are cleaned before
+CHLD runs; locals and surrounding scopes stay active. Saved exit-status selection
+prevents function unwinding from changing the selected explicit-exit result.
+Version **149** includes this state. Snapshot validation admits the precise child
+signal/unwind nesting, rejects malformed phases/counts/status-selection flags,
+and rejects format 148. Live pause and KILL cleanup regressions pass.
+
+The new group test exposed three incorrect older reference expectations. A fresh
+12-case Bash 5.2.21 comparison (`out/durable-errexit-current-reference.json`)
+confirms root compound redirects restore before EXIT; compound context inside
+a function remains different. Corrected those three assertions first and
+observed failure before fixing root descriptor restoration. **99 focused tests**
+now pass. Full isolated checks and new fresh-process scenarios are pending.
+
+
+**Fatal cleanup verification:** full checks initially exposed two more outdated
+root-pipeline/source EXIT descriptor expectations. Native Bash comparisons
+confirmed EXIT restores those root descriptors too; corrected the assertions
+and added the resulting stdout assertions. Final isolated build, lint, source/test
+types and **4,636 tests passed**. All **450 fresh-process restarts** passed:
+root 45, locals 57, group 50, pipeline 68, failed redirection 44, function handler
+exit 61, return 63, handler failure 62. Failure invocations occur once (zero on
+redirection failure); retained files, handler output/status, original budgets and
+released descriptor receipts match the reference. Snapshot version is **149**.
+The current implementation and this accumulated progress record are ready for
+commit/delivery; publication is not yet claimed.
+
+Root CI **51871820767** logs are now available. The only failing rule is
+`no-cross-package-relative-import` for the remote-only
+`packages/markdown-reader/src/core/lazy-blockquote.test.ts`: its Vitest mock
+dynamically imports `../../../toolcraft-design/src/terminal-markdown/parser.js`.
+It deliberately bypasses the pinned public dependency to exercise current source.
+A correct fix needs the intended published parser/pin or a maintained test resolver;
+blindly replacing it with a self-mock or deleting coverage would not establish
+that the consumer uses the fixed parser. No markdown-reader change was made.

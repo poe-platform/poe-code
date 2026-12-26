@@ -127,7 +127,7 @@ test('stderr bytes consume the same bounded pipeline buffer as stdout', async ()
   } finally { await fs.destroy(); }
 });
 
-test('sourced stderr pipelines retain program offsets and run EXIT before releasing output', async () => {
+test('sourced stderr pipelines retain program offsets and restore output before EXIT', async () => {
   const fs = createMemoryFuseFileSystem();
   let producers = 0, consumers = 0;
   const commands = new CommandRegistry([
@@ -152,7 +152,7 @@ test('sourced stderr pipelines retain program offsets and run EXIT before releas
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);
     assert.equal(retained && merge, true); assert.equal(producers, 1); assert.equal(consumers, 1);
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'outerrexit|7\n');
-    assert.equal(execution.result.stdout.length, 0); assert.equal(execution.result.stderr.length, 0); assert.equal(execution.files.size, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'outerr');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'exit|7\n'); assert.equal(execution.result.stderr.length, 0); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });

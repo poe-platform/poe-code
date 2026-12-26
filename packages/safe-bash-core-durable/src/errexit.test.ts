@@ -5,7 +5,7 @@ import { readFuseFile, renameFusePath, writeFuseFile } from "safe-bash-contracts
 import { CommandRegistry, DurableExecution } from "./index.js";
 import type { Snapshot } from "./machine.js";
 
-test('errexit restores call locals and simple redirects before EXIT while retaining compound redirects', async () => {
+test('errexit restores root redirects and call locals before EXIT while retaining function compound redirects', async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry([
     { name: 'fail', execute: () => ({ exitCode: 7 }) },
@@ -13,15 +13,15 @@ test('errexit restores call locals and simple redirects before EXIT while retain
   ]);
   const fixtures: [string, string, string][] = [
     ['fail >/out', 'root:7:arg', ''],
-    ['{ fail; } >/out', '', 'root:7:arg'],
+    ['{ fail; } >/out', 'root:7:arg', ''],
     ['(fail) >/out', 'root:7:arg', ''],
     ['f(){ local x=inside; fail; }; f inner >/out', 'root:7:arg', ''],
     ['f(){ local x=inside; fail; } >/out; f inner', '', 'root:7:inner'],
     ['f(){ local x=inside; fail; } >/out; f inner >/other', 'root:7:arg', ''],
     ['f(){ local x=inside; { fail; } >/out; }; f inner', '', 'root:7:inner'],
     ['f(){ local x=inside; eval "fail" >/out; }; f inner', 'root:7:inner', ''],
-    ['{ fail >/other; } >/out', '', 'root:7:arg'],
-    ['((0)) >/out', '', 'root:1:arg'],
+    ['{ fail >/other; } >/out', 'root:7:arg', ''],
+    ['((0)) >/out', 'root:1:arg', ''],
     ['f(){ local x=inside; ((0)); }; f inner >/out', '', 'root:1:inner'],
     ['f(){ local x=inside; fail | fail; }; f inner >/out', '', 'root:7:inner'],
   ];

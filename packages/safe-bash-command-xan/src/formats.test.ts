@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'fflate';
 import * as XLSX from '@e965/xlsx';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
@@ -34,6 +35,37 @@ async function output(args: string[], input: string | Uint8Array, expected: stri
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, expected);
 }
+
+// PyArrow 22.0.0 decimal128 fixtures, Snappy, two rows per group; values
+// independently read back with PyArrow. False/True selects plain/dictionary encoding.
+for (const [storage, amount] of [['bytes', '9007199254740993.12'], ['int64', '90071992547409.93'], ['int32', '900.12']]) {
+  for (const dictionary of ['False', 'True']) test(`Parquet ${storage} decimals remain exact (${dictionary})`, async () => {
+    const bytes = await readFile(new URL(`./fixtures/parquet/decimal-${storage}-${dictionary}.parquet`, import.meta.url));
+    const original = bytes.slice();
+    const files = { '/amounts.parquet': bytes };
+    const result = await run(['from', '/amounts.parquet'], '', files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, `id,amount\na,12.34\nb,${amount}\nc,-${amount}\nd,\n`);
+    assert.deepEqual(await readFuseFile(result.fs, '/amounts.parquet'), new Uint8Array(original));
+    await output(['from', '-s', 'amount', '/amounts.parquet'], '', `amount\n12.34\n${amount}\n-${amount}\n""\n`, files);
+    await output(['from', '--row-group-index', '1', '/amounts.parquet'], '', `id,amount\nc,-${amount}\nd,\n`, files);
+    await output(['from', '-s', 'amount,id', '--row-group-index', '0', '/amounts.parquet'], '', `amount,id\n12.34,a\n${amount},b\n`, files);
+    await output(['from', '-s', 'id', '/amounts.parquet'], '', 'id\na\nb\nc\nd\n', files);
+    await output(['from', '-s', 'amount,amount', '--row-group-index', '0', '/amounts.parquet'], '', `amount,amount\n12.34,12.34\n${amount},${amount}\n`, files);
+    const limited = await run(['from', '/amounts.parquet'], '', files, { maxCellBytes: amount!.length });
+    assert.equal(limited.exitCode, 1);
+    assert.match(limited.stderr, /maxCellBytes/);
+    assert.deepEqual(await readFuseFile(limited.fs, '/amounts.parquet'), new Uint8Array(original));
+  });
+}
+
+// PyArrow 22.0.0 decimal128(9,0), decimal128(9,3), decimal128(25,3),
+// Snappy/dictionary with store_decimal_as_integer=True; independently read back.
+test('Parquet decimals preserve zero, fractional leading zeros and declared trailing zeros', async () => {
+  const bytes = await readFile(new URL('./fixtures/parquet/decimal-scale.parquet', import.meta.url));
+  await output(['from', '-f', 'parquet'], bytes, 'whole,fraction,wide\n0,0.000,0.000\n-1,-0.001,-0.001\n12345,0.010,0.010\n10,1.200,1.200\n');
+});
 
 // Recorded from xan 0.62.0-rc.2 (402b12355c991033e2bc275ac08564e4f57b8963).
 test('JSON arrays use two-space indentation while JSON Lines stays compact', async () => {

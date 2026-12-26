@@ -76,6 +76,17 @@ export async function readParquet(bytes: Uint8Array, args: Arguments, budget: Bu
     rowStart = metadata.row_groups.slice(0, index).reduce((sum, group) => sum + Number(group.num_rows), 0);
     rowEnd = rowStart + Number(metadata.row_groups[index]!.num_rows);
   }
+  const decimals = new Map<string, number>(), rawBytes = new Set<string>();
+  for (const { element } of schema.children) {
+    if (!names.includes(element.name) || element.converted_type !== 'DECIMAL' && element.logical_type?.type !== 'DECIMAL') continue;
+    const scale = element.scale ?? (element.logical_type?.type === 'DECIMAL' ? element.logical_type.scale : 0);
+    if (!Number.isSafeInteger(scale) || scale < 0) throw new XanError('invalid Parquet decimal scale');
+    decimals.set(element.name, scale);
+    if (element.type === 'BYTE_ARRAY') rawBytes.add(element.name);
+    // Keep physical integers/bytes intact: Hyparquet's decimal conversion uses Number.
+    delete element.converted_type;
+    delete element.logical_type;
+  }
   const bounded: Compressors = {};
   for (const [name, decode] of Object.entries(compressors)) {
     bounded[name as keyof Compressors] = (input, length) => {
@@ -85,16 +96,51 @@ export async function readParquet(bytes: Uint8Array, args: Arguments, budget: Bu
       return decode(input, length);
     };
   }
-  const data = await parquetReadObjects({
-    file: { byteLength: bytes.length, slice(start, end) { budget.check(); return bytes.slice(start, end).buffer; } },
-    metadata, columns: names, rowStart, rowEnd, compressors: bounded,
-    parsers: {
-      timestampFromMicroseconds: value => parquetTimestamp(value, 3),
-      timestampFromNanoseconds: value => parquetTimestamp(value, 6),
-    },
-    onPage() { budget.check(); },
-  });
-  return [names, ...data.map(row => names.map(name => cellValue(row[name])))];
+  const rows = Array.from({ length: rowEnd - rowStart }, () => new Array<string>(names.length));
+  // Only BYTE_ARRAY decimals need UTF-8 disabled; other columns keep their usual decoding.
+  for (const raw of [false, true]) {
+    const indices = names.flatMap((name, index) => rawBytes.has(name) === raw ? [index] : []);
+    const columns = indices.map(index => names[index]!);
+    if (!columns.length) continue;
+    const data = await parquetReadObjects({
+      file: { byteLength: bytes.length, slice(start, end) { budget.check(); return bytes.slice(start, end).buffer; } },
+      metadata, columns, rowStart, rowEnd, compressors: bounded, utf8: !raw,
+      parsers: {
+        timestampFromMicroseconds: value => parquetTimestamp(value, 3),
+        timestampFromNanoseconds: value => parquetTimestamp(value, 6),
+      },
+      onPage() { budget.check(); },
+    });
+    for (const index of indices) {
+      const name = names[index]!, scale = decimals.get(name);
+      for (let row = 0; row < data.length; row++) {
+        const value: unknown = data[row]![name];
+        rows[row]![index] = scale === undefined || value == null ? cellValue(value) : parquetDecimal(value, scale, budget);
+        const cp = budget.checkpoint(); if (cp) await cp;
+      }
+    }
+  }
+  return [names, ...rows];
+}
+
+function parquetDecimal(value: unknown, scale: number, budget: Budget): string {
+  let integer: bigint;
+  if (value instanceof Uint8Array) {
+    budget.work(value.length * value.length);
+    budget.hold(value.length * 8);
+    // Parquet byte decimals are big-endian two's-complement integers.
+    integer = value[0]! & 128 ? -1n : 0n;
+    for (const byte of value) integer = (integer << 8n) + BigInt(byte);
+  } else if (typeof value === 'bigint' || typeof value === 'number' && Number.isSafeInteger(value)) integer = BigInt(value);
+  else throw new XanError('invalid Parquet decimal value');
+  const negative = integer < 0n;
+  const digits = (negative ? -integer : integer).toString();
+  const size = Math.max(digits.length, scale + 1) + Number(negative) + Number(scale > 0);
+  budget.bound('maxCellBytes', size);
+  budget.work(size);
+  budget.hold(size * 6);
+  const padded = digits.padStart(scale + 1, '0');
+  return (negative ? '-' : '') + (scale ? padded.slice(0, -scale) + '.' + padded.slice(-scale) : padded);
 }
 
 export function readNpy(bytes: Uint8Array, budget: Budget): string[][] {

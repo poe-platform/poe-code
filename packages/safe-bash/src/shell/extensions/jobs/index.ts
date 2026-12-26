@@ -67,7 +67,7 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     if (jobId !== undefined) return activeJobs.listedJob(jobId);
     const listed = activeJobs.snapshot(true);
     if (spec === "" || spec === "%" || spec === "+") return listed.at(-1)?.handle;
-    if (spec === "-") return listed.at(-2)?.handle;
+    if (spec === "-") return (listed.at(-2) ?? listed.at(-1))?.handle;
     const matches = listed.filter(entry => {
       const command = activeCommands.get(entry.handle) ?? "";
       return spec.startsWith("?") ? command.includes(spec.slice(1)) : command.startsWith(spec);

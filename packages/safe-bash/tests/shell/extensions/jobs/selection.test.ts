@@ -38,6 +38,35 @@ test("jobs selects unique prefixes, substrings, numeric, current and previous jo
   assert.equal((await session.exec('printf "%s" "$(jobs -p %?second)"')).stdout, "1002");
 });
 
+test("jobs selects the sole job as both current and previous, including in subshells", async context => {
+  const { session } = fixture(context);
+  await session.exec("alpha &");
+  const result = await session.exec("jobs %-; jobs -p %- %+ %1 %al; (jobs -p %-)");
+  assert.equal(result.stdout, "[1]+  Running                 alpha &\n" + "1001\n".repeat(5));
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+});
+
+for (const count of [1, 2]) test(`wait selects the previous job with ${count} listed jobs`, async context => {
+  const { session, release } = fixture(context);
+  await session.exec(count === 1 ? "beta &" : "alpha & beta &");
+  release();
+  const result = await session.exec("wait %-");
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, count === 1 ? 7 : 0);
+  if (count === 2) {
+    const remaining = await session.exec("jobs -p %- %+; wait %-");
+    assert.equal(remaining.stdout, "1002\n1002\n");
+    assert.equal(remaining.stderr, "");
+    assert.equal(remaining.exitCode, 7);
+  }
+  const empty = await session.exec("jobs %-; wait %-");
+  assert.equal(empty.stdout, "");
+  assert.equal(empty.stderr, "shell: line 1: jobs: %-: no such job\nshell: line 1: wait: `%-': no such job\n");
+  assert.equal(empty.exitCode, 127);
+});
+
 test("job listing combines format and state options with last-in-group precedence", async context => {
   const { session } = fixture(context);
   await session.exec("alpha &");

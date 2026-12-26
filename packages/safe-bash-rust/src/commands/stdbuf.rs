@@ -139,7 +139,14 @@ Exit status:
             )
         };
         let Some(mode) = mode else {
-            return Err(fail(format!("option '{arg}' requires an argument"), true));
+            return Err(fail(
+                if arg.starts_with("--") {
+                    format!("option '{arg}' requires an argument")
+                } else {
+                    format!("option requires an argument -- '{}'", &arg[1..])
+                },
+                true,
+            ));
         };
         let mode = mode.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
         if mode.starts_with('L') && stream == b'i' {

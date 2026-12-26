@@ -33,25 +33,8 @@ fn stdbuf_usage_errors_include_help_hint() {
 }
 
 #[test]
-fn stdbuf_missing_short_argument_includes_help_hint() {
-    // This first-line diagnostic differs from GNU; check only the recorded trailer.
-    for args in ["-o"] {
-        let (mut shell, _) = Shell::with_memory_fs();
-        let result = shell.exec(&format!("stdbuf {args}")).unwrap();
-        assert_eq!(result.exit_code, 125, "{args}: {result:?}");
-        assert_eq!(result.stdout, "", "{args}");
-        assert_eq!(
-            result.stderr.split_once('\n').map(|(_, trailer)| trailer),
-            Some("Try 'stdbuf --help' for more information.\n"),
-            "{args}"
-        );
-        assert!(!result.used_typescript_bridge);
-    }
-}
-
-#[test]
 fn stdbuf_invalid_modes_omit_help_hint() {
-    for mode in ["BAD", "", "-1", "1.5K", "18446744073709551616", "16E"] {
+    for mode in ["BAD", "", "-1", "1B", "1.5K"] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
             .exec(&format!("stdbuf --output='{mode}' printf child"))

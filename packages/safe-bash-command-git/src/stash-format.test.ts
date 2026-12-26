@@ -41,6 +41,20 @@ test('stash list formats commit IDs and reflog selectors with native line ending
     assert.equal(await ok(['stash', 'list', '-1', '--skip=1', '--format=format:%gd']), 'stash@{1}');
     assert.equal(await ok(['stash', 'list', '--skip=8', '--format=%gd']), '');
     assert.equal(await ok(['stash', 'list', '--max-count=8', '--format=%gd']), 'stash@{0}\nstash@{1}\n');
+    for (const options of [['--max-count=-1'], ['--max-count=-2'], ['--max-count', '-2'], ['-n-1'], ['-n', '-2']]) {
+      assert.equal(await ok(['stash', 'list', ...options, '--format=%gd']), 'stash@{0}\nstash@{1}\n');
+      assert.equal(await ok(['stash', 'list', '--skip=1', ...options, '--format=%gd']), 'stash@{1}\n');
+      assert.equal(await ok(['stash', 'list', ...options]), display);
+    }
+    for (const [options, value] of [
+      [['--max-count=oops'], 'oops'], [['--max-count=-oops'], '-oops'],
+      [['--max-count', 'oops'], 'oops'], [['-noops'], 'oops'],
+      [['-n-oops'], '-oops'], [['-n', 'oops'], 'oops'], [['--max-count='], ''],
+    ] as const) {
+      assert.deepEqual(await run(['stash', 'list', ...options]), {
+        exitCode: 128, stdout: '', stderr: `fatal: '${value}': not an integer\n`,
+      });
+    }
     assert.equal(await ok(['stash', 'list', '--skip=1', '-1']), 'stash@{1}: On main: first\n');
     assert.equal(await ok(['rev-parse', 'refs/stash']), second);
     assert.equal(await ok(['stash', 'list']), display);

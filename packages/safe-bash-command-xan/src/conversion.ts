@@ -8,7 +8,7 @@ import { cellText, decimalNumber, emitted, textRow } from './cells.js';
 import { readNpy, readParquet, readSpreadsheet, writeNpy, writeSpreadsheet } from './binary-formats.js';
 import { decompress, inputFormat } from './input-formats.js';
 import type { InputScope } from './io.js';
-import { cellValue, getPath, jsonColumns, rootPath, sampleSize } from './json-conversion.js';
+import { cellValue, getPath, jsonColumns, parseJson, rootPath, sampleSize } from './json-conversion.js';
 import type { RecordRow } from './csv.js';
 import { parseSelection, resolveSelection } from './selector.js';
 import type { Writer } from './writer.js';
@@ -116,8 +116,8 @@ export async function* fromFormat(args: Arguments, scope: InputScope, budget: Bu
         const chosen = tables[index]!;
         table = [chosen.header.map(cell => cell.text), ...chosen.rows.map(row => row.map(cell => cell.text))];
       } else if (format === 'toml') data = parseToml(text);
-      else if (format === 'json') data = JSON.parse(text);
-      else if (format === 'jsonl' || format === 'ndjson') data = text.split('\n').filter(line => line.trim()).map(line => JSON.parse(line) as unknown);
+      else if (format === 'json') data = parseJson(text, budget);
+      else if (format === 'jsonl' || format === 'ndjson') data = text.split('\n').filter(line => line.trim()).map(line => parseJson(line, budget));
       else throw new XanError(`unsupported input format: ${format}`);
     }
   } catch (error) {

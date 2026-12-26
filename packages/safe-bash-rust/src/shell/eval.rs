@@ -9158,15 +9158,16 @@ impl<'a> EvalState<'a> {
             if !arg.starts_with('-') || arg == "-" {
                 break;
             }
-            if arg[1..].chars().all(|c| c == 'a') {
-                all = true;
-            } else {
+            if let Some(flag) = arg[1..].chars().find(|&c| c != 'a') {
                 return BuiltinOutcome {
                     stdout: String::new(),
-                    stderr: format!("unalias: {arg}: invalid option\n"),
+                    stderr: format!(
+                        "unalias: -{flag}: invalid option\nunalias: usage: unalias [-a] name [name ...]\n"
+                    ),
                     exit_code: 2,
                 };
             }
+            all = true;
             index += 1;
         }
 

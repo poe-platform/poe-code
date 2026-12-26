@@ -118,6 +118,7 @@ export type Frame = (
   | { kind: 'trap-command'; script: number; list: number; command: number; phase: 'apply' | 'finish';
       args: Value[]; index: number; action: Value | null; names: (Signal | 'EXIT')[] | null; status: number }
   | { kind: 'declaration'; script: number; list: number; command: number; phase: 'next' | 'apply' | 'function' | 'array' | 'error' | 'listing' | 'finish';
+      visible?: { name: string; base: Value | null; local?: number };
       args: Value[]; arrays: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[]; index: number; word: number; arrayKind: 'indexed' | 'associative' | null;
       local: boolean; global: boolean; exportSet: boolean; exportUnset: boolean; integerSet: boolean; integerUnset: boolean; readonlySet: boolean; readonlyUnset: boolean; namerefSet: boolean; namerefUnset: boolean; options: boolean; listing: boolean; functionMode: 'body' | 'names' | null; functionUnset: boolean; names: { name: Value; format: 'declaration' | 'assignment' | 'function' | 'function-attributes' | 'function-name' | 'function-declaration' }[] | null; assignments: Variables; pending: Variables; status: number }
   | { kind: 'declaration-operand'; script: number; list: number; command: number; word: number;
@@ -173,7 +174,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 158;
+  version: 159;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -416,7 +417,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 158, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 159, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1797,7 +1798,7 @@ export class DurableExecution {
             return this.#completed(frame);
           }
           if (frame.phase === 'next') {
-            delete frame.binding;
+            delete frame.binding; delete frame.visible;
             const options = frame.options;
             let indexed = false, associative = false;
             while (frame.options && frame.index < frame.args.length) {
@@ -1976,15 +1977,29 @@ export class DurableExecution {
             }
             if (!frame.integer && (frame.integerSet || frame.integerUnset) && (frame.local || frame.global || !Object.hasOwn(frame.assignments, name)))
               this.#setInteger(name, frame.integerSet && !frame.integerUnset, frame.global);
-            const globalReference = frame.global && isArrayVariable(current) && current.kind === 'indexed' && state.namerefs.includes(name) && readVariable(state.variables, name, amount => this.#patternWork(amount)) === name;
+            const globalReference = !frame.visible && frame.global && isArrayVariable(current) && current.kind === 'indexed' && state.namerefs.includes(name) && readVariable(state.variables, name, amount => this.#patternWork(amount)) === name;
             if (equals !== -1 && globalReference && !frame.integer) await this.#resolveNameref(name, state.variables, false, true);
-            if (equals !== -1 && frame.global && !globalReference && isArrayVariable(current) && current.kind === 'indexed' &&
+            if (frame.visible || equals !== -1 && frame.global && !globalReference && isArrayVariable(current) && current.kind === 'indexed' &&
               state.frames.some(entry => 'locals' in entry && Object.hasOwn(entry.locals, selectedName))) {
-              const value = joinValues([append ? readVariable(state.variables, name, amount => this.#patternWork(amount)) ?? '' : '', sliceValue(argument, equals + 1)]);
-              const visible = state.variables[name];
-              if (isArrayVariable(visible) && visible.kind === 'associative')
-                Object.defineProperty(state.variables, name, { value: { kind: 'indexed', elements: [] }, enumerable: true, writable: true, configurable: true });
-              this.#writeElement(state.variables, name, '0', value, 'indexed', amount => this.#patternWork(amount));
+              if (!frame.visible) {
+                const target = await this.#resolveNameref(name, state.variables, false, false, true);
+                if (typeof target !== 'string' || !identifier(target)) await this.#diagnostic(joinValues([builtin, ': `', target ?? name, "': not a valid identifier\n"]));
+                else {
+                  const local = state.namerefs.includes(target) ? state.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, target) && !entry.locals[target]!.nameref) : -1;
+                  const selected = local < 0 ? state.variables : this.#globalVariables();
+                  frame.visible = { name: target, base: append ? readVariable(selected, target, amount => this.#patternWork(amount)) ?? '' : null, ...(local < 0 ? {} : { local }) };
+                  return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: target, key: '0', value: sliceValue(argument, equals + 1) };
+                }
+              }
+              if (frame.visible) {
+                const target = frame.visible.name;
+                const value = this.#integerValue(frame, target, sliceValue(argument, equals + 1), frame.visible.base ?? undefined);
+                if (value === null) continue;
+                const visible = frame.visible.local === undefined ? state.variables[target] : this.#globalVariables()[target];
+                if (isArrayVariable(visible) && visible.kind === 'associative') this.#writeVariable(state.variables, target, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
+                this.#writeElement(state.variables, target, '0', value, 'indexed', amount => this.#patternWork(amount));
+                if (frame.visible.local !== undefined && target === name) variables[name] = this.#globalVariables()[name]!;
+              }
             }
             else if (equals !== -1) {
               const value = this.#integerValue(frame, name, sliceValue(argument, equals + 1), append ? readVariable(variables, name, amount => this.#patternWork(amount)) ?? '' : undefined);
@@ -5426,8 +5441,9 @@ export class DurableExecution {
       if (result === null) throw new Error('Unfinished integer value');
       delete frame.integer; return result;
     }
-    const global = frame.kind === 'declaration' && frame.global || frame.kind === 'array-assignment' && frame.scope === 'global' || frame.binding?.local !== undefined ||
-      frame.kind === 'for' && this.#task.namerefs.includes(name) && readVariable(this.#task.variables, name, amount => this.#patternWork(amount)) === name;
+    const global = frame.kind === 'declaration' && frame.visible ? frame.visible.local !== undefined
+      : frame.kind === 'declaration' && frame.global || frame.kind === 'array-assignment' && frame.scope === 'global' || frame.binding?.local !== undefined ||
+        frame.kind === 'for' && this.#task.namerefs.includes(name) && readVariable(this.#task.variables, name, amount => this.#patternWork(amount)) === name;
     const parent = this.#task.frames.at(-2);
     const temporary = frame.kind === 'read-target' && parent?.kind === 'read' && Object.hasOwn(parent.assignments, name) ||
       frame.kind === 'word' && frame.prefix && parent?.kind === 'simple' && parent.args.length > 0 ||
@@ -5586,7 +5602,7 @@ export class DurableExecution {
 
   #writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
     const active = this.#task.frames.at(-1);
-    const local = active?.binding?.name === name ? active.binding.local : active?.kind === 'simple' ? active.assignmentTargets?.findLast(target => target.name === name)?.local : undefined;
+    const local = active?.kind === 'declaration' && active.visible?.name === name ? active.visible.local : active?.binding?.name === name ? active.binding.local : active?.kind === 'simple' ? active.assignmentTargets?.findLast(target => target.name === name)?.local : undefined;
     if (variables === this.#task.variables && local !== undefined) {
       const owner = this.#task.frames[local];
       if (!owner || !('locals' in owner) || !owner.locals[name]) throw new Error('Invalid local reference destination');
@@ -5601,7 +5617,7 @@ export class DurableExecution {
   }
 
   #writeElement(variables: Variables, name: string, key: Value, value: Value, kind: 'indexed' | 'associative', work: (amount: number) => void): void {
-    const active = this.#task.frames.at(-1), local = active?.binding?.name === name ? active.binding.local : undefined;
+    const active = this.#task.frames.at(-1), local = active?.kind === 'declaration' && active.visible?.name === name ? active.visible.local : active?.binding?.name === name ? active.binding.local : undefined;
     if (variables === this.#task.variables && local !== undefined) {
       const owner = this.#task.frames[local];
       if (!owner || !('locals' in owner) || !owner.locals[name]) throw new Error('Invalid local reference destination');

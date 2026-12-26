@@ -1,0 +1,57 @@
+{
+  "reference": "env (GNU coreutils) 9.4",
+  "cases": [
+    {
+      "command": "env -i A=one B=two",
+      "stdout": "A=one\nB=two\n"
+    },
+    {
+      "command": "env -i Z=one A=two",
+      "stdout": "Z=one\nA=two\n"
+    },
+    {
+      "command": "env -i A=one B=two A=three",
+      "stdout": "A=three\nB=two\n"
+    },
+    {
+      "command": "env -i -0 A=one B=two",
+      "stdout": "A=one\u0000B=two\u0000"
+    },
+    {
+      "command": "env -i 2=b 1=a",
+      "stdout": "2=b\n1=a\n"
+    },
+    {
+      "command": "env -i",
+      "stdout": ""
+    },
+    {
+      "command": "env -i Z=one A=two env B=three Z=replaced C=four",
+      "stdout": "Z=replaced\nA=two\nB=three\nC=four\n"
+    },
+    {
+      "command": "env -i Z=one A=two env -0 B=three Z=replaced",
+      "stdout": "Z=replaced\u0000A=two\u0000B=three\u0000"
+    },
+    {
+      "command": "env -i 2=b 1=a env 3=c 2=replaced",
+      "stdout": "2=replaced\n1=a\n3=c\n"
+    },
+    {
+      "command": "env -i Z=one A=two env -u Z Z=reinserted B=three",
+      "stdout": "A=two\nZ=reinserted\nB=three\n"
+    },
+    {
+      "command": "env -i Z=one A=two env -u Z env Z=reinserted",
+      "stdout": "A=two\nZ=reinserted\n"
+    },
+    {
+      "command": "env -i Z=one A=two env -i B=three C=four",
+      "stdout": "B=three\nC=four\n"
+    },
+    {
+      "command": "env -i Z=one A=two env A=replaced env B=three env",
+      "stdout": "Z=one\nA=replaced\nB=three\n"
+    }
+  ]
+}

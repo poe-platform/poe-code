@@ -2006,11 +2006,10 @@ where
         }
     }
 
-    let inherited_names: Vec<String> = exported_env_names(&sub_env)
+    let mut names: Vec<String> = exported_env_names(&sub_env)
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let mut added_names: Vec<String> = Vec::new();
     let mut offset = 0usize;
     while offset < parsed.operands.len() && parsed.operands[offset].contains('=') {
         let assignment = &parsed.operands[offset];
@@ -2031,10 +2030,9 @@ where
         if parsed.debug {
             debug_stderr.push_str(&format!("setenv:   {assignment}\n"));
         }
-        let existed =
-            inherited_names.iter().any(|k| k == name) || added_names.iter().any(|k| k == name);
-        if !existed {
-            added_names.push(name.to_string());
+        // Replacements retain their position; new names follow inherited entries.
+        if !names.iter().any(|k| k == name) {
+            names.push(name.to_string());
         }
         sub_env.remove(&format!("\0unexported__{name}"));
         if name == "PATH" {
@@ -2042,12 +2040,6 @@ where
         }
         sub_env.insert(name.to_string(), content.to_string());
     }
-
-    let mut names = Vec::with_capacity(added_names.len() + inherited_names.len());
-    for n in added_names.into_iter().rev() {
-        names.push(n);
-    }
-    names.extend(inherited_names);
 
     if offset < parsed.operands.len() && parsed.null_sep {
         return finish_err(

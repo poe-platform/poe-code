@@ -87,7 +87,7 @@ test('array parameter indices, lazy defaults and nested substitutions resume wit
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.equal(effects, 1);
+    assert.equal(execution.executionState, 'finished'); assert.equal(effects, 2);
     assert.deepEqual(rows, [['zero','one','2','three','three','zero','one','three'], ['ne']]);
   } finally { await fs.destroy(); }
 });

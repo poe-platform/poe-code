@@ -5,12 +5,12 @@ import { readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
-  | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: "substitution"; script: number; quoted: boolean; warning?: string }
   | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
-  | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: string }
+  | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
-  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@P" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true; regex?: { value: Value; quoted: boolean }[] }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement" | "regex";
 export interface Word {
@@ -138,7 +138,7 @@ class SubscriptParseError extends Error {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { prompt?: true; lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -566,9 +566,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     function badParameter(begin: number): void {
       const quoted = here || quote !== undefined || parameterQuote === true;
       word(depth + 1, caseWord, quoted, false, false, quoted ? 'double' : undefined, decodedContinuations, expandedReference);
-      if (source[position] !== '}' && operandEnd === undefined) syntax('Unclosed parameter expansion');
+      if (source[position] !== '}' && operandEnd === undefined && !(inputUnit?.prompt && depth === 0)) syntax('Unclosed parameter expansion');
       if (source[position] === '}') position++;
-      parts.push({ kind: 'bad-substitution', source: joinValues(source.slice(begin, position)), quoted });
+      parts.push({ kind: 'bad-substitution', source: inputUnit?.prompt && depth === 0 ? input : joinValues(source.slice(begin, position)), quoted });
       if (quote === '"') quotedContent = true;
     }
     while (position < (operandEnd ?? source.length)) {
@@ -617,7 +617,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       if (character === "\\") {
         const next = source[position + 1];
-        if (next === undefined) syntax("Trailing escape");
+        if (next === undefined) {
+          if (inputUnit?.prompt && depth === 0) { text('\\', true); position++; continue; }
+          syntax("Trailing escape");
+        }
         if (quote === '"' && typeof next === 'string' && !'$`"\\\n'.includes(next)) strip?.add(offsets[position]!);
         if (next !== '\n') plain = false;
         if (here || arithmetic ? next !== "$" && next !== "`" && next !== "\\" && next !== "\n" && !(arithmetic && next === '"')
@@ -631,7 +634,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       if (character === "`") {
         plain = false;
-        const beginLine = sourceLine(offsets[position]!);
+        const beginLine = sourceLine(offsets[position]!), begin = position;
         position++;
         const body: Value[] = [];
         const bodyOffsets: number[] = [];
@@ -644,7 +647,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           bodyOffsets.push(offsets?.[position] ?? position);
           body.push(source[position++]!);
         }
-        if (source[position] !== '`') syntax('Unclosed backtick substitution');
+        if (source[position] !== '`') {
+          if (inputUnit?.prompt && depth === 0) {
+            parts.push({ kind: 'bad-substitution', source: input, quoted: true, diagnostic: joinValues(['bad substitution: no closing "`" in ', joinValues(source.slice(begin))]) });
+            continue;
+          }
+          syntax('Unclosed backtick substitution');
+        }
         bodyOffsets.push(offsets?.[position] ?? position);
         position++;
         const substitution = scripts.length;
@@ -753,8 +762,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
           } finally { documents = pending; aliases = captured.aliases; }
-          if (source[position] !== ")") syntax("Unclosed command substitution");
-          const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
+          const unclosedPrompt = source[position] !== ')' && inputUnit?.prompt && depth === 0;
+          if (source[position] !== ')' && !unclosedPrompt) syntax('Unclosed command substitution');
+          const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
@@ -771,7 +781,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           enclosingLine = substitutionLine; enclosingCallLine = substitutionCallLine; enclosingPhysicalLine = substitutionPhysicalLine;
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
-          parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true });
+          parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true,
+            ...(unclosedPrompt ? { warning: "command substitution: unexpected EOF while looking for matching `)'" } : {}) });
           if (quote === '"') quotedContent = true;
           continue;
         }
@@ -838,8 +849,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position = advance(position + 1);
               const transform = source[position];
               if (indirect && !identifier(name) && transform === '}') { badParameter(dollar); continue; }
-              if (transform === 'P' && source[advance(position + 1)] === '}') return unsupported('prompt parameter transform');
-              const valid = (transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
+              const valid = (transform === 'P' || transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
               if (valid) position = advance(position + 1);
               else word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
               if (source[position] !== '}') syntax('Unclosed parameter transform');
@@ -1646,7 +1656,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     return id;
   }
-  try { script(0); if (documents.length) syntax("Unclosed here-document"); }
+  try {
+    if (inputUnit?.prompt) {
+      const id = scripts.length; scripts.push({ lists: [] });
+      const operand = word(0, false, undefined, true);
+      scripts[id]!.lists.push({ commands: [{ kind: 'simple', words: [operand], offset: 0, line: 1, endLine: sourceLine(input.length), negate: false, redirects: [] }], operators: [] });
+    } else script(0);
+    if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) {
     scripts.length = start;
     if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }

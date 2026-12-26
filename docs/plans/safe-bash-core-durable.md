@@ -9201,3 +9201,64 @@ identity from supplied environment and virtual passwd data; do not reach into
 the host OS for prompt identity. Raw byte captures in the new native file use
 Python surrogateescape, so encode those expectations as bytes rather than
 comparing decoded replacement characters.
+
+
+Format **190** was delivered from local `79fb85c96b9c` as remote main
+`9b51ae7c5d5fa61b329e6d47294ee7c3c6758206`. Publisher **51966413214** and
+Pages **51966413092** passed. Downloaded **0.0.264** matches that revision and
+SHA-512; **211 installed tests**, seven background recovery scenarios, and
+**110 fresh-process scenarios / 2,419 restarts** passed. The consumer was
+removed after qualification. Its queued root run **51966413255** was cancelled
+by a newer revision; covering root verification remains to be identified.
+Earlier covering root **51965428777** passed for the format-189 delivery.
+
+Format **191** is in progress for `${value@P}`. Explicit prompt frames retain
+operand progress, decoded source, expansion reference, and saved status.
+Prompt sources use their own parser mode and snapshot identity. Expansion
+failures unwind to the prompt boundary; nested substitutions finish in their
+own scope first. `promptvars` survives snapshots and subshells. New native
+fixtures retain raw bytes and expose trailing escapes, three-digit octal,
+malformed substitutions, nested failure recovery and directory trimming.
+The inherited glob fixture accidentally captured the checkout listing; it
+now uses a deterministic unmatched pattern. Implementation and tests remain
+uncommitted while identity/time behavior, signals, budgets and malformed
+snapshots are checked.
+
+
+Covering root CI **51966929117** passed at
+`ddaad632d3e15d90f75009874d8c1ad18813ea20`; ancestry confirms it contains
+the format-190 delivery. Format-191 source validation passed **10,237 tests**,
+then **177 focused prompt tests**, final lint/both typechecks and build.
+Fresh-process qualification covers **166 direct/streamed scenarios**. Its
+first launch raced the still-running build and saw the old format-190 output;
+those runs were discarded, the successful build was collected, and all four
+partitions relaunched against the verified format-191 output.
+
+Native prompt research also exposed ordinary array-default assignment
+re-evaluation: `${a[i++]:=value}` increments twice and writes the second index;
+subscript substitutions also run twice. Explicit destination state now retains
+both passes. The earlier array-assignment test incorrectly expected one call;
+its native-backed expectation is now two. Readonly writes, integer assignment
+failures and arithmetic nounset errors remain fatal inside prompts, while
+ordinary arithmetic expansion failures return the original decoded text.
+Identity reads, clock captures, signals, actual live pause/resume, recursion
+ceilings and cumulative input limits are covered. No format-191 delivery yet.
+
+
+Final format-191 source gate passed **10,241 tests**, lint, both typechecks
+and build; the prompt file has **179 tests**. The restart matrix now includes
+raw malformed-backtick diagnostics and virtual version escapes: **170 cases**.
+One streamed fixture retained `/dev/stdin: command substitution: line 3:`
+although diagnostic prefixes are intentionally stripped in recorded fixtures;
+the expectation was normalized, its 27 completed partition cases retained,
+and remaining cases relaunched. Runtime behavior did not change for that fix.
+Further native probes under `out/durable-prompt-followup-native.json` cover
+unclosed arithmetic/default operands and nested subscript failures; these
+remain the next audit after the current delivery.
+
+
+Format **191** is ready for delivery: **10,241 source tests**, **179 prompt
+tests**, **191 final focused review tests**, lint, both typechecks and build
+passed. **170 fresh-process scenarios / 4,900 restarts** passed.
+All scenario names are unique. The next native probes are saved separately;
+no follow-up implementation is included in this delivery.

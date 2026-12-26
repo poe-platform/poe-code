@@ -763,7 +763,9 @@ class WasmShell {
 
   setEnv(key, value) {
     validateEnvEntry(key, value);
-    this.state.env[key] = value;
+    Object.defineProperty(this.state.env, key, {
+      value, writable: true, enumerable: true, configurable: true,
+    });
     this._setBinding(key, value);
   }
 

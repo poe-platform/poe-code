@@ -1,4 +1,6 @@
 import "./pdffonts-appearances.wasm.test.mjs";
+import "./command-limits.wasm.test.mjs";
+import "./split-large-counts.wasm.test.mjs";
 import "./localvar-inherit.wasm.test.mjs";
 import "./df-static-output.wasm.test.mjs";
 import "./output-cancellation.wasm.test.mjs";

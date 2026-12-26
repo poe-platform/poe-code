@@ -735,6 +735,24 @@ class WasmShell {
     }
     const entries = Object.entries(limits);
     for (const [k, v] of entries) {
+      if (k === "commandLimits") {
+        if (v === undefined) continue;
+        if (!v || typeof v !== "object" || Array.isArray(v)) throw new RangeError("Invalid command-family limits");
+        for (const [family, profile] of Object.entries(v)) {
+          if (!["split", "htmlToMarkdown", "archive"].includes(family)) throw new RangeError("Invalid command-family limits");
+          if (profile === undefined) continue;
+          if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new RangeError(`Invalid ${family} limits`);
+          for (const [name, value] of Object.entries(profile)) {
+            if (family === "archive" && !["maxArchiveBytes", "maxInputMemoryBytes", "maxEntryBytes", "maxTotalBytes", "maxMembers", "maxPathBytes", "maxDepth", "maxPaxBytes", "maxFilesFromBytes", "maxArgumentBytes", "maxTextBytes", "maxDiagnosticBytes", "maxPatternSteps", "maxBufferedFileBytes", "chunkSize"].includes(name)) {
+              throw new RangeError(`Invalid archive limit: ${name}`);
+            }
+            if (family === "archive" && value === undefined) continue;
+            if (value !== Infinity && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError(`Invalid ${family} limit: ${name}`);
+            if (family === "archive" && name === "chunkSize" && value !== Infinity && (value < 512 || value > 1048576)) throw new RangeError("Archive chunkSize must be between 512 and 1048576");
+          }
+        }
+        continue;
+      }
       const unlimited = k === "maxMemoryBytes" || k === "maxWallClockMs" || k === "maxCpuMs";
       if (v === undefined || unlimited && v === Infinity) continue;
       if (!Number.isSafeInteger(v) || v < 0) {
@@ -745,6 +763,13 @@ class WasmShell {
     }
     for (const [k, v] of entries) {
       if (v !== undefined && k !== "maxCpuMs") {
+        if (k === "commandLimits") {
+          this.commandLimits = { ...this.commandLimits };
+          for (const [family, profile] of Object.entries(v)) {
+            if (profile !== undefined) this.commandLimits[family] = { ...this.commandLimits[family], ...profile };
+          }
+          continue;
+        }
         if (k === "maxWallClockMs" || k === "maxDescriptorReadBytes" || k === "maxDescriptorOperations" || k === "maxAdmittedHandles") {
           this[k] = v;
           continue;
@@ -1069,6 +1094,7 @@ export class RustWasmBash extends WasmShell {
     shell.maxDescriptorReadBytes = this.maxDescriptorReadBytes;
     shell.maxDescriptorOperations = this.maxDescriptorOperations;
     shell.maxAdmittedHandles = this.maxAdmittedHandles;
+    shell.commandLimits = this.commandLimits;
     return shell;
   }
 
@@ -1199,11 +1225,11 @@ export class RustWasmBash extends WasmShell {
         const limits = options.limits;
         const sharedKeys = ["maxCommands", "maxLoopIterations", "maxSourceBytes", "maxParseUnits", "maxExpansionBytes", "maxExpansionFields", "maxPipelineStages", "maxPipelineBytes", "maxSubstitutionDepth", "maxFunctionDepth", "maxCpuMs"];
         if (sharedKeys.some(k => limits[k] !== undefined && limits[k] !== Infinity)) shell._setBinding("\0has_finite_shared_quota", "1");
-        const split = limits.commandLimits?.split?.maxFiles;
-        const html = limits.commandLimits?.htmlToMarkdown?.maxInputBytes;
-        if (split !== undefined) shell._setBinding("\0limit_split_max_files", String(split));
-        if (html !== undefined) shell._setBinding("\0limit_html_to_markdown_max_input_bytes", String(html));
       }
+      const split = shell.commandLimits?.split?.maxFiles;
+      const html = shell.commandLimits?.htmlToMarkdown?.maxInputBytes;
+      if (split !== undefined) shell._setBinding("\0limit_split_max_files", String(split));
+      if (html !== undefined) shell._setBinding("\0limit_html_to_markdown_max_input_bytes", String(html));
       if (fuseDriver(shell).hasJspi && shell.exports.safe_bash_enable_background(shell.sessionId) !== 0) {
         throw new Error("Could not enable background execution");
       }

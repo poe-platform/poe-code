@@ -57,7 +57,8 @@ for (const axis of ["column", "row"] as const) {
     const original = book(source);
     const workbook: Workbook = { ...original, sheets: original.sheets.map(sheet => ({ ...sheet,
       size: { rows: 128, columns: 128 } })) };
+    // Extending a range preserves the invalid anchor's reference error.
     expect(recalculateWorkbook(workbook, context, true).sheets[0]!.cells.find(cell => cell.formula)!.value)
-      .toEqual({ kind: "error", value: "#VALUE!" });
+      .toEqual({ kind: "error", value: "#REF!" });
   });
 }

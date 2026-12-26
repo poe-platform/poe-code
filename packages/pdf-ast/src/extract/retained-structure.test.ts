@@ -2,7 +2,7 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { walkRetainedStructure } from "./retained-structure.js";
@@ -84,11 +84,21 @@ it("streams array MCIDs in order and skips content decoding without text", async
   }
 });
 
-it("preserves alternate text, inherited pages and MCR content",async()=>{
+it("preserves element metadata separately from inherited MCR content",async()=>{
   const f=await fixture("/P /Marked BDC BT (  mcid  ) Tj ET EMC",doc=>{
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"StructTreeRoot",cosDict({K:cosArray([cosDict({S:cosName("Document"),Pg:doc.getPage(0).ref,ActualText:cosString("verbatim  "),K:cosDict({Type:cosName("MCR"),MCID:cosNumber(0)})}),cosDict({S:cosName("P"),Alt:cosString("fallback")})])}));
   });
-  expect(await collect(f.document)).toBe('StructTreeRoot\n  Document\n    "verbatim  "\n    "  mcid  "\n  P\n    "fallback"\n');await f.close();
+  try {
+    expect(await collect(f.document)).toBe('StructTreeRoot\n  Document\n    "  mcid  "\n  P\n');
+    const metadata = [];
+    for await (const item of f.document.structure({ includeText: true })) {
+      if (item.kind === "element") for (const key of ["ActualText", "Alt"]) {
+        const value = dictGet(item.dictionary, key);
+        if (value?.kind === "string") metadata.push([key, decodePdfString(value)]);
+      }
+    }
+    expect(metadata).toEqual([["ActualText", "verbatim  "], ["Alt", "fallback"]]);
+  } finally { await f.close(); }
 });
 it("cleans staged MCID text on document close while its consumer is suspended",async()=>{
   const f=await fixture("/P /Marked BDC BT ("+"word ".repeat(1000)+") Tj ET EMC");const walk=f.document.structure({includeText:true});await walk.next();await walk.next();const item=(await walk.next()).value!;if(item.kind!=="text")throw new Error("missing text");const payload=item.contents();expect((await payload.next()).done).toBe(false);

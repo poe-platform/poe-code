@@ -191,7 +191,7 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
 }
 
 export async function* walkRetainedStructure(document: PdfRetainedDocument, storage: PdfIndexStorage, options: Options): AsyncGenerator<PdfRetainedStructureItem, void, void> {
-  const chunkBytes = Math.max(32, options.chunkBytes ?? 4096), active = new Set<number>(); let work = 0;
+  const active = new Set<number>(); let work = 0;
   async function resolve(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
   async function* text(page: PdfCosDict, mcid: number, depth: number, stream?: PdfCosNode): AsyncGenerator<PdfRetainedStructureItem> {
     const owner = await markedText(document, page, mcid, storage, options, stream); let failed = false;
@@ -232,16 +232,6 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
       const name = await resolve(dictGet(value, "S")), role = name?.kind === "name" ? name.decoded : "StructTreeRoot";
       const mapped = await resolve(dictGet(mapping, role));
       yield { kind: "element", depth, role, dictionary: value, ...(mapped?.kind === "name" ? { mappedRole: mapped.decoded } : {}) };
-      if (options.includeText) {
-        const actual = await resolve(dictGet(value, "ActualText") ?? dictGet(value, "Alt"));
-        if (actual?.kind === "string") {
-          const value = decodePdfString(actual); let alive = true;
-          try { yield { kind: "text", depth: depth + 1, async *contents() {
-            if (!alive) throw new PdfError("E_CAPABILITY", "Retained structure text is closed");
-            for await (const bytes of utf8(value, chunkBytes, options.signal)) { if (!alive) throw new PdfError("E_CAPABILITY", "Retained structure text is closed"); yield bytes; }
-          } }; } finally { alive = false; }
-        }
-      }
       const kids = dictGet(value, "K");
       if (kids) yield* walk(kids, depth + 1, recursion + 1, mapping, page);
     } finally { if (ref !== undefined) active.delete(ref); }

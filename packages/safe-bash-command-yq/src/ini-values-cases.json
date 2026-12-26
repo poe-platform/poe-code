@@ -1,0 +1,291 @@
+[
+  {
+    "name": "ini-plain",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "name=alice\ncount=2\n",
+    "files": {},
+    "stdout": "{\"name\":\"alice\",\"count\":\"2\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-sections",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "[server]\nhost=example.test\nport=8080\n",
+    "files": {},
+    "stdout": "{\"server\":{\"host\":\"example.test\",\"port\":\"8080\"}}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-dots",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "[server.http]\nhost=example.test\n",
+    "files": {},
+    "stdout": "{\"server.http\":{\"host\":\"example.test\"}}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-comments",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "; heading\n# second\nname=alice ; trailing\n",
+    "files": {},
+    "stdout": "{\"name\":\"alice\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-quoted",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "name=\"alice smith\"\npath='hello world'\n",
+    "files": {},
+    "stdout": "{\"name\":\"alice smith\",\"path\":\"hello world\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-duplicates",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "name=first\nname=last\n",
+    "files": {},
+    "stdout": "{\"name\":\"last\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-booleans",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "enabled=true\nnumber=1.50\nnull=null\n",
+    "files": {},
+    "stdout": "{\"enabled\":\"true\",\"number\":\"1.50\",\"null\":\"null\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-empty",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "empty=\n[blank]\n",
+    "files": {},
+    "stdout": "{\"empty\":\"\",\"blank\":{}}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-crlf",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "[server]\r\nname=alice\r\n",
+    "files": {},
+    "stdout": "{\"server\":{\"name\":\"alice\"}}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-inline-hash",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=hello # comment\n",
+    "files": {},
+    "stdout": "{\"a\":\"hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-inline-semicolon",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=hello ; comment\n",
+    "files": {},
+    "stdout": "{\"a\":\"hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-hash-no-space",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=hello#literal\n",
+    "files": {},
+    "stdout": "{\"a\":\"hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-semicolon-no-space",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=hello;literal\n",
+    "files": {},
+    "stdout": "{\"a\":\"hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-quoted-hash",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=\"hello # literal\"\n",
+    "files": {},
+    "stdout": "{\"a\":\"\\\"hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-quoted-semicolon",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a='hello ; literal'\n",
+    "files": {},
+    "stdout": "{\"a\":\"'hello\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-escaped-quote",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=\"hello\\\"there\"\n",
+    "files": {},
+    "stdout": "{\"a\":\"\\\"hello\\\\\\\"there\\\"\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-empty-quoted",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=\"\"\n",
+    "files": {},
+    "stdout": "{\"a\":\"\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-unquoted-space",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "-"
+    ],
+    "input": "a=hello world\n",
+    "files": {},
+    "stdout": "{\"a\":\"hello world\"}\n",
+    "outputFiles": {}
+  },
+  {
+    "name": "ini-quoted-file",
+    "args": [
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "input.ini"
+    ],
+    "input": "",
+    "files": {
+      "input.ini": "name=\"alice smith\"\npath='hello world'\n"
+    },
+    "stdout": "{\"name\":\"alice smith\",\"path\":\"hello world\"}\n",
+    "outputFiles": {
+      "input.ini": "name=\"alice smith\"\npath='hello world'\n"
+    }
+  },
+  {
+    "name": "ini-quoted-inplace",
+    "args": [
+      "-i",
+      "-p=ini",
+      "-o=json",
+      "-I=0",
+      ".",
+      "input.ini"
+    ],
+    "input": "",
+    "files": {
+      "input.ini": "name=\"alice smith\"\npath='hello world'\n"
+    },
+    "stdout": "",
+    "outputFiles": {
+      "input.ini": "{\"name\":\"alice smith\",\"path\":\"hello world\"}\n"
+    }
+  }
+]

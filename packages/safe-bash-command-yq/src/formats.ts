@@ -154,7 +154,14 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
         if (line.startsWith("[") && line.endsWith("]")) { const name = line.slice(1, -1); section = Object.create(null) as { [key: string]: Value }; value[name] = section; continue; }
         let equal = line.indexOf("="); if (equal < 0) equal = line.indexOf(":");
         if (equal < 0) throw new MikeError(`invalid ${format} entry`);
-        section[line.slice(0, equal).trim()] = line.slice(equal + 1).trim();
+        let entry = line.slice(equal + 1);
+        // Native INI parsing removes comments before checking quote wrappers.
+        const comment = entry.search(/[#;]/);
+        if (comment >= 0) entry = entry.slice(0, comment);
+        entry = entry.trim();
+        const quote = entry[0];
+        if ((quote === "'" || quote === '"') && entry.length >= 2 && entry.indexOf(quote, 1) === entry.length - 1) entry = entry.slice(1, -1);
+        section[line.slice(0, equal).trim()] = entry;
       }
     } else throw new MikeError(`format '${format}' does not support decoding`);
   } catch (error) { if (error instanceof MikeError) throw error; throw new MikeError(`bad ${format} input: ${error instanceof Error ? error.message : String(error)}`); }

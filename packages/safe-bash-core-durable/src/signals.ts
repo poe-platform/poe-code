@@ -1,5 +1,20 @@
-export const signalNumbers = { HUP: 1, INT: 2, QUIT: 3, KILL: 9, USR1: 10, USR2: 12, PIPE: 13, ALRM: 14, TERM: 15, CONT: 18, STOP: 19, TSTP: 20, TTIN: 21, TTOU: 22 } as const;
+export const signalNumbers = {
+  "HUP": 1, "INT": 2, "QUIT": 3, "ILL": 4, "TRAP": 5,
+  "ABRT": 6, "BUS": 7, "FPE": 8, "KILL": 9, "USR1": 10,
+  "SEGV": 11, "USR2": 12, "PIPE": 13, "ALRM": 14, "TERM": 15,
+  "STKFLT": 16, "CHLD": 17, "CONT": 18, "STOP": 19, "TSTP": 20,
+  "TTIN": 21, "TTOU": 22, "URG": 23, "XCPU": 24, "XFSZ": 25,
+  "VTALRM": 26, "PROF": 27, "WINCH": 28, "IO": 29, "PWR": 30,
+  "SYS": 31, "RTMIN": 34, "RTMIN+1": 35, "RTMIN+2": 36, "RTMIN+3": 37,
+  "RTMIN+4": 38, "RTMIN+5": 39, "RTMIN+6": 40, "RTMIN+7": 41, "RTMIN+8": 42,
+  "RTMIN+9": 43, "RTMIN+10": 44, "RTMIN+11": 45, "RTMIN+12": 46, "RTMIN+13": 47,
+  "RTMIN+14": 48, "RTMIN+15": 49, "RTMAX-14": 50, "RTMAX-13": 51, "RTMAX-12": 52,
+  "RTMAX-11": 53, "RTMAX-10": 54, "RTMAX-9": 55, "RTMAX-8": 56, "RTMAX-7": 57,
+  "RTMAX-6": 58, "RTMAX-5": 59, "RTMAX-4": 60, "RTMAX-3": 61, "RTMAX-2": 62,
+  "RTMAX-1": 63, "RTMAX": 64,
+} as const;
 export type Signal = keyof typeof signalNumbers;
+export const signalNames = Object.keys(signalNumbers) as Signal[];
 export type StopSignal = 'STOP' | 'TSTP' | 'TTIN' | 'TTOU';
 
 export function isStopSignal(value: unknown): value is StopSignal {
@@ -18,26 +33,33 @@ export function signalName(value: string): Signal | "EXIT" {
   const name = upper.startsWith('SIG') ? upper.slice(3) : upper;
   if (Object.hasOwn(signalNumbers, name)) return name as Signal;
   const numeric = value.length > 0 && [...value].every(character => character >= '0' && character <= '9');
-  if (numeric && Number(value) === 0) return 'EXIT';
-  for (const signal of Object.keys(signalNumbers) as Signal[]) if (numeric && signalNumbers[signal] === Number(value)) return signal;
+  let number = numeric ? Number(value) : null;
+  if (number === 0) return 'EXIT';
+  if (name.startsWith('RTMIN+')) {
+    const offset = name.slice(6);
+    if (offset.length && [...offset].every(character => character >= '0' && character <= '9') && Number(offset) <= signalNumbers.RTMAX - signalNumbers.RTMIN)
+      number = signalNumbers.RTMIN + Number(offset);
+  }
+  for (const signal of signalNames) if (signalNumbers[signal] === number) return signal;
   throw new SyntaxError(`Unsupported signal: ${value}`);
 }
 
 import { indexValue, joinValues, sliceValue, type Value } from './value.js';
 
 
-export function trapOptions(args: Value[]): { action: Value | null; start: number } | { error: Value } {
-  let start = 1, print = false;
+export function trapOptions(args: Value[]): { action: Value | null; start: number } | { list: true } | { error: Value } {
+  let start = 1, print = false, list = false;
   for (; start < args.length; start++) {
     const argument = args[start]!;
     if (argument === '--') { start++; break; }
     if (indexValue(argument, '-') !== 0 || argument === '-') break;
     for (const option of sliceValue(argument, 1)) {
-      if (option === 'l') throw new SyntaxError('Unsupported trap signal listing');
-      if (option !== 'p') return { error: joinValues(['trap: ', argument, ': invalid option\n']) };
-      print = true;
+      if (option === 'l') list = true;
+      else if (option === 'p') print = true;
+      else return { error: joinValues(['trap: ', argument, ': invalid option\n']) };
     }
   }
+  if (list) return { list: true };
   if (print || start === args.length) return { action: null, start };
   const first = args[start]!;
   if (typeof first === 'string') {

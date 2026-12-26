@@ -95,6 +95,8 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
         n.range[0] >= c.range[0] && n.range[1] <= c.range[1]).map(capture);
     }
   }
+  const secondary = match.secondary?.map(capture) ?? [];
+  if (secondary.length) multi.secondary = secondary;
   const start = position(node.start), finish = position(node.end);
   let leading = start.column, trailing = Array.from(lines[node.end.line] ?? "").length - finish.column;
   for (let line = first; line < node.start.line; line++) leading += Array.from(lines[line]!).length + 1;
@@ -113,10 +115,10 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
     lines: lines.slice(first, last + 1).join("\n"),
     charCount: { leading, trailing },
     language: languageNames[node.language] ?? node.language[0]!.toUpperCase() + node.language.slice(1),
-    ...(Object.keys(match.captures).length || Object.keys(transformed).length
+    ...(Object.keys(match.captures).length || secondary.length || Object.keys(transformed).length
       ? { metaVariables: { single, multi, transformed } } : {}),
     ...(rule.id !== undefined
-      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes, lines, 0), severity: rule.severity ?? "hint", note: rule.note ?? null, labels: [{ ...capture(node), style: "primary" }] }
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false, maxBytes, lines, 0), severity: rule.severity ?? "hint", note: rule.note ?? null, labels: [{ ...capture(node), style: "primary" }, ...secondary.map(label => ({ ...label, style: "secondary" }))] }
       : {}),
     ...(rule.note !== undefined ? {note: rule.note} : {}),
     ...(edit ? { replacement: edit.replacement, replacementOffsets: {start: edit.range[0], end: edit.range[1]} } : {})

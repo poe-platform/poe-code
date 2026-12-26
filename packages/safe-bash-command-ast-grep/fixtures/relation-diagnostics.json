@@ -1,0 +1,2181 @@
+[
+  {
+    "name": "relation-inside",
+    "rule": {
+      "id": "relation-inside",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": "foo($X)",
+        "inside": {
+          "kind": "function_declaration",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){foo(x)}\n",
+    "expected": [
+      {
+        "text": "foo(x)",
+        "range": {
+          "byteOffset": {
+            "start": 13,
+            "end": 19
+          },
+          "start": {
+            "line": 0,
+            "column": 13
+          },
+          "end": {
+            "line": 0,
+            "column": 19
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){foo(x)}",
+        "charCount": {
+          "leading": 13,
+          "trailing": 1
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 17,
+                  "end": 18
+                },
+                "start": {
+                  "line": 0,
+                  "column": 17
+                },
+                "end": {
+                  "line": 0,
+                  "column": 18
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "function f(){foo(x)}",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 20
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 20
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "relation-inside",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "foo(x)",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 19
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 19
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "function f(){foo(x)}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 20
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 20
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "relation-has",
+    "rule": {
+      "id": "relation-has",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "kind": "function_declaration",
+        "has": {
+          "pattern": "foo($X)",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){foo(x)}\n",
+    "expected": [
+      {
+        "text": "function f(){foo(x)}",
+        "range": {
+          "byteOffset": {
+            "start": 0,
+            "end": 20
+          },
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 20
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){foo(x)}",
+        "charCount": {
+          "leading": 0,
+          "trailing": 0
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 17,
+                  "end": 18
+                },
+                "start": {
+                  "line": 0,
+                  "column": 17
+                },
+                "end": {
+                  "line": 0,
+                  "column": 18
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "foo(x)",
+                "range": {
+                  "byteOffset": {
+                    "start": 13,
+                    "end": 19
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 19
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "relation-has",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "function f(){foo(x)}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 20
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 20
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "foo(x)",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 19
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 19
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "relation-follows",
+    "rule": {
+      "id": "relation-follows",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "bar($X);",
+          "selector": "expression_statement"
+        },
+        "follows": {
+          "pattern": {
+            "context": "foo($Y);",
+            "selector": "expression_statement"
+          },
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "foo(a);bar(b);\n",
+    "expected": [
+      {
+        "text": "bar(b);",
+        "range": {
+          "byteOffset": {
+            "start": 7,
+            "end": 14
+          },
+          "start": {
+            "line": 0,
+            "column": 7
+          },
+          "end": {
+            "line": 0,
+            "column": 14
+          }
+        },
+        "file": "input.ts",
+        "lines": "foo(a);bar(b);",
+        "charCount": {
+          "leading": 7,
+          "trailing": 0
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "Y": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 4,
+                  "end": 5
+                },
+                "start": {
+                  "line": 0,
+                  "column": 4
+                },
+                "end": {
+                  "line": 0,
+                  "column": 5
+                }
+              }
+            },
+            "X": {
+              "text": "b",
+              "range": {
+                "byteOffset": {
+                  "start": 11,
+                  "end": 12
+                },
+                "start": {
+                  "line": 0,
+                  "column": 11
+                },
+                "end": {
+                  "line": 0,
+                  "column": 12
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "foo(a);",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 7
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 7
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "relation-follows",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "bar(b);",
+            "range": {
+              "byteOffset": {
+                "start": 7,
+                "end": 14
+              },
+              "start": {
+                "line": 0,
+                "column": 7
+              },
+              "end": {
+                "line": 0,
+                "column": 14
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "foo(a);",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 7
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 7
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "relation-precedes",
+    "rule": {
+      "id": "relation-precedes",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "foo($X);",
+          "selector": "expression_statement"
+        },
+        "precedes": {
+          "pattern": {
+            "context": "bar($Y);",
+            "selector": "expression_statement"
+          },
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "foo(a);bar(b);\n",
+    "expected": [
+      {
+        "text": "foo(a);",
+        "range": {
+          "byteOffset": {
+            "start": 0,
+            "end": 7
+          },
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 7
+          }
+        },
+        "file": "input.ts",
+        "lines": "foo(a);bar(b);",
+        "charCount": {
+          "leading": 0,
+          "trailing": 7
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 4,
+                  "end": 5
+                },
+                "start": {
+                  "line": 0,
+                  "column": 4
+                },
+                "end": {
+                  "line": 0,
+                  "column": 5
+                }
+              }
+            },
+            "Y": {
+              "text": "b",
+              "range": {
+                "byteOffset": {
+                  "start": 11,
+                  "end": 12
+                },
+                "start": {
+                  "line": 0,
+                  "column": 11
+                },
+                "end": {
+                  "line": 0,
+                  "column": 12
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "bar(b);",
+                "range": {
+                  "byteOffset": {
+                    "start": 7,
+                    "end": 14
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 7
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 14
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "relation-precedes",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "foo(a);",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 7
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 7
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "bar(b);",
+            "range": {
+              "byteOffset": {
+                "start": 7,
+                "end": 14
+              },
+              "start": {
+                "line": 0,
+                "column": 7
+              },
+              "end": {
+                "line": 0,
+                "column": 14
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "relation-none-control",
+    "rule": {
+      "id": "relation-none-control",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": "foo($X)"
+      }
+    },
+    "source": "function f(){foo(x)}\n",
+    "expected": [
+      {
+        "text": "foo(x)",
+        "range": {
+          "byteOffset": {
+            "start": 13,
+            "end": 19
+          },
+          "start": {
+            "line": 0,
+            "column": 13
+          },
+          "end": {
+            "line": 0,
+            "column": 19
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){foo(x)}",
+        "charCount": {
+          "leading": 13,
+          "trailing": 1
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 17,
+                  "end": 18
+                },
+                "start": {
+                  "line": 0,
+                  "column": 17
+                },
+                "end": {
+                  "line": 0,
+                  "column": 18
+                }
+              }
+            }
+          },
+          "multi": {},
+          "transformed": {}
+        },
+        "ruleId": "relation-none-control",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "foo(x)",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 19
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 19
+              }
+            },
+            "style": "primary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "all",
+    "rule": {
+      "id": "all",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "target($X);",
+          "selector": "expression_statement"
+        },
+        "all": [
+          {
+            "inside": {
+              "kind": "function_declaration",
+              "stopBy": "end"
+            }
+          },
+          {
+            "follows": {
+              "pattern": {
+                "context": "before($Y);",
+                "selector": "expression_statement"
+              },
+              "stopBy": "end"
+            }
+          },
+          {
+            "precedes": {
+              "pattern": {
+                "context": "after($Z);",
+                "selector": "expression_statement"
+              },
+              "stopBy": "end"
+            }
+          }
+        ]
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x);",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 33
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 33
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 10
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "Y": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 20,
+                  "end": 21
+                },
+                "start": {
+                  "line": 0,
+                  "column": 20
+                },
+                "end": {
+                  "line": 0,
+                  "column": 21
+                }
+              }
+            },
+            "Z": {
+              "text": "b",
+              "range": {
+                "byteOffset": {
+                  "start": 39,
+                  "end": 40
+                },
+                "start": {
+                  "line": 0,
+                  "column": 39
+                },
+                "end": {
+                  "line": 0,
+                  "column": 40
+                }
+              }
+            },
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 30,
+                  "end": 31
+                },
+                "start": {
+                  "line": 0,
+                  "column": 30
+                },
+                "end": {
+                  "line": 0,
+                  "column": 31
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "function f(){before(a);target(x);after(b);}",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 43
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 43
+                  }
+                }
+              },
+              {
+                "text": "before(a);",
+                "range": {
+                  "byteOffset": {
+                    "start": 13,
+                    "end": 23
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 23
+                  }
+                }
+              },
+              {
+                "text": "after(b);",
+                "range": {
+                  "byteOffset": {
+                    "start": 33,
+                    "end": 42
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 33
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 42
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "all",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x);",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 33
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 33
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "function f(){before(a);target(x);after(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 43
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 43
+              }
+            },
+            "style": "secondary"
+          },
+          {
+            "text": "before(a);",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 23
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 23
+              }
+            },
+            "style": "secondary"
+          },
+          {
+            "text": "after(b);",
+            "range": {
+              "byteOffset": {
+                "start": 33,
+                "end": 42
+              },
+              "start": {
+                "line": 0,
+                "column": 33
+              },
+              "end": {
+                "line": 0,
+                "column": 42
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "nested",
+    "rule": {
+      "id": "nested",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "target($X);",
+          "selector": "expression_statement"
+        },
+        "inside": {
+          "kind": "function_declaration",
+          "has": {
+            "pattern": {
+              "context": "before($Y);",
+              "selector": "expression_statement"
+            },
+            "stopBy": "end"
+          },
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x);",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 33
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 33
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 10
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "Y": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 20,
+                  "end": 21
+                },
+                "start": {
+                  "line": 0,
+                  "column": 20
+                },
+                "end": {
+                  "line": 0,
+                  "column": 21
+                }
+              }
+            },
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 30,
+                  "end": 31
+                },
+                "start": {
+                  "line": 0,
+                  "column": 30
+                },
+                "end": {
+                  "line": 0,
+                  "column": 31
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "before(a);",
+                "range": {
+                  "byteOffset": {
+                    "start": 13,
+                    "end": 23
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 23
+                  }
+                }
+              },
+              {
+                "text": "function f(){before(a);target(x);after(b);}",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 43
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 43
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "nested",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x);",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 33
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 33
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "before(a);",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 23
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 23
+              }
+            },
+            "style": "secondary"
+          },
+          {
+            "text": "function f(){before(a);target(x);after(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 43
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 43
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "any-rollback",
+    "rule": {
+      "id": "any-rollback",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "target($X);",
+          "selector": "expression_statement"
+        },
+        "any": [
+          {
+            "all": [
+              {
+                "inside": {
+                  "kind": "function_declaration",
+                  "stopBy": "end"
+                }
+              },
+              {
+                "regex": "never"
+              }
+            ]
+          },
+          {
+            "follows": {
+              "pattern": {
+                "context": "before($Y);",
+                "selector": "expression_statement"
+              },
+              "stopBy": "end"
+            }
+          }
+        ]
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x);",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 33
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 33
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 10
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 30,
+                  "end": 31
+                },
+                "start": {
+                  "line": 0,
+                  "column": 30
+                },
+                "end": {
+                  "line": 0,
+                  "column": 31
+                }
+              }
+            },
+            "Y": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 20,
+                  "end": 21
+                },
+                "start": {
+                  "line": 0,
+                  "column": 20
+                },
+                "end": {
+                  "line": 0,
+                  "column": 21
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "before(a);",
+                "range": {
+                  "byteOffset": {
+                    "start": 13,
+                    "end": 23
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 23
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "any-rollback",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x);",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 33
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 33
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "before(a);",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 23
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 23
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "not-rollback",
+    "rule": {
+      "id": "not-rollback",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "target($X);",
+          "selector": "expression_statement"
+        },
+        "not": {
+          "all": [
+            {
+              "inside": {
+                "kind": "function_declaration",
+                "stopBy": "end"
+              }
+            },
+            {
+              "regex": "never"
+            }
+          ]
+        }
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x);",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 33
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 33
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 10
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 30,
+                  "end": 31
+                },
+                "start": {
+                  "line": 0,
+                  "column": 30
+                },
+                "end": {
+                  "line": 0,
+                  "column": 31
+                }
+              }
+            }
+          },
+          "multi": {},
+          "transformed": {}
+        },
+        "ruleId": "not-rollback",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x);",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 33
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 33
+              }
+            },
+            "style": "primary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stop-rollback",
+    "rule": {
+      "id": "stop-rollback",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": {
+          "context": "target($X);",
+          "selector": "expression_statement"
+        },
+        "follows": {
+          "pattern": {
+            "context": "missing();",
+            "selector": "expression_statement"
+          },
+          "stopBy": {
+            "has": {
+              "pattern": "before($LEAK)",
+              "stopBy": "end"
+            }
+          }
+        }
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": []
+  },
+  {
+    "name": "unicode",
+    "rule": {
+      "id": "unicode",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": "foo($X)",
+        "inside": {
+          "kind": "function_declaration",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "// 😀\nfunction café(){\n  foo(\"é😀\");\n}\n",
+    "expected": [
+      {
+        "text": "foo(\"é😀\")",
+        "range": {
+          "byteOffset": {
+            "start": 28,
+            "end": 41
+          },
+          "start": {
+            "line": 2,
+            "column": 2
+          },
+          "end": {
+            "line": 2,
+            "column": 11
+          }
+        },
+        "file": "input.ts",
+        "lines": "  foo(\"é😀\");",
+        "charCount": {
+          "leading": 2,
+          "trailing": 1
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "\"é😀\"",
+              "range": {
+                "byteOffset": {
+                  "start": 32,
+                  "end": 40
+                },
+                "start": {
+                  "line": 2,
+                  "column": 6
+                },
+                "end": {
+                  "line": 2,
+                  "column": 10
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "function café(){\n  foo(\"é😀\");\n}",
+                "range": {
+                  "byteOffset": {
+                    "start": 8,
+                    "end": 44
+                  },
+                  "start": {
+                    "line": 1,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 1
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "unicode",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "foo(\"é😀\")",
+            "range": {
+              "byteOffset": {
+                "start": 28,
+                "end": 41
+              },
+              "start": {
+                "line": 2,
+                "column": 2
+              },
+              "end": {
+                "line": 2,
+                "column": 11
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "function café(){\n  foo(\"é😀\");\n}",
+            "range": {
+              "byteOffset": {
+                "start": 8,
+                "end": 44
+              },
+              "start": {
+                "line": 1,
+                "column": 0
+              },
+              "end": {
+                "line": 3,
+                "column": 1
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no-captures",
+    "rule": {
+      "id": "no-captures",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "kind": "call_expression",
+        "regex": "^target",
+        "inside": {
+          "kind": "function_declaration",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x)",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 32
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 32
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 11
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {},
+          "multi": {
+            "secondary": [
+              {
+                "text": "function f(){before(a);target(x);after(b);}",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 43
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 43
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "no-captures",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x)",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 32
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 32
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "function f(){before(a);target(x);after(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 43
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 43
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "multiple-candidates",
+    "rule": {
+      "id": "multiple-candidates",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "kind": "function_declaration",
+        "has": {
+          "pattern": "foo($X)",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){foo(a);foo(b);}",
+    "expected": [
+      {
+        "text": "function f(){foo(a);foo(b);}",
+        "range": {
+          "byteOffset": {
+            "start": 0,
+            "end": 28
+          },
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 28
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){foo(a);foo(b);}",
+        "charCount": {
+          "leading": 0,
+          "trailing": 0
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "a",
+              "range": {
+                "byteOffset": {
+                  "start": 17,
+                  "end": 18
+                },
+                "start": {
+                  "line": 0,
+                  "column": 17
+                },
+                "end": {
+                  "line": 0,
+                  "column": 18
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "foo(a)",
+                "range": {
+                  "byteOffset": {
+                    "start": 13,
+                    "end": 19
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 19
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "multiple-candidates",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "function f(){foo(a);foo(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 28
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 28
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "foo(a)",
+            "range": {
+              "byteOffset": {
+                "start": 13,
+                "end": 19
+              },
+              "start": {
+                "line": 0,
+                "column": 13
+              },
+              "end": {
+                "line": 0,
+                "column": 19
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pruned-branch",
+    "rule": {
+      "id": "pruned-branch",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "kind": "function_declaration",
+        "regex": "^function outer",
+        "has": {
+          "pattern": "target($X)",
+          "stopBy": {
+            "kind": "function_declaration",
+            "has": {
+              "pattern": "hidden($LEAK)",
+              "stopBy": "end"
+            }
+          }
+        }
+      }
+    },
+    "source": "function outer(){function inner(){hidden(a);} target(x);}",
+    "expected": [
+      {
+        "text": "function outer(){function inner(){hidden(a);} target(x);}",
+        "range": {
+          "byteOffset": {
+            "start": 0,
+            "end": 57
+          },
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 57
+          }
+        },
+        "file": "input.ts",
+        "lines": "function outer(){function inner(){hidden(a);} target(x);}",
+        "charCount": {
+          "leading": 0,
+          "trailing": 0
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "x",
+              "range": {
+                "byteOffset": {
+                  "start": 53,
+                  "end": 54
+                },
+                "start": {
+                  "line": 0,
+                  "column": 53
+                },
+                "end": {
+                  "line": 0,
+                  "column": 54
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "target(x)",
+                "range": {
+                  "byteOffset": {
+                    "start": 46,
+                    "end": 55
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 46
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 55
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "pruned-branch",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "function outer(){function inner(){hidden(a);} target(x);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 57
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 57
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "target(x)",
+            "range": {
+              "byteOffset": {
+                "start": 46,
+                "end": 55
+              },
+              "start": {
+                "line": 0,
+                "column": 46
+              },
+              "end": {
+                "line": 0,
+                "column": 55
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "failed-candidate",
+    "rule": {
+      "id": "failed-candidate",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "kind": "function_declaration",
+        "regex": "^function outer",
+        "has": {
+          "all": [
+            {
+              "has": {
+                "pattern": "foo($X)",
+                "stopBy": "end"
+              }
+            },
+            {
+              "regex": "^function good"
+            }
+          ],
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function outer(){function bad(){foo(a);} function good(){foo(b);}}",
+    "expected": [
+      {
+        "text": "function outer(){function bad(){foo(a);} function good(){foo(b);}}",
+        "range": {
+          "byteOffset": {
+            "start": 0,
+            "end": 66
+          },
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 66
+          }
+        },
+        "file": "input.ts",
+        "lines": "function outer(){function bad(){foo(a);} function good(){foo(b);}}",
+        "charCount": {
+          "leading": 0,
+          "trailing": 0
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {
+            "X": {
+              "text": "b",
+              "range": {
+                "byteOffset": {
+                  "start": 61,
+                  "end": 62
+                },
+                "start": {
+                  "line": 0,
+                  "column": 61
+                },
+                "end": {
+                  "line": 0,
+                  "column": 62
+                }
+              }
+            }
+          },
+          "multi": {
+            "secondary": [
+              {
+                "text": "foo(b)",
+                "range": {
+                  "byteOffset": {
+                    "start": 57,
+                    "end": 63
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 57
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 63
+                  }
+                }
+              },
+              {
+                "text": "function good(){foo(b);}",
+                "range": {
+                  "byteOffset": {
+                    "start": 41,
+                    "end": 65
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 41
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 65
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "failed-candidate",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "function outer(){function bad(){foo(a);} function good(){foo(b);}}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 66
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 66
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "foo(b)",
+            "range": {
+              "byteOffset": {
+                "start": 57,
+                "end": 63
+              },
+              "start": {
+                "line": 0,
+                "column": 57
+              },
+              "end": {
+                "line": 0,
+                "column": 63
+              }
+            },
+            "style": "secondary"
+          },
+          {
+            "text": "function good(){foo(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 41,
+                "end": 65
+              },
+              "start": {
+                "line": 0,
+                "column": 41
+              },
+              "end": {
+                "line": 0,
+                "column": 65
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "variadic",
+    "rule": {
+      "id": "variadic",
+      "language": "TypeScript",
+      "severity": "warning",
+      "rule": {
+        "pattern": "target($$$ARGS)",
+        "inside": {
+          "kind": "function_declaration",
+          "stopBy": "end"
+        }
+      }
+    },
+    "source": "function f(){before(a);target(x);after(b);}",
+    "expected": [
+      {
+        "text": "target(x)",
+        "range": {
+          "byteOffset": {
+            "start": 23,
+            "end": 32
+          },
+          "start": {
+            "line": 0,
+            "column": 23
+          },
+          "end": {
+            "line": 0,
+            "column": 32
+          }
+        },
+        "file": "input.ts",
+        "lines": "function f(){before(a);target(x);after(b);}",
+        "charCount": {
+          "leading": 23,
+          "trailing": 11
+        },
+        "language": "TypeScript",
+        "metaVariables": {
+          "single": {},
+          "multi": {
+            "secondary": [
+              {
+                "text": "function f(){before(a);target(x);after(b);}",
+                "range": {
+                  "byteOffset": {
+                    "start": 0,
+                    "end": 43
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 43
+                  }
+                }
+              }
+            ],
+            "ARGS": [
+              {
+                "text": "x",
+                "range": {
+                  "byteOffset": {
+                    "start": 30,
+                    "end": 31
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 30
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 31
+                  }
+                }
+              }
+            ]
+          },
+          "transformed": {}
+        },
+        "ruleId": "variadic",
+        "severity": "warning",
+        "note": null,
+        "message": "",
+        "labels": [
+          {
+            "text": "target(x)",
+            "range": {
+              "byteOffset": {
+                "start": 23,
+                "end": 32
+              },
+              "start": {
+                "line": 0,
+                "column": 23
+              },
+              "end": {
+                "line": 0,
+                "column": 32
+              }
+            },
+            "style": "primary"
+          },
+          {
+            "text": "function f(){before(a);target(x);after(b);}",
+            "range": {
+              "byteOffset": {
+                "start": 0,
+                "end": 43
+              },
+              "start": {
+                "line": 0,
+                "column": 0
+              },
+              "end": {
+                "line": 0,
+                "column": 43
+              }
+            },
+            "style": "secondary"
+          }
+        ]
+      }
+    ]
+  }
+]

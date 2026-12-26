@@ -1713,6 +1713,7 @@ pub fn execute_git_cli_with_input(
             let mut branch_name = None;
             let mut reset_branch = false;
             let mut orphan = false;
+            let mut quiet = false;
             let mut args = sub_args.iter().copied();
             while let Some(arg) = args.next() {
                 if matches!(arg, "-b" | "-B" | "-c" | "-C")
@@ -1729,6 +1730,8 @@ pub fn execute_git_cli_with_input(
                     }
                     reset_branch = matches!(arg, "-B" | "-C");
                     orphan = arg == "--orphan";
+                } else if matches!(arg, "-q" | "--quiet") {
+                    quiet = true;
                 } else if !arg.starts_with('-') || arg == "-" {
                     positionals.push(arg);
                 }
@@ -1834,7 +1837,11 @@ pub fn execute_git_cli_with_input(
                                 .is_some() =>
                     {
                         return match branch(fs, &gitdir, ref_target, None, true, reset_branch) {
-                            Ok(()) => CliResult::ok(format!("Switched to branch '{ref_target}'\n")),
+                            Ok(()) => CliResult::ok(if quiet {
+                                String::new()
+                            } else {
+                                format!("Switched to branch '{ref_target}'\n")
+                            }),
                             Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
                         };
                     }
@@ -1912,7 +1919,11 @@ pub fn execute_git_cli_with_input(
                         &[&old_head_oid, &new_head_oid, "1"],
                         None,
                     );
-                    CliResult::ok(format!("Switched to branch '{ref_target}'\n"))
+                    CliResult::ok(if quiet {
+                        String::new()
+                    } else {
+                        format!("Switched to branch '{ref_target}'\n")
+                    })
                 }
                 Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }

@@ -12,7 +12,9 @@ import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosu
 const supportedLocalesOf = Intl.PluralRules.supportedLocalesOf;
 const optionTypes = [
   ["localeMatcher", ["lookup", "best fit"]],
-  ["type", ["cardinal", "ordinal"]]
+  ["type", ["cardinal", "ordinal"]],
+  ["notation", ["standard", "scientific", "engineering", "compact"]],
+  ["compactDisplay", ["short", "long"]]
 ] as const;
 
 export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosure {
@@ -38,7 +40,7 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
           const raw = await readIntlProperty(source, key, budget, context);
           if (raw !== undefined) converted[key] = await convertIntlOption(raw, key, type, budget, context) as string;
         }
-        Object.assign(converted, await readIntlDigitOptions(source, { minimum: 0, maximum: 3, notation: "standard" }, budget, context));
+        Object.assign(converted, await readIntlDigitOptions(source, { minimum: 0, maximum: 3, notation: converted.notation as string ?? "standard" }, budget, context));
         const value = createSandboxPluralRules(locales, converted);
         setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
         return allocateProducedSandboxValue(value, budget);

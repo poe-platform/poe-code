@@ -382,6 +382,27 @@ export class AwkRuntime {
     this.retention.release(allocation.bytes); allocation.bytes = 0;
     this.entries -= array.entries.size; array.entries.clear();
   }
+  private copyArray(source: AwkArray): AwkArray {
+    const copy = new AwkArray();
+    this.arrays.set(copy, { bytes: 0, references: 1 });
+    const pending: [AwkArray, AwkArray][] = [[source, copy]];
+    try {
+      while (pending.length) {
+        const [original, target] = pending.pop()!;
+        for (const [key, value] of original.entries) {
+          this.budget.step();
+          this.arraySet(target, key, value instanceof AwkArray ? unset : value);
+          if (value instanceof AwkArray) {
+            const child = new AwkArray();
+            this.arrays.set(child, { bytes: 0, references: 1 });
+            target.entries.set(key, child);
+            pending.push([value, child]);
+          }
+        }
+      }
+      return copy;
+    } catch (error) { this.releaseArray(copy); throw error; }
+  }
   private async arrayExpression(expression: Expression): Promise<AwkArray> {
     if (expression.kind === "variable") return this.array(expression.name);
     if (expression.kind !== "array") throw new ProgramError("expected an array expression");
@@ -1496,8 +1517,10 @@ export class AwkRuntime {
           const value = values[index]!, key = String(index + 1);
           this.arraySet(target, key, value instanceof AwkArray ? unset : value);
           if (value instanceof AwkArray) {
-            this.arrays.get(value)!.references++;
-            target.entries.set(key, value);
+            if (source === target) {
+              this.arrays.get(value)!.references++;
+              target.entries.set(key, value);
+            } else target.entries.set(key, this.copyArray(value));
           }
         }
       } finally { for (const value of values) if (value instanceof AwkArray) this.releaseArray(value); }

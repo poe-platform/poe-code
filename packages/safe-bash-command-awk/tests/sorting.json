@@ -83,5 +83,40 @@
     "name": "types include subarrays",
     "program": "BEGIN { a[\"b\"][1]=2; a[\"a\"][1]=1; a[\"c\"]=\"str\"; a[\"d\"]=4; n=asorti(a,b,\"@val_type_asc\"); for(i=1;i<=n;i++) print b[i]; n=asorti(a,b,\"@val_type_desc\"); for(i=1;i<=n;i++) print b[i] }",
     "stdout": "d\nc\na\nb\nb\na\nc\nd\n"
+  },
+  {
+    "name": "asort-copy-leaf",
+    "program": "BEGIN {a[\"x\"][1]=7;asort(a,b);b[1][1]=9;print a[\"x\"][1],b[1][1]}",
+    "stdout": "7 9\n"
+  },
+  {
+    "name": "asort-copy-depth",
+    "program": "BEGIN {a[\"x\"][1][2]=7;asort(a,b);b[1][1][2]=9;print a[\"x\"][1][2],b[1][1][2]}",
+    "stdout": "7 9\n"
+  },
+  {
+    "name": "asort-source-delete",
+    "program": "BEGIN {a[\"x\"][1]=7;asort(a,b);delete a[\"x\"][1];print (1 in b[1]),b[1][1]}",
+    "stdout": "1 7\n"
+  },
+  {
+    "name": "asort-destination-delete",
+    "program": "BEGIN {a[\"x\"][1]=7;asort(a,b);delete b[1][1];print (1 in a[\"x\"]),a[\"x\"][1]}",
+    "stdout": "1 7\n"
+  },
+  {
+    "name": "asort-replace-whole-array",
+    "program": "BEGIN {a[\"x\"][1]=7;asort(a,b);delete a[\"x\"];print b[1][1]}",
+    "stdout": "7\n"
+  },
+  {
+    "name": "asort-inplace",
+    "program": "BEGIN {a[\"x\"][1]=7;asort(a);print length(a),a[1][1]}",
+    "stdout": "1 7\n"
+  },
+  {
+    "name": "asorti-nested-control",
+    "program": "BEGIN {a[\"x\"][1]=7;asorti(a,b);b[1]=\"y\";print a[\"x\"][1],b[1]}",
+    "stdout": "7 y\n"
   }
 ]

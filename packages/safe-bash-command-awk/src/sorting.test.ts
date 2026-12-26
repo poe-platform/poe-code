@@ -19,6 +19,33 @@ async function run(program: string, options: AwkCommandsOptions = {}) {
 for (const entry of cases) test(`GNU awk sorting: ${entry.name}`, async () => {
   assert.deepEqual(await run(entry.program), { stdout: entry.stdout, stderr: "", exitCode: 0 });
 });
+for (const suffix of ["[1]", "[1][2]"]) {
+  for (const direction of ["source", "destination"]) {
+    const original = `a["x"]${suffix}`, copy = `b[1]${suffix}`;
+    const edited = direction === "source" ? original : copy;
+    test(`asort copies ${suffix} independently when mutating ${direction}`, async () => {
+      assert.deepEqual(await run(`BEGIN { ${original}=7; asort(a,b); ${edited}=9; print ${original},${copy} }`),
+        { stdout: direction === "source" ? "9 7\n" : "7 9\n", stderr: "", exitCode: 0 });
+    });
+    test(`asort copies ${suffix} independently when deleting from ${direction}`, async () => {
+      assert.deepEqual(await run(`BEGIN { ${original}=7; asort(a,b); delete ${edited}; print ${direction === "source" ? copy : original} }`),
+        { stdout: "7\n", stderr: "", exitCode: 0 });
+    });
+  }
+}
+test("asort copies preserve ordinary array parameter aliases", async () => {
+  assert.deepEqual(await run('function edit(x) { x[1][2]=9 } BEGIN { a["x"][1][2]=7; asort(a,b); edit(b[1]); print a["x"][1][2],b[1][1][2]; edit(a["x"]); print a["x"][1][2] }'),
+    { stdout: "7 9\n9\n", stderr: "", exitCode: 0 });
+});
+test("asort charges copied nested array entries", async () => {
+  const result = await run('BEGIN { a["x"][1][2]=7; asort(a,b) }', { maxArrayEntries: 6 });
+  assert.equal(result.exitCode, 2);
+  assert.match(result.stderr, /array entry limit/);
+});
+test("deleting sorted copies returns their nested entry quota", async () => {
+  assert.deepEqual(await run('BEGIN { a["x"][1][2]=7; for(i=0;i<20;i++) { asort(a,b); delete b }; print a["x"][1][2] }', { maxArrayEntries: 7 }),
+    { stdout: "7\n", stderr: "", exitCode: 0 });
+});
 for (const order of ["", "@unsorted"]) test(`unordered iteration preserves every entry: ${order}`, async () => {
   assert.deepEqual(await run(`BEGIN { a["x"]=2; a["y"]=3; PROCINFO["sorted_in"]="${order}"; for(i in a) { n++; total+=a[i] }; print n,total }`),
     { stdout: "2 5\n", stderr: "", exitCode: 0 });

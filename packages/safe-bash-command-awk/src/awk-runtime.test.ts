@@ -279,3 +279,9 @@ test("sort key snapshots enforce and release retained text on failure", async ()
   await assert.rejects(async () => await run.instance.runSyncOrAsync(), /retained text limit/);
   assert.equal(run.retention.retainedBytes, 0);
 });
+
+test("asort nested copies enforce and release retained text on failure", async () => {
+  const run = await runtime('BEGIN { a["x"][1][2]=sprintf("%03000d",1); asort(a,b) }');
+  await assert.rejects(async () => await run.instance.runSyncOrAsync(), /retained text limit/);
+  assert.equal(run.retention.retainedBytes, 0);
+});

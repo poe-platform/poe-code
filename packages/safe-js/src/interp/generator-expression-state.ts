@@ -8,6 +8,7 @@ export type GeneratorExpressionState<T = SandboxValue, S = Scope, I = SandboxIte
   | { kind: "switch"; phase: "test" | "body"; index: number; statementIndex: number; value: T; scope: S }
   | { kind: "yield-delegate"; async: boolean; value: T; current: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T};
       phase?: "await" | "close" | "return"; awaitState?: IteratorAwaitState; completion?: {type:"normal"|"return"|"throw";value:T} }
+  | { kind: "spread"; value: T; values: T; iterator: I; call?: {callee: T; thisValue: T; args: T; frame?: T} }
   | { kind: "declaration"; index: number }
   | { kind: "pattern-source"; value: T }
   | { kind: "object-pattern"; phase: "key" | "reference" | "binding"; index: number; excludedKeys: T[]; key: T; current: T; referenceObject?: T; referenceKey?: T; superReceiver?: T; privateName?: string; referenceScope?: S; referenceUnresolvable?: true }

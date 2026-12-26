@@ -463,7 +463,7 @@ export function restore(
         for (const value of state.heapValueById.values()) {
           if (!isSandboxGenerator(value)) continue;
           for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? []) {
-            const frame = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
+            const frame = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call?.frame : "frame" in expression ? expression.frame : undefined;
             if (isSandboxGenerator(frame)) callerFrames.add(frame);
           }
         }
@@ -2298,6 +2298,13 @@ function restoreGuestGenerator(
         : expression.kind === "declaration" ? { ...expression }
         : expression.kind === "switch" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)! }
+        : expression.kind === "spread" ? {...expression, value: deserializeValue(expression.value, state) as SandboxValue,
+          values: deserializeValue(expression.values, state) as SandboxValue,
+          ...(expression.call === undefined ? {} : {call: {
+            callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
+            args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
+          iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,

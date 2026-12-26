@@ -80,6 +80,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "array-pattern"; index: number; privateName?: string; superReceiver?: boolean }
     | { kind: "declaration"; index: number }
     | { kind: "yield-delegate"; async: boolean }
+    | { kind: "spread" }
     | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean; superCall?: boolean; directEval?: boolean }
@@ -106,7 +107,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const checkpointBoundary = (checkpoint || record.syncFrame !== undefined) &&
       (expressionBody || String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
         (node === functionNode.body));
-    const iteratorCall = (node.type === "ForOfStatement" || node.type === "YieldExpression" && node.delegate === true) &&
+    const iteratorCall = (node.type === "ForOfStatement" || node.type === "SpreadElement" || node.type === "YieldExpression" && node.delegate === true) &&
       (record.expressionStates as Record<string, {call?: unknown}> | undefined)?.[String(node.nodeId)]?.call !== undefined;
     const iteratorBoundary = node.type === "ForOfStatement" && (iteratorCall || representedAsync && node.await === true) &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
@@ -114,7 +115,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     if ((checkpoint ? checkpointBoundary || callBoundary || iteratorCall :
         node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
-        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary) && node.nodeId === record.yieldNodeId) {
+        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary || iteratorCall) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
           : record.awaitPhase === "return" ? node.type === "ReturnStatement"
@@ -126,6 +127,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
         : frame.expressions;
+      if (node.type === "SpreadElement") yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "spread"}]]);
       if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
         node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
           : {kind: node.type === "NewExpression" ? "new" : "call", index: (node.arguments as unknown[]).length, superCall: (node.callee as Record<string, unknown>).type === "Super",
@@ -315,7 +317,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           throw new TypeError("Invalid completed static class key.");
       }
     }
-    const invocation = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate") ? expression.call as Record<string, unknown> | undefined : expression;
+    const invocation = (expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") ? expression.call as Record<string, unknown> | undefined : expression;
     if (invocation?.frame !== undefined) {
       const child = heap[String((invocation.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((invocation.callee as {id: number}).id)] as Record<string, unknown> | undefined;
@@ -376,20 +378,20 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             : parent.globalEnvironment !== true && parent.parent?.id !== undefined))
           throw new TypeError("Invalid eval frame scope.");
       }
-      if (expected?.kind === "for-of" || expected?.kind === "yield-delegate") {
+      if (expected?.kind === "for-of" || expected?.kind === "yield-delegate" || expected?.kind === "spread") {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
-        const next = expected.kind === "for-of" ? expression.phase === "next"
+        const next = expected.kind === "spread" ? true : expected.kind === "for-of" ? expression.phase === "next"
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
-        if ((expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" : expression.phase !== "await" && expression.phase !== "close") || iterator.kind !== "guest" ||
+        if ((expected.kind === "spread" ? false : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" : expression.phase !== "await" && expression.phase !== "close") || iterator.kind !== "guest" ||
             iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
             (next && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)
           throw new TypeError("Invalid iterator operation frame owner.");
       }
-      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate") ||
+      if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
-            (expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
+            (expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
           evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
             (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
@@ -401,7 +403,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||
       (expected?.kind === "call" && expected.member === true && expression.kind === "array-call");
     if (expected === undefined || !compatibleKind ||
-        (expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
+        (expected.kind !== "dynamic-import" && expected.kind !== "binary" && expected.kind !== "yield-delegate" && expected.kind !== "spread" && expected.kind !== "pattern-source" && expected.kind !== "identifier-assignment" && expected.kind !== "member" && expected.kind !== "member-assignment" && expected.kind !== "for" && expected.kind !== "for-in" && expected.kind !== "for-of" && expected.index !== expression.index) ||
         (expected.kind === "yield-delegate" && expected.async !== expression.async) ||
         (expected.kind === "class" && (expected.phase !== expression.phase || expected.keys !== (expression.keys as unknown[]).length)) ||
         (expected.kind === "switch" && (expected.phase !== expression.phase || expected.statementIndex !== expression.statementIndex)) ||

@@ -714,7 +714,7 @@ export async function evaluateNode(
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true;
   const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate")
+  const resumingCall = resumedExpression !== undefined && ((resumedExpression.kind === "for-of-iterator" || resumedExpression.kind === "yield-delegate" || resumedExpression.kind === "spread")
     ? resumedExpression.call?.frame !== undefined : "frame" in resumedExpression && resumedExpression.frame !== undefined);
   const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
@@ -3976,8 +3976,8 @@ async function evaluateMemberCallExpression(
       property: await toPropertyKey(reference.property, context.budget, createCoercionContext(context))
     };
 
-    if (context.generatorYield !== undefined && node.arguments.some(argument => containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
-      if (Array.isArray(member.object) &&
+    if (context.generatorYield !== undefined && node.arguments.some(argument => (argument.type === "SpreadElement" && context.checkpointRoot !== undefined) || containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
+      if (member.superReceiver === undefined && Array.isArray(member.object) &&
           typeof member.property !== "symbol" && isArrayMethodName(member.property) && isDefaultArrayMethod(member.object, member.property, context.budget))
         return evaluateArrayMethodCall(node, member.object, member.property, context);
       const receiver = member.superReceiver?.value ?? member.object;
@@ -5144,7 +5144,7 @@ function createCallContinuation(
 }
 
 function createCallFrameExecutor(
-  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression,
+  node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement,
   callee: SandboxValue,
   context: EvaluationContext,
   state: {frame?: SandboxValue; index?: number}
@@ -5154,7 +5154,7 @@ function createCallFrameExecutor(
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
-  const evalCall = node.type !== "ForOfStatement" && node.type !== "YieldExpression" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
+  const evalCall = node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement" && !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.has(callee);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
@@ -5168,7 +5168,7 @@ function createCallFrameExecutor(
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
-      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
+      if (node.type !== "ForOfStatement" && node.type !== "YieldExpression" && node.type !== "SpreadElement") state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
@@ -5298,20 +5298,36 @@ async function evaluateSpreadElement(
   node: SpreadElement,
   context: EvaluationContext
 ): Promise<HelperResult<SandboxValue[]>> {
-  const value = await evaluateNode(node.argument, context);
-  if (value.kind !== "normal") {
-    return {
-      ok: false,
-      result: value
+  const saved = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  if (saved !== undefined && (saved.kind !== "spread" || !Array.isArray(saved.values))) throw new TypeError("Invalid spread continuation.");
+  const value = saved === undefined ? await evaluateNode(node.argument, context)
+    : {kind: "normal" as const, value: saved.value};
+  if (value.kind !== "normal") return {ok: false, result: value};
+  if (context.generatorResume?.completed === true) context.generatorResume = undefined;
+  const iterator = saved === undefined
+    ? await acquireSandboxIterator(value.value, context.budget, createCoercionContext(context))
+    : "kind" in saved.iterator
+      ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal)
+      : saved.iterator;
+  if (iterator === undefined) throw new TypeError("Spread arguments must evaluate to an iterable.");
+  const spreadValues: SandboxValue[] = saved === undefined ? [] : [...saved.values as SandboxValue[]];
+  const state: Extract<GeneratorExpressionState, {kind: "spread"}> = {kind: "spread", value: value.value, values: spreadValues, iterator};
+  if (node.nodeId !== undefined) context = {...context,
+    generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])};
+  let restoredCall = saved?.call;
+  if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined)
+    iterator.invokeOperation = async (callee, thisValue, args) => {
+      const call = restoredCall === undefined ? {callee, thisValue, args: [...args]} : {...restoredCall};
+      restoredCall = undefined;
+      if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid spread iterator call continuation.");
+      state.call = call;
+      try {
+        return await invokeSandboxClosure(call.callee, call.args, context,
+          [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
+          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame);
+      } finally {delete state.call;}
     };
-  }
-
-  const iterator = await acquireSandboxIterator(value.value, context.budget, createCoercionContext(context));
-  if (iterator === undefined) {
-    throw new TypeError("Spread arguments must evaluate to an iterable.");
-  }
-
-  const spreadValues: SandboxValue[] = [];
   const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, ...spreadValues]);
   try {
     while (true) {

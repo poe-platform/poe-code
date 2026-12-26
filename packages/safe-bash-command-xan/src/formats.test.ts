@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'fflate';
 import * as XLSX from '@e965/xlsx';
@@ -273,4 +274,50 @@ test('Parquet decodes selected columns and validates row groups', async () => {
   const failed = await run(['from', '-f', 'parquet', '--row-group-index', '1'], parquet);
   assert.equal(failed.exitCode, 1);
   assert.match(failed.stderr, /row-group-index/);
+});
+
+// Recorded with PyArrow 22.0.0: id=['a','b','c','d'], stamp=int64 values
+// [1709210096123, -1, 0, None] (ms), [1709210096123456, -1, 0, None] (us),
+// [1709210096123456789, -1, 0, None] (ns), cast to timestamp(unit, tz='UTC').
+// pq.write_table(..., row_group_size=2, compression='zstd', version='2.6',
+//                use_dictionary=False/True); each file round-trips in PyArrow.
+for (const [unit, positive, negative] of [
+  ['ms', '2024-02-29T12:34:56.123Z', '1969-12-31T23:59:59.999Z'],
+  ['us', '2024-02-29T12:34:56.123456Z', '1969-12-31T23:59:59.999999Z'],
+  ['ns', '2024-02-29T12:34:56.123456789Z', '1969-12-31T23:59:59.999999999Z'],
+] as const) for (const dictionary of ['False', 'True']) {
+  test(`Parquet retains exact ${unit} timestamps with dictionary=${dictionary}`, async () => {
+    const input = readFileSync(new URL(`./fixtures/timestamp-${unit}-${dictionary}.parquet`, import.meta.url));
+    const epoch = '1970-01-01T00:00:00.000Z';
+    const firstGroup = `a,${positive}\nb,${negative}\n`, lastGroup = `c,${epoch}\nd,\n`;
+    for (const [flags, expected] of [
+      [[], `id,stamp\n${firstGroup}${lastGroup}`],
+      [['-s', 'stamp'], `stamp\n${positive}\n${negative}\n${epoch}\n""\n`],
+      [['--row-group-index', '0'], `id,stamp\n${firstGroup}`],
+      [['--row-group-index', '1'], `id,stamp\n${lastGroup}`],
+      [['--row-group-index', '0', '-s', 'stamp'], `stamp\n${positive}\n${negative}\n`],
+    ] as [string[], string][]) {
+      const result = await run(['from', ...flags, '/timestamps.parquet'], '', { '/timestamps.parquet': input });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      assert.equal(result.stdout, expected);
+      assert.deepEqual(await readFuseFile(result.fs, '/timestamps.parquet'), new Uint8Array(input));
+    }
+    const limited = await run(['from', '-f', 'parquet'], input, {}, { maxCellBytes: positive.length - 1 });
+    assert.equal(limited.exitCode, 1);
+    assert.match(limited.stderr, /maxCellBytes/);
+  });
+}
+
+// PyArrow 22.0.0 date32 and UTC timestamp(us/ns), Zstandard, Parquet 2.6.
+// Dates: 2024-02-29, 1969-12-31, 1970-01-01, null; timestamps: the same
+// [1709210096123, -1, 0, null] epoch milliseconds stored in both finer units.
+test('Parquet dates and timestamps at whole milliseconds retain their ISO spelling', async () => {
+  const input = readFileSync(new URL('./fixtures/timestamp-controls.parquet', import.meta.url));
+  await output(['from', '-f', 'parquet'], input,
+    'date,micro,nano\n' +
+    '2024-02-29T00:00:00.000Z,2024-02-29T12:34:56.123Z,2024-02-29T12:34:56.123Z\n' +
+    '1969-12-31T00:00:00.000Z,1969-12-31T23:59:59.999Z,1969-12-31T23:59:59.999Z\n' +
+    '1970-01-01T00:00:00.000Z,1970-01-01T00:00:00.000Z,1970-01-01T00:00:00.000Z\n' +
+    ',,\n');
 });

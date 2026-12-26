@@ -44,6 +44,14 @@ export async function readSpreadsheet(bytes: Uint8Array, args: Arguments, budget
   return rows;
 }
 
+function parquetTimestamp(value: bigint, submillisecondDigits: number): string {
+  const scale = 10n ** BigInt(submillisecondDigits);
+  // Keep the remainder positive so pre-epoch values use the containing millisecond.
+  const fraction = (value % scale + scale) % scale;
+  const date = new Date(Number((value - fraction) / scale)).toISOString();
+  return fraction === 0n ? date : date.slice(0, -1) + fraction.toString().padStart(submillisecondDigits, '0') + 'Z';
+}
+
 export async function readParquet(bytes: Uint8Array, args: Arguments, budget: Budget): Promise<string[][]> {
   const metadata = parquetMetadata(bytes), schema = parquetSchema(metadata);
   let names = schema.children.map(column => column.element.name);
@@ -80,6 +88,10 @@ export async function readParquet(bytes: Uint8Array, args: Arguments, budget: Bu
   const data = await parquetReadObjects({
     file: { byteLength: bytes.length, slice(start, end) { budget.check(); return bytes.slice(start, end).buffer; } },
     metadata, columns: names, rowStart, rowEnd, compressors: bounded,
+    parsers: {
+      timestampFromMicroseconds: value => parquetTimestamp(value, 3),
+      timestampFromNanoseconds: value => parquetTimestamp(value, 6),
+    },
     onPage() { budget.check(); },
   });
   return [names, ...data.map(row => names.map(name => cellValue(row[name])))];

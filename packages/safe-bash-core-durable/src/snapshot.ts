@@ -304,7 +304,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 157 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 158 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -553,6 +553,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       continue;
     }
     if (frame.kind === 'arithmetic-reference' || frame.kind === 'indirect-reference' || frame.kind === 'binding-reference') {
+      if (frame.local !== undefined && (frame.kind !== 'arithmetic-reference' || typeof frame.origin !== 'string' || !identifier(frame.origin) ||
+        !integer(frame.local) || frame.local >= index || !record(value.frames[frame.local]?.locals) || typeof frame.name !== 'string' || !Object.hasOwn(value.frames[frame.local]!.locals as object, frame.name))) return invalid();
       if (!parent || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
         !['expand', 'subscript', 'evaluate', 'warning', ...(frame.kind !== 'arithmetic-reference' ? ['error'] : [])].includes(String(frame.phase)) || typeof frame.unreadable !== 'boolean' ||
         (frame.phase === 'warning' ? !arithmeticReference(frame) || !frame.unreadable : frame.key !== null || frame.unreadable || (frame.kind !== 'arithmetic-reference' && (frame.phase === 'evaluate' || frame.phase === 'error') ? frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' : frame.arrayKind !== null)) || typeof frame.prefix !== 'boolean' ||

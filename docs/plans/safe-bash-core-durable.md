@@ -7839,9 +7839,12 @@ Do not count these remaining cases as implemented.
 
 Write fix **aba11d58cd** reached remote main as
 **d234e60658766c963dfc66fd274b2def26cbd2c8**. Scoped tree equality and remote
-ancestry were verified, and its delivery checkout was removed. Root
-**51905676474 passed**; publisher **51905676423** and Pages **51905676431**
-remain under observation.
+ancestry were verified, and its delivery checkout was removed. Root **51905676474**, publisher **51905676423**, and Pages **51905676431**
+passed. Release **0.0.224** passed archive/source verification, **235 installed
+tests**, seven background-recovery scenarios and **345 fresh-process restarts**.
+Its 65-member archive matched SHA-512:
+`wN0aCGYs0AwoQPcFq18q/KEl0rVIlGQTpWKUPWnc4IT8ncKnFxMJ45ISg3UdCx2ykdFp0ITeD/t/0hueKdjjwQ==`.
+Its temporary consumer was removed.
 
 Four new recorded failures showed that scalar `declare -g` operands overwrote
 self-referencing local namerefs when the global destination was indexed.
@@ -7858,6 +7861,37 @@ also show visible non-self namerefs require further `declare -g` handling;
 `out/durable-global-array-declaration-reference.json` retains those sources.
 Twelve arithmetic regressions are now recorded in the uncommitted
 `src/nameref-global-arithmetic.test.ts` and were run before the next fix.
+
+### Indexed declaration delivery and arithmetic destinations
+
+Declaration commit **3a5d13d77b** reached remote main as
+**fc4a858dfd24e3f37b8f9b2241c50e1a12b4e786**, with package tree equality and
+ancestry verified; its delivery checkout was removed. Publisher **51906016159**
+released **0.0.225**, and Pages **51906016178 passed**. Root **51906016233**
+remains under observation. The 65-member downloaded archive matched its source
+and SHA-512:
+`ARisAkP55x9/o6rcUIeOuLrlcaw5sHGgVauHE/+dA/wJnzQby9p0hWr7OVSB6Lv6nBAgfEOZD+ookBGCZ0BWNA==`.
+It passed **44 installed tests**, seven background-recovery scenarios and
+**222 fresh-process restarts**. Its temporary consumer was removed.
+
+All twelve initial subscript arithmetic regressions failed before correction.
+Arithmetic subscript frames now retain the selected saved global destination;
+reads, writes, negative-index sizing and readonly checks use that destination.
+Compound arithmetic retains a selected self-reference subscript instead of
+running `i++` or a command substitution a second time. An additional missing
+negative-index regression caught an invalid write creating an unset global;
+failed subscripts now leave the missing destination absent.
+
+The **18 new tests** cover missing/scalar/indexed/associative destinations,
+integer and readonly globals, pending global updates, negative and dynamic
+subscripts, nounset, isolated substitution, recursive element expressions,
+assignment order, invalid saved destinations and previous-version rejection.
+**5,158 package tests**, lint, both type checks and build passed. Seven scenarios
+passed **382 fresh-process restarts**, including exactly one command invocation
+for a side-effecting subscript. Snapshot format is now **158**, documented in
+the package README. The native write audit now passes **273 of 288** cases;
+the fifteen remaining cases require shell `printf -v` support. The separate
+visible non-self nameref declaration cases remain pending as recorded above.
 
 Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
 The 96-hour goal remains active; do not mark it complete.

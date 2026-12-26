@@ -1,0 +1,37 @@
+[
+  {
+    "name": "newline",
+    "input": "{\"message\":\"first\\nsecond\"}",
+    "stdout": "message = first\\nsecond\n"
+  },
+  {
+    "name": "whitespace",
+    "input": "{\"leading\":\"  hi\",\"trailing\":\"hi  \",\"both\":\"  hi  \",\"only\":\"   \",\"empty\":\"\"}",
+    "stdout": "leading = \\  hi\ntrailing = hi  \nboth = \\  hi  \nonly = \\   \nempty = \n"
+  },
+  {
+    "name": "backslash",
+    "input": "{\"path\":\"C:\\\\Users\\\\test\\\\file\",\"literal\":\"\\\\n\\\\t\\\\u0041\"}",
+    "stdout": "path = C:\\\\Users\\\\test\\\\file\nliteral = \\\\n\\\\t\\\\u0041\n"
+  },
+  {
+    "name": "keys",
+    "input": "{\"space key\":\"x\",\"eq=key\":\"y\",\"colon:key\":\"z\",\"slash\\\\key\":\"w\",\"line\\nkey\":\"v\",\"tab\\tkey\":\"t\",\" leading\":\"l\",\"trailing \":\"r\"}",
+    "stdout": "space\\ key = x\neq\\=key = y\ncolon\\:key = z\nslash\\\\key = w\nline\\nkey = v\ntab\\tkey = t\n\\ leading = l\ntrailing\\  = r\n"
+  },
+  {
+    "name": "controls",
+    "input": "{\"text\":\"a\\tb\\rc\\fd\\be\\u0000f\",\"tab\\tcr\\rff\\f\":\"a=b:c #!\"}",
+    "stdout": "text = a\\tb\\rc\\fd\be\u0000f\ntab\\tcr\\rff\\f = a=b:c #!\n"
+  },
+  {
+    "name": "unicode",
+    "input": "{\"café\":\"☃ 😀 é\",\"unicode space\":\" hi \"}",
+    "stdout": "café = ☃ 😀 é\nunicode\\ space =  hi \n"
+  },
+  {
+    "name": "nested",
+    "input": "{\"plain\":\"value\",\"section name\":{\"inner=key\":\" first\\nsecond \"},\"list\":[\"a\",\"b\"]}",
+    "stdout": "plain = value\nsection\\ name.inner\\=key = \\ first\\nsecond \nlist.0 = a\nlist.1 = b\n"
+  }
+]

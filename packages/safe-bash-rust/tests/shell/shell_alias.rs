@@ -163,7 +163,7 @@ fn alias_names_still_reject_blanks_newlines_and_metacharacters() {
         assert_eq!(result.stdout, "");
         assert_eq!(
             result.stderr,
-            format!("alias: {name}: invalid alias name\nalias: {name}: not found\n")
+            format!("alias: `{name}': invalid alias name\nalias: {name}: not found\n")
         );
         assert_eq!(result.exit_code, 1);
         assert!(!result.used_typescript_bridge);
@@ -172,10 +172,42 @@ fn alias_names_still_reject_blanks_newlines_and_metacharacters() {
 }
 
 #[test]
+fn invalid_alias_names_are_quoted_and_later_definitions_still_run() {
+    // Recorded Bash 5.3 output, with the reference script's diagnostic prefix removed.
+    for value in ["last", "$(printf unexpected)"] {
+        let mut shell = shell();
+        assert_eq!(shell.exec("alias a=old b=keep").unwrap().exit_code, 0);
+        let result = shell
+            .exec(&format!(
+                "alias good=first 'bad name=no' 'bad/name=no' 'good={value}' good"
+            ))
+            .unwrap();
+        assert_eq!(result.stdout, format!("alias good='{value}'\n"));
+        assert_eq!(
+            result.stderr,
+            "alias: `bad name': invalid alias name\nalias: `bad/name': invalid alias name\n"
+        );
+        assert_eq!(result.exit_code, 1);
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            shell
+                .env()
+                .iter()
+                .filter_map(|(key, value)| key
+                    .strip_prefix("\0alias__")
+                    .map(|name| (name, value.as_str())))
+                .collect::<Vec<_>>(),
+            [("a", "old"), ("b", "keep"), ("good", value)]
+        );
+    }
+}
+
+#[test]
 fn alias_operands_preserve_cancellation_and_command_admission() {
     for script in [
         "alias '' =value 'a\rb=value' 'a\rb'",
         "alias -p a=new new=value missing",
+        "alias good=first 'bad name=no' 'bad/name=no' good=last good",
     ] {
         let mut shell = shell();
         let token = CancellationToken::new();

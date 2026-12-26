@@ -9094,8 +9094,16 @@ impl<'a> EvalState<'a> {
 
         let mut stdout = String::new();
         let mut stderr = String::new();
+        let reusable = print || !self.get_shopt_enabled("posix", true);
         let format_entry = |name: &str, val: &str| -> String {
-            format!("alias {name}='{}'\n", val.replace('\'', "'\\''"))
+            let prefix = if !reusable {
+                ""
+            } else if name.starts_with('-') {
+                "alias -- "
+            } else {
+                "alias "
+            };
+            format!("{prefix}{name}='{}'\n", val.replace('\'', "'\\''"))
         };
 
         if print || index == args.len() {
@@ -9117,7 +9125,7 @@ impl<'a> EvalState<'a> {
                 let name = &arg[..eq];
                 let val = &arg[eq + 1..];
                 if name.chars().any(|c| " /$`=;|&()<>'\"\\\t\n".contains(c)) {
-                    stderr.push_str(&format!("alias: {name}: invalid alias name\n"));
+                    stderr.push_str(&format!("alias: `{name}': invalid alias name\n"));
                     exit_code = 1;
                     continue;
                 }

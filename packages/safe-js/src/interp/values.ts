@@ -917,7 +917,9 @@ export function* cloneStructuredGraph(
       for (const key of keys) {
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
         if (descriptor === undefined) continue;
-        current = "value" in descriptor ? descriptor.value : yield { descriptor, receiver: value };
+        if (descriptor.get !== undefined && retainedAccessorClosures({get:descriptor.get}).length === 0)
+          throw new TypeError(`Unsupported sandbox value at ${joinPath("<root>", key)}: accessor property`);
+        current = "value" in descriptor ? descriptor.value : descriptor.get === undefined ? undefined : yield { descriptor, receiver: value };
         defineOwnDataProperty(copy, key, yield* cloneStructuredGraph(current, state, budget, depth + 1));
       }
     }

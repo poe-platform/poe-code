@@ -155,7 +155,16 @@ describe("createMiscGlobals", () => {
     );
   });
 
-  it("does not invoke accessors while validating cloneability", () => {
+  it("clones a setter-only property synchronously without invoking it", () => {
+    const globals = createMiscGlobals({ budget: new Budget() });
+    const source = {} as Record<string, SandboxValue>;
+    let writes = 0;
+    Object.defineProperty(source, "value", {enumerable:true, set() {writes++;}});
+    expect(call(globals.structuredClone, source)).toEqual({value:undefined});
+    expect(writes).toBe(0);
+  });
+
+  it.each(["object", "array", "map"])("does not invoke accessors while validating cloneability (%s)", kind => {
     const globals = createMiscGlobals({ budget: new Budget() });
     const source = {} as Record<string, SandboxValue>;
     let reads = 0;
@@ -167,7 +176,8 @@ describe("createMiscGlobals", () => {
       }
     });
 
-    expect(() => call(globals.structuredClone, source)).toThrowError(
+    const input = kind === "array" ? [source] : kind === "map" ? createSandboxMap([[1, source]]) : source;
+    expect(() => call(globals.structuredClone, input)).toThrowError(
       "Unsupported sandbox value at <root>.value: accessor property"
     );
     expect(reads).toBe(0);

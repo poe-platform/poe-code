@@ -117,6 +117,25 @@ test("nproc checks the argument budget before informational options", async () =
   });
 });
 
+// Recorded GNU coreutils 9.7 result: --ignore=' 2 ' with OMP_NUM_THREADS=7
+// fails without stripping either space from the invalid-number diagnostic.
+test("nproc rejects trailing whitespace in --ignore while accepting leading whitespace and plus", async () => {
+  for (const value of [" 2 ", "2 ", "2\t", "2\n", "2\r", "2\r\n", "2\v", "2\f"]) {
+    for (const args of [[`--ignore=${value}`], ["--ignore", value]]) {
+      assert.deepEqual(await runNproc(args, { OMP_NUM_THREADS: "7" }, { processors: 1 }), {
+        exitCode: 1, stdout: "", stderr: `nproc: invalid number: '${value}'\n`,
+      });
+    }
+  }
+  for (const value of ["2", "+2", " 2", " +2", "\t\n\r\v\f2"]) {
+    for (const args of [[`--ignore=${value}`], ["--ignore", value]]) {
+      assert.deepEqual(await runNproc(args, { OMP_NUM_THREADS: "7" }, { processors: 1 }), {
+        exitCode: 0, stdout: "5\n", stderr: "",
+      });
+    }
+  }
+});
+
 // GNU coreutils 9.7 on 64-bit platforms uses unsigned long counts. gnulib
 // parse_omp_threads requires a digit after whitespace and saturates overflow.
 test("nproc preserves unsigned 64-bit counts and exact subtraction", async () => {
@@ -155,6 +174,45 @@ test("nproc requires OpenMP counts to start with a digit after whitespace", asyn
   });
 });
 
+// Recorded GNU coreutils 9.7 C-locale results with one available processor.
+test("nproc ignores OpenMP counts surrounded by nonbreaking spaces", async () => {
+  assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: "\u00a07\u00a0" }, { processors: 1 }), {
+    exitCode: 0, stdout: "1\n", stderr: "",
+  });
+  assert.deepEqual(await runNproc([], {
+    OMP_NUM_THREADS: "11", OMP_THREAD_LIMIT: "\u00a03\u00a0",
+  }, { processors: 1 }), { exitCode: 0, stdout: "11\n", stderr: "" });
+});
+
+test("nproc accepts only C-locale whitespace around the first OpenMP list value", async () => {
+  for (const name of ["OMP_NUM_THREADS", "OMP_THREAD_LIMIT"]) {
+    for (const whitespace of [" ", "\t", "\n", "\v", "\f", "\r", " \t\n\v\f\r"]) {
+      for (const suffix of ["", ",\u00a09\u00a0"]) {
+        assert.deepEqual(await runNproc([], { [name]: `${whitespace}3${whitespace}${suffix}` }), {
+          exitCode: 0, stdout: "3\n", stderr: "",
+        });
+      }
+    }
+    for (const whitespace of ["\u00a0", "\u2003", "\u2028", "\ufeff"]) {
+      for (const value of [`${whitespace}3`, `3${whitespace}`, `3${whitespace},2`, `3 ${whitespace} `]) {
+        assert.deepEqual(await runNproc([], { [name]: value }), {
+          exitCode: 0, stdout: "4\n", stderr: "",
+        });
+      }
+    }
+  }
+});
+
+test("nproc preserves virtual NPROC whitespace and first-list-value parsing", async () => {
+  for (const value of ["\u00a07\u00a0", "\u00a07\u00a0,2"]) {
+    for (const args of [[], ["--all"]]) {
+      assert.deepEqual(await runNproc(args, { NPROC: value }), {
+        exitCode: 0, stdout: "7\n", stderr: "",
+      });
+    }
+  }
+});
+
 test("nproc bounds decimal BigInt conversions after validating the entire token", async (t) => {
   const bigint = t.mock.method(globalThis, "BigInt");
   const huge = "9".repeat(65_536);
@@ -174,10 +232,10 @@ test("nproc bounds decimal BigInt conversions after validating the entire token"
         typeof value !== "string" || value.length <= 20), `${name} converted an oversized token`);
     }
   }
-  for (const value of [huge, huge + "x", zeros + "2", " +" + zeros + "2 ", zeros]) {
+  for (const value of [huge, huge + "x", zeros + "2", " +" + zeros + "2", " +" + zeros + "2 ", zeros]) {
     for (const args of [[`--ignore=${value}`], ["--ignore", value]]) {
       bigint.mock.resetCalls();
-      assert.deepEqual(await runNproc(args), value.startsWith("9") ? {
+      assert.deepEqual(await runNproc(args), value.startsWith("9") || value.endsWith(" ") ? {
         exitCode: 1, stdout: "", stderr: `nproc: invalid number: '${value}'\n`,
       } : { exitCode: 0, stdout: value === zeros ? "4\n" : "2\n", stderr: "" });
       assert.ok(bigint.mock.calls.every(({ arguments: [value] }) =>

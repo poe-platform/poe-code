@@ -93,10 +93,9 @@ function parseBoundedDecimal(value: string): bigint {
 }
 
 function parseOmpPositiveInt(raw: string | undefined): bigint | undefined {
-  if (!raw) return undefined;
-  const comma = raw.indexOf(",");
-  const first = (comma === -1 ? raw : raw.slice(0, comma)).trim();
-  if (!/^\d+$/.test(first)) return undefined;
+  // C-locale whitespace only; stop at the first comma without allocating the list.
+  const first = raw?.match(/^[ \t\n\v\f\r]*([0-9]+)[ \t\n\v\f\r]*(?:,|$)/)?.[1];
+  if (first === undefined) return undefined;
   const val = parseBoundedDecimal(first);
   if (val === 0n) return undefined;
   return val > ULONG_MAX ? ULONG_MAX : val;
@@ -189,7 +188,10 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
         return { exitCode: 1 };
       }
 
-      const envProcs = parseOmpPositiveInt(context.env.NPROC);
+      // NPROC is a virtual profile value; retain its existing Unicode trimming.
+      const nproc = context.env.NPROC ?? "";
+      const comma = nproc.indexOf(",");
+      const envProcs = parseOmpPositiveInt((comma === -1 ? nproc : nproc.slice(0, comma)).trim());
       const installed = envProcs ?? BigInt(defaultProcessors);
       let count = installed;
 

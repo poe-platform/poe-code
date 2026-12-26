@@ -74,8 +74,8 @@ test("DOT colors beat command defaults and canon retains the same effective styl
     expect(svg.stdout).toContain(`fill="${color}"`);
   for (const color of ["#d97706", "#637f96", "#7c3aed"])
     expect(svg.stdout).toContain(`stroke="${color}"`);
-  expect(svg.stdout).not.toContain('fill="#000000"');
-  expect((await run("digraph { a }", ["-Tsvg", ...defaults])).stdout).toContain('fill="#000000"');
+  expect(svg.stdout).not.toMatch(/<rect x="0" y="0"[^>]*fill="#000000"/);
+  expect((await run("digraph { a }", ["-Tsvg", ...defaults])).stdout).toMatch(/<rect x="0" y="0"[^>]*fill="#000000"/);
 });
 
 test("defaults to attributed DOT and supports multiple output formats", async () => {

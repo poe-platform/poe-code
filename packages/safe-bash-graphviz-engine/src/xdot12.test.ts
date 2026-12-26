@@ -55,7 +55,7 @@ test.each(reference.cases)(
     }
     if (source.includes("red:blue"))
       expect(operations(attrs, "_draw_")).toContainEqual(
-        expect.objectContaining({ op: "C", color: "red" })
+        expect.objectContaining({ op: "C", color: "#ff0000" })
       );
     if (source.includes("rounded"))
       for (const values of [attrs, upstream])

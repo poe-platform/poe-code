@@ -38,8 +38,8 @@ test("dot renders qualified endpoint labels alongside the main label", async () 
     )
   );
   for (const label of ["HEAD", "TAIL", "MAIN"]) expect(svg).toContain(`>${label}</text>`);
-  expect(svg).toContain('font-size="18" fill="red">HEAD</text>');
-  expect(svg).toContain('font-size="14" fill="black">MAIN</text>');
+  expect(svg).toContain('font-size="18" fill="#ff0000">HEAD</text>');
+  expect(svg).toContain('font-size="14" fill="#000000">MAIN</text>');
   expect(svg).not.toContain("NaN");
   expect(svg).not.toContain("Infinity");
 });

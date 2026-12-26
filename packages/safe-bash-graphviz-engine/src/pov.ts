@@ -72,14 +72,14 @@ export function pov(
     if (!parsed.valid) throw new SyntaxError(`invalid color: ${value}`);
     const { r, g, b, a } = parsed.rgb;
     const names: Record<string, string> = {
-      black: "black",
-      white: "white",
-      red: "Red",
-      green: "Green",
-      blue: "Blue"
+      "0,0,0": "black",
+      "255,255,255": "white",
+      "255,0,0": "Red",
+      "0,255,0": "Green",
+      "0,0,255": "Blue"
     };
     // Graphviz's POV device uses byte / 256 for colors outside its named palette.
-    const color = names[value] ?? `rgb${vector(r / 256, g / 256, b / 256)}`;
+    const color = names[`${r},${g},${b}`] ?? `rgb${vector(r / 256, g / 256, b / 256)}`;
     lines.push(`pigment { color ${color} transmit ${f(1 - a * (1 - transmit))} }`);
   };
   const transform = (z: number) => {

@@ -5,10 +5,10 @@ import { expect, test } from "vitest";
 import { layoutCommand } from "./index.js";
 
 test.each([
-  { args: [], shape: '<ellipse fill="none" stroke="black"', font: 'font-family="Times,serif" font-size="14" fill="black"' },
+  { args: [], shape: '<ellipse fill="none" stroke="#000000"', font: 'font-family="Times,serif" font-size="14" fill="#000000"' },
   {
     args: ["-Nshape=box", "-Nstyle=rounded,filled", "-Nfillcolor=yellow", "-Nfontname=Helvetica", "-Nfontsize=18"],
-    shape: '<rect fill="yellow" stroke="black"', font: 'font-family="Helvetica" font-size="18" fill="black"'
+    shape: '<rect fill="#ffff00" stroke="#000000"', font: 'font-family="Helvetica" font-size="18" fill="#000000"'
   }
 ])("dot renders default and overridden appearance: $args", async ({ args, shape, font }) => {
   const fs = createMemoryFuseFileSystem();
@@ -27,5 +27,5 @@ test.each([
   const svg = new TextDecoder().decode(await readFuseFile(fs, "/out.svg"));
   expect(svg).toContain(shape);
   expect(svg).toContain(font);
-  expect(svg).toContain('<path fill="none" stroke="black"');
+  expect(svg).toContain('<path fill="none" stroke="#000000"');
 });

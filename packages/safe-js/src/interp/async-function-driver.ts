@@ -5,7 +5,7 @@ import { getGeneratorOrigin } from "./closure-origin.js";
 import { hasPromiseCancellation } from "./cancel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { createThrowCompletion } from "./exceptions.js";
-import { runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseFulfillers, pendingPromiseRejectors, requiresPromiseResolution } from "./promise.js";
 import { onFatalPromiseRejection, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
@@ -147,8 +147,10 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       generator.state = "suspended";
       driver.phase = "waiting";
       root.checkpoint = true;
-      asyncFunctionSuspensionNotifications.get(driver)?.(true);
-      delete root.checkpoint;
+      try {
+        asyncFunctionSuspensionNotifications.get(driver)?.(true);
+        if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+      } finally {delete root.checkpoint;}
       driver.phase = "running";
       action = "fulfilled";
       value = undefined;

@@ -151,10 +151,14 @@ export class SandboxJobQueue {
     this.interrupt(new Error("Execution is finished."));
   }
 
-  static checkpoint(): Promise<void> | undefined {
+  static get pauseRequested(): boolean {
+    return activeJob.getStore()?.queue.pauseRequest !== undefined;
+  }
+
+  static checkpoint(canPause = true): Promise<void> | undefined {
     const queue = activeJob.getStore()?.queue;
     if (queue === undefined || !queue.controlled) return;
-    if (queue.pauseRequest !== undefined) {
+    if (canPause && queue.pauseRequest !== undefined) {
       queue.pauseRequest.acknowledged = true;
       queue.pauseRequest.acknowledge();
       return queue.pauseRequest.continuation;
@@ -165,7 +169,7 @@ export class SandboxJobQueue {
     queue.nodesUntilHostTurn = 4096;
     return yieldToHost().then(() => {
       queue.lastHostTurn = Date.now();
-      if (queue.pauseRequest === undefined) return;
+      if (!canPause || queue.pauseRequest === undefined) return;
       queue.pauseRequest.acknowledged = true;
       queue.pauseRequest.acknowledge();
       return queue.pauseRequest.continuation;

@@ -123,3 +123,22 @@ it("keeps cancellation attached after restoring a synchronous checkpoint", async
       .resolves.toMatchObject({ok:true,returnValue:"stop"});
   } finally {clearTimeout(timer);}
 });
+
+
+it("pauses at a saved root frame before its first await without replaying the prefix", async () => {
+  const source="let total=0;for(let i=0;i<200;i++)total+=i;mark();return total+7";
+  let entered!: () => void;
+  const ready=new Promise<void>(resolve=>{entered=resolve;});
+  const execution=run(source,{bindings:{mark:declareHostOperation(entered,"re-issue")}});
+  await ready;
+  await execution.pause();
+  let snapshot: RunSnapshot;
+  try {snapshot=JSON.parse(await dump(execution));}
+  finally {execution.resume();}
+  await expect(execution).resolves.toMatchObject({ok:true,returnValue:19907});
+  expect(snapshot.execution).toMatchObject({kind:"ref",id:expect.any(Number)});
+  const repeated=vi.fn(()=>{throw new Error("Completed prefix ran again");});
+  await expect(run(source,{snapshot,budget:new Budget({maxSteps:50}),
+    bindings:{mark:declareHostOperation(repeated,"re-issue")}})).resolves.toMatchObject({ok:true,returnValue:19907});
+  expect(repeated).not.toHaveBeenCalled();
+});

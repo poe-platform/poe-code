@@ -716,7 +716,7 @@ pub fn commit(
             ref_oid.clone().into_iter().collect()
         };
 
-        if disallow_empty && !amend {
+        if disallow_empty && !amend && parents.len() < 2 {
             let is_empty = if initial_commit {
                 tree_oid == crate::ObjectFormat::from_repo(fs, &gdir).empty_tree()
             } else {

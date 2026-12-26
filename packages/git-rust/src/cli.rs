@@ -1061,7 +1061,7 @@ pub fn execute_git_cli_with_input(
                 amend,
                 false,
                 false,
-                !commit_paths.is_empty() && !allow_empty,
+                !allow_empty,
                 None,
                 merge_parents.as_deref(),
                 commit_tree.as_deref(),
@@ -1100,6 +1100,16 @@ pub fn execute_git_cli_with_input(
                         );
                     }
                     CliResult::ok(if quiet { String::new() } else { format!("[{}] {}\n", &oid[..7], joined_msg.as_deref().unwrap_or("")) })
+                }
+                Err(e) if e.code == crate::errors::ErrorCode::EmptyCommitError => {
+                    let mut status = execute_git_cli_with_http(
+                        fs,
+                        &effective_cwd,
+                        &["--git-dir", &gitdir, "--work-tree", &repo_root, "status"],
+                        http,
+                    );
+                    if status.exit_code == 0 { status.exit_code = 1; }
+                    status
                 }
                 Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }

@@ -31,15 +31,28 @@ fn sleep_unbounded_prefix_diagnoses_only_invalid_operands() {
 
 #[test]
 fn sleep_validates_every_operand_before_advancing_time() {
-    let result = shell()
-        .exec("timeout 1 sleep bad +Infinity worse 1e999")
-        .unwrap();
-    assert_eq!(result.exit_code, 1);
-    assert_eq!(result.stdout, "");
-    assert_eq!(
-        result.stderr,
-        "sleep: invalid time interval 'bad'\nsleep: invalid time interval 'worse'\nTry 'sleep --help' for more information.\n"
-    );
+    for operands in [
+        "bad +Infinity worse 1e999",
+        "2 bad 0 worse",
+        "bad 2 worse",
+        "bad 0 worse 2",
+    ] {
+        let result = shell()
+            .exec(&format!("timeout 1 sleep {operands}"))
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{operands}");
+        assert_eq!(result.stdout, "", "{operands}");
+        assert_eq!(
+            result.stderr,
+            "sleep: invalid time interval 'bad'\nsleep: invalid time interval 'worse'\nTry 'sleep --help' for more information.\n",
+            "{operands}"
+        );
+        assert_eq!(
+            safe_bash_rust::commands::virtual_clock_elapsed_ms(),
+            0.0,
+            "{operands}"
+        );
+    }
 }
 
 #[test]

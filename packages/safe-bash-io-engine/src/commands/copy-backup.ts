@@ -27,7 +27,7 @@ export function normalizeBackupSuffix(suffix: string | undefined): string {
 /** The caller retains the destination walk through publication. Its final
  * binding supplies the parent and name without resolving the destination again. */
 export async function prepareCopyBackup(context: CommandContext, target: string, current: ResolvedFusePath,
-  backup: CopyBackup, readDirectory: DirectoryReader, sources: readonly FuseEntry[]) {
+  backup: CopyBackup, readDirectory: DirectoryReader, sources: readonly FuseEntry[], sameFile = false) {
   const binding = current.ancestors.at(-1);
   if (!binding || !current.attr.revision) throw new FsError("ENOTSUP", { path: target });
   let highest = 0n;
@@ -59,6 +59,9 @@ export async function prepareCopyBackup(context: CommandContext, target: string,
         if (identity !== "distinct") throw new FsError(identity === "same" ? "EINVAL" : "ENOTSUP", { path: target + suffix, message: "backup would overwrite source or destination" });
       }
     }
+    if (sameFile) return { parent, name, path: target + suffix, options: {
+      expected: prior?.attr.revision ?? null, ancestors: current.ancestors.slice(0, -1), signal,
+    } };
     return { parent, name: binding.name, path: target + suffix, options: {
       expected: current.attr.revision, ancestors: current.ancestors.slice(0, -1), signal,
       backup: { parent, name, expected: prior?.attr.revision ?? null, rename: true },

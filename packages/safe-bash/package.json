@@ -1125,7 +1125,7 @@
           }
         },
         "safe-bash-command-csvgrep": {
-          "version": "0.0.71",
+          "version": "0.0.72",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.75",
@@ -4841,7 +4841,7 @@
     "safe-bash-command-timeout": "npm:@poe-platform/safe-bash-command-timeout@0.0.33",
     "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.58",
     "safe-bash-command-rev": "npm:@poe-platform/safe-bash-command-rev@0.0.34",
-    "safe-bash-command-csvgrep": "npm:@poe-platform/safe-bash-command-csvgrep@0.0.71",
+    "safe-bash-command-csvgrep": "npm:@poe-platform/safe-bash-command-csvgrep@0.0.72",
     "safe-bash-command-paste": "npm:@poe-platform/safe-bash-command-paste@0.0.39",
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.51",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.36",

@@ -32,7 +32,8 @@ test("bundled csvgrep preserves match-file failures through command substitution
       const result = await shell.exec(substitution ? `result=$(${command})` : command);
       assert.equal(result.exitCode, 2, command);
       assert.equal(result.stdout, "");
-      assert.match(result.stderr, /argument -f\/--file:.*ENOENT/);
+      assert.match(result.stderr, /^usage: csvgrep /);
+      assert.ok(result.stderr.endsWith("csvgrep: error: argument -f/--file: can't open '/missing': [Errno 2] No such file or directory: '/missing'\n"));
     }
   }
   const selected = await shell.exec("csvgrep -cx -f/matches /input");

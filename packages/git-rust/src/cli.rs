@@ -393,8 +393,21 @@ pub fn execute_git_cli_with_input(
                         })
                         .filter(|(p, _, _, _)| seen.insert(p.clone()))
                         .collect();
-                    rows.sort_by_key(|(_, h, _, s)| *h == 0 && *s == 0);
                     if short {
+                        let renames = match crate::commands::worktree::staged_status_renames(fs, &gitdir, &rows) {
+                            Ok(renames) => renames,
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        };
+                        let renamed_sources: std::collections::BTreeSet<_> = renames.values().collect();
+                        // A recreated source is untracked once its staged deletion is paired.
+                        for (path, head, workdir, stage) in &mut rows {
+                            if renamed_sources.contains(path) && *workdir != 0 {
+                                *head = 0;
+                                *workdir = 2;
+                                *stage = 0;
+                            }
+                        }
+                        rows.sort_by_key(|(_, h, _, s)| *h == 0 && *s == 0);
                         let mut out = String::new();
                         if branch {
                             let name = current_branch(fs, &gitdir, false, false).ok().flatten();
@@ -408,10 +421,15 @@ pub fn execute_git_cli_with_input(
                             out.push_str(&format!("## {label}\n"));
                         }
                         for (path, head, workdir, stage) in rows {
+                            if renamed_sources.contains(&path) && (workdir == 0 || !untracked) {
+                                continue;
+                            }
                             if head == 1 && workdir == 1 && stage == 1 {
                                 continue;
                             }
+                            let source = renames.get(&path);
                             let idx_char = match (head, stage) {
+                                _ if source.is_some() => 'R',
                                 (0, 2 | 3) => 'A',
                                 (1, 0) => 'D',
                                 (1, 2 | 3) => 'M',
@@ -425,7 +443,11 @@ pub fn execute_git_cli_with_input(
                                 (s, w) if s != w => 'M',
                                 _ => ' ',
                             };
-                            out.push_str(&format!("{idx_char}{wt_char} {path}\n"));
+                            if let Some(source) = source {
+                                out.push_str(&format!("{idx_char}{wt_char} {source} -> {path}\n"));
+                            } else {
+                                out.push_str(&format!("{idx_char}{wt_char} {path}\n"));
+                            }
                         }
                         if show_ignored {
                             for entry in fs.readdir(&repo_root).unwrap_or_default() {
@@ -438,6 +460,7 @@ pub fn execute_git_cli_with_input(
                         }
                         CliResult::ok(out)
                     } else {
+                        rows.sort_by_key(|(_, h, _, s)| *h == 0 && *s == 0);
                         let branch_str = current_branch(fs, &gitdir, false, false)
                             .ok()
                             .flatten()

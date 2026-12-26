@@ -178,6 +178,45 @@ pub fn status(
 
 pub type StatusRow = (String, u8, u8, u8);
 
+pub(crate) fn staged_status_renames(
+    fs: &MemoryFs,
+    gitdir: &str,
+    rows: &[StatusRow],
+) -> Result<BTreeMap<String, String>, GitError> {
+    let mut renames = BTreeMap::new();
+    if !rows.iter().any(|(_, h, _, s)| *h == 1 && *s == 0)
+        || !rows.iter().any(|(_, h, _, s)| *h == 0 && *s != 0)
+    {
+        return Ok(renames);
+    }
+    let head = get_head_tree_map(fs, gitdir, "HEAD")?;
+    let mut deleted = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut added = BTreeSet::new();
+    for (path, h, _, s) in rows {
+        if *h == 1 && *s == 0 {
+            if let Some(entry) = head.get(path).filter(|entry| entry.entry_type == "blob") {
+                deleted.entry((entry.oid.clone(), entry.mode == "120000")).or_default().insert(path);
+            }
+        } else if *h == 0 && *s != 0 {
+            added.insert(path);
+        }
+    }
+    GitIndexManager::acquire(fs, gitdir, |index| {
+        for entry in index.entries() {
+            if entry.flags.stage == 0
+                && matches!(entry.mode & 0o170000, 0o100000 | 0o120000)
+                && added.contains(&entry.path)
+                && let Some(sources) = deleted.get_mut(&(entry.oid, entry.mode == 0o120000))
+                && let Some(source) = sources.pop_first()
+            {
+                renames.insert(entry.path, source.clone());
+            }
+        }
+        Ok(())
+    })?;
+    Ok(renames)
+}
+
 pub fn status_matrix(
     fs: &MemoryFs,
     dir: &str,

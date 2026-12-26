@@ -33,6 +33,7 @@ import "./soxi-selectors.wasm.test.mjs";
 import "./soxi-summary.wasm.test.mjs";
 import "./git-hash-object.wasm.test.mjs";
 import "./plugin-input-budget.wasm.test.mjs";
+import "./filesystem-factory-disposal.wasm.test.mjs";
 import "./soffice-rtf-text.wasm.test.mjs";
 import "./seven-zip.wasm.test.mjs";
 import "./mutool.wasm.test.mjs";

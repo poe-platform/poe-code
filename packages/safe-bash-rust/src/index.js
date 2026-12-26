@@ -1365,17 +1365,23 @@ export class RustWasmBash extends WasmShell {
     } else {
       if (typeof plugin?.setup !== "function") throw new TypeError("Expected a shell plugin with setup");
       this.#install(async () => {
-        await plugin.setup({commands:this.#commands, use: middleware => {
-          if (this.#pluginLifetime.signal.aborted) throw new Error("Shell is disposed");
-          if (typeof middleware !== "function") throw new TypeError("Expected middleware function");
-          this.#middleware.push(middleware);
-        }, registerFileSystem:(scheme, factory) => this.#registerFileSystem(scheme, factory),
-          provideCapabilities: defaults => {
+        let active = true;
+        try {
+          await plugin.setup({commands:this.#commands, use: middleware => {
             if (this.#pluginLifetime.signal.aborted) throw new Error("Shell is disposed");
-            this.#providedCapabilities = {...this.#providedCapabilities,...defaults};
+            if (typeof middleware !== "function") throw new TypeError("Expected middleware function");
+            this.#middleware.push(middleware);
+          }, registerFileSystem:(scheme, factory) => {
+            if (this.#closed && !active) throw new Error("Shell is disposed");
+            this.#registerFileSystem(scheme, factory);
           },
-        });
-        this.#plugins.push(plugin);
+            provideCapabilities: defaults => {
+              if (this.#pluginLifetime.signal.aborted) throw new Error("Shell is disposed");
+              this.#providedCapabilities = {...this.#providedCapabilities,...defaults};
+            },
+          });
+          this.#plugins.push(plugin);
+        } finally { active = false; }
       });
     }
     return this;
@@ -1399,8 +1405,7 @@ export class RustWasmBash extends WasmShell {
   }
 
   registerFileSystem(scheme, factory) {
-    this.#pluginLifetime?.signal.throwIfAborted();
-    if (!this.sessionId) throw new Error("Shell is disposed");
+    if (this.#closed || !this.sessionId) throw new Error("Shell is disposed");
     if (this.companionFactory) {
       this.#getCompanion().shell.registerFileSystem(scheme, factory);
       return;
@@ -1416,8 +1421,7 @@ export class RustWasmBash extends WasmShell {
   }
 
   async createFileSystem(scheme, options = {}) {
-    this.#pluginLifetime?.signal.throwIfAborted();
-    if (!this.sessionId) throw new Error("Shell is disposed");
+    if (this.#closed || !this.sessionId) throw new Error("Shell is disposed");
     if (!this.companionFactory) {
       if (this.#ready) await this.#ready;
       const factory = this.#filesystems.get(scheme);

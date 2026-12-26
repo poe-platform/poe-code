@@ -17,10 +17,10 @@ function fixture(type = 'file') {
 }
 
 test('WASI path timestamps preserve explicit, now and unchanged fields', () => {
-  const atime = 1700000000000000000n, mtime = 1700000123000000000n;
+  const atime = 1700000200123456789n, mtime = 1700000300987000000n;
   for (const follow of [0, 1]) {
-    for (const [atimeFlag, expectedAtime] of [[0, null], [defs.FSTFLAGS_ATIM, 1700000000000], [defs.FSTFLAGS_ATIM_NOW, 1700000999000]] as const) {
-      for (const [mtimeFlag, expectedMtime] of [[0, null], [defs.FSTFLAGS_MTIM, 1700000123000], [defs.FSTFLAGS_MTIM_NOW, 1700000999000]] as const) {
+    for (const [atimeFlag, expectedAtime] of [[0, null], [defs.FSTFLAGS_ATIM, atime], [defs.FSTFLAGS_ATIM_NOW, 1700000999000000000n]] as const) {
+      for (const [mtimeFlag, expectedMtime] of [[0, null], [defs.FSTFLAGS_MTIM, mtime], [defs.FSTFLAGS_MTIM_NOW, 1700000999000000000n]] as const) {
         const { fd, calls } = fixture();
         assert.equal(fd.path_filestat_set_times(follow, 'file', atime, mtime, atimeFlag | mtimeFlag), 0);
         if (atimeFlag || mtimeFlag) assert.deepEqual(calls.at(-1), [follow ? 'utimes' : 'lutimes', '/work/file', expectedAtime, expectedMtime]);
@@ -41,10 +41,10 @@ test('WASI path timestamps reject conflicting flags before changing metadata', (
 test('WASI no-follow timestamps select the link metadata operation', () => {
   const { fd, calls } = fixture('symlink');
   assert.equal(fd.path_filestat_set_times(0, 'link', 0n, 0n, defs.FSTFLAGS_MTIM), 0);
-  assert.deepEqual(calls, [['lutimes', '/work/link', null, 0]]);
+  assert.deepEqual(calls, [['lutimes', '/work/link', null, 0n]]);
   const ordinary = fixture();
   assert.equal(ordinary.fd.path_filestat_set_times(0, 'file', 0n, 0n, defs.FSTFLAGS_MTIM), 0);
-  assert.deepEqual(ordinary.calls, [['lutimes', '/work/file', null, 0]]);
+  assert.deepEqual(ordinary.calls, [['lutimes', '/work/file', null, 0n]]);
 });
 
 test('default Python updates file and directory timestamps and completes shutil.copytree', async () => {

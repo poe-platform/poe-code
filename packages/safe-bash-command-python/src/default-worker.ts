@@ -43,8 +43,8 @@ const { pathToFileURL } = require('node:url');
     const result = new defs.Filestat(BigInt(value.ino), types[value.type], BigInt(value.size));
     result.dev = BigInt(value.dev);
     result.nlink = BigInt(value.nlink ?? 1);
-    for (const [field, wire] of [['atim', 'atimeMs'], ['mtim', 'mtimeMs'], ['ctim', 'ctimeMs']]) {
-      result[field] = BigInt(Math.trunc((value[wire] ?? 0) * 1e6));
+    for (const [field, wire] of [['atim', 'atime'], ['mtim', 'mtime'], ['ctim', 'ctime']]) {
+      result[field] = value[wire + 'Ns'] === undefined ? BigInt(Math.trunc((value[wire + 'Ms'] ?? 0) * 1e6)) : BigInt(value[wire + 'Ns']);
     }
     // browser_wasi_shim 0.4.2 overlaps size and timestamps. Encode the
     // standard 64-byte preview1 filestat without narrowing any u64 fields.
@@ -142,10 +142,10 @@ const { pathToFileURL } = require('node:url');
         request(follow ? 'stat' : 'lstat', absolute);
         return 0;
       }
-      const now = Date.now();
+      const now = BigInt(Date.now()) * 1000000n;
       request(follow ? 'utimes' : 'lutimes', absolute,
-        fstflags & defs.FSTFLAGS_ATIM_NOW ? now : fstflags & defs.FSTFLAGS_ATIM ? Number(atim) / 1e6 : null,
-        fstflags & defs.FSTFLAGS_MTIM_NOW ? now : fstflags & defs.FSTFLAGS_MTIM ? Number(mtim) / 1e6 : null);
+        fstflags & defs.FSTFLAGS_ATIM_NOW ? now : fstflags & defs.FSTFLAGS_ATIM ? atim : null,
+        fstflags & defs.FSTFLAGS_MTIM_NOW ? now : fstflags & defs.FSTFLAGS_MTIM ? mtim : null);
       return 0;
     }
     path_open(dirflags, path, oflags, rights, inheriting, flags) {

@@ -9,12 +9,13 @@ import { createPythonCommands } from './index.js';
 test('default worker encodes all filestat fields at the WASI preview1 offsets', () => {
   const source = defaultPythonWorkerSource.slice(defaultPythonWorkerSource.indexOf('  const types ='), defaultPythonWorkerSource.indexOf('  function number('));
   const stat = new Function('defs', `${source}\nreturn stat;`)(defs) as (value: object) => defs.Filestat;
+  const milliseconds = stat({ type: 'file', ino: 1, dev: 1, size: 0, atimeMs: 1234, mtimeMs: 5678, ctimeMs: 9012 });
+  assert.deepEqual([milliseconds.atim, milliseconds.mtim, milliseconds.ctim], [1234000000n, 5678000000n, 9012000000n]);
   const value = stat({ type: 'file', ino: '1234567890123456789', dev: '9876543210987654321', nlink: 3,
-    size: '1152921504606846979', atimeMs: 1234, mtimeMs: 5678, ctimeMs: 9012 });
+    size: '1152921504606846979', atimeNs: '1234567890123456789', mtimeNs: '1234567891123456789', ctimeNs: '1234567892123456789',
+    atimeMs: 1234, mtimeMs: 5678, ctimeMs: 9012 });
   // Distinct nonzero nanosecond sentinels also exercise every bit without a Number conversion.
-  value.atim = 1234567890123456789n;
-  value.mtim = 1234567891123456789n;
-  value.ctim = 1234567892123456789n;
+  assert.deepEqual([value.atim, value.mtim, value.ctim], [1234567890123456789n, 1234567891123456789n, 1234567892123456789n]);
   const bytes = new Uint8Array(80).fill(0xa5);
   const view = new DataView(bytes.buffer);
   value.write_bytes(view, 8);
@@ -34,7 +35,7 @@ test('default Python repeatedly reports canonical sizes and timestamps for path 
   for (const [name, contents] of [['empty', ''], ['abc', 'abc'], ['five', '12345']] as const) {
     await writeFuseFile(fs, '/' + name, new TextEncoder().encode(contents));
     const stat = await statFusePath(fs, '/' + name);
-    expected.push([name, contents.length, Number(stat.mtimeNs), Number(stat.ctimeNs)]);
+    expected.push([name, contents.length, stat.mtimeNs?.toString(), stat.ctimeNs?.toString()]);
   }
   let stderr = '';
   const result = await createPythonCommands()[1]!.execute({
@@ -48,8 +49,8 @@ for name, size, mtime, ctime in ${JSON.stringify(expected)}:
    stats = [os.stat(name), os.lstat(name), os.fstat(file.fileno())]
    for stat in stats:
     assert stat.st_size == size, (name, stat)
-    assert abs(stat.st_mtime_ns - mtime) <= 512, (name, stat.st_mtime_ns, mtime)
-    assert abs(stat.st_ctime_ns - ctime) <= 512, (name, stat.st_ctime_ns, ctime)
+    assert str(stat.st_mtime_ns) == mtime, (name, stat.st_mtime_ns, mtime)
+    assert str(stat.st_ctime_ns) == ctime, (name, stat.st_ctime_ns, ctime)
     assert stat.st_atime_ns > 0
    assert len({(s.st_dev, s.st_ino, s.st_nlink) for s in stats}) == 1
 `],

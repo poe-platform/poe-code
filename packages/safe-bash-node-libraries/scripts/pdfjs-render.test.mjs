@@ -10,6 +10,25 @@ import { readFuseFile, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/ru
 import { pdfLib, pdfjs } from '../dist/index.js';
 import { createNodeCommand } from '@poe-platform/safe-bash-command-node';
 
+test('canvas initialization returns transparent RGBA bytes inside the guest', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const stdout = [];
+  let stderr = '';
+  try {
+    const result = await createNodeCommand({ libraries: [pdfjs] }).execute({
+      command: 'node', args: ['-e', `
+        const { createCanvas } = require('pdfjs-dist/canvas');
+        process.stdout.write(Buffer.from(createCanvas(512, 512).data));
+      `], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+      stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, '');
+    assert.deepEqual(Buffer.concat(stdout), Buffer.alloc(512 * 512 * 4));
+  } finally { await fs.destroy(); }
+});
+
 test('PDF.js renders a page to PNG inside the guest and still extracts its text', async () => {
   const fs = createMemoryFuseFileSystem();
   let stdout = '', stderr = '';

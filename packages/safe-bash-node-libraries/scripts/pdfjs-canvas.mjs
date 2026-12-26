@@ -22,8 +22,9 @@ export function createCanvas(width, height) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 0 || height < 0) {
     throw new RangeError('Invalid canvas dimensions');
   }
-  const canvas = new Bitmap(width, height);
-  canvas.data.fill(0);
+  // Resizing starts transparent; the constructor paints every pixel opaque black.
+  const canvas = new Bitmap(width, 0);
+  canvas.height = height;
   return canvas;
 }
 

@@ -1,3 +1,6 @@
+import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
+import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
+import {getGeneratorOrigin} from "./interp/closure-origin.js";
 import { denyGuestStringCompilation } from "./interp/string-compilation.js";
 import { arrayBufferDetached, arrayBufferLength, arrayBufferOptions, isSandboxArrayBuffer } from "./interp/array-buffer.js";
 import {hashParsedAst} from "./parse/hash.js";
@@ -53,6 +56,7 @@ import {
   isSandboxPromise,
   measureSandboxData,
   reconcileCompiledValues,
+  type SandboxPromise,
   type SandboxClosure,
   type SandboxCallContext,
   type SandboxValue
@@ -193,6 +197,7 @@ class RealmState {
   sourceModuleHash?: string;
   restoration?: Promise<void>;
   active?: Promise<unknown>;
+  execution?: SandboxPromise;
   disposal?: Promise<void>;
   closed = false;
   initialized = false;
@@ -345,6 +350,7 @@ class RealmState {
       const prototype = hostObjectPrototypeRoot(object);
       if (prototype !== undefined) nativeRetainedArrayAppend(roots, prototype);
     }
+    if (this.execution !== undefined) nativeRetainedArrayAppend(roots, this.execution);
     for (const closure of this.callbacks.values()) nativeRetainedArrayAppend(roots, closure);
     for (const pending of this.pendingCallbacks) nativeRetainedArrayAppend(roots, pending.closure);
     for (const reference of this.guestReferences.values()) nativeRetainedArrayAppend(roots, reference);
@@ -1010,8 +1016,10 @@ class RealmState {
       const snapshot = validateSnapshot(this.options.snapshot, {source: ""}, this.lease.owner);
       const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
         rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
-        scopeChain: [{id: "root", bindings: snapshot.moduleGraph === undefined ? {} : {
-          moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue
+        scopeChain: [{id: "root", bindings: {
+          ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: snapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
       }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge,
@@ -1039,7 +1047,40 @@ class RealmState {
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
       if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
-      this.restoration = restored.activateAtomicWaits();
+      const savedExecution = restored.currentScope.lookup("execution");
+      if (savedExecution.found) {
+        if (!isSandboxPromise(savedExecution.value)) throw new TypeError("Missing saved realm execution frame.");
+        const execution = savedExecution.value;
+        const driver = asyncFunctionResultOwners.get(execution);
+        const origin = driver?.generator === undefined ? undefined : getGeneratorOrigin(driver.generator);
+        if (origin?.executionRoot === undefined) throw new TypeError("Missing saved realm execution root.");
+        if (origin.executionRoot.script && this.options.sourceResolver !== undefined) {
+          const moduleOptions = {...this.bridgeOptions(), wrappedModules: this.convertedModules};
+          const moduleEnvironment = origin.scope.lookupModuleEnvironment() ?? (
+            Object.keys(this.modules).length === 0 && this.convertedModules.size === 0
+              ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
+          origin.scope.moduleEnvironment = moduleEnvironment;
+          attachSourceLoader(moduleEnvironment,
+            (specifier, referrer) => this.ensureSourceGraph().import(specifier, referrer),
+            {preserveImmutableNamespaces: true});
+        }
+        const reportUnhandledThrows = origin.executionRoot.script === true && this.options.classicScriptErrors === "report";
+        this.execution = execution;
+        this.restoration = restored.activateAtomicWaits().then(async () => {
+          const result = await interpret(origin.node, {
+            scope: origin.scope, useScopeDirectly: true, budget: this.budget, compilation: this.compilation,
+            signal: this.controller.signal, jobs: this.queue, assertActive: this.assertOpen,
+            surfaceUnhandledThrows: true, reportUnhandledThrows,
+            ...(origin.executionRoot!.script ? {script: {strict: origin.executionRoot!.strict ?? false}} : {}),
+            snapshot: {bindings: {}, execution}
+          });
+          if (!result.ok && !(reportUnhandledThrows && result.error.code === "UNCAUGHT_EXCEPTION"))
+            throw new Error(result.error.message);
+          await this.queue.drain();
+          await this.checkUnhandledRejection();
+        }).finally(() => {if (this.execution === execution) this.execution = undefined;});
+        this.trackWork(this.restoration);
+      } else this.restoration = restored.activateAtomicWaits();
       void this.restoration.catch(reason => this.poison(reason));
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
@@ -1047,34 +1088,51 @@ class RealmState {
 
   dump = async (): Promise<string> => {
     this.assertOpen();
-    if (this.active !== undefined || this.pendingCallbacks.size > 0 || this.pendingWork.size > 0)
+    const active = this.active !== undefined || this.execution !== undefined;
+    if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration) ||
+        active && (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase !== "waiting"))
       throw new SnapshotNotReadyError("Cannot snapshot a realm during an active evaluation or callback.");
     const pending = Promise.resolve().then(() => withSandboxPromiseRejectionTracker(this.tracker, () =>
-      runResources.run(this.resources, async () => {
+      runResources.run(this.resources, () => withCancellationSignal(this.controller.signal, async () => {
         try {
           this.initialize();
-          await this.restoration;
+          if (this.execution === undefined) await this.restoration;
         } catch (error) {
           this.poison(error);
           await this.dispose();
           throw error;
         }
-        await this.queue.drain();
+        if (this.queue.executionState !== "paused") {
+          await this.queue.drain();
+          // A finished frame still has native error/rejection bookkeeping to join.
+          if (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase === "done")
+            await this.restoration;
+        }
         this.assertOpen();
-        if (this.pendingCallbacks.size > 0 || this.pendingWork.size > 0)
+        if (this.execution !== undefined && asyncFunctionResultOwners.get(this.execution)?.phase !== "waiting")
+          throw new SnapshotNotReadyError("Cannot snapshot a realm while its evaluation is completing.");
+        if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration))
           throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
         if (this.callbacks.size > 0 || this.guestReferences.size > 0 || this.hostObjects.size > 0)
           throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
+        const queuedPromiseJobs = [...this.resources.queuedPromiseJobs ?? []].filter(promise => {
+          if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+          const continuation = promiseContinuations.get(promise);
+          return continuation?.kind === "reaction" && continuation.phase === "waiting";
+        });
         return serializeSafeJSSnapshot({sourceHash: hashSource(""), executionSemantics: EXECUTION_SEMANTICS,
-          bindings: {}, rootScope: this.scope, ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
+          bindings: {}, rootScope: this.scope,
+          ...(this.execution === undefined ? {} : {execution: this.execution}),
+          ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
+          ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
           realm: {classicScripts: this.options.classicScripts ?? false,
             classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
             stringCompilation: this.options.stringCompilation ?? "allow",
             ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
           random: {seed: this.random.seed, state: this.random.snapshot()},
           ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})});
-      })));
-    this.active = pending;
+      }))));
+    if (!active) this.active = pending;
     try {return await pending;}
     finally {if (this.active === pending) this.active = undefined;}
   };
@@ -1084,7 +1142,7 @@ class RealmState {
     if (this.options.snapshot !== undefined && !this.initialized) {
       try {
         withSandboxPromiseRejectionTracker(this.tracker, () =>
-          runResources.run(this.resources, () => this.initialize()));
+          runResources.run(this.resources, () => withCancellationSignal(this.controller.signal, () => this.initialize())));
       } catch (error) {
         this.poison(error);
         throw error;
@@ -1138,7 +1196,7 @@ class RealmState {
     sourceType?: "module",
     reportUnhandledThrows = false
   ): Promise<InterpreterResult> {
-    if (this.options.snapshot !== undefined) {this.initialize(); await this.restoration;}
+    if (this.options.snapshot !== undefined) {this.initialize(); await suspendJob(this.restoration!);}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
     if (sourceType === "module") {
@@ -1195,6 +1253,7 @@ class RealmState {
         {
           ...(script ? { script: { strict: script.strict } } : {}),
           sourceReference,
+          onExecution: this.nestedDepth === 0 ? execution => {this.execution = execution;} : undefined,
           scope: this.scope,
           useScopeDirectly: true,
           budget: this.budget,
@@ -1210,6 +1269,7 @@ class RealmState {
       this.assertOpen();
       return result;
     } finally {
+      if (this.nestedDepth === 0) this.execution = undefined;
       releaseSource();
     }
   }

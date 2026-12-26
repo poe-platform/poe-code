@@ -8694,3 +8694,24 @@ strict option validation in saved scopes and scheduled children.
 All **8,864 package tests**, lint, both typechecks and build pass. The 24-scenario
 fresh-process run is in progress. Automatic inheritance has not been published
 yet. The 96-hour goal remains active.
+
+
+Explicit-local inheritance publisher **51947605870** released **0.0.250**. Its
+hash-verified downloaded artifact passed **120 installed tests** and seven
+background-recovery scenarios. All **31 installed fresh-process scenarios / 1,011 restarts** passed. The
+installed consumer was removed.
+
+Automatic-local inheritance local **815bc2c0441** reached remote main as
+**8638569a20ce11668872002fd4fec08e876b0a74**. Exact package and plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. All **24
+local fresh-process scenarios / 791 restarts** passed, including one host effect without replay
+and signals changing the option at a declaration boundary. Root CI **51948203098**
+passed; publisher **51948202875** is running.
+
+A subsequent native probe found Bash 5.2.21 crashes while returning from a function
+after converting an unset inherited BASHPID, LINENO or BASH_SUBSHELL to an array.
+It prints an unassigned array declaration before crashing. The durable core already
+preserves that declaration and restores the caller normally. **Twelve new tests**
+passed on the existing implementation, uninterrupted and restored at every event;
+no runtime fix was needed or made. These tests retain the safe behavior and caller
+binding restoration. All 12 tests, lint and both typechecks passed for this test-only addition.

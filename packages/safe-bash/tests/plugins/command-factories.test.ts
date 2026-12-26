@@ -42,8 +42,8 @@ test("spreadsheet plugins execute with omitted and empty options", async () => {
   }
 });
 for (const name of names) {
-  test(`${name} package exposes command, list and plugin factories`, async () => {
-    const entry = await import(`safe-bash-command-${name}`);
+  test(`${name} adapter exposes command, list and plugin factories`, async () => {
+    const entry = await import(`../../src/commands/${name}/index.js`);
     const title = name[0]!.toUpperCase() + name.slice(1);
     for (const symbol of [`create${title}Command`, `create${title}Commands`, `${name}Commands`])
       assert.equal(typeof entry[symbol], "function", symbol);

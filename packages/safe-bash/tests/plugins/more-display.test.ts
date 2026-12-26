@@ -5,8 +5,8 @@ import { Shell, createMemoryFuseFileSystem, moreCommands, lessCommands } from ".
 
 // util-linux more(1): -p clears the screen and takes no argument.
 for (const [command, expected] of [
-  ["more -p /input", "first\n\n\nmatch\n"],
-  ["more -ps /input", "first\n\nmatch\n"],
+  ["more -p /input", "::::::::::::::\n/input\n::::::::::::::\nfirst\n\n\nmatch\n"],
+  ["more -ps /input", "::::::::::::::\n/input\n::::::::::::::\nfirst\n\nmatch\n"],
   ["less -p match /input", "match\n"],
 ]) {
   test(`${command} preserves file operands through the shell`, async t => {

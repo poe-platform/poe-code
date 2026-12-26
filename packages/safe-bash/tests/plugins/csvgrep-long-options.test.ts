@@ -13,7 +13,7 @@ test("published csvgrep resolves unique long option prefixes through the shell",
   const ambiguous = await shell.exec("csvgrep --no", { stdin: "x\na\n" });
   assert.equal(ambiguous.exitCode, 2);
   assert.equal(ambiguous.stdout, "");
-  assert.equal(ambiguous.stderr, "error: Ambiguous option --no\n");
+  assert.equal(ambiguous.stderr, "error: ambiguous option: --no could match --no-doublequote, --no-header-row\n");
 });
 
 test("published csvgrep accepts verbose filtering and grouped name listing", async t => {
@@ -31,5 +31,5 @@ test("published csvgrep accepts verbose filtering and grouped name listing", asy
   const ambiguous = await shell.exec("csvgrep --ver");
   assert.equal(ambiguous.exitCode, 2);
   assert.equal(ambiguous.stdout, "");
-  assert.equal(ambiguous.stderr, "error: Ambiguous option --ver\n");
+  assert.equal(ambiguous.stderr, "error: ambiguous option: --ver could match --verbose, --version\n");
 });

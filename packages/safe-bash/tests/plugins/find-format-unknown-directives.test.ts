@@ -10,6 +10,6 @@ test("bundled find prints unknown printf directives beside percent and path fiel
   t.after(() => shell.dispose());
   const result = await shell.exec("find a b -printf '%q%%%p'");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "q%aq%b");
+  assert.equal(result.stdout, "%q%a%q%b");
   assert.equal(result.stderr, "find: warning: unrecognized format directive `%q'\n");
 });

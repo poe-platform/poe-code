@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createPrintfCommand } from "../../../safe-bash-command-printf/src/index.js";
+import { createPrintfCommand } from "../../src/commands/printf/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { parseShell, ShellSyntaxError, ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";

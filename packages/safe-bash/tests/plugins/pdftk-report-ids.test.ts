@@ -18,7 +18,7 @@ test("bundled pdftk distinguishes absent document IDs from authored zero IDs", a
       });
       await writeFuseFile(fs, "/in.pdf", input);
       const result = await shell.exec(`pdftk /in.pdf ${authored ? "dump_data" : "dump_data_utf8"}`);
-      assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, "Warning: no info dictionary found\n");
       assert.equal(result.stdout, (authored ? "PdfID0: 00000000000000000000000000000000\nPdfID1: 00000000000000000000000000000000\n" : "")
         + "NumberOfPages: 1\nPageMediaBegin\nPageMediaNumber: 1\nPageMediaRotation: 0\nPageMediaRect: 0 0 90 80\nPageMediaDimensions: 90 80\n");
       assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);

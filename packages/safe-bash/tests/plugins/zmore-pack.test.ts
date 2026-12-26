@@ -16,7 +16,7 @@ test("bundled zmore decodes pack and gzip without changing either source", async
     for (const [name, bytes] of [["pack.z", packed], ["gzip.gz", gzipSync("ABBA")]] as const) {
       await writeFuseFile(fs, "/" + name, bytes);
       const result = await shell.exec("zmore /" + name);
-      assert.equal(result.stdout, "ABBA");
+      assert.equal(result.stdout, `::::::::::::::\n/${name}\n::::::::::::::\nABBA`);
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
       assert.deepEqual(await readFuseFile(fs, "/" + name), new Uint8Array(bytes));

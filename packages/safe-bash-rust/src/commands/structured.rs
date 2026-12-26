@@ -12334,10 +12334,11 @@ fn cmd_csvgrep(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let memory = budget.alloc_guard.scope();
     let mut cols_spec: Option<String> = None;
     let mut match_str: Option<String> = None;
     let mut regex_str: Option<String> = None;
-    let mut match_file: Option<String> = None;
+    let mut match_file = None;
     let mut invert = false;
     let mut any_match = false;
     let mut list_names = false;
@@ -12397,7 +12398,30 @@ fn cmd_csvgrep(
             }
             "-f" | "--file" if i + 1 < args.len() => {
                 i += 1;
-                match_file = Some(args[i].clone());
+                if let Err(error) = budget.tick_loop() {
+                    return err_out(&format!("csvgrep: {error}\n"), 1);
+                }
+                let path = &args[i];
+                let bytes = match collect_operand(fs, budget, &resolve_posix_path(cwd, path)) {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        if let Err(error) = budget.check_cancelled() {
+                            return err_out(&format!("csvgrep: {error}\n"), 1);
+                        }
+                        return err_out(
+                            &format!(
+                                "csvgrep: error: argument -f/--file: can't open '{path}': {error}\n"
+                            ),
+                            2,
+                        );
+                    }
+                };
+                let reservation = match memory.reserve_temporary(bytes.len()) {
+                    Ok(reservation) => reservation,
+                    Err(error) => return err_out(&format!("csvgrep: {error}\n"), 1),
+                };
+                // Validate every operand, retaining only the final file's values.
+                match_file = Some((bytes, reservation));
             }
             a if !a.starts_with('-') || a == "-" => files.push(a.to_string()),
             _ => {}
@@ -12437,7 +12461,6 @@ fn cmd_csvgrep(
     }
     // Admit the input, field storage and formatting copies before parsing. The
     // delimiter count is a conservative bound even inside quoted fields.
-    let memory = budget.alloc_guard.scope();
     let fields = text
         .chars()
         .filter(|&c| c == delim || c == '\n')
@@ -12488,32 +12511,26 @@ fn cmd_csvgrep(
         return ok_out(&out);
     }
 
-    let match_set: Option<BTreeSet<String>> = if let Some(ref mf) = match_file {
-        let full = resolve_posix_path(cwd, mf);
-        match collect_operand(fs, budget, &full) {
-            Ok(bytes) => {
-                if let Err(error) = memory.reserve(
-                    bytes
-                        .len()
-                        .saturating_mul(4 + std::mem::size_of::<String>()),
-                ) {
-                    return err_out(&format!("csvgrep: {error}\n"), 1);
-                }
-                let s = String::from_utf8_lossy(&bytes);
-                Some(
-                    s.lines()
-                        .map(|line| {
-                            // Python str.rstrip also removes information separators.
-                            line.trim_end_matches(|c: char| {
-                                c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-                            })
-                            .to_string()
-                        })
-                        .collect(),
-                )
-            }
-            Err(e) => return err_out(&format!("csvgrep: {mf}: {e}\n"), 1),
+    let match_set: Option<BTreeSet<String>> = if let Some((bytes, _reservation)) = match_file {
+        if let Err(error) = memory.reserve(
+            bytes
+                .len()
+                .saturating_mul(4 + std::mem::size_of::<String>()),
+        ) {
+            return err_out(&format!("csvgrep: {error}\n"), 1);
         }
+        let s = String::from_utf8_lossy(&bytes);
+        Some(
+            s.lines()
+                .map(|line| {
+                    // Python str.rstrip also removes information separators.
+                    line.trim_end_matches(|c: char| {
+                        c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+                    })
+                    .to_string()
+                })
+                .collect(),
+        )
     } else {
         None
     };

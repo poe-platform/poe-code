@@ -59,9 +59,14 @@ fn csvgrep_still_admits_losing_file_operands() {
             },
         )
         .unwrap();
-    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.exit_code, 2, "{result:?}");
     assert_eq!(result.stdout, "");
-    assert!(result.stderr.contains("csvgrep: missing:"), "{result:?}");
+    assert!(
+        result
+            .stderr
+            .contains("argument -f/--file: can't open 'missing'"),
+        "{result:?}"
+    );
     assert!(!result.used_typescript_bridge);
 
     assert_eq!(

@@ -42723,7 +42723,7 @@ fn eval_ss_formula_expr(expr: &str, rows: &[Vec<String>]) -> Option<f64> {
     None
 }
 
-fn split_top_level_formula_args(inner: &str) -> Vec<&str> {
+fn split_top_level_formula(inner: &str, separator: u8) -> Vec<&str> {
     let mut out = Vec::new();
     let bytes = inner.as_bytes();
     let mut start = 0usize;
@@ -42744,7 +42744,7 @@ fn split_top_level_formula_args(inner: &str) -> Vec<&str> {
             match bytes[i] {
                 b'(' => depth += 1,
                 b')' => depth -= 1,
-                b',' if depth == 0 => {
+                b if b == separator && depth == 0 => {
                     out.push(inner[start..i].trim());
                     start = i + 1;
                 }
@@ -42794,6 +42794,14 @@ fn eval_ss_formula_cond(cond: &str, rows: &[Vec<String>]) -> Option<bool> {
 
 fn eval_ss_formula_cell_str(expr: &str, rows: &[Vec<String>]) -> Option<String> {
     let s = expr.trim();
+    let parts = split_top_level_formula(s, b'&');
+    if parts.len() > 1 {
+        let mut value = String::new();
+        for part in parts {
+            value.push_str(&eval_ss_formula_cell_str(part, rows)?);
+        }
+        return Some(value);
+    }
     if s.starts_with('"') && s.ends_with('"') && s.len() >= 2 {
         return Some(s[1..s.len() - 1].replace("\"\"", "\""));
     }
@@ -42801,7 +42809,7 @@ fn eval_ss_formula_cell_str(expr: &str, rows: &[Vec<String>]) -> Option<String> 
     if let Some(rest) = upper.strip_prefix("IF") {
         let rest_orig = s[2..].trim();
         if rest_orig.starts_with('(') && rest_orig.ends_with(')') && rest.trim().starts_with('(') {
-            let args = split_top_level_formula_args(&rest_orig[1..rest_orig.len() - 1]);
+            let args = split_top_level_formula(&rest_orig[1..rest_orig.len() - 1], b',');
             if args.len() >= 2 {
                 let cond = eval_ss_formula_cond(args[0], rows)?;
                 let chosen = if cond {
@@ -42816,7 +42824,7 @@ fn eval_ss_formula_cell_str(expr: &str, rows: &[Vec<String>]) -> Option<String> 
     if let Some(rest) = upper.strip_prefix("ROUND") {
         let rest_orig = s[5..].trim();
         if rest_orig.starts_with('(') && rest_orig.ends_with(')') && rest.trim().starts_with('(') {
-            let args = split_top_level_formula_args(&rest_orig[1..rest_orig.len() - 1]);
+            let args = split_top_level_formula(&rest_orig[1..rest_orig.len() - 1], b',');
             if !args.is_empty() {
                 let val = eval_ss_formula_expr(args[0], rows)?;
                 let digits = args
@@ -42835,7 +42843,10 @@ fn eval_ss_formula_cell_str(expr: &str, rows: &[Vec<String>]) -> Option<String> 
             return Some(format_ss_number(val.abs()));
         }
     }
-    eval_ss_formula_expr(s, rows).map(format_ss_number)
+    eval_ss_formula_expr(s, rows).map(format_ss_number).or_else(|| {
+        let inner = s.strip_prefix('(')?.strip_suffix(')')?;
+        eval_ss_formula_cell_str(inner, rows)
+    })
 }
 
 impl WorkbookSheet {

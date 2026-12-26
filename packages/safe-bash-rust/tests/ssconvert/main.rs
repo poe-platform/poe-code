@@ -7,3 +7,4 @@ mod ssconvert_ods_comments;
 mod ssconvert_ods_headers;
 mod ssconvert_ods_number_formats;
 mod ssconvert_publication;
+mod ssconvert_spreadsheetml_concatenation;

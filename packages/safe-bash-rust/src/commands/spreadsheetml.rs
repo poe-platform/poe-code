@@ -250,6 +250,17 @@ mod tests {
     }
 
     #[test]
+    fn concatenation_is_evaluated_before_the_csv_exporter() {
+        let xml = format!(r#"<Workbook xmlns="{NAMESPACE}" xmlns:s="{NAMESPACE}"><Worksheet s:Name="S"><Table><Row><Cell s:Formula="=&quot;A&quot;&amp;&quot;B&quot;"><Data s:Type="String">CACHE</Data></Cell><Cell s:Formula="=&quot;A&amp;B&quot;"><Data s:Type="String">CACHE</Data></Cell></Row></Table></Worksheet></Workbook>"#);
+        let cached = read(xml.as_bytes(), 4096, false).unwrap();
+        assert_eq!(cached[0].rows[0], ["CACHE", "CACHE"]);
+        let calculated = read(xml.as_bytes(), 4096, true).unwrap();
+        assert_eq!(calculated[0].rows[0], ["AB", "A&B"]);
+        assert!(matches!(&calculated[0].typed.as_ref().unwrap().cells[&(0, 0)].value,
+            Some(xlsx::Value::Text(value)) if value == "AB"));
+    }
+
+    #[test]
     fn rejects_expanded_sparse_storage_and_foreign_roots() {
         let xml = format!(r#"<Workbook xmlns="{NAMESPACE}" xmlns:s="{NAMESPACE}"><Worksheet s:Name="S"><Table><Row s:Index="1000"><Cell><Data s:Type="Number">4</Data></Cell></Row></Table></Worksheet></Workbook>"#);
         assert_eq!(read(xml.as_bytes(), 1024, false).err().unwrap(), LIMIT);

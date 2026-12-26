@@ -7247,3 +7247,51 @@ and a format revision. Inspect `#selectJob`, `#jobGroup`, and job `processes`:
 a pipeline's coordinator is an implementation task, while the listed leader and
 `$!` use stage IDs. Group signalling must preserve stage handlers and avoid
 coordinator-induced duplicate/cancelled delivery. The 96-hour goal remains active.
+
+
+### Virtual kill delivery (2026-12-26)
+
+Implemented the pending signal builtin using AST frames. Each operand has a
+`before-kill` boundary; each selected virtual target has a
+`before-kill-delivery` boundary and a saved cursor. Completed deliveries are not
+repeated after restore. Controlled jobs include nested group members; pipeline
+coordinators are excluded so stages retain their handlers. Descendants are
+selected before owners, and the sender comes last. Signal-zero probes, numeric
+and named options, listings, partial success, STOP/CONT, reserved numeric signals
+32/33, and builtin resolution follow the recorded behavior. Snapshot format is
+now **150**. No host process signalling or consumer integration was added.
+
+TDD reproduced missing behavior, incorrect group selection, omitted nested
+members, invalid saved targets and numeric operand parsing before their fixes.
+The isolated exact-dependency build, lint, both type checks and **4,722 tests**
+passed. The new kill suite has **56 cases**, including every-boundary restore,
+bounded catalog streaming, live pause between stage deliveries, malformed
+snapshots, and cumulative quotas. Five fresh-Node scenarios passed across
+**520 restarts** (26 single-task, 199 pipeline, 207 group, 42 STOP/CONT, 46 partial
+success), preserving outputs, statuses, delivery order and restored ceilings.
+
+Local commit **62be96903c** was delivered as
+**f79bf419bfed069326217cd1b4bb2a4b88c870e0**. Remote-main ancestry and package-tree
+equality were verified, then the delivery worktree was removed. Owning publisher
+**51879793291 passed**, publishing **0.0.210**. Downloaded-artifact qualification
+is running; publication alone is not its result. Root **51879793250** remains
+pending/running and Pages **51879793170 was cancelled**.
+
+The prior BOM root **51876552809 passed**. Follow-up Pages **51877998281 passed**;
+its root **51877998419 failed** in the actionlint download (XML response executed
+as shell) and toolcraft-design-rust parity (URL controls, lazy blockquotes,
+setext heading indentation/multiline content). These failures are captured and
+remain follow-up work; no correction is claimed here. The 96-hour goal remains
+active until at least 2026-12-28 04:51:24 UTC.
+
+
+**0.0.210 downloaded-artifact qualification passed:** the installed tarball
+matches the exact source revision above and SHA-512
+`GhstLWwoiRm0FOSD6gJTnUYYt2XtoJdLWuQ06UG9BNLU8G4j5FXBqflgdYZA6BvE7GOPUCtal+yELan3y9xPMQ==`.
+Its 65 members contain runtime output, manifest, README and license only.
+**116 installed tests**, seven background-recovery scenarios, and the same five
+signal scenarios across another **520 fresh Node restarts** passed. The installed
+consumer and delivery worktree were removed after verification. No broader
+repository CI success is claimed; root **51879793250** was still running at
+01:54 UTC. Next work includes those reported CI defects and further command/job
+recovery coverage. The standalone package remains disconnected from consumers.

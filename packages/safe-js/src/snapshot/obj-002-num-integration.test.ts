@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 import { getFunctionMember } from "../interp/methods/function.js";
@@ -6,6 +5,7 @@ import { isSandboxClosure } from "../interp/values.js";
 import { hashSource } from "../parse/hash.js";
 import { parseModule } from "../parse/parser.js";
 import { restore as restoreDump } from "../restore.js";
+import { run } from "../run.js";
 import { EXECUTION_SEMANTICS, serializeSafeJSSnapshot } from "./dump-format.js";
 import { restore } from "./restore.js";
 import { serialize, type RuntimeSnapshotValue } from "./serialize.js";
@@ -17,15 +17,10 @@ describe.each(["interpreter", "dump"])("NUM → OBJ002 combined %s restoration",
     ["async function(first, ...rest) {}", 1],
     ["function*(first = 1, second) {}", 0]
   ])("retains sparse graph shape and source arity for %s", async (expression, length) => {
-    expect(runInNewContext(`(${expression}).length`, {}, { timeout: 1_000 })).toBe(length);
     const source = `const target = ${expression}; await 0;`;
     const module = parseModule(source);
-    const declaration = module.body[0];
     const statement = module.body[1];
-    if (declaration?.type !== "VariableDeclaration" || statement?.type !== "ExpressionStatement")
-      throw new Error("Expected declaration and await statement");
-    const closureNode = declaration.declarations[0]?.init;
-    if (closureNode?.nodeId === undefined || statement.expression.nodeId === undefined)
+    if (statement?.type !== "ExpressionStatement" || statement.expression.nodeId === undefined)
       throw new Error("Expected source node IDs");
     const metadata = { count: 7 };
     const rows = Object.assign(new Array<RuntimeSnapshotValue>(6), {
@@ -33,11 +28,9 @@ describe.each(["interpreter", "dump"])("NUM → OBJ002 combined %s restoration",
       raw: metadata,
       self: undefined as RuntimeSnapshotValue
     });
-    rows[1] = {
-      kind: "fn",
-      astNodeId: closureNode.nodeId,
-      capturedScopeId: "module"
-    };
+    const result = await run(source);
+    if (!result.ok) throw result.error;
+    rows[1] = result.snapshot.bindings.target;
     rows[4] = undefined;
     rows.self = rows;
     const input = {

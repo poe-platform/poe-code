@@ -249,6 +249,9 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "adoption-resolver": { bridge: "promise-adoption" }
 };
 const internalContinuationKinds = new Set(Object.values(internalContinuationReferences).flatMap(Object.values));
+const propertyMapHeapKinds: ReadonlySet<unknown> = new Set([
+  "object", "array", "regexp-iterator", "collection-iterator", "float32array", "typedarray"
+]);
 
 function validateDumpReferences(
   value: unknown,
@@ -257,7 +260,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "root" | "heap" | "heap-node" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "data" = "data",
+  role: "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -280,13 +283,13 @@ function validateDumpReferences(
   if (Array.isArray(value)) {
     value.forEach((entry, index) =>
       validateDumpReferences(entry, `${path}[${index}]`, depth + 1, state, heapIds, heap,
-        role === "scope-cells" ? "scope-cell" : "data")
+        role === "scope-cells" ? "scope-cell" : role === "scope-chain" ? "scope" : "data")
     );
     return;
   }
 
   const record = value as Record<string, unknown>;
-  if (record.kind === "ref") {
+  if (role !== "property-map" && record.kind === "ref") {
     const id = requireSafeInteger(record.id, `${path}.id`, 1);
     if (!heapIds.has(id)) fail("danglingReference", `${path}.id`, `unknown heap value ${id}`);
     const targetKind = String((heap[String(id)] as Record<string, unknown>).kind);
@@ -305,7 +308,10 @@ function validateDumpReferences(
   }
   for (const [key, entry] of Object.entries(record)) {
     const childRole = role === "root" && key === "heap" ? "heap" : role === "heap" ? "heap-node"
+      : role === "root" && key === "scopeChain" ? "scope-chain"
+      : (role === "root" || role === "scope") && key === "bindings" ? "property-map"
       : role === "heap-node" && key === "entries" && state.scopeResourceNodes?.has(record) ? "resource-state"
+      : role === "heap-node" && propertyMapHeapKinds.has(record.kind) && key === "entries" ? "property-map"
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
@@ -451,7 +457,7 @@ export function validateInterpreterSnapshot(
     if (scope.parentId !== undefined) {
       parentById.set(id, requireSnapshotId(scope.parentId, `${path}.parentId`));
     }
-    validateValue(requireRecord(scope.bindings, `${path}.bindings`), `${path}.bindings`, 1, state);
+    validateGenericValue(requireRecord(scope.bindings, `${path}.bindings`), `${path}.bindings`, 1, state, true);
   });
   for (const [id, parentId] of parentById) {
     if (!scopeIds.has(parentId))
@@ -526,7 +532,12 @@ export function validateInterpreterSnapshot(
     validateHeapValue(value, `$.heap${formatKey(key)}`, state, heap);
     validateSymbolEntries(requireRecord(value, `$.heap${formatKey(key)}`), `$.heap${formatKey(key)}`, state, heap);
   }
-  validateReferences(root, "$", 0, state, { heapIds, nodeById, promiseIds, scopeIds });
+  const propertyMaps = new Set<object>(scopes.map(scope => (scope as { bindings: object }).bindings));
+  for (const value of Object.values(heap)) {
+    const record = value as Record<string, unknown>;
+    if (propertyMapHeapKinds.has(record.kind) && record.entries !== undefined) propertyMaps.add(record.entries as object);
+  }
+  validateReferences(root, "$", 0, state, { heapIds, nodeById, promiseIds, scopeIds, propertyMaps });
   validateDumpReferences(root, "$", 0, state, heapIds, heap, "root");
   try { validateGuestHeapGraphs(heap); }
   catch (error) { fail("invalidValue", "$.heap", String(error)); }
@@ -620,6 +631,7 @@ function validateReferences(
     nodeById: ReadonlyMap<number, ParseResult>;
     promiseIds: Set<string | number>;
     scopeIds: Set<string | number>;
+    propertyMaps: Set<object>;
   }
 ): void {
   if (value === null || typeof value !== "object") return;
@@ -632,7 +644,7 @@ function validateReferences(
     return;
   }
   const record = value as Record<string, unknown>;
-  if (typeof record.kind === "string") {
+  if (!refs.propertyMaps.has(record) && typeof record.kind === "string") {
     if (record.kind === "ref") {
       const id = requireSafeInteger(record.id, `${path}.id`, 1);
       if (!refs.heapIds.has(id))
@@ -1037,10 +1049,11 @@ function validateGenericValue(
   value: unknown,
   path: string,
   depth: number,
-  state: ValidationState
+  state: ValidationState,
+  propertyMap = false
 ): void {
-  type Frame = { value: unknown; path: string; depth: number; key?: string } | { exit: object };
-  const pending: Frame[] = [{ value, path, depth }];
+  type Frame = { value: unknown; path: string; depth: number; key?: string; propertyMap?: boolean } | { exit: object };
+  const pending: Frame[] = [{ value, path, depth, propertyMap }];
   const ancestors = new WeakSet<object>();
   while (pending.length > 0) {
     const frame = pending.pop()!;
@@ -1099,7 +1112,7 @@ function validateGenericValue(
       }
     } else if (value !== null && typeof value === "object") {
       const record = value as Record<string, unknown>;
-      if (state.validateTaggedPayloads && isTaggedValueShape(record)) {
+      if (state.validateTaggedPayloads && !frame.propertyMap && isTaggedValueShape(record)) {
         validateTaggedValue(record, path, state);
       }
       const entries = state.dataPropertiesOnly
@@ -1117,7 +1130,8 @@ function validateGenericValue(
       }
       for (const [key, entry] of entries.reverse()) {
         const entryPath = `${path}${formatKey(key)}`;
-        pending.push({ value: entry, path: entryPath, depth: depth + 1, key });
+        pending.push({ value: entry, path: entryPath, depth: depth + 1, key,
+          propertyMap: !frame.propertyMap && propertyMapHeapKinds.has(record.kind) && key === "entries" });
       }
     } else if (
       !["boolean", "number"].includes(typeof value) &&

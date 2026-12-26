@@ -297,14 +297,8 @@ describe("serialize", () => {
           parentId: 1,
           bindings: {
             nested: {
-              items: [
-                "ok",
-                {
-                  kind: "fn",
-                  astNodeId: 12,
-                  capturedScopeId: 2
-                }
-              ]
+              kind: "ref",
+              id: 1
             }
           }
         }
@@ -326,13 +320,20 @@ describe("serialize", () => {
           moduleId: "git",
           operation: "commit",
           context: {
-            attempt: 1
+            kind: "ref",
+            id: 2
           }
         }
       ],
       moduleBindings: {
         git: "git",
         log: "log"
+      },
+      heap: {
+        "1": { kind: "object", nullPrototype: false, entries: {
+          items: ["ok", { kind: "fn", astNodeId: 12, capturedScopeId: 2 }]
+        } },
+        "2": { kind: "object", nullPrototype: false, entries: { attempt: 1 } }
       }
     });
   });
@@ -353,7 +354,8 @@ describe("serialize", () => {
       pendingPromises: [],
       moduleBindings: {}
     });
-    const payload = snapshot.scopeChain[0]?.bindings.payload as Record<string, unknown>;
+    expect(snapshot.scopeChain[0]?.bindings.payload).toEqual({ kind: "ref", id: 1 });
+    const payload = (snapshot.heap?.["1"] as { entries: Record<string, unknown> }).entries;
 
     expect(Object.hasOwn(payload, "__proto__")).toBe(true);
     expect(payload.__proto__).toBe("preserved");
@@ -407,11 +409,15 @@ describe("serialize", () => {
     );
 
     expect(inheritedClosureSnapshot.scopeChain[0]?.bindings.inheritedClosure).toEqual({
-      label: "plain closure-shaped object"
+      kind: "ref", id: 1
     });
     expect(inheritedPromiseSnapshot.scopeChain[0]?.bindings.inheritedPromise).toEqual({
-      label: "plain promise-shaped object"
+      kind: "ref", id: 1
     });
+    expect(inheritedClosureSnapshot.heap?.["1"]).toEqual({ kind: "object", nullPrototype: false,
+      entries: { label: "plain closure-shaped object" } });
+    expect(inheritedPromiseSnapshot.heap?.["1"]).toEqual({ kind: "object", nullPrototype: false,
+      entries: { label: "plain promise-shaped object" } });
   });
 
   it("rejects host references captured in serialized values", () => {
@@ -506,9 +512,7 @@ describe("serialize", () => {
               kind: "number",
               value: "-Infinity"
             },
-            plain: Object.assign(Object.create(null) as Record<string, unknown>, {
-              answer: 42
-            }),
+            plain: { kind: "ref", id: 1 },
             closure: {
               kind: "fn",
               astNodeId: 3,
@@ -539,6 +543,9 @@ describe("serialize", () => {
       ],
       moduleBindings: {
         time: "time"
+      },
+      heap: {
+        "1": { kind: "object", entries: { answer: 42 } }
       }
     });
   });
@@ -638,13 +645,13 @@ describe("serialize", () => {
       nullPrototype: false,
       entries: {
         nested: {
-          self: {
-            kind: "ref",
-            id: 1
-          }
+          kind: "ref",
+          id: 2
         }
       }
     });
+    expect(snapshot.heap?.["2"]).toEqual({ kind: "object", nullPrototype: false,
+      entries: { self: { kind: "ref", id: 1 } } });
   });
 
   it("serializes shared sandbox object references once", () => {

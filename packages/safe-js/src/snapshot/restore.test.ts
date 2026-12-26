@@ -705,6 +705,7 @@ describe("snapshot restore", () => {
             offset: 4,
             service: {
               reset: {
+                call: () => undefined,
                 kind: "fn",
                 astNodeId: closureNodeId,
                 capturedScopeId: "module"
@@ -755,6 +756,7 @@ describe("snapshot restore", () => {
               value: 7
             },
             reader: {
+              call: () => undefined,
               kind: "fn",
               astNodeId: arrowNodeId,
               capturedScopeId: "method-call"
@@ -802,6 +804,7 @@ describe("snapshot restore", () => {
             id: "module",
             bindings: {
               target: {
+                call: () => undefined,
                 kind: "fn",
                 astNodeId: getNodeIdByType(module, nodeType),
                 capturedScopeId: "module"
@@ -843,6 +846,7 @@ describe("snapshot restore", () => {
           id: "module",
           bindings: {
             factorial: {
+              call: () => undefined,
               kind: "fn",
               astNodeId: closureNodeId,
               capturedScopeId: "module"
@@ -893,6 +897,7 @@ describe("snapshot restore", () => {
           id: "module",
           bindings: {
             factorial: {
+              call: () => undefined,
               kind: "fn",
               astNodeId: closureNodeId,
               capturedScopeId: "module"
@@ -939,6 +944,7 @@ describe("snapshot restore", () => {
           bindings: {
             base: 40,
             add: {
+              call: () => undefined,
               kind: "fn",
               astNodeId: closureNodeId,
               capturedScopeId: "module"
@@ -982,6 +988,7 @@ describe("snapshot restore", () => {
           id: "module",
           bindings: {
             collect: {
+              call: () => undefined,
               kind: "fn",
               astNodeId: closureNodeId,
               capturedScopeId: "module"

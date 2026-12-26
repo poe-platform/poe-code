@@ -456,6 +456,7 @@ it("captures values before an asynchronous checkpoint write can observe later mu
     scheduler.onYield(() => ({sourceHash: "source", bindings: {state}}));
     state.count = 2;
     await scheduler.finish();
-    expect(writes).toEqual([{version: 2, sourceHash: "source", bindings: {state: {count: 1}}}]);
+    expect(writes).toEqual([{version: 2, sourceHash: "source", bindings: {state: {kind: "ref", id: 1}},
+      heap: {"1": {kind: "object", nullPrototype: false, entries: {count: 1}}}}]);
   } finally {clock.mockRestore();}
 });

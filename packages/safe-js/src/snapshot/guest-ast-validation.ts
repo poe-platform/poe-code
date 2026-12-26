@@ -90,7 +90,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
-    const callBoundary = ["CallExpression"].includes(String(node.type)) &&
+    const callBoundary = ["CallExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const checkpointBoundary = ((record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true || record.syncFrame !== undefined) &&
       (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration");
@@ -111,7 +111,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
         : frame.expressions;
-      if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number, {kind: "call", index: (node.arguments as unknown[]).length}]]);
+      if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
+        node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
+          : {kind: "call", index: (node.arguments as unknown[]).length}]]);
       if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
@@ -299,7 +301,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (expression.frame !== undefined) {
       const child = heap[String((expression.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((expression.callee as {id: number}).id)] as Record<string, unknown> | undefined;
-      if (Number(id) !== record.yieldNodeId || expected?.kind !== "call" ||
+      if (Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged") ||
           (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           callee?.kind !== "guest-function" || child.astNodeId !== callee.astNodeId ||
           (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||

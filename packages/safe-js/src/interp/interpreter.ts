@@ -1138,7 +1138,8 @@ async function evaluateTaggedTemplateExpression(
         kind: "normal", hasValue: true,
         value: await invokeSandboxClosure(tag,
           [templateObject(node.quasi, context.budget), ...values.value], context,
-          [...context.callStack, formatStackFrame(node, tag.name)], node.span, receiver)
+          [...context.callStack, formatStackFrame(node, tag.name)], node.span, receiver, false, undefined, false,
+          call.executeSyncFrame, call.state.frame)
       };
     } finally { release(); }
   };
@@ -5022,12 +5023,12 @@ function createCallContinuation(
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
-  const executeSyncFrame = kind !== "call" || context.checkpointRoot === undefined || context.generatorYield === undefined ||
+  const executeSyncFrame = kind === "new" || context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || origin === undefined || origin.node.async || ("generator" in origin.node && origin.node.generator)
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       state.frame = frame;
-      state.index = node.type === "CallExpression" ? node.arguments.length : state.index;
+      state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,

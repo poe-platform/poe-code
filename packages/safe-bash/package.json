@@ -642,12 +642,12 @@
           "portable": true
         },
         "safe-bash-command-git": {
-          "version": "0.0.107",
+          "version": "0.0.108",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "devDependencies": {
-            "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.87",
+            "@poe-code/git-rust": "npm:@poe-platform/git-rust@0.1.88",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.53",
             "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.46",

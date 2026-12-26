@@ -968,7 +968,7 @@ export class Interpreter {
     }
     for await (const value of this.run(ast, input)) yield { path: null, value };
   }
-  async set(input: Json, path: Path, value: Json | typeof deleted, depth = 0): Promise<Json> {
+  async set(input: Json, path: Path, value: Json | typeof deleted, depth = 0, owned?: WeakSet<object>): Promise<Json> {
     this.budget.step();
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
     if (depth === path.length) return value === deleted ? null : value;
@@ -986,19 +986,22 @@ export class Interpreter {
       if (input !== null && !Array.isArray(input)) throw new JqError("slice assignment requires an array");
       const array = input === null ? [] : input;
       const { start, end } = sliceBounds(array.length, key.start, key.end);
-      const replacement = await this.set(array.slice(start, end), path, value, depth + 1);
+      const replacement = await this.set(array.slice(start, end), path, value, depth + 1, owned);
       if (!(value === deleted && depth === path.length - 1) && !Array.isArray(replacement)) throw new JqError("slice assignment requires an array value");
       const items = value === deleted && depth === path.length - 1 ? [] : replacement as Json[];
       this.budget.collection(array.length - (end - start) + items.length);
-      return [...array.slice(0, start), ...items, ...array.slice(end)];
+      const result = [...array.slice(0, start), ...items, ...array.slice(end)];
+      owned?.add(result);
+      return result;
     }
     const previous = indexValue(input, key);
     const remove = value === deleted && depth === path.length - 1;
     if (typeof key === "string") {
       if (input !== null && !isObject(input)) throw new JqError("object assignment requires object or null");
-      const result = copyObject(input);
+      const result = input !== null && owned?.has(input) ? input : copyObject(input);
+      owned?.add(result);
       if (remove) removeKey(result, key);
-      else put(result, key, await this.set(previous, path, value, depth + 1));
+      else put(result, key, await this.set(previous, path, value, depth + 1, owned));
       this.budget.collection(objectKeys(result).length); return result;
     }
     if (key < 0) throw new JqError("Out of bounds negative array index");
@@ -1011,12 +1014,14 @@ export class Interpreter {
     const padding = remove ? 0 : Math.max(0, key - length);
     const minimumBytes = size ? 2 * size + 1 + 3 * padding : 2;
     if (minimumBytes > this.budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");
-    const result: Json[] = [];
-    if (input !== null) for (const item of input) { { const _p = this.budget.tickSync(); if (_p) await _p; } result.push(item); }
+    const result: Json[] = input !== null && owned?.has(input) ? input : [];
+    if (input !== null && result !== input) for (const item of input) { { const _p = this.budget.tickSync(); if (_p) await _p; } result.push(item); }
+    owned?.add(result);
+    invalidateCachedValueMetrics(result);
     if (remove) { if (key < result.length) result.splice(key, 1); }
     else {
       while (result.length <= key) { { const _p = this.budget.tickSync(); if (_p) await _p; } result.push(null); }
-      result[key] = await this.set(previous, path, value, depth + 1);
+      result[key] = await this.set(previous, path, value, depth + 1, owned);
     }
     return result;
   }
@@ -1117,22 +1122,23 @@ export class Interpreter {
     }
     if (name === "fromstream") {
       let result: Json = null;
+      // Only containers created for this document may be mutated. Event values
+      // remain borrowed, and ownership ends as soon as the document is emitted.
+      let owned = new WeakSet<object>();
       for await (const event of this.run(args[0]!, input)) {
         const pending = budget.tickSync(); if (pending) await pending;
         if (!Array.isArray(event)) continue;
         const path = event[0] ?? null;
         if (event.length === 2) {
-          // Reuse setpath's index normalization and resource accounting.
-          for await (const value of this.call("setpath", [
-            { kind: "literal", value: path },
-            { kind: "literal", value: event[1]! },
-          ], result)) result = value;
+          result = await this.set(result, await this.assignmentPath(path, result), event[1]!, 0, owned);
+          budget.value(result);
         }
         // A root leaf or the final top-level container ending completes a value.
         if (Array.isArray(path) && ((event.length === 2 && path.length === 0)
           || (event.length === 1 && path.length === 1))) {
           yield result;
           result = null;
+          owned = new WeakSet<object>();
         }
       }
       return;

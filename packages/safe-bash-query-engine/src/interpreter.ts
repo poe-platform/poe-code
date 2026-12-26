@@ -1079,7 +1079,36 @@ export class Interpreter {
     }
     await stableSort(expanded, this.budget, async (first, second) => -await compare(first, second, this.budget));
     let lastDeletion: Path | undefined;
-    for (const path of expanded) {
+    for (let index = 0; index < expanded.length; index++) {
+      const path = expanded[index]!;
+      // Consecutive sibling indexes can be compacted together. Keep slices and
+      // ancestor/descendant paths in their sorted order, as they can change the
+      // array seen by the next deletion.
+      const parent = path.slice(0, -1);
+      const key = path.at(-1);
+      if (typeof key === "number" && Number.isFinite(key)
+        && parent.every(key => typeof key !== "object")) {
+        const array = await this.read(result, parent);
+        if (Array.isArray(array)) {
+          const siblings: Json[][] = [[key]];
+          let next = index + 1;
+          for (; next < expanded.length; next++) {
+            const candidate = expanded[next]!;
+            const candidateKey = candidate.at(-1);
+            if (candidate.length !== path.length || typeof candidateKey !== "number"
+              || !Number.isFinite(candidateKey)
+              || await compare(parent, candidate.slice(0, -1), this.budget) !== 0) break;
+            this.budget.collection(siblings.length + 1);
+            siblings.push([candidateKey]);
+          }
+          if (siblings.length > 1) {
+            result = await this.set(result, parent, await delpaths(array, siblings, this.budget));
+            index = next - 1;
+            lastDeletion = expanded[index];
+            continue;
+          }
+        }
+      }
       if (!lastDeletion || await compare(lastDeletion, path, this.budget) !== 0) result = await this.set(result, path, deleted);
       lastDeletion = path;
     }

@@ -13,6 +13,7 @@ const source: readonly [number, CellValue][] = [
   [7, { kind: "boolean", value: true }], [8, { kind: "string", value: "2" }],
 ];
 it.each<[string, number | string]>([
+  ['=COUNTIF()', '#N/A'], ['=SUMIF(A1:A9)', '#N/A'], ['=AVERAGEIF(A1:A9,"alpha",B1:B9,1)', '#N/A'],
   ['=COUNTIF(A1:A9,"alpha")', 2], ['=COUNTIF(A1:A9,"alpha*")', 3],
   ['=COUNTIF(A1:A9,"")', 2], ['=COUNTIF(A1:A9,"=")', 1],
   ['=COUNTIF(A1:A9,D1)', 0], ['=COUNTIFS(A1:A9,D1)', 1],

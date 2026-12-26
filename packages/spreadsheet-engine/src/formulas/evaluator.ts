@@ -17,9 +17,10 @@ import { binary, blank, difference, error, numeric, numericResult, product, sum 
 import { snapshotRecords } from "@poe-code/spreadsheet-ast/model";
 import { cellValueFormat } from "../workbook/value-format.js";
 import type { ExternalFormulaRequest, FormulaRecalculationOptions } from "../formulas.js";
-import type { Reference, Matrix, Value, FunctionHost } from "./functions/types.js";
+import type { Reference, Matrix, Value, ResumableFunctionHost } from "./functions/types.js";
 import { callFunction } from "./functions/registry.js";
 import { filter } from "./functions/lookup.js";
+import { callConditionalMath } from "./functions/conditional-math.js";
 import { matchNumber } from "./functions/text.js";
 import { excelGrammar, indirectR1C1Grammar, gnumericGrammar } from "./conventions.js";
 
@@ -454,7 +455,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
               if (node.op === "intersection" && area.kind === "set") {
                 for (let i = area.values.length - 1; i >= 0; i--) pending.push(area.values[i]!);
               } else if (area.kind === "range" && area.sheets.length === 1) areas.push(area);
-              else return error("#VALUE!");
+              else return area.kind === "error" ? area : error("#VALUE!");
             }
           }
           const intersection = node.op === "intersection" || labels;
@@ -759,7 +760,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
 
       }
-      const host: FunctionHost = {
+      const host: ResumableFunctionHost = {
         book, context, position, array, tick,
         ...(typeof options === "object" && options.dialect ? { dialect: options.dialect } : {}),
         ...(onDiagnostic === undefined ? {} : { diagnostic: onDiagnostic }),
@@ -787,7 +788,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
       };
       if (activeCell && ["INDIRECT", "EXCEL.INDIRECT", "OFFSET", "EXCEL.OFFSET", "INDEX", "EXCEL.INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);
-      const result = node.name === "EXCEL.FILTER" ? resume(filter(node.args, host)) : callFunction(node.name, node.args, host);
+      const result = node.name === "EXCEL.FILTER" ? resume(filter(node.args, host))
+        : callConditionalMath(node.name, node.args, host) ?? callFunction(node.name, node.args, host);
       if (result) {
         trackRange(result);
         if (result.kind === "range" && activeCell) dynamicCells.add(activeCell);

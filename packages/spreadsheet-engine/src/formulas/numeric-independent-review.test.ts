@@ -4,7 +4,8 @@ import type { CapabilityContext } from "../contracts.js";
 import { nextAfter } from "./functions/floating-point.js";
 import { callFunction } from "./functions/registry.js";
 import { numericFunctionDescriptors } from "./numeric-function-descriptors.js";
-import type { FunctionHost } from "./functions/types.js";
+import type { ResumableFunctionHost } from "./functions/types.js";
+import { callConditionalMath } from "./functions/conditional-math.js";
 
 const context: CapabilityContext = {
   signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" },
@@ -61,16 +62,16 @@ it("steps across signed zero and the subnormal-normal boundary", () => {
   expect(nextAfter(2 ** -1022, 0)).toBe(2 ** -1022 - Number.MIN_VALUE);
 });
 
-const arityHost = { evaluate() { throw new Error("invalid arity evaluated an argument"); } } as unknown as FunctionHost;
+const arityHost = { evaluate() { throw new Error("invalid arity evaluated an argument"); } } as unknown as ResumableFunctionHost;
 const arityCases = Object.entries(numericFunctionDescriptors).filter(([, descriptor]) => descriptor.signature !== null).map(([name, descriptor]) => {
   const signature = descriptor.signature!, count = signature.split("|").join("").length;
   const nodes = Array.from({ length: count + 1 }, () => ({ start: 0, end: 1, kind: "literal" as const, value: { kind: "number" as const, value: 0 } }));
-  return { name, signature, result: callFunction(name, nodes, arityHost) };
+  return { name, signature, result: callConditionalMath(name, nodes, arityHost) ?? callFunction(name, nodes, arityHost) };
 });
 it.each(arityCases.filter(row => row.result !== undefined))(
   "rejects excess and missing arguments before evaluation for implemented fixed descriptor $name", ({ name, signature, result }) => {
     expect(result).toEqual({ kind: "error", value: "#N/A" });
-    if (signature.length && signature[0] !== "|") expect(callFunction(name, [], arityHost)).toEqual({ kind: "error", value: "#N/A" });
+    if (signature.length && signature[0] !== "|") expect(callConditionalMath(name, [], arityHost) ?? callFunction(name, [], arityHost)).toEqual({ kind: "error", value: "#N/A" });
   }
 );
 it.skip.each(arityCases.filter(row => row.result === undefined))(

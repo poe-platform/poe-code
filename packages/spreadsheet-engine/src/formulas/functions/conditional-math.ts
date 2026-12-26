@@ -1,9 +1,11 @@
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 import { blank, error, numericResult, sum } from "../values.js";
 import { criterion } from "./database.js";
-import type { FunctionHost, FunctionImplementation, Matrix, Reference, SpecialForm, Value } from "./types.js";
+import { functionDescriptors } from "../function-descriptors.js";
+import { evaluateFunctionArguments } from "./arguments.js";
+import type { FunctionImplementation, Matrix, Reference, ResumableFunctionHost, SpecialForm, Value } from "./types.js";
 
-function* aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: FunctionHost): Generator<() => Value, Value, Value> {
+function* aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: ResumableFunctionHost): Generator<() => Value, Value, Value> {
   if (name === "COUNTIF" && values.kind === "range") {
     let missing = values.sheets.length * (values.lastRow - values.firstRow + 1) * (values.lastColumn - values.firstColumn + 1), count = 0;
     for (const { sheet, row, column } of host.storedRangePositions(values)) {
@@ -69,9 +71,9 @@ function* aggregate(name: string, values: Value, ranges: readonly Value[], condi
   }
   return numericResult(sum(numbers, host.tick));
 }
-export const conditionalMathFunctions: Readonly<Record<string, FunctionImplementation>> = Object.fromEntries(["COUNTIF", "SUMIF", "AVERAGEIF"].map(name => [name, ((args, host) =>
-  host.resume(aggregate(name, args[2] ?? args[0]!, [args[0]!], [host.scalar(args[1]!)], host))) satisfies FunctionImplementation]));
-export const conditionalMathSpecialForms: Readonly<Record<string, SpecialForm>> = Object.fromEntries(["COUNTIFS", "SUMIFS", "AVERAGEIFS", "MINIFS", "MAXIFS"].map(name => [name, ((nodes, host) => {
+const conditionalMathFunctions: Readonly<Record<string, (args: Parameters<FunctionImplementation>[0], host: ResumableFunctionHost) => Value>> = Object.fromEntries(["COUNTIF", "SUMIF", "AVERAGEIF"].map(name => [name, (args: Parameters<FunctionImplementation>[0], host: ResumableFunctionHost) =>
+  host.resume(aggregate(name, args[2] ?? args[0]!, [args[0]!], [host.scalar(args[1]!)], host))]));
+const conditionalMathSpecialForms: Readonly<Record<string, (nodes: Parameters<SpecialForm>[0], host: ResumableFunctionHost) => Value>> = Object.fromEntries(["COUNTIFS", "SUMIFS", "AVERAGEIFS", "MINIFS", "MAXIFS"].map(name => [name, (nodes: Parameters<SpecialForm>[0], host: ResumableFunctionHost) => {
   const start = name === "COUNTIFS" ? 0 : 1;
   if (nodes.length < start || (nodes.length - start) % 2) return error("#VALUE!");
   let actual = start ? host.evaluate(nodes[0]!, true) : undefined;
@@ -85,4 +87,11 @@ export const conditionalMathSpecialForms: Readonly<Record<string, SpecialForm>> 
     conditions.push(condition.kind === "blank" ? { kind: "number", value: 0 } : condition);
   }
   return actual ? host.resume(aggregate(name, actual, ranges, conditions, host)) : error("#VALUE!");
-}) satisfies SpecialForm]));
+}]));
+
+export function callConditionalMath(name: string, nodes: Parameters<SpecialForm>[0], host: ResumableFunctionHost): Value | undefined {
+  const special = conditionalMathSpecialForms[name];
+  if (special) return special(nodes, host);
+  const implementation = conditionalMathFunctions[name];
+  return implementation ? evaluateFunctionArguments(functionDescriptors[name]!.signature!, nodes, host, args => implementation(args, host)) : undefined;
+}

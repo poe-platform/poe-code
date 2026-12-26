@@ -1,5 +1,5 @@
 {
-  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs. DOCX whitespace snapshots encode tabs and line breaks as w:tab/w:br and preserve edge spaces; native LibreOffice controls are recorded in soffice_rtf_tabs.rs and soffice_html_line_breaks.rs. All other archive members and XML bytes are unchanged.",
+  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs. DOCX whitespace snapshots encode tabs and line breaks as w:tab/w:br and preserve edge spaces; native LibreOffice controls are recorded in soffice_rtf_tabs.rs and soffice_html_line_breaks.rs. All other archive members and XML bytes are unchanged. The lists.html DOCX snapshot retains editable nested bullets, verified against recorded LibreOffice numbering in soffice_html_bullets.rs.",
   "cases": [
     {
       "name": "breaks.html-cat",
@@ -472,7 +472,7 @@
       "stdout": "convert /lists.html -> /converted/lists.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/lists.docx",
-      "sha256": "0537a1efcc43c8ba087d66044a5236587649c260e5dd2ffc80d423721d1ab9bd"
+      "sha256": "8f7e3599a859967d9a07fe2e4f226250153f8d558984af7d78d3f6eadd2eeb26"
     },
     {
       "name": "lists.html-pdf",

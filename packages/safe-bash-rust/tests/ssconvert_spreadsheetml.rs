@@ -3,6 +3,53 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn spreadsheetml_if_omitted_false_and_short_circuiting_when_recalculating() {
+    for (formula, recalculated) in [
+        ("IF(0,7)", "FALSE\n"),
+        ("IF(1,7)", "7\n"),
+        ("IF(0,7,0)", "0\n"),
+        ("IF(1=1,&quot;OK&quot;,1/0)", "OK\n"),
+        ("IF(0,1/0)", "FALSE\n"),
+        ("IF(0,1/0,7)", "7\n"),
+        ("IF(1,IF(0,7),1/0)", "FALSE\n"),
+    ] {
+        let input = format!(
+            r#"<?xml version='1.0' encoding='utf-8'?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1" ss:Formula="={formula}"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#
+        );
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            &*fs,
+            b"/input.xml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for (option, expected) in [("", "-777\n"), ("--recalc", recalculated)] {
+            let result = shell.exec(&format!("ssconvert {option} -I Gnumeric_Excel:excel_xml -T Gnumeric_stf:stf_csv /input.xml /output.csv")).unwrap();
+            assert!(!result.used_typescript_bridge, "{result:?}");
+            assert_eq!(result.exit_code, 0, "{formula} {option}: {result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "");
+            let output =
+                run_fuse_future(read_fuse_file(&*fs, b"/output.csv", &Default::default())).unwrap();
+            assert_eq!(output, expected.as_bytes(), "{formula} {option}");
+            let original =
+                run_fuse_future(read_fuse_file(&*fs, b"/input.xml", &Default::default())).unwrap();
+            assert_eq!(original, input.as_bytes());
+        }
+    }
+}
+
+#[test]
 fn spreadsheetml_sum_propagates_range_errors_when_recalculating() {
     let input = r#"<?xml version='1.0' encoding='utf-8'?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1"><Data ss:Type="Error">#N/A</Data></Cell><Cell ss:Index="2"><Data ss:Type="Number">2</Data></Cell><Cell ss:Index="3" ss:Formula="=SUM(RC[-2]:RC[-1])"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#;

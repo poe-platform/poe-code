@@ -8,7 +8,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string } | { kind: 'line'; value: string } | { kind: 'subshell'; value: string; level: number };
+export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
@@ -23,7 +23,7 @@ export function associativeHash(key: Value): number {
 }
 
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
-  if (value === undefined || typeof value === 'object' && !Array.isArray(value) && value.kind === 'unset') return [];
+  if (value === undefined || typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.unassigned)) return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
   if (value.kind === 'pid') return [['0', value.value = value.pid]];
   if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
@@ -59,7 +59,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'line' ? value.value : readElement(value, '0', work);
+  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
@@ -100,6 +100,7 @@ export function writeVariable(variables: Variables, name: string, value: Variabl
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (isArrayVariable(previous) && previous.callStack) return;
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'line' || previous.kind === 'pid') && (typeof value === 'string' || Array.isArray(value))) {
+    delete previous.unassigned;
     if (previous.kind === 'pid') delete previous.exported;
     return;
   }

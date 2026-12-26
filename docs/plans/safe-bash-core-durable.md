@@ -8633,3 +8633,41 @@ or associative array with exactly the original zero element, while retaining
 readonly protection. Altered values, keys, empty arrays and extra elements reject.
 All **114 targeted tests**, lint and both typechecks pass. Build and fresh-process
 recovery of these ten recordings are being verified. Snapshot format remains 179.
+
+
+Identity publisher **51945886846** released **0.0.248** and exact root CI
+**51945886868** passed. The downloaded artifact matched its source revision and
+SHA-512, passed **178 installed tests**, seven background-recovery scenarios and
+all **29 installed fresh-process scenarios / 1,333 restarts**. The consumer was
+removed.
+
+Parent-PID array recovery local **98fc67cc9dd** reached remote main as
+**a2e8958112f194279aaca9d0792424620a2dbd35**. Exact package and plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. Publisher
+**51946404397** released **0.0.249**, and root CI **51946404518** passed. Build and
+all **10 local fresh-process scenarios / 342 restarts** passed. The downloaded
+artifact matched its source revision and SHA-512, passed **36 installed tests**,
+seven background scenarios and all **10 installed fresh-process scenarios / 342
+restarts**. Its consumer was removed.
+
+### Inherited local declarations (2026-12-26, implementing)
+
+Thirty Bash stdin recordings exposed missing `local -I`, `declare -I` and
+`typeset -I`: all **60 initial tests failed**. The matrix now covers 58 recordings
+uninterrupted and with restore at every boundary. It covers scalar/array copying,
+integer/export attributes, nameref exclusion, repeated locals, temporary prefixes,
+compound assignment, nested functions and special bindings. Both `-I` and `+I`
+select inheritance in Bash. Global declarations ignore the local-copy effect.
+
+Format **180** retains inheritance on declaration frames. Local copies preserve
+values and attributes without sharing mutable arrays with callers. Extra cases
+caught associative compound assignment initially selecting indexed mode and unset
+inherited special bindings losing their getter/setter behavior; both are fixed.
+Special variable records now retain whether a local value is assigned. A signal
+at the declaration boundary updates the binding before the local copy is taken.
+Four recovery tests cover that ordering, forged inheritance and malformed special
+binding flags.
+
+The complete **8,812-test** package suite and four additional recovery tests pass.
+Final lint, both typechecks and build pass. The 31 fresh-process scenarios are
+being verified. The inheritance change has not been published yet. The 96-hour goal remains active.

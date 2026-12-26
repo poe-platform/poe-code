@@ -352,7 +352,8 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       await printer.event("end", { path: data(pathBytes(target.label)), binary_offset: state.binaryOffset, stats: totals });
     }
   }
-  return { found, stats: totals };
+  // JSON summaries aggregate only searches that emitted begin/end events.
+  return { found, stats: args.mode === "json" && !begun ? stats() : totals };
 }
 
 

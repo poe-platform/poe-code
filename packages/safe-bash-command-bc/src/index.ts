@@ -692,7 +692,7 @@ class BcParser {
     throw new SyntaxError("expected statement separator");
   }
 
-  private async parseStmt(inLoop = false): Promise<Stmt> {
+  private async parseStmt(inLoop = false, functionBody = false): Promise<Stmt> {
     if ((await this.peek())?.type === "comment") {
       await this.next();
       return { kind: "block", stmts: [] };
@@ -707,6 +707,20 @@ class BcParser {
     }
     if (await this.matchPunct("{")) {
       const stmts: Stmt[] = [];
+      while ((await this.peek())?.newline) await this.next();
+      if (functionBody && await this.matchId("auto")) {
+        const names: { name: string; array: boolean }[] = [];
+        while (true) {
+          const p = await this.next();
+          if (p?.type !== "id") throw new SyntaxError("expected variable name in auto");
+          const array = await this.matchPunct("[");
+          if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in auto");
+          names.push({ name: p.name ?? "", array });
+          if (!(await this.matchPunct(","))) break;
+        }
+        stmts.push({ kind: "auto", names });
+        await this.requireSeparator();
+      }
       while (true) {
         while (await this.matchPunct(";")) { /* Consume statement separators. */ }
         if (await this.matchPunct("}")) break;
@@ -742,7 +756,7 @@ class BcParser {
       const previousVoid = this.voidFunction;
       this.voidFunction = isVoid;
       try {
-        const body = await this.parseStmt();
+        const body = await this.parseStmt(false, true);
         const statements = body.kind === "block" ? body.stmts : [body];
         const autos = statements.flatMap(stmt => stmt.kind === "auto" ? stmt.names : []);
         const scalars = new Set<string>(), arrays = new Set<string>();
@@ -756,18 +770,7 @@ class BcParser {
         this.voidFunction = previousVoid;
       }
     }
-    if (await this.matchId("auto")) {
-      const names: { name: string; array: boolean }[] = [];
-      while (true) {
-        const p = await this.next();
-        if (p?.type !== "id") throw new SyntaxError("expected variable name in auto");
-        const array = await this.matchPunct("[");
-        if (array && !(await this.matchPunct("]"))) throw new SyntaxError("expected ']' in auto");
-        names.push({ name: p.name ?? "", array });
-        if (!(await this.matchPunct(","))) break;
-      }
-      return { kind: "auto", names };
-    }
+    if (await this.matchId("auto")) throw new SyntaxError("auto outside initial function declaration");
     if (await this.matchId("if")) {
       if (!(await this.matchPunct("("))) throw new SyntaxError("expected '(' after if");
       const cond = await this.parseExpr(true);

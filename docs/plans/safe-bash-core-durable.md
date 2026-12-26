@@ -8615,6 +8615,21 @@ nested substitutions and synchronous scopes inside background tasks. EXIT handle
 are skipped during that cancellation. The complete **8,674 package tests** pass.
 
 The first 25 fresh-process scenarios passed, including independent export-cache
-recovery, STOP/CONT/KILL and one host effect without replay. The final build and
-29-scenario fresh-process run include the saved-ancestor KILL correction. No
-identity release has been made yet. The 96-hour goal remains active.
+recovery, STOP/CONT/KILL and one host effect without replay. The final build, lint and both typechecks pass. All **29 final fresh-process
+scenarios / 1,333 restarts** passed, including the saved-ancestor KILL correction.
+Local **32501a21dac** reached remote main as
+**65dfcfb076f31862f056e50db0d77ae2591c6473**. Exact package and plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. Publisher
+**51945886846** and root CI **51945886868** are running. The 96-hour goal remains active.
+
+### Readonly parent PID array recovery (2026-12-26, implementing)
+
+Ten additional recorded Bash cases cover PID array conversion, nameref rejection,
+readonly attribute retention and local declaration failures. Both `declare -a PPID`
+and `declare -A PPID` preserve its readonly value, and uninterrupted execution
+already matched Bash. **Two restored cases failed** because snapshot validation
+required a scalar parent PID. The validator now accepts the initialized indexed
+or associative array with exactly the original zero element, while retaining
+readonly protection. Altered values, keys, empty arrays and extra elements reject.
+All **114 targeted tests**, lint and both typechecks pass. Build and fresh-process
+recovery of these ten recordings are being verified. Snapshot format remains 179.

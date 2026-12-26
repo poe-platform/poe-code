@@ -239,22 +239,25 @@ pub(super) fn rtf_blocks(
         Block::Text(text.to_owned(), heading, styles)
     };
     let mut start = 0;
-    for (end, kind) in rendered.sections {
-        // A section terminates the current paragraph, including an empty one
-        // after an explicit \par. Keep its metadata separate from visible text.
+    for (end, kind) in rendered.breaks {
+        // Page and section breaks terminate even an empty paragraph after \par.
+        // Keep their metadata separate from visible text.
         let mut offset = start;
         for line in rendered.text[start..end].split('\n') {
             blocks.push(paragraph(line, offset, blocks.is_empty()));
             offset += line.len() + 1;
         }
-        blocks.push(Block::SectionBreak(kind));
+        blocks.push(match kind {
+            crate::commands::structured::RtfBreak::Page => Block::PageBreak,
+            crate::commands::structured::RtfBreak::Section(kind) => Block::SectionBreak(kind),
+        });
         start = end;
     }
     for line in rendered.text[start..].split_terminator('\n') {
         blocks.push(paragraph(line, start, blocks.is_empty()));
         start += line.len() + 1;
     }
-    if matches!(blocks.last(), Some(Block::SectionBreak(_))) {
+    if matches!(blocks.last(), Some(Block::PageBreak | Block::SectionBreak(_))) {
         blocks.push(Block::Text(String::new(), false, Vec::new()));
     }
     Ok(blocks)

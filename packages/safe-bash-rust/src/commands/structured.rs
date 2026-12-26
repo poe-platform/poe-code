@@ -9764,9 +9764,14 @@ fn gnu_latex_remap(code: u32) -> Option<&'static str> {
     }
 }
 
+pub(super) enum RtfBreak {
+    Page,
+    Section(&'static str),
+}
+
 pub(super) struct RenderedRtf {
     pub(super) text: String,
-    pub(super) sections: Vec<(usize, &'static str)>,
+    pub(super) breaks: Vec<(usize, RtfBreak)>,
     pub(super) bold: Vec<std::ops::Range<usize>>,
 }
 
@@ -9930,7 +9935,7 @@ fn render_rtf_events(
         }
         return Ok(RenderedRtf {
             text: out,
-            sections: Vec::new(),
+            breaks: Vec::new(),
             bold: Vec::new(),
         });
     }
@@ -9962,7 +9967,8 @@ fn render_rtf_events(
     let mut run_style = Style::default();
     let mut out = String::new();
     let mut has_event = false;
-    let mut sections = Vec::new();
+    let mut breaks = Vec::new();
+    let mut section = None;
     let mut bold: Vec<std::ops::Range<usize>> = Vec::new();
 
     let styled = |text: &str,
@@ -10185,11 +10191,17 @@ fn render_rtf_events(
                     )?);
                 }
                 match name.as_str() {
-                    "sect" if !html => sections.push((out.len(), "nextPage")),
+                    "page" if !html => breaks.push((out.len(), RtfBreak::Page)),
+                    "sect" if !html => {
+                        section = Some(breaks.len());
+                        breaks.push((out.len(), RtfBreak::Section("nextPage")));
+                    }
                     "sectd" | "sbkpage" | "sbknone" | "sbkcol" | "sbkeven" | "sbkodd" if !html => {
                         // RTF section properties after \sect describe the new
                         // section's start; DOCX stores it on the preceding paragraph.
-                        if let Some((_, kind)) = sections.last_mut() {
+                        if let Some((_, RtfBreak::Section(kind))) =
+                            section.and_then(|i| breaks.get_mut(i))
+                        {
                             *kind = match name.as_str() {
                                 "sbknone" => "continuous",
                                 "sbkcol" => "nextColumn",
@@ -10300,7 +10312,7 @@ fn render_rtf_events(
     }
     Ok(RenderedRtf {
         text: out,
-        sections,
+        breaks,
         bold,
     })
 }

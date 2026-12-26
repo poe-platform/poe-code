@@ -220,7 +220,7 @@ describe("language feature interactions", () => {
 
   it("halts deep recursion and tight loops under small budgets", async () => {
     await expect(
-      run("function recurse() { return recurse(); } return recurse();", {
+      run("function recurse() { return 1 + recurse(); } return recurse();", {
         budget: new Budget({ maxCallDepth: 8 })
       })
     ).rejects.toMatchObject({

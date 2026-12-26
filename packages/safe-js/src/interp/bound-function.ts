@@ -1,3 +1,4 @@
+import {TailCallHandoff} from "./tail-call.js";
 import { createSandboxClosure, registerClosureCaptureCollector, type SandboxClosure } from "./values.js";
 import { boundFunctionStates, type BoundFunctionState } from "./bound-function-state.js";
 import type { FunctionMethodOptions } from "./methods/function.js";
@@ -16,11 +17,9 @@ export function createBoundFunction(
     length,
     boundTarget: state.target,
     retainedValues,
-    call: (args, context) => {
+    call: (args) => {
       const values = [...state.args, ...args];
-      return context?.invokeClosure === undefined
-        ? callClosure(state.target, values, context?.stack ?? [], state.thisValue, undefined, undefined, context)
-        : context.invokeClosure(state.target, values, state.thisValue, undefined, undefined, true);
+      return new TailCallHandoff(state.target, state.thisValue, values);
     },
     ...(state.target.construct === undefined ? {} : {
       construct: (args, context) => callClosure(state.target, [...state.args, ...args], context?.stack ?? [],

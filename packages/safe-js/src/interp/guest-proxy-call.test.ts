@@ -6,7 +6,6 @@ import { createBuiltinBindings } from "./globals.js";
 import { createGuestProxy, revokeGuestProxy } from "./guest-proxy.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject } from "./values.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
-import { callGuestProxy } from "./guest-proxy-call.js";
 
 it.each([
   'const p=wrap((a,b)=>a+b,{});return [typeof p,p(2,3)]',
@@ -47,14 +46,14 @@ it("keeps callable identity after revocation and rejects invocation", async () =
   const proxy = createGuestProxy(createSandboxClosure({ call: () => 7 }), {});
   revokeGuestProxy(proxy);
   expect(isSandboxClosure(proxy)).toBe(true);
-  await expect(callGuestProxy(proxy, [], new Budget(), directContext, undefined)).rejects.toThrow(TypeError);
+  await expect(invokeBuiltinClosure(proxy as SandboxClosure, [], new Budget(), directContext, undefined)).rejects.toThrow(TypeError);
 });
 
 it("bounds nested call forwarding and releases retained arguments", async () => {
   const budget = new Budget({ maxSteps: 20 });
   let proxy: SandboxObject | SandboxClosure = createSandboxClosure({ call: () => 7 });
   for (let index = 0; index < 30; index++) proxy = createGuestProxy(proxy, {});
-  await expect(callGuestProxy(proxy, [{}], budget, directContext, {}))
+  await expect(invokeBuiltinClosure(proxy as SandboxClosure, [{}], budget, directContext, {}))
     .rejects.toMatchObject({ code: 'budgetExceeded', budget: 'steps' });
   expect([...budget.retainedValues()]).toEqual([]);
 });
@@ -68,10 +67,10 @@ it("retains arguments and receiver during apply and allocates a fresh argument l
     expect(actualReceiver).toBe(receiver);
     expect(list).toEqual(args);
     expect(list).not.toBe(args);
-    expect([...budget.retainedValues()]).toEqual(expect.arrayContaining([entry, receiver, list]));
+    expect([...budget.retainedValues()]).toEqual(expect.arrayContaining([receiver, list]));
     throw 43;
   } }) };
   const proxy = createGuestProxy(target, handler);
-  await expect(callGuestProxy(proxy, args, budget, directContext, receiver)).rejects.toBe(43);
+  await expect(invokeBuiltinClosure(proxy as SandboxClosure, args, budget, directContext, receiver)).rejects.toBe(43);
   expect([...budget.retainedValues()]).toEqual([]);
 });

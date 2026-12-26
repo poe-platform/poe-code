@@ -1,3 +1,5 @@
+import {invokeRawClosure} from "./interp/values.js";
+import {runCallTrampoline} from "./interp/tail-call.js";
 import {coerceThrownValue} from "./interp/exceptions.js";
 import {createInputPromiseBinding, prepareReplayInputs, reconnectEntryInputPromises} from "./snapshot/replay-inputs.js";
 import {callEntryPoint} from "./entry-point.js";
@@ -11,7 +13,7 @@ import {hashParsedAst} from "./parse/hash.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 import { types } from "#safe-js-platform";
 import { guestProxyStates } from "./interp/guest-proxy.js";
-import { callGuestProxy } from "./interp/guest-proxy-call.js";
+import { prepareGuestProxyCall } from "./interp/guest-proxy-call.js";
 import { sandboxGetProperty } from "./interp/guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./interp/builtin-call.js";
 import { Budget, SandboxError } from "./interp/budget.js";
@@ -881,11 +883,10 @@ class RealmState {
               invokeClosure: (target, args, receiver, construct, newTarget) =>
                 invokeBuiltinClosure(target, args, this.budget, callerContext, receiver, construct, newTarget)
             };
-            const value = await (guestProxyStates.has(closure)
-              ? callGuestProxy(closure, values[1] as SandboxValue[], this.budget, bridge, values[0])
-              : closure.call(values[1] as SandboxValue[], {
-                thisValue: values[0], compilation: this.compilation, stack: []
-              }));
+            const value = await runCallTrampoline({callee: closure, args: values[1] as SandboxValue[], thisValue: values[0]}, target =>
+              guestProxyStates.has(target.callee)
+                ? prepareGuestProxyCall(target.callee, target.args, this.budget, bridge, target.thisValue)
+                : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
             if (journal !== undefined && index !== undefined && isSandboxPromise(value)) {
               journal.callbacks.outcomes[index] = {pending: value};
               record.continuation = value;

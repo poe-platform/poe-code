@@ -21,7 +21,7 @@ it.each([
     snapshot = JSON.parse(await dump(original));
     expect(snapshot.execution).toBeDefined();
     expect(Object.values(snapshot.heap ?? {}).some((node: any) => Object.values(node.expressionStates ?? {}).some(
-      (state: any) => state.kind === "tagged" && state.frame !== undefined))).toBe(true);
+      (state: any) => (state.kind === "tagged" || state.kind === "call" && state.tail === true) && state.frame !== undefined))).toBe(true);
   }
   finally {original.resume();}
   expect(await original).toMatchObject({ok: true, returnValue: expected});

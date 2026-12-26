@@ -85,7 +85,7 @@ export function enqueueAsyncGeneratorRequest(generator: SandboxGenerator, method
   if (startsRequest) {
     driver.phase = "running";
     const active = driver;
-    void runAsyncPrefix<SandboxValue | void>(() => context?.executeSyncFrame === undefined
+    void runAsyncPrefix<import("./tail-call.js").InvocationResult | void>(() => context?.executeSyncFrame === undefined
       ? advanceAsyncGenerator(active, method, value, budget, context)
       : context.executeSyncFrame(generator, {type: method === "next" ? "normal" : method, value})).then(
       () => completePrefix?.(),

@@ -19,7 +19,7 @@ import { isSandboxClosure, type SandboxCallContext, type SandboxValue } from "./
 export type ResourceScopeState = {
   resources: AsyncDisposableResource[];
   cleanup?: AsyncCleanupState;
-  completion?: Omit<CompletionResult, "stackFrames"> & {stackFrames?: string[]};
+  completion?: Omit<CompletionResult, "stackFrames" | "tailCall"> & {stackFrames?: string[]};
 };
 
 export function resourceSuspension(context: AsyncSuspensionContext, node: ParseResult): {awaitResource?: (value: SandboxValue) => Promise<SandboxValue>; resumeResource?: boolean} {
@@ -96,7 +96,9 @@ export async function evaluateResourceScope<TError>(scope: Scope, budget: Budget
   const state = scope.resourceState;
   if (state === undefined || (state.resources.length === 0 && state.cleanup === undefined)) return completion;
   if (completion.kind === "error") return completion;
-  state.completion = {...completion, ...(completion.stackFrames === undefined ? {stackFrames: undefined} : {stackFrames: [...completion.stackFrames]})};
+  if (completion.tailCall !== undefined) throw new TypeError("Tail call with pending resource cleanup.");
+  const {tailCall: ignoredTailCall, ...savedCompletion} = completion;
+  state.completion = {...savedCompletion, ...(completion.stackFrames === undefined ? {stackFrames: undefined} : {stackFrames: [...completion.stackFrames]})};
   const release = retainValues(budget, () => [state]);
   try {
     if (state.cleanup === undefined) {

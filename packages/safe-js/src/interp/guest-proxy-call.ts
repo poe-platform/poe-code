@@ -1,13 +1,13 @@
 import type { Budget } from "./budget.js";
 import { isSandboxClosure, type SandboxCallContext, type SandboxValue } from "./values.js";
 import { requireActiveGuestProxy, withGuestProxyTrap } from "./guest-proxy.js";
-import { invokeBuiltinClosure } from "./builtin-call.js";
+import {TailCallHandoff} from "./tail-call.js";
 import { retainValues } from "./resources.js";
 
-export async function callGuestProxy(
+export async function prepareGuestProxyCall(
   proxy: object, args: readonly SandboxValue[], budget: Budget,
   context: SandboxCallContext | undefined, thisValue: SandboxValue
-): Promise<SandboxValue> {
+): Promise<TailCallHandoff> {
   if (!isSandboxClosure(proxy)) throw new TypeError("Proxy target is not callable.");
   requireActiveGuestProxy(proxy);
   budget.visitNode();
@@ -16,10 +16,10 @@ export async function callGuestProxy(
   try {
     return await withGuestProxyTrap(proxy, "apply", budget, context, async ({ target, handler, trap }) => {
       if (!isSandboxClosure(target)) throw new TypeError("Proxy target is not callable.");
-      if (trap === undefined) return invokeBuiltinClosure(target, args, budget, context, thisValue);
+      if (trap === undefined) return new TailCallHandoff(target, thisValue, args);
       budget.allocateArrayLength(args.length);
       argumentsList = [...args];
-      return invokeBuiltinClosure(trap, [target, thisValue, argumentsList], budget, context, handler);
+      return new TailCallHandoff(trap, handler, [target, thisValue, argumentsList]);
     });
   } finally {
     release();

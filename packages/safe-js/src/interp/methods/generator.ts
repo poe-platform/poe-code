@@ -1,3 +1,4 @@
+import {TailCallHandoff} from "../tail-call.js";
 import { generatorIterator } from "../iteration.js";
 import { enqueueAsyncGeneratorRequest } from "../async-generator-driver.js";
 import { getGeneratorOrigin } from "../closure-origin.js";
@@ -47,7 +48,9 @@ export function callGeneratorMethod(
     if (!async && context?.executeSyncFrame !== undefined) {
       if (target.state === "running" || getGeneratorOrigin(target)?.checkpoint)
         throw new TypeError("Generator is already executing.");
-      return await context.executeSyncFrame(target, {type: method === "next" ? "normal" : method, value});
+      const result = await context.executeSyncFrame(target, {type: method === "next" ? "normal" : method, value});
+      if (result instanceof TailCallHandoff) throw new TypeError("Invalid generator tail completion.");
+      return result;
     }
     const iterator = generatorIterator(target, budget, context);
     const result = await iterator[method]!(value);

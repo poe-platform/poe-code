@@ -1,3 +1,4 @@
+import {TailCallHandoff} from "./tail-call.js";
 import type { ClassElement, ClassNode } from "../parse.js";
 import { getFunctionRealmPrototype, registerFunctionRealm, inheritExecution } from "./function-realm.js";
 import { getFunctionLength } from "../parse/bindings.js";
@@ -218,6 +219,7 @@ export function createClassConstructor(
             finally {constructionFrames.delete(state);}
           }
         });
+        if (result instanceof TailCallHandoff) { result.construction = construction as unknown as SandboxValue; return result; }
         return finishClassConstruction(state, derived, result);
       } finally {
         state.activeCalls--;

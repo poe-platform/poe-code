@@ -55,6 +55,7 @@ export type { SandboxErrorName } from "../error/shape.js";
 export type CompletionKind = "normal" | "return" | "throw" | "break" | "continue";
 
 export type CompletionResult = {
+  tailCall?: import("./tail-call.js").TailCallHandoff;
   kind: CompletionKind;
   hasValue: boolean;
   span?: ErrorSourceSpan;

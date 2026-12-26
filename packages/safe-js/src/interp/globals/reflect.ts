@@ -1,3 +1,4 @@
+import {TailCallHandoff, type InvocationResult} from "../tail-call.js";
 import type { Budget } from "../budget.js";
 import { isGuestHostObject } from "../host-capabilities.js";
 import { sandboxIsExtensible, sandboxPreventExtensions } from "../guest-proxy-extensibility.js";
@@ -20,7 +21,7 @@ import { callFunctionMethod } from "../methods/function.js";
 const nativeReflectPropertyNames = Object.getOwnPropertyNames(Reflect);
 
 export function createReflectGlobal(realmBudget: Budget): SandboxObject {
-  const methods: Record<string, { length: number; call(args: readonly SandboxValue[], context: SandboxCallContext): SandboxValue | Promise<SandboxValue> }> = {
+  const methods: Record<string, { length: number; call(args: readonly SandboxValue[], context: SandboxCallContext): InvocationResult | Promise<InvocationResult> }> = {
     ownKeys: { length: 1, call: async ([target], context) => {
       const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       return allocateReflectionResult(await sandboxOwnKeys(target, budget, context), budget);
@@ -86,7 +87,7 @@ export function createReflectGlobal(realmBudget: Budget): SandboxObject {
       if (!isSandboxClosure(target)) throw new TypeError("Reflect.apply requires a callable target.");
       objectProperties(values);
       return callFunctionMethod(target,"apply",[receiver,values],{budget,
-        callClosure:(callee,args,_stack,thisValue)=>context.invokeClosure!(callee,args,thisValue,undefined,undefined,true)
+        callClosure:(callee,args,_stack,thisValue)=>new TailCallHandoff(callee,thisValue,args)
       },context.stack,context);
     } },
     construct: { length: 2, call: (args,context) => {

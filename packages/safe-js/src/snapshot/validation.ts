@@ -335,7 +335,7 @@ function validateDumpReferences(
       (record.kind === "guest-generator" && ["scope", "closureScope", "suspendedScope"].includes(key))
     );
     validateDumpReferences(entry, `${path}${formatKey(key)}`, depth + 1, state, heapIds, heap, childRole, scopeField,
-      role === "function-environment" && key === "construction",
+      (role === "function-environment" || role === "expression" && ["call", "new", "tagged"].includes(String(record.kind))) && key === "construction",
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",

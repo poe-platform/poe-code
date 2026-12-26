@@ -1,3 +1,5 @@
+import {invokeRawClosure} from "./values.js";
+import {runCallTrampoline} from "./tail-call.js";
 import {internalSymbols} from "./internal-symbols.js";
 import {getClosureOrigin} from "./closure-origin.js";
 import {classOrigins} from "./classes.js";
@@ -14,7 +16,7 @@ import { readNativeRegExp } from "./native-regexp.js";
 import { importedPromises } from "./promise-state.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { guestProxyStates } from "./guest-proxy.js";
-import { callGuestProxy } from "./guest-proxy-call.js";
+import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "./host-call-state.js";
@@ -1071,7 +1073,7 @@ function wrapSandboxClosureForHost(
       signal?.throwIfAborted();
       leaveRunning = enterRunningState(closure);
       leaveCall = budget.enterCall();
-      let result: ReturnType<SandboxClosure["call"]>;
+      let result: SandboxValue | Promise<SandboxValue>;
       try {
         const callerContext: SandboxCallContext = {
           compilation,
@@ -1084,9 +1086,10 @@ function wrapSandboxClosureForHost(
           invokeClosure: (target, values, receiver, construct, newTarget) =>
             invokeBuiltinClosure(target, values, budget, callerContext, receiver, construct, newTarget)
         };
-        result = guestProxyStates.has(closure)
-          ? await callGuestProxy(closure, sandboxArgs, budget, bridge, receiver)
-          : closure.call(sandboxArgs, { compilation, stack: stackFrames, thisValue: receiver });
+        result = runCallTrampoline({callee: closure, args: sandboxArgs, thisValue: receiver}, target =>
+          guestProxyStates.has(target.callee)
+            ? prepareGuestProxyCall(target.callee, target.args, budget, bridge, target.thisValue)
+            : invokeRawClosure(target.callee, target.args, {...callerContext, thisValue: target.thisValue}));
         if (result instanceof Promise) {
           SandboxJobQueue.trackSynchronousPrefix(result);
           result = await result;

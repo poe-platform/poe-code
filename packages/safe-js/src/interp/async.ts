@@ -1,3 +1,4 @@
+import {TailCallHandoff, tailCallPositions, type InvocationResult} from "./tail-call.js";
 import type {
   ArrowFunctionExpression,
   AwaitExpression,
@@ -79,6 +80,7 @@ export type AsyncInterpreterError = InterpreterError;
 export type AsyncEvaluationResult = EvaluationResult<AsyncInterpreterError>;
 
 export type AsyncEvaluationContext = {
+  tailCalls?: ReadonlySet<import("../parse.js").CallExpression | import("../parse.js").TaggedTemplateExpression>;
   sourceReference?: Readonly<{ referrer: string }>;
   scriptScope?: Scope;
   evalCompletion?: boolean;
@@ -274,6 +276,7 @@ export function createInterpretedClosure(
             evaluateNode,
             callContext
           );
+          if (result instanceof TailCallHandoff) { result.constructThis = thisValue; return result; }
           return isConstructResult(result) ? result : thisValue;
         }
       : undefined;
@@ -620,11 +623,11 @@ export async function executeClosure(
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode,
   callContext?: SandboxCallContext
-): Promise<SandboxValue> {
+): Promise<InvocationResult> {
   const parent = context.compilation;
   const operation = context.budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner, parent);
-  context = { ...context, checkpointRoot: undefined, activeExpressionRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true };
+  context = { ...context, checkpointRoot: undefined, activeExpressionRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true, tailCalls: tailCallPositions(node) };
   try {
     const execute = async (frameContext: AsyncEvaluationContext, origin?: GeneratorOrigin) => {
       const scope = await createClosureScope(node, args, thisValue, frameContext, evaluateNode, origin);
@@ -640,14 +643,16 @@ export async function executeClosure(
         scope
       });
 
+      const tailCall = result.kind === "error" ? undefined : result.tailCall;
       const value = "hasValue" in result && result.hasValue ? result.value : undefined;
+      const escaping = tailCall === undefined ? [value] : [tailCall.callee, tailCall.thisValue, ...tailCall.args];
       if (context.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
         reconcileCompiledValues(
           context.budget,
-          [...scope.retainedDataRoots(), value],
+          [...scope.retainedDataRoots(), ...escaping],
           compilation,
           parent,
-          [value]
+          escaping
         );
       }
 
@@ -658,6 +663,8 @@ export async function executeClosure(
       if (result.kind === "throw") {
         throw result.value;
       }
+
+      if (tailCall !== undefined) return tailCall;
 
       if (isBlockBody(node.body)) {
         return result.hasValue ? result.value : undefined;

@@ -1,14 +1,9 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createReadMarkdown } from "./read-markdown.js";
 import { createReadSection } from "./read-section.js";
 import { scanMarkdown } from "./scan.js";
-
-// Exercise the current shared parser instead of resolving the package's built exports.
-vi.mock("toolcraft-design/terminal-markdown/parser", () =>
-  import("../../../toolcraft-design/src/terminal-markdown/parser.js")
-);
 
 describe("lazy blockquote sections", () => {
   it("does not index CommonMark 0.31.2 example 93 as a root heading", () => {

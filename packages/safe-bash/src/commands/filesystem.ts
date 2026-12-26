@@ -30,7 +30,7 @@ import { matchBackupMode, normalizeBackupSuffix, prepareCopyBackup } from "safe-
 // directory do not consume another directory-recursion level.
 const MKDIR_LONG_OPTIONS = Object.freeze({ parents: "p", mode: "m", verbose: "v" } as const);
 const MV_LONG_OPTIONS = Object.freeze({
-  force: "f", interactive: "i", "no-clobber": "n", update: "u", verbose: "v", backup: "backup:", suffix: "S",
+  force: "f", interactive: "i", "no-clobber": "n", update: "update::", verbose: "v", backup: "backup:", suffix: "S",
   "no-target-directory": "T", "target-directory": "t",
 } as const);
 const RM_LONG_OPTIONS = Object.freeze({
@@ -133,11 +133,23 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         if (argument === "--suffix" || argument === "--target-directory") optionValue = true;
         return argument === "--backup" ? `--backup=${context.env.VERSION_CONTROL || "existing"}` : argument;
       });
-      const parsed = options(args, "finuvbS:Tt:", MV_LONG_OPTIONS);
+      let update = "all";
+      const parsed = options(args, "finuvbS:Tt:", MV_LONG_OPTIONS, false, undefined, undefined, (flag, argument) => {
+        if (flag === "u") update = "older";
+        else if (flag === "update") {
+          if (argument !== undefined && argument !== "all" && argument !== "older" && argument !== "none" && argument !== "none-fail") {
+            throw new UsageError(`invalid argument '${argument}' for 'update'`);
+          }
+          update = argument ?? "older";
+        }
+      });
       for (const flag of ["f", "i", "n"]) if (flag !== overwrite) parsed.flags.delete(flag);
+      if (parsed.flags.has("n")) update = "none";
+      const noClobber = update === "none" || update === "none-fail";
       const control = value(parsed, "backup") ?? (parsed.flags.has("b") || parsed.flags.has("S") ? context.env.VERSION_CONTROL || "existing" : "none");
       const backupMode = matchBackupMode(control);
       if (backupMode !== "none" && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
+      if (backupMode !== "none" && noClobber) throw new UsageError(`options --backup and --update=${update} are mutually exclusive`);
       const backupSuffix = normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX);
       if ((parsed.values.get("t")?.length ?? 0) > 1) throw new PublicDiagnostic("multiple target directories specified");
       const targetDirectory = value(parsed, "t");
@@ -156,6 +168,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       const targetOperand = targetDirectory ?? parsed.operands.at(-1)!;
       const displayTargetFor = (source: string) => destination.directory ? childOperand(targetOperand, basename(source)) : targetOperand;
       const sameFile = (operand: string, source: string) => new PublicDiagnostic(`${quoteShellOperand(operand)} and ${quoteShellOperand(displayTargetFor(source))} are the same file`);
+      const notReplacing = (source: string) => new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTargetFor(source))}`);
       // Backups rename directory entries. An inode can have several names.
       const distinctEntries = async (source: string, target: string) => {
         const a = dirname(source), b = dirname(target);
@@ -180,10 +193,13 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         return identity;
       };
       const shouldSkip = async (source: string, target: string, operand: string): Promise<boolean> => {
-        if (!parsed.flags.has("n") && !parsed.flags.has("u")) return false;
+        if (update === "all") return false;
         const targetStat = await maybeStat(context, target, false);
         if (!targetStat) return false;
-        if (parsed.flags.has("n")) return true;
+        if (noClobber) {
+          if (update === "none-fail") throw notReplacing(source);
+          return true;
+        }
         const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
         if (sourceStat.type === "directory" || targetStat.type === "directory"
           || !(sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs)) return false;
@@ -251,23 +267,26 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           }
           try {
             try {
-              const plain = !parsed.flags.has("i") && !parsed.flags.has("n") && backupMode === "none";
+              const plain = !parsed.flags.has("i") && !noClobber && backupMode === "none";
               {
                 if (plain) {
                   const to = await maybeStat(context, target, false);
                   if (to) await checkPair(source, target, await statFusePath(context.fs, source, { followFinal: false, signal: context.signal }), to, operand);
                 }
-                await renameFusePath(context.fs, source, target, { signal: context.signal, ...(parsed.flags.has("n") ? { noReplace: true } : {}) });
+                await renameFusePath(context.fs, source, target, { signal: context.signal, ...(noClobber ? { noReplace: true } : {}) });
               }
             }
             catch (error) {
               context.signal.throwIfAborted();
-              if (parsed.flags.has("n")) {
-                if (codeOf(error) === "EEXIST") return;
+              if (noClobber) {
+                if (codeOf(error) === "EEXIST") {
+                  if (update === "none-fail") throw notReplacing(source);
+                  return;
+                }
                 throw error;
               }
               if (codeOf(error) !== "EXDEV") throw error;
-              const moved = await moveAcrossDevices(context, source, target, parsed.flags.has("n"), budget, parsed.flags.has("u"));
+              const moved = await moveAcrossDevices(context, source, target, noClobber, budget, update === "older");
               if (moved === "skipped") return;
               if (!moved) {
                 if (!parsed.flags.has("n")) throw sameFile(operand, source);

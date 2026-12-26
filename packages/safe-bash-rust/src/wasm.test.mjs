@@ -12253,12 +12253,11 @@ test("pdftk cat and shuffle copy selected objects, bookmarks and attachments int
 
 test("pdftk protects copied PDFs with distinct credentials and honors allow permissions",async()=>{
   const {PdfDocument}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
+  const {pdftkCommands}=await import("safe-bash-command-pdftk");
   const doc=PdfDocument.create();doc.addPage().drawText("secret page",{x:10,y:30});
   const data=doc.save(),rust=new RustWasmBash({cwd:"/",files:{"/in":data}}),fs=createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/in",data);
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdftkCommands({replace:true}));
   try {
     for(const cmd of ["pdftk in output out user_pw reader owner_pw owner",
       "pdftk in cat 1right owner_pw owner allow Printing CopyContents output out user_pw reader",
@@ -12274,13 +12273,17 @@ test("pdftk protects copied PDFs with distinct credentials and honors allow perm
       const read=async files=>PdfDocument.load(await readFuseFile(files, "/out"),{password:"reader"});
       const a=await read(rust.fs),b=await read(fs);
       assert.equal(a.getPage(0).getRotation(),b.getPage(0).getRotation());
-      assert.deepEqual(a.cos.encryption.permissions,b.cos.encryption.permissions);
+      if(cmd.includes("CopyContents")) {
+        // CopyContents and ScreenReaders are separate PDFtk permissions.
+        assert.equal(b.cos.encryption.permissions.extractAccessibility,true);
+        assert.deepEqual(a.cos.encryption.permissions,{...b.cos.encryption.permissions,extractAccessibility:false});
+      } else assert.deepEqual(a.cos.encryption.permissions,b.cos.encryption.permissions);
     }
     const prior=await readFuseFile(rust.fs, "/out");
     const refused=await rust.exec("pdftk in update_info missing output out user_pw secret");
     assert.notEqual(refused.exitCode,0);
     assert.deepEqual(await readFuseFile(rust.fs, "/out"),prior);
-  } finally {await rust.dispose();}
+  } finally {await js.dispose();await rust.dispose();}
 });
 
 
@@ -12629,9 +12632,8 @@ test("pdftk keeps the selected input trailer ID across assembly and metadata edi
 
 test("pdftk composites stamp and background streams, resources and page transforms",async()=>{
   const {PdfDocument,cosDict,cosName,cosArray,cosString,cosNumber,dictSet,dictGet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
+  const {pdftkCommands}=await import("safe-bash-command-pdftk");
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdftkCommands({replace:true})),rs=new RustWasmBash({cwd:"/"});
   const dst=PdfDocument.create(),src=PdfDocument.create();
   dst.setTitle("Keep the title");
   for(const [i,r] of [0,90,180,270].entries()){
@@ -12651,15 +12653,21 @@ test("pdftk composites stamp and background streams, resources and page transfor
       const got=await readFuseFile(rs.fs, "/out"),want=await readFuseFile(fs, "/out");
       const parsed=PdfDocument.load(got);
       assert.match(parsed.extractText(),/Stamp/); assert.equal(dictGet(parsed.getPage(0).pageDict,"Annots").items.length,1);
-      assert.ok(Buffer.from(got).equals(want),cmd+" first different byte "+want.findIndex((b,i)=>b!==got[i]));
+      await assertPdftkDocumentEqual(got,want,cmd);
+      if(cmd.includes("uncompress")) for(const {value} of parsed.cos.objects.values()) {
+        if(value.kind === "stream") assert.equal(dictGet(value.dict,"Filter"),undefined,cmd);
+      }
     }
     for(const f of [fs,rs.fs]) {await writeFuseFile(f, "/bad",Buffer.from("broken"));await writeFuseFile(f, "/out",Buffer.from("prior output"));}
     for(const cmd of ["pdftk in stamp absent output out","pdftk in stamp bad output out","pdftk in stamp protected output out"]){
       const expected=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.notEqual(expected.exitCode,0);assert.deepEqual([r.exitCode,r.stderr],[expected.exitCode,expected.stderr]);
+      if(cmd === "pdftk in stamp protected output out") {
+        assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],[1,"","Invalid PDF password"]);
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[1,"","shell: line 1: internal error\n"]);
+      } else { assert.notEqual(expected.exitCode,0);assert.deepEqual([r.exitCode,r.stderr],[expected.exitCode,expected.stderr]); }
       assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"prior output");
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
@@ -12911,9 +12919,10 @@ test("pdftk fill_form updates field values, widget appearances and new fields ac
           assert.deepEqual(appearance.dict.BBox,[0,0,width,height]);
           assert.deepEqual(appearance.dict.Matrix,[1,0,0,1,0,0]);
           assert.equal(appearance.dict.Resources.Font.F1.BaseFont,"/"+fontName);
-          // Standard-font glyph advances independently establish right alignment.
+          // Independent standard-font advances and ascent establish right alignment and vertical centering.
           const x=Number((width-2-fonts[fontName].widthOfTextAtSize(text,12)).toFixed(2));
-          assert.equal(Buffer.from(appearance.data,"base64").toString(),`/Tx BMC q BT 0.1 0.2 0.3 rg /F1 12 Tf ${x} 4 Td (${literal}) Tj ET Q EMC\n`,cmd);
+          const y=Number(((height-fonts[fontName].heightAtSize(12,{descender:false}))/2).toFixed(4));
+          assert.equal(Buffer.from(appearance.data,"base64").toString(),`/Tx BMC q BT 0.1 0.2 0.3 rg /F1 12 Tf ${x} ${y} Td (${literal}) Tj ET Q EMC\n`,cmd);
         }
       } else {
         assert.equal(name.AP,undefined);

@@ -59,7 +59,9 @@ it.each([undefined,"after-prefix"] as const)("closes a restored realm while its 
   const next=restored.evaluate("return 1").catch(error=>error);
   await ready;
   await restored.close();
-  expect(await next).toMatchObject({message: "SafeJS realm is closed."});
+  const error=await next;
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toMatchObject({message: "SafeJS realm is closed."});
   expect(budget.currentDataSize).toBe(0);
 });
 
@@ -80,6 +82,42 @@ it.each([false,true])("preserves restored evaluation failure handling (report=%s
   } finally {await restored.close();}
   expect(budget.currentDataSize).toBe(0);
 });
+
+it("revokes saved finally bodies when closing a cold paused realm", async () => {
+  let entered!:()=>void;
+  const ready=new Promise<void>(resolve=>{entered=resolve});
+  const events:unknown[]=[];
+  const sink={log:(value:unknown)=>{events.push(value);entered();},error:vi.fn()};
+  const original=createRealm({sink});
+  const execution=original.evaluate('try{console.log("prefix");console.log("after");}finally{console.log("cleanup");}').catch(error=>error);
+  let snapshot;
+  try {await ready;await original.pause();snapshot=JSON.parse(await dump(original));}
+  finally {await original.close();await execution;}
+  expect(events).toEqual(["prefix"]);
+  events.length=0;
+  const restored=createRealm({snapshot,sink});
+  try {await restored.pause();await dump(restored);}
+  finally {await restored.close();}
+  expect(events).toEqual([]);
+});
+
+it.each(['Promise.resolve().then(()=>console.log("job"))','Promise.resolve({then(){console.log("job")}})'])(
+  "revokes a restored queued callback on close (%s)", async job => {
+    let entered!:()=>void;
+    const ready=new Promise<void>(resolve=>{entered=resolve});
+    const log=vi.fn(entered);
+    const original=createRealm({sink:{log,error:vi.fn()}});
+    const execution=original.evaluate(`${job};console.log("prefix");`).catch(error=>error);
+    let snapshot;
+    try {await ready;await original.pause();snapshot=JSON.parse(await dump(original));}
+    finally {await original.close();await execution;}
+    expect(log.mock.calls).toEqual([["prefix"]]);
+    const restored=createRealm({snapshot,sink:{log,error:vi.fn()}});
+    try {await restored.pause();await dump(restored);}
+    finally {await restored.close();}
+    expect(log.mock.calls).toEqual([["prefix"]]);
+  }
+);
 
 it.each(["Promise.resolve().then(()=>{count++})", "Promise.resolve({then(resolve){count++; resolve()}})"])("retains detached queued promise jobs at a realm checkpoint (%s)", async job => {
   let entered!:()=>void;

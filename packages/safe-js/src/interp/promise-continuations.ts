@@ -6,7 +6,7 @@ export type ThenableContinuation = {
   settlement: {state: "fulfilled" | "rejected"; value: SandboxValue} | undefined;
   completed: boolean;
   invocationPending: boolean;
-  queued?: {then: SandboxClosure; order: number};
+  queued?: {then: SandboxClosure; order: number; importGroup?: SandboxObject};
 };
 export const thenableContinuations = new WeakMap<SandboxPromise, ThenableContinuation>();
 export const thenableStates = new WeakMap<object, ThenableContinuation>();

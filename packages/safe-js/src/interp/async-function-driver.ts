@@ -1,3 +1,4 @@
+import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
 import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import { promiseStates } from "./promise-state.js";
@@ -122,7 +123,7 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
         settle(value);
         return undefined;
       }
-      await advanceAsyncFunction(driver, action, value, budget, context);
+      await importGroupContext.run(promiseImportGroups.get(driver.capability.promise), () => advanceAsyncFunction(driver, action, value, budget, context));
       return undefined;
     }
   });

@@ -1,3 +1,4 @@
+import {importGroupContext, promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import {enqueueThenableInvocation} from "../interp/promise.js";
 import {parseSourceModule} from "../parse/source-module.js";
@@ -42,7 +43,7 @@ import type { SandboxArray } from "../interp/values.js";
 import { restorePropertyDescriptors } from "./property-descriptors.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
 import { registerGeneratorOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
-import type { CompletionResult } from "../interp/exceptions.js";
+import {createThrowCompletion, type CompletionResult} from "../interp/exceptions.js";
 import { toPropertyKey } from "../interp/property-key.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
 import { decodeTypedArrayStorage, restoreTypedArrayProperties } from "./typed-array.js";
@@ -237,6 +238,7 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  assertActive?: () => void;
   globals?: RestoreOptions["globals"];
   shouldCheckpoint?: () => boolean;
   onYield?: AsyncEvaluationContext["onYield"];
@@ -326,6 +328,7 @@ export function restore(
       for (const point of pendingYields.splice(0)) options.onYield!(point);
     };
     const state: RestoreState = {
+      assertActive: options.realm?.assertActive.bind(options.realm),
       globals: options.globals,
       onYield: options.onYield === undefined ? undefined : point => {
         if (point.kind === "await" || point.kind === "checkpoint") pendingYields.push(point);
@@ -457,7 +460,11 @@ export function restore(
           if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
           if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint) {
             bindAsyncFunctionSignal(driver, state.signal, budget);
-            void runPromiseJob(() => createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget).call([])).catch(error => {
+            void runPromiseJob(() => {
+              const aborted = state.signal?.aborted === true;
+              return createAsyncFunctionHandler(driver, aborted ? "rejected" : "fulfilled", driver.generation, budget)
+                .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
+            }).catch(error => {
               driver.phase = "done";
               driver.generator!.state = "done";
               pendingPromiseRejectors.get(driver.capability.promise)!(error);
@@ -468,7 +475,8 @@ export function restore(
 
         const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
           bridge.state.queued === undefined ? [] : [{order: bridge.state.queued.order,
-            run: () => queueMicrotask(() => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget}))}]);
+            run: () => queueMicrotask(() => importGroupContext.run(bridge.state.queued!.importGroup,
+              () => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget})))}]);
         for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
           const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
           if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
@@ -744,7 +752,8 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
     if (serialized.queued !== undefined) {
       const then = deserializeValue(serialized.queued.then, state);
       if (!isSandboxClosure(then)) throw new TypeError("Invalid queued thenable method.");
-      bridge.state.queued = {then, order: serialized.queued.order};
+      bridge.state.queued = {then, order: serialized.queued.order,
+        importGroup: serialized.queued.importGroup === undefined ? undefined : deserializeValue(serialized.queued.importGroup, state) as SandboxObject};
       bridge.state.invocationPending = true;
     }
     if (owner !== undefined && !isSandboxPromise(owner)) throw new TypeError("Invalid thenable owner.");
@@ -788,7 +797,7 @@ function restoreConstructionEnvironment(value: SerializedSnapshotValue, state: R
     Object.assign(construction, {constructor, newTarget, prototype, thisScope: scope,
       thisValue: deserializeValue(serialized.thisValue, state), initialized: serialized.initialized, activeCalls: 0});
     Object.assign(environment, createConstructionEnvironment(construction, {
-      scope: origin.scope, budget: state.budget, compilation: state.compilation, rootNode: state.rootNode,
+      scope: origin.scope, budget: state.budget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
       signal: state.signal, callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
       stats: {currentDataSize: 0, nodeVisits: 0, peakDataSize: 0}
     }, evaluateNode));
@@ -1086,6 +1095,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.heapValueById.set(id, graph as unknown as RuntimeSnapshotValue);
     sourceModuleGraphSnapshots.add(graph);
     graph.entry = serialized.entry;
+    graph.groups = serialized.groups?.map(group => deserializeValue(group, state));
+    graph.entryGroup = serialized.entryGroup;
     graph.evaluationStack = serialized.evaluationStack;
     graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
     graph.records = serialized.records.map(record => ({...record, scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
@@ -1095,6 +1106,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       dependencies: record.dependencies.map(([request, dependency]) => [request,
         "id" in dependency ? dependency : {namespace: deserializeValue(dependency.namespace, state)}])}));
     graph.imports = serialized.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+      ...(entry.group === undefined ? {} : {group: entry.group}),
       capability: {promise: deserializeValue(entry.capability.promise, state), resolve: deserializeValue(entry.capability.resolve, state),
         reject: deserializeValue(entry.capability.reject, state)}}));
     graph.requests = serialized.requests.map(([key, result]) => [key,
@@ -1881,7 +1893,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       if (scope === undefined) throw new TypeError("Missing class scope.");
       const fields: Field[] = [];
       const constructor = createClassConstructor(node, {
-        scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
         sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name,
@@ -1924,7 +1936,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         serialized.state.properties.properties.some(([key, descriptor]) =>
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
       value = createInterpretedClosure(node, {
-        scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode, assertActive: state.assertActive,
         sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name, functionEnvironment: environment,
@@ -1934,6 +1946,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     } else value = serialized.kind === "guest-array" ? []
       : Object.create(serialized.kind === "guest-object" && serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
     state.heapValueById.set(id, value);
+    if ((serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-promise") && serialized.importGroup !== undefined)
+      promiseImportGroups.set(value as SandboxPromise, deserializeValue(serialized.importGroup, state) as SandboxObject);
     if (serialized.kind === "iterator-helper") {
       const cursor = (record: { iterator: SerializedSnapshotValue; next: SerializedSnapshotValue }) => ({
         iterator: deserializeValue(record.iterator, state) as SandboxValue,
@@ -2071,6 +2085,7 @@ function restoreGuestGenerator(
   if (scope === undefined || closureScope === undefined) throw new TypeError("Missing generator scope.");
   const context: AsyncEvaluationContext = {
     scope: closureScope, budget: serialized.realm === undefined ? state.budget : initializeIntrinsicRealm(state, serialized.realm), compilation: state.compilation,
+    assertActive: state.assertActive,
     sourceReference: restoreSourceReference(serialized.sourceReference, state),
     strict: serialized.executionRoot?.strict ?? (functionNode === undefined ? true : functionStrictness.get(functionNode) ?? true),
     evalCompletion: serialized.executionRoot?.script,

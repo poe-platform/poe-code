@@ -1,6 +1,6 @@
 import type {SourceExport, SourceImport} from "../parse/source-module.js";
 import {createSourceModule} from "../parse/dynamic-source.js";
-import {AsyncLocalStorage} from "#safe-js-platform";
+import {importGroupContext} from "../interp/import-group.js";
 import type { Module } from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
@@ -34,6 +34,7 @@ type RecordEntry = {
   linked?: Promise<void>;
   evaluation?: Promise<void>;
   execution?: SandboxPromise;
+  group?: SandboxObject;
   waitingOn?: RecordEntry[];
   traversal?: Promise<void>;
   dependencyIndex?: number;
@@ -48,6 +49,8 @@ type RecordEntry = {
 export const sourceModuleGraphSnapshots = new WeakSet<object>();
 export type SourceModuleGraphSnapshot<T = unknown> = {
   entry?: string;
+  groups?: T[];
+  entryGroup?: number;
   evaluationStack?: string[];
   scope: T;
   records: Array<{
@@ -55,10 +58,10 @@ export type SourceModuleGraphSnapshot<T = unknown> = {
     dependencies: Array<[string, {id: string} | {namespace: T}]>;
     execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
-    dependencyIndex?: number; dfsAncestor?: number;
+    dependencyIndex?: number; dfsAncestor?: number; group?: number;
   }>;
   requests: Array<[string, {id: string} | {failure: T}]>;
-  imports: Array<{specifier: string; referrer: string; capability: {promise: T; resolve: T; reject: T}}> ;
+  imports: Array<{specifier: string; referrer: string; group?: number; capability: {promise: T; resolve: T; reject: T}}> ;
 };
 type Binding = {record: RecordEntry; name: string} | {namespace: SandboxObject; name: string; whole?: true};
 const ambiguous = Symbol("ambiguous module export");
@@ -85,10 +88,11 @@ export class SourceModuleGraph {
   private requestDataSize = 0;
   private lookupDataSize = 0;
   private readonly pendingImports = new Set<Promise<SandboxObject>>();
-  private readonly importContinuations = new Set<{specifier: string; referrer: string; capability: SourceImportCapability}>();
+  private readonly importContinuations = new Set<{specifier: string; referrer: string; group?: SandboxObject; capability: SourceImportCapability}>();
   private fulfilledImports = 0;
   private rejectedImports = 0;
-  private readonly importGroup = new AsyncLocalStorage<Set<Promise<SandboxObject>>>();
+  private readonly importGroups = new Map<SandboxObject, Set<Promise<SandboxObject>>>();
+  private entryGroup?: SandboxObject;
   private readonly jobs: SandboxJobQueue;
   private readonly evaluationStack: RecordEntry[] = [];
   private evaluationIndex = 0;
@@ -136,14 +140,18 @@ export class SourceModuleGraph {
   }
 
   snapshot(): SourceModuleGraphSnapshot {
-    if (this.linking !== 0)
+    if (this.linking !== 0 || this.entry !== undefined && !this.records.has(this.entry))
       throw new SnapshotNotReadyError("Cannot snapshot module preparation.");
+    const groups = new Map([...this.importGroups.keys()].map((group,index) => [group,index]));
     const snapshot: SourceModuleGraphSnapshot = {
+      ...(groups.size === 0 ? {} : {groups: [...groups.keys()]}),
+      ...(this.entryGroup === undefined || !groups.has(this.entryGroup) ? {} : {entryGroup: groups.get(this.entryGroup)}),
       ...(this.entry === undefined ? {} : {entry: this.entry}),
       evaluationStack: this.evaluationStack.map(record => record.id),
       scope: this.options.scope,
       records: [...this.records.values()].map(record => ({
         id: record.id, source: record.source, scope: record.scope,
+        ...(record.group === undefined || !groups.has(record.group) ? {} : {group: groups.get(record.group)}),
         ...(record.namespace === undefined ? {} : {namespace: record.namespace}),
         dependencies: [...record.dependencies].map(([request, dependency]) => [request,
           isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}]),
@@ -157,7 +165,8 @@ export class SourceModuleGraph {
         ...(record.dependencyIndex === undefined ? {} : {dependencyIndex: record.dependencyIndex})
       })),
       requests: [...this.requestResults],
-      imports: [...this.importContinuations]
+      imports: [...this.importContinuations].map(({group,...entry}) => ({...entry,
+        ...(group === undefined || !groups.has(group) ? {} : {group: groups.get(group)})}))
     };
     sourceModuleGraphSnapshots.add(snapshot);
     return snapshot;
@@ -168,11 +177,15 @@ export class SourceModuleGraph {
       throw new TypeError("Invalid saved module graph.");
     this.options.scope = snapshot.scope;
     this.entry = snapshot.entry;
+    const groups = (snapshot.groups ?? []) as SandboxObject[];
+    for (const group of groups) this.importGroups.set(group, new Set());
+    this.entryGroup = snapshot.entryGroup === undefined ? undefined : groups[snapshot.entryGroup];
     for (const saved of snapshot.records) {
       const record = this.register({id: saved.id, source: saved.source});
       record.scope = saved.scope as Scope;
       record.namespace = saved.namespace as SandboxObject | undefined;
       record.execution = saved.execution as SandboxPromise | undefined;
+      record.group = saved.group === undefined ? undefined : groups[saved.group];
       record.async = saved.async;
       record.completed = saved.completed;
       record.failure = saved.failure;
@@ -214,11 +227,13 @@ export class SourceModuleGraph {
       this.requests.set(key, request);
       this.requestResults.set(key, result);
     }
-    for (const entry of snapshot.imports) this.importContinuations.add(entry as {specifier: string; referrer: string; capability: SourceImportCapability});
+    for (const entry of snapshot.imports) this.importContinuations.add({...entry,
+      group: entry.group === undefined ? undefined : groups[entry.group],
+      capability: entry.capability as SourceImportCapability});
     this.restored = true;
   }
 
-  private resume(): void {
+  resume(): void {
     if (!this.restored) return;
     this.restored = false;
     const settlements = new Map<RecordEntry, {resolve(): void; reject(reason: unknown): void}>();
@@ -233,28 +248,30 @@ export class SourceModuleGraph {
         if (record.failure === undefined) settlement.resolve();
         else settlement.reject(record.failure.reason);
       } else {
-        void Promise.all((record.waitingOn ?? []).map(dependency => dependency.evaluation)).then(() =>
-          this.jobs.run(() => this.execute(record, "evaluate"))).then(() => {
-          record.completed = true;
-          record.execution = undefined;
-          settlement.resolve();
-        }, reason => {
-          record.completed = true;
-          record.execution = undefined;
-          record.failure = {reason};
-          settlement.reject(reason);
+        importGroupContext.run(record.group, () => {
+          void Promise.all((record.waitingOn ?? []).map(dependency => dependency.evaluation)).then(() =>
+            this.jobs.run(() => this.execute(record, "evaluate"))).then(() => {
+            record.completed = true;
+            record.execution = undefined;
+            settlement.resolve();
+          }, reason => {
+            record.completed = true;
+            record.execution = undefined;
+            record.failure = {reason};
+            settlement.reject(reason);
+          });
         });
       }
     }
     // The saved traversal owns the cycle stack, even when it belongs to a lazy
     // module. Queue it before imports can schedule another depth-first walk.
     const active = this.evaluationStack[0];
-    if (active !== undefined) void this.evaluate(active).catch(() => undefined);
+    if (active !== undefined) importGroupContext.run(active.group, () => {void this.evaluate(active).catch(() => undefined);});
     const imports = [...this.importContinuations];
     this.importContinuations.clear();
     for (const entry of imports) {
       const {capability} = entry;
-      void this.import(entry.specifier, entry.referrer, capability).then(
+      void importGroupContext.run(entry.group, () => this.import(entry.specifier, entry.referrer, capability)).then(
         namespace => this.jobs.run(() => invokeBuiltinClosure(capability.resolve, [namespace], this.options.budget!, undefined, undefined)),
         reason => {
           if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
@@ -283,6 +300,8 @@ export class SourceModuleGraph {
     this.requests.clear();
     this.requestResults.clear();
     this.importContinuations.clear();
+    this.importGroups.clear();
+    this.entryGroup = undefined;
   }
 
   sourceModuleStatus() {
@@ -295,9 +314,10 @@ export class SourceModuleGraph {
   }
 
   import(specifier: string, referrer: string, capability?: SourceImportCapability): Promise<SandboxObject> {
-    const continuation = capability === undefined ? undefined : {specifier, referrer, capability};
+    const group = importGroupContext.getStore();
+    const pendingGroup = group === undefined ? undefined : this.importGroups.get(group);
+    const continuation = capability === undefined ? undefined : {specifier, referrer, capability, group};
     if (continuation !== undefined) this.importContinuations.add(continuation);
-    const group = this.importGroup.getStore();
     const cancelDeadline = this.startImportDeadline();
     const pending=(async () => {
       const entry = await this.load(specifier, referrer);
@@ -311,12 +331,12 @@ export class SourceModuleGraph {
       return this.namespace(entry);
     })();
     this.pendingImports.add(pending);
-    group?.add(pending);
+    pendingGroup?.add(pending);
     const release = () => {
       cancelDeadline();
       this.pendingImports.delete(pending);
       if (continuation !== undefined) this.importContinuations.delete(continuation);
-      group?.delete(pending);
+      pendingGroup?.delete(pending);
     };
     void pending.then(
       () => {this.fulfilledImports++; release();},
@@ -355,15 +375,19 @@ export class SourceModuleGraph {
   }
 
   withoutImportGroup<Result>(task: () => Result): Result {
-    return this.importGroup.exit(task);
+    return importGroupContext.exit(task);
   }
 
   withImportGroup<Result>(task: () => Promise<Result>): Promise<Result> {
-    const group = new Set<Promise<SandboxObject>>();
-    return this.importGroup.run(group, async () => {
-      const result = await task();
-      await this.settle(group);
-      return result;
+    const group = this.restored && this.entryGroup !== undefined ? this.entryGroup : Object.create(null) as SandboxObject;
+    const pending = this.importGroups.get(group) ?? new Set<Promise<SandboxObject>>();
+    this.importGroups.set(group, pending);
+    return importGroupContext.run(group, async () => {
+      try {
+        const result = await task();
+        await this.settle(pending);
+        return result;
+      } finally {this.importGroups.delete(group);}
     });
   }
 
@@ -376,6 +400,7 @@ export class SourceModuleGraph {
 
   async evaluateSource(source: SourceModule, beforeEvaluation?: (module: Module) => void): Promise<SandboxObject> {
     this.entry = source.id;
+    this.entryGroup = importGroupContext.getStore();
     this.resume();
     const entry = this.options.serializePreparation
       ? await this.jobs.run(() => this.register(source)) : this.register(source);
@@ -658,6 +683,7 @@ export class SourceModuleGraph {
   private start(record: RecordEntry, ancestors = new Set<RecordEntry>()): Promise<void> {
     if (ancestors.has(record)) return Promise.resolve();
     if (record.traversal !== undefined) return record.traversal;
+    record.group = importGroupContext.getStore();
     let fulfilled!: () => void;
     let rejected!: (reason: unknown) => void;
     record.evaluation = new Promise<void>((resolve,reject) => {fulfilled=resolve;rejected=reject;});

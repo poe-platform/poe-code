@@ -98,8 +98,10 @@ function payloadBits(mode: Mode, count: number): number {
       : count * (mode === 2 ? 8 : 13);
 }
 
-// Shortest-path segmentation. QR's maximum input length bounds the search; the
-// caller rejects longer payloads before allocating the cost and predecessor arrays.
+// Shortest-path segmentation with sliding minima. Starts at the same offset
+// modulo a payload group (three digits, two alphanumerics, one byte or one Kanji
+// pair) keep the same relative cost as the end advances. Each start enters and
+// leaves a queue at most once.
 function* segments(
   data: Uint8Array,
   version: number,
@@ -129,28 +131,63 @@ function* segments(
   const starts = new Uint16Array(data.length + 1);
   const modes = new Uint8Array(data.length + 1);
   costs[0] = 0;
-  for (let start = 0; start < data.length; start++) {
-    if (start % 16 === 0) yield;
-    if (!Number.isFinite(costs[start])) continue;
-    for (const mode of [0, 1, 2, 3] as const) {
-      if (mode === 3 && !options.kanji) continue;
-      const cb = countBits(mode, version, micro);
-      if (!cb) continue;
+  const candidates = ([0, 1, 2, 3] as const)
+    .filter(mode => (mode !== 3 || options.kanji) && countBits(mode, version, micro))
+    .map(mode => {
+      const period = [3, 2, 1, 2][mode]!;
+      return {
+        mode,
+        cb: countBits(mode, version, micro),
+        period,
+        groupBits: [10, 11, 8, 13][mode]!,
+        queues: Array.from({ length: period }, () => ({
+          entries: new Uint16Array(Math.ceil(data.length / period) + 1),
+          head: 0,
+          tail: 0
+        }))
+      };
+    });
+  for (let end = 1; end <= data.length; end++) {
+    if ((end - 1) % 16 === 0) yield;
+    const byte = data[end - 1]!;
+    for (const { mode, cb, period, groupBits, queues } of candidates) {
       const step = mode === 3 ? 2 : 1;
-      for (
-        let end = start + step, count = 1;
-        end <= data.length && count < 2 ** cb;
-        end += step, count++
+      if (end < step) continue;
+      if (
+        (mode === 0 && (byte < 48 || byte > 57)) ||
+        (mode === 1 && alphabet.indexOf(String.fromCharCode(byte)) < 0) ||
+        (mode === 3 && kanjiValue(data, end - 2) < 0)
       ) {
-        const byte = data[end - step]!;
-        if (
-          (mode === 0 && (byte < 48 || byte > 57)) ||
-          (mode === 1 && alphabet.indexOf(String.fromCharCode(byte)) < 0) ||
-          (mode === 3 && kanjiValue(data, end - 2) < 0)
-        )
-          break;
-        const cost = costs[start]! + (micro ? version - 1 : 4) + cb + payloadBits(mode, count);
-        if (cost < costs[end]!) {
+        for (let residue = 0; residue < period; residue++) {
+          // Kanji runs at odd and even byte offsets are independent.
+          if (mode === 3 && residue !== end % 2) continue;
+          queues[residue]!.head = queues[residue]!.tail = 0;
+        }
+        continue;
+      }
+      const next = end - step;
+      if (Number.isFinite(costs[next])) {
+        const queue = queues[next % period]!;
+        const score = costs[next]! - Math.floor(next / period) * groupBits;
+        // A later start with a lower score also expires later.
+        while (queue.tail > queue.head) {
+          const previous = queue.entries[queue.tail - 1]!;
+          if (costs[previous]! - Math.floor(previous / period) * groupBits <= score) break;
+          queue.tail--;
+        }
+        queue.entries[queue.tail++] = next;
+      }
+      for (let residue = 0; residue < period; residue++) {
+        if (mode === 3 && residue !== end % 2) continue;
+        const queue = queues[residue]!;
+        while (queue.head < queue.tail && queue.entries[queue.head]! <= end - step * 2 ** cb)
+          queue.head++;
+        if (queue.head === queue.tail) continue;
+        const start = queue.entries[queue.head]!;
+        const cost = costs[start]! + (micro ? version - 1 : 4) + cb + payloadBits(mode, (end - start) / step);
+        // Preserve the original ordering for equally short encodings.
+        if (cost < costs[end]! || (cost === costs[end]! &&
+          (start < starts[end]! || (start === starts[end] && mode < modes[end]!)))) {
           costs[end] = cost;
           starts[end] = start;
           modes[end] = mode;

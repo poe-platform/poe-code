@@ -68,3 +68,27 @@ fn grep_diagnoses_ambiguous_unknown_and_invalid_long_options() {
         assert!(!result.used_typescript_bridge, "{script}");
     }
 }
+
+#[test]
+fn binary_short_alias_preserves_bytes_without_forcing_text_mode() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    let mut shell = Shell::new(fs.clone(), ShellOptions {
+        mode: BackendMode::NativeOnly,
+        ..Default::default()
+    });
+    for (input, flags, status, output, diagnostic) in [
+        (&b"hit\r\nmiss\n"[..], "-U", 0, "hit\r\n", ""),
+        (&b"hit\r\nmiss\n"[..], "-nU", 0, "1:hit\r\n", ""),
+        (&b"hit\r\nmiss\n"[..], "-Un", 0, "1:hit\r\n", ""),
+        (&b"hit\r\nmiss\n"[..], "--binary", 0, "hit\r\n", ""),
+        (&b"hit\0\n"[..], "-U", 0, "", "grep: /a: binary file matches\n"),
+        (&b"hit\0\n"[..], "-aU", 0, "hit\0\n", ""),
+        (&b"hit\0\n"[..], "-IU", 1, "", ""),
+    ] {
+        run_fuse_future(write_fuse_file(fs.as_ref(), b"/a", input, &Default::default())).unwrap();
+        let command = format!("grep {flags} hit /a");
+        let result = shell.exec(&command).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (status, output, diagnostic), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

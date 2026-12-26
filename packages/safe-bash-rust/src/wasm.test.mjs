@@ -16188,7 +16188,7 @@ test("grep bounded whole-word regexes report byte-sized matches inside UTF-8", a
 test("grep option spelling and arguments match production for short and long forms", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const sh of [js, rs]) await sh.exec("printf 'a\\nb\\na\\n' >f");
     for (const args of [
@@ -16200,7 +16200,16 @@ test("grep option spelling and arguments match production for short and long for
     ]) {
       const cmd = "grep " + args;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
+      if (args === "--help -EF") {
+        // Help wins over conflicting matcher flags. Each implementation lists
+        // its own supported features, including the source's optional index.
+        for (const [shell, result] of [[js,a], [rs,b]]) {
+          const help = await shell.exec("grep --help");
+          assert.deepEqual([result.exitCode,result.stderr,result.stdoutBytes], [0,"",help.stdoutBytes], cmd);
+        }
+      } else {
+        assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });

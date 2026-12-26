@@ -84,6 +84,34 @@ test("tree -q replaces each C-locale byte and preserves UTF-8 names", async t =>
   assert.deepEqual(await readFuseFile(fs, "/r/界"), Uint8Array.of(97));
 });
 
+// Recorded tree 2.2.1 output: named ASCII escapes survive -q only in C locales.
+for (const [byte, cName, utf8Name] of [
+  [0x01, "a?z", "a?z"],
+  [0x08, "a\\bz", "a?z"],
+  [0x09, "a\\tz", "a?z"],
+  [0x0a, "a\\nz", "a?z"],
+  [0x0c, "a\\fz", "a?z"],
+  [0x0d, "a\\rz", "a?z"],
+  [0x1b, "a?z", "a?z"],
+  [0x7f, "a?z", "a?z"],
+  [0x20, "a z", "a z"],
+  [0x41, "aAz", "aAz"],
+] as const) {
+  for (const locale of ["C", "C.UTF-8"]) for (const quote of [false, true]) {
+    // The separate native C-locale convention for unquoted spaces is excluded.
+    if (byte === 0x20 && locale === "C" && !quote) continue;
+    test(`tree -q ASCII ${byte.toString(16)} (${locale}, quote=${quote})`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      await mkdirFusePath(fs, "/d");
+      await writeFuseFile(fs, `/d/a${String.fromCharCode(byte)}z`, Uint8Array.of(120));
+      const name = locale === "C" ? cName : utf8Name;
+      assert.deepEqual(await run(fs, [quote ? "-qQi" : "-qi", "--charset=ASCII", "--noreport", "d"], {}, { LC_ALL: locale }),
+        { exitCode: 0, stderr: "", stdout: Buffer.from(quote ? `"d"\n"${name}"\n` : `d\n${name}\n`) });
+    });
+  }
+}
+
 test("tree -q preserves mixed valid and malformed filename bytes", async t => {
   const fs = await fixture(Uint8Array.of(0xc3, 0xa9, 0xff, 0xc3, 0x28));
   t.after(() => fs.destroy());

@@ -38,7 +38,7 @@ export function filename(value: Uint8Array, args: Arguments, budget: WalkBudget)
       const character = typeof part === "number" && part < 128 ? String.fromCharCode(part) : part;
       if (typeof character === "number") { text += "?"; budget.checkOutput(text.length); continue; }
       const point = character.codePointAt(0)!;
-      text += (point < 32 && !"\b\t\n\f\r".includes(character)) || (point >= 127 &&
+      text += (point < 32 && (utf8 || !"\b\t\n\f\r".includes(character))) || (point >= 127 &&
         /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(character)) ? "?" : escapedName(character, budget);
       budget.checkOutput(text.length);
     }

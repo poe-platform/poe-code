@@ -465,6 +465,7 @@ import "./jq-log2.wasm.test.mjs";
 import assert from "node:assert/strict";
 
 import test from "node:test";
+import {readFileSync} from "node:fs";
 
 import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -18319,6 +18320,9 @@ test("xmllint writes the requested document encoding and keeps XPath and canonic
 });
 
 
+// libxml2 2.13.8 keeps CDATA nodes distinct; the TypeScript profile coalesces text.
+const nativeCdata = JSON.parse(readFileSync(new URL("../tests/fixtures/xmllint-cdata.json", import.meta.url), "utf8")).cases;
+
 test("xmllint preserves comments, processing instructions, and CDATA through serialization and XPath", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
@@ -18335,7 +18339,9 @@ test("xmllint preserves comments, processing instructions, and CDATA through ser
         "--xpath '//.'", "--xpath '//.[local-name()=\"pi\"]'", "--xpath '//.[string(.)=\"\"]'"]) {
         const cmd = "xmllint " + args + " /xml";
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd + ": " + xml);
+        const recorded = nativeCdata.find(row => row.xml === xml && row.args === args);
+        if (recorded) assert.deepEqual([a.exitCode, a.stdout, a.stderr], recorded.typescript, cmd);
+        assert.deepEqual([b.exitCode, b.stdout, b.stderr], recorded?.native ?? [a.exitCode, a.stdout, a.stderr], cmd + ": " + xml);
       }
     }
   } finally { await rs.dispose(); }
@@ -18347,11 +18353,14 @@ test("xmllint returns distinct XPath nodes in document order", async () => {
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
-    for (const store of [fs, rs.fs]) await writeFuseFile(store, "/doc", Buffer.from('<r><t a="x">one</t><p><t a="x">one</t></p><t a="x"><![CDATA[one]]></t></r>'));
+    const xml = '<r><t a="x">one</t><p><t a="x">one</t></p><t a="x"><![CDATA[one]]></t></r>';
+    for (const store of [fs, rs.fs]) await writeFuseFile(store, "/doc", Buffer.from(xml));
     for (const q of ["//t | //t", "count(//t | //t)", "//p | //r", "//t/..", "//t/@a | //t/@a",
       "//text() | //t/@a | //t", "string(//p | //r)", "//t[last()] | //t[1] | //t"]) {
       const cmd = "xmllint --xpath '" + q + "' doc", a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], q);
+      const recorded = nativeCdata.find(row => row.xml === xml && row.args === `--xpath '${q}'`);
+      if (recorded) assert.deepEqual([a.exitCode, a.stdout, a.stderr], recorded.typescript, q);
+      assert.deepEqual([b.exitCode, b.stdout, b.stderr], recorded?.native ?? [a.exitCode, a.stdout, a.stderr], q);
     }
   } finally { await rs.dispose(); }
 });

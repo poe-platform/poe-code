@@ -33,10 +33,17 @@ any payload is emitted. The trusted host enforces its root and authorization,
 including symlinks. Bare strings never authorize filesystem access.
 
 ```typescript
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
-const fs = createMemoryFileSystem();
-await fs.writeFile("/input.bin", Uint8Array.of(10, 20, 30));
-const input = await readBinary({ path: "/input.bin", fs }, context);
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+const fs = createMemoryFuseFileSystem();
+try {
+  await writeFuseFile(fs, "/input.bin", Uint8Array.of(10, 20, 30));
+  const input = await readBinary({ path: "/input.bin", fs }, context);
+  // input is Uint8Array.of(10, 20, 30)
+} finally {
+  await fs.destroy();
+}
 ```
 
 This replaces the former `{ path, capability: { openRead } }` and pull-reader

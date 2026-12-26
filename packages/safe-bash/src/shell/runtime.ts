@@ -8943,7 +8943,7 @@ export class Runtime {
             ? enabled ? [] : ["-p"]
             : [enabled ? "-s" : "-u", "--", args.shift()!]);
         }
-        else options[flagsByName[flag as keyof typeof flagsByName]] = enabled;
+        else if (flag !== "l" && flag !== "i") options[flagsByName[flag as keyof typeof flagsByName]] = enabled;
       }
     }
     const script = !commandString && !standardInput ? args.shift() : undefined;

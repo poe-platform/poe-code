@@ -40,6 +40,50 @@ async function list(names: (string | Uint8Array)[], args: string[], configuratio
   return { ...result, stdout: Buffer.concat(chunks), stderr };
 }
 
+// Recorded GNU coreutils 9.4/9.10 extension order, including raw suffixes.
+for (const locale of ["C", "C.UTF-8"]) {
+  for (const [label, names, ordered, quoted] of [
+    ["raw", ["612e80", "622eff", "632efe"], ["612e80", "632efe", "622eff"], ['"a.\\200"', '"c.\\376"', '"b.\\377"']],
+    ["mixed", ["612ec3a9", "622ee7958c", "632eff"], ["612ec3a9", "622ee7958c", "632eff"],
+      locale === "C" ? ['"a.\\303\\251"', '"b.\\347\\225\\214"', '"c.\\377"'] : ['"a.é"', '"b.界"', '"c.\\377"']],
+    ["UTF-8", ["612ec3a9", "622ee7958c", "632e7a"], ["632e7a", "612ec3a9", "622ee7958c"],
+      locale === "C" ? ['"c.z"', '"a.\\303\\251"', '"b.\\347\\225\\214"'] : ['"c.z"', '"a.é"', '"b.界"']],
+    ["ties", ["612eff", "622eff"], ["612eff", "622eff"], ['"a.\\377"', '"b.\\377"']],
+  ] as const) {
+    for (const args of [["-X"], ["--sort=extension"], ["-Xr"], ["-XQ"], ["-XrQ"], ["-1"]]) {
+      test(`ls ${label} extension order ${locale} ${args.join(" ")}`, async () => {
+        const reverse = args[0]!.startsWith("-Xr");
+        const rows = args[0]!.includes("Q") ? quoted.map(name => Buffer.from(name))
+          : (args[0] === "-1" ? names : ordered).map(name => Buffer.from(name, "hex"));
+        if (reverse) rows.reverse();
+        assert.deepEqual(await list(names.map(name => Buffer.from(name, "hex")).reverse(), args, {}, { env: { LC_ALL: locale } }), {
+          exitCode: 0, stdout: Buffer.concat(rows.flatMap(name => [name, Buffer.from("\n")])), stderr: "",
+        });
+      });
+    }
+  }
+}
+
+test("ls byte extension sorting retains dots, full-name ties, and file data", async () => {
+  const fs = byteNameFileSystem();
+  await mkdirFusePath(fs, "/d");
+  // No suffix, trailing dot, leading dot, ASCII suffix on a raw name,
+  // then equal raw suffixes tied by the complete UTF-8/raw filename bytes.
+  const ordered = ["ff", "ff2e", "2e61", "ff2e61", "c3a92eff", "e7958c2eff", "ff2eff"];
+  for (const hex of [...ordered].reverse()) {
+    await writeFuseFile(fs, new BytePath(Buffer.from("2f642f" + hex, "hex")), Buffer.from(hex));
+  }
+  for (const env of [{ LC_ALL: "C" }, { LC_ALL: "C.UTF-8" }, { LC_COLLATE: "C", LC_CTYPE: "en_US.UTF-8" }]) {
+    assert.deepEqual(await list([], ["-AX"], {}, { fs, env }), {
+      exitCode: 0, stdout: Buffer.from(ordered.join("0a") + "0a", "hex"), stderr: "",
+    });
+  }
+  for (const hex of ordered) {
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, new BytePath(Buffer.from("2f642f" + hex, "hex")))), Buffer.from(hex));
+  }
+  await fs.destroy?.();
+});
+
 // Recorded GNU coreutils 9.4/9.10 outputs for mixed UTF-8 and raw names.
 for (const locale of ["C", "C.UTF-8"]) {
   for (const [args, expected] of [

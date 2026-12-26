@@ -13,7 +13,7 @@ import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { DateFormatMemory, formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 import { ListingMemory } from "./listing-memory.js";
-import { compareVersions, nameCollation } from "./sorting.js";
+import { compareNames, compareVersions, nameCollation } from "./sorting.js";
 import { readAccountNames } from "./accounts.js";
 import { formatSize, parseBlockSize, type SizeFormat } from "./size-format.js";
 import { decodeName, joinName, nameWidth, quoteName, quotingStyles, type Name } from "./names.js";
@@ -385,10 +385,22 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (leftValue > rightValue) return -1;
           if (leftValue < rightValue) return 1;
         } else if (sort === "extension") {
-          const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot >= 0 ? s.slice(dot) : ""; };
-          const le = extOf(typeof left.display === "string" ? left.display : new TextDecoder("latin1").decode(left.display)), re = extOf(typeof right.display === "string" ? right.display : new TextDecoder("latin1").decode(right.display));
-          const difference = compare!(le, re);
-          if (difference) return difference;
+          if (compare === compareNames && (typeof left.display !== "string" || typeof right.display !== "string")) {
+            // C collation must compare original suffix bytes, including the dot.
+            const a = typeof left.display === "string" ? encoder.encode(left.display) : left.display;
+            const b = typeof right.display === "string" ? encoder.encode(right.display) : right.display;
+            let ai = a.lastIndexOf(46), bi = b.lastIndexOf(46);
+            if (ai < 0) ai = a.length;
+            if (bi < 0) bi = b.length;
+            for (; ai < a.length && bi < b.length; ai++, bi++) if (a[ai] !== b[bi]) return a[ai]! - b[bi]!;
+            const difference = (a.length - ai) - (b.length - bi);
+            if (difference) return difference;
+          } else {
+            const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot >= 0 ? s.slice(dot) : ""; };
+            const le = extOf(typeof left.display === "string" ? left.display : new TextDecoder("latin1").decode(left.display)), re = extOf(typeof right.display === "string" ? right.display : new TextDecoder("latin1").decode(right.display));
+            const difference = compare!(le, re);
+            if (difference) return difference;
+          }
         } else if (sort === "version") {
           return compareVersions(typeof left.display === "string" ? encoder.encode(left.display) : left.display, typeof right.display === "string" ? encoder.encode(right.display) : right.display);
         }

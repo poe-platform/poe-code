@@ -194,7 +194,7 @@ export function createDumpController(lifecycle?: RunLifecycle, pause?: {
   }
 
   function assertDumpAllowed(): void {
-    if (lifecycle?.hostCallbackContext.getStore() === true) {
+    if (!finished && lifecycle?.hostCallbackContext.getStore() === true) {
       throw new SandboxError("reentry");
     }
   }

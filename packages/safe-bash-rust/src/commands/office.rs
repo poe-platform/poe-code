@@ -105,7 +105,7 @@ pub(super) fn plain_blocks(blocks: &[DocumentBlock]) -> Vec<Block> {
                 rows.iter()
                     .map(|r| r.iter().map(|c| c.value.clone()).collect())
                     .collect(),
-                0,
+                TableProperties::default(),
             ),
             DocumentBlock::Image { .. } | DocumentBlock::PageSize(_) | DocumentBlock::PageBreak(_) => Block::Text(String::new(), false, Vec::new()),
         })
@@ -189,11 +189,17 @@ pub(super) struct InlineStyle {
     vertical_align: Option<&'static str>,
 }
 
+#[derive(Default)]
+pub(super) struct TableProperties {
+    border_width: u32, // Authored HTML border width in pixels; zero means absent.
+    col_spans: Vec<Vec<u32>>,
+}
+
 pub(super) enum Block {
     Text(String, bool, Vec<(Range<usize>, InlineStyle)>),
     Bullet(String, bool, usize, Vec<(Range<usize>, InlineStyle)>),
     Preformatted(String),
-    Table(Vec<Vec<String>>, u32), // Authored HTML border width in pixels; zero means absent.
+    Table(Vec<Vec<String>>, TableProperties),
     PageBreak,
     SectionBreak(&'static str),
 }
@@ -257,6 +263,7 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
         rows: Vec<Vec<String>>,
         row: Vec<String>,
         cell: Option<String>,
+        properties: TableProperties,
     }
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let dom = bounded_html_dom(&source)?;
@@ -443,7 +450,11 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                 }
                 tables.push(Table::default());
             } else {
-                let rows = tables.pop().unwrap().rows;
+                let Table {
+                    rows,
+                    mut properties,
+                    ..
+                } = tables.pop().unwrap();
                 if let Some(parent) = tables.last_mut() {
                     if let Some(cell) = &mut parent.cell {
                         cell.push_str(
@@ -477,14 +488,35 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                             None => 1,
                         }
                     });
-                    blocks.push(Block::Table(rows, width));
+                    properties.border_width = width;
+                    blocks.push(Block::Table(rows, properties));
                 }
             }
         } else if let Some(t) = tables.last_mut() {
             match (tag, exit) {
-                ("tr", false) => t.row.clear(),
+                ("tr", false) => {
+                    t.row.clear();
+                    t.properties.col_spans.push(Vec::new());
+                }
                 ("tr", true) => t.rows.push(std::mem::take(&mut t.row)),
-                ("td" | "th", false) => t.cell = Some(String::new()),
+                ("td" | "th", false) => {
+                    t.cell = Some(String::new());
+                    let value = el
+                        .attrs
+                        .iter()
+                        .find(|(key, _)| key == "colspan")
+                        .map_or("", |(_, value)| value.trim_start());
+                    let span = value
+                        .strip_prefix('+')
+                        .unwrap_or(value)
+                        .bytes()
+                        .take_while(u8::is_ascii_digit)
+                        .fold(0_u32, |span, digit| {
+                            (span * 10 + u32::from(digit - b'0')).min(1000)
+                        })
+                        .max(1);
+                    t.properties.col_spans.last_mut()?.push(span);
+                }
                 ("td" | "th", true) => t.row.push(
                     t.cell
                         .take()
@@ -779,7 +811,10 @@ pub(super) fn blocks(
         return html_blocks(source);
     }
     if matches!(format, "xlsx" | "ods" | "csv") {
-        return Some(vec![Block::Table(rows.unwrap_or_default().to_vec(), 0)]);
+        return Some(vec![Block::Table(
+            rows.unwrap_or_default().to_vec(),
+            TableProperties::default(),
+        )]);
     }
     if matches!(format, "rtf" | "pptx" | "pdf") {
         return Some(
@@ -971,23 +1006,36 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     }
                 }
             }
-            Block::Table(rows, border_width) => {
+            Block::Table(rows, properties) => {
                 let mut borders = String::new();
-                if *border_width > 0 {
-                    borders.push_str("<w:tcPr><w:tcBorders>");
+                if properties.border_width > 0 {
+                    borders.push_str("<w:tcBorders>");
                     // HTML pixels are 3/4 pt; DOCX line widths use eighth-points.
-                    let size = border_width.saturating_mul(6).clamp(2, 96);
+                    let size = properties.border_width.saturating_mul(6).clamp(2, 96);
                     for side in ["top", "left", "bottom", "right"] {
                         write!(borders, "<w:{side} w:val=\"single\" w:sz=\"{size}\" w:color=\"808080\"/>").ok()?;
                     }
-                    borders.push_str("</w:tcBorders></w:tcPr>");
+                    borders.push_str("</w:tcBorders>");
                 }
                 xml.push_str("<w:tbl>");
-                for row in rows {
+                for (row_index, row) in rows.iter().enumerate() {
                     xml.push_str("<w:tr>");
-                    for c in row {
+                    for (column, c) in row.iter().enumerate() {
                         xml.push_str("<w:tc>");
-                        xml.push_str(&borders);
+                        let span = properties
+                            .col_spans
+                            .get(row_index)
+                            .and_then(|row| row.get(column))
+                            .copied()
+                            .unwrap_or(1);
+                        if span > 1 || !borders.is_empty() {
+                            xml.push_str("<w:tcPr>");
+                            if span > 1 {
+                                write!(xml, "<w:gridSpan w:val=\"{span}\"/>").ok()?;
+                            }
+                            xml.push_str(&borders);
+                            xml.push_str("</w:tcPr>");
+                        }
                         paragraph(&mut xml, false, &mut page_break, None, None);
                         write!(
                             xml,

@@ -204,12 +204,9 @@ fn set_image(
 ) -> Result<(u32, u32), String> {
     let limits = options.limits;
     let image_error = |error: image::ImageError| format!("Invalid OCR image: {error}");
-    let reader = || {
-        ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())
-    };
-    let (width, height) = reader()?.into_dimensions().map_err(image_error)?;
+    let format = image_format(bytes).map_err(image_error)?;
+    let reader = || ImageReader::with_format(Cursor::new(bytes), format);
+    let (width, height) = reader().into_dimensions().map_err(image_error)?;
     let pixels = u64::from(width) * u64::from(height);
     if pixels == 0
         || pixels > *pixels_left as u64
@@ -219,7 +216,7 @@ fn set_image(
         return Err("OCR pixel limit exceeded".into());
     }
     *pixels_left -= pixels as usize;
-    let mut decoder = reader()?;
+    let mut decoder = reader();
     let mut decode_limits = image::Limits::default();
     decode_limits.max_alloc = Some((limits.max_pixels as u64).saturating_mul(8));
     decode_limits.max_image_width = Some(width);
@@ -248,14 +245,10 @@ fn set_image(
         .map_err(|e| e.to_string())?;
     let dpi = match options.dpi {
         Some(dpi) => dpi,
-        None => image_density::density(
-            bytes,
-            image::guess_format(bytes).map_err(image_error)?,
-            limits.max_input_bytes,
-        )?
-        .map_or(0, |density| {
-            density[1].round().clamp(0., i32::MAX as f64) as u32
-        }),
+        None => image_density::density(bytes, format, limits.max_input_bytes)?
+            .map_or(0, |density| {
+                density[1].round().clamp(0., i32::MAX as f64) as u32
+            }),
     };
     if dpi != 0 {
         engine
@@ -282,8 +275,18 @@ fn rgb_on_white(rgba: image::RgbaImage) -> Vec<u8> {
     data
 }
 
+fn image_format(bytes: &[u8]) -> image::ImageResult<ImageFormat> {
+    // image's TIFF decoder supports BigTIFF, but its format guessing only
+    // recognizes classic TIFF. Leave header/directory validation to the decoder.
+    if bytes.starts_with(b"II+\0") || bytes.starts_with(b"MM\0+") {
+        Ok(ImageFormat::Tiff)
+    } else {
+        image::guess_format(bytes)
+    }
+}
+
 pub fn image_list(bytes: &[u8]) -> Result<Option<Vec<String>>, String> {
-    if image::guess_format(bytes).is_ok() {
+    if image_format(bytes).is_ok() {
         return Ok(None);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "Invalid OCR image or image list")?;
@@ -347,7 +350,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
     let mut renderers = renderers::Renderers::new(options)?;
     let (engine, width, height, started) = prepare(bytes, options)?;
     let tiff_error = |error| format!("Invalid OCR TIFF: {error}");
-    let mut pages = if image::guess_format(bytes).ok() == Some(ImageFormat::Tiff) {
+    let mut pages = if image_format(bytes).ok() == Some(ImageFormat::Tiff) {
         Some(tiff::decoder::Decoder::new(Cursor::new(bytes)).map_err(tiff_error)?)
     } else {
         None
@@ -458,7 +461,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             if let Some(next) = images.next() {
                 bytes = next;
                 page_bytes = Cow::Borrowed(bytes);
-                pages = if image::guess_format(bytes).ok() == Some(ImageFormat::Tiff) {
+                pages = if image_format(bytes).ok() == Some(ImageFormat::Tiff) {
                     Some(tiff::decoder::Decoder::new(Cursor::new(bytes)).map_err(tiff_error)?)
                 } else {
                     None
@@ -493,6 +496,8 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
         match &bytes[..4] {
             b"II*\0" => selected[4..8].copy_from_slice(&(offset as u32).to_le_bytes()),
             b"MM\0*" => selected[4..8].copy_from_slice(&(offset as u32).to_be_bytes()),
+            b"II+\0" => selected[8..16].copy_from_slice(&offset.to_le_bytes()),
+            b"MM\0+" => selected[8..16].copy_from_slice(&offset.to_be_bytes()),
             _ => unreachable!("TIFF header was validated by its decoder"),
         }
         remaining_time(options, started)?;

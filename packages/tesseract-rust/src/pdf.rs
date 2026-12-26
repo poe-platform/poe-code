@@ -733,7 +733,8 @@ fn replace_page_image(
     bytes: &[u8],
     mut rect: [f64; 4],
 ) -> Result<[f64; 4], String> {
-    let mut rgba = image::load_from_memory(bytes)
+    let format = crate::image_format(bytes).map_err(|e| e.to_string())?;
+    let mut rgba = image::load_from_memory_with_format(bytes, format)
         .map_err(|e| e.to_string())?
         .to_rgba8();
     for pixel in rgba.pixels_mut() {
@@ -872,9 +873,8 @@ impl ImagePdf {
         tsv: &str,
         dpi: u32,
     ) -> Result<(), String> {
-        let (width, height) = image::ImageReader::new(std::io::Cursor::new(image))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())?
+        let format = crate::image_format(image).map_err(|e| e.to_string())?;
+        let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(image), format)
             .into_dimensions()
             .map_err(|e| e.to_string())?;
         let rect = [

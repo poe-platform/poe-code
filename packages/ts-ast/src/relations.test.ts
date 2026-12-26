@@ -47,3 +47,21 @@ it('includes descendant boundary nodes and does not bind captures from stop rule
   expect(matches.map(m => Object.keys(m.captures))).toEqual([['NAME']]);
   expect(matches[0]!.captures.NAME!.text).toBe('inner');
 });
+
+it('retains only successful relation paths alongside user captures', () => {
+  const tree = parseCode('function f(){before(a);target(x);after(b);}', 'ts');
+  const statement = (context: string): Rule => ({ pattern: { context, selector: 'expression_statement' } });
+  const inside: Rule = { inside: { kind: 'function_declaration', stopBy: 'end' } };
+  const follows: Rule = { follows: { ...statement('before($Y);'), stopBy: 'end' } };
+  const rule: Rule = { ...statement('target($X);'), any: [
+    { all: [inside, { regex: 'never' }] }, follows
+  ] };
+  const [match] = findMatches(tree, rule);
+  expect(match!.node.text).toBe('target(x);');
+  expect(match!.secondary?.map(n => n.text)).toEqual(['before(a);']);
+  expect(Object.keys(match!.captures)).toEqual(['X', 'Y']);
+  expect(match!.captures.X!.text).toBe('x');
+  expect(match!.captures.Y!.text).toBe('a');
+  const [composed] = findMatches(tree, { ...statement('target($X);'), all: [inside, follows] });
+  expect(composed!.secondary?.map(n => n.text)).toEqual([tree.source, 'before(a);']);
+});

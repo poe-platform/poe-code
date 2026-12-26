@@ -2,7 +2,8 @@ import {
   commandRuntimeIdentity,
   getCommandArguments,
   shellValueByteLength,
-  writeText,
+  writeBytes,
+  type ByteSink,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -83,6 +84,31 @@ const VERSION_TEXT = `uname (Sandbox VFS-ish/GNU coreutils) 9.7
 Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
+async function writeOutput(context: CommandContext, sink: ByteSink, text: string): Promise<void> {
+  const encoder = new TextEncoder();
+  // Preserve writeText's bounded scratch size and complete surrogate pairs.
+  for (let start = 0; start < text.length;) {
+    context.signal.throwIfAborted();
+    let end = Math.min(start + 16_384, text.length);
+    const last = text.charCodeAt(end - 1);
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+    const part = text.slice(start, end);
+    let release = context.memoryBudget?.reserve(shellValueByteLength(part));
+    try {
+      context.signal.throwIfAborted();
+      const chunk = encoder.encode(part);
+      await writeBytes({ write(chunk) {
+        const pending = sink.write(chunk);
+        // Cancellation returns promptly, but the sink still borrows these bytes.
+        const retire = release;
+        release = undefined;
+        return Promise.resolve(pending).finally(retire);
+      } }, chunk, context.signal);
+    } finally { release?.(); }
+    start = end;
+  }
+}
+
 export function createUnameCommand(options: UnameCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return {
@@ -96,7 +122,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       for (const arg of getCommandArguments(context).values) {
         argBytes += shellValueByteLength(arg);
         if (argBytes > limits.maxArgumentBytes) {
-          await writeText(context.stderr, "uname: argument budget exceeded\n");
+          await writeOutput(context, context.stderr, "uname: argument budget exceeded\n");
           return { exitCode: 1 };
         }
       }
@@ -129,21 +155,21 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
             const message = matches.length === 0
               ? `unrecognized option '${arg}'`
               : `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`;
-            await writeText(context.stderr, `uname: ${message}\nTry 'uname --help' for more information.\n`);
+            await writeOutput(context, context.stderr, `uname: ${message}\nTry 'uname --help' for more information.\n`);
             return { exitCode: 1 };
           }
           if (equals !== -1) {
-            await writeText(context.stderr, `uname: option '${matches[0]}' doesn't allow an argument\nTry 'uname --help' for more information.\n`);
+            await writeOutput(context, context.stderr, `uname: option '${matches[0]}' doesn't allow an argument\nTry 'uname --help' for more information.\n`);
             return { exitCode: 1 };
           }
           arg = LONG_OPTIONS[matches[0]!]!;
         }
         if (!endOfOptions && arg === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
+          await writeOutput(context, context.stdout, HELP_TEXT);
           return { exitCode: 0 };
         }
         if (!endOfOptions && arg === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
+          await writeOutput(context, context.stdout, VERSION_TEXT);
           return { exitCode: 0 };
         }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
@@ -178,7 +204,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
                 flagO = true;
                 break;
               default:
-                await writeText(context.stderr, `uname: invalid option -- '${ch}'\nTry 'uname --help' for more information.\n`);
+                await writeOutput(context, context.stderr, `uname: invalid option -- '${ch}'\nTry 'uname --help' for more information.\n`);
                 return { exitCode: 1 };
             }
           }
@@ -189,7 +215,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       }
 
       if (firstOperand !== undefined) {
-        await writeText(context.stderr, `uname: extra operand '${firstOperand}'\nTry 'uname --help' for more information.\n`);
+        await writeOutput(context, context.stderr, `uname: extra operand '${firstOperand}'\nTry 'uname --help' for more information.\n`);
         return { exitCode: 1 };
       }
 
@@ -216,7 +242,7 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       if (flagAll ? hardwarePlatform !== "unknown" : flagI) fields.push(hardwarePlatform);
       if (flagAll || flagO) fields.push(operatingSystem);
 
-      await writeText(context.stdout, `${fields.join(" ")}\n`);
+      await writeOutput(context, context.stdout, `${fields.join(" ")}\n`);
       return { exitCode: 0 };
     },
   };

@@ -528,8 +528,16 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
                 const node = form;
                 form = 0;
                 const index = node ? await inScope(["form"]) : -1;
-                if (index > 0 && (await stack.get(index)) === node)
+                if (index > 0 && (await stack.get(index)) === node) {
+                    while (true) {
+                        budget.charge("work", 1);
+                        const currentNode = await meta(await current());
+                        if (currentNode.namespace !== "html" ||
+                            !["dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"].includes(currentNode.name)) break;
+                        await stack.pop();
+                    }
                     await stack.splice(index, 1);
+                }
                 continue;
             }
             if (["caption", "object", "applet", "marquee"].includes(name)) {

@@ -769,7 +769,16 @@ function* buildTree(owner: Owner, budget: HtmlBudget): Generator<{ raw: string |
         const node: HtmlNode | null = form;
         form = null;
         const index = node ? inScope(["form"]) : -1;
-        if (index > 0 && stack[index] === node) stack.splice(index, 1);
+        if (index > 0 && stack[index] === node) {
+          while (true) {
+            budget.charge("work", 1);
+            const currentNode = current();
+            if (currentNode.namespace !== "html" ||
+              !["dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"].includes(currentNode.name)) break;
+            stack.pop();
+          }
+          stack.splice(index, 1);
+        }
         continue;
       }
       if (["caption", "object", "applet", "marquee"].includes(name)) {

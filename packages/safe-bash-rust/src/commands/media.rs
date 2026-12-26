@@ -3532,6 +3532,18 @@ fn run_audio_info(
             text.push('\n');
             continue;
         }
+        if flag == Some('r') && data.starts_with(b".snd") {
+            let info = match au::Document::read(
+                &data,
+                budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
+            ) {
+                Ok(info) => info,
+                Err(e) => return failure(format!("{prefix}: {e}\n")),
+            };
+            text.push_str(&info.rate.to_string());
+            text.push('\n');
+            continue;
+        }
         if flag == Some('r') && aiff::signature(&data) {
             let info = match aiff::Document::read(
                 &data,

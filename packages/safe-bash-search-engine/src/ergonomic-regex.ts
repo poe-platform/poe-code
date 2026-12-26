@@ -1757,11 +1757,9 @@ export function prepareErgonomicRegex(
       throw new SearchError("literal newline in pattern requires --multiline (-U)");
     }
     if ((multiline && hasNewline) || config.binaryText || config.forceVm || unicodeCase) {
-      const branches: AstNode[] = patterns.map(p => {
-        const hasUpper = /\p{Uppercase}/u.test(p);
-        const insensitive = config.caseMode === "insensitive" || (config.caseMode === "smart" && !hasUpper);
-        return buildFixedAst(p, insensitive);
-      });
+      const insensitive = config.caseMode === "insensitive"
+        || (config.caseMode === "smart" && !patterns.some(p => /\p{Uppercase}/u.test(p)));
+      const branches: AstNode[] = patterns.map(p => buildFixedAst(p, insensitive));
       let root: AstNode = branches.length === 1 ? branches[0]! : { type: "alt", branches };
       if (config.whole) root = { type: "seq", children: [{ type: "assert", kind: "bol" }, root, { type: "assert", kind: "eol" }] };
       else if (config.word) root = { type: "seq", children: [{ type: "assert", kind: "nonword-before" }, root, { type: "assert", kind: "nonword-after" }] };
@@ -1777,14 +1775,21 @@ export function prepareErgonomicRegex(
   let captureCount = 0;
   const captureNames = new Map<string, number>();
 
-  for (const pat of patterns) {
-    const provisionalInsensitive = config.caseMode === "insensitive";
-    const firstParse = parsePattern(pat, config.kind, bre, grepEre, provisionalInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl);
-    const effectiveInsensitive =
-      config.caseMode === "insensitive" || (config.caseMode === "smart" && firstParse.hasLiteral && !firstParse.hasUppercaseLiteral);
+  const provisionalInsensitive = config.caseMode === "insensitive";
+  const parsed = patterns.map(pat => {
+    const outcome = parsePattern(pat, config.kind, bre, grepEre, provisionalInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl);
+    captureCount = outcome.captureCount;
+    return outcome;
+  });
+  // Smart case is shared by every pattern, but only parsed literals affect it.
+  const effectiveInsensitive = config.caseMode === "insensitive"
+    || (config.caseMode === "smart" && parsed.some(outcome => outcome.hasLiteral)
+      && !parsed.some(outcome => outcome.hasUppercaseLiteral));
+  captureCount = 0;
+  for (const [index, firstParse] of parsed.entries()) {
     const outcome =
       effectiveInsensitive !== provisionalInsensitive
-        ? parsePattern(pat, config.kind, bre, grepEre, effectiveInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl)
+        ? parsePattern(patterns[index]!, config.kind, bre, grepEre, effectiveInsensitive, multiline, dotall, config.nullData, config.captures, captureCount, config.perl)
         : firstParse;
     captureCount = outcome.captureCount;
     for (const [name, index] of outcome.captureNames) {

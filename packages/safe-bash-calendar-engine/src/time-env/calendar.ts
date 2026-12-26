@@ -331,9 +331,13 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
     if (years || months || days) {
       const fields = base.zone.fields(instant);
       // Normalize combined calendar offsets once, then apply elapsed time across DST.
-      const normalized = utcFields(utcMilliseconds({ ...fields, year: fields.year + Number(years),
-        month: fields.month + Number(months), day: fields.day + Number(days) }));
-      instant = base.zone.instant(normalized, instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond);
+      const wall = utcMilliseconds({ ...fields, year: fields.year + Number(years),
+        month: fields.month + Number(months), day: fields.day + Number(days) });
+      const fraction = instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond;
+      // GNU retains the reference offset for purely relative input. Explicit
+      // civil dates instead resolve the destination's local time and DST offset.
+      instant = remaining === "" ? BigInt(wall) * 1000000n - BigInt(fields.offset) * nanosecondsPerSecond + fraction
+        : base.zone.instant(utcFields(wall), fraction);
     }
     return boundedInstant(instant + nanoseconds);
   }

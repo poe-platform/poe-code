@@ -137,7 +137,7 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
       if (!key || ["__proto__", "constructor", "prototype"].includes(key) || [...key].some(ch => !(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && !"_-".includes(ch))) fail("Invalid variable key");
       let content: import("./types.js").MetadataValue = Number.isFinite(split) ? value!.slice(split + 1) : true;
       if (name === "--variable-json") {try {content = JSON.parse(String(content));} catch {fail("Invalid JSON variable value");}}
-      if (Object.hasOwn(variables, key)) {const previous = variables[key]!; variables[key] = [...(Array.isArray(previous) ? previous : [previous]), content];}
+      if (name !== "--variable-json" && Object.hasOwn(variables, key)) {const previous = variables[key]!; variables[key] = [...(Array.isArray(previous) ? previous : [previous]), content];}
       else variables[key] = content;
       options.variables = variables;
       continue;

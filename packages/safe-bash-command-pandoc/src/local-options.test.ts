@@ -24,6 +24,31 @@ it("renders local body templates with assigned variables and repeated includes",
 it.each(["--variable=audit=value", "-Vaudit=value", "--variable-json=audit:[1]", "--file-scope", "--sandbox"])("admits %s for ordinary local conversion", async option => {
   expect(await run(["-f=commonmark", "-t=html", option])).toMatchObject({exitCode: 0, stdout: "<p>Hello</p>\n", stderr: ""});
 });
+// Recorded Pandoc 3.15 outputs; JSON assignments replace, ordinary -V accumulates.
+it.each([
+  {first: '"First"', last: '"Last"', stdout: "Last|"},
+  {first: "1", last: "2", stdout: "2|"},
+  {first: '["a","b"]', last: '["c"]', stdout: "c|"},
+  {first: '{"name":"First"}', last: '{"name":"Last"}', stdout: "true|Last"}
+])("replaces repeated JSON variable values: $first", async ({first, last, stdout}) => {
+  expect(await run(["-fmarkdown", "-thtml", "--template=/page.html", `--variable-json=x:${first}`, "--variable-json", `x:${last}`],
+    {"/page.html": "$x$|$x.name$"})).toMatchObject({exitCode: 0, stdout, stderr: ""});
+});
+it.each([false, true])("replaces defaults variables with explicit JSON (defaults last=%s)", async defaultsLast => {
+  const defaults = ["-d", "/settings.yaml"], explicit = ['--variable-json=x:{"name":"Last"}'];
+  expect(await run(["-fmarkdown", "-thtml", "--template=/page.html", ...(defaultsLast ? [...explicit, ...defaults] : [...defaults, ...explicit])],
+    {"/settings.yaml": "variables:\n  x: {name: First, old: stale}\n", "/page.html": "$x$|$x.name$|$x.old$"}))
+    .toMatchObject({exitCode: 0, stdout: "true|Last|", stderr: ""});
+});
+it.each(["-V", "--variable"])("keeps ordinary repeated %s variables accumulating", async flag => {
+  expect(await run(["-fmarkdown", "-thtml", "--template=/page.html", flag, "x:First", flag, "x:Last"],
+    {"/page.html": "$x$"})).toMatchObject({exitCode: 0, stdout: "FirstLast", stderr: ""});
+});
+it("keeps deep merging variable maps across defaults files", async () => {
+  expect(await run(["-fmarkdown", "-thtml", "--template=/page.html", "-d", "/first.yaml", "-d", "/last.yaml"],
+    {"/first.yaml": "variables:\n  x: {name: First, kept: Kept}\n", "/last.yaml": "variables:\n  x: {name: Last}\n", "/page.html": "$x.name$|$x.kept$"}))
+    .toMatchObject({exitCode: 0, stdout: "Last|Kept", stderr: ""});
+});
 it("rejects unsafe defaults and recursive aliases without acquiring document input", async () => {
   for (const yaml of ["from: commonmark\nto: html\nfilter: executable\n", "from: commonmark\nto: html\nvariables: &x [*x]\n"]) {
     const result = await run(["-d", "/settings.yaml", "/input.md"], {"/settings.yaml": yaml});

@@ -1981,6 +1981,7 @@ pub fn execute_git_cli_with_input(
             let mut points_at: Option<&str> = None;
             let mut tag_contains: Option<&str> = None;
             let mut patterns = Vec::new();
+            let mut sort_keys = Vec::new();
             let mut ti = 0;
             while ti < sub_args.len() {
                 let arg = sub_args[ti];
@@ -1996,19 +1997,30 @@ pub fn execute_git_cli_with_input(
                     tag_contains = Some(rev);
                 } else if let Some(rev) = arg.strip_prefix("--points-at=") {
                     points_at = Some(rev);
+                } else if arg == "--sort" && ti + 1 < sub_args.len() {
+                    ti += 1;
+                    sort_keys.push(sub_args[ti]);
+                } else if let Some(key) = arg.strip_prefix("--sort=") {
+                    sort_keys.push(key);
                 } else if !arg.starts_with('-') { patterns.push(arg); }
                 ti += 1;
             }
             if sub_args.is_empty() || list_flag || show_lines || points_at.is_some() || tag_contains.is_some() {
-                let tags = list_tags(fs, &gitdir);
+                let mut tags: Vec<String> = list_tags(fs, &gitdir).into_iter()
+                    .filter(|t| patterns.is_empty() || patterns.iter().any(|pat| {
+                        glob::Pattern::new(pat).is_ok_and(|pattern| pattern.matches(t))
+                    }))
+                    .map(|t| format!("refs/tags/{t}"))
+                    .collect();
+                if let Err(e) = crate::cli_refs::sort_refs(fs, &gitdir, &mut tags, &sort_keys) {
+                    return CliResult::err(128, format!("fatal: {}\n", e.message));
+                }
                 let pa_oid = points_at.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
                 let tc_oid = tag_contains.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
                 let mut out = String::new();
-                for t in tags {
-                    if !patterns.is_empty() && !patterns.iter().any(|pat| {
-                        glob::Pattern::new(pat).is_ok_and(|pattern| pattern.matches(&t))
-                    }) { continue; }
-                    let raw_oid = resolve_ref(fs, &gitdir, &format!("refs/tags/{t}"), None).unwrap_or_default();
+                for full_ref in tags {
+                    let t = full_ref.strip_prefix("refs/tags/").unwrap();
+                    let raw_oid = resolve_ref(fs, &gitdir, &full_ref, None).unwrap_or_default();
                     let (target_oid, summary) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &raw_oid) {
                         (tag_obj.tag.object, tag_obj.tag.message.lines().next().unwrap_or("").to_string())
                     } else if let Ok(c) = crate::read_commit(fs, &gitdir, &raw_oid) {

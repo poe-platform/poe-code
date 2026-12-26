@@ -7,6 +7,8 @@ import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-c
 import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createTypstCommand, createTypstCommands, typstCommands, type TypstCommandsOptions } from '../dist/index.js';
 
+import { parseTypstArguments } from './args.js';
+
 async function run(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: string[], stdin = '',
   options: TypstCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -34,6 +36,51 @@ test('compiles real PDFs with bundled text, math and monospace fonts', async () 
     assert.ok(result.stdout.length > 5000);
     assert.equal(result.stderr, '');
   } finally { await fs.destroy(); }
+});
+
+const formatCases = [
+  ['out.svg', 'svg', []], ['out.SVG', 'svg', []], ['out.SvG', 'svg', []],
+  ['out.png', 'png', []], ['out.PNG', 'png', []], ['out.PnG', 'png', []],
+  ['out.pdf', 'pdf', []], ['out.PDF', 'pdf', []], ['out.other', 'pdf', []],
+  ['out.SvG', 'pdf', ['--format=pdf']], ['out.PnG', 'pdf', ['--format', 'pdf']],
+  ['out.PNG', 'svg', ['--format', 'svg']], ['out.SVG', 'png', ['--format=png']],
+  ['-', 'pdf', []], ['-', 'svg', ['--format=svg']], ['-', 'png', ['--format=png']],
+] as const;
+
+test('infers output formats case-insensitively and preserves explicit format arguments', async t => {
+  for (const [output, format, options] of formatCases) await t.test(`${output} ${options.join(' ')}`, () => {
+    const parsed = parseTypstArguments(['compile', 'main.typ', output, ...options], '/');
+    assert.equal(parsed.format, format);
+    assert.equal(parsed.output, output === '-' ? '-' : '/' + output);
+  });
+});
+
+test('writes case-insensitive output formats with native signatures and dimensions', async t => {
+  for (const [output, format, options] of formatCases) await t.test(`${output} ${options.join(' ')}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const source = new TextEncoder().encode('#set page(width: 100pt, height: 60pt, margin: 4pt)\nAudit text');
+    try {
+      await writeFuseFile(fs, '/main.typ', source);
+      const result = await run(fs, ['compile', '/main.typ', output, ...options]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      if (output !== '-') assert.equal(result.stdout.length, 0);
+      const bytes = output === '-' ? result.stdout : Buffer.from(await readFuseFile(fs, '/' + output));
+      if (format === 'svg') {
+        assert.equal(bytes.subarray(0, 5).toString(), '<svg ');
+        assert.match(bytes.toString(), / width="100pt"/);
+        assert.match(bytes.toString(), / height="60pt"/);
+        assert.match(bytes.toString(), / viewBox="0 0 100 60"/);
+      } else if (format === 'png') {
+        assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+        assert.equal(bytes.readUInt32BE(16), 200);
+        assert.equal(bytes.readUInt32BE(20), 120);
+      } else {
+        assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+      }
+      assert.deepEqual(await readFuseFile(fs, '/main.typ'), source);
+    } finally { await fs.destroy(); }
+  });
 });
 
 test('compiles PNG to the requested SafeFS path with native default dimensions', async () => {

@@ -59,8 +59,9 @@ export function parseTypstArguments(args: readonly string[], cwd: string): Typst
   const stdin = files[0] === '-';
   const input = resolvePath(cwd, stdin ? '.typst-stdin.typ' : files[0]!);
   if (format === undefined && action === 'compile') {
-    if (files[1]?.endsWith('.svg')) format = 'svg';
-    if (files[1]?.endsWith('.png')) format = 'png';
+    const output = files[1]?.toLowerCase();
+    if (output?.endsWith('.svg')) format = 'svg';
+    if (output?.endsWith('.png')) format = 'png';
   }
   format ??= 'pdf';
   let output = '-';

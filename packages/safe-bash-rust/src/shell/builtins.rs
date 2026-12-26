@@ -1203,25 +1203,37 @@ fn builtin_umask(args: &[String], env: &mut BTreeMap<String, String>) -> Builtin
     }
 }
 
-pub fn path_targets(path_env: Option<&str>, name: &str) -> Vec<String> {
-    if name.contains('/') {
-        return vec![name.to_string()];
-    }
-    match path_env {
-        None => vec![name.to_string()],
-        Some("") => vec![format!("./{name}")],
-        Some(p) => p
-            .split(':')
-            .map(|entry| {
+pub fn path_targets<'a>(
+    path_env: Option<&'a str>,
+    name: &'a str,
+    budget: &'a ExecutionBudget,
+) -> impl Iterator<Item = String> + 'a {
+    let path_env = path_env.filter(|_| !name.contains('/'));
+    let direct = path_env.is_none().then(|| name.to_string());
+    direct.into_iter().chain(
+        path_env
+            .into_iter()
+            .flat_map(|path| path.split(':'))
+            .enumerate()
+            .take_while(move |(consulted, _)| {
+                if *consulted < budget.limits.max_path_components {
+                    return true;
+                }
+                budget.record_exceeded(crate::budget::ShellLimits::limit_error(
+                    "maxPathComponents",
+                    budget.limits.max_path_components,
+                ));
+                false
+            })
+            .map(move |(_, entry)| {
                 let dir = if entry.is_empty() { "." } else { entry };
                 if dir.ends_with('/') {
                     format!("{dir}{name}")
                 } else {
                     format!("{dir}/{name}")
                 }
-            })
-            .collect(),
-    }
+            }),
+    )
 }
 
 pub fn effective_path_env<'a>(env: &'a BTreeMap<String, String>) -> Option<&'a str> {
@@ -1285,7 +1297,7 @@ pub fn resolve_hash_command(
         return None;
     }
     let path_opt = effective_path_env(env);
-    for candidate in path_targets(path_opt, name) {
+    for candidate in path_targets(path_opt, name, budget) {
         if is_virtual_executable_path(&candidate, cwd) {
             return Some(candidate);
         }
@@ -1358,8 +1370,9 @@ pub(super) fn path_search_checks_cwd(
     target: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
+    budget: &ExecutionBudget,
 ) -> bool {
-    for candidate in path_targets(effective_path_env(env), name) {
+    for candidate in path_targets(effective_path_env(env), name, budget) {
         let parent = candidate
             .rsplit_once('/')
             .map(|(parent, _)| parent)
@@ -1577,7 +1590,7 @@ fn builtin_hash(
             continue;
         }
         if let Some(resolved) = resolve_hash_command(name, cwd, env, fs, budget) {
-            let check_dot = path_search_checks_cwd(name, &resolved, cwd, env);
+            let check_dot = path_search_checks_cwd(name, &resolved, cwd, env, budget);
             hash_order_insert(env, name, resolved, check_dot);
         } else if crate::commands::search::is_known_command(name)
             || matches!(

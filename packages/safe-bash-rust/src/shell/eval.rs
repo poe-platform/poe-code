@@ -7395,7 +7395,7 @@ impl<'a> EvalState<'a> {
                     && self.get_shopt_enabled("hashall", true)
                     && effective_path_env(self.env).is_some_and(|path| !path.is_empty())
                 {
-                    let check_dot = path_search_checks_cwd(cmd, &target, self.cwd, self.env);
+                    let check_dot = path_search_checks_cwd(cmd, &target, self.cwd, self.env, self.budget);
                     hash_order_insert(self.env, cmd, target.clone(), check_dot);
                 }
                 if !default_path && self.get_shopt_enabled("hashall", true)
@@ -7445,7 +7445,7 @@ impl<'a> EvalState<'a> {
             effective_path_env(self.env)
         };
         let mut denied: Option<BuiltinOutcome> = None;
-        for target in path_targets(path_opt, name) {
+        for target in path_targets(path_opt, name, self.budget) {
             let resolved = absolute_operand(self.cwd, &target);
             if self.is_virtual_executable_path(&resolved) {
                 return Ok(Some(target));
@@ -7664,7 +7664,7 @@ impl<'a> EvalState<'a> {
         } else {
             effective_path_env(self.env)
         };
-        for target in path_targets(path_opt, name) {
+        for target in path_targets(path_opt, name, self.budget) {
             let resolved = absolute_operand(self.cwd, &target);
             if self.is_virtual_executable_path(&resolved) {
                 matches.push(target);

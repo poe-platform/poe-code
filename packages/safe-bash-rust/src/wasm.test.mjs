@@ -90,6 +90,7 @@ import "./memory-limits.wasm.test.mjs";
 import "./cpu-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";
+import "./path-components.wasm.test.mjs";
 import "./truncate-sizes.wasm.test.mjs";
 import "./awk-startup.wasm.test.mjs";
 import "./awk-escapes.wasm.test.mjs";

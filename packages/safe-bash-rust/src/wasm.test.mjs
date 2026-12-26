@@ -1582,7 +1582,7 @@ test("dd honors count, charges the producer chunk, and leaves its unread suffix 
 });
 
 
-test("od accepts safe integer ranges, including hexadecimal quantities with suffixes", async () => {
+test("od accepts 64-bit ranges, including hexadecimal quantities with suffixes", async () => {
   const bash = new RustWasmBash();
   try {
     for (const [args, code, stdout, stderr] of [
@@ -1592,8 +1592,8 @@ test("od accepts safe integer ranges, including hexadecimal quantities with suff
       ["-j4294967296", 1, "", "od: cannot skip past end of input\n"],
       ["-S4294967296", 0, "", ""],
       ["-N0x+1", 2, "", "od: invalid number '0x+1'\n"],
-      ["-j0x20000000000000", 2, "", "od: number out of range '0x20000000000000'\n"],
-      ["-N8796093022208KiB", 2, "", "od: number out of range '8796093022208KiB'\n"],
+      ["-j0x20000000000000", 1, "", "od: cannot skip past end of input\n"],
+      ["-N8796093022208KiB", 0, "0000000 000101\n0000002\n", ""],
       ["-w9007199254740991 -tx4", 0, "0000000 00000041\n0000002\n", "od: warning: invalid width 9007199254740991; using 4 instead\n"],
       ["-S1 -w9007199254740991 -tx1", 0, "0000000 A\n", ""],
     ]) {

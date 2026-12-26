@@ -1,6 +1,7 @@
 import "./pipestatus.wasm.test.mjs";
 import "./pipeline-bytes.wasm.test.mjs";
 import "./env-split-bytes.wasm.test.mjs";
+import "./env-split-work.wasm.test.mjs";
 import "./env-split-expansions.wasm.test.mjs";
 import "./env-split-arguments.wasm.test.mjs";
 import "./globstar-entries.wasm.test.mjs";

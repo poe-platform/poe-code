@@ -1749,6 +1749,7 @@ fn parse_env_options(
 ) -> Result<ParsedEnvOptions, EnvError> {
     let mut work = EnvSplitWork {
         max_bytes: limits.max_env_split_bytes,
+        max_work: limits.max_env_split_work,
         max_arguments: limits.max_env_split_arguments,
         max_expansions: limits.max_env_split_expansions,
         ..EnvSplitWork::default()
@@ -2148,6 +2149,7 @@ where
 
 struct EnvSplitWork {
     max_bytes: usize,
+    max_work: usize,
     max_arguments: usize,
     max_expansions: usize,
     bytes: usize,
@@ -2160,6 +2162,7 @@ impl Default for EnvSplitWork {
     fn default() -> Self {
         Self {
             max_bytes: crate::budget::ShellLimits::default().max_env_split_bytes,
+            max_work: crate::budget::ShellLimits::default().max_env_split_work,
             max_arguments: crate::budget::ShellLimits::default().max_env_split_arguments,
             max_expansions: crate::budget::ShellLimits::default().max_env_split_expansions,
             bytes: 0,
@@ -2171,8 +2174,6 @@ impl Default for EnvSplitWork {
 }
 
 impl EnvSplitWork {
-    const MAX_WORK: usize = 1_048_576;
-
     fn account(&mut self, text: &str) -> Result<(), String> {
         self.bytes = self.bytes.saturating_add(text.len());
         if self.bytes > self.max_bytes {
@@ -2206,10 +2207,10 @@ impl EnvSplitWork {
                 self.max_expansions
             ));
         }
-        if self.work > Self::MAX_WORK {
+        if self.work > self.max_work {
             return Err(format!(
                 "split-string work limit exceeded ({})",
-                Self::MAX_WORK
+                self.max_work
             ));
         }
         Ok(())
@@ -2217,10 +2218,10 @@ impl EnvSplitWork {
 
     fn tick(&mut self, amount: usize) -> Result<(), String> {
         self.work = self.work.saturating_add(amount);
-        if self.expansions > 0 && self.work > Self::MAX_WORK {
+        if self.expansions > 0 && self.work > self.max_work {
             return Err(format!(
                 "split-string work limit exceeded ({})",
-                Self::MAX_WORK
+                self.max_work
             ));
         }
         Ok(())

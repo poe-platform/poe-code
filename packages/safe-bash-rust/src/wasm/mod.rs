@@ -756,6 +756,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
         "maxExpansionFields" => lim.max_expansion_fields = val,
         "maxExpansionBytes" => lim.max_expansion_bytes = val,
         "maxEnvSplitBytes" => lim.max_env_split_bytes = val,
+        "maxEnvSplitWork" => lim.max_env_split_work = val,
         "maxEnvSplitArguments" => lim.max_env_split_arguments = val,
         "maxEnvSplitExpansions" => lim.max_env_split_expansions = val,
         "maxGlobstarStates" => lim.max_globstar_states = val,

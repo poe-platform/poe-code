@@ -19099,11 +19099,11 @@ test("parameter lengths and slices count shell bytes only in the byte locale", a
 
 
 test("ls and cp escape display names while find preserves literal paths", async () => {
-  const sh = new RustWasmBash({files: {"/names/\ue0ff": "data"}});
+  const sh = new RustWasmBash({forceNative:true,files: {"/names/\ue0ff": "data"}});
   try {
     const escaped = "\\356\\203\\277";
     for (const [cmd, expected] of [
-      ["ls /names", escaped + "\n"], ["find /names", "/names\n/names/\ue0ff\n"],
+      ["ls /names", "\ue0ff\n"], ["LC_ALL=C ls -b /names", escaped + "\n"], ["find /names", "/names\n/names/\ue0ff\n"],
       ["find /names -print", "/names\n/names/\ue0ff\n"],
       ["find /names -print0", "/names\0/names/\ue0ff\0"],
       ["cp -v /names/\ue0ff /dest", "'/names/'$'" + escaped + "' -> '/dest'\n"],

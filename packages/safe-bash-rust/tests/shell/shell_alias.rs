@@ -60,6 +60,40 @@ fn print_ignores_trailing_operands_and_preserves_aliases() {
 }
 
 #[test]
+fn invalid_alias_option_clusters_report_the_flag_and_preserve_aliases() {
+    // Recorded Bash 5.3 diagnostic, with the reference script's prefix removed.
+    for script in [
+        "alias -px new=value",
+        "alias -x new=value",
+        "alias -ppxp a=new",
+        "alias -p -px 'new=$(printf unexpected)'",
+    ] {
+        let mut shell = shell();
+        assert_eq!(shell.exec("alias a=old b=keep").unwrap().exit_code, 0);
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.stdout, "", "{script}");
+        assert_eq!(
+            result.stderr,
+            "alias: -x: invalid option\nalias: usage: alias [-p] [name[=value] ... ]\n",
+            "{script}"
+        );
+        assert_eq!(result.exit_code, 2, "{script}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            shell
+                .env()
+                .iter()
+                .filter_map(|(key, value)| key
+                    .strip_prefix("\0alias__")
+                    .map(|name| (name, value.as_str())))
+                .collect::<Vec<_>>(),
+            [("a", "old"), ("b", "keep")],
+            "{script}"
+        );
+    }
+}
+
+#[test]
 fn ordinary_alias_operands_still_mutate_and_query() {
     let mut shell = shell();
     assert_eq!(shell.exec("alias a=old b=keep").unwrap().exit_code, 0);
@@ -279,6 +313,7 @@ fn invalid_alias_names_are_quoted_and_later_definitions_still_run() {
 #[test]
 fn alias_operands_preserve_cancellation_and_command_admission() {
     for script in [
+        "alias -px new=value",
         "alias '' =value 'a\rb=value' 'a\rb'",
         "alias -p a=new new=value missing",
         "alias good=first 'bad name=no' 'bad/name=no' good=last good",

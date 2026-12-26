@@ -9080,15 +9080,16 @@ impl<'a> EvalState<'a> {
             if !arg.starts_with('-') || arg == "-" {
                 break;
             }
-            if arg[1..].chars().all(|c| c == 'p') {
-                print = true;
-            } else {
+            if let Some(flag) = arg[1..].chars().find(|&c| c != 'p') {
                 return BuiltinOutcome {
                     stdout: String::new(),
-                    stderr: format!("alias: {arg}: invalid option\n"),
+                    stderr: format!(
+                        "alias: -{flag}: invalid option\nalias: usage: alias [-p] [name[=value] ... ]\n"
+                    ),
                     exit_code: 2,
                 };
             }
+            print = true;
             index += 1;
         }
 

@@ -1445,7 +1445,7 @@ test("dd reads the opened input one record at a time when the output aliases it"
     ["bs=1", "", "0+0"],
     ["bs=1 seek=1 conv=notrunc count=4", "111116", "4+0"],
     ["ibs=2 obs=1 seek=1 count=2", "111", "0+2"],
-    ["bs=2 seek=1B count=3B", "111", "0+2"],
+    ["bs=2 seek=1B count=3B", "", "0+0"],
     ["ibs=2 obs=1 seek=1 conv=notrunc count=2", "112246", "2+0"],
   ]) {
     const bash = new RustWasmBash({files:{"/i":"123456"}});

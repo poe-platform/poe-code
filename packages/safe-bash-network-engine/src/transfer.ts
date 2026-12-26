@@ -207,8 +207,8 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           if (expanded.length + items.length * uploads.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
           for (const upload of uploads) for (const item of items) {
             let url = inferUrlScheme(item.url);
-            parseUrl(url);
-            if (upload !== undefined && upload !== "-" && curlRequestTarget(url, args.pathAsIs).split("?")[0]!.endsWith("/")) {
+            const parsed = parseUrl(url);
+            if (upload !== undefined && upload !== "-" && !parsed.url.search && curlRequestTarget(url, args.pathAsIs).split("?")[0]!.endsWith("/")) {
               let end = url.length;
               for (const delimiter of ["?", "#"]) {
                 const index = url.indexOf(delimiter);

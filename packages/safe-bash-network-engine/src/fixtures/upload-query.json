@@ -1,0 +1,210 @@
+{
+  "reference": "curl 8.10.1; recorded loopback HTTP requests",
+  "files": {
+    "a.txt": "YWxwaGEK",
+    "b.txt": "YmV0YQo=",
+    "a b.txt": "c3BhY2U="
+  },
+  "cases": [
+    {
+      "name": "directory",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/a.txt",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "query",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "fragment",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/#part",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/a.txt",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "query-fragment",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/?mode=1#part",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "query-slash",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/?dir=/",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?dir=/",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "query-encoded-slash",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/?dir=%2F",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?dir=%2F",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "existing-leaf",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload/file?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/file?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "no-directory-slash",
+      "upload": "a.txt",
+      "url": "http://fixture.test/upload?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "root-query",
+      "upload": "a.txt",
+      "url": "http://fixture.test/?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "no-path",
+      "upload": "a.txt",
+      "url": "http://fixture.test",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/a.txt",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "no-path-query",
+      "upload": "a.txt",
+      "url": "http://fixture.test?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/?mode=1",
+          "body": "YWxwaGEK"
+        }
+      ]
+    },
+    {
+      "name": "query-two-uploads",
+      "upload": "{a,b}.txt",
+      "url": "http://fixture.test/upload/?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "YWxwaGEK"
+        },
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "YmV0YQo="
+        }
+      ]
+    },
+    {
+      "name": "query-stdin",
+      "upload": "-",
+      "url": "http://fixture.test/upload/?mode=1",
+      "stdin": "YWJj",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "YWJj"
+        }
+      ]
+    },
+    {
+      "name": "directory-space-name",
+      "upload": "a b.txt",
+      "url": "http://fixture.test/upload/",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/a%20b.txt",
+          "body": "c3BhY2U="
+        }
+      ]
+    },
+    {
+      "name": "query-space-name",
+      "upload": "a b.txt",
+      "url": "http://fixture.test/upload/?mode=1",
+      "stdin": "",
+      "expected": [
+        {
+          "method": "PUT",
+          "url": "http://fixture.test/upload/?mode=1",
+          "body": "c3BhY2U="
+        }
+      ]
+    }
+  ]
+}

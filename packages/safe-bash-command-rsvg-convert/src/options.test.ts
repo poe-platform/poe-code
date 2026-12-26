@@ -67,6 +67,24 @@ test("uses SOURCE_DATE_EPOCH for reproducible PDF CreationDate", async () => {
   expect(PdfDocument.load(result.stdout[0]!).cos.getInfoString("CreationDate")).toBe("D:20000101000000Z");
 });
 
+// librsvg 2.58 and Poppler retain this text in every image-data mode.
+test.each(["file", "stdin"])("preserves searchable image/text PDFs from %s", async input => {
+  const image = '<image x="10" y="40" width="60" height="30" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFElEQVR4nGP4z8DwH4Sh1H8GdAEABykP8fcOk50AAAAASUVORK5CYII="/>';
+  for (const flags of [[], ["--keep-image-data"], ["--no-keep-image-data"]]) {
+    for (const body of [image, '<rect x="10" y="40" width="60" height="30"/>']) {
+      const source = `<svg width="160" height="80"><text x="10" y="20" font-size="16">Invoice 42</text>${body}</svg>`;
+      const result = await run(["-f", "pdf", ...flags, ...(input === "file" ? ["input.svg", "-o", "result"] : [])], source);
+      expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+      const bytes = input === "file" ? await readFuseFile(result.fs, "/result") : result.stdout[0]!;
+      if (input === "file") expect(result.stdout).toEqual([]);
+      const page = PdfDocument.load(bytes).getPage(0);
+      expect(page.getSize()).toEqual({ width: 120, height: 60 });
+      expect(page.extractPage().blocks.flatMap(block => block.lines).map(line => line.text).join(" ")).toBe("Invoice 42");
+      expect(new TextDecoder().decode(await readFuseFile(result.fs, "/input.svg"))).toBe(source);
+    }
+  }
+});
+
 test.each([["--export-id=missing"], ["--stylesheet=missing.css"], ["--accept-language=not_a_language"], ["--unlimited"]])("invalid controls %j preserve an existing output", async (...args) => {
   const result = await run([...args, "-o", "result"]);
   expect(result).toMatchObject({ exitCode: 1, stdout: [] });

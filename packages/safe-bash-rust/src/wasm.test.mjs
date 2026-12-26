@@ -19843,12 +19843,13 @@ test("mv refuses unguarded device destinations before consuming a regular source
   } finally { await sh.dispose(); }
 });
 
-test("mv rejects unguarded device moves before inspecting entry types", async () => {
+test("mv rejects unguarded device moves after alias checks and before copying entries", async () => {
   const sh = new RustWasmBash({profile:"strict-budgets-mount-dev",files:{"/w/dir/file":"keep"}});
   try {
     await symlinkFusePath(sh.fs, "dir/file","/w/l");
     for (const [command,ops,source,destination] of [
-      ["mv l /dev/null",5,"/w/l","/dev/null"],
+      // The same-file check runs before rename and again after EXDEV.
+      ["mv l /dev/null",7,"/w/l","/dev/null"],
       ["mv /dev/null out",4,"/dev/null","/w/out"],
       ["mv -T /dev/null dir",3,"/dev/null","/w/dir"],
     ]) {

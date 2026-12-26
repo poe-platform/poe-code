@@ -3,8 +3,8 @@ import type { IndexedDocument } from "safe-bash-diff-engine/document";
 import type { Budget } from "safe-bash-diff-engine/shared";
 import type { IndexedGroup } from "./indexed-output.js";
 
-/** All possible matches are forced when their hashes are unique and ordered.
- * Ambiguous hashes or reordered matches leave the original LCS tie rules in charge.
+/** All possible matches are forced when hash runs match completely and in order.
+ * Split, partial or reordered runs leave the original LCS tie rules in charge.
  * Hashes only select candidates: equality still verifies the complete line bytes.
  */
 export async function orderedGroups(old: IndexedDocument, next: IndexedDocument, prefix: number,
@@ -30,7 +30,14 @@ export async function orderedGroups(old: IndexedDocument, next: IndexedDocument,
           await storage.write(base + slot * 8, record);
           break;
         }
-        if (view.getUint32(0, true) === hash) return false;
+        if (view.getUint32(0, true) === hash) {
+          // Retain the last position of a consecutive run. A second, separate
+          // run could compete for matches, so keep the original LCS tie rules.
+          if (view.getUint32(4, true) !== row) return false;
+          view.setUint32(4, row + 1, true);
+          await storage.write(base + slot * 8, record);
+          break;
+        }
       }
     }
     let previous = -1;
@@ -41,14 +48,30 @@ export async function orderedGroups(old: IndexedDocument, next: IndexedDocument,
         const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
         const record = await storage.read(base + slot * 8, 8);
         const view = new DataView(record.buffer, record.byteOffset, 8);
-        const row = view.getUint32(4, true) - 1;
+        let row = view.getUint32(4, true) - 1;
         if (row < 0) break;
         if (view.getUint32(0, true) !== hash) continue;
-        if (await old.equal(prefix + row, next, prefix + column)) {
-          if (row <= previous) return false;
-          previous = row;
-          await storage.write(matches + column * 4, record.subarray(4));
+        const end = row;
+        while (row > 0) {
+          budget.step();
+          const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
+          if ((await old.line(prefix + row - 1)).hash !== hash) break;
+          row--;
         }
+        if (column + end - row >= newCount) return false;
+        // Matching every line of a run consumes all its possible matches.
+        // Partial runs can choose different repeated lines and must use LCS.
+        if (end === row && !await old.equal(prefix + row, next, prefix + column)) break;
+        if (row <= previous) return false;
+        for (let at = row; at <= end; at++) {
+          if (end !== row && !await old.equal(prefix + at, next, prefix + column)) return false;
+          const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
+          view.setUint32(4, at + 1, true);
+          await storage.write(matches + column * 4, record.subarray(4));
+          column++;
+        }
+        column--;
+        previous = end;
         break;
       }
     }

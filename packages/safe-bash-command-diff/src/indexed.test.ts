@@ -189,7 +189,8 @@ for (const args of [["-u", "-", "/right"], ["-u", "/dev/stdin", "/right"], ["-Nu
 test("LCS cells spill to caller storage instead of allocating a full matrix", async t => {
   storageBudget(t, 8);
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/left", new TextEncoder().encode("a\n".repeat(200)));
+  // Nonconsecutive repetitions retain the ambiguous matrix alignment path.
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("a\nc\n".repeat(100)));
   await writeFuseFile(fs, "/right", new TextEncoder().encode("b\n".repeat(200)));
   let opened = 0, closed = 0;
   const core = fs;
@@ -212,7 +213,7 @@ test("LCS cells spill to caller storage instead of allocating a full matrix", as
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 1, stderr);
-  assert.equal(stdout, "1,200c1,200\n" + "< a\n".repeat(200) + "---\n" + "> b\n".repeat(200));
+  assert.equal(stdout, "1,200c1,200\n" + "< a\n< c\n".repeat(100) + "---\n" + "> b\n".repeat(200));
   assert.equal(opened, 1, "only the matrix exceeds its cache in this fixture");
   assert.equal(closed, opened);
 });

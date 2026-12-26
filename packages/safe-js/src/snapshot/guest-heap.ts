@@ -741,6 +741,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "dynamic-import" ? {kind:"dynamic-import",source:encode(expression.source)}
             : expression.kind === "declaration" ? { ...expression }
             : expression.kind === "switch" ? { ...expression, value: encode(expression.value), scope: encode(expression.scope) }
+            : expression.kind === "spread" ? {kind: expression.kind, value: encode(expression.value), values: encode(expression.values),
+              ...(expression.call === undefined ? {} : {call: {
+                callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),
+                ...(expression.call.frame === undefined ? {} : {frame: encode(expression.call.frame)})}}),
+              iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? {kind: "unsupported"}, encode)}
             : expression.kind === "yield-delegate" ? { kind: expression.kind, async: expression.async, value: encode(expression.value), current: encode(expression.current),
               ...(expression.call === undefined ? {} : {call: {
                 callee: encode(expression.call.callee), thisValue: encode(expression.call.thisValue), args: encode(expression.call.args),

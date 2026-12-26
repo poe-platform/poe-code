@@ -10401,3 +10401,59 @@ Select delivery is verified on remote main as
 `d308763f126ce63cac4b4011dfc94b4cb3457134`; publisher **52016089984** waits
 behind the export-reference checkout. Coprocess build passed. Its **54-case
 source sweep** is running against format-221 dist; keep dist unchanged.
+
+
+The export-reference publisher recovered without cancellation and published
+**0.0.296**, revision `6ee88e739603b27f476ddbbf7bd8125848ad1133`. Its downloaded
+tarball passed gitHead/SHA-512/payload checks, **209 installed checks** and seven
+background recovery cases. Its 104-case installed fresh-process sweep is running.
+The select publisher is building/testing.
+
+Coprocess fresh termination case initially expected a diagnostic after TERM at
+`before-arithmetic-error`; the runtime correctly terminates before that effect.
+The maintained recovery test now asserts empty stderr, and the fresh expectation
+was corrected. Remaining cases run. Local coprocess commit is now `af9ff0fda98`.
+
+Descriptor opening uses a serializable `descriptor-binding` frame retaining the
+already-opened fd, then the existing name-reference expansion frames. It fixes
+**54 failures / 54 initial expanded checks**, and handles readonly references,
+scalar/array destinations, cycles and missing references. **104 recorded checks**
+plus three recovery tests pass; the existing 81 named-descriptor tests also pass.
+Recovery checks verify no second truncate, one host call per expansion, signal
+closure of the allocated fd, invalid selection retention and tamper rejection.
+Format **222**. Full checks and fresh-process verification are pending. Keep
+format-221 dist unchanged until the coprocess sweep completes.
+
+Coprocess references passed **54 source cases / 3,792 restarts**.
+Its host key ran once through three recovery handoffs. Local `af9ff0fda98`
+is being delivered. Descriptor full checks found one distinction still to fix:
+redirection-only commands must not publish the nameref destination in the parent.
+
+
+Coprocess delivery is verified on remote main as
+`2458c57a2e8598550dd104e7ee0ec23ba0f3ada3`; publisher **52017235818** runs.
+Export references **0.0.296** passed **104 installed cases / 3,140 restarts**;
+its installed consumer was removed. Select publisher **52016089984** succeeded
+and published **0.0.297**, revision `d308763f126ce63cac4b4011dfc94b4cb3457134`.
+Its tarball passed integrity/source/payload/install checks, the eight scoped test
+files, and background recovery. Four installed sweeps now cover export-special,
+declaration-special, input/option and select references using format **220**;
+these verify skipped intermediate releases from this newest published artifact.
+
+Descriptor publication now passes **16,372 full-suite tests**, build, lint and
+both typechecks. **113 focused tests** cover 55 recorded scripts plus three
+recovery cases; all 149 existing nameref tests and 81 named-descriptor tests pass.
+The **58-case source sweep** runs against format-222 dist; keep dist unchanged.
+
+The follow-up redirection-only audit reproduced **16 failures / 18 checks** in
+`redirection-only.test.ts`; keep it outside the descriptor-publication commit.
+Bash evaluates redirections for an empty command in an isolated child: variables
+and descriptor allocations do not reach the parent, but files are still opened
+and invalid destinations still fail. Explicit assignment operands persist
+in the parent even when redirections fail. Current code lacks that full
+isolation, including direct descriptor variables and subscript arithmetic.
+A complete follow-up needs an explicit environment/frame scope for the entire
+redirection sequence, retaining child errors and external file effects while
+restoring parent variables/descriptors while retaining the explicit simple assignments.
+Do not solve it by skipping reference evaluation: negative-index diagnostics and
+side effects inside the child still need checkpoint/recovery coverage.

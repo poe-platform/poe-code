@@ -2888,7 +2888,11 @@ before-redirection → move descriptor → after-redirection → command → res
 to a function. Indexed and associative array destinations such as
 `{fds[i++]}>file` can pause during their subscript expansion. The
 `before-redirection` event includes the variable spelling; an array destination
-also emits `before-descriptor-variable` before evaluating the subscript.
+also emits `before-descriptor-variable` before evaluating the subscript. Failed array bindings preserve the selected
+index across a pause, even if a signal replaces the array. Under `set -e`, a
+fatal array binding exits its active shell scope; a failed close remains an
+ordinary redirection error. Closing a scalar or an unassigned array skips its
+subscript, following Bash's descriptor lookup behavior.
 
 ```bash
 : {output}>report

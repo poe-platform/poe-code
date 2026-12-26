@@ -1546,6 +1546,9 @@ export class DurableExecution {
             : Object.hasOwn(state.variables, frame.name) ? state.variables[frame.name] : undefined;
           const associative = isArrayVariable(variable) && variable.kind === 'associative';
           if (frame.phase === 'expand') {
+            if (frame.kind === 'descriptor-target' && frame.fd === null && (!isArrayVariable(variable) || variable.unassigned)) {
+              frame.key = '0'; frame.arrayKind = 'indexed'; frame.phase = 'write'; continue;
+            }
             const parsed = this.#program[frame.reference]!.lists[0]!.commands[0]!;
             if (parsed.kind !== 'simple') throw new Error('Invalid read subscript source');
             frame.phase = 'subscript';
@@ -1583,27 +1586,36 @@ export class DurableExecution {
           }
           if (frame.phase === 'write' && redirect?.kind === 'redirect') {
             let valid = frame.key!.length > 0;
-            if (valid && !associative) valid = frame.key !== '@' && frame.key !== '*' && !String(frame.key).startsWith('-');
-            const redirection = command.redirects[redirect.index]!;
+            if (valid && frame.arrayKind === 'indexed') valid = frame.key !== '@' && frame.key !== '*' && !String(frame.key).startsWith('-');
             const target = redirect.target!;
+            const readonly = frame.fd !== null && state.readonlyVariables.includes(frame.name);
             let failure: unknown;
             try {
-              if (!valid) throw new Error('bad array subscript');
+              if (readonly) throw new Error('readonly variable');
+              if (!valid) throw new Error(frame.fd === null ? 'ambiguous redirect' : 'bad array subscript');
               if (frame.fd === null) redirect.selected = this.#descriptorValue(isArrayVariable(variable) ? readElement(variable, frame.key!, amount => this.#patternWork(amount)) : frame.key === '0' ? readVariable(state.variables, frame.name, amount => this.#patternWork(amount), [], this.#task) : undefined);
-              else if (state.readonlyVariables.includes(frame.name)) throw new Error('readonly variable');
               else this.#writeElement(state.variables, frame.name, frame.key!, String(frame.fd), associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
             } catch (reason) { failure = reason; }
-            state.frames.pop();
             if (failure) {
+              const label = sliceValue(formatShell({ script: frame.reference, list: 0, command: 0 }, this.#program, amount => this.#patternWork(amount)), 0, -1);
+              await this.#diagnostic(joinValues([readonly ? frame.name : label, ': ', failure instanceof Error ? failure.message : String(failure), '\n']));
+              if (frame.fd !== null && state.errexit) {
+                state.status = 1;
+                const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
+                state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: readonly ? 'readonly' : 'arithmetic', reference: frame.reference });
+                continue;
+              }
+              if (frame.fd !== null) await this.#diagnostic(joinValues([label, ': cannot assign fd to variable\n']));
+              state.frames.pop();
               if (frame.fd !== null) delete state.fds[String(frame.fd)];
               delete redirect.selected;
-              await this.#diagnostic(joinValues([redirection.variable!, ': ', failure instanceof Error ? failure.message : String(failure), '\n']));
               const body = state.frames.pop(); redirect.phase = 'body'; state.status = negate ? 0 : 1;
               const child = state.frames.at(-2);
               if (body?.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
               if (body?.kind === 'simple' && this.#externalCommand(body)) this.#childChanged(state, state.frames.length - 1);
               return this.#completed(frame, true);
             }
+            state.frames.pop();
             if (frame.fd === null) continue;
             redirect.index++; redirect.target = null; redirect.phase = 'targets'; delete redirect.selected;
             return { kind: 'after-redirection', sequence: ++this.#state.sequence, offset: command.offset, fd: frame.fd!, target };
@@ -4294,7 +4306,8 @@ export class DurableExecution {
           } catch (reason) {
             if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();
-            if (reason instanceof FsError && reason.code === 'ENOENT') await this.#diagnostic(joinValues([target, ': No such file or directory\n']));
+            if (namedClose && reason instanceof Error && reason.message === 'ambiguous redirect') await this.#diagnostic(joinValues([redirect.variable!, ': ambiguous redirect\n']));
+            else if (reason instanceof FsError && reason.code === 'ENOENT') await this.#diagnostic(joinValues([target, ': No such file or directory\n']));
             else await this.#diagnostic(`redirection: ${reason instanceof Error ? reason.message : String(reason)}\n`);
             state.frames.pop();
             wrapper.phase = "body";

@@ -1843,10 +1843,10 @@ fn is_jq_kw_at(chars: &[char], i: usize, kw: &[char]) -> bool {
         || !(chars[i - 1].is_ascii_alphanumeric() || matches!(chars[i - 1], '_' | '.' | '$'));
     let next_ok = i + kw.len() == chars.len()
         || !(chars[i + kw.len()].is_ascii_alphanumeric() || chars[i + kw.len()] == '_');
-    // An unquoted object key named "if" has no condition before its separator.
+    // Unquoted keyword keys have no expression before their separator.
     prev_ok
         && next_ok
-        && !(kw == ['i', 'f']
+        && !((kw == ['i', 'f'] || kw == ['d', 'e', 'f'])
             && matches!(
                 chars[i + kw.len()..].iter().find(|c| !c.is_whitespace()),
                 None | Some(':' | ',' | '}')
@@ -4795,6 +4795,16 @@ fn split_jq_top(s: &str, delim: char) -> Option<Vec<String>> {
         }
         {
             if paren == 0 && bracket == 0 && brace == 0 {
+                // A definition scopes over the rest of this comma expression,
+                // including both its body and the continuation after its semicolon.
+                if delim == ','
+                    && if_depth == 0
+                    && cur.trim().is_empty()
+                    && is_jq_kw_at(&chars, i, &['d', 'e', 'f'])
+                {
+                    cur.extend(&chars[i..]);
+                    break;
+                }
                 if is_jq_kw_at(&chars, i, &['i', 'f']) {
                     if_depth += 1;
                 } else if is_jq_kw_at(&chars, i, &['e', 'n', 'd']) {

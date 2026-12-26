@@ -9,6 +9,32 @@ import { readSqliteDatabaseBytes, writeSqliteDatabaseBytes } from "./btree.js";
 const wasmBinary = await readFile(createRequire(import.meta.url).resolve("@sqlite.org/sqlite-wasm/sqlite3.wasm"));
 const sqlite = await init({ wasmBinary } as Parameters<typeof init>[0]);
 
+for (const withoutRowid of [false, true]) {
+  test(`expression index bytes support native indexed lookups (WITHOUT ROWID=${withoutRowid})`, () => {
+    const safe = new SqliteDatabase();
+    safe.exec(`CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT, n INTEGER) ${withoutRowid ? "WITHOUT ROWID" : ""};
+      INSERT INTO t VALUES(1,'Ada',41),(2,'Bob',5),(3,'carl',9),(4,NULL,2);
+      CREATE UNIQUE INDEX lower_idx ON t(lower(v));
+      CREATE INDEX arith_idx ON t(n+1 DESC);
+      CREATE INDEX mixed_idx ON t(n,substr(v,1,2) COLLATE NOCASE DESC);`);
+    const native = new sqlite.oo1.DB();
+    try {
+      for (let round = 0; round < 2; round++) {
+        const bytes = safe.serializeToBytes();
+        const pointer = sqlite.wasm.allocFromTypedArray(bytes);
+        assert.equal(sqlite.capi.sqlite3_deserialize(native, "main", pointer, bytes.length, bytes.length,
+          sqlite.capi.SQLITE_DESERIALIZE_FREEONCLOSE), 0);
+        assert.deepEqual(native.selectArrays("PRAGMA integrity_check"), [["ok"]]);
+        assert.deepEqual(native.selectArrays("SELECT v FROM t INDEXED BY lower_idx WHERE lower(v)='ada'"), [["Ada"]]);
+        assert.deepEqual(native.selectArrays("SELECT n+1 FROM t INDEXED BY arith_idx ORDER BY n+1 DESC"), [[42],[10],[6],[3]]);
+        assert.deepEqual(native.selectArrays("SELECT v FROM t INDEXED BY mixed_idx WHERE n=41 AND substr(v,1,2) COLLATE NOCASE='ad'"), [["Ada"]]);
+        safe.loadFromBytes(sqlite.capi.sqlite3_js_db_export(native));
+        assert.throws(() => safe.exec("INSERT INTO t VALUES(5,'ADA',8)"), /UNIQUE constraint failed: index 'lower_idx'/);
+      }
+    } finally { native.close(); }
+  });
+}
+
 for (const presorted of [true, false]) {
   test(`BINARY index bytes preserve UTF-8 ordering (presorted=${presorted})`, () => {
     const safe = new SqliteDatabase();

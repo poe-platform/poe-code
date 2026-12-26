@@ -81,8 +81,7 @@ export interface IndexDef {
   name: string;
   tableName: string;
   unique: boolean;
-  columns: string[];
-  collations?: string[];
+  terms: { expr: ExprNode; column: string | null; collation: string; desc: boolean }[];
   sql: string;
 }
 
@@ -2699,25 +2698,39 @@ export class SqliteDatabase {
       master.push({
         type: "index",
         name: idx.name,
+        indexPresorted: true,
         tbl_name: idx.tableName,
         rootpage: rootPageCounter++,
         sql: idx.sql
       });
       const tbl = this.findTable(idx.tableName, idx.temporary ? "temp" : "main");
       if (tbl) {
-        const entries: SqlValue[][] = yield* stepMap(tbl.rows, function* (r) { yield;
-          return [
-            ...idx.columns.map((colName) => {
-              const cleaned = colName.replace(/\s+(ASC|DESC)$/i, "").trim();
-              const matchCol = tbl.columns.find((c) => {
-                return c.name.toLowerCase() === cleaned.toLowerCase();
-              });
-              return matchCol ? (r.data[matchCol.name] ?? null) : null;
-            }),
-            r.rowid
-          ];
+        const terms = [...idx.terms];
+        if (tbl.withoutRowId) {
+          for (let i = 0; i < tbl.primaryKeyCols.length; i++) {
+            const column = tbl.columns.find(col => col.name.toLowerCase() === tbl.primaryKeyCols[i]!.toLowerCase())!;
+            const collation = tbl.primaryKeyOrder?.[i]?.collation ?? column.collate ?? "BINARY";
+            if (terms.some(term => term.column === column.name && term.collation.toUpperCase() === collation.toUpperCase())) continue;
+            terms.push({ expr: { kind: "column", name: column.name }, column: column.name,
+              collation, desc: tbl.primaryKeyOrder?.[i]?.desc ?? false });
+          }
+        }
+        const entries = yield* stepMap(tbl.rows, function* (row) {
+          const bindings = this.tableBindings(tbl, row);
+          const values = yield* stepMap(terms, function* (term) {
+            return yield* this.evalExprSteps(term.expr, bindings, []);
+          }, this);
+          if (!tbl.withoutRowId) values.push(row.rowid);
+          return values;
         }, this);
-        indexRows.set(idx.name, entries);
+        indexRows.set(idx.name, yield* stepSort(entries, function* (left, right) {
+          for (let i = 0; i < left.length; i++) {
+            yield;
+            const comparison = compareSqlValues(left[i]!, right[i]!, terms[i]?.collation ?? "BINARY");
+            if (comparison) return terms[i]?.desc ? -comparison : comparison;
+          }
+          return 0;
+        }, this));
       }
     }
     for (const v of this.views.values()) {
@@ -2785,7 +2798,7 @@ export class SqliteDatabase {
         const candidate: TableRow = { rowid, data };
         const conflict = yield* this.checkConstraintsAndConflicts(tbl, candidate);
         if (conflict) {
-          throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
+          throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.indexName ? `index '${conflict.indexName}'` : conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
         }
         this.checkRowCount(tbl.rows.length + 1);
         tbl.rows.push(candidate);
@@ -3229,7 +3242,8 @@ export class SqliteDatabase {
         if (schema !== undefined && schema.toLowerCase() !== (idxDef.temporary ? "temp" : "main")) continue;
         if (idxDef.name.toLowerCase() === iName) {
           const tbl = this.findTable(idxDef.tableName, idxDef.temporary ? "temp" : "main");
-          const rows: SqlValue[][] = idxDef.columns.map((colName, seqno) => {
+          const rows: SqlValue[][] = idxDef.terms.map(({ column: colName }, seqno) => {
+            if (colName === null) return [seqno, -2, null];
             const cid =
               tbl?.columns.findIndex((c) => c.name.toLowerCase() === colName.toLowerCase()) ?? 0;
             return [seqno, cid, colName];
@@ -3636,54 +3650,79 @@ export class SqliteDatabase {
         throw new Error(`index ${objName} already exists`);
       }
       if (tbl.name.toLowerCase() === "sqlite_parameters") throw new Error("table sqlite_parameters may not be indexed");
-      const cols: string[] = [];
-      const collations: string[] = [];
-      let p = onIdx + 2;
-      if (tokens[p++]?.value !== "(") throw new Error("expected index columns");
-      while (p < tokens.length && tokens[p]?.value !== ")") {
+      const terms: IndexDef["terms"] = [];
+      const bindings = this.tableBindings(tbl);
+      const parser = new ExprParser(tokens);
+      parser.pos = onIdx + 2;
+      if (!parser.matchValue("(")) throw new Error("expected index columns");
+      do {
         yield;
-        const name = tokens[p++]!.value;
-        const column = tbl.columns.find(col => col.name.toLowerCase() === name.toLowerCase());
-        if (!column) throw new Error(`no such column: ${name}`);
-        cols.push(column.name);
-        let collation = column.collate ?? "BINARY";
-        if (tokens[p]?.value.toUpperCase() === "COLLATE") {
-          p++;
-          collation = tokens[p++]?.value.toUpperCase() ?? "";
-          if (!["BINARY", "NOCASE", "RTRIM"].includes(collation)) throw new Error(`no such collation sequence: ${collation}`);
+        let expr = parser.parseExpression();
+        let collation = this.expressionCollation(expr, bindings, "").toUpperCase();
+        let columnExpr = expr;
+        while (columnExpr.kind === "collate") columnExpr = columnExpr.expr;
+        // SQLite accepts single-quoted identifiers in an indexed-column term.
+        if (columnExpr.kind === "literal" && typeof columnExpr.value === "string") {
+          expr = columnExpr = { kind: "column", name: columnExpr.value };
         }
-        collations.push(collation);
-        if (["ASC", "DESC"].includes(tokens[p]?.value.toUpperCase() ?? "")) p++;
-        if (tokens[p]?.value === ",") p++;
-        else if (tokens[p]?.value !== ")") throw new Error("expected index column separator");
-      }
+        collation ||= this.expressionCollation(expr, bindings).toUpperCase();
+        if (!["BINARY", "NOCASE", "RTRIM"].includes(collation)) throw new Error(`no such collation sequence: ${collation}`);
+        const pending = [expr];
+        while (pending.length) {
+          yield;
+          const node = pending.pop()!;
+          if (node.kind === "subquery" || node.kind === "in_subquery") throw new Error("subqueries prohibited in index expressions");
+          if (node.kind === "param") throw new Error("parameters prohibited in index expressions");
+          if (node.kind === "column") {
+            if (node.table) throw new Error('the "." operator prohibited in index expressions');
+            if (!["true", "false"].includes(node.name.toLowerCase()) && !tbl.columns.some(col => col.name.toLowerCase() === node.name.toLowerCase())) {
+              throw new Error(`no such column: ${node.name}`);
+            }
+          }
+          if (node.kind === "func") {
+            if (node.over || isAggregateFunction(node)) throw new Error(`misuse of ${node.name}()`);
+            if (["RANDOM", "RANDOMBLOB", "CHANGES", "TOTAL_CHANGES", "LAST_INSERT_ROWID", "SQLITE_VERSION", "SQLITE_SOURCE_ID"].includes(node.name.toUpperCase())) {
+              throw new Error("non-deterministic functions prohibited in index expressions");
+            }
+          }
+          pending.push(...expressionChildren(node));
+        }
+        yield* this.validateColumns(expr, bindings, [], new Map());
+        const column = columnExpr.kind === "column"
+          ? tbl.columns.find(col => col.name.toLowerCase() === columnExpr.name.toLowerCase())?.name ?? null
+          : null;
+        const desc = parser.matchValue("DESC");
+        if (!desc) parser.matchValue("ASC");
+        terms.push({ expr, column, collation, desc });
+      } while (parser.matchValue(","));
+      if (!parser.matchValue(")")) throw new Error("expected index column separator");
       if (unique) {
         const keys: SqlValue[][] = [];
         for (const row of tbl.rows) {
+          const bindings = this.tableBindings(tbl, row);
           const key: SqlValue[] = [];
-          for (const col of cols) {
-            yield;
-            const value = row.data[col] ?? null;
+          for (const term of terms) {
+            const value = yield* this.evalExprSteps(term.expr, bindings, []);
             if (value === null) break;
             key.push(value);
           }
-          if (key.length === cols.length) keys.push(key);
+          if (key.length === terms.length) keys.push(key);
         }
         function* compareKeys(left: SqlValue[], right: SqlValue[]): SqlSteps<number> {
-          for (let c = 0; c < cols.length; c++) {
+          for (let c = 0; c < terms.length; c++) {
             yield;
-            const order = compareSqlValues(left[c]!, right[c]!, collations[c]!);
+            const order = compareSqlValues(left[c]!, right[c]!, terms[c]!.collation);
             if (order !== 0) return order;
           }
           return 0;
         }
         yield* stepSort(keys, compareKeys, this);
         for (let i = 1; i < keys.length; i++) {
-          if ((yield* compareKeys(keys[i - 1]!, keys[i]!)) === 0) throw new SqliteConstraintError(`UNIQUE constraint failed: ${cols.map(column => `${tbl.name}.${column}`).join(", ")}`);
+          if ((yield* compareKeys(keys[i - 1]!, keys[i]!)) === 0) throw new SqliteConstraintError(`UNIQUE constraint failed: ${terms.some(term => term.column === null) ? `index '${objName}'` : terms.map(term => `${tbl.name}.${term.column}`).join(", ")}`);
         }
       }
       this.schemaOrder.push(`index:${schemaKey(objName, tbl.temporary)}`);
-      this.indexes.set(schemaKey(objName, tbl.temporary), { temporary: !!tbl.temporary, name: objName, tableName: tbl.name, unique, columns: cols, collations, sql });
+      this.indexes.set(schemaKey(objName, tbl.temporary), { temporary: !!tbl.temporary, name: objName, tableName: tbl.name, unique, terms, sql });
       return;
     }
 
@@ -4403,9 +4442,9 @@ export class SqliteDatabase {
     const names = key.target.length ? key.target : parent.primaryKeyCols;
     const columns = names.map(name => parent.columns.find(column => column.name.toLowerCase() === name.toLowerCase()));
     const uniqueSets = [parent.primaryKeyCols, ...parent.uniqueColSets,
-      ...[...this.indexes.values()].filter(index => index.unique && index.tableName.toLowerCase() === parent.name.toLowerCase() && !!index.temporary === !!parent.temporary).map(index => index.columns)];
+      ...[...this.indexes.values()].filter(index => index.unique && index.tableName.toLowerCase() === parent.name.toLowerCase() && !!index.temporary === !!parent.temporary).map(index => index.terms.map(term => term.column))];
     if (names.length !== key.columns.length || columns.some(column => !column) || !uniqueSets.some(set =>
-      set.length === names.length && set.every((name, i) => name.toLowerCase() === names[i]!.toLowerCase()))) {
+      set.length === names.length && set.every((name, i) => name?.toLowerCase() === names[i]!.toLowerCase()))) {
       throw new Error(`foreign key mismatch - referencing ${parent.name}`);
     }
     return columns as ColumnDef[];
@@ -4537,7 +4576,7 @@ export class SqliteDatabase {
     candidate: TableRow,
     excludeRowid?: number | bigint,
     replaceNotNull = false
-  ): SqlSteps<{ row: TableRow; columns: string[] } | null> {
+  ): SqlSteps<{ row: TableRow; columns: string[]; indexName?: string | undefined } | null> {
     // NOT NULL and CHECK constraints
     for (const col of tbl.columns) {
       yield;
@@ -4572,12 +4611,12 @@ export class SqliteDatabase {
       yield;
       keySets.push(u);
     }
-    const resolvedKeySets = yield* stepMap(keySets, function* (kSet) { yield;
+    const resolvedKeySets: { cKey: string; collate: string; expr: ExprNode | null; indexName?: string | undefined }[][] = yield* stepMap(keySets, function* (kSet) { yield;
       return kSet.map((colName) => {
         const realCol = tbl.columns.find((c) => {
           return c.name.toLowerCase() === colName.toLowerCase();
         });
-        return { cKey: realCol ? realCol.name : colName, collate: realCol?.collate ?? "BINARY" };
+        return { cKey: realCol ? realCol.name : colName, collate: realCol?.collate ?? "BINARY", expr: null };
       });
     }, this);
 
@@ -4585,7 +4624,9 @@ export class SqliteDatabase {
     for (const index of this.indexes.values()) {
       yield;
       if (index.unique && index.tableName.toLowerCase() === tbl.name.toLowerCase() && !!index.temporary === !!tbl.temporary) {
-        resolvedKeySets.push(index.columns.map((cKey, i) => ({ cKey, collate: index.collations?.[i] ?? tbl.columns.find(col => col.name === cKey)?.collate ?? "BINARY" })));
+        const indexName = index.terms.some(term => term.column === null) ? index.name : undefined;
+        resolvedKeySets.push(index.terms.map(term => ({ cKey: term.column ?? "", collate: term.collation,
+          expr: term.column === null ? term.expr : null, indexName })));
       }
     }
     if (resolvedKeySets.length === 0 && candidate.rowid >= tbl.nextRowId) {
@@ -4594,7 +4635,7 @@ export class SqliteDatabase {
     const canUseFastIndex =
       excludeRowid === undefined &&
       tbl.rows.length > 32 &&
-      resolvedKeySets.every((ks) => ks.every((k) => k.collate === "BINARY"));
+      resolvedKeySets.every((ks) => ks.every((k) => k.collate === "BINARY" && k.expr === null));
     if (canUseFastIndex) {
       type FastIndex = {
         len: number;
@@ -4671,17 +4712,17 @@ export class SqliteDatabase {
       for (const kSet of resolvedKeySets) {
         yield;
         let allEqual = true;
-        for (const { cKey, collate } of kSet) {
+        for (const { cKey, collate, expr } of kSet) {
           yield;
-          const v1 = candidate.data[cKey] ?? null;
-          const v2 = existing.data[cKey] ?? null;
+          const v1 = expr ? yield* this.evalExprSteps(expr, this.tableBindings(tbl, candidate), []) : candidate.data[cKey] ?? null;
+          const v2 = expr ? yield* this.evalExprSteps(expr, this.tableBindings(tbl, existing), []) : existing.data[cKey] ?? null;
           if (v1 === null || v2 === null || !sqlEquals(v1, v2, collate)) {
             allEqual = false;
             break;
           }
         }
         if (allEqual) {
-          return { row: existing, columns: kSet.map(key => key.cKey) };
+          return { row: existing, columns: kSet.map(key => key.cKey), indexName: kSet[0]?.indexName };
         }
       }
     }
@@ -5100,7 +5141,7 @@ export class SqliteDatabase {
             yield* this.applyForeignKeyActions(tbl, conflictRow.data);
           }
         } else {
-          throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
+          throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.indexName ? `index '${conflict.indexName}'` : conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
         }
       }
 
@@ -5375,7 +5416,7 @@ export class SqliteDatabase {
       }
       const candidate: TableRow = { rowid: row.rowid, data: newData };
       this.synchronizeRowid(tbl, candidate, assignments.map(assignment => assignment.col));
-      let conflict: { row: TableRow; columns: string[] } | null;
+      let conflict: { row: TableRow; columns: string[]; indexName?: string | undefined } | null;
       try {
         conflict = yield* this.checkConstraintsAndConflicts(tbl, candidate, row.rowid, conflictAction === "REPLACE");
       } catch (error) {
@@ -5384,7 +5425,7 @@ export class SqliteDatabase {
       }
       if (conflict && conflictAction === "IGNORE") continue;
       while (conflict) {
-        if (conflictAction !== "REPLACE") throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
+        if (conflictAction !== "REPLACE") throw new SqliteConstraintError(`UNIQUE constraint failed: ${conflict.indexName ? `index '${conflict.indexName}'` : conflict.columns.map(column => `${tbl.name}.${column}`).join(", ")}`);
         replacedRows.add(conflict.row);
         tbl.rows.splice(tbl.rows.indexOf(conflict.row), 1);
         yield* this.applyForeignKeyActions(tbl, conflict.row.data);

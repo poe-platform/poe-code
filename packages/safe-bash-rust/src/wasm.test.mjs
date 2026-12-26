@@ -16008,7 +16008,7 @@ test("rg JSON end and summary records account for each input and emitted byte", 
 
 test("rg rejects malformed regexes before searching and treats fixed patterns literally", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sh of [js,rs]) await sh.exec("printf 'x\\n(\\n' >f");
     for (const [opts,pat] of [

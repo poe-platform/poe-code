@@ -3780,13 +3780,17 @@ fn parse_rx_branches(
                                 format!("invalid ERE repetition interval '{{{body}}}'").into()
                             );
                         }
-                        min = lo.parse().unwrap_or(usize::MAX);
-                        max = (!hi.is_empty()).then(|| hi.parse().unwrap_or(usize::MAX));
-                        if min > 1000 || max.is_some_and(|n| n < min || n > 1000) {
+                        let low = lo.parse::<u64>().unwrap_or(u64::MAX);
+                        let high = (!hi.is_empty()).then(|| hi.parse::<u64>().unwrap_or(u64::MAX));
+                        let bound = if unicode_rg { (1_u64 << 53) - 1 } else { 1000 };
+                        if low > bound || high.is_some_and(|n| n < low || n > bound) {
                             return Err(
                                 format!("invalid ERE repetition bounds '{{{body}}}'").into()
                             );
                         }
+                        parsed.requires_vm |= low > 1000 || high.is_some_and(|n| n > 1000);
+                        min = usize::try_from(low).unwrap_or(usize::MAX);
+                        max = high.map(|n| usize::try_from(n).unwrap_or(usize::MAX));
                         idx += end + 1;
                     } else if let Some((m_min, m_max, consumed)) = parse_quantifier(&chars[idx..])
                         .filter(|(_, _, used)| !jq || chars[idx + 1..idx + used - 1].iter().all(|c| c.is_ascii_digit() || *c == ','))
@@ -7047,7 +7051,7 @@ fn cmd_rg(
         false,
         false,
     );
-    if pcre {
+    if pcre || requires_vm {
         rx.budget = Some(budget.clone());
     }
     rx.unicode_word_regexp = rx.word_regexp;

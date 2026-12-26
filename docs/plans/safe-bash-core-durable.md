@@ -8777,3 +8777,49 @@ runner’s recovered fake `false` command was corrected to retain status 1; its
 early-exit scenario then passed. Completed invocations were not repeated. Root CI
 **51950193716** passed; publisher **51950193645** is running. The final **59
 parentheses tests** and final lint/typechecks also pass.
+
+
+The outer-local unset publisher **51950193645** released **0.0.253**. Its installed
+artifact verification is running. Parentheses parser local **17ef5361b54d** reached
+remote main as **efe26926c2c5d425ac1bfcb96e3dc8f724a0e4cf**; exact trees and remote
+ancestry were verified, and the delivery checkout and patch were removed. Root CI
+**51950640015** passed; publisher **51950640035** is running. All **30 local parser
+fresh-process scenarios / 744 restarts** passed, including bounded streamed source
+and raw bytes.
+
+### Timed pipelines (2026-12-26, investigation)
+
+Native recordings confirm `time` is missing from the core. Twenty fixtures
+produced **38 failing tests**; alias-selected commands already pass. The native
+recordings cover pipelines, negation, groups, substitutions, background jobs and
+control transfers. Empty and repeated `time` selections, format changes during
+the body, and portable timing selection are part of the implementation scope.
+No timing implementation has been made yet.
+
+
+Outer-local unset **0.0.253** passed downloaded revision/SHA-512 verification,
+**204 installed tests**, seven background-recovery scenarios and **35 installed
+fresh-process scenarios / 1,961 restarts**. The consumer was removed. Parentheses
+publisher **51950640035** released **0.0.254**; its downloaded revision/SHA-512,
+**59 installed tests** and seven background-recovery scenarios pass. Its installed
+30-scenario restart run is ongoing.
+
+Timed pipelines now use AST frames for start, body, report and completion. Format
+**183** retains the clock, captured duration, body status and exec-report
+suppression. Recording shows that breaks/continues report, returns skip reports,
+and successful exec suppresses reports in the replaced shell only. Scalar
+TIMEFORMAT namerefs resolve; array-element namerefs select the default without
+evaluating their subscript, matching the native recordings. Invalid format
+characters preserve the timed command’s status. Formatting consumes retained
+pattern-work quota.
+
+All **9,252 package tests** pass, including **113 focused timing tests** for
+formatting, current-format selection after signals, elapsed-time preservation,
+bounded output, malformed state and retained budgets. Final lint/typechecks,
+build, fresh-process qualification and delivery are in progress.
+
+
+Parentheses **0.0.254** passed all **30 installed fresh-process scenarios / 744
+restarts**. Its consumer was removed. Timing’s final lint, both typechecks and
+build pass. The 39-scenario fresh-process timing run is underway, including a
+controlled clock, report-boundary signal and bounded report pipe.

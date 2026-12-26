@@ -13,6 +13,7 @@ import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, optionFlags, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
 import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
+import { formatTime } from './time-format.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
@@ -172,6 +173,7 @@ export type Frame = (
   | { kind: "subshell"; removedLocals?: { index: number; name: string; binding: { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean } }[]; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; redirectFailure?: true; redirecting?: true; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; last: { phase: 'pending' | 'body' | 'leave' | 'done'; stdin: string | null; status: number | null } | null; cancelling?: true | 'KILL' }
   | { kind: "pipeline"; expanding?: true; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "time"; suppressed?: true; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "report" | "finish"; startedAt: number | null; elapsed: number | null; status: number | null }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "select"; script: number; list: number; command: number; phase: "expand" | "words" | "prompt-value" | "columns" | "next" | "menu" | "menu-write" | "prompt" | "input-start" | "input" | "reply" | "choose" | "assign" | "body" | "eof" | "finish"; values: Value[]; word: number; index: number; menu: number; rows: Value[]; showMenu: boolean; status: number; reply: Value; prompt: Value; selected: Value | null }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: Value[]; index: number; status: number; word: number }
@@ -186,7 +188,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 182;
+  version: 183;
   processId: string;
   subshellLevel: number;
   aliases: Alias[];
@@ -280,6 +282,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-time' | 'before-time-report'; sequence: number; offset: number }
   | { kind: 'before-coprocess' | 'before-coprocess-array' | 'before-coprocess-pid' | 'before-coprocess-cleanup'; sequence: number; offset: number; name: Value }
   | { kind: 'before-source-unit'; sequence: number; offset: number }
   | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
@@ -449,7 +452,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 182, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 183, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], integers: ['OPTIND', 'BASHPID', 'PPID'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1024,6 +1027,14 @@ export class DurableExecution {
             }
             if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
+          if (pending.kind === 'time' && !pending.suppressed && frame.action !== 'return') {
+            if (pending.phase === 'body') {
+              pending.elapsed = Math.max(0, Date.now() - pending.startedAt!); pending.status = frame.status; pending.phase = 'report';
+              this.#eventSource = this.#source(pending.script);
+              return { kind: 'before-time-report', sequence: ++this.#state.sequence, offset: compound!.offset };
+            }
+            if (pending.phase === 'report') { await this.#reportTime(pending); continue; }
+          }
           if (pending.kind === 'call' && pending.localOptions && frame.action !== 'exit') {
             if (state.monitor !== pending.localOptions.monitor) state.jobControl = pending.localOptions.monitor;
             for (const name of localOptionNames) state[name] = pending.localOptions[name];
@@ -1127,6 +1138,8 @@ export class DurableExecution {
               ? { kind: 'arithmetic-command', script: frame.script, list: frame.list, command: index, phase: 'enter', status: 0 }
             : command.kind === 'arithmetic-for'
               ? { kind: 'arithmetic-for', script: frame.script, list: frame.list, command: index, phase: 'enter', word: 0, index: 0, status: 0 }
+            : command.kind === 'time'
+              ? { kind: 'time', script: frame.script, list: frame.list, command: index, phase: 'enter', startedAt: null, elapsed: null, status: null }
             : command.kind === "group"
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
               : command.kind === "subshell"
@@ -4377,6 +4390,25 @@ export class DurableExecution {
           state.status = redirectFailure ? 1 : negate && !foreground ? Number(status === 0) : status;
           return this.#completed(frame, redirectFailure, redirectFailure ? undefined : [status]);
         }
+        if (frame.kind === 'time' && command.kind === 'time') {
+          if (frame.phase === 'enter') {
+            this.#admitCommand(); frame.phase = 'start';
+            return { kind: 'before-time', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+          if (frame.phase === 'start') {
+            frame.startedAt = Date.now(); frame.phase = 'body';
+            if (!this.#program[command.body]!.lists.length) state.status = 0;
+            state.frames.push({ kind: 'script', script: command.body, list: 0 }); continue;
+          }
+          if (frame.phase === 'body') {
+            frame.elapsed = Math.max(0, Date.now() - frame.startedAt!); frame.status = state.status; frame.phase = 'report';
+            return { kind: 'before-time-report', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+          if (frame.phase === 'report') { await this.#reportTime(frame); continue; }
+          state.frames.pop(); const status = frame.status!;
+          state.status = negate ? Number(status === 0) : status;
+          return this.#completed({ ...frame, status }, false, [status]);
+        }
         if (frame.kind === "group" && command.kind === "group") {
           if (frame.phase === "enter") {
             this.#admitCommand();
@@ -5810,7 +5842,21 @@ export class DurableExecution {
 
   }
 
-  #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number }, redirectFailure = false, statuses?: number[]): FrameBoundary {
+  async #reportTime(frame: Extract<Frame, { kind: 'time' }>): Promise<void> {
+    const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+    if (command.kind !== 'time') throw new Error('Invalid timing owner');
+    const elapsed = frame.elapsed! / 1000;
+    let output: Value;
+    if (command.portable) output = `real ${elapsed.toFixed(2)}\nuser 0.00\nsys 0.00\n`;
+    else {
+      const format = readVariable(this.#task.variables, 'TIMEFORMAT', amount => this.#patternWork(amount), this.#task.namerefs) ?? '\nreal\t%3lR\nuser\t%3lU\nsys\t%3lS';
+      this.#patternWork(format.length + 1); output = formatTime(format, elapsed);
+    }
+    frame.phase = 'finish';
+    if (output.length) await this.#diagnostic(output);
+  }
+
+  #completed(frame: { kind?: Frame["kind"]; script: number; list: number; command: number; status?: number | null }, redirectFailure = false, statuses?: number[]): FrameBoundary {
     const state = this.#task;
     const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
     const control = state.frames.at(-1);
@@ -7824,6 +7870,11 @@ export class DurableExecution {
       if (!replacement && frame.external) this.#childChanged(this.#task, this.#task.frames.length - 1);
       this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding);
       frame.phase = 'complete'; delete frame.invocation; delete frame.exec; delete frame.external;
+      if (replacement && !continues) for (const scope of this.#task.frames.slice(target + 1)) {
+        if (scope.kind === 'time' && (scope.phase === 'body' || scope.phase === 'report')) {
+          scope.suppressed = true;
+        }
+      }
       if (replacement && !continues) this.#task.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
         phase: 'before', action: 'exit', status: this.#task.status, interrupt: null,
         target });

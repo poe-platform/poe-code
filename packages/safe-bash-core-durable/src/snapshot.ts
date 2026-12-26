@@ -319,7 +319,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 182 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 183 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1232,7 +1232,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (index === 0) {
         if (owner !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "select", "arithmetic-for", "if", "case", "while", "until", "call", "eval", "source", "trap", "substitution", "subshell", "subshell-body", "pipeline", "pipeline-join", "background"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "time", "for", "select", "arithmetic-for", "if", "case", "while", "until", "call", "eval", "source", "trap", "substitution", "subshell", "subshell-body", "pipeline", "pipeline-join", "background"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
         if (parent.kind === 'background') {
           if (parent.phase !== 'body' || (parent.coprocess ? command.kind !== 'coproc' || command.body !== owner : !record(parent.substitution) || (program[Number(parent.substitution.body)]?.backtick ? units.get(owner)?.backtick !== parent.substitution.body : parent.substitution.body !== owner))) return invalid();
@@ -1252,7 +1252,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         } else if ((parent.kind === "while" || parent.kind === "until") && (command.kind === "while" || command.kind === "until")) {
           const expected = parent.phase === "condition" ? command.condition : parent.phase === "body" ? command.body : undefined;
           if (expected !== frame.script) return invalid();
-        } else if (parent.kind !== "group" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "arithmetic-for" && parent.kind !== "subshell" && parent.kind !== "subshell-body" || parent.phase !== "body" ||
+        } else if (parent.kind !== "group" && parent.kind !== "time" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "arithmetic-for" && parent.kind !== "subshell" && parent.kind !== "subshell-body" || parent.phase !== "body" ||
           command.kind === "simple" || command.kind === 'conditional' || command.kind === 'arithmetic-command' || command.kind === "if" || command.kind === "case" || command.kind === "pipeline" || command.body !== frame.script) return invalid();
       }
     } else {
@@ -1842,6 +1842,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
           if (frame.result !== null) waitResults.push(frame.result as Snapshot['inheritedJobs'][number] & { inherited?: true });
+        } else if (frame.kind === 'time') {
+          if (frame.suppressed !== undefined && (frame.suppressed !== true || !['body', 'report'].includes(String(frame.phase)) || !value.frames.slice(index + 1).some(entry => record(entry) && entry.kind === 'unwind' && entry.action === 'exit' && entry.interrupt === null))) return invalid();
+          if (command.kind !== 'time' || !['enter', 'start', 'body', 'report', 'finish'].includes(String(frame.phase)) ||
+            (frame.phase === 'enter' || frame.phase === 'start' ? frame.startedAt !== null : !integer(frame.startedAt)) ||
+            (frame.phase === 'report' || frame.phase === 'finish' ? !integer(frame.elapsed) || !shellStatus(frame.status) : frame.elapsed !== null || frame.status !== null)) return invalid();
         } else if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "subshell-body") {

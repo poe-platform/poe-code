@@ -5035,7 +5035,7 @@
     "@poe-code/spreadsheet-format-xls": "npm:@poe-platform/spreadsheet-format-xls@0.0.47",
     "@poe-code/spreadsheet-format-spreadsheetml": "npm:@poe-platform/spreadsheet-format-spreadsheetml@0.0.42",
     "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.45",
-    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.78",
+    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.80",
     "@poe-code/spreadsheet-format-dbf": "npm:@poe-platform/spreadsheet-format-dbf@0.0.41",
     "safe-bash-command-docx": "npm:@poe-platform/safe-bash-command-docx@0.0.76",
     "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.36",

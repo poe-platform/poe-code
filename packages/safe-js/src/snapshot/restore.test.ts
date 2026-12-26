@@ -467,7 +467,7 @@ describe("snapshot restore", () => {
     if (!isSandboxClosure(operation)) throw new Error("Missing restored module operation");
     const closure = createSandboxClosure({call: () => 7});
     await operation.call([closure]);
-    expect(wrapCallback).toHaveBeenCalledExactlyOnceWith(closure);
+    expect(wrapCallback).toHaveBeenCalledExactlyOnceWith(closure, false, false, undefined);
     expect(capture).toHaveBeenCalledExactlyOnceWith(callback);
   });
 

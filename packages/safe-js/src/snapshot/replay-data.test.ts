@@ -105,6 +105,19 @@ describe("replay result data", () => {
     expect(() => encodeReplayData(closure)).toThrow(/capability/i);
   });
 
+  it("does not treat an inherited guest marker as saved ownership", () => {
+    const root = Object.assign(Object.create({guest: true}), {tag: "capability", id: "callback:1"});
+    expect(() => decodeReplayData({root, nodes: []}, {
+      resolveCapability: (_id, guest) => guest ? createSandboxClosure({call: () => 42}) : undefined
+    })).toThrow(/snapshot data must not have a custom prototype/);
+  });
+
+  it.each([false, 1, "true"])("rejects an invalid guest ownership marker %s", guest => {
+    expect(() => decodeReplayData({root: {tag: "capability", id: "callback:1", guest}, nodes: []}, {
+      resolveCapability: () => createSandboxClosure({call: () => 42})
+    })).toThrow(/Invalid guest input capability/);
+  });
+
   it("captures capability properties with cyclic references independently from rebound data", () => {
     const box: Record<string, any> = { value: 5 };
     const closure = createSandboxClosure({ call: () => 42, properties: { box } });

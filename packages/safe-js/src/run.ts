@@ -396,7 +396,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             hostCalls.rebindHostCapability.bind(hostCalls),
             compilation,
             hostCalls.registerInputSymbols.bind(hostCalls),
-            hostCalls.inputPromiseOrder()
+            hostCalls.inputPromiseOrder(),
+            durable
           );
           leaveInputReplay = () => {
             budget.setRetainedDataUsage(initialInputs,0);

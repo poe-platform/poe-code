@@ -478,7 +478,7 @@ it("enforces the loop budget in the portable runtime", async () => {
 });
 
 it("enforces structural parse admission in the portable runtime", async () => {
-  expect(browser.cloudflareWorkerLimits.maxParseUnits).toBe(65_536);
+  expect(browser.boundedShellLimits.maxParseUnits).toBe(65_536);
   expect(() => browser.parseShell(":", 0, { maxParseUnits: 0 })).toThrow(browser.ShellLimitError);
   expect(browser.parseShell(":", 0)).toEqual(browser.parseShell(":"));
   const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem(), limits: { maxParseUnits: 32 } });

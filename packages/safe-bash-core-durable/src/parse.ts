@@ -1772,7 +1772,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "process
           : readVariable(variables, part.value, work, [], environment) ?? ""];
   if (part.kind === 'length') {
     const variable = variables[part.value];
-    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds')) sampleDynamic(variable, environment);
+    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime')) sampleDynamic(variable, environment);
   }
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
   let trailingSplit = false;

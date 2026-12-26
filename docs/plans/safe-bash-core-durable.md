@@ -9810,3 +9810,34 @@ matches source revision `9cb857f0fb5f00004f4422f317a77ba5a965d0ce` and SHA-512;
 **642 installed tests** and seven background recovery scenarios passed.
 The downloaded 61-case restart sweep is still running. Do not delete
 `out/durable-srandom-artifact` until its four partitions finish.
+
+
+SRANDOM **0.0.282** completed its downloaded **61-case / 4,264-restart** sweep,
+with eight invocations and eight explicit recoveries. Its temporary consumer was
+removed; the receipt is `out/durable-srandom-receipt.json`.
+
+SECONDS local commit `5cbddbc05a2db29e6352e4aaa02d69a27f8d646b` is verified
+on remote main as `c404e67a1310dbaf68d9ccf195648e4547d6af76`. Root CI
+**51996690041** and Pages **51996690016** succeeded; publisher **51996690102**
+is running. Verify its actual published version and downloaded artifact before
+recording release completion. Its source runner is `out/durable-seconds-fresh.mjs`.
+
+Epoch variables are under implementation in format **207**. EPOCHSECONDS uses
+Date.now; EPOCHREALTIME uses performance.timeOrigin plus performance.now, splitting
+whole origin milliseconds before adding the fractional elapsed time to avoid
+rounding up a microsecond. Eight precision tests reproduced that bug before the
+split calculation. Both bindings ignore assignments, retain cached exports,
+respect ordinary integer attributes, preserve inherited-local invisibility,
+and isolate child caches. The initial native attribute/shadow matrix had twelve
+failures; all **83 epoch tests** now pass, including scalar/array/slice signal
+interruptions, child/hidden-global export isolation and malformed snapshots.
+Full checks and source qualification are underway. Keep the goal active through
+**2026-12-28 04:51:24 UTC**; Safe Bash remains unconnected.
+
+
+Epoch source qualification passed **44 cases / 855 fresh-process restarts**,
+including four command invocations and four explicit recoveries. All **12,660
+package tests**, lint, both typechecks and build pass. Downloaded SECONDS
+**0.0.283** matches its source revision and SHA-512; **743 installed tests** and
+seven background recovery scenarios passed. Its 68-case restart sweep is still
+running; retain `out/durable-seconds-artifact` until all partitions finish.

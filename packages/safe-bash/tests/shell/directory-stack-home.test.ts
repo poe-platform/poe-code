@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
-import { createHook } from "node:async_hooks";
+import { AsyncLocalStorage, createHook } from "node:async_hooks";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/shell.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 test("dirs with a longer HOME creates promises per checkpoint", async context => {
   const counts: number[] = [];
+  const execution = new AsyncLocalStorage<boolean>();
+  context.after(() => execution.disable());
   for (const length of [8, 4000]) {
     const home = `/${"abc/".repeat(length / 4)}home`;
     const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { HOME: home } });
     let promises = 0;
-    const hook = createHook({ init(_id, type) { if (type === "PROMISE") promises++; } });
+    // Shared test processes can create unrelated promises while dirs yields.
+    const hook = createHook({ init(_id, type) { if (type === "PROMISE" && execution.getStore()) promises++; } });
     try {
       hook.enable();
-      const result = await shell.exec("for i in {1..4}; do dirs +0; done");
+      const result = await execution.run(true, () => shell.exec("for i in {1..4}; do dirs +0; done"));
       hook.disable();
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "/\n".repeat(4));

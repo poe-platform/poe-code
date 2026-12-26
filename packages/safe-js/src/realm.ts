@@ -1014,7 +1014,7 @@ class RealmState {
           moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
         heap: snapshot.heap as SerializedSnapshot["heap"]
-      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue,
+      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");

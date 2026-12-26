@@ -25,6 +25,7 @@ import { serialize } from "./serialize.js";
 import { createSandboxRegex, isSandboxRegex } from "../interp/values.js";
 import { SnapshotValidationError } from "./validation.js";
 import { boxedValue, createSandboxBox, isSandboxBox } from "../interp/boxed.js";
+import type { RealmBridge } from "../interp/host-bridge.js";
 
 const STRESS_DEPTH = 1_024;
 
@@ -442,6 +443,32 @@ describe("snapshot restore", () => {
 
     base.scopeChain[0].bindings = { items: [1, 2, 3] };
     expect(() => restore(base, { source, budget: new Budget({ arrayLength: 3 }) })).not.toThrow();
+  });
+
+  it("uses the owning realm bridge for saved module bindings", async () => {
+    const source = "await task()";
+    const callback = () => Promise.resolve(7);
+    const wrapCallback = vi.fn(() => callback);
+    const realm: RealmBridge = {
+      owner: {}, assertActive() {}, wrapCallback,
+      awaitResult: () => false,
+      invoke: (_operation, call) => call(),
+      captureArguments: (_operation, args, copy) => ({args: copy(args), rollback() {}})
+    };
+    const capture = vi.fn();
+    const restored = restore({
+      sourceHash: hashSource(source),
+      currentAstNodeId: getNodeIdByType(parseModule(source), "AwaitExpression"),
+      scopeChain: [{id: "module", bindings: {}}],
+      callStack: [], pendingPromises: [], moduleBindings: {host: "host"}
+    }, {source, modules: {host: {capture}}, realm});
+    const namespace = restored.currentScope.lookup("host").value as Record<string, unknown>;
+    const operation = namespace.capture;
+    if (!isSandboxClosure(operation)) throw new Error("Missing restored module operation");
+    const closure = createSandboxClosure({call: () => 7});
+    await operation.call([closure]);
+    expect(wrapCallback).toHaveBeenCalledExactlyOnceWith(closure);
+    expect(capture).toHaveBeenCalledExactlyOnceWith(callback);
   });
 
   it("preserves prototype-shaped keys and validates before wrapping host modules", () => {

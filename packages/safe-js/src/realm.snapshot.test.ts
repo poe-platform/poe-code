@@ -237,6 +237,26 @@ it("reuses restored host module namespaces when evaluating new imports", async (
   } finally {await realm.close();}
 });
 
+it.each([undefined, "after-prefix"] as const)("keeps restored module callbacks owned by their realm (%s)", async callbackScheduling => {
+  let callback: unknown;
+  const modules = {host: {capture: (value: unknown) => {callback = value;}}};
+  let realm = createRealm({modules, callbackScheduling});
+  try {
+    expect(await realm.evaluate('import {capture} from "host"; let count=0;'))
+      .toMatchObject({ok: true});
+    for (let cycle=0; cycle<2; cycle++) {
+      const snapshot = JSON.parse(await dump(realm));
+      await realm.close();
+      realm = createRealm({snapshot, modules});
+      expect(await realm.evaluate('capture(() => ++count);'))
+        .toMatchObject({ok: true});
+      expect(await realm.invokeCallback(callback)).toBe(cycle+1);
+      realm.releaseCallback(callback);
+      await expect(realm.invokeCallback(callback)).rejects.toThrow(/revoked/);
+    }
+  } finally {await realm.close();}
+});
+
 it("continues the saved clock with a newly supplied clock instance", async () => {
   let next = 1000;
   const firstClock = {now: () => next++, snapshot: () => ({next})};

@@ -4769,13 +4769,13 @@ pub fn execute_git_cli_with_input(
                 let Ok(oid) = resolve_ref(fs, &gitdir, &full_ref, None) else {
                     continue;
                 };
-                let (obj_type, subject) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &oid) {
-                    ("tag", tag_obj.tag.message.lines().next().unwrap_or("").to_string())
+                let (obj_type, subject, peeled_oid, peeled_type) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &oid) {
+                    ("tag", tag_obj.tag.message.lines().next().unwrap_or("").to_string(), tag_obj.tag.object, tag_obj.tag.object_type)
                 } else if let Ok(c) = crate::read_commit(fs, &gitdir, &oid) {
-                    ("commit", crate::cli_history::subject(&c.commit.message))
+                    ("commit", crate::cli_history::subject(&c.commit.message), String::new(), String::new())
                 } else {
                     let Ok(object) = crate::_read_object(fs, &gitdir, &oid, "content") else { continue; };
-                    (match object.obj_type.as_str() { "blob" => "blob", "tree" => "tree", _ => "unknown" }, String::new())
+                    (match object.obj_type.as_str() { "blob" => "blob", "tree" => "tree", _ => "unknown" }, String::new(), String::new(), String::new())
                 };
                 let short_ref = full_ref
                     .strip_prefix("refs/heads/")
@@ -4790,6 +4790,8 @@ pub fn execute_git_cli_with_input(
                         .replace("%(objectname)", &oid)
                         .replace("%(objectname:short)", short_oid)
                         .replace("%(objecttype)", obj_type)
+                        .replace("%(*objectname)", &peeled_oid)
+                        .replace("%(*objecttype)", &peeled_type)
                         .replace("%(subject)", &subject)
                         .replace("%(contents:subject)", &subject);
                     out.push_str(&format!("{rendered}\n"));

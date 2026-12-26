@@ -202,10 +202,14 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
         if (cursor + size > offset + length) fail("ZIP truncated NTFS attribute payload");
         if (tag === 1) {
           if (size !== 24) fail("ZIP invalid NTFS timestamp length");
-          // FILETIME is in 100ns ticks since 1601; Date retains milliseconds.
-          ntfs.modified ??= Number(view.getBigUint64(cursor, true) / 10000n - 11644473600000n);
-          ntfs.accessed ??= Number(view.getBigUint64(cursor + 8, true) / 10000n - 11644473600000n);
-          ntfs.timestampResolution = 1;
+          // FILETIME is in 100ns ticks since 1601; zero slots are absent.
+          const modified = view.getBigUint64(cursor, true);
+          const accessed = view.getBigUint64(cursor + 8, true);
+          if (modified !== 0n) {
+            ntfs.modified ??= Number(modified / 10000n - 11644473600000n);
+            ntfs.timestampResolution = 1;
+          }
+          if (accessed !== 0n) ntfs.accessed ??= Number(accessed / 10000n - 11644473600000n);
         }
         cursor += size;
       }

@@ -9,12 +9,12 @@ const modified = 1700000001123;
 const accessed = 1700000123456;
 
 // APPNOTE 4.5.5: reserved DWORD, attribute tag 1, three little-endian FILETIMEs.
-function ntfs(): Buffer {
+function ntfs(times: readonly (number | undefined)[] = [modified, accessed, modified]): Buffer {
   const bytes = Buffer.alloc(36);
   bytes.writeUInt16LE(0x000a); bytes.writeUInt16LE(32, 2);
   bytes.writeUInt16LE(1, 8); bytes.writeUInt16LE(24, 10);
-  for (const [index, value] of [modified, accessed, modified].entries()) {
-    bytes.writeBigUInt64LE((BigInt(value) + 11644473600000n) * 10000n, 12 + index * 8);
+  for (const [index, value] of times.entries()) {
+    bytes.writeBigUInt64LE(value === undefined ? 0n : (BigInt(value) + 11644473600000n) * 10000n, 12 + index * 8);
   }
   return bytes;
 }
@@ -117,4 +117,54 @@ test("ZIP updates NTFS-backed entries using fresh explicit timestamps", async ()
   const entry = (await readZipArchive(await writeZipArchive({ entries: [updated], comment: new Uint8Array() }, limits, signal), limits, signal)).entries[0]!;
   assert.equal(entry.modified.getTime(), 1800000000000);
   assert.equal(entry.accessed?.getTime(), 1800000001000);
+});
+
+for (const times of [[0, 0], [undefined, accessed], [modified, undefined]] as const) {
+  test(`ZIP treats NTFS slots independently: ${times.join(", ")}`, async () => {
+    const time = times[0] ?? new Date(2026, 11, 26, 12, 34, 56).getTime();
+    const extra = ntfs(times);
+    const bytes = await archive(extra, extra, time);
+    const entry = (await readZipArchive(bytes, limits, signal)).entries[0]!;
+    assert.equal(entry.modified.getTime(), time);
+    assert.equal(entry.accessed?.getTime(), times[1]);
+    assert.equal(entry.extendedTimestamp, times[0] !== undefined);
+    assert.deepEqual(await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal), bytes);
+  });
+}
+
+test("ZIP falls back from absent NTFS slots to legacy Unix fields independently of order", async () => {
+  const legacy = Buffer.alloc(12);
+  legacy.writeUInt16LE(0x5855); legacy.writeUInt16LE(8, 2);
+  legacy.writeInt32LE(1700000100, 4); legacy.writeInt32LE(1700000001, 8);
+  for (const times of [[undefined, undefined], [undefined, accessed], [modified, undefined]] as const) {
+    for (const extra of [Buffer.concat([ntfs(times), legacy]), Buffer.concat([legacy, ntfs(times)])]) {
+      const time = times[0] ?? 1700000001000;
+      const bytes = await archive(extra, extra, time);
+      const entry = (await readZipArchive(bytes, limits, signal)).entries[0]!;
+      assert.equal(entry.modified.getTime(), time);
+      assert.equal(entry.accessed?.getTime(), times[1] ?? 1700000100000);
+      assert.deepEqual(await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal), bytes);
+    }
+  }
+  // Access-only NTFS metadata must not change the legacy mtime's second precision.
+  const central = Buffer.concat([ntfs([undefined, accessed]), legacy]);
+  const bytes = await archive(ntfs(), central, 1700000001000);
+  const entry = (await readZipArchive(bytes, limits, signal)).entries[0]!;
+  assert.equal(entry.modified.getTime(), 1700000001000);
+  assert.deepEqual(await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal), bytes);
+});
+
+test("ZIP preserves unknown NTFS attributes alongside zero slots and explicit UT fallback", async () => {
+  const extra = Buffer.concat([ntfs([]), Buffer.from([2, 0, 1, 0, 42])]);
+  extra.writeUInt16LE(extra.length - 4, 2);
+  for (const fields of [extra, Buffer.concat([extra, ut()]), Buffer.concat([ut(), extra])]) {
+    const time = fields === extra ? new Date(2026, 11, 26, 12, 34, 56).getTime() : Math.floor(modified / 1000) * 1000;
+    const bytes = await archive(fields, fields, time);
+    const entry = (await readZipArchive(bytes, limits, signal, { retain: true })).entries[0]!;
+    assert.equal(entry.modified.getTime(), time);
+    assert.equal(entry.accessed, undefined);
+    assert.deepEqual(entry.localExtra, Uint8Array.from(fields));
+    assert.deepEqual(entry.centralExtra, Uint8Array.from(fields));
+    assert.deepEqual(await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal), bytes);
+  }
 });

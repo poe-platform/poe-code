@@ -322,9 +322,11 @@ export async function render(doc: Document, nodes: Node[], options: Arguments, b
       await budget.cooperate();
       const value = plain(n.inline) || n.text;
       if (value) {
-        if (pieces.length && (!previousInline || n.kind !== "inline")) pieces.push("\n\n");
+        // Selected HTML uses block spacing, including inline HTML tags.
+        const isInline = n.kind === "inline" && n.inline[0]?.kind !== "html";
+        if (pieces.length && (!previousInline || !isInline)) pieces.push("\n\n");
         pieces.push(value);
-        previousInline = n.kind === "inline";
+        previousInline = isInline;
       }
       for (const row of n.rows ?? []) {
         if (pieces.length) pieces.push("\n\n");

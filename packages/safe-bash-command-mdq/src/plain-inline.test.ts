@@ -13,12 +13,16 @@ const fixtures = [
   { name: "links in sections", input: "# One\n[A](/a)\n\n# Two\n[B](/b)\n", selector: "[]()", stdout: "AB\n" },
   { name: "adjacent images", input: "![A](/a) ![B](/b)\n", selector: "![]()", stdout: "AB\n" },
   { name: "images in paragraphs", input: "![A](/a)\n\n![B](/b)\n", selector: "![]()", stdout: "AB\n" },
+  { name: "images in sections", input: "# One\n![A](/a)\n\n# Two\n![B](/b)\n", selector: "![]()", stdout: "AB\n" },
+  { name: "image soft break and Unicode", input: "![A\n日本語😀](/a) ![C](/c)\n", selector: "![]()", stdout: "A\n日本語😀C\n" },
   { name: "label soft break", input: "[A\nB](/a) [C](/c)\n", selector: "[]()", stdout: "A\nBC\n" },
   { name: "formatting and Unicode", input: "[**A**](/a) [日本語😀](/b)\n", selector: "[]()", stdout: "A日本語😀\n" },
   { name: "single link", input: "[A](/a)\n", selector: "[]()", stdout: "A\n" },
   { name: "empty labels", input: "[](/a) [](/b)\n", selector: "[]()", stdout: "" },
   { name: "no matches", input: "A\n", selector: "[]()", stdout: "", exitCode: 1 },
   { name: "paragraphs", input: "A\n\nB\n", selector: "P:", stdout: "A\nB\n", breaks: "A\n\nB\n" },
+  { name: "sections", input: "# One\nA\n\n# Two\nB\n", selector: "#", stdout: "One\nA\nTwo\nB\n", breaks: "One\n\nA\n\nTwo\n\nB\n" },
+  { name: "inline HTML", input: "text <b>A</b> and <i>B</i>\n", selector: "</>", stdout: "<b>\n</b>\n<i>\n</i>\n", breaks: "<b>\n\n</b>\n\n<i>\n\n</i>\n" },
   { name: "task list", input: "- [x] done\n- [ ] todo\n", selector: "- [?]", stdout: "done\ntodo\n", breaks: "done\n\ntodo\n" }
 ];
 

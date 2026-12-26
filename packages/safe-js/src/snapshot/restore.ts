@@ -96,7 +96,7 @@ import { createPromiseCapabilityExecutor } from "../interp/promise.js";
 import { createThenableBridge } from "../interp/promise.js";
 import { thenableContinuations } from "../interp/promise-continuations.js";
 import type { PromiseCapabilityExecutorState } from "../interp/promise-continuations.js";
-import { promiseAdoptionBridges, promiseContinuations, type PromiseContinuation } from "../interp/promise-continuations.js";
+import { promiseAdoptionBridges, promiseContinuations, trackPromiseContinuation, type PromiseContinuation } from "../interp/promise-continuations.js";
 import { SandboxJobQueue, runPromiseJob } from "../interp/jobs.js";
 import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { isSandboxPromise, isSandboxGenerator, getPromiseProperties } from "../interp/values.js";
@@ -242,7 +242,7 @@ type RestoreState = {
   hostCalls?: HostCallJournal;
   resumeHostCalls: Array<() => void>;
   finalizationActivation: FinalizationActivation;
-  atomicWaits: Array<{order: number; activate: () => Promise<void>}>;
+  atomicWaits: Array<{order: number; activate: () => Promise<() => void>}>;
   moduleFunctions: ModuleEnvironment;
   thenableBridges: Map<number, ReturnType<typeof createThenableBridge>>;
   constructionEnvironments: Map<number, NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]>>;
@@ -400,39 +400,7 @@ export function restore(
     for (const scope of state.guestScopes.values()) {
       if (scope.resourceState !== undefined) assertResourceScopeState(scope.resourceState);
     }
-    (options.jobs ?? new SandboxJobQueue()).bind(() => {
-      for (const value of state.heapValueById.values()) {
-        const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
-        if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
-        if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint) {
-          bindAsyncFunctionSignal(driver, state.signal, budget);
-          void runPromiseJob(() => createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget).call([])).catch(error => {
-            driver.phase = "done";
-            driver.generator!.state = "done";
-            pendingPromiseRejectors.get(driver.capability.promise)!(error);
-          });
-        }
-        if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
-      }
-      const reactions = [...state.promiseReactionOrders].flatMap(([source, results]) => results.map(reaction => {
-        const record = state.promiseReactionRecords.get(reaction);
-        if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
-        state.promiseReactionRecords.delete(reaction);
-        return record;
-      }));
-      if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
-      const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
-        bridge.state.queued === undefined ? [] : [{order: bridge.state.queued.order,
-          run: () => queueMicrotask(() => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget}))}]);
-      for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
-        const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
-        if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
-        attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
-        if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
-      }});
-      jobs.sort((left, right) => left.order - right.order);
-      for (const job of jobs) job.run();
-    });
+
     for (const detach of state.detachBuffers) detach();
     reconcileCompiledValues(
       budget,
@@ -450,18 +418,67 @@ export function restore(
       if (orders.has(wait.order)) throw new TypeError("Duplicate atomic wait order.");
       orders.add(wait.order);
     }
-    finalizationActivation.phase = "active";
-    finalizationActivation.rollback.length = 0;
-    for (const dispatch of finalizationActivation.pending.splice(0)) dispatch();
+    const reactions = [...state.promiseReactionOrders].flatMap(([source, results]) => results.map(reaction => {
+      const record = state.promiseReactionRecords.get(reaction);
+      if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
+      state.promiseReactionRecords.delete(reaction);
+      return record;
+    }));
+    if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
     if (!Array.isArray(hostBindings)) throw new TypeError("Invalid restored host bindings.");
     for (const entry of hostBindings) {
       const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
       if (!isSandboxClosure(invocation.capability) || !Array.isArray(invocation.args) || !Array.isArray(invocation.callbacks))
         throw new TypeError("Invalid restored host binding.");
-      const result = invocation.capability.call(invocation.args, {stack: [], thisValue: undefined, restoredHostCall: invocation});
-      if (isSandboxPromise(result)) observeSandboxPromise(result, true);
     }
-    for (const resume of state.resumeHostCalls) resume();
+    finalizationActivation.phase = "active";
+    finalizationActivation.rollback.length = 0;
+    for (const dispatch of finalizationActivation.pending.splice(0)) dispatch();
+
+    if (state.atomicWaits.length > 0) for (const record of reactions) {
+      trackPromiseContinuation(record.capability.promise, {kind: "reaction", phase: "waiting",
+        source: record.source, onFulfilled: record.onFulfilled, onRejected: record.onRejected,
+        ...(record.queuedOrder === undefined ? {} : {queuedOrder: record.queuedOrder}),
+        ...(record.iterator === undefined ? {} : {iterator: record.iterator}),
+        ...(record.reactionCapability === undefined ? {} : {capability: record.reactionCapability})});
+      if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
+    }
+    const resumeExecution = () => {
+      (options.jobs ?? new SandboxJobQueue()).bind(() => {
+        for (const value of state.heapValueById.values()) {
+          const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
+          if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
+          if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint) {
+            bindAsyncFunctionSignal(driver, state.signal, budget);
+            void runPromiseJob(() => createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget).call([])).catch(error => {
+              driver.phase = "done";
+              driver.generator!.state = "done";
+              pendingPromiseRejectors.get(driver.capability.promise)!(error);
+            });
+          }
+          if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
+        }
+
+        const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
+          bridge.state.queued === undefined ? [] : [{order: bridge.state.queued.order,
+            run: () => queueMicrotask(() => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget}))}]);
+        for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
+          const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
+          if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
+          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
+          if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
+        }});
+        jobs.sort((left, right) => left.order - right.order);
+        for (const job of jobs) job.run();
+      });
+      for (const entry of hostBindings) {
+        const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
+        const result = invocation.capability.call(invocation.args, {stack: [], thisValue: undefined, restoredHostCall: invocation});
+        if (isSandboxPromise(result)) observeSandboxPromise(result, true);
+      }
+      for (const resume of state.resumeHostCalls) resume();
+    };
+    if (state.atomicWaits.length === 0) resumeExecution();
     let activation: Promise<void> | undefined;
     let activationOwner: ReturnType<typeof runResources.getStore>;
     restored = {
@@ -482,7 +499,12 @@ export function restore(
           let release!: () => void;
           const lifetime = new Promise<void>(done => { release = done; });
           const task = withRunResources(activationOwner!.signal, async () => {
-            for (const wait of state.atomicWaits.sort((a, b) => a.order - b.order)) await wait.activate();
+            const settlements: Array<() => void> = [];
+            for (const wait of state.atomicWaits.sort((a, b) => a.order - b.order)) settlements.push(await wait.activate());
+            runResources.run(activationOwner!, () => {
+              for (const settle of settlements) settle();
+              resumeExecution();
+            });
             resolve();
             await lifetime;
           });
@@ -1579,10 +1601,14 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             atomicWaitOrders.set(state.budget, Math.max(atomicWaitOrders.get(state.budget) ?? 0, saved.order));
             waitState.startedAt = pending.async ? pending.startedAt ?? performance.now() : performance.now();
             const signal = runResources.getStore()?.signal;
-            void Promise.resolve(pending.value).then(
-              result => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.resolve.call([result]); } },
-              error => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.reject.call([error]); } }
-            ).catch(error => { if (!signal?.aborted) capability.rejectNative(error); });
+            const settlement = Promise.resolve(pending.value);
+            void settlement.catch(() => undefined);
+            return () => {
+              void settlement.then(
+                result => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.resolve.call([result]); } },
+                error => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.reject.call([error]); } }
+              ).catch(error => { if (!signal?.aborted) capability.rejectNative(error); });
+            };
           }});
         }
         if (serialized.kind === "pending-promise" && serialized.asyncOwner !== undefined)

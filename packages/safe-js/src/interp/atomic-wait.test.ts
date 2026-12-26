@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Budget, SandboxError } from "./budget.js";
-import { withRunResources } from "./resources.js";
+import { runResources, withRunResources } from "./resources.js";
 import { waitForAtomicValue } from "./atomic-wait.js";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
@@ -185,8 +185,9 @@ it("restores a pending atomic checkpoint with controlled worker registration", a
     expect(await outcome).toMatchObject({ ok: true, returnValue: [1, "ok"] });
     registration = new Promise<void>(resolve => { posted = resolve; });
     let replayGateCalls = 0;
+    let resumedResources: ReturnType<typeof runResources.getStore>;
     const replay = run(source, { snapshot, signal: controller.signal,
-      bindings: { gate: declareHostOperation(async () => { replayGateCalls++; }, "re-issue") } });
+      bindings: { gate: declareHostOperation(async () => { replayGateCalls++; resumedResources = runResources.getStore(); }, "re-issue") } });
     replayOutcome = replay.catch(error => error);
     await registration;
     expect(state.created).toHaveLength(2);
@@ -194,6 +195,7 @@ it("restores a pending atomic checkpoint with controlled worker registration", a
     acknowledge(state.created[1]);
     expect(await replayOutcome).toMatchObject({ ok: true, returnValue: [1, "ok"] });
     expect(replayGateCalls).toBe(1);
+    expect(resumedResources).toMatchObject({functionSourceText: true, hostDataMetadata: true});
     for (const worker of state.created) expect(worker.terminate).toHaveBeenCalledTimes(1);
     for (const view of views) expect(Atomics.notify(view, 0)).toBe(0);
   } finally {

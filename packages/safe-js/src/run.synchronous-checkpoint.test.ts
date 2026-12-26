@@ -88,6 +88,9 @@ it("creates another synchronous checkpoint after restoring a statement boundary"
     expect(first.length).toBeGreaterThan(2);
     const second=await capture(first[1]);
     expect(second.length).toBeGreaterThan(0);
+    const historyLength = (snapshot: RunSnapshot) => (Object.values(snapshot.heap ?? {}).find(value =>
+      (value as {executionRoot?: unknown}).executionRoot !== undefined) as {sent: unknown[]}).sent.length;
+    expect(historyLength(second[0])).toBe(historyLength(first[1]));
     await expect(run(source,{snapshot:second[0]})).resolves.toMatchObject({ok:true,returnValue:4});
   } finally {now.mockRestore();}
 });

@@ -136,8 +136,8 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     const generator = driver.generator;
     if (generator === undefined) throw new TypeError("Missing async function frame.");
     let result: GeneratorChannelResult;
-    let record = true;
     const root = getGeneratorOrigin(generator)?.executionRoot;
+    let record = root?.checkpoint !== true;
     if (root !== undefined) delete root.checkpoint;
     for (;;) {
       generator.state = "running";

@@ -418,3 +418,34 @@ fn structure_text_refuses_unsupported_or_incomplete_cid_text_without_stdout() {
         );
     }
 }
+
+#[test]
+fn structure_text_preserves_empty_marked_content_without_inventing_unknown_mcids() {
+    let input =
+        include_bytes!("../../safe-bash-command-pdfinfo/src/fixtures/structure-actual-alt.pdf");
+    // Poppler 26.12 records these content rows in this order. Alt header formatting
+    // is independent; the current formatter uses the Poppler 24 element header.
+    let expected = "Document\n  P (block)\n    \"Visible\"\n  Figure\n    \"\"\n";
+    assert_eq!(
+        report(input, &["-struct-text"], expected.len()),
+        (0, expected.into(), String::new())
+    );
+    let limited = report(input, &["-struct-text"], expected.len() - 1);
+    assert_ne!(limited.0, 0);
+    assert!(limited.1.is_empty());
+    assert!(!limited.2.is_empty());
+    // Equal-length edits preserve the literal fixture's xref offsets.
+    for child in ["2", "/"] {
+        let unknown = std::str::from_utf8(input)
+            .unwrap()
+            .replace("/K 1 >>", &format!("/K {child} >>"));
+        assert_eq!(
+            report(unknown.as_bytes(), &["-struct-text"], 4096),
+            (
+                0,
+                "Document\n  P (block)\n    \"Visible\"\n  Figure\n".into(),
+                String::new()
+            )
+        );
+    }
+}

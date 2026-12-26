@@ -586,7 +586,8 @@ function collectJavaScriptActions(cos: ParsedCosDocument, firstPage = 1, lastPag
   return actions;
 }
 
-function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMcid: number, stream?: PdfCosNode): string {
+function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMcid: number, stream?: PdfCosNode): string | undefined {
+  if (!Number.isInteger(targetMcid) || targetMcid < 0) return undefined;
   const contentsNode = cos.resolve(stream ?? dictGet(pageDict, "Contents"));
   const streamChunks: Uint8Array[] = [];
   if (contentsNode?.kind === "stream") {
@@ -597,7 +598,7 @@ function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMci
       if (s?.kind === "stream") streamChunks.push(cos.decodeStream(s));
     }
   }
-  if (streamChunks.length === 0) return "";
+  if (streamChunks.length === 0) return undefined;
   const totalLen = streamChunks.reduce((acc, c) => acc + c.byteLength, 0);
   const merged = new Uint8Array(totalLen);
   let off = 0;
@@ -616,6 +617,7 @@ function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMci
   const propsDict = resDict ? cos.resolveDict(dictGet(resDict, "Properties")) : undefined;
   const ast = parseContentStream(merged);
   const parts: string[] = [];
+  let found = false;
   let fontName = "", resolvedName: string | undefined, font: ResolvedPageFont | undefined;
   const decode = (token: import("@poe-code/pdf-ast").PdfCosString): string => {
     if (resolvedName !== fontName) {
@@ -669,6 +671,7 @@ function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMci
           const mcidNode = cos.resolve(dictGet(pDict, "MCID"));
           if (mcidNode?.kind === "number") {
             matches = mcidNode.value === targetMcid;
+            if (matches) found = true;
           }
         }
         walkNodes(n.children, matches);
@@ -683,7 +686,7 @@ function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMci
     }
   };
   walkNodes(ast, false);
-  return parts.join(" ");
+  return found ? parts.join(" ") : undefined;
 }
 
 const blockStructureRoles = new Set(["P", "H", "H1", "H2", "H3", "H4", "H5", "H6", "L", "LI", "Lbl", "LBody", "Table"]);
@@ -746,7 +749,7 @@ function dumpStructTree(
   if (deref.kind === "number") {
     if (includeText && inheritedPg) {
       const mcidText = extractMcidText(cos, inheritedPg, deref.value);
-      if (mcidText) out += `${pad}"${mcidText}"\n`;
+      if (mcidText !== undefined) out += `${pad}"${mcidText}"\n`;
     }
     return out;
   }
@@ -780,7 +783,7 @@ function dumpStructTree(
         const mcrPg = cos.resolveDict(dictGet(deref, "Pg")) ?? inheritedPg;
         if (mcidNode?.kind === "number" && mcrPg) {
           const mcidText = extractMcidText(cos, mcrPg, mcidNode.value, dictGet(deref, "Stm"));
-          if (mcidText) out += `${pad}"${mcidText}"\n`;
+          if (mcidText !== undefined) out += `${pad}"${mcidText}"\n`;
         }
       }
       return out;
@@ -1345,7 +1348,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       }
       return { exitCode: 0 };
     }
-    async function contents(chunks: AsyncIterable<Uint8Array>, prefix = "", suffix = "", omitEmpty = false) {
+    async function contents(chunks: AsyncIterable<Uint8Array>, prefix = "", suffix = "") {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true }); let started = false;
       for await (const bytes of chunks) {
         const text = decoder.decode(bytes, { stream: true });
@@ -1355,8 +1358,8 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       }
       const tail = decoder.decode();
       if (tail) { if (!started) { await emit(prefix); started = true; } await emit(tail); }
-      if (!started && !omitEmpty) await emit(prefix);
-      if (started || !omitEmpty) await emit(suffix);
+      if (!started) await emit(prefix);
+      await emit(suffix);
     }
     if (args.js) {
       for await (const action of doc.javaScripts({ firstPage, lastPage: args.lastPageExplicit ? lastPage : pageCount })) await contents(action.contents(), `${action.name}:\n`, "\n\n");
@@ -1373,7 +1376,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
           await emit(step.value);
         }
         else if (item.kind === "object") await emit(`${pad}Object ${item.reference.objectNumber} ${item.reference.generationNumber}\n`);
-        else await contents(item.contents(), `${pad}"`, '"\n', true);
+        else await contents(item.contents(), `${pad}"`, '"\n');
       }
       return { exitCode: 0 };
     }

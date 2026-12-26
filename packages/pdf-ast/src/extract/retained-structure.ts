@@ -66,7 +66,7 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
     }
     const properties = resources?.kind === "dict" ? (await document.lookup(dictGet(resources, "Properties"), undefined, ["Properties"]))?.value : undefined;
     const operators = parseContentRangeOperators(source, storage, { chunkBytes, maxStagingBytes: maximum - source.size, ...(signal ? { signal } : {}) });
-    let pending: PdfContentOperator | undefined, matching = false, inText = false, part = 0, recorded = false;
+    let pending: PdfContentOperator | undefined, matching = false, found = false, inText = false, part = 0, recorded = false;
     function boundary(command: PdfContentOperator) { return command.inlineImage !== undefined || ["BT", "ET", "q", "Q", "BMC", "BDC", "EMC"].includes(command.operator); }
     let fontName = "", resolvedName: string | undefined, font: ResolvedPageFont | undefined;
     async function* decodedText(node: import("../ast.js").PdfCosString): AsyncGenerator<Uint8Array> {
@@ -145,7 +145,10 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
               const property = operands[1];
               const dict = property?.kind === "name" && properties?.kind === "dict" ? (await document.lookup(await readPdfDictionaryValue(properties, property.decoded, signal)))?.value : property;
               const number = dict?.kind === "dict" ? (await document.lookup(dictGet(dict, "MCID")))?.value : undefined;
-              if (number?.kind === "number") matching = number.value === mcid;
+              if (number?.kind === "number") {
+                matching = number.value === mcid;
+                if (matching) found = true;
+              }
             } else if (operator === "EMC") {
               const previous = await marks.pop(); if (previous?.kind === "boolean") matching = previous.value;
             }
@@ -180,7 +183,7 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
         for await (const bytes of entry.contents()) { await checkpoint(); yield bytes; }
       }
     }
-    return { close, async *contents(): AsyncGenerator<Uint8Array, void, void> {
+    return { close, found, async *contents(): AsyncGenerator<Uint8Array, void, void> {
       signal?.throwIfAborted(); if (closed) throw new PdfError("E_CAPABILITY", "Retained structure text is closed");
       for await (const bytes of joined()) {
         signal?.throwIfAborted(); if (closed) throw new PdfError("E_CAPABILITY", "Retained structure text is closed");
@@ -194,8 +197,9 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
   const active = new Set<number>(); let work = 0;
   async function resolve(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
   async function* text(page: PdfCosDict, mcid: number, depth: number, stream?: PdfCosNode): AsyncGenerator<PdfRetainedStructureItem> {
+    if (!Number.isInteger(mcid) || mcid < 0) return;
     const owner = await markedText(document, page, mcid, storage, options, stream); let failed = false;
-    try { yield { kind: "text", depth, contents: owner.contents }; }
+    try { if (owner.found) yield { kind: "text", depth, contents: owner.contents }; }
     catch (error) { failed = true; throw error; }
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
   }

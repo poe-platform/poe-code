@@ -71,11 +71,7 @@ impl<'a> PageSource<'a> {
                 if let std::collections::btree_map::Entry::Vacant(entry) = pages.entry(page) {
                     entry.insert(self.structure_page_text(page)?);
                 }
-                let Some(text) = pages
-                    .get(&page)?
-                    .get(&(mcid as usize))
-                    .filter(|text| !text.is_empty())
-                else {
+                let Some(text) = pages.get(&page)?.get(&(mcid as usize)) else {
                     continue;
                 };
                 self.objects.tokens.reserve(text.len().saturating_mul(4))?;
@@ -280,6 +276,14 @@ impl<'a> PageSource<'a> {
                     } else {
                         None
                     };
+                    // A valid marked-content sequence can paint no glyphs. Keep
+                    // its presence distinct from an MCID absent from the page.
+                    if let Some(mcid) = mcid
+                        && let std::collections::btree_map::Entry::Vacant(entry) = text.entry(mcid)
+                    {
+                        objects.tokens.consume(1)?;
+                        entry.insert(String::new());
+                    }
                     marked.push(mcid.or_else(|| marked.last().copied().flatten()));
                 }
                 Draw::Operator(b"EMC", _, _) if marked.len() > floor => {

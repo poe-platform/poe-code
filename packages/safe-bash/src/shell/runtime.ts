@@ -11602,7 +11602,7 @@ export class Runtime {
           for (const name of declarationArgs.length ? names : names.sort()) {
             this.signal.throwIfAborted();
             const binding = arrayStore(state)?.get(name);
-            if (!binding && !Object.hasOwn(state.variables, name) && !locals?.has(name) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
+            if (!binding && !Object.hasOwn(state.variables, name) && !(command === "local" ? locals?.has(name) : state.locals.some(frame => frame.has(name))) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
               await output?.flush();
               await this.diagnostic(context, `${context.command}: ${name}: not found`);
               status = 1;

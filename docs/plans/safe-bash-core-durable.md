@@ -10324,3 +10324,31 @@ runs. No authentication issue remains; gh API, Git transport and package
 downloads were verified with the existing authenticated session.
 
 Declaration-reference final lint and both typechecks passed. Source sweep runs.
+
+
+Declaration references passed **110 source cases / 2849 restarts**; one host
+key command executed once across three recoveries. Local `65ba05b837d` delivery
+is running.
+
+The next input/option reference audit reproduced **50 failures / 134 tests**.
+Read/getopts created negative indexed entries; printf reference diagnostics lost
+the original target; raw associative wildcard references were written literally.
+Those operations now keep failed selections rejected and retain their normal
+assignment/option publication behavior. **150 focused checks** pass, including
+quoted/computed keys, nounset, two-byte streamed diagnostics, signal/tamper
+recovery and getopts cursor retention. Working format **219**. Full checks,
+build and fresh-process qualification are pending.
+
+
+Declaration-reference delivery is verified on remote main as
+`ae2d04205e38d944abe9d830abcefc7444be7755`. Its publisher **52014410969** is
+pending, root CI **52014410974** and Pages **52014410976** run. Pending
+special-subscript publisher **52013403522** was cancelled by the newest-pending
+release queue; its Pages and root CI succeeded. The active reference publisher
+**52012787719** is still checking out (step started 21:41:44 UTC); it has not
+published yet. Verify later changes from the newest delivered artifact if that
+queue skips intermediate revisions.
+
+Input/option reference fixes pass **16,049 full-suite tests** and build. The
+**75-case source sweep** runs against format-219 dist; keep dist unchanged.
+Lint and both typechecks passed.

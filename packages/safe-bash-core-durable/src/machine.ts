@@ -193,7 +193,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 218;
+  version: 219;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -483,7 +483,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 218, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 219, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1359,6 +1359,10 @@ export class DurableExecution {
           return this.#completed(frame);
         }
         if (frame.kind === 'arithmetic-reference'  || frame.kind === 'indirect-reference' || frame.kind === 'binding-reference') {
+          const referenceParent = state.frames.at(-2)!;
+          const namedBinding = frame.kind === 'binding-reference' && referenceParent.binding &&
+            (['export', 'declaration', 'read', 'getopts'].includes(referenceParent.kind) || referenceParent.kind === 'printf' && referenceParent.target && !equalValues(referenceParent.target.name, referenceParent.binding.target));
+          const referenceName = namedBinding ? referenceParent.binding!.target : frame.name;
           if (frame.phase === 'expand') {
             const parsed = this.#program[frame.reference]!.lists[0]!.commands[0]!;
             if (parsed.kind !== 'simple') throw new Error('Invalid arithmetic subscript source');
@@ -1377,8 +1381,7 @@ export class DurableExecution {
             continue;
           }
           if (frame.phase === 'warning') {
-            const parent = state.frames.at(-2)!;
-            await this.#diagnostic(joinValues([frame.kind === 'binding-reference' && (parent.kind === 'export' || parent.kind === 'declaration') ? parent.binding!.target : frame.name, ': bad array subscript\n'])); frame.phase = 'finish';
+            await this.#diagnostic(joinValues([referenceName, ': bad array subscript\n'])); frame.phase = 'finish';
           }
           if (frame.phase === 'finish') {
             state.frames.pop();
@@ -1424,7 +1427,7 @@ export class DurableExecution {
             frame.key = key; frame.unreadable = true; frame.phase = 'warning';
             return { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: `${frame.name}[${key}]: bad array subscript` };
           }
-          if (frame.kind === 'binding-reference' && (owner.kind === 'export' && (owner.arrayKind !== 'associative' || owner.indexedSet) || owner.kind === 'declaration' &&
+          if (frame.kind === 'binding-reference' && (namedBinding && (owner.kind === 'read' || owner.kind === 'getopts' || owner.kind === 'printf') || owner.kind === 'export' && (owner.arrayKind !== 'associative' || owner.indexedSet) || owner.kind === 'declaration' &&
             (owner.args[0] === 'readonly' ? owner.arrayKind !== 'associative' || owner.indexedSet : !associative)) && (frame.subscript === '@' || frame.subscript === '*')) {
             frame.key = key; frame.unreadable = true; frame.phase = 'warning';
             return { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: joinValues([owner.binding!.target, ': bad array subscript']) };
@@ -1460,9 +1463,9 @@ export class DurableExecution {
           const parent = state.frames.at(-2)!;
           const evaluation = parent.kind === 'parameter' ? parent.indexEvaluation : 'evaluation' in parent ? parent.evaluation : null;
           const pending = evaluation?.frames.at(-1);
-          if ((frame.kind !== 'arithmetic-reference' || pending?.kind === 'node' && pending.phase === 'select') && frame.unreadable && (!state.nounset || variable !== undefined || frame.kind === 'binding-reference' && (parent.kind === 'export' || parent.kind === 'declaration')) && !frame.evaluation?.error) {
+          if ((frame.kind !== 'arithmetic-reference' || pending?.kind === 'node' && pending.phase === 'select') && frame.unreadable && (!state.nounset || variable !== undefined || namedBinding) && !frame.evaluation?.error) {
             frame.phase = 'warning';
-            return { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: joinValues([frame.kind === 'binding-reference' && (parent.kind === 'export' || parent.kind === 'declaration') ? parent.binding!.target : frame.name, ': bad array subscript']) };
+            return { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: joinValues([referenceName, ': bad array subscript']) };
           }
           continue;
         }
@@ -5359,7 +5362,8 @@ export class DurableExecution {
               await this.#diagnostic(joinValues(['getopts: `', name, "': not a valid identifier\n"])); frame.status = 1;
             } else if (state.readonlyVariables.includes(name)) {
               await this.#diagnostic(`${name}: readonly variable\n`); frame.status = result.kind === 'end' ? 1 : 2;
-            } else {
+            } else if (frame.binding?.unreadable) frame.status = 1;
+            else {
               const value = this.#integerValue(frame, name, result.option);
               if (value === null) continue;
               if (frame.binding?.key !== undefined && frame.binding.key !== null) this.#writeElement(state.variables, name, frame.binding.key, value, frame.binding.arrayKind!, amount => this.#patternWork(amount));
@@ -5716,6 +5720,7 @@ export class DurableExecution {
                 if (this.#readonlyAttribute(name, false, frame.binding?.local)) {
                   await this.#diagnostic(`${name}: readonly variable\n`); frame.status = 1; frame.index = frame.names.length; continue;
                 }
+                if (frame.binding?.unreadable) { frame.status = 1; frame.index = frame.names.length; continue; }
                 const selected = Object.hasOwn(frame.assignments, name) ? frame.assignments[name] : state.variables[name];
                 if (isArrayVariable(selected) && selected.callStack) { frame.status = 1; frame.index = frame.names.length; continue; }
                 const value = this.#integerValue(frame, name, frame.values[frame.index]!);

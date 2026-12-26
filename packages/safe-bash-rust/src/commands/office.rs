@@ -186,6 +186,7 @@ pub(super) struct InlineStyle {
     bold: bool,
     italic: bool,
     underline: bool,
+    vertical_align: Option<&'static str>,
 }
 
 pub(super) enum Block {
@@ -365,6 +366,11 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
         style.bold |= matches!(tag, "b" | "strong");
         style.italic |= matches!(tag, "i" | "em");
         style.underline |= tag == "u";
+        style.vertical_align = match tag {
+            "sub" => Some("subscript"),
+            "sup" => Some("superscript"),
+            _ => style.vertical_align,
+        };
         if matches!(tag, "head" | "script" | "style" | "template")
             || tag == "title" && !body_started
         {
@@ -865,6 +871,9 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                         }
                         if style.underline {
                             xml.push_str("<w:u w:val=\"single\"/>");
+                        }
+                        if let Some(align) = style.vertical_align {
+                            write!(xml, "<w:vertAlign w:val=\"{align}\"/>").ok()?;
                         }
                         xml.push_str("</w:rPr>");
                     }

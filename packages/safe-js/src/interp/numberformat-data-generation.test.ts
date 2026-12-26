@@ -123,8 +123,9 @@ it("rejects unexpected engine shape instead of silently leaving host plural rule
 });
 
 it("retains exact formatted plural text and rejects changed dependency shapes", () => {
-  const source = 'function ResolvePluralInternal(){return PluralRuleSelect(locale, type, n, GetOperands(s, exponent));}\nfunction PluralRuleSelect(locale,type,n,operands){return "broken";}\nvar PluralRules=class PluralRules{resolvedOptions(){const internalSlots=getInternalSlots(this);const opts={};return opts;}};\nfunction ResolvePluralRange(pluralRules,x,y,context){if (!x.isFinite() || !y.isFinite()) throw new RangeError("finite");return "other";}\n//# sourceMappingURL=index.js.map';
-  const generated = isolatePluralRulesEngine(source, "MIT notice");
+  const source = 'function ResolvePluralInternal(){if (notation === "compact" && !n.isZero()) {exponent = 0;}return PluralRuleSelect(locale, type, n, GetOperands(s, exponent));}\nfunction PluralRuleSelect(locale,type,n,operands){return "broken";}\nvar PluralRules=class PluralRules{resolvedOptions(){const internalSlots=getInternalSlots(this);const opts={};opts.type=internalSlots.type;return opts;}};\nfunction ResolvePluralRange(pluralRules,x,y,context){if (!x.isFinite() || !y.isFinite()) throw new RangeError("finite");return "other";}\n//# sourceMappingURL=index.js.map';
+  const initializer = 'function InitializePluralRules(){const notation=GetOption(opts,"notation","string",["standard","compact"],"standard");if (notation === "compact") {}SetNumberFormatDigitOptions(internalSlots,opts,0,3,"standard");}\n';
+  const generated = isolatePluralRulesEngine(initializer + source, "MIT notice");
   expect(generated).toContain("PluralRuleSelect(locale, type, s, exponent)");
   expect(generated).toContain('fn(formattedString, type === "ordinal", exponent)');
   expect(generated).not.toContain("GetOperands(s, exponent)");
@@ -132,9 +133,14 @@ it("retains exact formatted plural text and rejects changed dependency shapes", 
   expect(generated).toContain("MIT notice");
   for (const field of ["roundingIncrement", "roundingMode", "roundingPriority", "trailingZeroDisplay"])
     expect(generated).toContain(`opts.${field} = internalSlots.${field};`);
-  expect(() => isolatePluralRulesEngine(source.replace("return opts;", "return different;"), "MIT")).toThrow("resolved-options shape");
+  expect(() => isolatePluralRulesEngine(initializer + source.replace("return opts;", "return different;"), "MIT")).toThrow("resolved-options shape");
   expect(generated).toContain("x.isNaN() || y.isNaN()");
-  expect(() => isolatePluralRulesEngine(source.replace("!x.isFinite()", "x.isNaN()"), "MIT")).toThrow("range guard");
-  expect(() => isolatePluralRulesEngine(source.replace("GetOperands(s, exponent)", "differentOperands(s)"), "MIT")).toThrow();
+  expect(() => isolatePluralRulesEngine(initializer + source.replace("!x.isFinite()", "x.isNaN()"), "MIT")).toThrow("range guard");
+  expect(() => isolatePluralRulesEngine(initializer + source.replace("GetOperands(s, exponent)", "differentOperands(s)"), "MIT")).toThrow();
+  for (const changed of [
+    initializer.replace('["standard","compact"]', '["standard"]'),
+    initializer.replace('notation === "compact"', 'notation === "standard"'),
+    initializer.replace('opts,0,3,"standard"', 'opts,0,3,"compact"')
+  ]) expect(() => isolatePluralRulesEngine(changed + source, "MIT")).toThrow("notation shape");
   expect(() => isolatePluralRulesEngine("export const other=1;", "MIT")).toThrow();
 });

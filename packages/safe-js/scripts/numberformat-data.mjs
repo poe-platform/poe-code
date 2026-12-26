@@ -356,6 +356,20 @@ export function isolatePluralRulesEngine(source, license) {
   const result = method?.body?.statements.at(-1);
   if (result === undefined || !ts.isReturnStatement(result) || !ts.isIdentifier(result.expression) || result.expression.text !== "opts")
     throw new TypeError("Unexpected plural engine resolved-options shape.");
+  const initializer = parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "InitializePluralRules");
+  const notation = initializer?.body?.statements.find(node => ts.isVariableStatement(node) &&
+    node.declarationList.declarations[0]?.name.getText(parsed) === "notation")?.declarationList.declarations[0]?.initializer;
+  const compact = initializer?.body?.statements.find(node => ts.isIfStatement(node) && node.expression.getText(parsed) === 'notation === "compact"');
+  const digits = initializer?.body?.statements.find(node => ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) &&
+    node.expression.expression.getText(parsed) === "SetNumberFormatDigitOptions")?.expression;
+  const exponent = resolver.body?.statements.find(node => ts.isIfStatement(node) && node.expression.getText(parsed) === 'notation === "compact" && !n.isZero()');
+  const typeOption = method.body.statements.find(node => ts.isExpressionStatement(node) && ts.isBinaryExpression(node.expression) &&
+    node.expression.left.getText(parsed) === "opts.type");
+  if (notation === undefined || !ts.isCallExpression(notation) || notation.arguments.length !== 5 ||
+      notation.arguments[1].getText(parsed) !== '"notation"' || !ts.isArrayLiteralExpression(notation.arguments[3]) ||
+      notation.arguments[3].elements.map(node => node.text).join("|") !== "standard|compact" || compact === undefined ||
+      digits?.arguments.length !== 5 || digits.arguments[4].getText(parsed) !== '"standard"' || exponent === undefined || typeOption === undefined)
+    throw new TypeError("Unexpected plural engine notation shape.");
   const range = parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "ResolvePluralRange");
   const guard = range?.body?.statements[0];
   if (guard === undefined || !ts.isIfStatement(guard) || !ts.isBinaryExpression(guard.expression) ||
@@ -370,6 +384,20 @@ export function isolatePluralRulesEngine(source, license) {
   // Pass the already-rounded decimal text directly to the CLDR rule. Rebuilding
   // it from numeric fraction operands loses leading/trailing zeros and precision.
   const replacements = [
+    { start: notation.arguments[3].getStart(parsed), end: notation.arguments[3].end,
+      text: '["standard", "scientific", "engineering", "compact"]' },
+    { start: compact.getStart(parsed), end: compact.end,
+      text: 'const compactDisplay = GetOption(opts, "compactDisplay", "string", ["short", "long"], "short");\n' +
+        'if (notation === "compact") { internalSlots.compactDisplay = compactDisplay; internalSlots.dataLocaleData = localeData[r.locale]; }' },
+    { start: digits.arguments[4].getStart(parsed), end: digits.arguments[4].end, text: "notation" },
+    { start: exponent.getStart(parsed), end: exponent.end,
+      text: 'if (notation !== "standard") {\n' +
+        '  const digits = s[0] === "-" ? s.slice(1) : s;\n' +
+        '  const point = digits.includes(".") ? digits.indexOf(".") : digits.length;\n' +
+        '  let first = 0;\n  while (first < digits.length && (digits[first] === "0" || digits[first] === ".")) first++;\n' +
+        '  if (first < digits.length) exponent = ComputeExponentForMagnitude(internalSlots, new Decimal$1(point - first - (first < point ? 1 : 0)));\n}' },
+    { start: typeOption.end, end: typeOption.end,
+      text: '\nopts.notation = internalSlots.notation;\nif (internalSlots.compactDisplay !== undefined) opts.compactDisplay = internalSlots.compactDisplay;' },
     { start: guard.getStart(parsed), end: guard.end,
       text: 'if (x.isNaN() || y.isNaN()) throw new RangeError("selectRange endpoints must not be NaN");' },
     { start: result.getStart(parsed), end: result.getStart(parsed),

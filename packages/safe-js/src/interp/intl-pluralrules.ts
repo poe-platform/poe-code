@@ -35,7 +35,10 @@ export function selectPlural(value: unknown, inputs: Array<string | number | big
     const number = Number(input);
     // Validate JS numeric syntax and clamp overflow/underflow before decimal
     // expansion, retaining the exact text of finite nonzero mathematical values.
-    return !Number.isFinite(number) || number === 0 ? number : input.trim();
+    if (!Number.isFinite(number) || number === 0) return number;
+    const text = input.trim();
+    const prefix = text.slice(0, 2).toLowerCase();
+    return prefix === "0x" || prefix === "0o" || prefix === "0b" ? BigInt(text) : text;
   });
   return Reflect.apply(inputs.length === 1 ? select : selectRange, pluralRulesState(value).native, inputs);
 }

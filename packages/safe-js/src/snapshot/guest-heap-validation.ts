@@ -840,14 +840,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     fields(node, ["kind", "options", "state"]);
     const options = record(node.options);
     fields(options, ["locale", "type", "minimumIntegerDigits", "pluralCategories", "roundingIncrement", "roundingMode", "roundingPriority", "trailingZeroDisplay"],
-      ["minimumFractionDigits", "maximumFractionDigits", "minimumSignificantDigits", "maximumSignificantDigits"]);
+      ["notation", "compactDisplay", "minimumFractionDigits", "maximumFractionDigits", "minimumSignificantDigits", "maximumSignificantDigits"]);
     if (typeof options.locale !== "string" || !Array.isArray(options.pluralCategories) ||
         options.pluralCategories.some(value => typeof value !== "string") ||
         Object.entries(options).some(([key, value]) => key !== "pluralCategories" && typeof value !== "string" && typeof value !== "number"))
       throw new TypeError("Invalid PluralRules option type.");
     const restored = pluralRulesState(createSandboxPluralRules(options.locale, options as ResolvedPluralRulesOptions)).options;
-    if (Object.keys(options).length !== Object.keys(restored).length || Object.keys(restored).some(key => {
+    if (Object.keys(options).length + (options.notation === undefined ? 1 : 0) !== Object.keys(restored).length || Object.keys(restored).some(key => {
       const value = restored[key];
+      if (key === "notation" && options.notation === undefined) return value !== "standard";
       return Array.isArray(value) ? (options[key] as string[]).length !== value.length || value.some((item, index) => (options[key] as string[])[index] !== item)
         : options[key] !== value;
     })) throw new TypeError("Invalid resolved PluralRules options.");

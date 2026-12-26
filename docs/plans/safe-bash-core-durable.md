@@ -8481,3 +8481,47 @@ signed 32-bit depth, local shadowing and array/unset behavior. These are recorde
 in out/durable-subshell-level-native.json; implementation has not started.
 The independent package and 96-hour goal remain active through at least
 **2026-12-28 04:51:24 UTC**.
+
+
+### Durable subshell depth (2026-12-26)
+
+Reported-job cleanup local **c8d3a773dc9** reached remote main as
+**5ea217549c1fdaf923062d2b20c55f32bfb95765**. Publisher **51936399073** passed,
+releasing **0.0.244**. The downloaded artifact matched its source revision and
+SHA-512 and passed **162 installed tests**, seven background-recovery scenarios,
+and **27 fresh-process scenarios / 979 restarts**. Its consumer and delivery
+checkout were removed. Exact root run **51936399081** was superseded;
+descendant **51937819279** remains in progress, with ancestry verified.
+The previous LINENO descendant root run **51935693982** completed successfully.
+
+BASH_SUBSHELL now retains its mutable signed 32-bit counter separately from
+local/temporary bindings and its last materialized export value. Child scopes,
+substitutions, coprocesses and concurrent pipeline stages preserve their own
+counters. Direct asynchronous pipeline coordinators do not add an extra level;
+direct subshell stages enter once. Snapshot format is **176**.
+
+Foreground simple-stage arguments expand before the child-depth transition.
+External-command redirections also expand before it, including here-documents
+and process substitutions; builtin/function redirects use child depth. Pipeline
+AST frames retain the pending transition and discard it when expansion errors
+unwind the stage. Restore rejects malformed markers and markers attached to
+completed commands or compound stages. No replay or sequential pipeline fallback
+was introduced.
+
+Initial recorded regressions failed **184 of 190** tests. The expanded matrix
+covers local/global bindings, decimal conversion and wrapping, arrays, readonly,
+namerefs, exported cached values, declaration/readonly/export materialization,
+background stages and redirection timing. The complete **8,294-test** package
+suite passes, including **562 new tests**. Lint, both typechecks and build pass
+on Node **26.15.0**. All **40 fresh-process scenarios** pass across
+**1881 restarts** against the completed format-176 build, including
+pending host output and bounded streamed source with no repeated invocation.
+The first attempt started before build completion and correctly rejected the old
+format-175 output, then restarted after build success.
+
+Recorded native cases also reproduce the next gap: automatic job-completion
+notices on stderr when monitor mode is enabled. A 30-case comparison against the
+current build reproduces **10 failures**; the temporary recordings also cover
+redirection routing, CHLD handlers and inherited monitor mode. Process identity parameters remain
+outstanding. The standalone package and 96-hour goal remain active through at
+least **2026-12-28 04:51:24 UTC**.

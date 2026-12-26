@@ -8,7 +8,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'line'; value: string };
+export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'line'; value: string } | { kind: 'subshell'; value: string; level: number };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
@@ -25,6 +25,7 @@ export function associativeHash(key: Value): number {
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && value.kind === 'unset') return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
+  if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
   if (value.kind === 'line') return [['0', value.value]];
   work(value.elements.length);
   const elements = [...value.elements];
@@ -57,7 +58,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'line' ? value.value : readElement(value, '0', work);
+  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
@@ -65,7 +66,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
-  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
+  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'subshell' ? [['0', previous.value = String(previous.level)]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
   let index = -1;
   for (let offset = 0; offset < elements.length; offset++) {
     const current = elements[offset]![0]; work(current.length + key.length + 1);
@@ -98,6 +99,22 @@ export function writeVariable(variables: Variables, name: string, value: Variabl
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (isArrayVariable(previous) && previous.callStack) return;
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'line' && (typeof value === 'string' || Array.isArray(value))) return;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'subshell' && (typeof value === 'string' || Array.isArray(value))) {
+    const bytes = valueBytes(value); work(bytes.length + 1);
+    let start = 0, end = bytes.length, parsed = 0n, valid = true;
+    while (start < end && (bytes[start] === 32 || bytes[start]! >= 9 && bytes[start]! <= 13)) start++;
+    while (end > start && (bytes[end - 1] === 32 || bytes[end - 1]! >= 9 && bytes[end - 1]! <= 13)) end--;
+    const negative = bytes[start] === 45;
+    if (negative || bytes[start] === 43) start++;
+    if (start === end) valid = false;
+    for (let index = start; index < end; index++) {
+      const digit = bytes[index]! - 48;
+      if (digit < 0 || digit > 9) { valid = false; break; }
+      parsed = parsed * 10n + BigInt(digit);
+      if (parsed > (negative ? 9223372036854775808n : 9223372036854775807n)) { valid = false; break; }
+    }
+    value = { kind: 'subshell', value: previous.value, level: Number(valid ? BigInt.asIntN(32, negative ? -parsed : parsed) : 0) };
+  }
   if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work);
   else Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
 }

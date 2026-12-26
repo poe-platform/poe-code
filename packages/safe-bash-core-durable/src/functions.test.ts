@@ -175,7 +175,7 @@ test("unset exported locals and exit cleanup remain valid across checkpoints", a
     assert.equal(execution.result.exitCode,7);
     assert.deepEqual(calls,[{}]);
     const saved=JSON.parse(execution.snapshot());
-    assert.deepEqual(saved.variables,{LINENO:{kind:'line',value:'1'},BASH_LINENO:{kind:'indexed',elements:[],callStack:true},BASH_SOURCE:{kind:'indexed',elements:[],callStack:true},FUNCNAME:{kind:'indexed',elements:[],callStack:true,unassigned:true},x:"global",OPTIND:"1",OPTERR:"1",PIPESTATUS:{kind:"indexed",elements:[["0","0"]]}});
+    assert.deepEqual(saved.variables,{BASH_SUBSHELL:{kind:'subshell',value:'0',level:0},LINENO:{kind:'line',value:'1'},BASH_LINENO:{kind:'indexed',elements:[],callStack:true},BASH_SOURCE:{kind:'indexed',elements:[],callStack:true},FUNCNAME:{kind:'indexed',elements:[],callStack:true,unassigned:true},x:"global",OPTIND:"1",OPTERR:"1",PIPESTATUS:{kind:"indexed",elements:[["0","0"]]}});
     assert.deepEqual(saved.positional,[]);
   } finally { await fs.destroy(); }
 });

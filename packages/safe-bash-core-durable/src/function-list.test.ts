@@ -13,7 +13,7 @@ test('bare declarations print initialized variables and functions after restorat
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), "BASH_LINENO=()\nBASH_SOURCE=()\nLINENO=1\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\na=one\nb='space value'\nc=\nd=$'\\377'\nf=value\nitems=([2]=\"two\")\nf () \n{ \n    :\n}\n");
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "BASH_LINENO=()\nBASH_SOURCE=()\nBASH_SUBSHELL=0\nLINENO=1\nOPTERR=1\nOPTIND=1\nPIPESTATUS=([0]=\"0\")\na=one\nb='space value'\nc=\nd=$'\\377'\nf=value\nitems=([2]=\"two\")\nf () \n{ \n    :\n}\n");
   } finally { await fs.destroy(); }
 });
 

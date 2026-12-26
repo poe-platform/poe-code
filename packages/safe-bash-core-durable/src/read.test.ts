@@ -232,7 +232,7 @@ test("read pauses during backend input and resumes assignments without rereading
     const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
     await restored.run();
     assert.equal(reads, 1);
-    assert.deepEqual((JSON.parse(restored.snapshot()) as Snapshot).variables, { LINENO: { kind: 'line', value: '1' }, BASH_LINENO: { kind: 'indexed', elements: [], callStack: true }, BASH_SOURCE: { kind: 'indexed', elements: [], callStack: true }, FUNCNAME: { kind: 'indexed', elements: [], callStack: true, unassigned: true }, first: 'first', second: 'second', OPTIND: '1', OPTERR: '1', PIPESTATUS: { kind: 'indexed', elements: [['0', '0']] } });
+    assert.deepEqual((JSON.parse(restored.snapshot()) as Snapshot).variables, { BASH_SUBSHELL: { kind: 'subshell', value: '0', level: 0 }, LINENO: { kind: 'line', value: '1' }, BASH_LINENO: { kind: 'indexed', elements: [], callStack: true }, BASH_SOURCE: { kind: 'indexed', elements: [], callStack: true }, FUNCNAME: { kind: 'indexed', elements: [], callStack: true, unassigned: true }, first: 'first', second: 'second', OPTIND: '1', OPTERR: '1', PIPESTATUS: { kind: 'indexed', elements: [['0', '0']] } });
     assert.equal(restored.files.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
 });

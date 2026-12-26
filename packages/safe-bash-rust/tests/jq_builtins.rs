@@ -6,6 +6,7 @@ fn builtins_reports_native_function_signatures() {
     // Compact jq 1.8.2 expectations; no reference process runs in tests.
     for (filter, expected) in [
         (r#"builtins | index("length/0") != null"#, "true\n"),
+        (r#"builtins | index("JOIN/2") != null"#, "true\n"),
         (
             r#"builtins | [index("builtins/0"), index("range/1"), index("range/2"), index("range/3"), index("add/0"), index("add/1"), index("recurse/2")] | all(. != null)"#,
             "true\n",
@@ -48,7 +49,7 @@ fn builtins_omits_functions_the_native_compiler_does_not_support() {
     );
     let result = shell
         .exec_with_options(
-            r#"jq -nc 'builtins | [index("modulemeta/1"), index("JOIN/2"), index("upcase/0")]'"#,
+            r#"jq -nc 'builtins | [index("modulemeta/1"), index("JOIN/1"), index("upcase/0")]'"#,
             ExecOptions::default(),
         )
         .unwrap();

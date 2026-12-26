@@ -1216,7 +1216,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "IN", "INDEX", "capture", "match", "nth", "scan", "split", "splits", "test",
         ],
     ),
-    (2..=2, &["limit", "pow", "skip", "setpath", "until", "while"]),
+    (2..=2, &["JOIN", "limit", "pow", "skip", "setpath", "until", "while"]),
     (
         0..=1,
         &[

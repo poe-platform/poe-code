@@ -747,6 +747,34 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             }
             _ => {}
         }
+        if let ("JOIN", Some(args)) = (name, args)
+            && let Some((dictionary, key)) = split_jq_binary(args, ";")
+        {
+            // JOIN($idx; idx_expr) is [.[] | [., $idx[idx_expr]]].
+            // Each dictionary yields one array; all keys stay in their item's row.
+            return visit_jq(&dictionary, input, vars, &mut |dictionary| {
+                vars.budget
+                    .check_cancelled()
+                    .map_err(|error| JqFault::Halt(5, error))?;
+                let mut rows = Vec::new();
+                let _ = iterate(input, &mut |item| {
+                    vars.budget
+                        .check_cancelled()
+                        .map_err(|error| JqFault::Halt(5, error))?;
+                    let mut row = vec![item.clone()];
+                    let _ = visit_jq(&key, &item, vars, &mut |key| {
+                        vars.budget
+                            .check_cancelled()
+                            .map_err(|error| JqFault::Halt(5, error))?;
+                        row.push(index_value(&dictionary, &key)?.clone());
+                        Ok(Continue(()))
+                    })?;
+                    rows.push(JVal::Array(row));
+                    Ok(Continue(()))
+                })?;
+                emit(JVal::Array(rows))
+            });
+        }
         if let ("join", Some(filter)) = (name, args)
             && let JVal::Array(items) = input
         {

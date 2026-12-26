@@ -2921,10 +2921,10 @@
           "portable": true
         },
         "safe-bash-command-ast-grep": {
-          "version": "0.0.66",
+          "version": "0.0.67",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.46",
+            "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.47",
             "diff": "https://registry.npmjs.org/diff/-/diff-9.0.0.tgz",
             "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
             "ignore": "https://registry.npmjs.org/ignore/-/ignore-7.0.5.tgz",
@@ -2934,7 +2934,7 @@
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.46",
+            "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.47",
             "@types/picomatch": "^4.0.2",
             "diff": "https://registry.npmjs.org/diff/-/diff-9.0.0.tgz",
             "fast-string-width": "https://registry.npmjs.org/fast-string-width/-/fast-string-width-3.0.2.tgz",
@@ -2946,7 +2946,7 @@
           "portable": true
         },
         "@poe-code/ts-ast": {
-          "version": "0.0.46",
+          "version": "0.0.47",
           "dependencies": {},
           "devDependencies": {
             "@lezer/common": "^1.2.3",
@@ -5086,8 +5086,8 @@
     "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.56",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.62",
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.33",
-    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.66",
-    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.46",
+    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.67",
+    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.47",
     "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.59",
     "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.55",
     "safe-bash-command-ocrmypdf": "npm:@poe-platform/safe-bash-command-ocrmypdf@0.0.50",

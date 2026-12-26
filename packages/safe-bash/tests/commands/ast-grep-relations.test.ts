@@ -22,6 +22,16 @@ test('published relational rules bound both SDK matches and shell rewrites', asy
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, '');
       assert.deepEqual(JSON.parse(result.stdout).map((row: { text: string }) => row.text), expected);
+      if (expected.length) {
+        const [row] = JSON.parse(result.stdout);
+        const secondary = {
+          text: 'function outer() { f(a); }',
+          range: { byteOffset: { start: 0, end: 26 }, start: { line: 0, column: 0 }, end: { line: 0, column: 26 } }
+        };
+        assert.deepEqual(row.metaVariables.multi.secondary, [secondary]);
+        assert.deepEqual(row.labels.slice(1), [{ ...secondary, style: 'secondary' }]);
+        assert.equal(row.metaVariables.single.X.text, 'a');
+      }
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/a.ts')), expected.length ? source.replace('f(a)', 'g(a)') : source);
     }
   } finally {

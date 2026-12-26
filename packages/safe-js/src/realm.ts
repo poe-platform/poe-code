@@ -76,6 +76,12 @@ import { createReplayableRandom } from "./random.js";
 import { hashSource } from "./parse/hash.js";
 import { describeThrownValue } from "./error/shape.js";
 import { encodeReplayData } from "./snapshot/replay-data.js";
+import {attachDumpController} from "./snapshot/dump.js";
+import {serializeSafeJSSnapshot, EXECUTION_SEMANTICS} from "./snapshot/dump-format.js";
+import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
+import {restore as validateSnapshot, type SafeJSSnapshot} from "./restore.js";
+import {restore as restoreExecution} from "./snapshot/restore.js";
+import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import type { ConsoleSink } from "./interp/globals/console-json.js";
 import type { RunClock, RunOptions, RunResult } from "./run.js";
 
@@ -95,6 +101,7 @@ export type RealmLimits = {
   nestedEvaluations?: number;
 };
 export type RealmOptions = {
+  snapshot?: SafeJSSnapshot;
   stringCompilation?: "allow" | "deny";
   classicScripts?: boolean;
   classicScriptErrors?: "fatal" | "report";
@@ -149,6 +156,7 @@ class RealmState {
   readonly budget: Budget;
   readonly lease: ReturnType<Budget["acquireCompileOwner"]>;
   readonly compilation: CompileScope;
+  readonly random: ReturnType<typeof createReplayableRandom>;
   readonly controller = new AbortController();
   readonly phase = new AsyncLocalStorage<HostPhase>();
   readonly queue: SandboxJobQueue;
@@ -179,10 +187,11 @@ class RealmState {
   readonly nativeConversions = { seen: new WeakMap<object, SandboxValue>() };
   readonly modules: Record<string, Record<string, CallerInjectedBinding>>;
   readonly globals: Record<string, CallerInjectedBinding>;
-  readonly builtinBindings: ReturnType<typeof createBuiltinBindings>;
+  readonly builtinBindings: Record<string, SandboxValue>;
   scope?: Scope;
   sourceGraph?: SourceModuleGraph;
   sourceModuleHash?: string;
+  restoration?: Promise<void>;
   active?: Promise<unknown>;
   disposal?: Promise<void>;
   closed = false;
@@ -248,6 +257,7 @@ class RealmState {
     this.budget = options.budget ?? new Budget();
     this.lease = this.budget.acquireRealmOwner();
     this.compilation = new CompileScope(this.lease.owner);
+    this.random = createReplayableRandom({seed: options.randomSeed, snapshot: options.snapshot});
     this.bridge = {
       owner: this,
       assertActive: this.assertOpen,
@@ -263,13 +273,13 @@ class RealmState {
       reportError: reason => this.poison(reason)
     };
     try {
-      this.builtinBindings = createBuiltinBindings({
+      this.builtinBindings = options.snapshot === undefined ? createBuiltinBindings({
         budget: this.budget,
         compileOwner: this.lease.owner,
         sink: options.sink,
         clock: options.clock,
-        random: createReplayableRandom({ seed: options.randomSeed }).next
-      });
+        random: this.random.next
+      }) : {};
       const names = new Set<string>();
       const globals = new Set([
         ...Object.keys(this.builtinBindings).filter(name => name !== "console" || this.consoleExtension === undefined),
@@ -986,18 +996,100 @@ class RealmState {
       }
       Object.assign(this.globals, globals);
     }
-    const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
-    this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(
-      bindings,
-      this.options.classicScripts ? { globalEnvironment: true } : { functionBoundary: true }
-    );
-    if (this.options.classicScripts)
-      this.scope.declare("this", "const", getRealmGlobalObject(this.budget));
-    if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
+    if (this.options.snapshot === undefined) {
+      const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
+      this.scope = new Scope(this.builtinBindings, undefined, undefined, { chargeData: false }).child(
+        bindings,
+        this.options.classicScripts ? { globalEnvironment: true } : { functionBoundary: true }
+      );
+      if (this.options.classicScripts)
+        this.scope.declare("this", "const", getRealmGlobalObject(this.budget));
+      if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
+    }
+    if (this.options.snapshot !== undefined) {
+      const snapshot = validateSnapshot(this.options.snapshot, {source: ""}, this.lease.owner);
+      const restored = restoreExecution({sourceHash: snapshot.sourceHash, currentAstNodeId: 0,
+        rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
+        scopeChain: [{id: "root", bindings: snapshot.moduleGraph === undefined ? {} : {
+          moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue
+        }}], callStack: [], pendingPromises: [], moduleBindings: {},
+        heap: snapshot.heap as SerializedSnapshot["heap"]
+      }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue,
+        modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
+      }, this.lease.owner);
+      if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
+      this.scope = restored.rootScope;
+      for (const extension of this.extensions) {
+        for (const name of extension.manifest.globals ?? []) {
+          if (Object.hasOwn(getRealmGlobalObject(this.budget), name) && !(name === "console" && this.consoleExtension === extension.manifest.name))
+            throw new TypeError(`Conflicting global '${name}'.`);
+        }
+      }
+      const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
+      for (const [name, value] of Object.entries(bindings)) {
+        const saved = this.scope.lookup(name);
+        const global = this.scope.hasOwnBinding(name) ? undefined : Object.getOwnPropertyDescriptor(getRealmGlobalObject(this.budget), name);
+        if (!saved.found) this.scope.declare(name, "const", value);
+        else if (!Object.is(saved.value, value) || global !== undefined && !("value" in global))
+          throw new TypeError(`Conflicting restored binding '${name}'.`);
+      }
+      if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
+      const graph = restored.currentScope.lookup("moduleGraph");
+      if (graph.found) this.ensureSourceGraph().restore(graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot);
+      for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
+        this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
+      if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
+      this.restoration = restored.activateAtomicWaits();
+      void this.restoration.catch(reason => this.poison(reason));
+      reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
+    }
   }
+
+  dump = async (): Promise<string> => {
+    this.assertOpen();
+    if (this.active !== undefined || this.pendingCallbacks.size > 0 || this.pendingWork.size > 0)
+      throw new SnapshotNotReadyError("Cannot snapshot a realm during an active evaluation or callback.");
+    const pending = Promise.resolve().then(() => withSandboxPromiseRejectionTracker(this.tracker, () =>
+      runResources.run(this.resources, async () => {
+        try {
+          this.initialize();
+          await this.restoration;
+        } catch (error) {
+          this.poison(error);
+          await this.dispose();
+          throw error;
+        }
+        await this.queue.drain();
+        this.assertOpen();
+        if (this.pendingCallbacks.size > 0 || this.pendingWork.size > 0)
+          throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
+        if (this.callbacks.size > 0 || this.guestReferences.size > 0 || this.hostObjects.size > 0)
+          throw new TypeError("Realm snapshots require recovery for retained host objects, callbacks and guest references.");
+        return serializeSafeJSSnapshot({sourceHash: hashSource(""), executionSemantics: EXECUTION_SEMANTICS,
+          bindings: {}, rootScope: this.scope, ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
+          realm: {classicScripts: this.options.classicScripts ?? false,
+            classicScriptErrors: this.options.classicScriptErrors ?? "fatal",
+            stringCompilation: this.options.stringCompilation ?? "allow",
+            ...(this.options.callbackScheduling === undefined ? {} : {callbackScheduling: this.options.callbackScheduling})},
+          random: {seed: this.random.seed, state: this.random.snapshot()},
+          ...(this.options.clock === undefined ? {} : {clock: this.options.clock.snapshot()})});
+      })));
+    this.active = pending;
+    try {return await pending;}
+    finally {if (this.active === pending) this.active = undefined;}
+  };
 
   sourceModuleStatus = (): ReturnType<SourceModuleGraph["sourceModuleStatus"]> => {
     this.assertOpen();
+    if (this.options.snapshot !== undefined && !this.initialized) {
+      try {
+        withSandboxPromiseRejectionTracker(this.tracker, () =>
+          runResources.run(this.resources, () => this.initialize()));
+      } catch (error) {
+        this.poison(error);
+        throw error;
+      }
+    }
     return this.sourceGraph?.sourceModuleStatus() ?? Object.freeze({
       pendingImports: 0,
       preparedModules: 0,
@@ -1046,6 +1138,7 @@ class RealmState {
     sourceType?: "module",
     reportUnhandledThrows = false
   ): Promise<InterpreterResult> {
+    if (this.options.snapshot !== undefined) {this.initialize(); await this.restoration;}
     this.assertOpen();
     if (typeof source !== "string") throw new TypeError("Realm source must be a string.");
     if (sourceType === "module") {
@@ -1341,7 +1434,7 @@ function assertNames(actual: readonly string[], expected: readonly string[], lab
 
 export function createRealm(options: RealmOptions = {}): SafeJSRealm {
   const state = new RealmState(readRealmOptions(options));
-  return Object.freeze(attachExecutionControl({
+  return Object.freeze(attachDumpController(attachExecutionControl({
     stringCompilation: state.options.stringCompilation ?? "allow",
     classicScriptErrors: state.options.classicScriptErrors ?? "fatal",
     supportsDiscardResult: true as const,
@@ -1354,7 +1447,7 @@ export function createRealm(options: RealmOptions = {}): SafeJSRealm {
     releaseGuestReference: state.releaseGuestReference,
     sourceModuleStatus: state.sourceModuleStatus,
     close: state.close
-  }, state.queue));
+  }, state.queue), {requestSnapshot: state.dump, requestCurrentSnapshot: state.dump}));
 }
 
 export async function runWithExtensions(source: string, options: RunOptions, jobs?: SandboxJobQueue): Promise<RunResult> {
@@ -1397,6 +1490,19 @@ export async function runWithExtensions(source: string, options: RunOptions, job
 
 function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
   const options = readDataRecord(value, "Realm options");
+  if (!oneShot && options.snapshot !== undefined) {
+    const snapshot = readDataRecord(options.snapshot, "Realm snapshot");
+    const saved = readDataRecord(snapshot.realm, "Realm snapshot options");
+    if (typeof saved.classicScripts !== "boolean")
+      throw new TypeError("Saved realm classicScripts must be a boolean.");
+    if (options.classicScripts !== undefined && options.classicScripts !== saved.classicScripts)
+      throw new TypeError("Cannot change classicScripts when restoring a realm.");
+    for (const [key, entry] of Object.entries(saved)) {
+      if (!["classicScripts", "classicScriptErrors", "stringCompilation", "callbackScheduling"].includes(key))
+        throw new TypeError(`Unsupported saved realm option '${key}'.`);
+      if (!Object.hasOwn(options, key)) options[key] = entry;
+    }
+  }
   const supported = new Set([
     "bindings",
     "modules",
@@ -1412,6 +1518,7 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
     "limits"
   ]);
   if (!oneShot) supported.add("stringCompilation");
+  if (!oneShot) supported.add("snapshot");
   if (!oneShot) supported.add("classicScripts");
   if (!oneShot) supported.add("classicScriptErrors");
   if (!oneShot) supported.add("callbackScheduling");

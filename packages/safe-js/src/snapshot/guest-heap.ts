@@ -12,7 +12,7 @@ import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-ca
 import { getFunctionRealmPrototype } from "../interp/function-realm.js";
 import { runResources } from "../interp/resources.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
-import { isSandboxModuleNamespace, moduleNamespaceBindings } from "../interp/module-namespace.js";
+import { isSandboxModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes } from "../interp/module-namespace.js";
 import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
@@ -157,7 +157,7 @@ export type GuestHeapNode<T> =
       joint?: { mode: "shortest" | "longest" | "strict"; cursors: Array<{ iterator: T; next: T } | null>; padding: T[]; keys?: T[]; arrayPrototype?: T };
       remaining: number | "Infinity"; index: number; state: GuestObjectState<T> }
   | { kind: "iterator-wrapper"; iterator: T; next: T; state: GuestObjectState<T> }
-  | { kind: "module-namespace"; entries: Array<[string,T]>; bindings?: Record<string, {scope: T; name: string}> }
+  | { kind: "module-namespace"; entries: Array<[string,T]>; scope?: T; bindings?: Record<string, {scope: T; name: string}> }
   | { kind: "string-iterator"; input: T; index: number; state: GuestObjectState<T> }
   | { kind: "guest-collection-iterator"; collectionKind: "map" | "set"; method: CollectionIterationMethod;
       collection: T; index: number; exhausted: boolean; state: GuestObjectState<T> }
@@ -545,7 +545,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     return {kind:"iterator-wrapper",iterator:encode(wrapper.iterator),next:encode(wrapper.next),state:captureObjectState(value,encode)!};
   if (isSandboxModuleNamespace(value)) {
     const links = moduleNamespaceBindings.get(value);
+    const scope = moduleNamespaceScopes.get(value);
     return {kind: "module-namespace",
+      ...(scope === undefined ? {} : {scope: encode(scope)}),
       entries: Object.getOwnPropertyNames(value).filter(key => !links?.has(key)).map(key => [key, encode(value[key])]),
       ...(links === undefined || links.size === 0 ? {} : {bindings: Object.fromEntries([...links].map(([key, link]) =>
         [key, {scope: encode(link.scope), name: link.name}]))})};

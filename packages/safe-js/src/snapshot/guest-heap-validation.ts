@@ -176,7 +176,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const node = record(raw);
   if (node.kind === "module-namespace") {
-    fields(node,["kind","entries"],["bindings"]);
+    fields(node,["kind","entries"],["bindings", "scope"]);
+    if (node.scope !== undefined) {
+      const ref = record(node.scope);
+      fields(ref, ["kind", "id"]);
+      if (ref.kind !== "ref" || !Number.isSafeInteger(ref.id) || record(heap[String(ref.id)]).kind !== "scope-frame")
+        throw new TypeError("Invalid module namespace scope.");
+    }
     const entries = array(node.entries);
     if (entries.length > maxArrayLength) throw new TypeError("Module namespace exceeds allocation limit.");
     const names = new Set<string>();

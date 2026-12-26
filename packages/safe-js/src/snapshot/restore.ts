@@ -51,7 +51,7 @@ import { decodeSharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { decodeDataViewStorage } from "./data-view.js";
 import { restoreDateTime } from "../interp/date.js";
 import { createRawJson } from "../interp/raw-json.js";
-import { createModuleNamespace, moduleNamespaceBindings } from "../interp/module-namespace.js";
+import { createModuleNamespace, moduleNamespaceBindings, moduleNamespaceScopes } from "../interp/module-namespace.js";
 import { createSandboxBox } from "../interp/boxed.js";
 import { createSandboxTemporalInstant } from "../interp/temporal-instant.js";
 import { createSandboxTemporalZonedDateTime } from "../interp/temporal-zoned-date-time.js";
@@ -220,6 +220,7 @@ export type RestoredScopeFrame = RuntimeScopeFrame & {
 };
 
 export type RestoredSnapshot = {
+  rootScope?: Scope;
   activateAtomicWaits(): Promise<void>;
   ast: Module;
   budget: Budget;
@@ -394,6 +395,8 @@ export function restore(
     if (currentScope === undefined) {
       throw new Error(`Snapshot references unknown scope ${String(currentScopeId)}.`);
     }
+    const rootScope = snapshot.rootScope === undefined ? undefined : state.guestScopes.get(snapshot.rootScope.id);
+    if (snapshot.rootScope !== undefined && rootScope === undefined) throw new TypeError("Invalid saved root scope.");
 
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
     const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
@@ -407,6 +410,7 @@ export function restore(
       budget,
       [
         ...currentScope.retainedDataRoots(),
+        ...(rootScope?.retainedDataRoots() ?? []),
         ...pendingPromises.flatMap((pending) =>
           Object.values(pending).filter(isSandboxSnapshotValue)
         )
@@ -522,6 +526,7 @@ export function restore(
       currentAstNodeId: snapshot.currentAstNodeId,
       currentNode,
       currentScope,
+      rootScope,
       moduleBindings: state.moduleBindings,
       pendingPromises,
       scopeChain: scopeChain.map((frame) => ({
@@ -1095,6 +1100,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return graph as unknown as RuntimeSnapshotValue;
   }
   if (serialized.kind === "module-namespace") {
+    const scope = serialized.scope === undefined ? undefined : state.guestScopes.get((serialized.scope as SerializedReferenceValue).id);
+    if (serialized.scope !== undefined && scope === undefined) throw new TypeError("Missing module namespace scope.");
     const links = new Map<string, {scope: Scope; name: string}>();
     for (const [key, link] of Object.entries(serialized.bindings ?? {})) {
       const scope = state.guestScopes.get((link.scope as SerializedReferenceValue).id);
@@ -1113,8 +1120,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const value = link.scope.lookup(link.name);
       if (!value.found) throw new ReferenceError(`Uninitialized module export '${key}'.`);
       return value.value;
-    }, () => [...Object.values(entries), ...[...new Set([...links.values()].map(link => link.scope))].flatMap(scope => scope.retainedDataRoots())]);
+    }, () => [...Object.values(entries), ...[...new Set([
+      ...(scope === undefined ? [] : [scope]), ...[...links.values()].map(link => link.scope)
+    ])].flatMap(scope => scope.retainedDataRoots())]);
     moduleNamespaceBindings.set(namespace, links);
+    if (scope !== undefined) moduleNamespaceScopes.set(namespace, scope);
     return namespace as RuntimeSnapshotValue;
   }
   if (serialized.kind === "raw-json") {

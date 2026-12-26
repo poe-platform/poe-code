@@ -2458,7 +2458,7 @@ pub fn expand_parameter_expr(
         )
         && !(expr.chars().all(|c| c == '0') && !expr.is_empty())
     {
-        return Err(format!("{expr}: unbound variable"));
+        return Err(format!("__nounset__{expr}: unbound variable"));
     }
     Ok(lookup_var(expr, env, last_exit, pos_args))
 }

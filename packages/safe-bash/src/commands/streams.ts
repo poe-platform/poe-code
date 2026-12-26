@@ -1131,7 +1131,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       const files0From = value(parsed, "files0");
       if (files0From !== undefined) {
         const fBytes = files0From === "-" ? await collectBytes(context.stdin, { signal: context.signal }) : await readFuseFile(context.fs, pathOf(context, files0From), { signal: context.signal, maxBytes: Number.MAX_SAFE_INTEGER });
-        const fText = new TextDecoder("utf-8", { fatal: false }).decode(fBytes);
+        const fText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(fBytes);
         const fParts = fText.endsWith("\0") ? fText.slice(0, -1).split("\0") : (fText.length === 0 ? [] : fText.split("\0"));
         parsed.operands.push(...fParts.filter(Boolean));
         names.push(...fParts.filter(Boolean));

@@ -8671,3 +8671,26 @@ binding flags.
 The complete **8,812-test** package suite and four additional recovery tests pass.
 Final lint, both typechecks and build pass. The 31 fresh-process scenarios are
 being verified. The inheritance change has not been published yet. The 96-hour goal remains active.
+
+
+Inherited-local declarations local **2fd72ee6072** reached remote main as
+**8e4551fd4ca68912d8412e1f7f29f57f2e23b249**. Exact package and plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. All **31
+local fresh-process scenarios / 1,011 restarts** passed, including one host effect
+without replay and a signal changing a binding at the declaration boundary. Root
+CI **51947605901** passed. Publisher **51947605870** is still running.
+
+### Automatic local inheritance (2026-12-26, implementing)
+
+Recorded 21 Bash stdin cases for `shopt localvar_inherit`; all **42 tests failed**
+before implementation. Format **181** retains the boolean in root, saved and child
+environments. Ordinary local declarations share the explicit `-I` implementation.
+The option can change at the declaration boundary, while explicit `-I` remains
+independent of it. Native recordings confirm `local -` does not restore this shopt
+setting, so it is excluded from saved set options. A listing assertion was updated
+for the newly supported option. Six recovery tests verify signal ordering and
+strict option validation in saved scopes and scheduled children.
+
+All **8,864 package tests**, lint, both typechecks and build pass. The 24-scenario
+fresh-process run is in progress. Automatic inheritance has not been published
+yet. The 96-hour goal remains active.

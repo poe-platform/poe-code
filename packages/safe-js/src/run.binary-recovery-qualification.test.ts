@@ -21,7 +21,7 @@ it.each(Object.keys(numericTypedArrayConstructors))(
     const completion = execution.catch(error => error);
     try {
       await ready;
-      // Live state is intentionally outside the public snapshot contract.
+      // Undeclared host operations cannot reconnect after a portable snapshot.
       // Check settlement at a turn boundary, without a timer or relaxed deadline.
       const capture = dump(execution).then(
         () => ({ status: "fulfilled" }),
@@ -32,7 +32,7 @@ it.each(Object.keys(numericTypedArrayConstructors))(
         new Promise(resolve => setImmediate(() => resolve({ status: "pending" })))
       ])).toMatchObject({
         status: "rejected",
-        error: { name: "TypeError", message: "Snapshot is not replayable: Live realm state cannot be serialized or replayed." }
+        error: { name: "TypeError", message: "Cannot serialize host reference without a durable capability or promise continuation." }
       });
     } finally {
       controller.abort(new Error("cancel binary qualification host wait"));

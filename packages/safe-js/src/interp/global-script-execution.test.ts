@@ -87,6 +87,25 @@ it("retains global lexical declarations across scripts without exposing them as 
   } finally { releaseObjectPrototype(current.budget); current.release(); }
 });
 
+it.each(["var probe=0", "function probe(){}", "if(true){function probe(){}}"].flatMap(body =>
+  ["eval", "(0,eval)"].map(callee => `${callee}(${JSON.stringify(body)})`)
+))("allows a later lexical declaration over a configurable eval global: %s", async source => {
+  const current = realm();
+  try {
+    expect(await current.evaluate(`${source};Object.getOwnPropertyDescriptor(globalThis,"probe").configurable`))
+      .toMatchObject({ ok: true, returnValue: true });
+    expect(await current.evaluate("let probe=1;probe")).toMatchObject({ ok: true, returnValue: 1 });
+  } finally { releaseObjectPrototype(current.budget); current.release(); }
+});
+
+it("retains prior Script declaration history when eval reuses a configurable global", async () => {
+  const current = realm();
+  try {
+    await current.evaluate('globalThis.probe=0;var probe;eval("var probe=2")');
+    await expect(current.evaluate("let probe=1")).rejects.toMatchObject({ name: "SyntaxError" });
+  } finally { releaseObjectPrototype(current.budget); current.release(); }
+});
+
 it.each([
   '{function probe(){return 7}} [typeof probe,probe(),Object.getOwnPropertyDescriptor(globalThis,"probe").configurable]',
   'if(false){function probe(){}} [typeof probe,Object.hasOwn(globalThis,"probe"),Object.getOwnPropertyDescriptor(globalThis,"probe").configurable]',

@@ -509,7 +509,7 @@ export class Scope {
           : {value: options?.functionValue, writable: true, enumerable: true, configurable: options?.deletable === true};
         if (!Reflect.defineProperty(object, name, attributes)) throw new TypeError(`Cannot declare global '${name}'.`);
       }
-      if (!this.#globalVarNames?.has(name)) {
+      if (options?.deletable !== true && !this.#globalVarNames?.has(name)) {
         (this.#globalVarNames ??= new Set()).add(name);
         this.#globalVarNameValues = undefined;
       }

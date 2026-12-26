@@ -51,6 +51,8 @@ describe("global declaration history snapshot metadata", () => {
     global.declareVar("remembered");
     global.declareVar("remembered");
     global.declareVar("deletable");
+    global.declareVar("evalOnly", { deletable: true });
+    global.declareVar("deletable", { deletable: true });
     Reflect.deleteProperty(object, "remembered");
     const encode = (value: unknown) =>
       value === root
@@ -81,6 +83,9 @@ describe("global declaration history snapshot metadata", () => {
     );
     const restored = scopes.get(2)!;
     expect(restored.captureFrame().globalVarNames).toEqual(["remembered", "deletable"]);
+    expect(() =>
+      restored.validateScriptDeclarations(new Set(["evalOnly"]), new Set(), new Set())
+    ).not.toThrow();
     expect(() =>
       restored.validateScriptDeclarations(new Set(["remembered"]), new Set(), new Set())
     ).toThrow(SyntaxError);

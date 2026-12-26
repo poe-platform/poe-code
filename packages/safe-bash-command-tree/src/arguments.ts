@@ -57,7 +57,7 @@ export interface Arguments {
   level: number | undefined;
   include: Pattern[];
   exclude: Pattern[];
-  operands: string[];
+  operands: Uint8Array[];
   help: boolean;
   version: boolean;
 }
@@ -88,7 +88,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
       if (++index >= args.length) throw new UsageError(`${option} requires a value`);
       return args[index]!;
     };
-    if (ended || !arg.startsWith("-") || arg === "-") { result.operands.push(arg); continue; }
+    if (ended || !arg.startsWith("-") || arg === "-") { result.operands.push(values.bytes(index)!); continue; }
     if (arg === "--") { ended = true; continue; }
     if (arg === "--si") { result.si = result.human = result.size = true; continue; }
     if (arg === "--du") { result.du = result.size = true; continue; }
@@ -203,8 +203,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     }
   }
   if (result.directories) result.prune = false;
-  if (!result.operands.length) result.operands.push(".");
-  for (const operand of result.operands) if (operand === "") throw new UsageError("empty path operand");
+  if (!result.operands.length) result.operands.push(Uint8Array.of(46));
+  for (const operand of result.operands) if (!operand.length) throw new UsageError("empty path operand");
   if (!explicit) result.charset = environmentCharset(budget);
   return result;
 }

@@ -475,7 +475,7 @@ class Walker {
         await this.write(`<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>${title}</title>\n<style>body{font-family:monospace}a{text-decoration:none}a:hover{text-decoration:underline}.NORM{color:black}.DIR{color:blue}.LINK{color:teal}.EXEC{color:green}</style>\n</head>\n<body>\n<h1>${title}</h1>\n`);
       }
     }
-    const operands = root ? [root.display] : this.args.operands.map(operand => bytesFrom(operand));
+    const operands = root ? [root.display] : this.args.operands;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index]!;
       if (!root) this.rootDisplay = operand;
@@ -484,15 +484,22 @@ class Walker {
       if (this.args.format === "json" && index) await this.write(`,${this.newline()}`);
       let entry: Entry;
       if (root) entry = root;
-      else if (this.args.input !== "filesystem") {
-        entry = { path: new BytePath(bytesFrom(pathOf(this.budget.context, this.args.operands[index]!))), display: operand, name: operand, relative: new Uint8Array(), ignores: [], comments: [] };
-        try { entry.input = await readListing(this.args.operands[index]!, this.args, this.budget); }
-        catch (error) {
-          this.budget.context.signal.throwIfAborted();
-          if (error instanceof TreeLimitError) throw error;
-          entry.error = message(error, this.budget);
+      else {
+        // Validate cwd without decoding the operand's native filename bytes.
+        pathOf(this.budget.context, "/");
+        const path = new BytePath(operand[0] === 47 ? operand : joinName(bytesFrom(this.budget.context.cwd), operand));
+        if (this.args.input !== "filesystem") {
+          entry = { path, display: operand, name: operand, relative: new Uint8Array(), ignores: [], comments: [] };
+          try { entry.input = await readListing(new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand), this.args, this.budget); }
+          catch (error) {
+            this.budget.context.signal.throwIfAborted();
+            if (error instanceof TreeLimitError) throw error;
+            entry.error = message(error, this.budget);
+          }
+        } else {
+          entry = await this.inspect(path, operand, operand);
         }
-      } else entry = await this.inspect(new BytePath(bytesFrom(pathOf(this.budget.context, this.args.operands[index]!))), operand, operand);
+      }
       if (!entry.input && !root) {
         let base = entry.path.bytes();
         while (base.length > 1 && base.at(-1) === 47) base = base.subarray(0, -1);

@@ -115,6 +115,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
+      context.checkBudget?.();
       let argBytes = 0;
       const values = context.argumentValues === undefined ? context.args : getCommandArguments(context).values;
       for (const arg of values) {

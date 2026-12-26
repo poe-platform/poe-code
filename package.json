@@ -267,7 +267,7 @@
   },
   "devDependencies": {
     "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.49",
-    "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.49",
+    "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.51",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.40",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.46",
     "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.114",

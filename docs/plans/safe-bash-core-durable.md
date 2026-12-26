@@ -9474,3 +9474,26 @@ build under `out/durable-return-trap-runtime`. Its **94-case** fresh-process
 matrix is running there. **11,222 full tests** and **451 focused source/RETURN
 tests** passed, including the separately reproduced incoming-status bug in
 streamed sources. Final lint/typechecks are finishing.
+
+Format **197** local `4ce9d216789f1` was delivered as verified remote main
+`5ed9c3d2e4663cbd93dc4264a2dd0e062e5cece4`. Root **51977694245** passed;
+publisher **51977694061** and Pages **51977694015** are running. Its separate
+94-case source matrix continues. Downloaded **0.0.271** matched revision/SHA-512
+and passed **375 installed tests**, seven background scenarios and the dynamic
+origin case with **22 restarts**; its consumer was removed. Downloaded **0.0.270**
+184-case recovery qualification is still running.
+
+Format **198** is in progress for per-function trace attributes. Initial native
+fixtures passed 50 direct/restored cases for declaration, inheritance, removal,
+redefinition, scope isolation and listings. Further native fixtures cover readonly
+functions and combined attribute listings. Ordinary variable trace attributes
+are still unsupported; `out/durable-function-trace-extra-native.json` row 5
+reproduces that separate gap. Implement variable trace state after this function
+attribute scope, then DEBUG hooks. No unsupported case is counted as passing.
+
+Format **198** passed **11,289 full tests**, lint, both typechecks and build.
+Its **35-case** fresh-process source matrix is running against the normal dist
+(format 198); keep that tree unchanged until it finishes. The 67 focused tests
+include invalid trace snapshots and native declaration/filtering semantics.
+Ordinary variable trace attributes are the next scope, with 16 native probes
+recorded in `out/durable-variable-trace-native.json`; then implement DEBUG hooks.

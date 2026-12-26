@@ -1,6 +1,7 @@
 use super::{HybridBackend, ShellBindings, from_jstr, jstr};
 use crate::budget::ShellLimits;
 use crate::shell::{
+    builtins::{clear_command_hashes, hash_ordered_entries},
     eval::{format_function_display, initialize_shell_variables},
     parser::{CommandNode, parse_script_with_extglob},
 };
@@ -210,6 +211,15 @@ impl HybridBackend {
             .flat_map(|v| v.split('\x1f'))
             .map(string)
             .collect();
+        let hashed_commands = hash_ordered_entries(env).into_iter().map(|(name, path)| {
+            let hits = env.get(&format!("\0hash_hits__{name}"))
+                .and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
+            let mut fields = vec![("path", string(&path)), ("hits", Value::Number(hits as f64))];
+            if env.get(&format!("\0hash_dot__{name}")).is_some_and(|value| value == "1") {
+                fields.push(("checkDot", Value::Bool(true)));
+            }
+            (jstr(&host_text(&name)), object(fields))
+        }).collect();
         let options = object([("set", SET), ("shopt", SHOPT)].into_iter().flat_map(
             |(prefix, names)| {
                 names.iter().map(move |&name| {
@@ -246,6 +256,7 @@ impl HybridBackend {
             ("secondsDisabled", Value::Bool(env.get("\0seconds_disabled").is_some_and(|v| v == "1"))),
             ("variables", object(variables)),
             ("aliases", Value::Object(aliases)),
+            ("hashedCommands", Value::Object(hashed_commands)),
             ("disabledBuiltins", Value::Array(disabled_builtins)),
             ("arrays", arrays),
             ("variableAttributes", Value::Object(attrs)),
@@ -347,6 +358,29 @@ impl HybridBackend {
                 return Err("Shell limit exceeded: maxExpansionBytes".into());
             }
             env.insert(format!("\0alias__{name}"), val);
+        }
+        clear_command_hashes(env);
+        let mut hash_bytes = 0;
+        let mut hash_order = Vec::new();
+        for (name, entry) in entries(v.get("hashedCommands")) {
+            let Some(path) = entry.get("path").and_then(text) else { continue };
+            hash_bytes += stream_byte_len(&name) + stream_byte_len(&path);
+            if hash_bytes > limits.max_expansion_bytes {
+                return Err("Shell limit exceeded: maxExpansionBytes".into());
+            }
+            let hits = match entry.get("hits") {
+                Some(Value::Number(hits)) => *hits as u64,
+                _ => 0,
+            };
+            env.insert(format!("\0hash__{name}"), path);
+            env.insert(format!("\0hash_hits__{name}"), hits.to_string());
+            if entry.get("checkDot") == Some(&Value::Bool(true)) {
+                env.insert(format!("\0hash_dot__{name}"), "1".into());
+            }
+            hash_order.push(name);
+        }
+        if !hash_order.is_empty() {
+            env.insert("\0hash_order".into(), hash_order.join("\n"));
         }
         for (name, arr) in entries(v.get("arrays")).filter(|(k, _)| public_name(k)) {
             let assoc = arr.get("kind").and_then(text).as_deref() == Some("associative");
@@ -489,6 +523,52 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn command_hashes_survive_session_restore() {
+        let (mut original, _) = Shell::with_memory_fs();
+        let setup = "mkdir -p /bin; printf ':\\n' > /bin/hash-tool; chmod +x /bin/hash-tool; PATH=.:/bin; hash-tool; hash -p /fixed/reference/audit-tool audit-tool; hash -p '/雪/$(touch replayed) café' '工具'";
+        let probe = "hash -t audit-tool; hash -t '工具'; hash; test ! -e /replayed";
+        let continuous = original.exec(&format!("{setup}\n{probe}")).unwrap();
+        assert_eq!(continuous.exit_code, 0, "{}", continuous.stderr);
+        assert_eq!(original.exec(setup).unwrap().exit_code, 0);
+        let state = original.session_snapshot(0);
+        let snapshot: serde_json::Value = serde_json::from_str(&state).unwrap();
+        assert_eq!(snapshot["hashedCommands"], serde_json::json!({
+            "hash-tool": { "path": "/bin/hash-tool", "hits": 1, "checkDot": true },
+            "audit-tool": { "path": "/fixed/reference/audit-tool", "hits": 0 },
+            "工具": { "path": "/雪/$(touch replayed) café", "hits": 0 },
+        }));
+        let (mut cold, _) = Shell::with_memory_fs();
+        for shell in [&mut original, &mut cold] {
+            shell.restore_session(state.as_bytes()).unwrap();
+            let result = shell.exec(probe).unwrap();
+            assert_eq!((result.exit_code, result.stdout, result.stderr),
+                (continuous.exit_code, continuous.stdout.clone(), continuous.stderr.clone()));
+            shell.restore_session(br#"{"cwd":"/","hashedCommands":{}}"#).unwrap();
+            assert_eq!(shell.exec("hash -t audit-tool").unwrap().exit_code, 1);
+        }
+    }
+
+    #[test]
+    fn command_hash_restore_enforces_expansion_bytes() {
+        let state = r#"{"cwd":"/","hashedCommands":{"工具":{"path":"/雪","hits":7}}}"#;
+        for max_expansion_bytes in [9, 10] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            shell.set_limits(crate::budget::ShellLimits {
+                max_expansion_bytes,
+                ..Default::default()
+            });
+            let result = shell.restore_session(state.as_bytes());
+            if max_expansion_bytes == 9 {
+                assert_eq!(result.unwrap_err(), "Shell limit exceeded: maxExpansionBytes");
+            } else {
+                result.unwrap();
+                let snapshot: serde_json::Value = serde_json::from_str(&shell.session_snapshot(0)).unwrap();
+                assert_eq!(snapshot["hashedCommands"]["工具"]["hits"], 7);
+            }
+        }
+    }
 
     #[test]
     fn disabled_builtins_survive_session_restore() {

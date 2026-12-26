@@ -1356,7 +1356,7 @@ pub(super) fn hash_order_remove(env: &mut BTreeMap<String, String>, name: &str) 
     removed
 }
 
-pub(super) fn clear_command_hashes(env: &mut BTreeMap<String, String>) {
+pub(crate) fn clear_command_hashes(env: &mut BTreeMap<String, String>) {
     env.retain(|key, _| {
         !key.starts_with("\0hash__")
             && !key.starts_with("\0hash_dot__")
@@ -1427,7 +1427,7 @@ pub(super) fn cached_command_path(
     Some(path.clone())
 }
 
-fn hash_ordered_entries(env: &BTreeMap<String, String>) -> Vec<(String, String)> {
+pub(crate) fn hash_ordered_entries(env: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut result = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     if let Some(order_str) = env.get("\0hash_order") {

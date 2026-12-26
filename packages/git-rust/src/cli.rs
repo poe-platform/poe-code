@@ -1977,7 +1977,7 @@ pub fn execute_git_cli_with_input(
         }
         "tag" => {
             let list_flag = sub_args.contains(&"-l") || sub_args.contains(&"--list");
-            let show_lines = sub_args.contains(&"-n") || sub_args.contains(&"-n1");
+            let mut line_count = None;
             let mut points_at: Option<&str> = None;
             let mut tag_contains: Option<&str> = None;
             let mut patterns = Vec::new();
@@ -1985,7 +1985,14 @@ pub fn execute_git_cli_with_input(
             let mut ti = 0;
             while ti < sub_args.len() {
                 let arg = sub_args[ti];
-                if matches!(arg, "--contains" | "--points-at") {
+                if arg == "-n" {
+                    line_count = Some(1);
+                } else if let Some(count) = arg.strip_prefix("-n") {
+                    match count.parse::<usize>() {
+                        Ok(count) => line_count = Some(count),
+                        Err(_) => return CliResult::err(129, format!("error: invalid tag line count '{count}'\n")),
+                    }
+                } else if matches!(arg, "--contains" | "--points-at") {
                     let mut rev = "HEAD";
                     if ti + 1 < sub_args.len() && !sub_args[ti + 1].starts_with('-') {
                         ti += 1;
@@ -2005,7 +2012,7 @@ pub fn execute_git_cli_with_input(
                 } else if !arg.starts_with('-') { patterns.push(arg); }
                 ti += 1;
             }
-            if sub_args.is_empty() || list_flag || show_lines || points_at.is_some() || tag_contains.is_some() {
+            if sub_args.is_empty() || list_flag || line_count.is_some() || points_at.is_some() || tag_contains.is_some() {
                 let mut tags: Vec<String> = list_tags(fs, &gitdir).into_iter()
                     .filter(|t| patterns.is_empty() || patterns.iter().any(|pat| {
                         glob::Pattern::new(pat).is_ok_and(|pattern| pattern.matches(t))
@@ -2021,10 +2028,10 @@ pub fn execute_git_cli_with_input(
                 for full_ref in tags {
                     let t = full_ref.strip_prefix("refs/tags/").unwrap();
                     let raw_oid = resolve_ref(fs, &gitdir, &full_ref, None).unwrap_or_default();
-                    let (target_oid, summary) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &raw_oid) {
-                        (tag_obj.tag.object, tag_obj.tag.message.lines().next().unwrap_or("").to_string())
+                    let (target_oid, message) = if let Ok(tag_obj) = crate::commands::plumbing::read_tag(fs, &gitdir, &raw_oid) {
+                        (tag_obj.tag.object, tag_obj.tag.message)
                     } else if let Ok(c) = crate::read_commit(fs, &gitdir, &raw_oid) {
-                        (raw_oid.clone(), crate::cli_history::subject(&c.commit.message))
+                        (raw_oid.clone(), c.commit.message)
                     } else {
                         (raw_oid.clone(), String::new())
                     };
@@ -2039,8 +2046,12 @@ pub fn execute_git_cli_with_input(
                             continue;
                         }
                     }
-                    if show_lines {
-                        out.push_str(&format!("{t:<16}{summary}\n"));
+                    if let Some(count) = line_count.filter(|&count| count > 0) {
+                        let mut lines = message.lines().take(count);
+                        out.push_str(&format!("{t:<16}{}\n", lines.next().unwrap_or("")));
+                        for line in lines {
+                            out.push_str(&format!("    {line}\n"));
+                        }
                     } else {
                         out.push_str(&format!("{t}\n"));
                     }

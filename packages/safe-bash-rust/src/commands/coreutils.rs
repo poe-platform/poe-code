@@ -2972,6 +2972,9 @@ fn cmd_uniq(
     let compute_key = |bytes: &[u8]| -> Vec<u8> {
         let mut offset = 0usize;
         for _ in 0..skip_fields {
+            if offset == bytes.len() {
+                break;
+            }
             while offset < bytes.len() && (bytes[offset] == b' ' || bytes[offset] == b'\t') {
                 offset += 1;
             }

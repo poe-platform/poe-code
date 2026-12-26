@@ -5913,11 +5913,12 @@ fn cmd_grep(
         ignore_case,
         word_regexp && !line_regexp,
         line_regexp,
-        bytewise_fixed || !use_vm && word_regexp && bounded_ere,
+        bytewise_fixed || !use_vm && word_regexp && bounded_ere && byte_locale,
     );
     // The grep provider matches decoded replacement characters, then checks
     // the original bytes before publishing records or selected -o spans.
     rx.match_invalid_utf8 = !byte_locale;
+    rx.unicode_word_regexp = rx.word_regexp && bounded_ere && !use_vm && !byte_locale;
     if matcher == Some('P') {
         rx.budget = Some(budget.clone());
     }
@@ -5934,7 +5935,7 @@ fn cmd_grep(
             binary_text: text,
             word_assertions: true,
         };
-    } else if word_regexp && bounded_ere {
+    } else if word_regexp && bounded_ere && byte_locale {
         rx.search = RxSearch::BytewiseLongest;
     }
     if !use_vm && null_data {

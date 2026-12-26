@@ -84,3 +84,27 @@ fn grep_c_locale_keeps_nul_binary_policy() {
     assert_eq!(stream_string_to_bytes(&result.stdout), b"hit\0hit\n");
     assert_eq!(result.stderr, "");
 }
+
+#[test]
+fn whole_word_regexes_follow_the_selected_locale() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    run_fuse_future(write_fuse_file(fs.as_ref(), b"/f", "é\naé.\n🦊\n".as_bytes(), &Default::default())).unwrap();
+    let mut shell = Shell::new(fs, ShellOptions { mode: BackendMode::NativeOnly, ..Default::default() });
+    // Recorded published-command results. The first two cases also agree with
+    // GNU grep; text-mode and escaped-boundary controls retain the VM contract.
+    for (command, status, output) in [
+        ("LC_ALL=C.UTF-8 grep -wob . f", 0, "0:é\n8:🦊\n".as_bytes()),
+        ("LC_ALL=C.UTF-8 grep -wob '[^a]' f", 0, "0:é\n8:🦊\n".as_bytes()),
+        ("LC_ALL=C.UTF-8 grep -xwob .. f", 1, &b""[..]),
+        ("LC_ALL=C.UTF-8 grep -xwob . f", 0, "0:é\n8:🦊\n".as_bytes()),
+        ("LC_ALL=C grep -xwob .. f", 0, "0:é\n".as_bytes()),
+        ("LC_ALL=C grep -xwob . f", 1, &b""[..]),
+        ("LC_ALL=C grep -xawob . f", 0, "0:é\n8:🦊\n".as_bytes()),
+        ("LC_ALL=C.UTF-8 grep -wob '\\b.' f", 0, &b"3:a\n"[..]),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (status, ""), "{command}: {result:?}");
+        assert_eq!(stream_string_to_bytes(&result.stdout), output, "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

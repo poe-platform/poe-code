@@ -16172,13 +16172,13 @@ test("grep and rg apply stacked repetitions only in profiles that execute them",
 });
 
 
-test("grep bounded whole-word regexes report byte-sized matches inside UTF-8", async () => {
+test("grep whole-word regexes preserve characters and byte offsets for the selected locale", async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for(const sh of [js,rs]) await sh.exec("printf 'é\\naé.\\n🦊\\n' >f");
-    for(const opts of ["-wob .","-wob '[^a]'","-xwob ..","-xwob .","-xawob .","-Fwob é","-wob '\\b.'","-ob ."]) {
-      const cmd="grep "+opts+" f"; const a=await js.exec(cmd),b=await rs.exec(cmd);
+    for(const locale of ["C.UTF-8", "C"]) for(const opts of ["-wob .","-wob '[^a]'","-xwob ..","-xwob .","-xawob .","-Fwob é","-wob '\\b.'","-ob ."]) {
+      const cmd="LC_ALL="+locale+" grep "+opts+" f"; const a=await js.exec(cmd),b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stderr,b.stdoutBytes],[a.exitCode,a.stderr,a.stdoutBytes],cmd);
     }
   } finally { await rs.dispose(); }

@@ -18,6 +18,7 @@ const origins = new WeakMap<object, ClosureOrigin>();
 
 export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   node: ParseResult;
+  syncFrame?: {stack: string[]};
   executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
   realmIdentity?: object;
   resultPrototype?: object | null;

@@ -50,7 +50,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
   const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
-  if (record.executionRoot === undefined && (record.asyncFunction === true
+  if (record.executionRoot === undefined && (record.syncFrame !== undefined
+      ? functionNode.async === true || functionNode.generator === true || record.async !== false
+      : record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
       : functionNode.generator !== true || (functionNode.async === true) !== record.async))
     throw new TypeError("Invalid generator AST identity");
@@ -88,14 +90,16 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
-    const checkpointBoundary = (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true &&
+    const callBoundary = ["CallExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
+      (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
+    const checkpointBoundary = ((record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true || record.syncFrame !== undefined) &&
       (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration");
     const iteratorBoundary = representedAsync && node.type === "ForOfStatement" && node.await === true &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     if ((node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
-        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary) && node.nodeId === record.yieldNodeId) {
+        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary || callBoundary) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
           : record.awaitPhase === "return" ? node.type === "ReturnStatement"
@@ -107,6 +111,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
         : frame.expressions;
+      if (callBoundary) yieldExpressions = new Map([...frame.expressions, [node.nodeId as number,
+        node.type === "TaggedTemplateExpression" ? {kind: "tagged", index: ((node.quasi as Record<string, unknown>).expressions as unknown[]).length}
+          : {kind: "call", index: (node.arguments as unknown[]).length}]]);
       if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
@@ -290,6 +297,17 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if ((expression.keys as unknown[])[keyIndex++] === "prototype" && element.static)
           throw new TypeError("Invalid completed static class key.");
       }
+    }
+    if (expression.frame !== undefined) {
+      const child = heap[String((expression.frame as {id: number}).id)] as Record<string, unknown>;
+      const callee = heap[String((expression.callee as {id: number}).id)] as Record<string, unknown> | undefined;
+      if (Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged") ||
+          (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
+          callee?.kind !== "guest-function" || child.astNodeId !== callee.astNodeId ||
+          (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
+          (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id ||
+          child.realm !== callee.realm)
+        throw new TypeError("Invalid synchronous call frame ownership.");
     }
     const compatibleKind = expected?.kind === expression.kind ||
       (expected?.kind === "for-of" && (expression.kind === "for-of-iterator" || (!expected.async && expression.kind === "for-of-array"))) ||

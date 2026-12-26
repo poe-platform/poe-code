@@ -1353,7 +1353,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "syncFrame", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
     sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
@@ -1367,6 +1367,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         fields(completion, ["hasValue", "value"]);
         if (typeof completion.hasValue !== "boolean") throw new TypeError("Invalid statement completion value.");
       }
+    }
+    if (node.syncFrame !== undefined) {
+      const frame = record(node.syncFrame);
+      fields(frame, ["stack"]);
+      if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false || node.asyncFunction !== undefined || node.executionRoot !== undefined ||
+          node.state !== "suspended" || array(node.sent).length !== 0 || node.driver !== undefined || node.awaitPhase !== undefined ||
+          node.objectState !== undefined || node.resultPrototype !== undefined)
+        throw new TypeError("Invalid synchronous function frame.");
     }
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
@@ -1591,7 +1599,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"]);
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame"]);
+          if (expression.frame !== undefined) {
+            const frame = reference(expression.frame, ["guest-generator"]);
+            if (expression.kind === "new" || frame.syncFrame === undefined || frame.state !== "suspended")
+              throw new TypeError("Invalid synchronous call continuation.");
+          }
           integer(expression.index);
           reference(expression.args, ["array", "guest-array"]);
         } else if (expression.kind === "array-call") {
@@ -1768,6 +1781,32 @@ export function validateGuestHeapGraphs(
       }
       for (const visited of path) finished.add(visited);
     }
+  }
+  const synchronousFrames = new Set<string>();
+  const callParents = new Map<string, string>();
+  for (const [id, raw] of Object.entries(heap)) {
+    const node = record(raw);
+    if (node.kind !== "guest-generator") continue;
+    if (node.syncFrame !== undefined) synchronousFrames.add(id);
+    for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
+      if (expression.frame === undefined) continue;
+      const child = String(record(expression.frame).id);
+      if (callParents.has(child)) throw new TypeError("Shared synchronous call frame.");
+      callParents.set(child, id);
+    }
+  }
+  const checkedFrames = new Set<string>();
+  for (const id of synchronousFrames) {
+    const path = new Set<string>();
+    let current = id;
+    while (synchronousFrames.has(current) && !checkedFrames.has(current)) {
+      if (path.has(current)) throw new TypeError("Cyclic synchronous call frame.");
+      path.add(current);
+      const parent = callParents.get(current);
+      if (parent === undefined) throw new TypeError("Missing synchronous call frame owner.");
+      current = parent;
+    }
+    for (const visited of path) checkedFrames.add(visited);
   }
   // Resolve both target kinds together, caching each suffix exactly once.
   const classParents = new Set<string>();

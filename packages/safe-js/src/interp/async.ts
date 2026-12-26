@@ -313,7 +313,7 @@ export function createInterpretedClosure(
         callStack: [...(callContext?.stack ?? context.callStack)]
       };
       if (!node.async)
-        return executeClosure(node, args, callContext?.thisValue, invocationContext, evaluateNode);
+        return executeClosure(node, args, callContext?.thisValue, invocationContext, evaluateNode, callContext);
 
       return startAsyncFunction(async onSuspend => {
         const parent = invocationContext.compilation;
@@ -613,7 +613,8 @@ export async function executeClosure(
   args: readonly SandboxValue[],
   thisValue: SandboxValue,
   context: AsyncEvaluationContext,
-  evaluateNode: EvaluateAsyncNode
+  evaluateNode: EvaluateAsyncNode,
+  callContext?: SandboxCallContext
 ): Promise<SandboxValue> {
   const parent = context.compilation;
   const operation = context.budget.acquireCompileOwner(false, parent?.owner);
@@ -622,39 +623,61 @@ export async function executeClosure(
   try {
     const scope = await createClosureScope(node, args, thisValue, context, evaluateNode);
 
-    const result = await evaluateNode(node.body, {
-      ...context,
-      asyncGenerator: false,
-      asyncFunction: false,
-      asyncGeneratorFrame: undefined,
-      functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
-      scope
-    });
+    const execute = async (frameContext: AsyncEvaluationContext) => {
+      const result = await evaluateNode(node.body, {
+        ...frameContext,
+        asyncGenerator: false,
+        asyncFunction: false,
+        asyncGeneratorFrame: undefined,
+        functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
+        scope
+      });
 
-    const value = "hasValue" in result && result.hasValue ? result.value : undefined;
-    if (context.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
-      reconcileCompiledValues(
-        context.budget,
-        [...scope.retainedDataRoots(), value],
-        compilation,
-        parent,
-        [value]
-      );
-    }
+      const value = "hasValue" in result && result.hasValue ? result.value : undefined;
+      if (context.budget.limits.dataSize !== undefined || compilation.tickets.size > 0) {
+        reconcileCompiledValues(
+          context.budget,
+          [...scope.retainedDataRoots(), value],
+          compilation,
+          parent,
+          [value]
+        );
+      }
 
-    if (result.kind === "error") {
-      throw result.error;
-    }
+      if (result.kind === "error") {
+        throw result.error;
+      }
 
-    if (result.kind === "throw") {
-      throw result.value;
-    }
+      if (result.kind === "throw") {
+        throw result.value;
+      }
 
-    if (isBlockBody(node.body)) {
-      return result.hasValue ? result.value : undefined;
-    }
+      if (isBlockBody(node.body)) {
+        return result.hasValue ? result.value : undefined;
+      }
 
-    return result.value;
+      return result.value;
+    };
+    if (callContext?.executeSyncFrame === undefined) return await execute(context);
+    const channel = createGeneratorChannel(generatorYield => execute({
+      ...context, rootNode: node.body, checkpointRoot: node.body, shouldCheckpoint: callContext.shouldCheckpoint,
+      generatorResume: undefined, restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
+      restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+      generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+      finallyCompletions: undefined, statementCompletions: undefined,
+      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+        origin.suspendedScope = current; origin.blockScopes = blocks;
+        origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
+      },
+      generatorYield: (value, nodeId, yieldedResult) => {
+        generator.state = "suspended";
+        return generatorYield(value, nodeId, yieldedResult);
+      }
+    }));
+    const generator = createSandboxGenerator(channel);
+    const origin = registerGeneratorOrigin(generator, node, scope, context);
+    origin.syncFrame = {stack: [...context.callStack]};
+    return await callContext.executeSyncFrame(generator);
   } finally {
     compilation.dispose();
     operation.release();

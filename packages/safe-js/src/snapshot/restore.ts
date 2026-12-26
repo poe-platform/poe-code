@@ -2110,7 +2110,8 @@ function restoreGuestGenerator(
     ? createEntryPointAwait(serialized.executionRoot.entryPointArgs, sourceNode.span) : sourceNode;
   const functionNode = node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression" ? node : undefined;
   if (node === undefined || (!serialized.executionRoot && (functionNode === undefined ||
-      (serialized.asyncFunction ? !functionNode.async || ("generator" in functionNode && functionNode.generator) || serialized.async
+      (serialized.syncFrame ? functionNode.async || ("generator" in functionNode && functionNode.generator)
+        : serialized.asyncFunction ? !functionNode.async || ("generator" in functionNode && functionNode.generator) || serialized.async
         : !("generator" in functionNode) || !functionNode.generator || functionNode.async !== serialized.async))))
     throw new TypeError("Invalid generator AST identity.");
   const body = serialized.executionRoot ? node : functionNode!.body;
@@ -2129,8 +2130,8 @@ function restoreGuestGenerator(
     scriptScope: serialized.executionRoot?.script ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
     onYield: state.onYield, onAwaitReady: state.onAwaitReady,
-    signal: state.signal, rootNode: serialized.executionRoot ? node : state.rootNode,
-    callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
+    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame ? body : state.rootNode,
+    callStack: serialized.syncFrame === undefined ? [] : [...serialized.syncFrame.stack], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
   const blockScopes = new Map<number, Scope>();
@@ -2147,12 +2148,12 @@ function restoreGuestGenerator(
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
       const evaluationContext: AsyncEvaluationContext = {
-        ...context, checkpointRoot: serialized.executionRoot ? node : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
         asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),
-        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.executionRoot?.checkpoint } } : {}),
+        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.syncFrame !== undefined || serialized.executionRoot?.checkpoint } } : {}),
         captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
           origin.suspendedScope = current; origin.blockScopes = blocks; origin.finallyCompletions = completions;
           origin.expressionStates = expressions; origin.statementCompletions = statements;
@@ -2180,6 +2181,7 @@ function restoreGuestGenerator(
   if (serialized.resultPrototype !== undefined)
     origin.resultPrototype = deserializeValue(serialized.resultPrototype, state) as object | null;
   origin.asyncFunction = serialized.asyncFunction;
+  origin.syncFrame = serialized.syncFrame === undefined ? undefined : {stack: [...serialized.syncFrame.stack]};
   origin.executionRoot = serialized.executionRoot === undefined ? undefined : {...serialized.executionRoot};
   origin.awaitPhase = serialized.awaitPhase;
   origin.suspendedScope = suspendedScope;
@@ -2272,7 +2274,8 @@ function restoreGuestGenerator(
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index }
         : expression.kind === "array-call" ? { kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
-        : { kind: expression.kind, callee: deserializeValue(expression.callee, state) as SandboxValue,
+        : { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
+          kind: expression.kind, callee: deserializeValue(expression.callee, state) as SandboxValue,
           thisValue: deserializeValue(expression.thisValue, state) as SandboxValue,
           args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index });
     }

@@ -67,7 +67,7 @@ test("split and reused stdin chunks close after a decisive signature; repeated s
     })();
     const result = await run(["-bi", "-", "-"], {}, { stdin });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, `${specimen.mime}; charset=binary\ninode/x-empty; charset=binary\n`);
+    assert.equal(result.stdout, `${specimen.mime}; charset=binary\napplication/x-empty; charset=binary\n`);
     assert.ok(bytesRead <= 33);
     assert.equal(returned, true);
   }
@@ -93,7 +93,7 @@ test("short, truncated, and invalid binary signatures retain complete classifica
     const stdin = (async function* () { yield bytes; ended = true; })();
     const result = await run(["-bi", "-"], {}, { stdin });
     const expected = classify(bytes, true);
-    assert.equal(result.stdout, `${expected.mime}; charset=${expected.encoding}\n`);
+    assert.equal(result.stdout, `${bytes.length ? expected.mime : "application/x-empty"}; charset=${expected.encoding}\n`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(ended, true);
   }

@@ -52,7 +52,7 @@ test("short WAVE prefixes and sniff caps retain their classification", async () 
     const result = await run(["-bi", "-"], {}, { stdin: (async function* () { yield bytes; })() });
     const expected = classify(bytes, true);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, `${expected.mime}; charset=${expected.encoding}\n`);
+    assert.equal(result.stdout, `${bytes.length ? expected.mime : "application/x-empty"}; charset=${expected.encoding}\n`);
   }
   for (const maximum of [11, 12, 32, 33]) {
     for (const parameter of [false, true]) {

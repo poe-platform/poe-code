@@ -109,7 +109,7 @@ test("chunk partitioning and reused Buffer ownership do not change complete clas
       }
     })();
     const result = await run(["-bi", "-"], {}, { stdin: source });
-    assert.equal(result.stdout, `${specimen.mime}; charset=${specimen.encoding}\n`, specimen.name);
+    assert.equal(result.stdout, `${specimen.bytes.length ? specimen.mime : "application/x-empty"}; charset=${specimen.encoding}\n`, specimen.name);
   }
 });
 

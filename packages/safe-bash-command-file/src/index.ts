@@ -296,12 +296,12 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
 async function inspect(context: CommandContext, name: string, format: Arguments, budget: SharedBudget, stdinUsed: boolean): Promise<Classification | string> {
   const describe = !format.apple && !format.mimeType && !format.mimeEncoding && !format.extension;
   if (name === "-") {
-    if (stdinUsed) return classify(new Uint8Array(), true, format);
-    const sample = await prefix(context.stdin, budget, budget.signal, format);
+    const sample = stdinUsed ? { bytes: new Uint8Array(), complete: true }
+      : await prefix(context.stdin, budget, budget.signal, format);
     await budget.step(sample.bytes.length);
     const result = classify(sample.bytes, sample.complete, format);
     budget.checkTime();
-    return result;
+    return result.mime === "inode/x-empty" ? { ...result, mime: "application/x-empty" } : result;
   }
   const fs = context.fs;
   let path: string;
@@ -543,6 +543,7 @@ export function evalSyncFile(
         stdinUsed = true;
         detected = classify(inBytes, true);
       }
+      if (detected.mime === "inode/x-empty") detected = { ...detected, mime: "application/x-empty" };
     } else {
       const st = statTypeSync?.(name, follow);
       if (st === "symlink") return undefined;

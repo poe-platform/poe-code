@@ -1130,14 +1130,15 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       if (!["l", "w", "m", "c", "L"].some(flag => parsed.flags.has(flag))) for (const flag of ["l", "w", "c"]) parsed.flags.add(flag);
       const selected = ["l", "w", "m", "c", "L"].filter(flag => parsed.flags.has(flag));
       const files0From = value(parsed, "files0");
+      const files0Start = names.length;
       if (files0From !== undefined) {
         const fBytes = files0From === "-" ? await collectBytes(context.stdin, { signal: context.signal }) : await readFuseFile(context.fs, pathOf(context, files0From), { signal: context.signal, maxBytes: Number.MAX_SAFE_INTEGER });
         const fText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(fBytes);
         const fParts = fText.endsWith("\0") ? fText.slice(0, -1).split("\0") : (fText.length === 0 ? [] : fText.split("\0"));
-        parsed.operands.push(...fParts.filter(Boolean));
-        names.push(...fParts.filter(Boolean));
+        parsed.operands.push(...fParts);
+        names.push(...fParts);
       }
-      if (!names.length) names.push("-");
+      if (!names.length && files0From === undefined) names.push("-");
       assertInputRequirements(context, names.map(shellValueText));
       const totals: Record<string, number> = { l: 0, w: 0, m: 0, c: 0, L: 0 };
       const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
@@ -1147,6 +1148,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       if (totalMode !== "only" && (names.length > 1 || selected.length > 1)) {
         let totalSize = 0n;
         for (const name of names) {
+          if (shellValueText(name) === "") continue;
           if (shellValueText(name) === "-") { width = Math.max(width, 7); continue; }
           assertCommandRequirements(context, countRequirements, ["width"]);
           try {
@@ -1163,7 +1165,12 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
         const p = output(context, name === undefined ? `${countsText}\n` : concatenate([encoder.encode(`${countsText} `), shellValueBytes(name), encoder.encode("\n")]));
         if (!isSyncResolved(p)) await p;
       };
-      for (const name of names) {
+      for (const [index, name] of names.entries()) {
+        if (files0From !== undefined && index >= files0Start && shellValueText(name) === "") {
+          await diagnostic(context, new UsageError(`${files0From}:${index - files0Start + 1}: invalid zero-length file name`));
+          exitCode = 1;
+          continue;
+        }
         const counts: Record<string, number> = { l: 0, w: 0, m: 0, c: 0, L: 0 };
         let columns = 0;
         const lineWidth = (point: number) => {

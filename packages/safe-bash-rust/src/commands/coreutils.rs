@@ -1670,6 +1670,7 @@ fn cmd_wc(
         show_c = true;
     }
 
+    let files0_start = files.len();
     if let Some(ref f0) = files0_from {
         let f_bytes = if f0 == "-" {
             let mut bytes = Vec::new();
@@ -1693,14 +1694,7 @@ fn cmd_wc(
             }
         };
         let f_text = String::from_utf8_lossy(&f_bytes);
-        let stripped = f_text.strip_suffix('\0').unwrap_or(&f_text);
-        if !stripped.is_empty() {
-            for part in stripped.split('\0') {
-                if !part.is_empty() {
-                    files.push(part.to_string());
-                }
-            }
-        }
+        files.extend(f_text.split_terminator('\0').map(str::to_string));
     }
 
     let selected_count = [show_l, show_w, show_m, show_c, show_max_l]
@@ -1708,7 +1702,7 @@ fn cmd_wc(
         .filter(|&&b| b)
         .count();
     let has_operands = !files.is_empty();
-    let names = if has_operands {
+    let names = if has_operands || files0_from.is_some() {
         files
     } else {
         vec!["-".to_string()]
@@ -1739,6 +1733,9 @@ fn cmd_wc(
     if total_mode != "only" && (names.len() > 1 || selected_count > 1) {
         let mut total_size: u128 = 0;
         for name in &names {
+            if name.is_empty() {
+                continue;
+            }
             if name == "-" {
                 width = width.max(7);
                 continue;
@@ -1936,7 +1933,17 @@ fn cmd_wc(
     let mut exit_code = 0;
     let mut tot = (0u64, 0u64, 0u64, 0u64, 0u64);
 
-    for name in &names {
+    for (index, name) in names.iter().enumerate() {
+        if let Some(source) = &files0_from
+            && index >= files0_start && name.is_empty()
+        {
+            stderr.push_str(&format!(
+                "wc: {source}:{}: invalid zero-length file name\n",
+                index - files0_start + 1
+            ));
+            exit_code = 1;
+            continue;
+        }
         let label = if has_operands {
             Some(name.as_str())
         } else {

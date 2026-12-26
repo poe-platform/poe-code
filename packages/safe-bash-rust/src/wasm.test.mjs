@@ -90,6 +90,7 @@ import "./apply-patch-endings.wasm.test.mjs";
 import "./pdf-font-embedding.wasm.test.mjs";
 import "./qpdf-rotation-inheritance.wasm.test.mjs";
 import "./wc-bytes.wasm.test.mjs";
+import "./wc-files0.wasm.test.mjs";
 import "./tail-suffix.wasm.test.mjs";
 import "./tiff-ping.wasm.test.mjs";
 import "./png-ping.wasm.test.mjs";

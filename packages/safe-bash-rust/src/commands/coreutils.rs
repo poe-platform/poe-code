@@ -12991,7 +12991,25 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         }
         let lc_all_val = env.get("LC_ALL").map(|s| s.as_str()).unwrap_or("");
         assignment("LC_ALL", lc_all_val, false);
-        return ok_out(&out);
+        let mut result = ok_out(&out);
+        let mut unsupported = false;
+        for &cat in LC_CATEGORIES {
+            let (locale, _) = effective_for_cat(cat);
+            if !SUPPORTED_LOCALES.contains(&locale.as_str()) {
+                unsupported = true;
+                if matches!(cat, "LC_CTYPE" | "LC_MESSAGES") {
+                    result.stderr.push_str(&format!(
+                        "locale: Cannot set {cat} to default locale: No such file or directory\n"
+                    ));
+                }
+            }
+        }
+        if unsupported {
+            result.stderr.push_str(
+                "locale: Cannot set LC_ALL to default locale: No such file or directory\n",
+            );
+        }
+        return result;
     }
 
     let (ctype_loc, _) = effective_for_cat("LC_CTYPE");

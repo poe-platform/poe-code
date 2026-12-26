@@ -5,7 +5,7 @@ use crate::shell::{
     eval::{format_function_display, initialize_shell_variables},
     parser::{CommandNode, parse_script_with_extglob},
 };
-use crate::vfs::{host_text, shell_text, stream_byte_len};
+use crate::vfs::{bytes_to_stream_string, host_text, shell_text, stream_byte_len, stream_utf8};
 use mcp_protocol_rust::json::{Limits, Value, parse, stringify};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,6 +64,15 @@ fn string(s: &str) -> Value {
     Value::String(jstr(&host_text(s)))
 }
 
+fn value(s: &str) -> Value {
+    match stream_utf8(s) {
+        Ok(text) => Value::String(jstr(&text)),
+        Err(error) => Value::Array(
+            error.into_bytes().into_iter().map(|byte| Value::Number(byte.into())).collect(),
+        ),
+    }
+}
+
 fn strings<'a>(items: impl IntoIterator<Item = &'a String>) -> Value {
     Value::Array(items.into_iter().map(|s| string(s)).collect())
 }
@@ -83,6 +92,18 @@ fn text(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(shell_text(&from_jstr(s)).into_owned()),
         _ => None,
+    }
+}
+fn read_value(v: &Value) -> Option<String> {
+    match v {
+        Value::Array(values) => {
+            let bytes = values.iter().map(|value| match value {
+                Value::Number(byte) if (0.0..=255.0).contains(byte) && byte.fract() == 0.0 => Some(*byte as u8),
+                _ => None,
+            }).collect::<Option<Vec<_>>>()?;
+            Some(bytes_to_stream_string(&bytes))
+        }
+        _ => text(v),
     }
 }
 fn string_entries(v: Option<&Value>) -> impl Iterator<Item = (String, String)> {
@@ -136,7 +157,7 @@ impl HybridBackend {
                     attrs.push((jstr(name), string(&flags)));
                 }
             } else if let Some(name) = k.strip_prefix("\0nameref__").filter(|n| public_name(n)) {
-                variables.insert(name, string(v));
+                variables.insert(name, value(v));
                 attrs.push((jstr(name), string("n")));
             } else if let Some(name) = k
                 .strip_prefix("\0keys__")
@@ -151,7 +172,7 @@ impl HybridBackend {
             {
                 arrays.entry(name).or_default().insert(key, v);
             } else if public_name(k) {
-                variables.insert(k.as_str(), string(v));
+                variables.insert(k.as_str(), value(v));
             }
         }
         if env.contains_key("OPTIND") && env.get("\0getopts_int").is_none_or(|v| v != "0") {
@@ -179,15 +200,15 @@ impl HybridBackend {
             let mut ordered = Vec::with_capacity(elements.len());
             if assoc && let Some(keys) = keys {
                 for key in keys.split('\x1f') {
-                    if let Some(value) = elements.remove(key) {
-                        ordered.push((jstr(&host_text(key)), string(value)));
+                    if let Some(element) = elements.remove(key) {
+                        ordered.push((jstr(&host_text(key)), value(element)));
                     }
                 }
             }
             ordered.extend(
                 elements
                     .into_iter()
-                    .map(|(key, value)| (jstr(&host_text(key)), string(value))),
+                    .map(|(key, element)| (jstr(&host_text(key)), value(element))),
             );
             let mut fields = vec![
                 ("kind", string(if assoc { "associative" } else { "indexed" })),
@@ -283,7 +304,7 @@ impl HybridBackend {
             ),
             ("directoryStack", Value::Array(stack)),
             ("options", options),
-            ("positionalParams", strings(&bindings.positional)),
+            ("positionalParams", Value::Array(bindings.positional.iter().map(|s| value(s)).collect())),
             ("exportedFunctions", strings(&bindings.exported_functions)),
             ("readonlyFunctions", Value::Array(readonly_fns)),
             (
@@ -318,7 +339,10 @@ impl HybridBackend {
             .and_then(text)
             .ok_or("Session state needs cwd")?;
         let cwd = crate::vfs::normalize_posix_path(&cwd);
-        let positional = list(v.get("positionalParams"));
+        let positional: Vec<_> = match v.get("positionalParams") {
+            Some(Value::Array(values)) => values.iter().filter_map(read_value).collect(),
+            _ => vec![],
+        };
         if positional.iter().map(|s| stream_byte_len(s)).sum::<usize>() > limits.max_expansion_bytes
         {
             return Err("Shell limit exceeded: maxExpansionBytes".into());
@@ -362,7 +386,10 @@ impl HybridBackend {
             env.insert("\0opterr_unset__".into(), "1".into());
             env.insert("\0bash_argv0_initialized".into(), "1".into());
         }
-        for (k, s) in string_entries(v.get("variables")).filter(|(k, _)| public_name(k)) {
+        for (k, s) in entries(v.get("variables"))
+            .filter(|(k, _)| public_name(k))
+            .filter_map(|(k, v)| Some((k, read_value(v)?)))
+        {
             if !exported.contains(&k) {
                 env.insert(format!("\0unexported__{k}"), "1".into());
             }
@@ -419,7 +446,8 @@ impl HybridBackend {
             );
             env.remove(&name);
             let mut keys = vec![];
-            let mut elements: Vec<_> = string_entries(arr.get("elements")).collect();
+            let mut elements: Vec<_> = entries(arr.get("elements"))
+                .filter_map(|(key, v)| Some((key, read_value(v)?))).collect();
             if assoc && matches!(arr.get("keyOrder"), Some(Value::Array(_))) {
                 let mut values: BTreeMap<_, _> = elements.into_iter().collect();
                 elements = list(arr.get("keyOrder")).into_iter()
@@ -555,6 +583,54 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn session_values_preserve_bytes_and_reject_invalid_byte_arrays() {
+        let bytes: Vec<u8> = (0..=255).collect();
+        let encoded = super::value(&crate::vfs::bytes_to_stream_string(&bytes));
+        let decoded = super::read_value(&encoded).unwrap();
+        assert_eq!(crate::vfs::stream_string_to_bytes(&decoded), bytes);
+        assert_eq!(super::read_value(&super::Value::Array(vec![])), Some(String::new()));
+        for input in ["[-1]", "[256]", "[1.5]", "[255,null]", "[true]", "[\"128\"]", "[[128]]"] {
+            let value = super::parse(input.as_bytes(), super::Limits::default()).unwrap();
+            assert_eq!(super::read_value(&value), None, "{input}");
+        }
+    }
+
+    #[test]
+    fn byte_values_survive_json_session_checkpoints() {
+        let (mut original, _) = Shell::with_memory_fs();
+        let setup = r#"value=$'\377\376'; declare -a arr=([3]=$'\200x'); declare -A map=([key]=$'\201'); set -- $'\377x'; label='雪 café  $(touch /replayed)'"#;
+        let probe = r#"printf '%s|%s|%s|%s|%s' "$value" "${arr[3]}" "$1" "${map[key]}" "$label"; test ! -e /replayed"#;
+        let continuous = original.exec(&format!("{setup}\n{probe}")).unwrap();
+        assert_eq!(continuous.exit_code, 0, "{}", continuous.stderr);
+        assert_eq!(crate::vfs::stream_string_to_bytes(&continuous.stdout),
+            [b"\xff\xfe|\x80x|\xffx|\x81|".as_slice(), "雪 café  $(touch /replayed)".as_bytes()].concat());
+        let snapshot: serde_json::Value = serde_json::from_str(&original.session_snapshot(0)).unwrap();
+        assert_eq!(snapshot["variables"]["value"], serde_json::json!([255, 254]));
+        assert_eq!(snapshot["arrays"]["arr"]["elements"]["3"], serde_json::json!([128, 120]));
+        assert_eq!(snapshot["arrays"]["map"]["elements"]["key"], serde_json::json!([129]));
+        assert_eq!(snapshot["positionalParams"], serde_json::json!([[255, 120]]));
+        assert_eq!(snapshot["variables"]["label"], "雪 café  $(touch /replayed)");
+        let state = serde_json::to_vec(&snapshot).unwrap();
+        let (mut cold, _) = Shell::with_memory_fs();
+        for shell in [&mut original, &mut cold] {
+            shell.restore_session(&state).unwrap();
+            let result = shell.exec(probe).unwrap();
+            assert_eq!((result.exit_code, result.stdout, result.stderr),
+                (continuous.exit_code, continuous.stdout.clone(), continuous.stderr.clone()));
+        }
+    }
+
+    #[test]
+    fn session_restore_accepts_typed_byte_values() {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.restore_session(br#"{"cwd":"/","variables":{"value":[255,128]},"arrays":{"a":{"kind":"indexed","elements":{"3":[254]},"assigned":true}},"positionalParams":[[253,120]]}"#).unwrap();
+        let result = shell.exec(r#"printf '%s|%s|%s' "$value" "${a[3]}" "$1""#).unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stderr, "");
+        assert_eq!(crate::vfs::stream_string_to_bytes(&result.stdout), [255, 128, 124, 254, 124, 253, 120]);
+    }
 
     #[test]
     fn getopts_cursor_survives_session_restore() {

@@ -56,6 +56,7 @@ import "./session-hook-cancellation.wasm.test.mjs";
 import "./more-banner.wasm.test.mjs";
 import "./session-seconds.wasm.test.mjs";
 import "./session-variables.wasm.test.mjs";
+import "./session-bytes.wasm.test.mjs";
 import "./async-stdin-fallback.wasm.test.mjs";
 import "./scalar-input-budget.wasm.test.mjs";
 import "./wall-clock.wasm.test.mjs";

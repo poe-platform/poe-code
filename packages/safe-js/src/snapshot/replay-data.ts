@@ -118,7 +118,7 @@ type DataNode =
   | { kind: "set"; values: Atom[]; propertyState?: PropertyDescriptorData<Atom> }
   | ({ kind: "regex"; source: string; flags: string; lastIndex: Atom } & RegexPropertyData<Atom>);
 export type ReplayData = { root: Atom; nodes: DataNode[]; namespaceRoots?: Record<string, Atom> };
-export type ReplayPathSegment = string | { symbol: number };
+export type ReplayPathSegment = string | { symbol: number } | { buffer: true };
 
 export class MissingReplayCapabilityError extends TypeError {}
 
@@ -244,7 +244,7 @@ export function encodeReplayData(
     seen.set(entry, id);
     nodes.push(undefined as unknown as DataNode);
     options.onValueEncoded?.(id, entry);
-    const child = (value: SandboxValue, key: string) => encode(value, depth + 1, [...path, key]);
+    const child = (value: SandboxValue, key: ReplayPathSegment) => encode(value, depth + 1, [...path, key]);
     if (isSandboxModuleNamespace(entry)) {
       const entries: Array<[string, Atom]> = [];
       for (const key of Object.keys(entry)) entries.push([key, yield child((entry as Record<string, SandboxValue>)[key]!, key)]);
@@ -314,7 +314,7 @@ export function encodeReplayData(
         ...(Object.isExtensible(entry) ? {} : { extensible: false })
       };
     } else if (isSandboxArrayBuffer(entry) || isSandboxSharedArrayBuffer(entry) || isSandboxDataView(entry)) {
-      const storage = isSandboxDataView(entry) ? { ...encodeDataViewLayout(entry), buffer: yield child(dataViewBuffer(entry), "<buffer>") }
+      const storage = isSandboxDataView(entry) ? { ...encodeDataViewLayout(entry), buffer: yield child(dataViewBuffer(entry), {buffer: true}) }
         : isSandboxSharedArrayBuffer(entry) ? encodeSharedArrayBufferStorage(entry, id, sharedBlocks, id => ({ tag: "ref" as const, id }))
         : encodeArrayBufferStorage(entry, id, float32Buffers, id => ({ tag: "ref" as const, id }));
       const properties: Properties = Object.create(null);
@@ -328,7 +328,7 @@ export function encodeReplayData(
       nodes[id] = { ...storage, properties, extensible: Object.isExtensible(entry), symbolEntries };
     } else if (isNumericTypedArray(entry)) {
       const backing = typedArrayStorage(entry);
-      const storage: TypedArrayData<Atom> = { ...encodeTypedArrayLayout(entry), buffer: yield child(backing.buffer, "<buffer>") };
+      const storage: TypedArrayData<Atom> = { ...encodeTypedArrayLayout(entry), buffer: yield child(backing.buffer, {buffer: true}) };
       const properties: Properties = Object.create(null);
       for (const [key, descriptor] of typedArrayDataProperties(entry)) {
         properties[key] = {

@@ -27,6 +27,8 @@ import { nativePromiseDataProperties } from "../interp/native-promise-properties
 import type { HostCallJournal } from "../interp/host-call.js";
 import type { Budget } from "../interp/budget.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
+import { dataViewBuffer, isSandboxDataView } from "../interp/data-view.js";
+import { isNumericTypedArray, typedArrayStorage } from "../interp/typed-array.js";
 
 
 export type ReplayInputs = {
@@ -52,6 +54,10 @@ export function reconnectEntryInputPromises(args: readonly unknown[], journal: H
     for (const segment of path.slice(1)) {
       budget.visitNode();
       if (value === null || typeof value !== "object" || types.isProxy(value)) {value = undefined; break;}
+      if (segment !== null && typeof segment === "object" && !Array.isArray(segment) && Object.keys(segment).length === 1 && segment.buffer === true) {
+        value = isSandboxDataView(value) ? dataViewBuffer(value) : isNumericTypedArray(value) ? typedArrayStorage(value).buffer : undefined;
+        continue;
+      }
       if (segment === "properties" && !properties && (types.isPromise(value) || value instanceof Map || value instanceof Set || types.isRegExp(value))) {
         properties = true; continue;
       }
@@ -133,6 +139,10 @@ export function prepareReplayInputs<T extends ReplayInputs | ModuleReplayInputs>
     let value: SandboxValue = { ...current, moduleNamespaces: namespaces };
     for (const key of path) {
       if (typeof key !== "string") {
+        if (key !== null && typeof key === "object" && !Array.isArray(key) && Object.keys(key).length === 1 && key.buffer === true) {
+          value = isSandboxDataView(value) ? dataViewBuffer(value) : isNumericTypedArray(value) ? typedArrayStorage(value).buffer : undefined;
+          continue;
+        }
         if (key === null || typeof key !== "object" || Array.isArray(key) ||
             Object.keys(key).length !== 1 || !Object.hasOwn(key, "symbol") ||
             !Number.isSafeInteger(key.symbol) || key.symbol < 0)

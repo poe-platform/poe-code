@@ -156,7 +156,7 @@ impl<'a> FontTable<'_, 'a> {
                 .is_some_and(|value| value.word() != Some(b"null"));
             write!(
                 self.rows,
-                "{font:<36.36} {kind:<17} {enc:<16.16} {} {} {} {obj}",
+                "{font:<36} {kind:<17} {enc:<16.16} {} {} {} {obj}",
                 yn(embedded),
                 yn(subset),
                 yn(unicode)

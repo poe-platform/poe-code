@@ -1541,7 +1541,7 @@ function formatPdfFont(font: PdfRetainedFont, options: { showLoc: boolean; showL
     return `${font.name.slice(0, 36).padEnd(36)} ${objectId} ${"[unresolved]".padEnd(36)} [unresolved]`;
   }
   const location = options.showLoc ? ` ${font.embedded ? "Embedded" : options.showLocPs ? `Substitute (${font.name})` : "Substitute"}` : "";
-  return `${font.name.slice(0, 36).padEnd(36)} ${font.type.padEnd(17)} ${font.encoding.slice(0, 16).padEnd(16)} ${font.embedded ? "yes" : "no "} ${isSubsetFontTag(font.name) ? "yes" : "no "} ${font.unicode ? "yes" : "no "} ${objectId}${location}`;
+  return `${font.name.padEnd(36)} ${font.type.padEnd(17)} ${font.encoding.slice(0, 16).padEnd(16)} ${font.embedded ? "yes" : "no "} ${isSubsetFontTag(font.name) ? "yes" : "no "} ${font.unicode ? "yes" : "no "} ${objectId}${location}`;
 }
 
 function fontTableHeader(options: { showSubst: boolean; showLoc: boolean }): string[] {

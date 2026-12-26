@@ -1,4 +1,4 @@
-use super::super::pdf_string;
+use super::super::{pdf_rewrite, pdf_string};
 use super::{ObjectId, PageSource, Value, pdf_text_layout::Draw};
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -22,7 +22,7 @@ impl<'a> PageSource<'a> {
             .map(|v| (v, None, 0usize, 0usize))
             .into_iter()
             .collect::<Vec<_>>();
-        let mut pages = BTreeMap::new();
+        let mut streams = BTreeMap::new();
         let mut out = String::new();
         while let Some((node, inherited_page, indent, depth)) = pending.pop() {
             // Bound cyclic child graphs and repeated references with the reader's
@@ -68,10 +68,13 @@ impl<'a> PageSource<'a> {
                 if !mcid.is_finite() || mcid < 0. || mcid.fract() != 0. {
                     continue;
                 }
-                if let std::collections::btree_map::Entry::Vacant(entry) = pages.entry(page) {
-                    entry.insert(self.structure_page_text(page)?);
+                let stream = node.get(b"Stm").and_then(Value::reference);
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    streams.entry((page, stream))
+                {
+                    entry.insert(self.structure_content_text(page, stream)?);
                 }
-                let Some(text) = pages.get(&page)?.get(&(mcid as usize)) else {
+                let Some(text) = streams.get(&(page, stream))?.get(&(mcid as usize)) else {
                     continue;
                 };
                 self.objects.tokens.reserve(text.len().saturating_mul(4))?;
@@ -242,8 +245,24 @@ impl<'a> PageSource<'a> {
         (out.len() <= limit).then_some(())
     }
 
-    fn structure_page_text(&mut self, id: ObjectId) -> Option<BTreeMap<usize, String>> {
-        let page = self.objects.page_dict(id, &self.tree)?;
+    fn structure_content_text(
+        &mut self,
+        id: ObjectId,
+        stream: Option<ObjectId>,
+    ) -> Option<BTreeMap<usize, String>> {
+        let mut page = self.objects.page_dict(id, &self.tree)?;
+        if let Some(stream) = stream {
+            let (dict, _) = self.objects.object(stream)?;
+            let Value::Dict(entries) = &mut page else {
+                return None;
+            };
+            self.objects.tokens.reserve(256)?;
+            pdf_rewrite::set(entries, b"Contents", Value::Ref(stream));
+            if let Some(resources) = dict.get(b"Resources") {
+                self.objects.tokens.reserve(resources.allocation_bytes())?;
+                pdf_rewrite::set(entries, b"Resources", resources.clone());
+            }
+        }
         let mut text = BTreeMap::<usize, String>::new();
         let mut marked = Vec::<Option<usize>>::new();
         let mut forms = Vec::new();
@@ -264,8 +283,8 @@ impl<'a> PageSource<'a> {
                     if marked.len() >= 100 {
                         return None;
                     }
-                    // MCIDs inside a Form belong to that stream, not the page.
-                    // A Form invoked inside page marked content inherits its tag.
+                    // Nested Forms own their MCIDs separately from the selected
+                    // stream, but can inherit its enclosing marked-content tag.
                     let mcid = if op == b"BDC" && forms.is_empty() {
                         args.get(1)
                             .and_then(|v| objects.lookup_value(&v.clone().into_owned()))

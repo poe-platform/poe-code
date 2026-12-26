@@ -2,6 +2,9 @@ use safe_bash_rust::commands::archive::try_run_archive_command;
 use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file};
 use safe_bash_rust::{ExecutionBudget, MemoryVfs, ShellLimits};
 
+#[path = "pdfinfo_structure/form_mcr.rs"]
+mod form_mcr;
+
 const INPUT: &[u8] = include_bytes!("fixtures/pdfinfo-structure.pdf");
 const REVISION_INPUT: &[u8] =
     include_bytes!("../../safe-bash-command-pdfinfo/src/fixtures/structure-role-attributes.pdf");

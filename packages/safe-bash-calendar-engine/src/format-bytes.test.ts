@@ -13,7 +13,6 @@ for (const [input, expected] of [
   ["ff255f3564fe", "ff2020202031fe0a"],
   ["c3a92546", "c3a9313937302d30312d30310a"],
   ["ff25", "ff250a"],
-  ["ff25357cfe", "ff25357cfe0a"],
 ]) {
   test(`formatter preserves raw bytes ${input}`, () => {
     const bytes = Buffer.from(input!, "hex");

@@ -1490,11 +1490,11 @@ Apply a sed program to standard input or virtual files.
         }
         if (inPlace.includes("\0")) throw new ProgramError("backup suffix cannot contain NUL");
         await assertPathRequirements(context, sedRequirements, ["in-place"], files);
-        const targets = await prepareInPlace(context, files, inPlace, followSymlinks);
-        if (inPlace) await assertPathRequirements(context, sedRequirements, ["backup"], targets.flatMap(target => [target.path, target.backupPath]));
-        outputState.inputFailed = targets.length !== files.length;
         if (outputFiles.length > 0) await prepareOutputs();
-        for (const target of targets) {
+        for (const file of files) {
+          // Earlier edits can replace this path or change a shared inode's revision.
+          const [target] = await prepareInPlace(context, [file], inPlace, followSymlinks);
+          if (!target) { outputState.inputFailed = true; continue; }
           if (target.backup?.type === "directory") {
             await writeText(context.stderr, `sed: cannot rename ${target.file}: Is a directory\n`);
             return 4;

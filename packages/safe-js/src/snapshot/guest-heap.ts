@@ -177,6 +177,7 @@ export type GuestHeapNode<T> =
       dynamicSource?: T;
       asyncFunction?: true;
       syncFrame?: {stack: string[]; callee?: T; parameters?: {args: T; index: number; rest?: T}};
+      checkpoint?: true;
       executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
       driver?: T;
@@ -710,6 +711,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
       ...(origin.syncFrame ? {syncFrame: {stack: [...origin.syncFrame.stack], ...(origin.syncFrame.callee === undefined ? {} : {callee: encode(origin.syncFrame.callee)}), ...(origin.syncFrame.parameters === undefined ? {} : {parameters: {index: origin.syncFrame.parameters.index, args: encode(origin.syncFrame.parameters.args), ...(origin.syncFrame.parameters.rest === undefined ? {} : {rest: encode(origin.syncFrame.parameters.rest)})}})}} : {}),
+      ...(origin.checkpoint === undefined ? {} : {checkpoint: true as const}),
       ...(origin.executionRoot === undefined ? {} : {executionRoot: {...origin.executionRoot}}),
       ...(generatorDriver === undefined ? {} : {driver: encode(generatorDriver)}),
       ...(origin.awaitPhase === undefined ? {} : {awaitPhase: origin.awaitPhase}),
@@ -883,5 +885,5 @@ function retainedReaction(promise: import("../interp/values.js").SandboxPromise)
   const generator = handler?.driver.generator;
   // This private reaction only advances its driver. The saved execution frame
   // now owns that continuation, including any subsequent throw or await.
-  return generator === undefined || getGeneratorOrigin(generator)?.executionRoot?.checkpoint !== true;
+  return generator === undefined || getGeneratorOrigin(generator)?.checkpoint !== true;
 }

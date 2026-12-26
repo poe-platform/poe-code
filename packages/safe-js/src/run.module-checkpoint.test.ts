@@ -99,7 +99,7 @@ it.each([false, true])("resumes scheduled module checkpoints (dynamic=%s)", asyn
       }})).toMatchObject({ok: true, returnValue: {result: 3}});
   } finally {now.mockRestore();}
   const saved = checkpoints.filter(snapshot => Object.values(snapshot.heap ?? {}).some(value =>
-    (value as {executionRoot?: {checkpoint?: boolean}}).executionRoot?.checkpoint === true));
+    (value as {checkpoint?: boolean}).checkpoint === true));
   expect(saved.length).toBeGreaterThan(2);
   for (const checkpoint of saved) {
     expect(await run(source, {snapshot: checkpoint, sourceResolver: id => ({id, source: leaf})}))

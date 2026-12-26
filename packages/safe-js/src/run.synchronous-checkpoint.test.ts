@@ -60,7 +60,7 @@ it.each([
     }})).resolves.toMatchObject({ok: true, returnValue: expected});
   } finally {now.mockRestore();}
   const checkpoints = snapshots.filter(snapshot => Object.values(snapshot.heap ?? {}).some(value =>
-    (value as {executionRoot?: {checkpoint?: boolean}}).executionRoot?.checkpoint === true));
+    (value as {checkpoint?: boolean}).checkpoint === true));
   expect(checkpoints.length).toBeGreaterThan(1);
   const checkpoint = checkpoints[last ? checkpoints.length-1 : Math.floor(checkpoints.length/2)];
   const bytes = JSON.stringify(checkpoint);

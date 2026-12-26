@@ -89,8 +89,8 @@ export async function verifyPrivateCommand() {
     const sdk = await grepShell.exec("sdk-csvgrep");
     assert(cli.exitCode === 0 && cli.stdout === "x,y\na,b\n" && cli.stderr === "", "Packed csvgrep failed");
     assert(JSON.stringify(cli) === JSON.stringify(sdk), "Packed csvgrep CLI/SDK differ");
-    const unsupported = await grepShell.exec("csvgrep -c x -r '(?i)[A-z]' /input.csv");
-    assert(unsupported.exitCode === 1 && unsupported.stdout === "" && unsupported.stderr.includes("same-case ASCII letter endpoints"), "Packed csvgrep admitted an inaccurate ignore-case range");
+    const range = await grepShell.exec("csvgrep -c x -r '(?i)[A-z]' /input.csv");
+    assert(range.exitCode === 0 && range.stdout === "x,y\na,b\nb,a\n" && range.stderr === "", "Packed csvgrep ignore-case range differs");
     const missing = await grepShell.exec("csvgrep -c x -m a /missing.csv");
     assert(missing.exitCode === 1 && missing.stdout === "", "csvgrep lost canonical FsError");
   } finally { await grepShell.dispose(); }

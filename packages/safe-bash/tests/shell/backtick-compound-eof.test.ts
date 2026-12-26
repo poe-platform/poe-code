@@ -117,7 +117,7 @@ for (const backend of ["memory", "s3"] as const) test(`compound EOF retains canc
 for (const source of [
   "if", "value=$(if)", "value=`if", "value=`value=$(if)`",
   "value=`if true; then printf |`", "value=`if true; then printf >`", "value=`if true; then [[`",
-  "value=`if ; then true; fi`", "value=`printf |`", "value=`printf >`", 'value=`printf "unterminated',
+  "value=`printf |`", "value=`printf >`", 'value=`printf "unterminated',
   "value=`(`", "value=`for`", "value=`for 1`", "value=`for ;`", "value=`case`", "value=`case item in a`", "value=`case item in a|`", "value=`case item in (`", "value=`case item in a ;`", "value=`if true; then cat <<EOF\nbody`",
 ]) test(`compound EOF exclusions remain parse errors: ${source}`, () => {
   assert.throws(() => parseShell(source), ShellSyntaxError);

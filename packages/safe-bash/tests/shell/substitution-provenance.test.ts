@@ -149,7 +149,6 @@ test("here-document word parsing adds forms without changing quoted locations", 
 test("substitution syntax failures preserve established exact diagnostics", () => {
   for (const [source, reason, offset, exitCode] of [
     ["printf $(;)", "Expected command", 9, 127],
-    ["printf `;`", "Expected command", 0, 2],
     ["printf $(", "Unterminated command substitution", 8, 2],
     ["printf `", "Unterminated command substitution", 8, 2],
   ] as const) {

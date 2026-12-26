@@ -13075,6 +13075,11 @@ export class Runtime {
       await writeDiagnostic(io.stderr, `${io.scriptName ?? "shell"}: command substitution: line ${io.diagnosticLine ?? part.line}: ${reason}\n`);
       throw completedExit(2);
     }
+    if (part.kind === "token-substitution-error") {
+      const prefix = `${io.scriptName ?? "shell"}: command substitution: line ${io.diagnosticLine ?? part.line}:`;
+      await writeDiagnostic(io.stderr, `${prefix} syntax error near unexpected token \`${part.token}'\n${prefix} \`${part.source}'\n`);
+      throw completedExit(2);
+    }
     if (part.kind === "failed-parameter") throw new ExpansionFailure(`${part.source}: bad substitution`, io.diagnosticLine ?? part.line);
     if (part.kind === "failed-substitution") {
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");

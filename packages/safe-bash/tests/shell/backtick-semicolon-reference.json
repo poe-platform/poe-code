@@ -1,0 +1,89 @@
+{
+  "version": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+  "records": [
+    {
+      "name": "outer continuation",
+      "source": "v=`printf begin; ;`; printf '[%s]' \"$v\"",
+      "stdout": "[]",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `printf begin; ;'\n",
+      "exitCode": 0
+    },
+    {
+      "name": "assignment status",
+      "source": "v=`printf begin; ;`",
+      "stdout": "",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `printf begin; ;'\n",
+      "exitCode": 2
+    },
+    {
+      "name": "quoted argument",
+      "source": "printf '[%s]' \"`printf begin; ;`\"; printf after",
+      "stdout": "[]after",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `printf begin; ;'\n",
+      "exitCode": 0
+    },
+    {
+      "name": "skipped substitution",
+      "source": "false && v=`printf begin; ;`; printf after",
+      "stdout": "after",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "earlier child line",
+      "source": "v=`printf prior\nprintf begin; ;`; printf '%s:[%s]' \"$?\" \"$v\"",
+      "stdout": "2:[prior]",
+      "stderr": "shell: command substitution: line 3: syntax error near unexpected token `;'\nshell: command substitution: line 3: `printf begin; ;'\n",
+      "exitCode": 0
+    },
+    {
+      "name": "earlier child exit",
+      "source": "v=`printf prior; exit 7\nprintf begin; ;`; printf '%s:[%s]' \"$?\" \"$v\"",
+      "stdout": "7:[prior]",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "errexit",
+      "source": "set -e; v=`printf begin; ;`; printf after",
+      "stdout": "",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `printf begin; ;'\n",
+      "exitCode": 2
+    },
+    {
+      "name": "outer line offset",
+      "source": "\n\nv=`printf begin; ;`; printf '[%s]' \"$v\"",
+      "stdout": "[]",
+      "stderr": "shell: command substitution: line 3: syntax error near unexpected token `;'\nshell: command substitution: line 3: `printf begin; ;'\n",
+      "exitCode": 0
+    },
+    {
+      "name": "valid semicolon",
+      "source": "v=`printf begin; printf end;`; printf '[%s]' \"$v\"",
+      "stdout": "[beginend]",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "valid semicolon newline",
+      "source": "v=`printf begin;\nprintf end;\n`; printf '[%s]' \"$v\"",
+      "stdout": "[beginend]",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "bare semicolon",
+      "source": "printf '[%s]' \"`;`\"; printf after",
+      "stdout": "[]after",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `;'\n",
+      "exitCode": 0
+    },
+    {
+      "name": "semicolon in compound",
+      "source": "v=`if ; then true; fi`; printf '[%s]' \"$v\"",
+      "stdout": "[]",
+      "stderr": "shell: command substitution: line 1: syntax error near unexpected token `;'\nshell: command substitution: line 1: `if ; then true; fi'\n",
+      "exitCode": 0
+    }
+  ]
+}

@@ -92,6 +92,7 @@ export type WordPart =
   | { kind: "failed-parameter"; source: string; line: number; quoted: boolean }
   | { kind: "compound-substitution-eof"; line: number; quoted: boolean }
   | { kind: "quote-substitution-eof"; quote: string; line: number; quoted: boolean }
+  | { kind: "token-substitution-error"; token: string; source: string; line: number; quoted: boolean }
   | { kind: "substitution"; form?: "backtick" | "dollar-parenthesis"; script: Script; line: number; sourceLine?: number; quoted: boolean }
   | { kind: "process-substitution"; direction: "<" | ">"; script: Script; line: number; sourceLine?: number; quoted: boolean };
 
@@ -2325,12 +2326,18 @@ function parseSource(source: string, depth: number, warnings: string[], lineOffs
     if (parser.current.kind !== "end") parser.error("Unexpected token");
     return script;
   } catch (error) {
-    if (!(error instanceof ShellSyntaxError) || (!(error instanceof CompoundListEofError) && !(ordinaryBacktick && error.unclosedQuote)) || warnings.length !== warningCount) throw error;
+    const unexpectedSemicolon = ordinaryBacktick && error instanceof ShellSyntaxError
+      && error.reason === "Expected command" && parser?.is(";");
+    if (!(error instanceof ShellSyntaxError) || (!(error instanceof CompoundListEofError) && !(ordinaryBacktick && error.unclosedQuote) && !unexpectedSemicolon) || warnings.length !== warningCount) throw error;
     const prefix = parser?.completedInput;
     budget.admit(6 + (prefix?.count ?? 0));
     const lists = prefix?.lists.slice(0, prefix.count) ?? [];
-    const line = error.unclosedQuote?.line ?? lineOffset + source.split("\n").length + Number(!source.endsWith("\n"));
-    const part: WordPart = error.unclosedQuote
+    const errorLine = source.slice(0, error.offset).split("\n").length;
+    const line = unexpectedSemicolon ? lineOffset + errorLine
+      : error.unclosedQuote?.line ?? lineOffset + source.split("\n").length + Number(!source.endsWith("\n"));
+    const part: WordPart = unexpectedSemicolon
+      ? { kind: "token-substitution-error", token: ";", source: source.split("\n")[errorLine - 1]!, line, quoted: true }
+      : error.unclosedQuote
       ? { kind: "quote-substitution-eof", quote: error.unclosedQuote.quote, line, quoted: true }
       : { kind: "compound-substitution-eof", line, quoted: true };
     lists.push({ pipelines: [{ negate: false, commands: [{ kind: "simple", line, redirects: [], words: [{ offset: source.length, parts: [part] }] }] }], operators: [] });

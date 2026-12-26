@@ -186,7 +186,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 174;
+  version: 175;
   aliases: Alias[];
   expand_aliases: boolean;
   disabledBuiltins: string[];
@@ -441,7 +441,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 174, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 175, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1036,6 +1036,7 @@ export class DurableExecution {
                 frame.reading = true;
                 return { kind: 'before-source-unit', sequence: ++this.#state.sequence, offset: backtick === undefined ? next : this.#program[backtick]!.backtick!.locations?.find(([offset]) => offset === next)?.[1] ?? next };
               }
+              this.#cleanupJobs();
               const origin = frame.origin ?? frame.script;
               frame.script = this.#compile(this.#eventSource, false, next, backtick, undefined, this.#state.sources.find(entry => entry.script === frame.script)?.lineOffset);
               frame.origin = origin; frame.list = 0; delete frame.reading;
@@ -2505,6 +2506,7 @@ export class DurableExecution {
           if (frame.phase === "enter") {
             const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval" || entry.kind === "source" || entry.kind === "trap").length;
             if (this.#state.limits.maxCallDepth !== undefined && depth > this.#state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
+            if (frame.source.length) this.#cleanupJobs();
             try { frame.body = this.#compile(frame.source); }
             catch (reason) {
               if (!(reason instanceof SyntaxError)) throw reason;
@@ -3756,6 +3758,7 @@ export class DurableExecution {
           }
           if (stream.eof && !stream.bytes.length) { frame.phase = 'finish'; return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
           if (stream.byteLocale === null) {
+            this.#cleanupJobs();
             const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
             stream.byteLocale = locale === 'C' || locale === 'POSIX'; stream.extglob = state.extglob; stream.disabledBuiltins = [...state.disabledBuiltins]; stream.aliases = state.expand_aliases ? [...state.aliases] : [];
           }
@@ -3799,6 +3802,7 @@ export class DurableExecution {
               frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.phase = 'input'; state.status = 0;
               return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
+            if (frame.source!.length) this.#cleanupJobs();
             try { frame.body = this.#compile(frame.source!, false, 0, undefined, frame.kind === 'source' ? frame.name : undefined, frame.kind === 'eval' ? command.endLine - 1 : 0); }
             catch (reason) {
               if (!(reason instanceof SyntaxError)) throw reason;
@@ -4516,7 +4520,7 @@ export class DurableExecution {
             if (!done && jobs.length) return;
             const stopped = !frame.all && done?.stopped ? stoppedWaitResult(done, frame.args[frame.index - 1]!) : undefined;
             frame.status = frame.all ? 0 : foreignStatus ?? done?.status ?? stopped?.status ?? 127;
-            if (owned.length && !done?.stopped) this.#notifyCompletedJobs();
+            if (owned.length && !done?.stopped) { this.#cleanupJobs(); this.#notifyCompletedJobs(); }
             for (const job of frame.next ? done ? [done] : [] : owned) if (!job.stopped) { job.notified = true; if (frame.next) this.#hideJob(job); }
             frame.selected = [];
             const pid = !frame.next && frame.index > 0 ? waitPid(frame.args[frame.index - 1]!, false) : null;
@@ -4527,7 +4531,7 @@ export class DurableExecution {
             if (frame.phase === 'publish') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'finish') {
-            if (frame.all && frame.status === 0) {
+            if (frame.all && frame.status === 0 && !state.frames.some(frame => frame.kind === 'trap' && frame.signal === 'CHLD')) {
               state.jobs = state.jobs.filter(job => job.lastpipe || job.substitution !== undefined || job.stopped || (job.processes?.at(-1)?.id ?? job.id) === state.lastBackground && !job.notified);
               if ([state.currentJob, state.previousJob].some(id => id !== null && ![...state.inheritedJobs, ...state.jobs].some(job => job.listed && job.id === id))) this.#resetCurrentJobs(state);
             }
@@ -6452,6 +6456,7 @@ export class DurableExecution {
   }
 
   #hideJob(job: Snapshot['jobs'][number], environment: Environment = this.#task): void {
+    if (this.#task.frames.some(frame => frame.kind === 'trap' && frame.signal === 'CHLD')) return;
     job.listed = false;
     if (environment.currentJob === job.id || environment.previousJob === job.id) this.#resetCurrentJobs(environment);
   }

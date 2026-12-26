@@ -8445,3 +8445,39 @@ matrix has **32 failures** before implementation. Newlines within an already
 parsed function/subshell differ from input-unit boundaries. Process identity
 parameters remain another gap. The package stays independent of Safe Bash, and
 the 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.
+
+
+### Reported-job cleanup (2026-12-26)
+
+Dynamic LINENO local **6f6dfdeff12** reached remote main as
+**e1298d4d8cca1a12b764fbe27f4fca1690f25ee9**, with identical package trees and
+remote ancestry verified. Publisher **51935110969** passed, releasing **0.0.243**.
+The downloaded artifact matched the source revision and SHA-512, passing
+**334 installed tests** and seven background-recovery scenarios. Its **38-scenario, 1,179-restart** installed-artifact sweep also passed; the
+temporary consumer was removed. Root run **51935111086** was
+superseded while queued; verify a descendant main run. The delivery checkout
+was removed.
+
+Recorded Bash stdin cases reproduced reported jobs remaining visible across
+input units and repeated waits. Cleanup now occurs after the source/trap/wait
+boundary, before parsing the next input unit or entering nonempty eval/source/
+trap input. Numeric wait receipts survive. Already parsed function/group bodies
+retain their separate behavior. CHLD handlers freeze automatic retirement across
+listings, eval and waits; pending frames retain that behavior through restores.
+The checkpoint format is **175**.
+
+The **123 focused regressions** and complete **7,732-test** package suite pass.
+Lint, both typechecks and build pass on Node **26.15.0**. All **27 fresh-process scenarios** pass across **979 restarts**, covering
+regular and streamed source input, nested scopes, CHLD handlers and bounded
+pipes. The pipe-copy continuation retains EOF in its host-owned durable state;
+its scenario completes after 143 restarts without invoking the child twice. An ad hoc runner initially returned the child status
+for cat too; its continuation now resumes saved reads/writes and continues copying
+remaining input, with a distinct exit status. No product change was needed for
+that harness error.
+
+Still to implement: automatic job-completion notification output and process
+identity parameters. Initial BASH_SUBSHELL recordings also establish mutable
+signed 32-bit depth, local shadowing and array/unset behavior. These are recorded
+in out/durable-subshell-level-native.json; implementation has not started.
+The independent package and 96-hour goal remain active through at least
+**2026-12-28 04:51:24 UTC**.

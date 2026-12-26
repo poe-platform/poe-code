@@ -241,6 +241,10 @@ export class SourceModuleGraph {
         });
       }
     }
+    // The saved traversal owns the cycle stack, even when it belongs to a lazy
+    // module. Queue it before imports can schedule another depth-first walk.
+    const active = this.evaluationStack[0];
+    if (active !== undefined) void this.evaluate(active).catch(() => undefined);
     const imports = [...this.importContinuations];
     this.importContinuations.clear();
     for (const entry of imports) {

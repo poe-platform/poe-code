@@ -251,7 +251,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module graph identities.");
     if (node.entry !== undefined && !ids.has(node.entry)) throw new TypeError("Unknown module entry.");
     const stack = node.evaluationStack === undefined ? [] : array(node.evaluationStack);
-    if (new Set(stack).size !== stack.length || stack.some(id => !ids.has(id)))
+    const stacked = new Set(stack);
+    if (stacked.size !== stack.length || stack.some(id => !ids.has(id)))
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
@@ -259,6 +260,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (typeof entry.source !== "string" || ["started", "linked", "async", "completed"].some(key => typeof entry[key] !== "boolean") ||
         entry.cycleRoot !== undefined && !ids.has(entry.cycleRoot)) throw new TypeError("Invalid module graph record.");
       if (entry.dfsIndex !== undefined) integer(entry.dfsIndex);
+      if (stacked.has(entry.id) && (entry.started !== true || entry.dfsIndex === undefined || entry.dfsAncestor === undefined))
+        throw new TypeError("Invalid module evaluation stack.");
       if (entry.dfsAncestor !== undefined) {
         const ancestor = integer(entry.dfsAncestor);
         if (entry.dfsIndex === undefined || ancestor > integer(entry.dfsIndex))
@@ -266,7 +269,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
       if (entry.dependencyIndex !== undefined) {
         const index = integer(entry.dependencyIndex);
-        if (entry.started !== true || entry.dfsAncestor === undefined || !stack.includes(entry.id) ||
+        if (entry.started !== true || entry.dfsAncestor === undefined || !stacked.has(entry.id) ||
           index > array(entry.dependencies).length)
           throw new TypeError("Invalid module dependency cursor.");
       }

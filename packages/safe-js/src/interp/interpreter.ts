@@ -1,4 +1,4 @@
-import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
+import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
 import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
@@ -568,6 +568,18 @@ export async function interpret(
       : evaluateNode(node, context);
     const execute = async () => {
       if (options.generatorYield !== undefined) return evaluate(context);
+      if (execution !== undefined && options.onSuspend !== undefined) {
+        const driver = asyncFunctionResultOwners.get(execution);
+        if (driver !== undefined) {
+          const notify = asyncFunctionSuspensionNotifications.get(driver);
+          asyncFunctionSuspensionNotifications.set(driver, checkpoint => {
+            if (!checkpoint) options.onSuspend?.();
+            notify?.(checkpoint);
+          });
+          if (driver.phase === "waiting" && driver.generator !== undefined &&
+            getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint !== true) options.onSuspend();
+        }
+      }
       execution ??= startAsyncFunction(async () => {
         const channel = createGeneratorChannel(generatorYield => evaluate({...context,
           checkpointRoot: node, asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),

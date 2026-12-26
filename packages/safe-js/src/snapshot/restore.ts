@@ -1079,6 +1079,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.heapValueById.set(id, graph as unknown as RuntimeSnapshotValue);
     sourceModuleGraphSnapshots.add(graph);
     graph.entry = serialized.entry;
+    graph.evaluationStack = serialized.evaluationStack;
     graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
     graph.records = serialized.records.map(record => ({...record, scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
       ...(record.namespace === undefined ? {} : {namespace: deserializeValue(record.namespace, state)}),

@@ -215,6 +215,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (sourceModuleGraphSnapshots.has(value)) {
     const graph = value as SourceModuleGraphSnapshot;
     return {kind: "source-module-graph", ...(graph.entry === undefined ? {} : {entry: graph.entry}), scope: encode(graph.scope),
+      ...(graph.evaluationStack === undefined ? {} : {evaluationStack: graph.evaluationStack}),
       records: graph.records.map(({scope, namespace, execution, failure, dependencies, ...record}) => ({...record, scope: encode(scope),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
         ...(execution === undefined ? {} : {execution: encode(execution)}),

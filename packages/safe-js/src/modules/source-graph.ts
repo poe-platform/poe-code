@@ -36,6 +36,7 @@ type RecordEntry = {
   execution?: SandboxPromise;
   waitingOn?: RecordEntry[];
   traversal?: Promise<void>;
+  dependencyIndex?: number;
   async?: boolean;
   completed?: boolean;
   failure?: {reason: unknown};
@@ -47,12 +48,14 @@ type RecordEntry = {
 export const sourceModuleGraphSnapshots = new WeakSet<object>();
 export type SourceModuleGraphSnapshot<T = unknown> = {
   entry?: string;
+  evaluationStack?: string[];
   scope: T;
   records: Array<{
     id: string; source: string; scope: T; namespace?: T;
     dependencies: Array<[string, {id: string} | {namespace: T}]>;
     execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
     async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
+    dependencyIndex?: number; dfsAncestor?: number;
   }>;
   requests: Array<[string, {id: string} | {failure: T}]>;
   imports: Array<{specifier: string; referrer: string; capability: {promise: T; resolve: T; reject: T}}> ;
@@ -132,10 +135,11 @@ export class SourceModuleGraph {
   }
 
   snapshot(): SourceModuleGraphSnapshot {
-    if (this.traversing !== 0 || this.linking !== 0)
+    if (this.linking !== 0)
       throw new SnapshotNotReadyError("Cannot snapshot module preparation.");
     const snapshot: SourceModuleGraphSnapshot = {
       ...(this.entry === undefined ? {} : {entry: this.entry}),
+      evaluationStack: this.evaluationStack.map(record => record.id),
       scope: this.options.scope,
       records: [...this.records.values()].map(record => ({
         id: record.id, source: record.source, scope: record.scope,
@@ -144,10 +148,12 @@ export class SourceModuleGraph {
           isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}]),
         ...(record.execution === undefined ? {} : {execution: record.execution}),
         waitingOn: (record.waitingOn ?? []).map(dependency => dependency.id),
-        started: record.traversal !== undefined, linked: record.linked !== undefined, async: record.async === true, completed: record.completed === true,
+        started: record.dfsIndex !== undefined, linked: record.linked !== undefined, async: record.async === true, completed: record.completed === true,
         ...(record.failure === undefined ? {} : {failure: record.failure}),
         ...(record.cycleRoot === undefined ? {} : {cycleRoot: record.cycleRoot.id}),
-        ...(record.dfsIndex === undefined ? {} : {dfsIndex: record.dfsIndex})
+        ...(record.dfsIndex === undefined ? {} : {dfsIndex: record.dfsIndex}),
+        ...(record.dfsAncestor === undefined ? {} : {dfsAncestor: record.dfsAncestor}),
+        ...(record.dependencyIndex === undefined ? {} : {dependencyIndex: record.dependencyIndex})
       })),
       requests: [...this.requestResults],
       imports: [...this.importContinuations]
@@ -170,10 +176,12 @@ export class SourceModuleGraph {
       record.completed = saved.completed;
       record.failure = saved.failure;
       record.dfsIndex = saved.dfsIndex;
+      record.dfsAncestor = saved.dfsAncestor;
+      record.dependencyIndex = saved.dependencyIndex;
       if (saved.dfsIndex !== undefined) this.evaluationIndex = Math.max(this.evaluationIndex, saved.dfsIndex + 1);
       if (saved.linked) record.linked = Promise.resolve();
-      if (record.scope.moduleEnvironment !== undefined)
-        attachSourceLoader(record.scope.moduleEnvironment, this.import.bind(this), {preserveImmutableNamespaces: true});
+      record.scope.moduleEnvironment ??= this.options.modules;
+      attachSourceLoader(record.scope.moduleEnvironment, this.import.bind(this), {preserveImmutableNamespaces: true});
     }
     const environment = (snapshot.records[0]?.scope as Scope | undefined)?.moduleEnvironment;
     if (environment !== undefined) this.options.modules = environment;
@@ -188,7 +196,12 @@ export class SourceModuleGraph {
         [request, "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
       record.waitingOn = saved.waitingOn.map(required);
       record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
-      if (saved.started) record.traversal = Promise.resolve();
+      if (saved.started && saved.dependencyIndex === undefined) record.traversal = Promise.resolve();
+    }
+    for (const id of snapshot.evaluationStack ?? []) {
+      const record = required(id);
+      record.onStack = true;
+      this.evaluationStack.push(record);
     }
     for (const [key, result] of snapshot.requests) {
       const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
@@ -644,25 +657,27 @@ export class SourceModuleGraph {
     const next = new Set(ancestors).add(record);
     this.traversing++;
     record.traversal = (async () => {
-      record.dfsIndex=this.evaluationIndex++;
-      record.dfsAncestor=record.dfsIndex;
-      record.onStack=true;
-      this.evaluationStack.push(record);
-      const dependencies: Promise<void>[] = [];
-      record.waitingOn = [];
+      if (record.dfsIndex === undefined) {
+        record.dfsIndex=this.evaluationIndex++;
+        record.dfsAncestor=record.dfsIndex;
+        record.onStack=true;
+        this.evaluationStack.push(record);
+      }
+      record.waitingOn ??= [];
       // Host resolution completion order must not change evaluation order.
-      for (const request of record.parsed.requests) {
+      for (record.dependencyIndex ??= 0; record.dependencyIndex < record.parsed.requests.length; record.dependencyIndex++) {
+        const request = record.parsed.requests[record.dependencyIndex]!;
         const dependency = record.dependencies.get(request)!;
         if (!isRecord(dependency)) continue;
         if (!next.has(dependency)) await this.start(dependency,next);
-        if (dependency.onStack) record.dfsAncestor=Math.min(record.dfsAncestor,dependency.dfsAncestor!);
+        if (dependency.onStack) record.dfsAncestor=Math.min(record.dfsAncestor!,dependency.dfsAncestor!);
         const required=dependency.onStack ? dependency : dependency.cycleRoot ?? dependency;
         if (required.failure !== undefined) throw required.failure.reason;
         if (required.async && !required.completed) {
-          dependencies.push(required.evaluation!);
           record.waitingOn.push(required);
         }
       }
+      const dependencies = record.waitingOn.map(dependency => dependency.evaluation!);
       record.async = record.parsed.hasTLA || dependencies.length > 0;
       if (dependencies.length > 0) {
         void Promise.all(dependencies).then(() => this.execute(record,"evaluate")).then(complete,fail);
@@ -683,7 +698,11 @@ export class SourceModuleGraph {
           if (member===record) break;
         }
       }
-    })().catch(error => {fail(error);throw error;}).finally(() => {this.traversing--; if (this.traversing === 0) this.options.onCheckpointReady?.();});
+    })().catch(error => {fail(error);throw error;}).finally(() => {
+      record.dependencyIndex=undefined;
+      this.traversing--;
+      if (this.traversing === 0) this.options.onCheckpointReady?.();
+    });
     return record.traversal;
   }
 

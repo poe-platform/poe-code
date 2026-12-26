@@ -297,7 +297,7 @@ export function renderOpOutput(result: unknown, request: OpBackendRequest): Uint
       const visible = flags.reveal === true ? selected : selected.map(conceal);
       const values = visible.map(field => {
         const text = String(record(field) ? field.value ?? "" : field);
-        return Array.from(text).some(character => ',"\r\n'.includes(character)) ? `"${text.split('"').join('""')}"` : text;
+        return text.includes(",") || text.includes('"') || text.includes("\r") || text.includes("\n") ? `"${text.split('"').join('""')}"` : text;
       });
       return encoder.encode(`${values.join(",")}\n`);
     }

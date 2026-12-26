@@ -1147,6 +1147,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "round",
             "rtrim",
             "scalars",
+            "sin",
             "sort",
             "sqrt",
             "strings",

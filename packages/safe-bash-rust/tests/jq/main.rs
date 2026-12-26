@@ -30,6 +30,7 @@ mod jq_negation;
 mod jq_path_depth;
 mod jq_pick_first;
 mod jq_pow;
+mod jq_sin;
 mod jq_substitution_flags;
 mod jq_toboolean;
 mod jq_tostream;

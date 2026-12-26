@@ -670,7 +670,11 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 });
           await throwIfReturnedPromiseRejected(result);
           await throwIfUnhandledPromiseRejected(promiseTracker);
-          await activeSnapshotScheduler.finish();
+          try {await activeSnapshotScheduler.finish();}
+          catch (error) {
+            if (result.ok) throw error;
+            console.warn("Failed to finish scheduled snapshots.", error);
+          }
 
           const snapshot = createRunSnapshot({
             executionSemantics,

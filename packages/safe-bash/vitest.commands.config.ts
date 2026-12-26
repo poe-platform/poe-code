@@ -8,7 +8,8 @@ export default defineConfig({
   test: {
     ...unitConfig.test,
     setupFiles: [],
-    maxWorkers: 4,
+    // Published commands enforce active-time limits, so avoid competing cold starts.
+    maxWorkers: 1,
     include: [
       "packages/safe-bash/tests/docx/tests/cross-format-cli.spec.ts",
       "packages/safe-bash/tests/graphviz-published-integration.spec.ts"

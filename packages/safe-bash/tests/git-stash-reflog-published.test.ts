@@ -24,6 +24,8 @@ test("bundled Git keeps stash selectors and append-order reflogs coherent", asyn
     assert.equal(log[1].split(" ")[0], log[0].split(" ")[1]);
     const selected = await shell.exec('git show "$(git rev-parse \'stash@{0}\'):a"');
     assert.deepEqual([selected.exitCode, selected.stdout, selected.stderr], [0, "second\n", ""]);
+    const filtered = await shell.exec("git stash list --author=Nobody --format=%gd");
+    assert.deepEqual([filtered.exitCode, filtered.stdout, filtered.stderr], [0, "", ""]);
     const restored = await shell.exec("git stash drop -q 'stash@{1}' && git stash pop -q");
     assert.deepEqual([restored.exitCode, restored.stdout, restored.stderr], [0, "", ""]);
     assert.equal(await read("a"), "second\n");

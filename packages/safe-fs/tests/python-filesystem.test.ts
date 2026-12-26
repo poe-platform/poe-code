@@ -42,7 +42,30 @@ it.each([
   } finally { await service.close(); await fs.destroy(); }
 });
 
-it("keeps partial Python timestamp updates on the retained inode across path replacement", async () => {
+it.each(['file', 'directory', 'missing'])("updates Python link timestamps without touching its %s target", async type => {
+  const fs = createMemoryFuseFileSystem();
+  if (type === 'file') await writeFuseFile(fs, '/target', bytes('content'));
+  if (type === 'directory') await mkdirFusePath(fs, '/target');
+  await symlinkFusePath(fs, 'target', '/link');
+  const targetBefore = type === 'missing' ? undefined : await statFusePath(fs, '/target');
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    await service.dispatch({ op: 'lutimes', args: ['/link', 1700000200000, 1700000300000] });
+    const link = await service.dispatch({ op: 'lstat', args: ['/link'] }) as FuseEntry;
+    expect(link.attr).toMatchObject({ type: 'symlink', atimeNs: 1700000200000000000n, mtimeNs: 1700000300000000000n });
+    await service.dispatch({ op: 'lutimes', args: ['/link', null, 1700000400000] });
+    expect(await service.dispatch({ op: 'lstat', args: ['/link'] })).toMatchObject({
+      attr: { atimeNs: link.attr.atimeNs, mtimeNs: 1700000400000000000n },
+    });
+    expect(await readlinkFusePath(fs, '/link')).toBe('target');
+    if (targetBefore) expect(await statFusePath(fs, '/target')).toEqual(targetBefore);
+    else await expect(statFusePath(fs, '/target')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(service.dispatch({ op: 'lutimes', args: ['/absent', 0, 0] })).rejects.toMatchObject({ code: 'ENOENT' });
+    if (type === 'file') expect(await readFuseFile(fs, '/target')).toEqual(bytes('content'));
+  } finally { await service.close(); await fs.destroy(); }
+});
+
+it.each(["utimes", "lutimes"])("keeps partial Python %s updates on the retained inode across path replacement", async op => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/file', bytes('original'));
   const before = await statFusePath(fs, '/file');
@@ -54,20 +77,20 @@ it("keeps partial Python timestamp updates on the retained inode across path rep
   });
   const service = new PythonFileSystem(fs, { cwd: '/' });
   try {
-    await service.dispatch({ op: 'utimes', args: ['/file', null, -1001] });
+    await service.dispatch({ op, args: ['/file', null, -1001] });
     expect(await statFusePath(fs, '/original')).toMatchObject({ atimeNs: before.atimeNs, mtimeNs: -1001000000n });
     expect((await statFusePath(fs, '/file')).mtimeNs).not.toBe(-1001000000n);
   } finally { await service.close(); await fs.destroy(); }
 });
 
-it("retains read-only authorization for partial Python timestamp updates", async () => {
+it.each(["utimes", "lutimes"])("retains read-only authorization for partial Python %s updates", async op => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/file', bytes('content'));
   const before = await statFusePath(fs, '/file');
   const service = new PythonFileSystem(createReadOnlyFuseFileSystem(fs), { cwd: '/' });
   try {
     for (const times of [[null, 1234], [5678, null]]) {
-      await expect(service.dispatch({ op: 'utimes', args: ['/file', ...times] })).rejects.toMatchObject({ code: 'EROFS' });
+      await expect(service.dispatch({ op, args: ['/file', ...times] })).rejects.toMatchObject({ code: 'EROFS' });
     }
     expect(await statFusePath(fs, '/file')).toEqual(before);
   } finally { await service.close(); await fs.destroy(); }

@@ -9,6 +9,7 @@ const argumentKinds = {
   stat: ["string"], lstat: ["string"], readdir: ["string"], realpath: ["string"], readlink: ["string"], rm: ["string"], rmdir: ["string"], rmtree: ["string"], rmtreeSupported: ["string"],
   rename: ["string", "string"], symlink: ["string", "string"], link: ["string", "string"], mkdir: ["string", "optionalObject"],
   chmod: ["string", "number"], truncate: ["string", "number"], access: ["string", "number"], utimes: ["string", "nullableNumber", "nullableNumber"],
+  lutimes: ["string", "nullableNumber", "nullableNumber"],
 } as const;
 
 export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): PythonFsRequest {
@@ -59,7 +60,7 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
     const id: unknown = descriptor.value;
     if (!Object.hasOwn(descriptor, "value") || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1
       || (key === "targetDirectory" ? op !== "rename" && op !== "link"
-        : !["open", "directoryOpen", "stat", "lstat", "readdir", "realpath", "readlink", "rm", "rmdir", "rmtree", "rmtreeSupported", "rename", "symlink", "link", "mkdir", "chmod", "truncate", "access", "utimes"].includes(op))) throw new FsError("EINVAL", { syscall: op });
+        : !["open", "directoryOpen", "stat", "lstat", "readdir", "realpath", "readlink", "rm", "rmdir", "rmtree", "rmtreeSupported", "rename", "symlink", "link", "mkdir", "chmod", "truncate", "access", "utimes", "lutimes"].includes(op))) throw new FsError("EINVAL", { syscall: op });
     directories[key] = id;
   }
   return { op, args: selected, ...directories } as unknown as PythonFsRequest;

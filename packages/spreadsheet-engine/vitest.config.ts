@@ -10,5 +10,5 @@ export default mergeConfig({
     { find: "@poe-code/spreadsheet-engine", replacement: path.resolve(import.meta.dirname, "src/index.ts") }
   ] }
 }, {
-  test: { server: { deps: { inline: ["@poe-code/xlsx-ast", "@poe-code/spreadsheet-format-html"] } } }
+  test: { server: { deps: { inline: ["@poe-code/xlsx-ast", "@poe-code/spreadsheet-format-html", "@poe-code/spreadsheet-format-ods"] } } }
 });

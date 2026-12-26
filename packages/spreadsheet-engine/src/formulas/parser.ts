@@ -69,9 +69,9 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     fail("Unterminated string");
   }
   function qualifier(bracket: boolean): { sheet?: string; endSheet?: string; workbook?: string; sheetRelative?: boolean } {
-    // OpenFormula qualifies names and references inside brackets. Bare dots
-    // belong to identifiers, including persisted Excel lexical parameters.
-    if (grammar.bracketReferences && grammar.sheetSeparator === "." && !bracket) return {};
+    // OpenFormula sheet-local names use a quoted qualifier without brackets.
+    // Unquoted dots still belong to identifiers, including Excel parameters.
+    if (grammar.bracketReferences && grammar.sheetSeparator === "." && !bracket && source[offset] !== "'") return {};
     const start = offset;
     let workbook: string | undefined;
     let bookEnd: number | undefined;

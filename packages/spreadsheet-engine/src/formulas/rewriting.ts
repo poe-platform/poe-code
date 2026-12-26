@@ -132,7 +132,7 @@ export function rewriteReferences(document: FormulaDocument, edit: ReferenceRewr
       changes.push({ start: node.start, end: node.end, text });
     } else if (node.kind === "name" && (node.workbook === undefined || node.workbook === "") && node.sheet && renamedSheet(node.sheet) !== undefined) {
       const text = quoteFormulaString(renamedSheet(node.sheet)!, "'", document.grammar) + document.grammar.sheetSeparator + node.name;
-      changes.push({ start: node.start, end: node.end, text: document.grammar.bracketReferences ? "[" + text + "]" : text });
+      changes.push({ start: node.start, end: node.end, text: document.grammar.bracketReferences && document.source[node.start] === "[" ? "[" + text + "]" : text });
     }
   });
   let result = document.source;

@@ -182,7 +182,7 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
           return "@name:" + quoteFormulaString(value.name, '"', grammar);
         const external = value.workbook === undefined || value.workbook === "" && value.sheet !== undefined ? "" : value.workbook === "" ? "[]" : grammar.bracketReferences ? quoteFormulaString(value.workbook, "'", grammar) + "#" : grammar.stringEscape === "raw" ? workbookReference(value.workbook, grammar) : "[" + quoteFormulaString(value.workbook, "'", grammar) + "]";
         const text = external + (value.sheet ? (grammar.quoteSheetName?.(value.sheet) ?? quoteFormulaString(value.sheet, "'", grammar)) + grammar.sheetSeparator : "") + value.name;
-        return grammar.bracketReferences && (value.sheet || value.workbook !== undefined) ? "[" + text + "]" : text;
+        return grammar.bracketReferences && value.workbook !== undefined && value.workbook !== "" ? "[" + text + "]" : text;
       }
       case "parentheses": return "(" + emit(value.child) + ")";
       case "unary": {

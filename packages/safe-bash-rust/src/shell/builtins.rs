@@ -1537,6 +1537,8 @@ fn builtin_hash(
             let entries = hash_ordered_entries(env);
             if !list_mode && !entries.is_empty() {
                 stdout.push_str("hits\tcommand\n");
+            } else if !list_mode && !delete_mode {
+                stdout.push_str("hash: hash table empty\n");
             }
             for (name, target) in entries {
                 if list_mode {

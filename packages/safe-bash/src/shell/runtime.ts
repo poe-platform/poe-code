@@ -11165,6 +11165,8 @@ export class Runtime {
               this.signal.throwIfAborted();
               await writeText(stdout, listMode ? `builtin hash -p '${target.path.replaceAll("'", "'\\''")}' '${name.replaceAll("'", "'\\''")}'\n` : `${String(target.hits).padStart(4)}\t${target.path}\n`);
             }
+          } else if (!reset && !listMode && !deleteMode) {
+            await writeText(stdout, "hash: hash table empty\n");
           }
           return 0;
         }

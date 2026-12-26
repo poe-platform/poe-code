@@ -49,7 +49,7 @@ for (const [mutation, childTable] of [
     const parentTable = "hits\tcommand\n   0\t/job\n";
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, parentTable.repeat(2));
-    assert.equal(result.stderr, childTable ? `hits\tcommand\n${childTable}` : "");
+    assert.equal(result.stderr, childTable ? `hits\tcommand\n${childTable}` : "hash: hash table empty\n");
   });
 }
 
@@ -64,7 +64,7 @@ test("nested subshell hash mutations preserve each inherited snapshot", async co
     (hash -t tool)
   `);
   assert.equal(result.exitCode, 0);
-  assert.equal(result.stdout, "/child\n/parent\n/updated\n");
+  assert.equal(result.stdout, "hash: hash table empty\n/child\n/parent\n/updated\n");
   assert.equal(result.stderr, "");
 });
 
@@ -87,9 +87,9 @@ test("checkhash replacement in a pipeline leaves the parent's cached path intact
 for (const [mutation, parentTable] of [
   ["hash -p /other tool", "hits\tcommand\n   0\t/other\n"],
   ["tool", "hits\tcommand\n   1\t/job\n"],
-  ["hash -d tool", ""],
-  ["hash -r", ""],
-  ["PATH=$PATH", ""],
+  ["hash -d tool", "hash: hash table empty\n"],
+  ["hash -r", "hash: hash table empty\n"],
+  ["PATH=$PATH", "hash: hash table empty\n"],
 ] as const) {
   test(`lastpipe parent changes preserve the running child's hash table: ${mutation}`, async context => {
     const fs = createMemoryFuseFileSystem();

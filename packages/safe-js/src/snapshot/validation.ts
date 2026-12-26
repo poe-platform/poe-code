@@ -706,8 +706,6 @@ function validateTaggedValue(
     case "arguments":
       return;
     case "object":
-      if (Object.hasOwn(record, "nullPrototype") && record.nullPrototype !== false)
-        fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
       if (Object.hasOwn(record, "sandboxNullPrototype") && record.sandboxNullPrototype !== true)
         fail("invalidValue", `${path}.sandboxNullPrototype`, "invalid object prototype");
       return;
@@ -785,7 +783,11 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
   if (record.kind === "symbol") validateSymbolRecord(record, path, state);
   if (record.kind === "arguments") validateArgumentsProperties(record, path);
   if (record.kind === "array") validateArrayHeap(record, path, state);
-  if (record.kind === "object") requireRecord(record.entries, `${path}.entries`);
+  if (record.kind === "object") {
+    if (Object.hasOwn(record, "nullPrototype") && record.nullPrototype !== false)
+      fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
+    requireRecord(record.entries, `${path}.entries`);
+  }
   if (record.kind === "boxed") validateBoxedRecord(record, path, heap);
   if (record.kind === "date") validateDateRecord(record, path);
   if (record.kind === "arraybuffer" || record.kind === "sharedarraybuffer" || record.kind === "dataview") {

@@ -2624,10 +2624,10 @@
           "portable": true
         },
         "safe-bash-command-python": {
-          "version": "0.0.86",
+          "version": "0.0.87",
           "dependencies": {
             "@bjorn3/browser_wasi_shim": "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.948.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
             "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.45",
             "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.46",
@@ -2638,7 +2638,7 @@
             "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.63"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.948.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz",
             "esbuild": "0.28.1",
             "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
@@ -5021,7 +5021,7 @@
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.48",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.70",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.952.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.62",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.90",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.43",
@@ -5067,7 +5067,7 @@
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.59",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.38",
     "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.53",
-    "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.86",
+    "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.87",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.34",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.94",
     "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.46",
@@ -5183,7 +5183,7 @@
   },
   "name": "@poe-platform/safe-bash",
   "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.952.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.957.tgz"
   },
   "private": true,
   "scripts": {

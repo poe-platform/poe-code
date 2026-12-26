@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
@@ -13,6 +14,63 @@ const source = '= Audit heading\n\nHello *bold* and _emphasis_.\n\n$ x^2 + y^2 =
 // Native SVG geometry for the same source with a fixed page and two-column table.
 const geometry = { width: 240, height: 200, verticalEdges: [35.751, 35.751, 35.751], horizontalEdges: [141, 141, 141],
   columnOffsets: [0, 60, 140], rowOffsets: [0, 17.238, 34.751] };
+
+test('preserves recorded native SVG page fills and content pixels', async t => {
+  // Typst 0.14.2 Linux musl release archive SHA-256:
+  // a6044cbad2a954deb921167e257e120ac0a16b20339ec01121194ff9d394996d.
+  // Native SVGs rendered by librsvg 2.58.0 at 80 x 60; RGBA sampled at
+  // (60, 40) on the page and (5, 5) inside the blue rectangle.
+  const runtime = await import(new URL('../dist/runtime/raster.mjs', import.meta.url).href);
+  const module = await WebAssembly.compile(await readFile(new URL('../dist/runtime/raster.wasm', import.meta.url)));
+  runtime.initialize(new WebAssembly.Instance(module, runtime.createImports()), module);
+  const command = createTypstCommand();
+  for (const [fill, background] of [
+    ['', [255, 255, 255, 255]],
+    ['auto', [255, 255, 255, 255]],
+    ['white', [255, 255, 255, 255]],
+    ['red', [255, 65, 54, 255]],
+    ['none', [0, 0, 0, 0]],
+    ['rgb("#00000000")', [0, 0, 0, 0]],
+    ['rgb("#ff000080")', [255, 0, 0, 128]],
+  ] as const) {
+    for (const empty of [false, true]) for (const output of ['file', 'stdout']) await t.test(`${fill || 'default'} ${empty ? 'empty' : 'with content'} via ${output}`, async () => {
+      const fs = createMemoryFuseFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+      try {
+        const source = `#set page(width: 40pt, height: 30pt, margin: 0pt${fill ? `, fill: ${fill}` : ''})\n`
+          + (empty ? '' : '#rect(width: 8pt, height: 8pt, fill: blue, stroke: none)');
+        await writeFuseFile(fs, '/main.typ', new TextEncoder().encode(source));
+        const result = await command.execute({ command: 'typst',
+          args: output === 'file' ? ['compile', '/main.typ', '/out.svg'] : ['compile', '-', '-', '--format=svg'],
+          fs, cwd: '/', env: {}, stdin: toByteSource(output === 'stdout' ? source : ''),
+          stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+          stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000) });
+        assert.equal(result.exitCode, native.exitCode, Buffer.concat(stderr).toString());
+        assert.equal(Buffer.concat(stderr).toString(), native.stderr);
+        if (output === 'file') assert.equal(Buffer.concat(stdout).toString(), native.stdout);
+        const svg = output === 'file' ? new TextDecoder().decode(await readFuseFile(fs, '/out.svg')) : Buffer.concat(stdout).toString();
+        assert.match(svg, / width="40pt"/);
+        assert.match(svg, / height="30pt"/);
+        assert.match(svg, / viewBox="0 0 40 30"/);
+        const raster = new runtime.Rasterizer(svg, JSON.stringify({ fitTo: { mode: 'width', value: 80 } }));
+        try {
+          const image = raster.render();
+          try {
+            assert.equal(image.width, 80);
+            assert.equal(image.height, 60);
+            const pixels: Uint8Array = image.pixels;
+            const pixel = (x: number, y: number) => {
+              const rgba = [...pixels.subarray((y * 80 + x) * 4, (y * 80 + x) * 4 + 4)];
+              // resvg exposes premultiplied RGBA; native samples use straight RGBA.
+              return rgba.map((value, index) => index < 3 && rgba[3] ? Math.round(value * 255 / rgba[3]) : value);
+            };
+            assert.deepEqual(pixel(60, 40), background);
+            assert.deepEqual(pixel(5, 5), empty ? background : [0, 116, 217, 255]);
+          } finally { image.free(); }
+        } finally { raster.free(); }
+      } finally { await fs.destroy(); }
+    });
+  }
+});
 
 test('selects SVG from --format or the output extension and honors explicit PDF', () => {
   for (const [args, format, output] of [

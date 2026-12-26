@@ -3,10 +3,11 @@ import { blank, error, numericResult, sum } from "../values.js";
 import { criterion } from "./database.js";
 import type { FunctionHost, FunctionImplementation, Matrix, Reference, SpecialForm, Value } from "./types.js";
 
-function aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: FunctionHost): Value {
+function* aggregate(name: string, values: Value, ranges: readonly Value[], conditions: readonly CellValue[], host: FunctionHost): Generator<() => Value, Value, Value> {
   if (name === "COUNTIF" && values.kind === "range") {
     let missing = values.sheets.length * (values.lastRow - values.firstRow + 1) * (values.lastColumn - values.firstColumn + 1), count = 0;
-    for (const cell of host.storedRangeValues(values)) {
+    for (const { sheet, row, column } of host.storedRangePositions(values)) {
+      const cell = (yield () => host.read(sheet, row, column)) as CellValue;
       host.tick(); missing--;
       if (criterion(cell, conditions[0]!, host, true)) count++;
     }
@@ -25,13 +26,15 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
     const height = values.sheets.length * (values.lastRow - values.firstRow + 1), width = values.lastColumn - values.firstColumn + 1;
     if (ranges.some(range => range.sheets.length * (range.lastRow - range.firstRow + 1) !== height || range.lastColumn - range.firstColumn + 1 !== width)) return error("#VALUE!");
     // Preserve eager range evaluation and row-major order without allocating missing cells.
-    const indexedValues = (range: Reference) => {
+    function* indexedValues(range: Reference): Generator<() => Value, Map<number, CellValue>, Value> {
       const cells = new Map<number, CellValue>();
-      let offset = 0;
-      for (const cell of host.storedRangeValues(range, position => { offset = position; })) cells.set(offset, cell);
+      for (const { sheet, row, column, offset } of host.storedRangePositions(range)) {
+        cells.set(offset, (yield () => host.read(sheet, row, column)) as CellValue);
+      }
       return cells;
-    };
-    const actual = indexedValues(values), criteria = ranges.map(indexedValues);
+    }
+    const actual = yield* indexedValues(values), criteria: Map<number, CellValue>[] = [];
+    for (const range of ranges) criteria.push(yield* indexedValues(range));
     const matches = (offset: number) => criteria.every((range, i) => criterion(range.get(offset) ?? blank, conditions[i]!, host, true));
     if (name.startsWith("COUNT")) {
       const offsets = new Set<number>();
@@ -47,7 +50,8 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
       }
     }
   } else {
-    const actual = host.matrix(values), matrices = ranges.map(value => host.matrix(value));
+    const actual = (yield () => host.matrix(values)) as Matrix, matrices: Matrix[] = [];
+    for (const range of ranges) matrices.push((yield () => host.matrix(range)) as Matrix);
     const height = actual.rows.length, width = actual.rows[0]?.length ?? 0;
     if (matrices.some(matrix => matrix.rows.length !== height || matrix.rows.some(row => row.length !== width))) return error("#VALUE!");
     for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
@@ -66,7 +70,7 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
   return numericResult(sum(numbers, host.tick));
 }
 export const conditionalMathFunctions: Readonly<Record<string, FunctionImplementation>> = Object.fromEntries(["COUNTIF", "SUMIF", "AVERAGEIF"].map(name => [name, ((args, host) =>
-  aggregate(name, args[2] ?? args[0]!, [args[0]!], [host.scalar(args[1]!)], host)) satisfies FunctionImplementation]));
+  host.resume(aggregate(name, args[2] ?? args[0]!, [args[0]!], [host.scalar(args[1]!)], host))) satisfies FunctionImplementation]));
 export const conditionalMathSpecialForms: Readonly<Record<string, SpecialForm>> = Object.fromEntries(["COUNTIFS", "SUMIFS", "AVERAGEIFS", "MINIFS", "MAXIFS"].map(name => [name, ((nodes, host) => {
   const start = name === "COUNTIFS" ? 0 : 1;
   if (nodes.length < start || (nodes.length - start) % 2) return error("#VALUE!");
@@ -80,5 +84,5 @@ export const conditionalMathSpecialForms: Readonly<Record<string, SpecialForm>> 
     const condition = host.scalar(host.evaluate(nodes[i + 1]!)); if (condition.kind === "error") return condition;
     conditions.push(condition.kind === "blank" ? { kind: "number", value: 0 } : condition);
   }
-  return actual ? aggregate(name, actual, ranges, conditions, host) : error("#VALUE!");
+  return actual ? host.resume(aggregate(name, actual, ranges, conditions, host)) : error("#VALUE!");
 }) satisfies SpecialForm]));

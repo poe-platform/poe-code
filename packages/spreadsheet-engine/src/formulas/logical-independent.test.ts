@@ -80,6 +80,8 @@ it.each(["IFERROR", "IFNA"])("evaluates both %s operands eagerly even when the f
     evaluate(node) { visited.push(node); if (node.kind !== "literal") throw new Error("Unexpected expression"); return node.value; },
     scalar, matrix: value => ({ kind: "matrix", rows: [[scalar(value)]] }),
     storedRangeValues() { throw new Error("Unexpected reference"); },
+    storedRangePositions() { throw new Error("Unexpected reference"); },
+    resume() { throw new Error("Unexpected suspension"); },
     cell: () => undefined, fetchCell() { throw new Error("Unexpected fetch"); }, read: () => ({ kind: "blank" }), indirect: () => e("#REF!"), tick() {}
   };
   expect(callFunction(name, nodes, host)).toEqual(n(7));

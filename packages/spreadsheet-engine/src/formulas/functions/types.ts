@@ -22,6 +22,8 @@ export interface FunctionHost {
   evaluate(node: FormulaNode, wantReference?: boolean, permitNonScalar?: boolean, aggregate?: boolean): Value;
   scalar(value: Value): CellValue;
   matrix(value: Value): Matrix;
+  resume(steps: Generator<() => Value, Value, Value>): Value;
+  storedRangePositions(value: Reference): Iterable<{ sheet: Sheet; row: number; column: number; offset: number }>;
   /** Positions are row-major offsets in the full logical range, with sheets stacked vertically. */
   storedRangeValues(value: Reference, onPosition?: (offset: number) => void): Iterable<CellValue>;
   cell(sheet: Sheet, row: number, column: number): Cell | undefined;

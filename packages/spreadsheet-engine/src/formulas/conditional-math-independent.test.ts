@@ -19,6 +19,7 @@ it.each<[string, number | string]>([
   // Matching error cells are counted; only value aggregation propagates their errors.
   ['=COUNTIF(A1:A9,"*")', 5], ['=COUNTIF(A1:A9,"<>")', 8],
   ['=COUNTIF(A1:A9,"<>0")', 8], ['=COUNTIF(A1:A9,"2")', 1],
+  ['=COUNTIFS(A1:A9,"<>0")', 8], ['=COUNTIFS(A1:A9,"<>0",B1:B9,7)', 1],
   ['=COUNTIF(A1:A9,TRUE)', 1], ['=COUNTIFS(A1:A9,"alpha",B1:B8,">0")', '#VALUE!'],
   ['=SUMIF(A1:A9,"alpha",B1:B8)', '#VALUE!'], ['=SUMIFS(B1:B9,A1:A9,"alpha")', 4],
   ['=AVERAGEIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],
@@ -29,6 +30,9 @@ it.each<[string, number | string]>([
   ['=SUMIFS(B1:B9)', 45], ['=MINIFS(B1:B9)', 1], ['=MAXIFS(B1:B9)', 9],
   ['=AVERAGEIFS(B1:B9)', 5], ['=COUNTIFS()', '#VALUE!'],
   ['=SUMIFS(A1:A9,B1:B9,">0")', '#DIV/0!'],
+  ['=AVERAGEIF(B1:B9,">0",A1:A9)', '#DIV/0!'],
+  ['=AVERAGEIFS(A1:A9,B1:B9,">0")', '#DIV/0!'],
+  ['=SUMIFS(A1:A9,B1:B9,"<7")', 0], ['=AVERAGEIFS(A1:A9,B1:B9,"<7")', 0],
 ])("conditional independent review %s", (formula, expected) => {
   const cells: Cell[] = [...source.map(([row, value]) => ({ row, column: 0, value })),
     ...Array.from({ length: 9 }, (_, row): Cell => ({ row, column: 1, value: { kind: "number", value: row + 1 } })),

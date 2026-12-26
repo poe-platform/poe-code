@@ -174,6 +174,19 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       waiting.result.value = yield waiting.request;
     }
   }
+  function resume(steps: Generator<() => Value, Value, Value>): Value {
+    return suspend((function* (): Calculation {
+      // Retain loop state while individual synchronous operations are retried.
+      let value: Value = blank;
+      try {
+        while (true) {
+          const next = steps.next(value);
+          if (next.done) return next.value;
+          value = yield { steps: evaluateSteps(next.value), depth };
+        }
+      } finally { steps.return(blank); }
+    })());
+  }
   function* calculateSteps(cell: Cell, sheet: Sheet): Generator<void> {
     const stack = [{ steps: calculate(cell, sheet), depth: 0, value: blank as Value }];
     try {
@@ -751,7 +764,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         ...(typeof options === "object" && options.dialect ? { dialect: options.dialect } : {}),
         ...(onDiagnostic === undefined ? {} : { diagnostic: onDiagnostic }),
         evaluate: (child, retainReference = wantReference, permitNonScalar = false, aggregate = false) => evaluate(child, position, array || permitNonScalar, names, retainReference, aggregate, locals),
-        scalar: value => scalar(value, position), matrix, storedRangeValues, read,
+        scalar: value => scalar(value, position), matrix, resume, storedRangePositions, storedRangeValues, read,
         cell: (sheet, row, column) => indexes.get(sheet)?.get(`${row}:${column}`),
         fetchCell: (sheet, row, column) => {
           tick();
@@ -774,18 +787,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
       };
       if (activeCell && ["INDIRECT", "EXCEL.INDIRECT", "OFFSET", "EXCEL.OFFSET", "INDEX", "EXCEL.INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);
-      const result = node.name === "EXCEL.FILTER" ? suspend((function* (): Calculation {
-        // Keep FILTER loop state outside the synchronous operation being retried.
-        const steps = filter(node.args, host);
-        let value: Value = blank;
-        try {
-          while (true) {
-            const next = steps.next(value);
-            if (next.done) return next.value;
-            value = yield { steps: evaluateSteps(next.value), depth };
-          }
-        } finally { steps.return(blank); }
-      })()) : callFunction(node.name, node.args, host);
+      const result = node.name === "EXCEL.FILTER" ? resume(filter(node.args, host)) : callFunction(node.name, node.args, host);
       if (result) {
         trackRange(result);
         if (result.kind === "range" && activeCell) dynamicCells.add(activeCell);

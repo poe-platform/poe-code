@@ -151,7 +151,13 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
         { const t = work.tick(source.length + 1); if (t) await t; }
         const line = source.trim();
         if (!line || line.startsWith("#") || line.startsWith(";") || line.startsWith("!")) continue;
-        if (line.startsWith("[") && line.endsWith("]")) { const name = line.slice(1, -1); section = Object.create(null) as { [key: string]: Value }; value[name] = section; continue; }
+        if (line.startsWith("[") && line.endsWith("]")) {
+          const name = line.slice(1, -1), existing = value[name];
+          section = existing !== null && typeof existing === "object" && !Array.isArray(existing)
+            ? existing : Object.create(null) as { [key: string]: Value };
+          value[name] = section;
+          continue;
+        }
         let equal = line.indexOf("="); if (equal < 0) equal = line.indexOf(":");
         if (equal < 0) throw new MikeError(`invalid ${format} entry`);
         let entry = line.slice(equal + 1);

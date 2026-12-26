@@ -1,4 +1,5 @@
 import {coerceThrownValue} from "./interp/exceptions.js";
+import {callEntryPoint} from "./entry-point.js";
 import {HostCallJournal} from "./interp/host-call.js";
 import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
 import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
@@ -57,6 +58,7 @@ import {
 } from "./interp/host-capabilities.js";
 import {
   deepCopyFromSandbox,
+  deepCopyToSandbox,
   cloneSandboxValue,
   isSandboxClosure,
   isSandboxPromise,
@@ -207,6 +209,7 @@ class RealmState {
   restoration?: Promise<InterpreterResult | void>;
   active?: Promise<unknown>;
   execution?: SandboxPromise;
+  entryPointArgs?: SandboxValue[];
   evaluatingModule = false;
   disposal?: Promise<void>;
   closed = false;
@@ -361,6 +364,7 @@ class RealmState {
       if (prototype !== undefined) nativeRetainedArrayAppend(roots, prototype);
     }
     if (this.execution !== undefined) nativeRetainedArrayAppend(roots, this.execution);
+    if (this.entryPointArgs !== undefined) nativeRetainedArrayAppend(roots, this.entryPointArgs);
     for (const promise of this.tracker.snapshot()) nativeRetainedArrayAppend(roots, promise);
     for (const closure of this.callbacks.values()) nativeRetainedArrayAppend(roots, closure);
     for (const pending of this.pendingCallbacks) nativeRetainedArrayAppend(roots, pending.closure);
@@ -1103,6 +1107,7 @@ class RealmState {
         scopeChain: [{id: "root", bindings: {
           ...(snapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: snapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.entryPointArgs === undefined ? {} : {entryPointArgs: snapshot.entryPointArgs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.unobservedPromises === undefined ? {} : {unobservedPromises: snapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: snapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
@@ -1112,6 +1117,11 @@ class RealmState {
         hostBindings: snapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
+      const args = restored.currentScope.lookup("entryPointArgs");
+      if (args.found) {
+        if (!Array.isArray(args.value)) throw new TypeError("Invalid saved entry-point arguments.");
+        this.entryPointArgs = args.value;
+      }
       const unobserved = restored.currentScope.lookup("unobservedPromises");
       if (unobserved.found) {
         if (!Array.isArray(unobserved.value) || !unobserved.value.every(isSandboxPromise))
@@ -1264,6 +1274,7 @@ class RealmState {
           ...(hostBindings.length === 0 ? {} : {hostBindings}),
           ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
           ...(this.execution === undefined ? {} : {execution: this.execution}),
+          ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}),
           ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
           ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
           ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
@@ -1670,8 +1681,10 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
     let sourceResolver: Awaited<ReturnType<typeof import("./modules/source-files.js")["createRootedSourceResolver"]>> | undefined;
     let failed = false;
     try {
-      if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined || options.entryPointArgs !== undefined)
-        throw new TypeError("Extension runs do not support snapshot storage or entryPointArgs yet.");
+      if (options.snapshotBackend !== undefined || options.snapshotPath !== undefined)
+        throw new TypeError("Extension runs do not support snapshot storage yet.");
+      if (options.sourceType === "module" && options.entryPointArgs !== undefined)
+        throw new TypeError("Source modules do not support entryPointArgs.");
       if (options.sourceType === undefined && (options.sourceResolver !== undefined || options.sourceRoot !== undefined))
         throw new TypeError("Source resolution requires sourceType: 'module'.");
       if (options.sourceRoot !== undefined) {
@@ -1682,16 +1695,31 @@ export function runWithExtensions(source: string, options: RunOptions, jobs = ne
         options = {...resolved, filename: await sourceResolver.entryId(options.filename, {signal: options.signal}), sourceResolver};
       }
       state = new RealmState(readRealmOptions(options, true), jobs, source, options.sourceType);
+      if (options.snapshot === undefined && options.entryPointArgs !== undefined) {
+        state.entryPointArgs = deepCopyToSandbox([...options.entryPointArgs], {compilation: state.compilation}) as SandboxValue[];
+        state.budget.chargeDataUsage(measureSandboxData([state.entryPointArgs]));
+      }
       if (options.sourceLocation !== undefined) state.resources.sourceLocation = options.sourceLocation;
       initialized();
       const result = await state.perform(async () => {
+        let topLevel: InterpreterResult | undefined;
         if (options.snapshot !== undefined) {
           state!.initialize();
-          const restored = await suspendJob(state!.restoration!);
-          if (restored !== undefined) return restored;
-          if (options.sourceType !== "module") throw new TypeError("Missing saved extension execution frame.");
+          topLevel = await suspendJob(state!.restoration!) ?? undefined;
+          if (topLevel === undefined && options.sourceType !== "module") throw new TypeError("Missing saved extension execution frame.");
         }
-        return await state!.evaluateRaw(source, options.filename, false, options.sourceType);
+        topLevel ??= await state!.evaluateRaw(source, options.filename, false, options.sourceType);
+        const execution = topLevel.snapshot.execution;
+        const driver = execution === undefined ? undefined : asyncFunctionResultOwners.get(execution);
+        const origin = driver?.generator === undefined ? undefined : getGeneratorOrigin(driver.generator);
+        if (!topLevel.ok || state!.entryPointArgs === undefined || origin?.executionRoot?.entryPointArgs !== undefined) return topLevel;
+        return await callEntryPoint({
+          args: state!.entryPointArgs, filename: options.filename ?? "<input>",
+          span: origin!.node.span,
+          scope: state!.scope!, budget: state!.budget, compilation: state!.compilation,
+          signal: state!.controller.signal, jobs, assertActive: state!.assertOpen,
+          onExecution: execution => {state!.execution = execution;}
+        });
       });
       if (result.ok && options.sourceType !== "module") encodeReplayData(result.returnValue);
       failed = !result.ok;
@@ -1784,7 +1812,7 @@ function readRealmOptions(value: unknown, oneShot = false): RealmOptions {
   if (!oneShot) supported.add("callbackScheduling");
   if (!oneShot) supported.add("sourceImportTimeoutMs");
   for (const [key, entry] of Object.entries(options)) {
-    if (supported.has(key) || (oneShot && (key === "filename" || key === "sourceType" || key === "sourceLocation" || entry === undefined))) continue;
+    if (supported.has(key) || (oneShot && (key === "filename" || key === "sourceType" || key === "sourceLocation" || key === "entryPointArgs" || entry === undefined))) continue;
     throw new TypeError(`Unsupported ${oneShot ? "extension-run" : "realm"} option '${key}'.`);
   }
   if (options.hostCallResumeProvider !== undefined && typeof options.hostCallResumeProvider !== "function")

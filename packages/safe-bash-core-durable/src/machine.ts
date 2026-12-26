@@ -194,7 +194,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 223;
+  version: 224;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -484,7 +484,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 223, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 224, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1366,7 +1366,8 @@ export class DurableExecution {
           const variable = command.redirects[wrapper.index]!.variable as string;
           const binding = await this.#binding(frame, variable, state.variables);
           if (binding && 'sequence' in binding) return binding;
-          const readonly = binding && !binding.unreadable && this.#readonlyAttribute(binding.name, false, binding.local);
+          const destination = binding ? state.variables[binding.name] : undefined;
+          const readonly = binding && (!binding.unreadable || binding.arrayKind === 'indexed' && binding.key === '-1' && isArrayVariable(destination) && destination.unassigned) && this.#readonlyAttribute(binding.name, false, binding.local);
           const unassigned = binding && binding.local === undefined && state.namerefs.includes(binding.name);
           if (!binding || binding.unreadable || readonly || unassigned) {
             if (readonly) await this.#diagnostic(`${binding.name}: readonly variable\n`);
@@ -1374,10 +1375,10 @@ export class DurableExecution {
               const body = state.frames.at(-2);
               await this.#diagnostic(joinValues([body?.kind === 'simple' && body.args.length ? joinValues([body.args[0]!, ': ']) : '', '`', String(frame.fd), "': not a valid identifier\n"]));
             }
-            if (binding?.unreadable && state.errexit) {
+            if ((binding?.unreadable || readonly) && state.errexit) {
               state.status = 1;
               const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'background' || entry.kind === 'trap' && entry.signal === 'EXIT');
-              state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic', reference: binding.reference! });
+              state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: readonly ? 'readonly' : 'arithmetic', ...(binding!.reference !== null ? { reference: binding!.reference } : {}) });
               continue;
             }
             delete state.fds[String(frame.fd)]; delete wrapper.selected;
@@ -1419,7 +1420,9 @@ export class DurableExecution {
             continue;
           }
           if (frame.phase === 'warning') {
-            await this.#diagnostic(joinValues([referenceName, ': bad array subscript\n'])); frame.phase = 'finish';
+            const destination = state.variables[frame.name];
+            if (!(frame.kind === 'binding-reference' && referenceParent.kind === 'descriptor-binding' && frame.arrayKind === 'indexed' && frame.key === '-1' && isArrayVariable(destination) && destination.unassigned && this.#readonlyAttribute(frame.name, false, referenceParent.binding?.local))) await this.#diagnostic(joinValues([referenceName, ': bad array subscript\n']));
+            frame.phase = 'finish';
           }
           if (frame.phase === 'finish') {
             state.frames.pop();
@@ -1488,9 +1491,9 @@ export class DurableExecution {
             if (event.kind === 'done') {
               let index = BigInt(frame.evaluation.value);
               if (index < 0n) {
-                frame.unreadable = owner.kind === 'printf' ? variable === undefined : !isArrayVariable(variable);
+                frame.unreadable = owner.kind === 'printf' || owner.kind === 'descriptor-binding' ? variable === undefined : !isArrayVariable(variable);
                 const elements = orderedElements(variable, amount => this.#patternWork(amount), this.#task);
-                index += elements.length ? BigInt(elements.at(-1)![0] as string) + 1n : 0n;
+                index += elements.length ? BigInt(elements.at(-1)![0] as string) + 1n : owner.kind === 'descriptor-binding' && variable !== undefined && !isArrayVariable(variable) ? 1n : 0n;
               }
               frame.unreadable ||= index < 0n;
               key = String(index);
@@ -1576,7 +1579,7 @@ export class DurableExecution {
               let key = BigInt(frame.evaluation.value);
               if (key < 0n) {
                 const elements = orderedElements(variable, amount => this.#patternWork(amount), this.#task);
-                key += elements.length ? BigInt(elements.at(-1)![0] as string) + 1n : 0n;
+                key += elements.length ? BigInt(elements.at(-1)![0] as string) + 1n : frame.kind === 'descriptor-target' && variable !== undefined && !isArrayVariable(variable) ? 1n : 0n;
               }
               frame.key = String(key);
             }
@@ -1588,7 +1591,7 @@ export class DurableExecution {
             let valid = frame.key!.length > 0;
             if (valid && frame.arrayKind === 'indexed') valid = frame.key !== '@' && frame.key !== '*' && !String(frame.key).startsWith('-');
             const target = redirect.target!;
-            const readonly = frame.fd !== null && state.readonlyVariables.includes(frame.name);
+            const readonly = frame.fd !== null && (valid || frame.key === '-1' && isArrayVariable(variable) && variable.unassigned) && state.readonlyVariables.includes(frame.name);
             let failure: unknown;
             try {
               if (readonly) throw new Error('readonly variable');
@@ -4281,18 +4284,9 @@ export class DurableExecution {
             }
             if (redirect.variable !== undefined && !namedClose) {
               if (typeof redirect.variable === 'string' && identifier(redirect.variable)) {
-                if (state.readonlyVariables.includes(redirect.variable) && !state.namerefs.includes(redirect.variable)) {
-                  delete state.fds[String(fd)];
-                  await this.#diagnostic(`${redirect.variable}: readonly variable\n`); throw new Error(`${redirect.variable}: cannot assign fd to variable`);
-                }
-                if (state.namerefs.includes(redirect.variable)) {
-                  wrapper.phase = 'variable'; wrapper.selected = fd;
-                  state.frames.push({ kind: 'descriptor-binding', script: frame.script, list: frame.list, command: frame.command, phase: 'bind', fd });
-                  return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd };
-                } else {
-                  this.#writeVariable(state.variables, redirect.variable, String(fd), amount => this.#patternWork(amount));
-                  this.#autoexport(redirect.variable);
-                }
+                wrapper.phase = 'variable'; wrapper.selected = fd;
+                state.frames.push({ kind: 'descriptor-binding', script: frame.script, list: frame.list, command: frame.command, phase: 'bind', fd });
+                return { kind: 'before-descriptor-variable', sequence: ++this.#state.sequence, offset: command.offset, variable: redirect.variable, fd };
               }
               else {
                 const reference = this.#compileReference(redirect.variable, true);

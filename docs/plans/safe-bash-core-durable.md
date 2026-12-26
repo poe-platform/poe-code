@@ -10559,3 +10559,47 @@ uses the existing shell formatter; readonly protection wins over an invalid
 index. Close lookup skips subscript expansion for scalar or unassigned values.
 No snapshot shape changed; format **223** is retained. The **64-case source
 fresh-process sweep** now runs in two parts, 0:32 and 32:64. Keep dist unchanged.
+
+
+Direct-descriptor local commit `e204f737de4` is verified on remote main as
+`c89a5902ce26086a9107ad605006c98818ed46ec`. Publisher **52021458926** is active;
+root CI **52021458953** passed. Its source sweep passed **64 cases / 1,423
+restarts**, retaining a rejected index across an array-type-changing signal and
+one host key invocation across three recovery handoffs.
+
+The **0.0.300** downloaded artifact gate passed source/integrity/payload/install
+checks, **173 installed tests**, and seven background-recovery cases. Its 82-case
+installed fresh-process sweep remains active in `out/durable-redirection-only-artifact`.
+
+A subsequent readonly scalar/name-reference audit reproduced **10 failures / 18
+checks**. Scalar allocation now uses the existing descriptor-binding frame,
+removing its separate publication path and exposing a pause before scalar
+assignment. Readonly failures use explicit fatal unwinds under `set -e`; indexed
+readonly references report protection before a rejected-index warning. The
+snapshot reader admits readonly descriptor unwinds without dynamic references;
+format **224** records this extension. **33 recorded cases in both modes** and
+five recovery tests pass. Full checks and build are running; source fresh sweeps
+must use format 224, while prior artifact/source runners retain format 223.
+
+
+The installed **0.0.300** fresh sweep passed **82 cases / 2,448 restarts**, matching
+source. Its installed consumer was removed. Direct-descriptor source and installed
+runners remain format 223; its 0.0.301 publication is still pending.
+
+Readonly coverage expanded to **59 recorded cases**, including assigned-empty
+versus unassigned arrays and scalar negative indices. A full-suite regression
+caught overly broad readonly precedence; the corrected checks distinguish a
+rejected index from the unassigned `-1` protection case. Descriptor references to
+a scalar use index zero for `-1`, including a declared unset scalar. The final
+suite/lint/build run is active; the updated fresh runner contains **64 cases**.
+
+
+Direct-descriptor publisher **52021458926** succeeded with **0.0.301**; root CI
+and Pages also passed. Its downloaded source/hash/payload/install gate passed
+**122 installed tests** and all seven background-recovery cases. The installed
+**64-case** fresh sweep is running in `out/durable-descriptor-target-artifact`.
+
+Readonly final verification passed **16,790 full-suite tests**, build, lint and
+both typechecks, plus **123 focused checks** after fixing a nullable local type.
+The **64-case format-224 source sweep** is active (0:32 and 32:64); keep dist
+unchanged until it completes. This change is ready for delivery.

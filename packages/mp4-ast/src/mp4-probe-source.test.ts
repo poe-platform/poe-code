@@ -14,7 +14,8 @@ for(const fragmented of [false,true])it(`source full probe preserves all MP4 row
   const doc={...base,metadata:{title:'é😀\0title',artist:'Artist'},chapters:[{id:0,startTimeSeconds:0,endTimeSeconds:1,title:'Chapter'}],tracks:base.tracks.map(t=>({...t,language:'pol',handlerName:'Handler é😀',rotation:90,enabled:false}))};
   const bytes=api.serializeMp4(doc,{fragmented}),options={filename:'input.mp4',showPackets:true,showFrames:true};
   const probe=await api.probeMp4Source({size:bytes.length,async read(offset,length){assert.ok(length<=16384);return bytes.slice(offset,offset+Math.min(length,31));}},{...options,syncSamples});
-  const expected = api.probeMp4(bytes,options);
+  const { packetData, ...expected } = api.probeMp4(bytes,options);
+  assert.equal(packetData, undefined);
   assert.deepEqual(await resident(probe,bytes), { ...expected, packets: expected.packets && [...expected.packets].sort((a,b)=>Number(a.pos)-Number(b.pos)) });
 });
 it('source streams retain zero-sample tracks and subtitle normalization aggregates',async()=>{
@@ -23,7 +24,9 @@ it('source streams retain zero-sample tracks and subtitle normalization aggregat
   for(const fragmented of [false,true]){
     const bytes=api.serializeMp4({...base,tracks:[{...track,samples:[]},subtitle]},{fragmented}),options={showPackets:true,showFrames:true};
     const probe=await api.probeMp4Source({size:bytes.length,async read(offset,length){return bytes.slice(offset,offset+length);}},{...options,syncSamples});
-    assert.deepEqual(await resident(probe,bytes),api.probeMp4(bytes,options));
+    const { packetData, ...expected } = api.probeMp4(bytes,options);
+    assert.equal(packetData, undefined);
+    assert.deepEqual(await resident(probe,bytes),expected);
   }
 });
 it('source full probe enforces duration and track limits and releases working pages',async()=>{
@@ -37,7 +40,9 @@ it('source aggregates preserve composition offsets, edit duration and handler te
   for(const handlerName of ['', '\ufeff', 'first\0ignored', 'é😀'.repeat(12000)]){
     const changed={...track,handlerName,language:'fra',editList:[{segmentDuration:5000,mediaTime:0,mediaRateInteger:1,mediaRateFraction:0}],samples:track.samples.map((s,i)=>({...s,cts:i===1?500:-100,pts:s.dts+(i===1?500:-100)}))};
     const bytes=api.serializeMp4({...base,tracks:[changed]}),source={size:bytes.length,async read(offset:number,length:number){assert.ok(length<=16384);return bytes.slice(offset,offset+length);}};
-    assert.deepEqual(await resident(await api.probeMp4Source(source,{syncSamples}),bytes),api.probeMp4(bytes));
+    const { packetData, ...expected } = api.probeMp4(bytes);
+    assert.equal(packetData, undefined);
+    assert.deepEqual(await resident(await api.probeMp4Source(source,{syncSamples}),bytes),expected);
   }
 });
 

@@ -4,8 +4,9 @@ import { BytePath } from "@poe-code/safe-fs/core";
 import { resolveFusePath, scopeFuseFileSystem, statFusePath, type FuseEntry, type FusePath } from "@poe-code/safe-fs/runtime-core";
 import { quoteShellOperand } from "safe-bash-contracts/escaping";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
-import { FsError } from "safe-bash-contracts";
-import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
+import { FsError, getCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "safe-bash-contracts/value";
+import { codeOf, concatenate, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
@@ -13,6 +14,15 @@ const longOptions = {
   recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
   "no-dereference": "h", dereference: false, "preserve-root": false, "no-preserve-root": false,
 } as const;
+
+function operandPath(context: CommandContext, operand: ShellValue): FusePath {
+  const path = pathOf(context, shellValueText(operand));
+  if (typeof operand === "string") return path;
+  const bytes = shellValueBytes(operand);
+  return new BytePath(bytes[0] === 47 ? bytes : concatenate([
+    new TextEncoder().encode(context.cwd.endsWith("/") ? context.cwd : `${context.cwd}/`), bytes,
+  ]));
+}
 
 function describeMode(quoted: string, oldMode: number, mode: number, type: FuseEntry["attr"]["type"], failed = false): string {
   oldMode &= 0o7777;
@@ -35,23 +45,29 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     const modeOptions: string[] = [];
     let ended = false, referenceValue = false;
     let preserveRoot = true;
-    const args = context.args.flatMap(argument => {
-      if (referenceValue) { referenceValue = false; return [argument]; }
+    const args = getCommandArguments(context).values.filter(operand => {
+      const argument = shellValueText(operand);
+      if (referenceValue) { referenceValue = false; return true; }
       if (argument === "--" || posix && (argument === "-" || !argument.startsWith("-"))) ended = true;
-      if (ended) return [argument];
+      if (ended) return true;
       if (argument.startsWith("--ref") && "--reference".startsWith(argument)) referenceValue = true;
       if (argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567,+=".includes(argument[1]!)) {
         modeOptions.push(argument);
-        return [];
+        return false;
       }
-      return [argument];
+      return true;
     });
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.endsWith(".utf-8") || locale.endsWith(".utf8");
     let verbosity: "v" | "c" | undefined;
     let traversal = "H";
     let dereference: boolean | undefined;
-    const parsed = options(args, "RvcfHLPh", longOptions, posix, undefined, undefined, option => {
+    const paths: ShellValue[] = [];
+    let reference: ShellValue | undefined;
+    const parsed = options(args.map(shellValueText), "RvcfHLPh", longOptions, posix,
+      index => paths.push(args[index]!),
+      (_key, index, offset) => { reference = offset ? shellValueFromBytes(shellValueBytes(args[index]!).slice(offset)) : args[index]!; },
+      option => {
       if (option === "v" || option === "c") verbosity = option;
       if (option === "preserve-root" || option === "no-preserve-root") preserveRoot = option === "preserve-root";
       if (option === "H" || option === "L" || option === "P") traversal = option;
@@ -62,17 +78,15 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       dereference = false;
     }
     if (dereference === undefined && traversal === "L") dereference = true;
-    const reference = value(parsed, "reference");
     if (reference !== undefined && modeOptions.length) throw new UsageError("cannot combine mode and --reference options");
     requireOperands(parsed.operands, reference === undefined && !modeOptions.length ? 2 : 1);
-    const mode = modeOptions.length ? modeOptions.join(",") : reference === undefined ? parsed.operands.shift()! : undefined;
+    const mode = modeOptions.length ? modeOptions.join(",") : reference === undefined ? shellValueText(paths.shift()!) : undefined;
     const mask: unknown = configuredUmask ?? Reflect.get(original.fs, creationUmask);
     const activeUmask = typeof mask === "number" ? mask : configured.umask;
     const change = mode === undefined ? undefined : modeChange(mode, activeUmask);
     const naiveChange = modeOptions.length ? modeChange(mode!, 0) : undefined;
-    const paths = parsed.operands;
     if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod" });
-    const referenceStat = reference === undefined ? undefined : await statFusePath(fs, pathOf(context, reference), { signal: context.signal });
+    const referenceStat = reference === undefined ? undefined : await statFusePath(fs, operandPath(context, reference), { signal: context.signal });
     if (referenceStat && referenceStat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "reference mode unavailable" });
     const referenceMode = referenceStat?.mode === undefined ? undefined : referenceStat.mode & 0o7777;
     let exitCode = 0;
@@ -203,7 +217,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       }
     };
     for (const operand of paths) {
-      try { await visit(pathOf(context, operand), operand, 0, true); }
+      try { await visit(operandPath(context, operand), shellValueText(operand), 0, true); }
       catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EPIPE") return { exitCode: 141 }; if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
     }
     return { exitCode };

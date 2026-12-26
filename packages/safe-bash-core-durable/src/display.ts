@@ -2,7 +2,7 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: string | null; body: number } | { script: number; list: number; command?: number }, program: Script[], work: (amount: number) => void): Value {
+export function formatShell(target: { name: string | null; body: number } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void): Value {
   const name = 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
@@ -165,6 +165,7 @@ export function formatShell(target: { name: string | null; body: number } | { sc
     const commands = target.command === undefined ? list.commands : [list.commands[target.command]!];
     commands.forEach((entry, index) => {
       if (index) put(' ' + list.operators[index - 1] + ' ');
+      if (target.lastpipe && entry.kind === 'pipeline') entry = { ...entry, stages: entry.stages.slice(0, -1) };
       command(commands.length === 1 && entry.negate ? { ...entry, negate: false } : entry, '');
     });
     if (documents.length) newline('', false);

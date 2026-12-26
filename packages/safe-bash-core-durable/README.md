@@ -2753,6 +2753,12 @@ sampled flags if a signal changes options while it is paused. Direct `${-,,}` an
 related case-modification forms fail before evaluating their operand; `${-@L}`
 and case modification through an indirect reference remain valid.
 
+Nameref operators such as `${!ref@Q}`, `${!ref#prefix}` and `${!ref:1:2}`
+retain their selected names or array elements across checkpoints. Array
+subscripts run once; signal handlers can change the original binding without
+replacing an already selected operand. Vector results preserve Bash's quoting,
+IFS joins and assignment behavior.
+
 `$$` is the execution's virtual root PID (`2`) and stays fixed in descendants.
 `BASHPID` identifies the current shell scope: subshells, substitutions, pipeline
 stages and background children receive fresh IDs, while functions and eval keep

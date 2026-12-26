@@ -156,3 +156,83 @@ fn conflicting_index_restoration_keeps_stash_index_and_worktree() {
         assert_eq!(git(&fs, &["stash", "list"]), stash);
     }
 }
+
+// Recorded with native Git 2.56.1: all four restore modes keep added.txt
+// staged and note.txt untracked, including when both were saved together.
+#[test]
+fn untracked_stash_files_remain_untracked_while_added_files_remain_staged() {
+    for op in ["apply", "pop"] {
+        for restore_index in [false, true] {
+            let fs = repo();
+            fs.write_str("/repo/added.txt", "added\n");
+            git(&fs, &["add", "added.txt"]);
+            fs.write_str("/repo/note.txt", "untracked\n");
+            git(&fs, &["stash", "push", "-u"]);
+            assert!(!fs.exists("/repo/note.txt"));
+            assert!(!fs.exists("/repo/added.txt"));
+            let saved = git(&fs, &["stash", "list"]);
+
+            let mut args = vec!["stash", op];
+            if restore_index {
+                args.push("--index");
+            }
+            git(&fs, &args);
+
+            assert_eq!(fs.read_str("/repo/note.txt").unwrap(), "untracked\n");
+            assert_eq!(fs.read_str("/repo/added.txt").unwrap(), "added\n");
+            assert_eq!(
+                git(&fs, &["status", "--porcelain"]),
+                "A  added.txt\n?? note.txt\n"
+            );
+            assert_eq!(git(&fs, &["ls-files"]), "added.txt\nalpha.txt\nother.txt\n");
+            assert_eq!(
+                git(&fs, &["stash", "list"]),
+                if op == "pop" { "\n" } else { &saved }
+            );
+            git(&fs, &["commit", "-m", "added only"]);
+            assert_eq!(git(&fs, &["status", "--porcelain"]), "?? note.txt\n");
+        }
+    }
+}
+
+#[test]
+fn path_limited_untracked_stash_preserves_unselected_files() {
+    let fs = repo();
+    fs.write_str("/repo/note.txt", "untracked\n");
+    fs.write_str("/repo/outside.txt", "keep\n");
+    git(&fs, &["stash", "push", "-u", "--", "note.txt"]);
+    assert!(!fs.exists("/repo/note.txt"));
+    assert_eq!(fs.read_str("/repo/outside.txt").unwrap(), "keep\n");
+    git(&fs, &["stash", "pop"]);
+    assert_eq!(fs.read_str("/repo/note.txt").unwrap(), "untracked\n");
+    assert_eq!(
+        git(&fs, &["status", "--porcelain"]),
+        "?? note.txt\n?? outside.txt\n"
+    );
+    assert_eq!(git(&fs, &["ls-files"]), "alpha.txt\nother.txt\n");
+}
+
+#[test]
+fn tracked_stash_conflict_does_not_stage_restored_untracked_files() {
+    for restore_index in [false, true] {
+        let fs = repo();
+        fs.write_str("/repo/alpha.txt", "saved\n");
+        fs.write_str("/repo/note.txt", "untracked\n");
+        git(&fs, &["stash", "push", "-u"]);
+        fs.write_str("/repo/alpha.txt", "other\n");
+        git(&fs, &["commit", "-am", "other"]);
+        let saved = git(&fs, &["stash", "list"]);
+        let mut args = vec!["stash", "pop"];
+        if restore_index {
+            args.push("--index");
+        }
+        assert_ne!(execute_git_cli(&fs, "/repo", &args).exit_code, 0);
+        assert_eq!(fs.read_str("/repo/note.txt").unwrap(), "untracked\n");
+        assert_eq!(
+            git(&fs, &["status", "--porcelain"]),
+            "UU alpha.txt\n?? note.txt\n"
+        );
+        assert_eq!(git(&fs, &["ls-files", "-u"]).lines().count(), 3);
+        assert_eq!(git(&fs, &["stash", "list"]), saved);
+    }
+}

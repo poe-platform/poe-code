@@ -2158,6 +2158,13 @@ pub fn stash(
                 } else {
                     None
                 };
+                // The stash worktree includes untracked files. Its base and saved
+                // index distinguish those from tracked deletions and staged additions.
+                let mut tracked_paths: BTreeSet<_> = original_entries.iter()
+                    .map(|entry| entry.path.clone()).collect();
+                for parent in saved.commit.parent.iter().take(2) {
+                    tracked_paths.extend(get_head_tree_map(fs, &gdir, parent)?.into_keys());
+                }
                 let (_, conflicts) = merge_trees_3way(
                     fs,
                     Some(dir),
@@ -2171,6 +2178,16 @@ pub fn stash(
                     false,
                     false,
                 )?;
+                // Restored untracked files stay out of the index even when a
+                // tracked path conflicts; pop must still retain that stash.
+                GitIndexManager::acquire(fs, &gdir, |index| {
+                    for entry in index.entries() {
+                        if !tracked_paths.contains(&entry.path) {
+                            index.delete(&entry.path);
+                        }
+                    }
+                    Ok(())
+                })?;
                 if !conflicts.is_empty() {
                     return Err(GitError::merge_conflict(
                         conflicts, Vec::new(), Vec::new(), Vec::new(),
@@ -2194,7 +2211,7 @@ pub fn stash(
                     return Ok(None);
                 }
                 // A successful apply leaves tracked edits unstaged, retaining the
-                // original index and staging only newly restored paths.
+                // original index and staging only saved tracked additions.
                 let changed_paths = GitIndexManager::acquire(fs, &gdir, |index| {
                     Ok(original_entries.iter().filter(|entry| {
                         index.entries_map().get(&entry.path).is_none_or(|merged|

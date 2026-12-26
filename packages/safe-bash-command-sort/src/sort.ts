@@ -552,6 +552,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   }
   const limits = resolveSortLimits(settings.limits, parsed);
   const simple = !keys.length && !["b", "f", "h", "n", "g", "M", "R", "V", "d", "i"].some(flag => parsed.flags.has(flag));
+  const numeric = !keys.length && parsed.flags.has("n") && !parsed.flags.has("f");
   const generalNumeric = parsed.flags.has("g") || keys.some(key => key.flags.has("g"));
   let randomSeed = 0;
   const direction = parsed.flags.has("r") ? -1 : 1;
@@ -625,7 +626,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const delimiter = parsed.flags.has("z") ? 0 : 10;
   const operands = parsed.operands.length ? parsed.operands : ["-"];
   const names = filesFrom === undefined ? operands : inputNames(active, filesFrom, work);
-  const keyCompare = async (left: SortRecord, right: SortRecord): Promise<number> => {
+  const keyCompareAsync = async (left: SortRecord, right: SortRecord): Promise<number> => {
     active.signal.throwIfAborted();
     if (simple) return (await compareRecordBytes(left, right, work)) * direction;
     if (generalNumeric || left.length > resources.recordBytes || right.length > resources.recordBytes) {
@@ -633,10 +634,29 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     }
     return keyBytesCompare(await left.materialize(), await right.materialize());
   };
-  const compare = async (left: SortRecord, right: SortRecord): Promise<number> => {
-    const result = await keyCompare(left, right);
+  const keyCompare = (left: SortRecord, right: SortRecord): number | Promise<number> => {
+    if (!numeric || !left.bytes || !right.bytes || left.length > resources.recordBytes || right.length > resources.recordBytes) {
+      return keyCompareAsync(left, right);
+    }
+    active.signal.throwIfAborted();
+    // Numeric parsing already ignores leading blanks. Charge both bounded scans
+    // together and only suspend when a real work checkpoint is due.
+    const checkpoint = work.charge(2 + left.length + right.length);
+    const compareNumeric = () => {
+      const result = compareNumericValues(parseNumericSync(left.bytes!), parseNumericSync(right.bytes!), work);
+      return typeof result === "number" ? result * direction : result.then(order => order * direction);
+    };
+    return checkpoint ? checkpoint.then(compareNumeric) : compareNumeric();
+  };
+  const finishCompare = (result: number, left: SortRecord, right: SortRecord): number | Promise<number> => {
     if (result || simple || parsed.flags.has("s") || parsed.flags.has("u")) return result;
-    return (await compareRecordBytes(left, right, work)) * direction;
+    const order = left.bytes && right.bytes
+      ? compareSortBytes(left.bytes, right.bytes, work) : compareRecordBytes(left, right, work);
+    return typeof order === "number" ? order * direction : order.then(value => value * direction);
+  };
+  const compare = (left: SortRecord, right: SortRecord): number | Promise<number> => {
+    const result = keyCompare(left, right);
+    return typeof result === "number" ? finishCompare(result, left, right) : result.then(order => finishCompare(order, left, right));
   };
   const source = (name: string) => readRecords(sortInput(active, name, checking ? "open failed" : "cannot read"), delimiter, resources);
   let failed = false;

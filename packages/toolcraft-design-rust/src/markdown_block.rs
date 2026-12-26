@@ -256,26 +256,15 @@ fn code(state: &mut State) -> Option<Node> {
         source: None,
     })
 }
-fn heading(state: &mut State, setext: bool) -> Option<Node> {
+fn heading(state: &mut State) -> Option<Node> {
     let start = state.position;
     let line = state.line();
-    let (depth, content_start, content_end, next) = if setext {
-        if line.next >= state.input.text.len() {
-            return None;
-        }
-        let underline = scan::read_line(&state.input.text, line.next);
-        let depth = scan::setext(state.text(underline))?;
-        let (left, right) = scan::trim_range(state.text(line));
-        (depth, left, right, underline.next)
-    } else {
-        let heading = scan::heading(state.text(line))?;
-        (heading.depth, heading.start, heading.end, line.next)
-    };
-    state.position = next;
+    let heading = scan::heading(state.text(line))?;
+    state.position = line.next;
     Some(Node::text_container(
         "heading",
-        vec![("depth", Value::Number(depth as f64))],
-        state.slice(line, content_start, content_end),
+        vec![("depth", Value::Number(heading.depth as f64))],
+        state.slice(line, heading.start, heading.end),
         state.range(start),
     ))
 }
@@ -595,7 +584,7 @@ fn blocks<H: Host>(
             state.position = line.next;
             continue;
         }
-        if let Some(node) = code(&mut state).or_else(|| heading(&mut state, false)) {
+        if let Some(node) = code(&mut state).or_else(|| heading(&mut state)) {
             result.push(node);
             continue;
         }
@@ -627,18 +616,25 @@ fn blocks<H: Host>(
             result.push(node);
             continue;
         }
-        if let Some(node) = heading(&mut state, true) {
-            result.push(node);
-            continue;
-        }
         let start = state.position;
-        let mut lines = Vec::new();
+        let mut lines = Vec::<Line>::new();
+        let mut heading_depth = None;
         while state.position < state.input.text.len() {
             let line = state.line();
-            if state.text(line).iter().all(|unit| space(*unit))
-                || (!lines.is_empty() && state.starts_block(state.position))
-            {
+            if state.text(line).iter().all(|unit| space(*unit)) {
                 break;
+            }
+            if let Some(first) = lines.first() {
+                if scan::block_indent(state.text(*first)).is_some() {
+                    heading_depth = scan::setext(state.text(line));
+                    if heading_depth.is_some() {
+                        state.position = line.next;
+                        break;
+                    }
+                }
+                if state.starts_block(state.position) {
+                    break;
+                }
             }
             lines.push(line);
             state.position = line.next;
@@ -652,10 +648,19 @@ fn blocks<H: Host>(
                 parts.push(line_break);
             }
         }
+        let mut source = join(parts);
+        let (kind, fields) = if let Some(depth) = heading_depth {
+            let (left, right) = scan::trim_range(&source.text);
+            source.text = source.text[left..right].to_vec();
+            source.offsets = source.offsets[left..=right].to_vec();
+            ("heading", vec![("depth", Value::Number(depth as f64))])
+        } else {
+            ("paragraph", vec![])
+        };
         result.push(Node::text_container(
-            "paragraph",
-            vec![],
-            join(parts),
+            kind,
+            fields,
+            source,
             state.range(start),
         ));
     }

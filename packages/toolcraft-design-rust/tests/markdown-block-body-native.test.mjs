@@ -15,6 +15,18 @@ test("Markdown block construction preserves fence, heading, paragraph and HTML r
   for(const input of cases)for(const offset of [0,17,0.5])compare(parseBlockBody,input,offset);
 });
 
+test("Markdown Setext headings consume paragraphs and preserve indentation and byte ranges",async()=>{
+  const {parseBlockBody}=await load();
+  const cases=[
+    "    foo\n---\n", "\tfoo\n===\n", " \tfoo\n---\n", "foo\n    ---\n",
+    "  Café *🦊\nsuite*\t\n===\n", "Foo  \nBar\n---", "Foo\nBar\n\n---",
+    "Foo\nBar\n- - -", "Foo\n# Bar\n---", "Foo\n```\nBar\n---\n```",
+    "> Foo\n> Bar\n> ===\n", "- first\n\n  Foo\n  Bar\n  ===\n"
+  ];
+  for(const source of cases)for(const newline of ["\n","\r\n","\r"])
+    for(const offset of [0,17,0.5])compare(parseBlockBody,source.split("\n").join(newline),offset);
+});
+
 test("Markdown nested lists, tasks, quotes and alerts retain mapped indentation",async()=>{
   const {parseBlockBody}=await load();
   const cases=[

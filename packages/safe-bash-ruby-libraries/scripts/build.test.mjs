@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { csv, kramdown, rexml, baseline } from '../dist/index.js';
+import { csv, kramdown, rexml, mustache, chunkyPng, baseline } from '../dist/index.js';
 
 test('all Ruby loaders preserve gem bytes and return independently mutable Uint8Arrays', async () => {
   const hash = createHash('sha256');
@@ -28,7 +29,28 @@ test('all Ruby loaders preserve gem bytes and return independently mutable Uint8
     }
     assert.deepEqual(await load(), second);
   }
-  assert.equal(hash.digest('hex'), '9f4a675146f6ff099d788e6b0ae2ab9760470faef96ce56bc8d3fcace8bed4e9');
+  // Original pinned payloads, removing only Mustache's test/ and ChunkyPNG's spec/.
+  // This also preserves the complete original gem specifications byte for byte.
+  assert.equal(hash.digest('hex'), 'fa1ee57c37ba963b85e670ac8f9fd971c57689febfbc2159e583ce05fbd50afe');
+});
+
+for (const [name, version, load, excluded, bytes, retained] of [
+  ['mustache', '1.1.3', mustache.mustache, 'test/', 125914, ['lib/mustache.rb', 'bin/mustache', 'LICENSE', 'README.md']],
+  ['chunky_png', '1.4.0', chunkyPng.chunky_png, 'spec/', 288549, ['lib/chunky_png.rb', 'LICENSE', 'README.md']],
+]) {
+  test(`${name} excludes upstream tests and fixtures from its runtime payload`, async () => {
+    const root = `gems/${name}-${version}/`;
+    const files = await load();
+    assert.ok(![...files.keys()].some(path => path.startsWith(root + excluded)));
+    assert.equal([...files.values()].reduce((total, content) => total + content.byteLength, 0), bytes);
+    for (const path of retained) assert.ok(files.has(root + path), path);
+    assert.ok(files.has(`specifications/${name}-${version}.gemspec`));
+  });
+}
+
+test('excluding upstream tests preserves all bundled license notices', async () => {
+  const licenses = await readFile(new URL('../dist/LICENSES.txt', import.meta.url));
+  assert.equal(createHash('sha256').update(licenses).digest('hex'), '801cabf0c951758e30e88a261b507c2f99c80557c6ba950003d414991771ccb9');
 });
 
 test('Ruby selections carry real gems and share dependency loaders', async () => {

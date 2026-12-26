@@ -34,9 +34,10 @@ for (const [name, pin] of Object.entries(catalog)) {
   const payload = [];
   for (const [path, content] of files) {
     if (path.split('/').some(part => !part || part === '.' || part === '..') || path.includes('\0')) throw new Error(`Invalid gem path: ${name}/${path}`);
-    payload.push([gemRoot + path, content.toBase64()]);
     const filename = path.split('/').at(-1).toLowerCase();
     if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${new TextDecoder().decode(content)}`);
+    if ((name === 'mustache' && path.startsWith('test/')) || (name === 'chunky_png' && path.startsWith('spec/'))) continue;
+    payload.push([gemRoot + path, content.toBase64()]);
   }
   const specification = `Gem::Specification.from_yaml(${literal(yaml)})\n`;
   payload.push([`specifications/${name}-${pin.version}.gemspec`, Buffer.from(specification).toString('base64')]);

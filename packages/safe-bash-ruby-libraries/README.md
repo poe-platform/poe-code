@@ -42,6 +42,6 @@ These gems target the bundled Ruby 4.0.0 WASI runtime. Native extensions and uns
 
 For rubyzip's path-based writer, supply a writable virtual temporary directory and set `TMPDIR` to it. Buffer workflows use `Zip::OutputStream.write_buffer` and `File.binwrite`.
 
-Pinned upstream artifacts are verified with SHA-256 during package build. The bundle retains genuine gem files and specifications and upstream notices in `dist/LICENSES.txt`.
+Pinned upstream artifacts are verified with SHA-256 during package build. The bundle retains genuine runtime files, original gem specifications, and upstream notices in `dist/LICENSES.txt`. Mustache's `test/` and ChunkyPNG's `spec/` trees are excluded from runtime payloads and source-byte accounting.
 
 See [Ruby](../safe-bash-command-ruby/README.md) for runtime limits. [Python libraries](../safe-bash-python-libraries/README.md) and [Node libraries](../safe-bash-node-libraries/README.md) use the same `libraries` and `baseline` pattern with different runtime artifacts.

@@ -2,11 +2,11 @@ import type { Budget } from "./budget.js";
 import { isSandboxLocale, localeTag } from "./intl-locale.js";
 import { createSandboxBox } from "./boxed.js";
 import { sandboxHasProperty } from "./guest-proxy-has.js";
-import { getSandboxPropertyDescriptor } from "./object-model.js";
+import { getSandboxPropertyDescriptor, setSandboxPrototype } from "./object-model.js";
 import { readPropertyDescriptor } from "./accessors.js";
 import { retainValues } from "./resources.js";
 import { sandboxNumber, sandboxString } from "./string-coercion.js";
-import { allocateProducedSandboxValue, type SandboxCallContext, type SandboxValue } from "./values.js";
+import { allocateProducedSandboxValue, type SandboxCallContext, type SandboxObject, type SandboxValue } from "./values.js";
 
 const canonicalLocales = Intl.getCanonicalLocales;
 export type IntlOptionType = readonly string[] | "boolean" | "unicodeType";
@@ -19,7 +19,11 @@ export function readIntlProperty(value: SandboxValue, key: string, budget: Budge
 }
 
 export function intlOptionsObject(value: SandboxValue, budget: Budget): SandboxValue {
-  if (value === undefined) return Object.create(null) as SandboxValue;
+  if (value === undefined) {
+    const options = Object.create(null) as SandboxObject;
+    setSandboxPrototype(options, null);
+    return options;
+  }
   if (value === null) throw new TypeError("Cannot convert null to an object.");
   if (typeof value === "object") return value;
   const box = createSandboxBox(value);

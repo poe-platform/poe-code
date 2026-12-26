@@ -1,3 +1,4 @@
+import {TailCallHandoff} from "../tail-call.js";
 import type { Budget } from "../budget.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { invokeBuiltinClosure } from "../builtin-call.js";
@@ -33,8 +34,8 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
         call: (args, context) => callFunctionMethod(context?.thisValue, name, args, {
           budget: realmBudget.forExecution(context?.execution?.budget ?? realmBudget),
           callClosure: (target, values, stack, thisValue, construct, newTarget, invocation = context) =>
-            invocation?.invokeClosure !== undefined
-              ? invocation.invokeClosure(target, values, thisValue, construct, newTarget, true)
+            !construct ? new TailCallHandoff(target, thisValue, values) : invocation?.invokeClosure !== undefined
+              ? invocation.invokeClosure(target, values, thisValue, construct, newTarget)
               : invokeBuiltinClosure(target, values, invocation?.execution === undefined ? realmBudget : realmBudget.forExecution(invocation.execution.budget),
                 { ...invocation, stack, thisValue, newTarget }, thisValue, construct, newTarget)
         }, context?.stack ?? [], context)

@@ -7,9 +7,9 @@ import { lint } from "./index.js";
 
 describe("function script stress matrix", () => {
   it.each([
-    "function recurse() { return recurse(); } return recurse();",
-    "const recurse = function inner() { return inner(); }; return recurse();"
-  ])("enforces call-depth budgets: %s", async (source) => {
+    "function recurse() { return 1 + recurse(); } return recurse();",
+    "const recurse = function inner() { return 1 + inner(); }; return recurse();"
+  ])("enforces call-depth budgets for non-tail recursion: %s", async (source) => {
     await expect(run(source, { budget: new Budget({ maxCallDepth: 8 }) })).rejects.toMatchObject({
       code: "budgetExceeded",
       budget: "callDepth"

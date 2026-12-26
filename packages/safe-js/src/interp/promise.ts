@@ -1,10 +1,12 @@
+import {invokeRawClosure} from "./values.js";
+import {runCallTrampoline} from "./tail-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
 import { getFunctionRealmPrototype } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
-import { callGuestProxy } from "./guest-proxy-call.js";
+import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { asyncFunctionSuspensionNotifications, asyncFunctionHandlers } from "./async-function-driver.js";
@@ -197,10 +199,11 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
       setSandboxPrototype(pending, targetPrototype, budget);
     try {
       const resolvers = [capability.resolve, capability.reject];
-      const result = guestProxyStates.has(executor)
-        ? callGuestProxy(executor, resolvers, budget, context, undefined)
-        : executor.call(resolvers, { execution: context?.execution, compilation: context?.compilation,
-          stack: context?.stack ?? [], thisValue: undefined });
+      const result = runCallTrampoline({callee: executor, args: resolvers, thisValue: undefined}, target =>
+        guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, { execution: context?.execution, compilation: context?.compilation,
+            stack: context?.stack ?? [], thisValue: target.thisValue }));
       if (executor.async !== true) await result;
       else if (isSandboxPromise(result) && result.synchronousPrefix !== undefined)
         await result.synchronousPrefix;
@@ -453,9 +456,10 @@ async function callPromiseClosure(
         ? coerceThrownValue(value, budget, stack)
         : value
     );
-    let result = guestProxyStates.has(callback)
-      ? callGuestProxy(callback, values, budget, context, thisValue)
-      : callback.call(values, { ...context, stack, thisValue, newTarget: undefined });
+    let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: callback, args: values, thisValue}, target =>
+      guestProxyStates.has(target.callee)
+        ? prepareGuestProxyCall(target.callee, target.args, budget, context, target.thisValue)
+        : invokeRawClosure(target.callee, target.args, { ...context, stack, thisValue: target.thisValue, newTarget: undefined }));
     if (callback.async !== true) result = await result;
     else if (isPromiseLike(result)) result = createSandboxPromise(Promise.resolve(result));
     if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
@@ -539,8 +543,8 @@ function getPromisePrototype(budget: Budget): SandboxObject {
         const invoke = (then: SandboxValue) => {
           if (!isSandboxClosure(then))
             throw new TypeError("Promise.catch requires a callable then.");
-          if (guestProxyStates.has(then)) return callGuestProxy(then, [undefined, onRejected], budget, context, target);
-          return then.call([undefined, onRejected], {
+          if (guestProxyStates.has(then)) return prepareGuestProxyCall(then, [undefined, onRejected], budget, context, target);
+          return invokeRawClosure(then, [undefined, onRejected], {
             ...context,
             stack: context?.stack ?? [],
             thisValue: target,
@@ -569,8 +573,8 @@ function getPromisePrototype(budget: Budget): SandboxObject {
             ? (["fulfilled", "rejected"] as const).map(action =>
                 createPromiseFinallyHandler({kind: "callback", action, callback: onFinally, constructor, prototype}, budget, context))
             : [onFinally, onFinally];
-          if (guestProxyStates.has(then)) return callGuestProxy(then, handlers, budget, context, target);
-          return then.call(handlers, {
+          if (guestProxyStates.has(then)) return prepareGuestProxyCall(then, handlers, budget, context, target);
+          return invokeRawClosure(then, handlers, {
             ...context,
             stack: context?.stack ?? [],
             thisValue: target,
@@ -1212,9 +1216,10 @@ function callInPromiseJob(
     if (thenable !== undefined) delete thenable.queued;
     if (continuation !== undefined) continuation.phase = "running";
     try {
-      let result = guestProxyStates.has(handler)
-        ? callGuestProxy(handler, args, budget ?? new Budget(), context, thisValue)
-        : handler.call(args, { ...context, stack: [], thisValue, newTarget: undefined });
+      let result: SandboxValue | Promise<SandboxValue> = runCallTrampoline({callee: handler, args, thisValue}, target =>
+        guestProxyStates.has(target.callee)
+          ? prepareGuestProxyCall(target.callee, target.args, budget ?? new Budget(), context, target.thisValue)
+          : invokeRawClosure(target.callee, target.args, { ...context, stack: [], thisValue: target.thisValue, newTarget: undefined }));
       if (handler.async !== true) result = await result;
       if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
         await result.synchronousPrefix;
@@ -1355,9 +1360,7 @@ function getThenable(
     if (getter === undefined) return undefined;
     const result =
       budget === undefined
-        ? guestProxyStates.has(getter)
-          ? callGuestProxy(getter, [], new Budget(), context, value)
-          : getter.call([], { stack: [], thisValue: value })
+        ? invokeBuiltinClosure(getter, [], new Budget(), context, value)
         : callPromiseClosure(getter, [], value, budget, context);
     return Promise.resolve(result).then((then) => (isSandboxClosure(then) ? then : undefined));
   }

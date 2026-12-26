@@ -1,3 +1,4 @@
+import {runCallTrampoline, type InvocationResult} from "../tail-call.js";
 import {
   createSandboxClosure,
   isSandboxClosure,
@@ -34,7 +35,7 @@ export type FunctionMethodOptions = {
     construct?: boolean,
     newTarget?: SandboxClosure,
     context?: SandboxCallContext
-  ) => Promise<SandboxValue> | SandboxValue;
+  ) => Promise<InvocationResult> | InvocationResult;
 };
 
 type FunctionMethodName = "apply" | "bind" | "call" | "toString";
@@ -92,7 +93,7 @@ export function callFunctionMethod(
   options: FunctionMethodOptions,
   stack: readonly string[],
   context?: SandboxCallContext
-): Promise<SandboxValue> | SandboxValue {
+): Promise<InvocationResult> | InvocationResult {
   if (!isSandboxClosure(target)) {
     throw new TypeError(`Function#${methodName} requires a callable receiver.`);
   }
@@ -181,7 +182,7 @@ export function callFunctionMethod(
       stack,
       thisValue: context?.thisValue,
       invokeClosure: context?.invokeClosure ?? ((callee, values, receiver) =>
-        Promise.resolve(options.callClosure(callee, values, stack, receiver)))
+        Promise.resolve(runCallTrampoline({callee, args: values, thisValue: receiver}, target => options.callClosure(target.callee, target.args, stack, target.thisValue))))
     };
     const read = (value: SandboxValue, key: PropertyKey) => {
       if (context?.getProperty !== undefined) return context.getProperty(value, key);

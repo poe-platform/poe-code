@@ -41,8 +41,8 @@ describe("run", () => {
     await expect(run("return " + "true ? 1 : ".repeat(300) + "0", { filename: "branches.ajs" })).resolves.toMatchObject({ ok: true, returnValue: 1 });
   });
 
-  it("rejects unbounded recursion with a configured call-depth guard", async () => {
-    await expect(run("function loop() { return loop(); } return loop();", {
+  it("rejects non-tail recursion with a configured call-depth guard", async () => {
+    await expect(run("function loop() { return 1 + loop(); } return loop();", {
       budget: new Budget({ maxCallDepth: 16 })
     })).rejects.toMatchObject({
       name: "SandboxError",
@@ -1368,7 +1368,7 @@ try {
       run(
         [
           "function a() { return b(); }",
-          "function b() { return c(); }",
+          "function b() { return 1 + c(); }",
           "function c() { return missing; }",
           "return a();"
         ].join("\n")

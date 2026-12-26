@@ -91,9 +91,9 @@ describe("budget integration", () => {
     );
   });
 
-  it("allows recursion at maxCallDepth and rejects one deeper call", async () => {
+  it("allows non-tail recursion at maxCallDepth and rejects one deeper call", async () => {
     await expect(
-      run("const recur = n => n === 0 ? 0 : recur(n - 1); return recur(3)", {
+      run("const recur = n => n === 0 ? 0 : 0 + recur(n - 1); return recur(3)", {
         budget: new Budget({
           maxCallDepth: 4
         })
@@ -104,7 +104,7 @@ describe("budget integration", () => {
     });
 
     await expectSandboxBudgetError(
-      "const recur = n => n === 0 ? 0 : recur(n - 1); return recur(4)",
+      "const recur = n => n === 0 ? 0 : 0 + recur(n - 1); return recur(4)",
       {
         budget: new Budget({
           maxCallDepth: 4

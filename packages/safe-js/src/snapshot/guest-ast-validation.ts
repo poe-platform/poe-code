@@ -324,6 +324,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
       const constructor = classNode?.body.body.find((element): element is Extract<import("../parse.js").ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor");
       const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.value.nodeId;
+      if ((invocation.constructThis !== undefined || invocation.construction !== undefined) &&
+          expected?.kind !== "new" && !(expected?.kind === "call" && expected.superCall === true))
+        throw new TypeError("Unexpected tail construction adapter.");
+      if (classNode !== undefined && invocation.tail === true) throw new TypeError("Tail calls cannot construct classes.");
       if (classNode !== undefined) {
         const constructionRef = (child.environment as {construction?: {id: number}} | undefined)?.construction;
         const construction = constructionRef === undefined ? undefined : heap[String(constructionRef.id)] as {kind: string; constructor: {id: number}; thisScope: {id: number}};
@@ -345,7 +349,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       const parameters = (child.syncFrame as {parameters?: {args: {id: number}}} | undefined)?.parameters;
       if (parameters !== undefined) {
         const caller = invocation.args as {id: number};
-        if (expected?.kind === "tagged") {
+        if (expected?.kind === "tagged" && invocation.tail !== true) {
           const args = (heap[String(parameters.args.id)] as {items: unknown[]}).items;
           const substitutions = (heap[String(caller.id)] as {items: unknown[]}).items;
           const template = heap[String((args[0] as {id?: number})?.id)] as {templateNodeId?: number} | undefined;
@@ -371,7 +375,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (args.items[0] !== source.body || compiled?.kind !== "eval" ||
             (child.executionRoot as {strict: boolean}).strict !== compiled.strict || scope.functionBoundary !== compiled.strict)
           throw new TypeError("Invalid eval frame source or strictness.");
-        const direct = expected?.kind === "call" && expected.directEval && callee?.realm === record.realm;
+        const direct = invocation.tail !== true && expected?.kind === "call" && expected.directEval && callee?.realm === record.realm;
         const parent = heap[String(parentId)] as {globalEnvironment?: boolean; parent: {id?: number}};
         if (scope.parent.id !== parentId || (direct ? parentId !== (record.suspendedScope as {id: number}).id
             : callee?.globalScope !== undefined ? (callee.globalScope as {id: number}).id !== parentId
@@ -384,15 +388,15 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const next = expected.kind === "spread" ? true : expected.kind === "for-of" ? expression.phase === "next"
           : expression.phase === "await" && (expression.completion as {type: string}).type === "normal";
         if ((expected.kind === "spread" ? false : expected.kind === "for-of" ? expression.phase !== "next" && expression.phase !== "close" : expression.phase !== "await" && expression.phase !== "close") || iterator.kind !== "guest" ||
-            iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
-            (next && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)
+            (invocation.tail !== true && (iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
+            (next && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)))
           throw new TypeError("Invalid iterator operation frame owner.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of" && expected?.kind !== "yield-delegate" && expected?.kind !== "spread") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
           (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
-            (expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
-          evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
+            (invocation.tail !== true && expected.kind !== "call" && expected.kind !== "tagged" && expected.kind !== "for-of" && expected.kind !== "yield-delegate" && expected.kind !== "spread") || (invocation.thisValue as {id?: number})?.id !== (invocation.frame as {id: number}).id :
+          evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || (invocation.tail !== true && expected.kind !== "call") :
             (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && !(expected.kind === "call" && expected.superCall === true)))) || child.astNodeId !== calleeNodeId ||
             (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
             (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id) ||

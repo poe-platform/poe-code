@@ -1493,9 +1493,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             fields(expression, ["kind", "value", "values", "iterator", "call"]);
             reference(expression.values, ["array"]);
             const call = record(expression.call);
-            fields(call, ["callee", "thisValue", "args", "frame"]);
+            fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+              if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
             callable(call.callee);
-            if (array(reference(call.args, ["array"]).items).length !== 0) throw new TypeError("Invalid spread iterator arguments.");
+            if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid spread iterator arguments.");
             const frame = reference(call.frame, ["guest-generator"]);
             if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
               throw new TypeError("Invalid spread iterator frame.");
@@ -1512,12 +1513,13 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.call !== undefined) {
                 if (expression.phase === "return" || expression.awaitState !== undefined) throw new TypeError("Invalid delegated call phase.");
                 const call = record(expression.call);
-                fields(call, ["callee", "thisValue", "args", "frame"]);
+                fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+              if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
                 callable(call.callee);
                 const args = array(reference(call.args, ["array"]).items);
-                if (expression.phase === "close" ? args.length !== 0 : args.length !== 1)
+                if (call.tail !== true && (expression.phase === "close" ? args.length !== 0 : args.length !== 1))
                   throw new TypeError("Invalid delegated call arguments.");
-                if (expression.phase !== "close" && !Object.is(args[0], completion.value)) {
+                if (call.tail !== true && expression.phase !== "close" && !Object.is(args[0], completion.value)) {
                   const actual = record(args[0]);
                   const expected = record(completion.value);
                   const entries = Object.entries(expected);
@@ -1555,9 +1557,10 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
-              fields(call, ["callee", "thisValue", "args", "frame"]);
+              fields(call, ["callee", "thisValue", "args", "frame"], ["tail"]);
+              if (call.tail !== undefined && call.tail !== true) throw new TypeError("Invalid tail invocation.");
               callable(call.callee);
-              if (array(reference(call.args, ["array"]).items).length !== 0) throw new TypeError("Invalid iterator call arguments.");
+              if (array(reference(call.args, ["array"]).items).length !== 0 && call.tail !== true) throw new TypeError("Invalid iterator call arguments.");
               const frame = reference(call.frame, ["guest-generator"]);
               if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
                 throw new TypeError("Invalid iterator call frame.");
@@ -1675,7 +1678,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           integer(expression.index);
           reference(expression.values, ["array", "guest-array"]);
         } else if (expression.kind === "call" || expression.kind === "new" || expression.kind === "tagged") {
-          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame"]);
+          fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame", "tail", "constructThis", "construction"]);
+          if (expression.tail !== undefined && (expression.tail !== true || expression.frame === undefined))
+            throw new TypeError("Invalid tail invocation.");
+          if (expression.constructThis !== undefined || expression.construction !== undefined) {
+            if (expression.tail !== true || (expression.constructThis !== undefined && expression.construction !== undefined))
+              throw new TypeError("Invalid tail construction continuation.");
+            if (expression.constructThis !== undefined) reference(expression.constructThis, ["guest-object", "object"]);
+            if (expression.construction !== undefined) reference(expression.construction, ["construction-environment"]);
+          }
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator"]);
             if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")

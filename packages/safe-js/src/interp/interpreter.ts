@@ -1,3 +1,5 @@
+import {invokeRawClosure} from "./values.js";
+import {TailCallHandoff, runCallTrampoline, type InvocationResult} from "./tail-call.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
 import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
 import { generatorMethods } from "./generator-prototypes.js";
@@ -9,7 +11,7 @@ import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
 import { activeFunctionRealmPrototypes, functionRealms, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
-import { getIntrinsicIdentity, getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
+import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
 import { hoistedVarDeclarations } from "../parse/bindings.js";
@@ -133,7 +135,7 @@ import {
 import { getFunctionMember, type FunctionMethodOptions } from "./methods/function.js";
 import { createIntrinsicArray, createIntrinsicObject, getBoxedPrototype, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, isDefaultArrayMethod, isDefaultBoxedMethod, isGuestClosure, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { guestProxyStates } from "./guest-proxy.js";
-import { callGuestProxy } from "./guest-proxy-call.js";
+import { prepareGuestProxyCall } from "./guest-proxy-call.js";
 import { constructGuestProxy } from "./guest-proxy-construct.js";
 import { sandboxDeleteProperty } from "./guest-proxy-delete.js";
 import { sandboxHasProperty } from "./guest-proxy-has.js";
@@ -787,7 +789,9 @@ export async function evaluateNode(
     const result = node.type === "Identifier" && onReference !== undefined
       ? await evaluateIdentifier(node, evaluationContext, onReference)
       : await handler(node as never, evaluationContext);
-    const transient = "hasValue" in result && result.hasValue ? result.value : undefined;
+    const tail = result.kind === "error" ? undefined : result.tailCall;
+    const transient = tail === undefined ? ("hasValue" in result && result.hasValue ? result.value : undefined)
+      : [tail.callee, tail.thisValue, ...tail.args];
     reconcileDataBudget(
       context.budget,
       context.stats,
@@ -1153,12 +1157,15 @@ async function evaluateTaggedTemplateExpression(
       const values = await evaluateCallArguments(node.quasi.expressions, context, call.state);
       if (!values.ok) return values.result;
       if (!isSandboxClosure(tag)) throw new TypeError("Tagged template tag must be a function.");
+      if (context.tailCalls?.has(node) && call.state.frame === undefined)
+        return {kind: "return", hasValue: false, value: undefined,
+          tailCall: new TailCallHandoff(tag, receiver, [templateObject(node.quasi, context.budget), ...values.value], node)};
       return {
         kind: "normal", hasValue: true,
         value: await invokeSandboxClosure(tag,
-          [templateObject(node.quasi, context.budget), ...values.value], context,
+          (call.state.tail ? values.value : [templateObject(node.quasi, context.budget), ...values.value]), context,
           [...context.callStack, formatStackFrame(node, tag.name)], node.span, receiver, false, undefined, false,
-          call.executeSyncFrame, call.state.frame)
+          call.executeSyncFrame, call.state.frame, node, call.state)
       };
     } finally { release(); }
   };
@@ -2369,7 +2376,7 @@ async function evaluateForOfIterator(
         try {
           return await invokeSandboxClosure(call.callee, call.args, callContext,
             [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
-            false, undefined, false, createCallFrameExecutor(node, call.callee, callContext, call), call.frame);
+            false, undefined, false, createCallFrameExecutor(node, call.callee, callContext, call), call.frame, node, call);
         } finally {delete step.call;}
       };
     }
@@ -3153,7 +3160,7 @@ async function evaluateYieldDelegate(
       try {
         return await invokeSandboxClosure(call.callee, call.args, context,
           [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
-          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame);
+          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
       } finally {delete state.call;}
     };
   if (context.asyncGeneratorFrame !== undefined && iterator.resumeAwait !== undefined)
@@ -3637,16 +3644,16 @@ async function evaluateCallExpression(
     const construction = context.functionEnvironment?.construction;
     if (construction === undefined)
       throw new ReferenceError("Super constructor binding is unavailable.");
-    const call = createCallContinuation(node, undefined, context);
+    const call = createCallContinuation(node, undefined, context, restored?.kind === "call" ? restored.thisValue : undefined);
     const args = await evaluateCallArguments(node.arguments, call.context, call.state);
     if (!args.ok) return args.result;
     const callee = restored?.kind === "call" && restored.frame !== undefined ? restored.callee : construction.superConstructor();
-    if (!isSandboxClosure(callee) || callee.construct === undefined) throw new TypeError("Super constructor is not a constructor.");
-    const resolved = createCallContinuation(node, callee, context);
+    if (!isSandboxClosure(callee) || (callee.construct === undefined && call.state.tail !== true)) throw new TypeError("Super constructor is not a constructor.");
+    const resolved = createCallContinuation(node, callee, context, call.state.thisValue);
     resolved.state.args = args.value;
     const stack = [...context.callStack, formatStackFrame(node, callee.name ?? "super")];
     const receiver = await invokeSandboxClosure(callee, args.value, resolved.context, stack, node.span,
-      undefined, true, context.functionEnvironment?.newTarget, false, resolved.executeSyncFrame, resolved.state.frame);
+      resolved.state.thisValue, true, context.functionEnvironment?.newTarget, false, resolved.executeSyncFrame, resolved.state.frame, node, resolved.state);
     return { kind: "normal", hasValue: true, value: await construction.initializeThis(receiver) };
   }
   if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
@@ -3745,7 +3752,9 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     const origin = registerGeneratorOrigin(generator, root, scope, {...evaluationContext, scope: parent});
     origin.syncFrame = {stack: [...context.callStack]};
     origin.executionRoot = {script: true, strict: parsed.strict};
-    value = await executeSyncFrame(generator);
+    const evaluated = await executeSyncFrame(generator);
+    if (evaluated instanceof TailCallHandoff) throw new TypeError("Invalid eval tail completion.");
+    value = evaluated;
     return value;
   } finally {release();}
 }
@@ -3763,13 +3772,13 @@ async function evaluateNewExpression(
   }
 
   const name = getConstructorName(node.callee);
-  const call = createCallContinuation(node, callee.value, context);
+  const call = createCallContinuation(node, callee.value, context, restored?.kind === "new" ? restored.thisValue : undefined);
   context = call.context;
   const args = await evaluateCallArguments(node.arguments, context, call.state);
   if (!args.ok) {
     return args.result;
   }
-  if (!isSandboxClosure(callee.value) || callee.value.construct === undefined) {
+  if (!isSandboxClosure(callee.value) || (callee.value.construct === undefined && call.state.tail !== true)) {
     throw new TypeError(`${name} is not a constructor.`);
   }
 
@@ -3783,12 +3792,12 @@ async function evaluateNewExpression(
       context,
       stack,
       node.span,
-      undefined,
+      call.state.thisValue,
       true,
       undefined,
       false,
       call.executeSyncFrame,
-      call.state.frame
+      call.state.frame, node, call.state
     )
   };
 }
@@ -3975,6 +3984,11 @@ async function evaluateMemberCallExpression(
       ...reference,
       property: await toPropertyKey(reference.property, context.budget, createCoercionContext(context))
     };
+
+    if (context.tailCalls?.has(node)) {
+      const receiver = member.superReceiver === undefined ? member.object : member.superReceiver.value;
+      return evaluateResolvedCallExpression(node, await getPropertyValue(member.object, member.property, context, receiver), context, receiver);
+    }
 
     if (context.generatorYield !== undefined && node.arguments.some(argument => (argument.type === "SpreadElement" && context.checkpointRoot !== undefined) || containsResumeTarget(argument.type === "SpreadElement" ? argument.argument : argument))) {
       if (member.superReceiver === undefined && Array.isArray(member.object) &&
@@ -4936,6 +4950,8 @@ async function evaluateResolvedCallExpression(
   // the binding again when a saved call resumes.
   const directEval = node.callee.type === "Identifier" && node.callee.name === "eval" &&
     node.optional !== true && isRealmEval(callee, context.budget);
+  if (context.tailCalls?.has(node) && !directEval && call.state.frame === undefined)
+    return {kind: "return", hasValue: false, value: undefined, tailCall: new TailCallHandoff(callee, thisValue, args.value, node)};
   return {
     kind: "normal",
     hasValue: true,
@@ -4951,7 +4967,7 @@ async function evaluateResolvedCallExpression(
       directEval,
       call.executeSyncFrame,
       call.state.frame,
-      node
+      node, call.state
     )
   };
 }
@@ -5035,87 +5051,98 @@ async function invokeSandboxClosure(
   directEval = false,
   executeSyncFrame?: SandboxCallContext["executeSyncFrame"],
   frame?: SandboxValue,
-  callNode?: CallExpression
+  callNode?: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement,
+  callState?: {callee: SandboxValue; thisValue: SandboxValue; args: SandboxValue; frame?: SandboxValue; tail?: true; constructThis?: SandboxValue; construction?: SandboxValue}
 ): Promise<SandboxValue> {
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
-  const realm = functionRealms.get(callee);
-  const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
-    ? intrinsicRealmContexts.get(realm) : undefined;
-  const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
-
+  let construction = callState?.construction;
+  let constructThis = callState?.constructThis;
   try {
-    if (guestProxyStates.has(callee)) {
-      const callContext = { ...createCoercionContext(context), stack };
-      return await (construct
-        ? constructGuestProxy(callee, args, context.budget, callContext, newTarget ?? callee)
-        : callGuestProxy(callee, args, context.budget, callContext, thisValue));
-    }
-    const invoke = construct ? callee.construct : callee.call;
-    if (invoke === undefined) throw new TypeError("Value is not a constructor.");
-    let result = frame === undefined ? Reflect.apply(invoke, undefined, [
-      args,
-      {
-        execution: context,
-        stack,
-        thisValue,
-        executeSyncFrame,
-        shouldCheckpoint: context.shouldCheckpoint,
-        newTarget: construct ? newTarget ?? callee : undefined,
-        evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm, executeSyncFrame),
-        createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
-          compileGuestDynamicFunction(context, kind, parameters, body, realm),
-        compilation: context.compilation,
-        getProperty: (value: SandboxValue, property: string | number) =>
-          getPropertyValue(value, property, context),
-        reconcileData: (value: SandboxValue) =>
-          reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
-        invokeClosure: (
-          closure: SandboxClosure,
-          argumentsList: readonly SandboxValue[],
-          receiver: SandboxValue,
-          asConstructor?: boolean,
-          target?: SandboxClosure,
-          forwardCall?: true
-        ) => {
-          // These builtins finish their own work before invoking the target.
-          // Save that invocation in the existing call slot so argument getters
-          // and binding work do not have to run again after a checkpoint.
-          if (forwardCall && callNode !== undefined && !construct && !asConstructor &&
-              getIntrinsicIdentity(closure) !== '["eval"]') {
-            const call = createCallContinuation(callNode, closure, context, receiver);
-            call.state.args = [...argumentsList];
-            call.state.index = callNode.arguments.length;
-            return invokeSandboxClosure(closure, call.state.args, call.context, stack, span, receiver,
-              false, undefined, false, call.executeSyncFrame, call.state.frame, callNode);
-          }
-          return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
-        },
-        ...(span === undefined ? {} : { span })
+    return await runCallTrampoline({callee, args, thisValue, constructThis, construction}, async (target, hop) => {
+      const {callee, args, thisValue} = target;
+      const constructing = hop === 0 && construct && callState?.tail !== true;
+      const realm = functionRealms.get(callee);
+      const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
+        ? intrinsicRealmContexts.get(realm) : undefined;
+      const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
+
+      try {
+        if (guestProxyStates.has(callee)) {
+          const callContext = { ...createCoercionContext(context), stack };
+          return await (constructing
+            ? constructGuestProxy(callee, args, context.budget, callContext, newTarget ?? callee)
+            : prepareGuestProxyCall(callee, args, context.budget, callContext, thisValue));
+        }
+        let result = frame === undefined ? invokeRawClosure(callee, args,
+          {
+            execution: context,
+            stack,
+            thisValue,
+            executeSyncFrame,
+            shouldCheckpoint: context.shouldCheckpoint,
+            newTarget: constructing ? newTarget ?? callee : undefined,
+            evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, hop === 0 && directEval && callState?.tail !== true, realm, executeSyncFrame),
+            createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
+              compileGuestDynamicFunction(context, kind, parameters, body, realm),
+            compilation: context.compilation,
+            getProperty: (value: SandboxValue, property: PropertyKey) =>
+              getPropertyValue(value, property, context),
+            reconcileData: (value: SandboxValue) =>
+              reconcileDataBudget(context.budget, context.stats, context.scope, value, context.compilation, context.compilation?.parent),
+            invokeClosure: (
+              closure: SandboxClosure,
+              argumentsList: readonly SandboxValue[],
+              receiver: SandboxValue,
+              asConstructor?: boolean,
+              target?: SandboxClosure
+            ) => {
+              return invokeSandboxClosure(closure, argumentsList, context, stack, span, receiver, asConstructor, target);
+            },
+            ...(span === undefined ? {} : { span })
+          }, constructing) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
+          ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
+
+        if (result instanceof Promise && releaseScope === undefined)
+          releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
+
+        if (result instanceof Promise) result = await result;
+        if (result instanceof TailCallHandoff) return result;
+        if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
+          await result.synchronousPrefix;
+        }
+
+        return !constructing && callee.async === true
+          ? normalizeClosureResult(
+              wrapHostResult(result, stack, callee.sandbox === true, errorBudget),
+              context.budget
+            )
+          : await wrapHostResult(result, stack, callee.sandbox === true, errorBudget);
+      } catch (error) {
+        if (isFatalSandboxError(error)) {
+          throw error;
+        }
+
+        throw captureException(error, stack, callee.sandbox === true, errorBudget);
       }
-    ]) : isSandboxGenerator(frame) && executeSyncFrame !== undefined
-      ? executeSyncFrame(frame) : Promise.reject(new TypeError("Invalid synchronous call frame."));
-
-    if (result instanceof Promise)
-      releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
-
-    if (callee.async === true && executeSyncFrame !== undefined && result instanceof Promise) result = await result;
-    if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
-      await result.synchronousPrefix;
-    }
-
-    return !construct && callee.async === true
-      ? normalizeClosureResult(
-          wrapHostResult(result, stack, callee.sandbox === true, errorBudget),
-          context.budget
-        )
-      : await wrapHostResult(result, stack, callee.sandbox === true, errorBudget);
+    }, next => {
+      frame = undefined;
+      constructThis ??= next.constructThis;
+      construction ??= next.construction;
+      if (next.node !== undefined) stack = [...stack.slice(0, -1), formatStackFrame(next.node, next.callee.name)];
+      if (callState !== undefined && callNode !== undefined) {
+        Object.assign(callState, {callee: next.callee, thisValue: next.thisValue, args: next.args, tail: true});
+        if (constructThis !== undefined) callState.constructThis = constructThis;
+        if (construction !== undefined) callState.construction = construction;
+        delete callState.frame;
+        executeSyncFrame = createCallFrameExecutor(callNode, next.callee, context, callState);
+      } else executeSyncFrame = undefined;
+    });
   } catch (error) {
-    if (isFatalSandboxError(error)) {
-      throw error;
-    }
-
-    throw captureException(error, stack, callee.sandbox === true, errorBudget);
+    if (isFatalSandboxError(error) || construction === undefined) throw error;
+    const constructor = constructionStates.get(construction as object)?.constructor;
+    const realm = constructor === undefined ? undefined : functionRealms.get(constructor);
+    throw captureException(error, stack, true, realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget);
   } finally {
     releaseScope?.();
     leaveCall();
@@ -5133,7 +5160,7 @@ function createCallContinuation(
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
   if (restored !== undefined && ((restored.kind !== "call" && restored.kind !== "new" && restored.kind !== "tagged") || restored.kind !== kind || !Array.isArray(restored.args)))
     throw new TypeError("Invalid call expression continuation.");
-  const state: Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "call" | "new" | "tagged"}> & {args: SandboxValue[]} = { kind, callee, thisValue,
+  const state: Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "call" | "new" | "tagged"}> & {args: SandboxValue[]} = { ...restored, kind, callee, thisValue,
     frame: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.frame : undefined,
     args: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.args as SandboxValue[] : [],
     index: restored?.kind === "call" || restored?.kind === "new" || restored?.kind === "tagged" ? restored.index : 0 };
@@ -5147,10 +5174,10 @@ function createCallFrameExecutor(
   node: CallExpression | NewExpression | TaggedTemplateExpression | ForOfStatement | YieldExpression | SpreadElement,
   callee: SandboxValue,
   context: EvaluationContext,
-  state: {frame?: SandboxValue; index?: number}
+  state: {frame?: SandboxValue; index?: number; tail?: true}
 ): SandboxCallContext["executeSyncFrame"] {
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
-  const construct = node.type === "NewExpression" || (node.type === "CallExpression" && node.callee.type === "Super");
+  const construct = state.tail !== true && (node.type === "NewExpression" || (node.type === "CallExpression" && node.callee.type === "Super"));
   const classOrigin = construct && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
   const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
@@ -5159,7 +5186,7 @@ function createCallFrameExecutor(
   const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.has(callee);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || (!evalCall && !generatorCall && functionNode === undefined)
-    ? undefined : async (frame: SandboxGenerator, initialCompletion?: import("./generator.js").GeneratorCompletion): Promise<SandboxValue> => {
+    ? undefined : async (frame: SandboxGenerator, initialCompletion?: import("./generator.js").GeneratorCompletion): Promise<InvocationResult> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       const frameOrigin = getGeneratorOrigin(frame);
       const asyncPrefix = frameOrigin?.asyncFunction === true;
@@ -5195,11 +5222,13 @@ function createCallFrameExecutor(
               const construction = getGeneratorOrigin(frame)?.environment?.construction;
               const state = construction === undefined ? undefined : constructionStates.get(construction);
               if (state === undefined) throw new TypeError("Missing class construction state.");
-              result.value = finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
-            } else if (construct && (typeof result.value !== "object" || result.value === null)) {
+              if (result.value instanceof TailCallHandoff) result.value.construction = construction as unknown as SandboxValue;
+              else result.value = finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
+            } else if (construct && (result.value instanceof TailCallHandoff || typeof result.value !== "object" || result.value === null)) {
               const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
               if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");
-              result.value = receiver.value;
+              if (result.value instanceof TailCallHandoff) result.value.constructThis = receiver.value;
+              else result.value = receiver.value;
             }
             return result;
           }
@@ -5225,7 +5254,7 @@ function createCallFrameExecutor(
           const result = await advanceFrame();
           return allocateProducedSandboxValue((result.yieldedResult ?? createIteratorResult(result.value as SandboxValue, result.done === true, budget)) as SandboxValue, budget);
         }
-        if (!asyncPrefix) return (await advanceFrame()).value as SandboxValue;
+        if (!asyncPrefix) return (await advanceFrame()).value as InvocationResult;
         const callContext = {...createCoercionContext(context), stack: frameOrigin!.syncFrame!.stack};
         const promise = startAsyncFunction(async (_onSuspend, driver) => {
           driver.generator = frame;
@@ -5325,7 +5354,7 @@ async function evaluateSpreadElement(
       try {
         return await invokeSandboxClosure(call.callee, call.args, context,
           [...context.callStack, formatStackFrame(node, call.callee.name)], node.span, call.thisValue,
-          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame);
+          false, undefined, false, createCallFrameExecutor(node, call.callee, context, call), call.frame, node, call);
       } finally {delete state.call;}
     };
   const release = retainValues(context.budget, () => [value.value, iterator.retainedValue, ...spreadValues]);

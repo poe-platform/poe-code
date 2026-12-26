@@ -1,3 +1,5 @@
+import {runCallTrampoline, type InvocationResult} from "./tail-call.js";
+import {invokeBuiltinClosure} from "./builtin-call.js";
 import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
 import { createTrackedProxy } from "../platform/types.js";
@@ -64,7 +66,7 @@ import { isSandboxDurationFormat, durationFormatState } from "./intl-durationfor
 import { createRawJson, isRawJson } from "./raw-json.js";
 import { boxedDataProperties, boxedValue, createSandboxBox, isSandboxBox, nativeBoxedValue } from "./boxed.js";
 import { hostObjectPrototypeRoot, hostObjectGuestRoot, getHostObjectSymbolKeys, getHostObjectKeys, getHostObjectMember, hasHostObjectMember, measureHostObjectData, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
-import type { Budget, CompileOwner, CompileTicket } from "./budget.js";
+import {Budget, type CompileOwner, type CompileTicket} from "./budget.js";
 import { types as nodeTypes } from "#safe-js-platform";
 import { nativePromiseDataProperties } from "./native-promise-properties.js";
 import { CompileScope, RegexCompileGuard, regexCompiledData } from "./regex/compile-guard.js";
@@ -245,7 +247,7 @@ export type SandboxRegex = {
 
 export type SandboxCallContext = {
   readonly execution?: import("./async.js").AsyncEvaluationContext;
-  readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<SandboxValue>;
+  readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<import("./tail-call.js").InvocationResult>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;
@@ -273,9 +275,7 @@ export type SandboxCallContext = {
     args: readonly SandboxValue[],
     thisValue: SandboxValue,
     construct?: boolean,
-    newTarget?: SandboxClosure,
-    // Argument preparation is complete and the caller only forwards the result.
-    forwardCall?: true
+    newTarget?: SandboxClosure
   ) => Promise<SandboxValue>;
 };
 
@@ -353,6 +353,17 @@ type CopyState<TValue> = {
   structuredClone?: boolean;
 };
 
+export type ClosureOperation = (args: readonly SandboxValue[], context?: SandboxCallContext) => InvocationResult | Promise<InvocationResult>;
+// Key by the exposed operation so copying a closure's call/construct methods
+// during restoration keeps the same raw operation, without nesting drivers.
+const rawClosureOperations = new WeakMap<ClosureOperation, ClosureOperation>();
+
+export function invokeRawClosure(closure: SandboxClosure, args: readonly SandboxValue[], context?: SandboxCallContext, construct = false): InvocationResult | Promise<InvocationResult> {
+  const operation = construct ? closure.construct : closure.call;
+  if (operation === undefined) throw new TypeError("Value is not a constructor.");
+  return (rawClosureOperations.get(operation) ?? operation)(args, context);
+}
+
 export function createSandboxClosure(input: {
   sourceRange?: FunctionSource;
   guest?: boolean;
@@ -364,29 +375,42 @@ export function createSandboxClosure(input: {
   call: (
     args: readonly SandboxValue[],
     context?: SandboxCallContext
-  ) => SandboxValue | Promise<SandboxValue>;
+  ) => import("./tail-call.js").InvocationResult | Promise<import("./tail-call.js").InvocationResult>;
   construct?: (
     args: readonly SandboxValue[],
     context?: SandboxCallContext
-  ) => SandboxValue | Promise<SandboxValue>;
+  ) => import("./tail-call.js").InvocationResult | Promise<import("./tail-call.js").InvocationResult>;
   name?: string;
   length?: number;
   properties?: SandboxObject | ((closure: SandboxClosure) => SandboxObject);
   retainedValues?: () => Iterable<SandboxValue>;
 }): SandboxClosure {
+  const invoke = (args: readonly SandboxValue[], context?: SandboxCallContext, construct = false) =>
+    runCallTrampoline({callee: closure, args, thisValue: context?.thisValue}, (target, hop) => {
+      const invocation = hop === 0 ? context : {...context, stack: context?.stack ?? [], thisValue: target.thisValue,
+        newTarget: undefined, executeSyncFrame: undefined};
+      if (guestProxyStates.has(target.callee)) {
+        const realm = functionRealms.get(target.callee);
+        const budget = context?.execution?.budget ?? (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? new Budget();
+        return invokeBuiltinClosure(target.callee, target.args, budget, invocation, target.thisValue, hop === 0 && construct, invocation?.newTarget);
+      }
+      return invokeRawClosure(target.callee, target.args, invocation, hop === 0 && construct);
+    });
   const closure = {
     kind: "fn" as const,
-    call: (args: readonly SandboxValue[], context?: SandboxCallContext) =>
-      invokeCancelableClosure(closure, input.call, args, context),
+    call: (args: readonly SandboxValue[], context?: SandboxCallContext) => invoke(args, context),
     name: input.name,
-    ...(input.construct === undefined
-      ? {}
-      : {
-          construct: (args: readonly SandboxValue[], context?: SandboxCallContext) =>
-            invokeCancelableClosure(closure, input.construct!, args, context, true)
-        }),
+    ...(input.construct === undefined ? {} : {
+      construct: (args: readonly SandboxValue[], context?: SandboxCallContext) => invoke(args, context, true)
+    }),
     ...(input.async === true ? { async: true as const } : {})
   } as SandboxClosure;
+  const call = rawClosureOperations.get(input.call) ?? input.call;
+  rawClosureOperations.set(closure.call, (args, context) => invokeCancelableClosure(closure, call, args, context));
+  if (input.construct !== undefined) {
+    const construct = rawClosureOperations.get(input.construct) ?? input.construct;
+    rawClosureOperations.set(closure.construct!, (args, context) => invokeCancelableClosure(closure, construct, args, context, true));
+  }
 
   Object.defineProperty(closure, sandboxClosureBrand, {
     enumerable: false,
@@ -1779,6 +1803,8 @@ function measureSandboxDataWithSeen(
                 if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
                 if ("args" in expression) visit(expression.args, depth + 1);
                 if ("frame" in expression) visit(expression.frame, depth + 1);
+                if ("constructThis" in expression) visit(expression.constructThis, depth + 1);
+                if ("construction" in expression) visit(expression.construction, depth + 1);
                 if ((expression.kind === "for-of-iterator" || expression.kind === "yield-delegate" || expression.kind === "spread") && expression.call !== undefined) {
                   visit(expression.call.callee, depth + 1);
                   visit(expression.call.thisValue, depth + 1);

@@ -1,3 +1,4 @@
+import {tailCallPositions} from "../interp/tail-call.js";
 import {importGroupContext, promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import {enqueueThenableInvocation} from "../interp/promise.js";
@@ -2222,12 +2223,14 @@ function restoreGuestGenerator(
           return createGeneratorInstance(functionNode,
             origin.syncFrame.callee!, evaluationContext.scope, context, evaluateNode);
       }
+      if (functionNode !== undefined) evaluationContext.tailCalls = tailCallPositions(functionNode);
       const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
         ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
         : await evaluateNode(body, evaluationContext);
       if (serialized.executionRoot && serialized.syncFrame === undefined) return result;
       if (result.kind === "error") throw result.error;
       if (result.kind === "throw") throw result.value;
+      if (result.tailCall !== undefined) return result.tailCall;
       const value = result.hasValue ? result.value : undefined;
       return value;
     };
@@ -2303,6 +2306,7 @@ function restoreGuestGenerator(
           ...(expression.call === undefined ? {} : {call: {
             callee: deserializeValue(expression.call.callee, state) as SandboxValue, thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           iterator: mapIteratorSnapshot(expression.iterator, value => deserializeValue(value, state) as SandboxValue)}
         : expression.kind === "yield-delegate" ? { ...expression, value: deserializeValue(expression.value, state) as SandboxValue,
@@ -2310,6 +2314,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           current: deserializeValue(expression.current, state) as SandboxValue,
           ...(expression.completion === undefined ? {} : {completion: {...expression.completion, value: deserializeValue(expression.completion.value, state) as SandboxValue}}),
@@ -2339,6 +2344,7 @@ function restoreGuestGenerator(
             callee: deserializeValue(expression.call.callee, state) as SandboxValue,
             thisValue: deserializeValue(expression.call.thisValue, state) as SandboxValue,
             args: deserializeValue(expression.call.args, state) as SandboxValue,
+            ...(expression.call.tail ? {tail: true as const} : {}),
             ...(expression.call.frame === undefined ? {} : {frame: deserializeValue(expression.call.frame, state) as SandboxValue})}}),
           ...(expression.closeCompletion === undefined ? {} : {closeCompletion: {...expression.closeCompletion, value: deserializeValue(expression.closeCompletion.value, state) as SandboxValue}}),
           current: deserializeValue(expression.current, state) as SandboxValue, scope: state.guestScopes.get((expression.scope as SerializedReferenceValue).id)!,
@@ -2365,7 +2371,10 @@ function restoreGuestGenerator(
         : expression.kind === "array" ? { kind: "array", values: deserializeValue(expression.values, state) as SandboxValue, index: expression.index }
         : expression.kind === "array-call" ? { kind: "array-call", target: deserializeValue(expression.target, state) as SandboxValue,
           method: expression.method, args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index }
-        : { ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
+        : { ...(expression.tail ? {tail: true as const} : {}),
+            ...(expression.constructThis === undefined ? {} : {constructThis: deserializeValue(expression.constructThis, state) as SandboxValue}),
+            ...(expression.construction === undefined ? {} : {construction: restoreConstructionEnvironment(expression.construction, state) as unknown as SandboxValue}),
+            ...(expression.frame === undefined ? {} : {frame: deserializeValue(expression.frame, state) as SandboxValue}),
           kind: expression.kind, callee: deserializeValue(expression.callee, state) as SandboxValue,
           thisValue: deserializeValue(expression.thisValue, state) as SandboxValue,
           args: deserializeValue(expression.args, state) as SandboxValue, index: expression.index });

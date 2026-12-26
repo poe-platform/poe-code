@@ -1,3 +1,4 @@
+import {TailCallHandoff} from "./tail-call.js";
 import { AsyncLocalStorage } from "#safe-js-platform";
 import { collectionIteratorState, isSandboxCollectionIterator } from "./collection-iterator.js";
 import { regexpIteratorState, isSandboxRegExpIterator } from "./regexp-iterator.js";
@@ -40,11 +41,11 @@ export function withCancellationSignal<T>(signal: AbortSignal | undefined, task:
 
 export function invokeCancelableClosure(
   closure: SandboxClosure,
-  operation: SandboxClosure["call"],
+  operation: import("./values.js").ClosureOperation,
   args: readonly SandboxValue[],
   context?: SandboxCallContext,
   construct = false
-): SandboxValue | Promise<SandboxValue> {
+): ReturnType<import("./values.js").ClosureOperation> {
   const invoke = () => {
   assertPromiseExecutionAllowed();
   const active = activeCancellation.getStore();
@@ -64,12 +65,12 @@ export function invokeCancelableClosure(
   return activeCancellation.run({ signal, host: true }, () => {
     const result = operation(args, context);
     if (signal === undefined || managed) return result;
-    if (isPromiseLike(result))
+    if (result instanceof Promise || isPromiseLike(result))
       return awaitWithSignal(result, signal).then((value) => {
-        registerCancelablePromises(value, signal);
+        if (!(value instanceof TailCallHandoff)) registerCancelablePromises(value, signal);
         return value;
       });
-    registerCancelablePromises(result, signal);
+    if (!(result instanceof TailCallHandoff)) registerCancelablePromises(result, signal);
     return result;
   });
   };

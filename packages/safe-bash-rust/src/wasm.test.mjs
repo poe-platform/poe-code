@@ -4824,13 +4824,13 @@ test("jq field access visits every base and respects optional and quoted keys", 
       ["({a:1},error(\"late\")).a", 5, "1\n", "jq: error (at <unknown>): late\n"],
       ["first(({a:1},error(\"late\")).a)", 0, "1\n", ""],
       ["[{a:1},0,{a:3}] | .[].a?", 0, "1\n", ""],
-      ["[{a:1},0,{a:3}] | .[].a", 5, "1\n", "jq: error (at <unknown>): Cannot index number with string \"a\"\n"],
+      ["[{a:1},0,{a:3}] | .[].a", 5, "1\n", "jq: error (at <unknown>): Cannot index number with string (\"a\")\n"],
       ["{\"#text\":4} | .\"+content\"", 0, "null\n", ""],
       ["{\"@x\":2} | .\"+@x\"", 0, "null\n", ""],
       ["{\"a.b\":5} | .\"a.b\"", 0, "5\n", ""],
       ["{\"k1\":4,\"k2\":7} | .\"k\\((1,2))\"", 0, "4\n7\n", ""],
       ["[5] | .longlonglonglonglonglonglonglonglong", 5, "", "jq: error (at <unknown>): Cannot index array with string\n"],
-      ["0 | .\"a\\\"b\"", 5, "", "jq: error (at <unknown>): Cannot index number with string \"a\\\"b\"\n"],
+      ["0 | .\"a\\\"b\"", 5, "", "jq: error (at <unknown>): Cannot index number with string (\"a\\\"b\")\n"],
       ["[{\"x\":3}] as $r | $r[0].x", 0, "3\n", ""],
       ["def f: {v:1},error(\"late\"); first(f.v)", 0, "1\n", ""],
       ["[{a:1},{a:2}] | (.[]).a", 0, "1\n2\n", ""],
@@ -4859,7 +4859,7 @@ test("jq evaluates bracket indexes and slice bounds before each base", async () 
       ["[.,.][halt]", 0, "", ""],
       ["[1,2] | .[false]?", 0, "", ""],
       ["[1,2] | .[(0,error(\"late\"))]?", 0, "1\n", ""],
-      ["\"ab\" | .[0]", 5, "", "jq: error (at <unknown>): Cannot index string with number\n"],
+      ["\"ab\" | .[0]", 5, "", "jq: error (at <unknown>): Cannot index string with number (0)\n"],
       ["null | .[1:false]", 5, "", "jq: error (at <unknown>): slice end must be a finite number or null\n"],
       ["{\"a\":1,\"b\":2} | .[\"a\",\"b\"]", 0, "1\n2\n", ""],
       ["[1,2] as $a | $a[0:1]", 0, "[1]\n", ""],
@@ -4899,12 +4899,12 @@ test("jq halt exits the program across catches and preserves prior output", asyn
 });
 
 
-test("jq searches byte offsets and overlapping subsequences for every pattern", async () => {
+test("jq searches character offsets and overlapping subsequences for every pattern", async () => {
   const bash = new RustWasmBash();
   try {
     for (const [filter, stdout, error] of [
-      ['"ééé" | indices("éé")', "[0,2]\n"],
-      ['"𝄞a𝄞" | index(("a","𝄞"))', "4\n0\n"],
+      ['"ééé" | indices("éé")', "[0,1]\n"],
+      ['"𝄞a𝄞" | index(("a","𝄞"))', "1\n0\n"],
       ["[1,1,1] | rindex(([1,1],[2]))", "1\nnull\n"],
       ["[1.0,1.00,1] | indices([1,1])", "[0,1]\n"],
       ['"abc" | indices(false)', "", "Cannot index string with boolean"],
@@ -4931,7 +4931,7 @@ test("jq iteration emits each object or array item until an error or early stop"
       ["(true,[3])[]?", ""],
       ["[[1],false,[2]] | .[][]?", "1\n"],
       ["0 | .[ ]", "", "Cannot iterate over number (0)"],
-      ['"ББББББББББ" | .[]', "", 'Cannot iterate over string ("БББББ...)'],
+      ['"ББББББББББ" | .[]', "", "Cannot iterate over string (\"ББББББББББ\")"],
     ]) {
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [error ? 5 : 0, stdout, error ? `jq: error (at <unknown>): ${error}\n` : ""], filter);
@@ -4990,7 +4990,7 @@ test("jq select, negation and optional filters preserve intermediate results", a
       ["7 | select((false,true,true))", "7\n7\n"],
       ['5 | select((true,error("stop")))', "5\n", "stop"],
       ['first(select((true,error("stop"))))', "null\n"],
-      ["-((2,true))", "-2\n", "negation requires a number"],
+      ["-((2,true))", "-2\n", "boolean (true) cannot be negated"],
       ['(-(2,error("stop")))?', "-2\n"],
       ['(1,error("stop"))?', "1\n"],
       ['(1,2)? | error("outside")', "", "outside"],
@@ -5157,7 +5157,7 @@ test("jq preserves numeric literals independently when their doubles are equal",
 });
 
 
-test("jq selects stream results for each nth argument and returns null for last(empty)", async () => {
+test("jq selects stream results for each nth argument and emits nothing for last(empty)", async () => {
   const bash = new RustWasmBash();
   try {
     for (const [filter, stdout] of [
@@ -5166,15 +5166,15 @@ test("jq selects stream results for each nth argument and returns null for last(
       ["[1,2,3] | nth((-1,0.5,9))", "3\n1\nnull\n"],
       ['{x:42} | nth(("x","missing"))', "42\nnull\n"],
       ["nth(1.0;range(3))", "1\n"],
-      ["last(empty)", "null\n"],
+      ["last(empty)", ""],
     ]) {
       const r = await bash.exec(`jq -nc '${filter}' <<< '1 2 3 4'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, ""], filter);
     }
     for (const [filter, message] of [
       ["nth(-1;empty)", "nth doesn't support negative indices"],
-      ["true | nth(2)", "Cannot index boolean with number"],
-      ['[] | nth("x")', 'Cannot index array with string "x"'],
+      ["true | nth(2)", "Cannot index boolean with number (2)"],
+      ['[] | nth("x")', "Cannot index array with string (\"x\")"],
     ]) {
       const r = await bash.exec(`jq -nc '${filter}'`);
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", `jq: error (at <unknown>): ${message}\n`], filter);
@@ -5199,7 +5199,7 @@ test("jq emits every combination of object fields in order and replaces duplicat
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, values.map(v => JSON.stringify(v) + "\n").join(""), ""], filter);
     }
     const r = await bash.exec("jq -nc '{(1):2}'");
-    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: error (at <unknown>): object keys must be strings\n"]);
+    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [3,"","jq: error: Cannot use number (1) as object key at <top-level>, line 1, column 3:\n    {(1):2}\n      ^\njq: 1 compile error\n"]);
   } finally { await bash.dispose(); }
 });
 
@@ -5218,7 +5218,7 @@ test("jq ranges and limits stream numeric arguments and stop when their consumer
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, stdout, ""], filter);
     }
     for (const [filter, message] of [
-      ["limit(-1;1)", "limit requires a nonnegative integer"],
+      ["limit(-1;1)", "limit doesn't support negative count"],
       ["limit(0.5;1)", "limit requires a nonnegative integer"],
       ['range("2")', "range requires numbers"],
     ]) {

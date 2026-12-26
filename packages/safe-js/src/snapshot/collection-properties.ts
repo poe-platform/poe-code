@@ -9,7 +9,7 @@ export function serializeCollectionProperties<T>(value: SandboxMap | SandboxSet,
   return runDataCopy(serializeCollectionPropertiesOperation(value, function* (entry): DataCopyOperation<T> { return encode(entry); }, dataOnly));
 }
 
-export function* serializeCollectionPropertiesOperation<T>(value: SandboxMap | SandboxSet, encode: (value: unknown) => DataCopyOperation<T>, dataOnly = false): DataCopyOperation<T, { propertyState?: PropertyDescriptorData<T>; prototype?: T }> {
+export function* serializeCollectionPropertiesOperation<T>(value: SandboxMap | SandboxSet, encode: (value: unknown, key?: string | symbol) => DataCopyOperation<T>, dataOnly = false): DataCopyOperation<T, { propertyState?: PropertyDescriptorData<T>; prototype?: T }> {
   const properties = getCollectionProperties(value);
   const prototype = hasExplicitSandboxPrototype(value) ? { prototype: yield encode(getSandboxPrototype(value)) } : {};
   if (Reflect.ownKeys(properties).length === 0 && Object.isExtensible(properties)) return prototype;

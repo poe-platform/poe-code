@@ -358,24 +358,31 @@ export function encodeReplayData(
         properties[key] = { value: yield child(descriptor.value, JSON.stringify(["property", key])), configurable: descriptor.configurable === true, enumerable: descriptor.enumerable === true, writable: descriptor.writable === true };
       }
       nodes[id] = { kind: "collection-iterator", collectionKind: snapshot.collectionKind, method: snapshot.method, collection: yield child(snapshot.collection, "<collection>"), index: snapshot.index, exhausted: snapshot.exhausted, properties, extensible: Object.isExtensible(entry) };
-    } else if (isSandboxMap(entry)) {
-      const properties = yield* dataCopyIterable(serializeCollectionPropertiesOperation(entry, value => child(value as SandboxValue, "<collection-property>"), true));
-      const entries: Array<[Atom, Atom]> = [];
-      for (const [index, [key, value]] of [...entry.entries].entries())
-        entries.push([yield child(key, `key:${index}`), yield child(value, `value:${index}`)]);
-      nodes[id] = { kind: "map", ...properties, entries };
-    } else if (isSandboxSet(entry)) {
-      const properties = yield* dataCopyIterable(serializeCollectionPropertiesOperation(entry, value => child(value as SandboxValue, "<collection-property>"), true));
-      const values: Atom[] = [];
-      for (const [index, value] of [...entry.values].entries()) values.push(yield child(value, String(index)));
-      nodes[id] = { kind: "set", ...properties, values };
+    } else if (isSandboxMap(entry) || isSandboxSet(entry)) {
+      let symbolIndex = 0;
+      const properties = yield* dataCopyIterable(serializeCollectionPropertiesOperation(entry, (value, key) => key === undefined
+        ? child(value as SandboxValue, "<collection-property>")
+        : encode(value as SandboxValue, depth + 1, [...path, "properties", typeof key === "symbol" ? {symbol: symbolIndex++} : key]), true));
+      if (isSandboxMap(entry)) {
+        const entries: Array<[Atom, Atom]> = [];
+        for (const [index, [key, value]] of [...entry.entries].entries())
+          entries.push([yield child(key, `key:${index}`), yield child(value, `value:${index}`)]);
+        nodes[id] = { kind: "map", ...properties, entries };
+      } else {
+        const values: Atom[] = [];
+        for (const [index, value] of [...entry.values].entries()) values.push(yield child(value, String(index)));
+        nodes[id] = { kind: "set", ...properties, values };
+      }
     } else if (isSandboxRegex(entry)) {
+      let symbolIndex = 0;
       nodes[id] = {
         kind: "regex",
         source: entry.source,
         flags: entry.flags,
         lastIndex: yield child(entry.lastIndex, "lastIndex"),
-        ...yield* dataCopyIterable(serializeRegexPropertiesOperation(entry, value => child(value as SandboxValue, "<regex-property>")))
+        ...yield* dataCopyIterable(serializeRegexPropertiesOperation(entry, (value, key) => key === undefined
+          ? child(value as SandboxValue, "<regex-property>")
+          : encode(value as SandboxValue, depth + 1, [...path, "properties", typeof key === "symbol" ? {symbol: symbolIndex++} : key])))
       };
     } else if (isSandboxArguments(entry)) {
       nodes[id] = { kind: "arguments", data: yield* dataCopyIterable(serializeArgumentsOperation(entry, (value, key) => child(value, key))) };

@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 215 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 216 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1666,6 +1666,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         } else if (frame.kind === 'export') {
           if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'export' || !['apply', 'listing', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || typeof frame.remove !== 'boolean' || typeof frame.functions !== 'boolean' || !variables(frame.assignments) || !integer(frame.status) || frame.status > 1) return invalid();
+          if (frame.binding !== undefined && (frame.phase !== 'apply' || frame.names !== null || frame.functions ||
+            record(frame.binding) && frame.binding.reference !== null && (frame.args[frame.index] === undefined || indexValue(frame.args[frame.index]!, '=') < 0))) return invalid();
           let start = 1, remove = false, functions = false, indexedSet = false;
           let arrayKind: 'indexed' | 'associative' | null = null;
           for (; start < frame.args.length; start++) {

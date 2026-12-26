@@ -20,6 +20,20 @@ for (const [pattern, subject, expected] of [
   ["a|aa", "aa", [{ start: 0, end: 1 }, { start: 1, end: 2 }]],
   ["[a-z&&[^aeiou]]+", "hello", [{ start: 0, end: 1 }, { start: 2, end: 4 }]],
   ["\\d+", "abc", []],
+  // Recorded Rust regex 1.12.3 CRLF results and scoped flag/boundary controls.
+  ["(?mR)^a$", "a\r", [{ start: 0, end: 1 }]],
+  ["(?mR:^a$)", "a\r\n", [{ start: 0, end: 1 }]],
+  ["(?mR)^a$", "a\ra\r\na", [{ start: 0, end: 1 }, { start: 2, end: 3 }, { start: 5, end: 6 }]],
+  ["(?mR)^$", "x\r\nx", []],
+  ["(?mR)$", "\r\n", [{ start: 0, end: 0 }, { start: 2, end: 2 }]],
+  ["(?mR)^", "\r\n", [{ start: 0, end: 0 }, { start: 2, end: 2 }]],
+  ["(?R).", "\r", []],
+  ["(?sR).", "\r", [{ start: 0, end: 1 }]],
+  ["(?R:.).", "a\r", [{ start: 0, end: 2 }]],
+  ["(?R)(?-R:.).", "\r\r", []],
+  ["(?m)^a$", "a\n", [{ start: 0, end: 1 }]],
+  ["(?m)^a$", "a\r\n", []],
+  ["(?mR)^猫$", "😀\r\n猫\r", [{ start: 6, end: 9 }]],
 ] as const) test(`bounded rg ${pattern} on ${subject}`, async context => {
   const executor = new RegexExecutor(createBoundedRegexProvider());
   const session = executor.open(new AbortController().signal);
@@ -39,6 +53,8 @@ for (const [options, pattern, subject] of [
   [{ maxMatchesPerLine: 1 }, "\\d", "12"],
   [{ maxTotalMatches: 1 }, "\\d", "12"],
   [{ maxResultBytes: 16 }, "\\d", "12"],
+  [{ maxWork: 300 }, "(?mR)^(a?)*z$", "a".repeat(40) + "\r"],
+  [{ maxMatchesPerLine: 1 }, "(?mR)^a$", "a\ra"],
 ] as const) test(`bounded rg retains ${Object.keys(options)[0]}`, async context => {
   const executor = new RegexExecutor(createBoundedRegexProvider(options));
   const session = executor.open(new AbortController().signal);

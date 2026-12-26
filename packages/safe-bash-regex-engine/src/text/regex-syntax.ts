@@ -1,5 +1,5 @@
 export type RegexNode = { type: "empty" }
-  | { type: "begin" | "end"; multiline?: boolean; strict?: boolean; trailingNewlines?: boolean }
+  | { type: "begin" | "end"; multiline?: boolean; strict?: boolean; trailingNewlines?: boolean; crlf?: boolean }
   | { type: "continue" | "reset" }
   | { type: "captureSet"; index: number }
   | { type: "conditional"; condition: RegexNode; yes: RegexNode; no: RegexNode }

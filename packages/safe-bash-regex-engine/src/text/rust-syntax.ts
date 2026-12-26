@@ -324,7 +324,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
             const flag = source[at++]!;
             if (flag === "-") { enabled = false; continue; }
             if (flag === "u" && !enabled && dialect !== "rust-regex") fail("Disabling Unicode not supported", at - 1);
-            if (!"imsxUu".includes(flag)) fail(`Unknown group flag: ${source.slice(atomStart, at)}`, atomStart + 2);
+            if (!(dialect === "yq" ? "imsxUu" : "imsxUuR").includes(flag)) fail(`Unknown group flag: ${source.slice(atomStart, at)}`, atomStart + 2);
             changed = true; if (enabled) flags.add(flag); else flags.delete(flag);
           }
           if (!changed) throw new ProgramError("invalid regular expression group");
@@ -373,9 +373,9 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     }
     if (char === ".") {
       if (!flags.has("u")) fail("pattern can match invalid UTF-8", atomStart);
-      const all = flags.has("s"); return { type: "character", accepts: value => all || value !== "\n" };
+      const all = flags.has("s"), crlf = flags.has("R"); return { type: "character", accepts: value => all || value !== "\n" && (!crlf || value !== "\r") };
     }
-    if (char === "^" || char === "$") return { type: char === "^" ? "begin" : "end", multiline: flags.has("m"), strict: true };
+    if (char === "^" || char === "$") return { type: char === "^" ? "begin" : "end", multiline: flags.has("m"), strict: true, crlf: flags.has("R") };
     if (dialect === "yq" && ("*+?".includes(char) || char === "{" && yqInterval(atomStart))) {
       let end = char === "{" ? yqInterval(atomStart)!.end : at;
       if (source[end] === "?") end++;

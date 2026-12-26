@@ -46,7 +46,7 @@ type Instruction = { kind: "character"; literal?: string; foldedLiteral?: string
   | { kind: "captureSet"; index: number }
   | { kind: "continue" }
   | { kind: "boundary"; accepts: (character: string) => boolean; positive: boolean; edge?: "start" | "end" }
-  | { kind: "begin" | "end"; multiline?: boolean; strict?: boolean; trailingNewlines?: boolean }
+  | { kind: "begin" | "end"; multiline?: boolean; strict?: boolean; trailingNewlines?: boolean; crlf?: boolean }
   | { kind: "match" }
   | { kind: "save"; slot: number; clearUntil?: number }
   | { kind: "jump"; target: number }
@@ -206,7 +206,7 @@ function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: bool
       else if (node.type === "continue") emit({ kind: "continue" });
       else if (node.type === "reset") emit({ kind: "save", slot: 0 });
       else if (node.type === "captureSet") emit({ kind: "captureSet", index: node.index });
-      else if (node.type === "begin" || node.type === "end") emit({ kind: node.type, ...(node.multiline === undefined ? {} : { multiline: node.multiline }), ...(node.strict === undefined ? {} : { strict: node.strict }), ...(node.trailingNewlines ? { trailingNewlines: true } : {}) });
+      else if (node.type === "begin" || node.type === "end") emit({ kind: node.type, ...(node.multiline === undefined ? {} : { multiline: node.multiline }), ...(node.strict === undefined ? {} : { strict: node.strict }), ...(node.trailingNewlines ? { trailingNewlines: true } : {}), ...(node.crlf ? { crlf: true } : {}) });
       else throw new ProgramError("invalid internal regular expression node");
       pending.pop();
     }
@@ -1138,8 +1138,14 @@ export class Pattern {
         }
         else if (instruction.kind === "continue") { if (position === continuation) push(state.pc + 1); }
         else if (instruction.kind === "captureSet") { if (captures[instruction.index * 2] !== undefined) push(state.pc + 1); }
-        else if (instruction.kind === "begin") { if (position === 0 || instruction.multiline && text[position - 1] === this.recordSeparator) push(state.pc + 1); }
-        else if (instruction.kind === "end") { if (position === text.length || instruction.trailingNewlines && position >= trailingStart || (instruction.multiline || !instruction.strict && position === text.length - 1) && text[position] === "\n") push(state.pc + 1); }
+        else if (instruction.kind === "begin") {
+          if (position === 0 || instruction.multiline && (text[position - 1] === this.recordSeparator
+            || instruction.crlf && text[position - 1] === "\r" && text[position] !== "\n")) push(state.pc + 1);
+        } else if (instruction.kind === "end") {
+          if (position === text.length || instruction.trailingNewlines && position >= trailingStart
+            || (instruction.multiline || !instruction.strict && position === text.length - 1)
+            && (instruction.crlf ? text[position] === "\r" || text[position] === "\n" && text[position - 1] !== "\r" : text[position] === "\n")) push(state.pc + 1);
+        }
         else if (instruction.kind === "boundary") {
           const previous = !this.utf16 && position > 1 && text.codePointAt(position - 2)! > 0xffff ? text.slice(position - 2, position) : text.slice(position - 1, position);
           const next = text.codePointAt(position), current = next === undefined ? "" : this.utf16 ? text[position]! : String.fromCodePoint(next);

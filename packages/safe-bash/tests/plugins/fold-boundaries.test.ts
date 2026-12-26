@@ -46,7 +46,7 @@ test('fold cannot resolve an absent VFS path using host files, URLs or executabl
   const shell = new Shell({ fs: fs }).use(foldCommands());
   t.after(() => shell.dispose());
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
-  for (const operand of ['/etc/passwd', 'https://example.invalid/secret', '/usr/bin/fold']) {
+  for (const operand of ['/etc/passwd', 'https://example.invalid/secret', '/usr/bin/dpkg']) {
     const result = await shell.exec(`fold '${operand}'`);
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ''); assert.match(result.stderr, /No such file/);
   }

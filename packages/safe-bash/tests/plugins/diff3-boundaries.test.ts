@@ -97,7 +97,7 @@ test('missing VFS operands and executable selection cannot acquire host or netwo
   const { fs, shell } = await fixture();
   t.after(() => shell.dispose());
   const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
-  for (const operand of ['/etc/passwd', '/usr/bin/diff3', 'https://example.invalid/secret']) {
+  for (const operand of ['/etc/passwd', '/usr/bin/dpkg', 'https://example.invalid/secret']) {
     const result = await shell.exec(`diff3 -m '${operand}' /base /theirs`);
     assert.equal(result.exitCode, 2); assert.equal(result.stdout, ''); assert.match(result.stderr, /VFS read failed/);
   }

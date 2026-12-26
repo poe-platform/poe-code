@@ -98,10 +98,12 @@ it.each(["var probe=0", "function probe(){}", "if(true){function probe(){}}"].fl
   } finally { releaseObjectPrototype(current.budget); current.release(); }
 });
 
-it("retains prior Script declaration history when eval reuses a configurable global", async () => {
+it("rejects lexical redeclaration of a nonconfigurable Script global reused by eval", async () => {
   const current = realm();
   try {
     await current.evaluate('globalThis.probe=0;var probe;eval("var probe=2")');
+    expect(await current.evaluate('Object.getOwnPropertyDescriptor(globalThis,"probe").configurable'))
+      .toMatchObject({ok: true, returnValue: false});
     await expect(current.evaluate("let probe=1")).rejects.toMatchObject({ name: "SyntaxError" });
   } finally { releaseObjectPrototype(current.budget); current.release(); }
 });

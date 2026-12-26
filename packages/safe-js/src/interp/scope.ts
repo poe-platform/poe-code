@@ -69,6 +69,7 @@ export type ScopeFrame = {
   moduleId?: string;
   simpleCatchParameter?: string;
   globalEnvironment?: boolean;
+  /** Read only for compatibility with older snapshots. */
   globalVarNames?: string[];
   moduleEnvironment?: ModuleEnvironment;
   objectEnvironment?: SandboxObject;
@@ -98,8 +99,6 @@ export class Scope {
   readonly #restoredBindings: Map<string, InterpreterValue>;
   #frameHydrated = false;
   #bindingDataRoot?: SandboxObject | null;
-  #globalVarNames?: Set<string>;
-  #globalVarNameValues?: string[];
 
   constructor(
     bindings: Record<string, InterpreterValue> = {},
@@ -226,12 +225,7 @@ export class Scope {
     if (this.options.globalEnvironment !== true || object === undefined)
       throw new TypeError("Missing global object environment.");
     if (!Object.hasOwn(object, name)) return true;
-    const deleted = Reflect.deleteProperty(object, name);
-    if (deleted && this.#globalVarNames?.delete(name)) {
-      if (this.#globalVarNames.size === 0) this.#globalVarNames = undefined;
-      this.#globalVarNameValues = undefined;
-    }
-    return deleted;
+    return Reflect.deleteProperty(object, name);
   }
 
   getOwnBindingKind(name: string): VariableDeclarationKind | undefined {
@@ -288,7 +282,6 @@ export class Scope {
   retainedValues(): InterpreterValue[] {
     const values = this.parent?.retainedValues() ?? [];
     if (this.moduleId !== undefined) values.push(this.moduleId);
-    if (this.#globalVarNames !== undefined) values.push(this.#globalVarNameValues ??= [...this.#globalVarNames]);
     if (this.moduleEnvironment !== undefined) values.push(...Object.values(this.moduleEnvironment.namespaces));
     if (this.resourceState !== undefined) values.push(this.resourceState);
     if (this.options.chargeData !== false) {
@@ -390,7 +383,6 @@ export class Scope {
             imports.add(target);
           }
           if (current.moduleId !== undefined) append(current.moduleId);
-          if (current.#globalVarNames !== undefined) append(current.#globalVarNameValues ??= [...current.#globalVarNames]);
           if (current.withEnvironment && current.objectEnvironment !== undefined) append(current.objectEnvironment);
           if (current.moduleEnvironment !== undefined) {
             const environment = current.moduleEnvironment;
@@ -509,10 +501,6 @@ export class Scope {
           : {value: options?.functionValue, writable: true, enumerable: true, configurable: options?.deletable === true};
         if (!Reflect.defineProperty(object, name, attributes)) throw new TypeError(`Cannot declare global '${name}'.`);
       }
-      if (options?.deletable !== true && !this.#globalVarNames?.has(name)) {
-        (this.#globalVarNames ??= new Set()).add(name);
-        this.#globalVarNameValues = undefined;
-      }
       return;
     }
     const boundary = this.options.functionBoundary === true ? this : this.parent;
@@ -558,7 +546,7 @@ export class Scope {
       throw new TypeError("Script execution requires a global environment.");
     const object = this.parent.objectEnvironment;
     for (const name of lexical) {
-      if (this.#bindings.has(name) || this.#globalVarNames?.has(name) || Object.getOwnPropertyDescriptor(object, name)?.configurable === false)
+      if (this.#bindings.has(name) || Object.getOwnPropertyDescriptor(object, name)?.configurable === false)
         throw new SyntaxError(`Cannot redeclare global '${name}'.`);
     }
     for (const name of names) {
@@ -774,7 +762,6 @@ export class Scope {
       importMeta: this.importMeta,
       functionBoundary: this.isFunctionBoundary(),
       ...(this.options.globalEnvironment === true ? {globalEnvironment: true} : {}),
-      ...(this.#globalVarNames === undefined ? {} : {globalVarNames: [...this.#globalVarNames]}),
       chargeData: this.options.chargeData !== false,
       bindings,
       cells,
@@ -785,7 +772,7 @@ export class Scope {
   }
 
   hydrateFrame(frame: ScopeFrame): void {
-    if (this.#frameHydrated || this.#bindings.size !== 0 || this.#globalVarNames !== undefined || this.importMeta !== undefined ||
+    if (this.#frameHydrated || this.#bindings.size !== 0 || this.importMeta !== undefined ||
         (this.parent === undefined && this.#restoredBindings.size !== 0))
       throw new TypeError("Frame hydration requires a fresh scope.");
     if (frame.parent !== this.parent || frame.functionBoundary !== this.isFunctionBoundary() ||
@@ -816,12 +803,11 @@ export class Scope {
       referenced.add(id);
     }
     if (referenced.size !== cells.size) throw new TypeError("Unreferenced scope binding cell.");
-    let globalVarNames: Set<string> | undefined;
     if (Object.hasOwn(frame, "globalVarNames")) {
       if (!Array.isArray(frame.globalVarNames) || frame.globalEnvironment !== true || frame.functionBoundary ||
         frame.parent === undefined || frame.objectEnvironment !== undefined || frame.withObject !== undefined)
         throw new TypeError("Invalid global declaration history.");
-      globalVarNames = new Set();
+      const globalVarNames = new Set();
       for (const name of frame.globalVarNames) {
         if (typeof name !== "string" || name.length === 0 || globalVarNames.has(name) || bindings.has(name))
           throw new TypeError("Invalid global declaration name.");
@@ -847,8 +833,6 @@ export class Scope {
     }
     if (this.parent === undefined)
       for (const [name, value] of restored) this.#restoredBindings.set(name, value);
-    this.#globalVarNames = globalVarNames?.size ? globalVarNames : undefined;
-    this.#globalVarNameValues = undefined;
     this.#frameHydrated = true;
     this.#bindingDataRoot = undefined;
   }

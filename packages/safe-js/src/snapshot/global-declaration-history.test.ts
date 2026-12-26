@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Budget } from "../interp/budget.js";
 import { Scope } from "../interp/scope.js";
-import { measureSandboxData } from "../interp/values.js";
 import { captureGuestHeapNode, type GuestHeapNode } from "./guest-heap.js";
 import { validateGuestHeapNode } from "./guest-heap-validation.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
@@ -43,8 +42,9 @@ function fixture(globalVarNames?: string[]) {
 }
 
 describe("global declaration history snapshot metadata", () => {
-  it("roundtrips deduplicated history independently of global property descriptors", () => {
+  it("roundtrips global property restrictions without declaration-name metadata", () => {
     const object = { remembered: 1, deletable: 2 };
+    Object.defineProperty(object, "fixed", {value: 3, configurable: false});
     const root = new Scope();
     root.hydrateFrame({ ...root.captureFrame(), objectEnvironment: object });
     const global = root.child({}, { globalEnvironment: true });
@@ -62,7 +62,7 @@ describe("global declaration history snapshot metadata", () => {
           : { kind: "undefined" };
     const rootFrame = captureGuestHeapNode(root, encode) as Frame;
     const globalFrame = captureGuestHeapNode(global, encode) as Frame;
-    expect(globalFrame.globalVarNames).toEqual(["remembered", "deletable"]);
+    expect(globalFrame).not.toHaveProperty("globalVarNames");
     const frames = new Map([
       [2, globalFrame],
       [1, rootFrame]
@@ -82,26 +82,25 @@ describe("global declaration history snapshot metadata", () => {
       budget
     );
     const restored = scopes.get(2)!;
-    expect(restored.captureFrame().globalVarNames).toEqual(["remembered", "deletable"]);
+    expect(restored.captureFrame()).not.toHaveProperty("globalVarNames");
     expect(() =>
       restored.validateScriptDeclarations(new Set(["evalOnly"]), new Set(), new Set())
     ).not.toThrow();
     expect(() =>
       restored.validateScriptDeclarations(new Set(["remembered"]), new Set(), new Set())
-    ).toThrow(SyntaxError);
-    expect(measureSandboxData(restored.retainedDataRoots())).toBeGreaterThanOrEqual(
-      "remembered".length + "deletable".length
-    );
+    ).not.toThrow();
+    expect(() => restored.validateScriptDeclarations(new Set(["fixed"]), new Set(), new Set()))
+      .toThrow(SyntaxError);
     expect(restored.deleteGlobalBinding("deletable")).toBe(true);
     expect(() =>
       restored.validateScriptDeclarations(new Set(["deletable"]), new Set(), new Set())
     ).not.toThrow();
-    expect(restored.captureFrame().globalVarNames).toEqual(["remembered"]);
-    expect(globalFrame.globalVarNames).toEqual(["remembered", "deletable"]);
+    expect(restored.captureFrame()).not.toHaveProperty("globalVarNames");
+    expect(globalFrame).not.toHaveProperty("globalVarNames");
   });
 
-  it("accepts and hydrates older frames without declaration metadata", () => {
-    const { global, heap, frames } = fixture();
+  it.each([undefined, ["available"]])("reads legacy declaration metadata without retaining it: %j", names => {
+    const { global, heap, frames } = fixture(names);
     expect(validateGuestHeapNode(global, heap)).toBe(true);
     const budget = new Budget();
     const scopes = allocateGuestScopes(frames, budget);

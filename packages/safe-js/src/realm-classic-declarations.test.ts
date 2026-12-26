@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Budget, createRealm } from "./core.js";
 
-describe("public classic Script declaration history", () => {
+describe("public classic Script global declarations", () => {
   it.each(["var Object;", '"use strict"; var Object;'])(
-    "remembers a var declaration of a configurable builtin: %s",
+    "allows lexical shadowing of a configurable builtin after var: %s",
     async (source) => {
       const realm = createRealm({ classicScripts: true });
       try {
@@ -11,8 +11,8 @@ describe("public classic Script declaration history", () => {
         expect(
           await realm.evaluate('Object.getOwnPropertyDescriptor(globalThis, "Object").configurable')
         ).toMatchObject({ ok: true, returnValue: true });
-        await expect(realm.evaluate("let Object = 1;")).rejects.toMatchObject({
-          name: "SyntaxError"
+        expect(await realm.evaluate("let Object = 1; [Object, typeof globalThis.Object]")).toMatchObject({
+          ok: true, returnValue: [1, "function"]
         });
       } finally {
         await realm.close();
@@ -21,7 +21,7 @@ describe("public classic Script declaration history", () => {
   );
 
   it.each(["let remembered = 2;", "const remembered = 2;", "class remembered {}"])(
-    "rejects a later lexical declaration after repeated global var: %s",
+    "allows lexical shadowing of a configurable property after repeated var: %s",
     async (source) => {
       let effects = 0;
       const realm = createRealm({
@@ -42,10 +42,9 @@ describe("public classic Script declaration history", () => {
             'var remembered; [remembered, Object.getOwnPropertyDescriptor(globalThis, "remembered").configurable]'
           )
         ).toMatchObject({ ok: true, returnValue: [1, true] });
-        await expect(realm.evaluate(`effect(); ${source}`)).rejects.toMatchObject({
-          name: "SyntaxError"
-        });
-        expect(effects).toBe(0);
+        expect(await realm.evaluate(`effect(); ${source}; [globalThis.remembered, remembered === globalThis.remembered]`))
+          .toMatchObject({ok: true, returnValue: [1, false]});
+        expect(effects).toBe(1);
       } finally {
         await realm.close();
       }
@@ -97,15 +96,15 @@ describe("public classic Script declaration history", () => {
     '(0, eval)("var declared = 1;");',
     'eval("function declared() { return 1; }");',
     '(0, eval)("function declared() { return 1; }");'
-  ])("retains declaration history for global eval declarations: %s", async (source) => {
+  ])("allows lexical shadowing of configurable eval globals: %s", async (source) => {
     const realm = createRealm({ classicScripts: true });
     try {
       expect(await realm.evaluate(source)).toMatchObject({ ok: true });
       expect(
         await realm.evaluate('Object.getOwnPropertyDescriptor(globalThis, "declared").configurable')
       ).toMatchObject({ ok: true, returnValue: true });
-      await expect(realm.evaluate("let declared = 2;")).rejects.toMatchObject({
-        name: "SyntaxError"
+      expect(await realm.evaluate("let declared = 2; declared")).toMatchObject({
+        ok: true, returnValue: 2
       });
     } finally {
       await realm.close();
@@ -113,7 +112,7 @@ describe("public classic Script declaration history", () => {
   });
 
   it.each(["var declared = 1;", "function declared() { return 1; }"])(
-    "clears history when global DeleteBinding succeeds: %s",
+    "allows lexical declaration after global DeleteBinding succeeds: %s",
     async (source) => {
       const realm = createRealm({ classicScripts: true });
       try {
@@ -136,7 +135,7 @@ describe("public classic Script declaration history", () => {
   );
 
   it.each(["var declared = 1;", "function declared() { return 1; }"])(
-    "keeps history when deletion targets the global object directly: %s",
+    "allows lexical declaration after direct global property deletion: %s",
     async (source) => {
       const realm = createRealm({ classicScripts: true });
       try {
@@ -147,8 +146,8 @@ describe("public classic Script declaration history", () => {
           ok: true,
           returnValue: true
         });
-        await expect(realm.evaluate("let declared = 2;")).rejects.toMatchObject({
-          name: "SyntaxError"
+        expect(await realm.evaluate("let declared = 2; declared")).toMatchObject({
+          ok: true, returnValue: 2
         });
       } finally {
         await realm.close();
@@ -156,7 +155,7 @@ describe("public classic Script declaration history", () => {
     }
   );
 
-  it("does not clear global declaration history for a with-environment deletion", async () => {
+  it("allows lexical declaration after a with-environment deletion", async () => {
     const realm = createRealm({ classicScripts: true });
     try {
       expect(await realm.evaluate('eval("var declared = 1;");')).toMatchObject({ ok: true });
@@ -164,15 +163,15 @@ describe("public classic Script declaration history", () => {
         ok: true,
         returnValue: true
       });
-      await expect(realm.evaluate("let declared = 2;")).rejects.toMatchObject({
-        name: "SyntaxError"
+      expect(await realm.evaluate("let declared = 2; declared")).toMatchObject({
+        ok: true, returnValue: 2
       });
     } finally {
       await realm.close();
     }
   });
 
-  it("does not clear history when DeleteBinding finds no own global property", async () => {
+  it("allows lexical shadowing of an inherited property after deletion", async () => {
     const realm = createRealm({ classicScripts: true });
     try {
       expect(await realm.evaluate('eval("var declared = 1;");')).toMatchObject({ ok: true });
@@ -187,15 +186,15 @@ describe("public classic Script declaration history", () => {
         ok: true,
         returnValue: [true, 9]
       });
-      await expect(realm.evaluate("let declared = 2;")).rejects.toMatchObject({
-        name: "SyntaxError"
+      expect(await realm.evaluate("let declared = 2; declared")).toMatchObject({
+        ok: true, returnValue: 2
       });
     } finally {
       await realm.close();
     }
   });
 
-  it("does not clear history when an already missing identifier is deleted", async () => {
+  it("allows lexical declaration after deleting an already missing identifier", async () => {
     const realm = createRealm({ classicScripts: true });
     try {
       expect(await realm.evaluate('eval("var declared = 1;");')).toMatchObject({ ok: true });
@@ -207,8 +206,8 @@ describe("public classic Script declaration history", () => {
         ok: true,
         returnValue: true
       });
-      await expect(realm.evaluate("let declared = 2;")).rejects.toMatchObject({
-        name: "SyntaxError"
+      expect(await realm.evaluate("let declared = 2; declared")).toMatchObject({
+        ok: true, returnValue: 2
       });
     } finally {
       await realm.close();
@@ -216,7 +215,7 @@ describe("public classic Script declaration history", () => {
   });
 
   it.each(["var fixed = 1;", "function fixed() { return 1; }"])(
-    "retains history when a nondeletable Script binding cannot be deleted: %s",
+    "rejects lexical declarations over nonconfigurable Script properties: %s",
     async (source) => {
       const realm = createRealm({ classicScripts: true });
       try {
@@ -250,7 +249,7 @@ describe("public classic Script declaration history", () => {
     }
   });
 
-  it("charges retained declaration names even after direct property deletion", async () => {
+  it("releases eval global names after direct property deletion", async () => {
     const budget = new Budget({ dataSize: 100_000 });
     const realm = createRealm({ classicScripts: true, budget });
     const names = ["first", "second", "third"].map(
@@ -264,16 +263,14 @@ describe("public classic Script declaration history", () => {
           await realm.evaluate(`eval("var ${name};"); delete globalThis.${name}; void 0;`)
         ).toMatchObject({ ok: true });
       }
-      expect(budget.currentDataSize).toBeGreaterThanOrEqual(
-        before + names.reduce((total, name) => total + name.length, 0)
-      );
+      expect(budget.currentDataSize).toBe(before);
     } finally {
       await realm.close();
     }
     expect(budget.currentDataSize).toBe(0);
   });
 
-  it("deduplicates name charges and releases them after global DeleteBinding", async () => {
+  it("does not retain extra var names and releases deleted global properties", async () => {
     const budget = new Budget({ dataSize: 100_000 });
     const realm = createRealm({ classicScripts: true, budget });
     const name = `accounted_${"remembered".repeat(32)}`;
@@ -282,7 +279,7 @@ describe("public classic Script declaration history", () => {
       const propertyOnly = budget.currentDataSize;
       expect(await realm.evaluate(`var ${name};`)).toMatchObject({ ok: true });
       const declared = budget.currentDataSize;
-      expect(declared).toBeGreaterThanOrEqual(propertyOnly + name.length);
+      expect(declared).toBe(propertyOnly);
       expect(await realm.evaluate(`var ${name}; var ${name};`)).toMatchObject({ ok: true });
       expect(budget.currentDataSize).toBe(declared);
       expect(await realm.evaluate(`delete ${name}`)).toMatchObject({ ok: true, returnValue: true });
@@ -293,7 +290,7 @@ describe("public classic Script declaration history", () => {
     expect(budget.currentDataSize).toBe(0);
   });
 
-  it("enforces the data budget on accumulated declaration history", async () => {
+  it("enforces the data budget on retained global properties", async () => {
     const budget = new Budget({ dataSize: 8_000 });
     const realm = createRealm({ classicScripts: true, budget });
     try {
@@ -302,7 +299,7 @@ describe("public classic Script declaration history", () => {
         for (let index = 0; index < 96; index++) {
           const name = `history_${index}_${"retained".repeat(16)}`;
           expect(
-            await realm.evaluate(`eval("var ${name};"); delete globalThis.${name}; void 0;`)
+            await realm.evaluate(`var ${name}; void 0;`)
           ).toMatchObject({ ok: true });
         }
       };

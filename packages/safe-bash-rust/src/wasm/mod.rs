@@ -11,7 +11,7 @@ use crate::vfs::fuse::FuseFileSystem;
 use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future};
 use crate::vfs::mount::{FuseMount, MountFuse};
 use crate::vfs::overlay::OverlayFuse;
-use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
+use crate::vfs::stream_string_to_bytes;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -875,14 +875,14 @@ pub unsafe extern "C" fn safe_bash_exec(
 ) -> i32 {
     let script = unsafe { str_from_raw(script_ptr, script_len) };
     let bytes = unsafe { slice_from_raw(stdin_ptr, stdin_len) };
+    // Scalar stdin is one producer chunk. Use the same lazy, shared admission
+    // cursor as streamed stdin, including across reads and descriptor aliases.
+    let input = (!stdin_ptr.is_null()).then(|| {
+        let mut chunk = Some(bytes.to_vec());
+        crate::shell::eval::FdTarget::input_stream(false, move |_| chunk.take().map(Ok))
+    });
     exec_session(id, |shell| {
-        shell.exec_with_options(
-            script,
-            ExecOptions {
-                stdin: (!stdin_ptr.is_null()).then(|| bytes_to_stream_string(bytes)),
-                ..Default::default()
-            },
-        )
+        shell.exec_input(script, ExecOptions::default(), input, None)
     })
 }
 

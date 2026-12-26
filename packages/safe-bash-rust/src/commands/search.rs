@@ -10537,7 +10537,7 @@ fn read_find_roots(
 #[allow(clippy::too_many_arguments)]
 fn cmd_find<F>(
     args: &[String],
-    mut input: CommandInput<'_>,
+    input: CommandInput<'_>,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
@@ -10688,16 +10688,19 @@ where
     let file_outputs = pctx.file_outputs;
 
     let source_cwd = cwd.clone();
-    let mut child_input = if files0_from == Some("-") {
-        String::new()
+    let mut empty_input = String::new();
+    // Preserve the inherited buffer's identity so child descriptors retain the
+    // shared cursor. Only -files0-from - consumes stdin instead of the child.
+    let (child_input, mut input) = if files0_from == Some("-") {
+        (&mut empty_input, input)
     } else {
-        std::mem::take(input.text)
+        (input.text, CommandInput { text: &mut empty_input, file: None })
     };
     let mut exec_child = |words: &[String], cwd: &mut String, env: &mut BTreeMap<String, String>| {
-        exec_sub(words, &mut child_input, cwd, env)
+        exec_sub(words, child_input, cwd, env)
     };
 
-    let result = {
+    {
         let mut state = FindEvalState {
             cwd,
             env,
@@ -10784,11 +10787,7 @@ where
             state.flush_batch(i);
         }
         finish_find_outputs(state.file_outputs, state.result, state.write)
-    };
-    if files0_from != Some("-") {
-        *input.text = child_input;
     }
-    result
 }
 
 #[allow(clippy::too_many_arguments)]

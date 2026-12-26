@@ -159,6 +159,7 @@ on:
       - "!packages/safe-bash-command-sha1sum/**"
       - "!packages/safe-bash-command-sha256sum/**"
       - "!packages/safe-bash-command-sha512sum/**"
+      - "!packages/safe-bash-command-sum/**"
       - "!packages/safe-bash-command-shuf/**"
       - "!packages/safe-bash-command-sips/**"
       - "!packages/safe-bash-command-sleep/**"

@@ -25,6 +25,11 @@ The public command supports an embedded runtime and explicit runtime/provider
 configurations. Host capabilities and library selection are part of that
 configuration; running the command does not launch your system Node executable.
 
+For the explicit `/commands/node/quickjs` plugin on Bun 1.4.2, start the host with
+`BUN_JSC_useOMGJIT=false bun app.ts` to avoid slowdown after repeated commands.
+This must be set before Bun starts. See the [QuickJS Bun host profile](../../../../safe-bash-command-node/README.md#quickjs-in-a-bun-host)
+for the first-call tradeoff and qualification commands.
+
 See the [Node command guide](../../../../safe-bash-command-node/README.md) for
 runtime profiles, supported Node APIs, bundled library selection, file and module
 loading, and limits. The [library catalog](../../../../safe-bash-node-libraries/README.md)

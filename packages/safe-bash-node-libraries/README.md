@@ -34,6 +34,8 @@ shell.use(nodeCommands({ libraries: [pdfLib], replace: true }));
 await shell.exec("node /report.mjs");
 ```
 
+On Bun 1.4.2, launch the application with `BUN_JSC_useOMGJIT=false bun app.ts` when using this QuickJS plugin repeatedly. See the [Bun host profile](../safe-bash-command-node/README.md#quickjs-in-a-bun-host) for startup requirements, first-call cost, and loop/ZIP qualification.
+
 Store this script at `/report.mjs` in the virtual filesystem:
 
 ```js

@@ -28,6 +28,69 @@ const result = await shell.exec("node -e 'console.log(2 + 3)'");
 console.log(result.exitCode, result.stdout);
 ```
 
+## QuickJS in a Bun host
+
+For repeated execution through the explicit QuickJS plugin on Bun 1.4.2, the supported host profile disables JavaScriptCore's OMG optimizing WebAssembly tier **before Bun starts**:
+
+```sh
+BUN_JSC_useOMGJIT=false bun app.ts
+```
+
+Register the QuickJS plugin in that application:
+
+```ts
+import { nodeCommands } from "@poe-platform/safe-bash/commands/node/quickjs";
+
+shell.use(nodeCommands({ replace: true }));
+```
+
+```mermaid
+flowchart LR
+    Startup["Set BUN_JSC_useOMGJIT=false"] --> Bun["Start Bun host"]
+    Bun --> QuickJS["Repeated QuickJS commands"]
+    QuickJS --> Yield["Cooperative host turns and cancellation"]
+    Yield --> QuickJS
+```
+
+Default Bun 1.4.2 can become substantially slower after several asynchronous QuickJS evaluations, even with fresh shells and filesystems. This profile avoids the measured slowdown while retaining cooperative interrupts, cancellation, and resource limits. It costs more on the first call and applies to the whole host process, so qualify your application's other WebAssembly workloads too. Setting `process.env` after startup, passing the variable in the virtual shell environment, or setting it inside the guest script is not a supported substitute. The command does not change host settings.
+
+This prerequisite is specific to the JavaScript-hosted `/commands/node/quickjs` route; it does not apply to the separate native/Rust Node route. Node 26.15.0 is also a qualified host and needs no JSC setting. Recheck the profile when upgrading Bun.
+
+To qualify an installed application, copy [the on-demand qualification script](scripts/qualify-bun.mjs) into its directory. It needs matching installed Safe Bash/SafeFS versions, `@poe-platform/safe-bash-node-libraries`, and Python 3 for independent ZIP validation. Run each workload in a fresh process, without overlapping benchmarks:
+
+```sh
+for workload in loop zip; do
+  node qualify-bun.mjs "$workload"
+  env -u BUN_JSC_useOMGJIT bun qualify-bun.mjs "$workload"
+  BUN_JSC_useOMGJIT=false bun qualify-bun.mjs "$workload"
+done
+```
+
+The script prints all eight command timings, including the first call, and host-timer turns for every invocation. It checks the integer result and every entry and CRC in a 64-entry JSZip archive outside the timed region, then disposes each shell and filesystem. Each command has a 10-second deadline and a finite 100,000-operation allowance. Timings include command initialization and lazy library loading, but exclude host process startup and static imports. These measurements are an on-demand comparison, not a CI performance gate.
+
+Representative Linux measurements with the current QuickJS source, regenerated platform assets, and rebuilt JSZip bundle (milliseconds; unrelated host load is not controlled):
+
+| Host | Workload | First call | Calls 2–4 | Calls 5–8 |
+| --- | --- | ---: | --- | --- |
+| Node 26.15.0 | Million-iteration integer loop | 269 | 204, 222, 202 | 201, 200, 223, 202 |
+| Bun 1.4.2, default | Integer loop | 308 | 210, 208, 866 | 1422, 1454, 1450, 1452 |
+| Bun 1.4.2, `useOMGJIT=false` | Integer loop | 400 | 327, 323, 354 | 321, 349, 331, 348 |
+| Node 26.15.0 | 64-entry JSZip archive | 437 | 351, 365, 346 | 342, 349, 367, 345 |
+| Bun 1.4.2, default | ZIP archive | 488 | 734, 2473, 2490 | 2505, 2472, 2479, 2484 |
+| Bun 1.4.2, `useOMGJIT=false` | ZIP archive | 555 | 477, 464, 498 | 463, 500, 494, 472 |
+
+Every result and archive passed, and host timers ran during every command. The profile trades slower initial calls for stable repeated execution in these workloads; these samples are not a general throughput guarantee.
+
+For source changes, also run the focused cancellation tests against the rebuilt platform assets:
+
+```sh
+node packages/safe-bash-command-node/scripts/build-platform.mjs
+node --import tsx --test --test-name-pattern='embedded:' packages/safe-bash-command-node/src/cpu-cancellation.test.ts
+BUN_JSC_useOMGJIT=false bun test ./packages/safe-bash-command-node/src/cpu-cancellation.test.ts --test-name-pattern='embedded:'
+```
+
+These cover CPU loops, promises, next ticks, timers, and error formatting, including retained descriptor release and absence of guest callbacks after cancellation.
+
 ## Behavior and limits
 
 The runtime uses QuickJS-NG with supported Node-style modules, not the host Node executable. `fs` accesses the shell filesystem, and child-process helpers invoke registered virtual commands. ES modules, CommonJS, async code, and streams use the supported compatibility surface. Timers support intervals, cancelable promise APIs, and handles with `ref()`, `unref()`, and timeout `refresh()`. The runtime drains referenced work before `beforeExit` and `exit`; `process.exit()` stops guest execution immediately. Exit codes accept integers and numeric strings, and the command status uses the low byte. An unsettled module await exits with status 13 unless the script sets an explicit exit code. Uncaught errors retain their type, message, and QuickJS stack frames. `child_process.spawn`, `exec`, and `execFile` run registered virtual commands asynchronously with piped streams, callbacks, `cwd`, `env`, shell selection, stdio routing, cancellation, timeouts, and callback output limits. Synchronous child helpers retain their existing input and encoding options. Child cancellation targets the virtual invocation; host processes, IPC, detached children, and operating-system process control remain unavailable. CommonJS resolves virtual files with `.js`/`.json` extensions, directory entry points, and ancestor `node_modules`; `require.resolve()` and `require.cache` share canonical virtual filenames. Package `main`, `exports`, `imports`, and `type` select entry points and module formats. ES module imports require exact relative filenames; use `import` to load `.mjs` files and packages with `"type": "module"`.

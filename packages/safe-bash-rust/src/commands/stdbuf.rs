@@ -2,13 +2,24 @@ use crate::shell::builtins::BuiltinOutcome;
 use safe_bash_byte_codec_engine::quote::{Style, quote};
 use std::collections::BTreeMap;
 
-fn valid_size(mode: &str) -> bool {
+fn validate_size(mode: &str) -> Result<(), &'static str> {
     let signed = mode.starts_with('+');
     let mode = mode.strip_prefix('+').unwrap_or(mode);
     let end = mode.bytes().take_while(u8::is_ascii_digit).count();
     if end == 0 && (signed || mode.is_empty()) {
-        return false;
+        return Err("");
     }
+    let size = if end == 0 {
+        Some(1)
+    } else {
+        mode[..end].parse::<u64>().ok()
+    };
+    // Invalid suffixes preserve the decimal parser's overflow reason.
+    let invalid_suffix = if size.is_none() {
+        ": Numerical result out of range"
+    } else {
+        ""
+    };
     let suffix = &mode[end..];
     let multiplier = if suffix.is_empty() {
         1
@@ -18,22 +29,24 @@ fn valid_size(mode: &str) -> bool {
             .iter()
             .position(|&c| c == if first == b'k' { b'K' } else { first })
         else {
-            return false;
+            return Err(invalid_suffix);
         };
         let base: u128 = match &suffix[1..] {
             "" | "iB" => 1024,
             "B" => 1000,
-            _ => return false,
+            _ => return Err(invalid_suffix),
         };
         base.pow(power as u32 + 1)
     };
-    let size = if end == 0 {
-        Some(1)
-    } else {
-        mode[..end].parse::<u64>().ok()
-    };
-    size.and_then(|size| u128::from(size).checked_mul(multiplier))
+    // Validate only: virtual streams never allocate the requested buffer.
+    if size
+        .and_then(|size| u128::from(size).checked_mul(multiplier))
         .is_some_and(|size| size <= u128::from(u64::MAX))
+    {
+        Ok(())
+    } else {
+        Err(": Value too large for defined data type")
+    }
 }
 
 pub(super) fn command<'a>(
@@ -152,7 +165,9 @@ Exit status:
         if mode.starts_with('L') && stream == b'i' {
             return Err(fail("line buffering stdin is meaningless".into(), true));
         }
-        if mode != "L" && !valid_size(mode) {
+        if mode != "L"
+            && let Err(reason) = validate_size(mode)
+        {
             let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
                 .into_iter()
                 .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
@@ -167,7 +182,7 @@ Exit status:
                     false,
                 )
             };
-            return Err(fail(format!("invalid mode {quoted}"), false));
+            return Err(fail(format!("invalid mode {quoted}{reason}"), false));
         }
         has_mode = true;
         offset += 1;

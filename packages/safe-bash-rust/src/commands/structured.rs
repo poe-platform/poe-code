@@ -3496,7 +3496,7 @@ fn try_eval_jq_builtin(
                         .first()
                         .map(|v| v.to_raw_string(true, false))
                         .unwrap_or_default();
-                    return Ok(Some(vec![JVal::Str(jq_strftime(input, &fmt)?)]));
+                    return Ok(Some(vec![JVal::Str(jq_strftime(input, &fmt, fname)?)]));
                 }
                 "strptime" => {
                     let fmt = eval_jq(arg_expr, input, vars)?
@@ -4429,6 +4429,9 @@ fn jq_mktime(val: &JVal) -> Result<i64, String> {
     let JVal::Array(arr) = val else {
         return Err("mktime requires array inputs".to_string());
     };
+    if arr.iter().take(8).any(|v| !matches!(v, JVal::Number(..))) {
+        return Err("mktime requires parsed datetime inputs".to_string());
+    }
     let get_i = |idx: usize, def: i64| -> i64 {
         arr.get(idx)
             .and_then(|v| match v {
@@ -4453,10 +4456,12 @@ fn jq_mktime(val: &JVal) -> Result<i64, String> {
     Ok(days * 86400 + hour * 3600 + min * 60 + sec)
 }
 
-fn jq_strftime(val: &JVal, fmt: &str) -> Result<String, String> {
+fn jq_strftime(val: &JVal, fmt: &str, name: &str) -> Result<String, String> {
     let epoch = match val {
         JVal::Number(n, _) => *n as i64,
-        JVal::Array(_) => jq_mktime(val)?,
+        JVal::Array(_) => {
+            jq_mktime(val).map_err(|_| format!("{name}/1 requires parsed datetime inputs"))?
+        }
         _ => return Err("strftime requires numeric or array inputs".to_string()),
     };
     let tm = jq_gmtime(epoch as f64);

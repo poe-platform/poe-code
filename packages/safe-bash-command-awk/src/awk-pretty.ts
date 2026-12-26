@@ -60,7 +60,9 @@ export function prettyAwk(program: AwkProgram, budget: Budget, counts?: Readonly
   for (const node of program.beginFile) { emit("BEGINFILE "); statement(node, 0); emit("\n"); }
   for (const rule of program.rules) {
     if (rule.pattern) { expression(rule.pattern); if (rule.end) { emit(", "); expression(rule.end); } emit(" "); }
-    statement(rule.action, 0); emit("\n");
+    if (rule.action.kind === "block") statement(rule.action, 0);
+    else controlled(rule.action, 0);
+    emit("\n");
   }
   for (const node of program.endFile) { emit("ENDFILE "); statement(node, 0); emit("\n"); }
   for (const node of program.end) { emit("END "); statement(node, 0); emit("\n"); }

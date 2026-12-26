@@ -56,10 +56,38 @@ test("--pretty-print writes concatenation that the command can replay", async ()
   assert.equal(host.chunks.join(""), "ab\n");
 });
 
-test("pretty printing honors the exact output buffer and step boundaries", () => {
+for (const [source, expected] of [
+  ["/a/", "alpha\nbeta two\n"],
+  ["NF > 1", "beta two\n"],
+  ["NR == 1, NR == 2", "alpha\nbeta two\n"],
+  ['/a/ { print NR, $0 }', "1 alpha\n2 beta two\n"],
+  ['BEGIN { print "start" }\n/a/\nNF > 1 { print $2 }\nEND { print "end" }',
+    "start\nalpha\nbeta two\ntwo\nend\n"],
+] as const) test(`--pretty-print round-trips record rules: ${source}`, async () => {
+  const host = fixture();
+  try {
+    for (const [args, output] of [
+      [["--pretty-print=/program.awk", source], ""],
+      [[source], expected],
+      [["-f", "/program.awk"], expected],
+    ] as const) {
+      host.chunks.length = 0;
+      const values = createCommandArguments([...args]);
+      assert.deepEqual(await createAwkCommand().execute({
+        ...host.context, args: values.args, argumentValues: values,
+        stdin: toByteSource("alpha\nbeta two\nz\n"),
+      }), { exitCode: 0 });
+      assert.equal(host.chunks.join(""), output);
+    }
+  } finally { await host.context.fs.destroy(); }
+});
+
+for (const [source, expected] of [
+  ['BEGIN { print "a" "b" }', 'BEGIN {\n\tprint ("a" "b")\n}\n\n'],
+  ["/a/", "/a/ {\n\tprint \n}\n\n"],
+] as const) test(`pretty printing honors the exact output buffer and step boundaries: ${source}`, () => {
   const { context } = fixture();
-  const program = new AwkParser('BEGIN { print "a" "b" }', builtinArities).parse();
-  const expected = 'BEGIN {\n\tprint ("a" "b")\n}\n\n';
+  const program = new AwkParser(source, builtinArities).parse();
   const budget = new Budget(context, { maxBufferBytes: expected.length });
   assert.equal(prettyAwk(program, budget), expected);
   assert.throws(() => prettyAwk(program, new Budget(context, { maxBufferBytes: expected.length - 1 })),

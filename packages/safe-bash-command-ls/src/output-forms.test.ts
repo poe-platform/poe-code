@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BytePath, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, linkFusePath, readFuseFile, readlinkFusePath, setattrFusePath, statFusePath } from "@poe-code/safe-fs";
-import { toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
+import { createCommandArguments, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
+import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { createLsCommand, type LsCommandsOptions } from "./index.js";
 
 // The memory provider accepts UTF-8 names; expose native byte names over its inodes.
@@ -38,6 +39,58 @@ async function list(names: (string | Uint8Array)[], args: string[], configuratio
   });
   return { ...result, stdout: Buffer.concat(chunks), stderr };
 }
+
+// Recorded GNU coreutils 9.4/9.10 outputs; invalid bytes must stay distinct
+// from one another and from the valid UTF-8 replacement character.
+const patternNames = ["a", Buffer.from([0x78, 0xff]), Buffer.from([0x78, 0xfe]), "�"];
+for (const option of ["-I", "-1I", "--ignore", "--hide"]) {
+  for (const attached of [false, true]) {
+    test(`ls preserves pattern bytes in ${option} (${attached ? "attached" : "separate"})`, async () => {
+      for (const [pattern, expected] of [
+        [Buffer.from([0x2a, 0xff]), "610a78fe0aefbfbd0a"],
+        [Buffer.from([0x2a, 0xfe]), "610a78ff0aefbfbd0a"],
+        [Buffer.from("*�"), "610a78fe0a78ff0a"],
+        [Buffer.from("a*"), "78fe0a78ff0aefbfbd0a"],
+      ] as const) {
+        const args = attached
+          ? [Buffer.concat([Buffer.from(option + (option.startsWith("--") ? "=" : "")), pattern])]
+          : [option, pattern];
+        const values = createCommandArguments(args.map(arg => typeof arg === "string" ? arg : shellValueFromBytes(arg)));
+        for (const locale of ["C", "C.UTF-8"]) {
+          assert.deepEqual(await list(patternNames, [], {}, {
+            args: values.args, argumentValues: values, env: { LC_ALL: locale },
+          }), { exitCode: 0, stdout: Buffer.from(expected, "hex"), stderr: "" });
+        }
+      }
+    });
+  }
+}
+
+test("ls raw patterns accumulate and retain hide precedence and explicit operands", async () => {
+  const pattern = shellValueFromBytes(Buffer.from([0x2a, 0xff]));
+  for (const flag of ["-a", "-A"]) {
+    for (const args of [[flag, "--hide", pattern], ["--hide", pattern, flag]]) {
+      const values = createCommandArguments(args);
+      assert.deepEqual(await list(patternNames, [], {}, { args: values.args, argumentValues: values }), {
+        exitCode: 0, stdout: Buffer.from((flag === "-a" ? "2e0a2e2e0a" : "") + "610a78fe0a78ff0aefbfbd0a", "hex"), stderr: "",
+      });
+    }
+    const values = createCommandArguments([flag, "--hide=*", "-I", pattern, "--ignore", shellValueFromBytes(Buffer.from([0x2a, 0xfe]))]);
+    assert.deepEqual(await list(patternNames, [], {}, { args: values.args, argumentValues: values }), {
+      exitCode: 0, stdout: Buffer.from((flag === "-a" ? ".\n..\n" : "") + "a\n�\n"), stderr: "",
+    });
+  }
+  const values = createCommandArguments(["-I", pattern, "--hide=*", "--", "�"]);
+  assert.deepEqual(await list(patternNames, [], {}, { args: values.args, argumentValues: values }), {
+    exitCode: 0, stdout: Buffer.from("�\n"), stderr: "",
+  });
+});
+
+test("ls text patterns retain Unicode wildcard matching", async () => {
+  assert.deepEqual(await list(["é", "ab", "�"], ["-I?"]), {
+    exitCode: 0, stdout: Buffer.from("ab\n"), stderr: "",
+  });
+});
 
 // GNU coreutils ls: NUL changes record terminators, and resets quoting/hiding
 // in option order; it forces columns to single-column but retains long format.
@@ -160,6 +213,58 @@ test("ls retains non-UTF-8 names and escapes or hides invalid bytes", async () =
   assert.equal((await list([name], ["-b"])).stdout.toString(), "a\\377é\n");
   assert.equal((await list([name], ["-q"])).stdout.toString(), "a?é\n");
   assert.equal((await list([name], ["--hyperlink"])).stdout.toString(), "\x1b]8;;file:///d/a%ff%c3%a9\x07a�é\x1b]8;;\x07\n");
+});
+
+// Recorded GNU coreutils 9.4/9.10 output: operand bytes identify the file,
+// including when a distinct UTF-8 replacement-character neighbor exists.
+test("ls preserves raw filename operands through option parsing and rendering", async () => {
+  const raw = Buffer.from("ff", "hex"), missingNeighbor = Buffer.from("78ff", "hex");
+  const names = [raw, missingNeighbor, "�", "é", "a", Buffer.from("2dff", "hex")];
+  for (const [args, expected] of [
+    [[missingNeighbor], "78ff0a"],
+    [[raw], "ff0a"],
+    [["-Q", missingNeighbor], Buffer.from('"x\\377"\n').toString("hex")],
+    [["--zero", missingNeighbor], "78ff00"],
+    [[Buffer.from("é")], "c3a90a"],
+    [[Buffer.from("a")], "610a"],
+    [["--", Buffer.from("2dff", "hex")], "2dff0a"],
+    [[raw, "-w", "80", "-U", "�", missingNeighbor, raw], "ff0aefbfbd0a78ff0aff0a"],
+    [[Buffer.from("2e2fff", "hex")], "2e2fff0a"],
+    [[Buffer.from("2f642fff", "hex")], "2f642fff0a"],
+  ] as const) {
+    const argumentValues = createCommandArguments(args.map(arg => typeof arg === "string" ? arg : shellValueFromBytes(arg)));
+    assert.deepEqual(await list(names, [], {}, { args: argumentValues.args, argumentValues }), {
+      exitCode: 0, stdout: Buffer.from(expected, "hex"), stderr: "",
+    });
+  }
+});
+
+test("ls raw operands select their own metadata and recursive directory", async () => {
+  const fs = byteNameFileSystem();
+  const raw = Buffer.from([255]), path = new BytePath(Buffer.from([47, 100, 47, 255]));
+  await mkdirFusePath(fs, "/d");
+  await mkdirFusePath(fs, path);
+  await writeFuseFile(fs, new BytePath(Buffer.from([47, 100, 47, 255, 47, 97])), new Uint8Array());
+  await writeFuseFile(fs, "/d/�", Buffer.from("neighbor"));
+  const ino = (await statFusePath(fs, path)).ino;
+  for (const [args, expected] of [
+    [["-di", raw], Buffer.concat([Buffer.from(`${ino} `), raw, Buffer.from("\n")])],
+    [["-R", raw], Buffer.concat([raw, Buffer.from(":\na\n")])],
+  ] as const) {
+    const argumentValues = createCommandArguments(args.map(arg => typeof arg === "string" ? arg : shellValueFromBytes(arg)));
+    assert.deepEqual(await list([], [], {}, { fs, args: argumentValues.args, argumentValues }), {
+      exitCode: 0, stdout: expected, stderr: "",
+    });
+  }
+});
+
+test("ls missing raw operand diagnostics retain its bytes", async () => {
+  const argumentValues = createCommandArguments([shellValueFromBytes(Buffer.from([255]))]);
+  const result = await list([], [], {}, { args: argumentValues.args, argumentValues });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout.length, 0);
+  assert.ok(result.stderr.includes("\\377"), result.stderr);
+  assert.ok(!result.stderr.includes("�"), result.stderr);
 });
 
 test("ls raw names retain metadata, recursion, and symlink targets", async () => {

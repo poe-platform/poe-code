@@ -537,9 +537,19 @@ pub(super) fn run(
                 if path.is_empty() {
                     return Err("ENOENT: no such file or directory ''".into());
                 }
-                let mut next = super::super::coreutils::open_record_input(
-                    &path, "/", fs, budget, false, 65536,
-                )?;
+                use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
+                // Admit the retained file's size before its first content read.
+                let options = FuseReadOptions {
+                    resolution: budget.fuse_path_options(&path)?,
+                    chunk_size: Some(BUFFER),
+                    max_bytes: Some(budget.limits.max_input_bytes),
+                    ..Default::default()
+                };
+                let stream = run_fuse_future(read_fuse_file_stream(fs, &stream_string_to_bytes(&path), &options))
+                    .map_err(|error| super::super::coreutils::stream_file_error(
+                        crate::commands::operand_read_error(budget, error), "readStream", &path,
+                    ))?;
+                let mut next = super::super::coreutils::record_reader(stream, budget, path, false)?;
                 let mut bytes = Vec::new();
                 loop {
                     next(&mut bytes)?;

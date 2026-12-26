@@ -15917,7 +15917,7 @@ test("grep publishes literal matches before the next stdin pull and stops on wri
 
 
 test("grep admits a named read and rejects oversized input before reading bytes", async () => {
-  const sh = new RustWasmBash({files: {"/f":"abc\na\n"}});
+  const sh = new RustWasmBash({files: {"/f":"abc\na\n"}, forceNative: true});
   try {
     await symlinkFusePath(sh.fs, "/f", "/link");
     for (const path of ["/f", "/link"]) {
@@ -15931,7 +15931,7 @@ test("grep admits a named read and rejects oversized input before reading bytes"
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,"abc\na\n",""]);
     }
     const missing = await sh.exec("grep a /missing", {limits: {maxFileSystemOperations:1}});
-    assert.deepEqual([missing.exitCode,missing.stderr], [2,"grep: ENOENT: no such file or directory, readFile '/missing'\n"]);
+    assert.deepEqual([missing.exitCode,missing.stderr], [2,"grep: ENOENT: no such file or directory, readStream '/missing'\n"]);
   } finally { await sh.dispose(); }
 });
 

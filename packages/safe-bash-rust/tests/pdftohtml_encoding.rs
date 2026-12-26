@@ -100,6 +100,11 @@ fn saved_html_and_xml_match_poppler_output_encodings() {
                             )),
                             "{output}"
                         );
+                        let author = if encoding == "ASCII7" { "Andre" } else { "André" };
+                        assert!(
+                            output.contains(&format!("<meta name=\"author\" content=\"{author} &amp; &quot;A&quot;\"/>")),
+                            "{output}"
+                        );
                     }
                 }
             }

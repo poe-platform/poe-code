@@ -12354,6 +12354,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let title = html_escape_str(&encode_text(if doc.title.is_empty() { input_path } else { &doc.title }));
     let mut page_files = Vec::new();
     let mut image_lines = Vec::new();
+    let mut header_len = 0;
     let mut lines = if xml_mode {
         let mut lines = vec![
             format!("<?xml version=\"1.0\" encoding=\"{charset}\"?>"),
@@ -12405,10 +12406,12 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             format!("<head><title>{title}</title>"),
             format!("<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\"/>"),
             "<meta name=\"generator\" content=\"pdftohtml 0.36\"/>".into(),
-            "</head>".into(),
-            "<body>".to_string(),
         ];
-        let header_len = lines.len();
+        if !doc.author.is_empty() {
+            lines.push(format!("<meta name=\"author\" content=\"{}\"/>", html_escape_str(&encode_text(&doc.author))));
+        }
+        lines.extend(["</head>".into(), "<body>".into()]);
+        header_len = lines.len();
         for pno in first_p..=end_p {
             let (pw, ph, fonts, markup, image_count) = match page_content(pno) {
                 Ok(page) => page,
@@ -12536,7 +12539,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         if let Some(path) = companion_path {
             image_files.push((
                 path,
-                encode_output(format!("{}\n</body>\n</html>\n", lines[..7].join("\n"))),
+                encode_output(format!("{}\n</body>\n</html>\n", lines[..header_len].join("\n"))),
             ));
         }
         if !noframes && !xml_mode && !single_document {

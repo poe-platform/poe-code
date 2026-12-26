@@ -590,12 +590,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       array(invocation.args);
       for (const entry of array(invocation.callbacks)) {
         const callback = record(entry);
+        if (callback.callbackIds !== undefined && array(callback.callbackIds).some(id => integer(id) < 1))
+          throw new TypeError("Invalid exported callback identity.");
         if (Object.hasOwn(callback, "pending")) {
-          fields(callback, ["pending"]);
+          fields(callback, ["pending"], ["callbackIds"]);
           reference(callback.pending, ["pending-promise", "guest-promise", "promise-reaction"]);
           continue;
         }
-        fields(callback, ["status", "value"]);
+        fields(callback, ["status", "value"], ["callbackIds"]);
         if (callback.status !== "fulfilled" && callback.status !== "rejected")
           throw new TypeError("Invalid host callback completion.");
       }

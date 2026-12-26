@@ -147,13 +147,14 @@ export function awaitSandboxValue(
   value: SandboxValue,
   signal?: AbortSignal,
   budget?: Budget,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  represented = false
 ): Promise<SandboxValue> {
   if (!isSandboxPromise(value)) {
     return interruptOnFatalPromiseRejection(awaitWithSignal(resolveSandboxValue(value, { budget, context }), signal));
   }
   const observe = (value: SandboxPromise): Promise<SandboxValue> => {
-    observeSandboxPromise(value);
+    observeSandboxPromise(value, represented);
     const outcome =
       signal === undefined
         ? value.promise

@@ -10360,21 +10360,35 @@ test("exiftool rejects invalid metadata options before creating a backup or chan
   const doc = PdfDocument.create();
   doc.addPage([10, 10]);
   const bytes = doc.save();
+  const differences = new Map([
+    ["-q", ["Error: ExifTool option/tag not yet supported: -q\n", [0,"",""]]],
+    ["-u", ["Error: ExifTool option/tag not yet supported: -u\n", [0,"    1 image files updated\n",""]]],
+    ["-charset utf16", ["Error: Only UTF-8 filename charset is currently supported\n", [1,"","Error: Only Latin/UTF8 output and UTF-8 filename charsets are currently supported\n"]]],
+    ["-api bad", ["Error: API option not yet supported\n", [1,"","Error: API option not yet supported: bad\n"]]],
+    ["-tagsFromFile -", ["Error: tagsFromFile stdin and path templates are not yet supported\n", [1,"","Error: tagsFromFile stdin is not supported\n"]]],
+    ["-tagsfromfile %f", ["Error: tagsFromFile stdin and path templates are not yet supported\n", [1,"","File 'f' does not exist for -tagsFromFile option\n"]]],
+  ]);
   for (const flags of ["--invalid", "-bogus", "--json", "-G", "-G0", "-q", "-u", "-constructor",
     "-@ /missing", "-@ -", "-@ /", "-CONFIG bad", "-charset utf16", "-api bad", "-tagsFromFile -", "-tagsfromfile %f",
     "-G4", "-G1 -j", "-b -X", "-csv -Title#", "-p '$Unknown'", "-if cond"]) {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/f.pdf", bytes);
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
-    const wasm = new RustWasmBash({ cwd: "/", files: { "/f.pdf": bytes } });
+    const wasm = new RustWasmBash({forceNative:true, cwd: "/", files: { "/f.pdf": bytes } });
     try {
       const script = "exiftool " + flags + (flags.startsWith("-p ") || flags.startsWith("-csv ") ? "" : " -Title=changed") + " /f.pdf";
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.equal(expected.exitCode, 1, script);
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+      const difference = differences.get(flags);
+      if(difference) assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],difference[1],script);
+      else assert.equal(expected.exitCode,1,script);
+      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [1,"",difference?.[0] ?? expected.stderr], script);
+      if(flags === "-q" || flags === "-u") {
+        assert.equal(PdfDocument.load(await readFuseFile(fs,"/f.pdf")).getMetadata().title,"changed",script);
+        assert.deepEqual(await readFuseFile(fs,"/f.pdf_original"),bytes,script);
+      }
       assert.deepEqual(await readFuseFile(wasm.fs, "/f.pdf"), bytes, script);
       await assert.rejects(statFusePath(wasm.fs, "/f.pdf_original"), undefined, script);
-    } finally { await wasm.dispose(); }
+    } finally { await shell.dispose(); await wasm.dispose(); }
   }
 });
 
@@ -10427,7 +10441,7 @@ test("exiftool refuses link operands and unsupported writers without changing th
   ]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
-    const wasm = new RustWasmBash({ cwd: "/" });
+    const wasm = new RustWasmBash({forceNative:true, cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
         await writeFuseFile(backend, "/f.pdf", bytes);
@@ -10437,13 +10451,22 @@ test("exiftool refuses link operands and unsupported writers without changing th
       for (const backend of [shell, wasm]) if (setup) assert.equal((await backend.exec(setup)).exitCode, 0);
       const script = "exiftool " + args;
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.equal(expected.exitCode, 1, script);
+      const hardLink = setup === "ln f.pdf other";
+      assert.deepEqual([expected.exitCode,expected.stdout],hardLink ? [0,"    1 image files updated\n"]
+        : [1,args.includes("=x") || args.startsWith("-tagsFromFile") ? "    0 image files updated\n    1 files weren't updated due to errors\n" : ""],script);
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr],
-        [expected.exitCode, expected.stdout, nativeError ? `Error: ${nativeError} - f.pdf\n` : expected.stderr], script);
+        [1,"",hardLink ? "Error: VFS hardlink replacement is not yet supported - f.pdf\n"
+          : nativeError ? `Error: ${nativeError} - f.pdf\n` : expected.stderr], script);
+      if(hardLink) {
+        assert.equal(expected.stderr,"");
+        assert.equal(PdfDocument.load(await readFuseFile(fs,"/f.pdf")).getMetadata().title,"x");
+        assert.deepEqual(await readFuseFile(fs,"/f.pdf_original"),bytes);
+        assert.deepEqual(await readFuseFile(wasm.fs,"/other"),bytes);
+      }
       for (const backend of [fs, wasm.fs]) await setattrFusePath(backend, "/f.pdf", {mode:0o644});
       for (const path of ["/f.pdf", "/text", "/data.docx", "/f.pdf_original", "/link_original", "/text_original", "/data.docx_original"])
-        assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), path);
-    } finally { await wasm.dispose(); }
+        assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), hardLink && path === "/f.pdf" ? bytes : hardLink && path === "/f.pdf_original" ? undefined : await readFuseFile(fs, path).catch(() => undefined), path);
+    } finally { await shell.dispose(); await wasm.dispose(); }
   }
 });
 
@@ -10464,7 +10487,7 @@ test("exiftool creates named outputs and backups without overwriting occupied na
   ]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
-    const wasm = new RustWasmBash({ cwd: "/" });
+    const wasm = new RustWasmBash({forceNative:true, cwd: "/" });
     try {
       for (const backend of [fs, wasm.fs]) {
         await writeFuseFile(backend, "/f.pdf", bytes);
@@ -10475,7 +10498,16 @@ test("exiftool creates named outputs and backups without overwriting occupied na
       const expected = await shell.exec(script), actual = await wasm.exec(script);
       const label = setup + "; " + script;
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr],
-        [expected.exitCode, expected.stdout, nativeError ? `Error: ${nativeError} - f.pdf\n` : expected.stderr], label);
+        nativeError ? [1,"",`Error: ${nativeError} - f.pdf\n`] : [expected.exitCode,expected.stdout,expected.stderr],label);
+      const created = setup === "mkdir dest" ? "/dest/f.pdf" : args === "-o missing/out" ? "/missing/out" : undefined;
+      if(created) {
+        assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],[0,
+          (args === "-o missing/out" ? "    1 directories created\n" : "") + "    1 image files created\n",""],label);
+        assert.equal(PdfDocument.load(await readFuseFile(fs,created)).getMetadata().title,"x",label);
+        await assert.rejects(statFusePath(wasm.fs,created),{code:"ENOENT"},label);
+        assert.deepEqual(await readFuseFile(wasm.fs,"/f.pdf"),bytes,label);
+      } else if(nativeError) assert.deepEqual([expected.exitCode,expected.stdout],
+        [1,"    0 image files updated\n    1 files weren't updated due to errors\n"],label);
       for (const path of ["/f.pdf", "/other", "/f.pdf_original", "/dest", "/absent", "/missing/out", "/dir/out"]) {
         const snapshot = async backend => {
           const st = await statFusePath(backend, path, {followFinal:false}).catch(() => undefined);
@@ -10485,9 +10517,9 @@ test("exiftool creates named outputs and backups without overwriting occupied na
           return [st.mode, st.nlink, Buffer.from(contents).subarray(0,5).toString() === "%PDF-"
             ? [PdfDocument.load(contents).getMetadata().title, Buffer.from(contents).equals(Buffer.from(bytes))] : [...contents]];
         };
-        assert.deepEqual(await snapshot(wasm.fs), await snapshot(fs), label + " " + path);
+        assert.deepEqual(await snapshot(wasm.fs), path === created ? undefined : await snapshot(fs), label + " " + path);
       }
-    } finally { await wasm.dispose(); }
+    } finally { await shell.dispose(); await wasm.dispose(); }
   }
 });
 

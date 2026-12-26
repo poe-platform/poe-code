@@ -66,6 +66,7 @@ on:
       - tests/integration/ssconvert-clock.test.ts
       - tests/integration/ssconvert-core-defaults.test.ts
       - tests/integration/ssconvert-csv-line-endings.test.ts
+      - packages/safe-bash/vitest.commands.config.ts
   pull_request:
     paths:
       - packages/safe-bash/tests/**
@@ -129,6 +130,7 @@ on:
       - tests/integration/ssconvert-clock.test.ts
       - tests/integration/ssconvert-core-defaults.test.ts
       - tests/integration/ssconvert-csv-line-endings.test.ts
+      - packages/safe-bash/vitest.commands.config.ts
 permissions:
   contents: read
   packages: write

@@ -46,6 +46,7 @@ on:
       - scripts/native-lint-backend.mjs
       - scripts/check-cache.mjs
       - "!scripts/lint-noncode-ignores.mjs"
+      - "!packages/safe-bash/vitest.commands.config.ts"
   pull_request:
     paths:
       - packages/safe-fs/**
@@ -93,6 +94,7 @@ on:
       - scripts/native-lint-backend.mjs
       - scripts/check-cache.mjs
       - "!scripts/lint-noncode-ignores.mjs"
+      - "!packages/safe-bash/vitest.commands.config.ts"
   workflow_dispatch:
     inputs:
       package:

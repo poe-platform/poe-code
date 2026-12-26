@@ -9,7 +9,7 @@ export type Arithmetic = (
   | { kind: "binary"; operator: string; left: Arithmetic; right: Arithmetic }
   | { kind: "conditional"; condition: Arithmetic; yes: Arithmetic; no: Arithmetic }
   | { kind: "invalid-write"; operand: Arithmetic; reason: string; offset: number }
-) & { start?: number };
+) & { start?: number; invalidWrite?: { reason: string; offset: number } };
 
 export interface ArithmeticProgram {
   readonly source: string;
@@ -272,9 +272,11 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
   if (tokenLen === 0) { budget.admit(); return { kind: "literal", value: 0n }; }
   let cursor = 0;
   let depth = 0;
+  const invalidWrites: { reason: string; offset: number }[] = [];
   const current = () => cursor < tokenLen ? tokenValues[cursor]! : "";
   const error = (message: string): never => { throw new ShellSyntaxError(message, cursor < tokenLen ? tokenOffsets[cursor]! : offset + source.length); };
   const expression = (minimum = 1): Arithmetic => {
+    const firstInvalidWrite = invalidWrites.length;
     if (++depth > budget.maxSyntaxDepth) error(`Arithmetic nesting exceeds ${budget.maxSyntaxDepth}`);
     lastParsedSyntaxDepth = Math.max(lastParsedSyntaxDepth, depth);
     let left: Arithmetic;
@@ -324,6 +326,7 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
         if (left!.kind !== "name") {
           if (token !== "(") error("Arithmetic assignment requires a variable");
           left = { kind: "invalid-write", operand: left!, reason: "syntax error: operand expected", offset: tokenOffsets[cursor]! + 1, start };
+          invalidWrites.push({ reason: left.reason, offset: left.offset });
           cursor++;
           budget.admit();
           continue;
@@ -346,9 +349,9 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
       } else {
         const assignment = priority === 2;
         const operatorOffset = tokenOffsets[cursor - 1]!;
-        if (assignment) {
-          if (left!.kind !== "name" && token !== "(") error("Arithmetic assignment requires a variable");
-          lastParsedHasMutation = true;
+        if (assignment) lastParsedHasMutation = true;
+        if (assignment && left!.kind !== "name") {
+          invalidWrites.push({ reason: "attempted assignment to non-variable", offset: operatorOffset });
         }
         // Only root comma operands are unconditional; nested ones may be skipped.
         if (operator === "," && depth === 1) lastParsedCompleted = left!;
@@ -364,6 +367,9 @@ export function parseArithmetic(source: string, offset = 0, budget = new ParseBu
           : { kind: "binary", operator, left: left!, right, start };
       }
     }
+    // Invalid writes still fail in skipped branches, without evaluating their operands.
+    const invalidWrite = invalidWrites[firstInvalidWrite];
+    if (invalidWrite) left!.invalidWrite = invalidWrite;
     depth--;
     return left!;
   };
@@ -541,7 +547,7 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
     | { kind: "unary"; node: Extract<Arithmetic, { kind: "unary" }> }
     | { kind: "left"; node: Extract<Arithmetic, { kind: "binary" }> }
     | { kind: "right"; node: Extract<Arithmetic, { kind: "binary" }>; left?: bigint }
-    | { kind: "invalid-write"; node: Extract<Arithmetic, { kind: "invalid-write" }> }
+    | { kind: "invalid-write"; node: { reason: string; offset: number } }
     | { kind: "logical" };
   try {
     if (program.error && !program.completed) throw program.error;
@@ -608,6 +614,12 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         resolved = frame.resolved;
       }
       else if (frame.kind === "conditional") {
+        const skipped = value ? frame.node.no : frame.node.yes;
+        if (skipped.invalidWrite) {
+          // Bash validates the yes branch before evaluating the no branch.
+          if (!value) throw new ArithmeticFailure(skipped.invalidWrite.reason, skipped.invalidWrite.offset);
+          pending.push({ kind: "invalid-write", node: skipped.invalidWrite });
+        }
         pending.push({ kind: "evaluate", node: value ? frame.node.yes : frame.node.no });
       } else if (frame.kind === "unary") {
         const { node } = frame;
@@ -629,7 +641,10 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
       } else if (frame.kind === "left") {
         const { node } = frame;
         if (node.operator === "&&" || node.operator === "||") {
-          if (node.operator === "&&" ? value === 0n : value !== 0n) value = BigInt(value !== 0n);
+          if (node.operator === "&&" ? value === 0n : value !== 0n) {
+            if (node.right.invalidWrite) throw new ArithmeticFailure(node.right.invalidWrite.reason, node.right.invalidWrite.offset);
+            value = BigInt(value !== 0n);
+          }
           else pending.push({ kind: "logical" }, { kind: "evaluate", node: node.right });
         } else {
           if (node.operator !== ",") pending.push({ kind: "right", node, left: value });

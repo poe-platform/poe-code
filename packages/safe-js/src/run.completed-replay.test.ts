@@ -56,44 +56,36 @@ describe("completed snapshot replay", () => {
     } finally { warning.mockRestore(); }
   });
 
-  it.each([false, true])("marks incomplete yield and failure replay (entry point=%s)", async entryPoint => {
+  it.each([false, true])("reports unavailable checkpoints without blocking guest failure (entry point=%s)", async entryPoint => {
     const snapshots: import("./snapshot/backend.js").Snapshot[] = [];
     const tick = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     const body = 'await load(); await tick(); throw new Error("guest failure");';
     try {
-      await expect(run(entryPoint ? `export default async function () { ${body} }` : body, {
+      const execution = run(entryPoint ? `export default async function () { ${body} }` : body, {
         ...(entryPoint ? { entryPointArgs: [] } : {}),
         bindings: {
           load: async () => ({ callback: () => 1 }),
-          tick: () => {
-            clock.mockReturnValue(2);
-            return tick.promise;
-          }
+          tick: () => { clock.mockReturnValue(2); waiting.resolve(); return tick.promise; }
         },
         snapshotIntervalMs: 1,
         snapshotBackend: {
-          async read() { return undefined; },
-          async remove() {},
-          async write(snapshot) {
-            snapshots.push(snapshot);
-            if (snapshot.pendingAwaits?.length && snapshot.replayError) tick.resolve();
-          }
+          async read() { return undefined; }, async remove() {},
+          async write(snapshot) { snapshots.push(snapshot); }
         }
-      })).rejects.toThrow("guest failure");
-      expect(snapshots.length).toBeGreaterThanOrEqual(2);
-      expect(snapshots.at(-1)?.replayError).toMatch(/resume capability/);
-      expect(snapshots.some(snapshot => snapshot.pendingAwaits?.length && snapshot.replayError)).toBe(true);
-      for (const snapshot of snapshots.filter(snapshot => snapshot.replayError)) {
-        expect(() => serializeSafeJSSnapshot(snapshot)).toThrow(/not replayable/);
-      }
-      expect(warning).not.toHaveBeenCalled();
-    } finally {
+      });
+      const captured = dump(execution);
+      await waiting.promise;
+      await expect(captured).rejects.toThrow(/not replayable/);
       tick.resolve();
-      clock.mockRestore();
-      warning.mockRestore();
-    }
+      await expect(execution).rejects.toThrow("guest failure");
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]?.replayError).toMatch(/resume capability/);
+      expect(() => serializeSafeJSSnapshot(snapshots[0]!)).toThrow(/not replayable/);
+      expect(warning).not.toHaveBeenCalled();
+    } finally { tick.resolve(); clock.mockRestore(); warning.mockRestore(); }
   });
 
   it(

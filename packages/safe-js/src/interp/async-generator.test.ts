@@ -1,3 +1,4 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { describe, expect, it, vi } from "vitest";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
@@ -117,7 +118,7 @@ describe("async generators", () => {
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     const original = run(source, { bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+      wait: declareHostOperation(() => pending, "re-issue")
     } });
     let snapshot: ReturnType<typeof JSON.parse>;
     try { snapshot = JSON.parse(await dump(original)); }
@@ -125,7 +126,7 @@ describe("async generators", () => {
     const expected = await original;
     expect(expected.ok).toBe(true);
     expect(await run(source, { snapshot: restore(snapshot, { source }), bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) })
+      wait: declareHostOperation(async () => undefined, "re-issue")
     } })).toMatchObject({ ok: true, returnValue: expected.ok ? expected.returnValue : undefined });
   });
   it.each([

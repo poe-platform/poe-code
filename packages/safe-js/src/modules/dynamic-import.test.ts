@@ -85,12 +85,29 @@ it.each([false,true])("does not require unused static exports for replay (unrela
   const read=vi.fn(async ()=>7);
   const original=await run(source,{modules:{fixture:{read,unused:()=>99},other:{value:1}}});
   expect(original).toMatchObject({ok:true,returnValue:7});
-  const snapshot=restore(JSON.parse(await dump(original)),{source});
+  let snapshot=restore(JSON.parse(await dump(original)),{source});
   const replacement=vi.fn(async ()=>99);
-  expect(await run(source,{snapshot,modules:{fixture:{read:replacement},other:{value:1}}}))
-    .toMatchObject({ok:true,returnValue:7});
+  for (let cycle=0;cycle<3;cycle++) {
+    const resumed=await run(source,{snapshot,modules:{fixture:{read:replacement},other:{value:1}}});
+    expect(resumed).toMatchObject({ok:true,returnValue:7});
+    snapshot=restore(JSON.parse(await dump(resumed)),{source});
+  }
   expect(read).toHaveBeenCalledOnce();
   expect(replacement).not.toHaveBeenCalled();
+});
+
+it("reports a missing restored module operation when the continuation calls it", async () => {
+  const source = "import {read} from 'fixture';await read();return (await import('fixture')).unused()";
+  let finish!: () => void;
+  const execution = run(source, {modules: {fixture: {
+    read: () => new Promise<void>(resolve => {finish = resolve;}), unused: () => 99
+  }}});
+  try {
+    const snapshot = restore(JSON.parse(await dump(execution)), {source});
+    await expect(run(source, {snapshot, modules: {fixture: {read: () => Promise.resolve()}}}))
+      .rejects.toMatchObject({name: "HostCallResumabilityError", action: "external-reconciliation",
+        message: "Missing restored module operation 'fixture:unused'."});
+  } finally {finish(); await execution;}
 });
 
 it("preserves named-import aliases after mutation before dynamic loading", async () => {

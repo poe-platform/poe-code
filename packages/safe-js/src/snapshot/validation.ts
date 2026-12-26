@@ -1,3 +1,4 @@
+import {isNumericTypedArray} from "../interp/typed-array.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { replaceErrorStack, sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { validateBigIntData } from "./bigint.js";
@@ -5,8 +6,8 @@ import { validateRegexProperties, type RegexPropertyData } from "./regexp-proper
 import { wellKnownSymbols } from "../interp/symbols.js";
 import { types } from "#safe-js-platform";
 import type { Budget, CompileOwner } from "../interp/budget.js";
-import { createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
-import { parseExecutableModule, type ParseResult } from "../parse/parser.js";
+import { createSourceModule, createModuleSource, createDynamicSource, createEvalSource, type DynamicSource, type EvalSourceContext } from "../parse/dynamic-source.js";
+import { parseExecutableModule, parseSourceModule, type ParseResult } from "../parse/parser.js";
 import { validateGuestHeapSource } from "./guest-heap-source.js";
 import { ParseError } from "../parse/format-error.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots } from "./dump-format.js";
@@ -122,6 +123,7 @@ export function validateDumpEnvelope(
     fail("unsupportedVersion", "$.version", `expected ${DUMP_FORMAT_VERSION}`);
   }
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   const replayError = Object.getOwnPropertyDescriptor(root, "replayError");
   if (replayError !== undefined) {
     if (!("value" in replayError)) fail("invalidType", "$.replayError", "must be a data property");
@@ -147,7 +149,10 @@ export function validateDumpEnvelope(
   validateRunSnapshotState(root, state);
   validateDumpHeap(root, state);
   if (options.source !== undefined && root.heap !== undefined) {
-    try { validateGuestHeapSource(root.heap as Record<string, unknown>, parseExecutableModule(options.source)); }
+    try {
+      validateGuestHeapSource(root.heap as Record<string, unknown>, root.sourceType === "module"
+        ? parseSourceModule(options.source).module : parseExecutableModule(options.source));
+    }
     catch (error) { fail("invalidValue", "$.heap", String(error)); }
   }
 }
@@ -213,6 +218,8 @@ function validateDumpHeap(root: Record<string, unknown>, state: ValidationState)
       continue;
     }
     if (entry.kind === "object") {
+      if (Object.hasOwn(entry, "nullPrototype") && entry.nullPrototype !== false)
+        fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
       if (Object.hasOwn(entry, "sandboxNullPrototype") && entry.sandboxNullPrototype !== true)
         fail("invalidValue", `${path}.sandboxNullPrototype`, "invalid object prototype");
       requireRecord(entry.entries, `${path}.entries`);
@@ -236,8 +243,8 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-function-handler": { driver: "async-function-driver" },
   "async-generator-handler": { driver: "async-generator-driver" },
   "guest-generator": { driver: "async-generator-driver" },
-  "guest-promise": { generatorOwner: "async-generator-driver" },
-  "pending-promise": { generatorOwner: "async-generator-driver", adoption: "promise-adoption" },
+  "guest-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver" },
+  "pending-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver", adoption: "promise-adoption" },
   "async-cleanup-handler": { cleanup: "async-cleanup" },
   "adoption-resolver": { bridge: "promise-adoption" }
 };
@@ -250,7 +257,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "root" | "heap" | "heap-node" | "scope-map" | "expressions" | "expression" | "function-environment" | "resource-state" | "data" = "data",
+  role: "root" | "heap" | "heap-node" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -272,7 +279,8 @@ function validateDumpReferences(
     fail("budgetExceeded", path, `exceeds nesting limit ${state.limits.maxDepth}`);
   if (Array.isArray(value)) {
     value.forEach((entry, index) =>
-      validateDumpReferences(entry, `${path}[${index}]`, depth + 1, state, heapIds, heap)
+      validateDumpReferences(entry, `${path}[${index}]`, depth + 1, state, heapIds, heap,
+        role === "scope-cells" ? "scope-cell" : "data")
     );
     return;
   }
@@ -301,8 +309,11 @@ function validateDumpReferences(
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
+      : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
+      : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
+      : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expressions" ? "expression" : "data";
-    const scopeField = role === "scope-map" || (role === "expression" && (
+    const scopeField = (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
@@ -411,23 +422,14 @@ export function validateInterpreterSnapshot(
   };
   const dataState: ValidationState = {
     ...state, allowUndefined: true, validateTaggedPayloads: false, dataPropertiesOnly: true,
-    dataPrototypes: new WeakSet()
+    dataPrototypes: new WeakSet(), limits: limitsFromBudget()
   };
-  let preflightBudgetError: SnapshotValidationError | undefined;
-  try {
-    validateGenericValue(snapshot, "$", 0, dataState);
-  } catch (error) {
-    if (!(error instanceof SnapshotValidationError) || error.code !== "budgetExceeded") throw error;
-    // Preserve semantic field diagnostics for small realm budgets without
-    // dropping the wire-budget rejection. Before inspecting those fields,
-    // complete a callback-free data-safety check.
-    validateGenericValue(snapshot, "$", 0, {
-      ...dataState, dataSize: 0, limits: limitsFromBudget(), dataPrototypes: new WeakSet()
-    });
-    preflightBudgetError = error;
-  }
+  // Wire metadata is not guest data. Check its shape here, then enforce guest
+  // collection limits below and retained data usage when restoring the graph.
+  validateGenericValue(snapshot, "$", 0, dataState);
   const root = requireRecord(snapshot, "$");
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   requireNodeId(root.currentAstNodeId, "$.currentAstNodeId", nodeById);
   const scopes = requireArray(root.scopeChain, "$.scopeChain", state);
   const calls = requireArray(root.callStack, "$.callStack", state);
@@ -528,15 +530,15 @@ export function validateInterpreterSnapshot(
   validateDumpReferences(root, "$", 0, state, heapIds, heap, "root");
   try { validateGuestHeapGraphs(heap); }
   catch (error) { fail("invalidValue", "$.heap", String(error)); }
-  if (preflightBudgetError !== undefined) throw preflightBudgetError;
   for (const [key, value] of Object.entries(heap)) {
     const source = value as Record<string, unknown>;
     if (source.kind === "guest-source" || source.kind === "guest-script") {
       try {
         const compiled = source.kind === "guest-script"
           ? createEvalSource(source.body as string, source.context as EvalSourceContext, owner)
+          : source.functionKind === "source-module" ? createSourceModule(source.body as string, owner)
           : source.functionKind === "module" ? createModuleSource(source.body as string, owner)
-          : createDynamicSource(source.functionKind as Exclude<DynamicSource["kind"], "eval" | "module">,
+          : createDynamicSource(source.functionKind as Exclude<DynamicSource["kind"], "eval" | "module" | "source-module">,
             source.parameters as string, source.body as string, owner);
         dynamicSources.set(Number(key), compiled.source);
       } catch (error) {
@@ -605,6 +607,7 @@ export function validateSnapshotSourceHash(
   if (types.isProxy(root)) fail("invalidType", "$", "proxy objects are not snapshot data");
   snapshotDataEntries(root, "$");
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limitsFromBudget());
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
 }
 
 function validateReferences(
@@ -767,10 +770,9 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
   const record = requireRecord(value, path);
   try {
     if (validateGuestHeapNode(record, heap, state.limits.maxEntries)) {
-      const tagged = state.validateTaggedPayloads;
-      state.validateTaggedPayloads = false;
-      try { validateValue(record, path, 1, state); }
-      finally { state.validateTaggedPayloads = tagged; }
+      // Guest collection lengths were checked above; these arrays encode frame and property metadata.
+      validateValue(record, path, 1, {...state, validateTaggedPayloads: false, dataSize: 0,
+        limits: {...state.limits, maxEntries: Infinity, maxDataSize: Infinity}});
       return;
     }
   } catch (error) { fail("invalidValue", path, String(error)); }
@@ -781,7 +783,11 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
   if (record.kind === "symbol") validateSymbolRecord(record, path, state);
   if (record.kind === "arguments") validateArgumentsProperties(record, path);
   if (record.kind === "array") validateArrayHeap(record, path, state);
-  if (record.kind === "object") requireRecord(record.entries, `${path}.entries`);
+  if (record.kind === "object") {
+    if (Object.hasOwn(record, "nullPrototype") && record.nullPrototype !== false)
+      fail("invalidValue", `${path}.nullPrototype`, "invalid object prototype");
+    requireRecord(record.entries, `${path}.entries`);
+  }
   if (record.kind === "boxed") validateBoxedRecord(record, path, heap);
   if (record.kind === "date") validateDateRecord(record, path);
   if (record.kind === "arraybuffer" || record.kind === "sharedarraybuffer" || record.kind === "dataview") {
@@ -1013,6 +1019,7 @@ function validateGenerator(
 
 function validateSnapshotProxy(value: unknown, path: string, dataPropertiesOnly = false): void {
   if (!types.isProxy(value)) return;
+  if (!dataPropertiesOnly && isNumericTypedArray(value)) return;
   if (!dataPropertiesOnly && isTrackedIntrinsicObject(value as object)) {
     // Owned wrappers expose inert native tables. Guest prototype links live in
     // private runtime state; a caller-installed native prototype is not that state.

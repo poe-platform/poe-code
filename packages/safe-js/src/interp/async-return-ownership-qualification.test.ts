@@ -1,9 +1,9 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { dump } from "../dump.js";
 import { run } from "../run.js";
 import { Budget } from "./budget.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
 
 it.each(["start", "yield", "completed"].flatMap(state => ["await", "then"].map(delivery => ({ state, delivery }))))(
   "preserves a throwing return Promise constructor at $state through $delivery", async ({ state, delivery }) => {
@@ -42,13 +42,13 @@ it("preserves return rejection ownership after restoring a pending host gate", a
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   const original = run(source, { bindings: {
-    wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+    wait: declareHostOperation(() => pending, "re-issue")
   } });
   let snapshot: ReturnType<typeof JSON.parse>;
   try { snapshot = JSON.parse(await dump(original)); }
   finally { release(); await original; }
   expect(await original).toMatchObject({ ok: true, returnValue: expected });
   expect(await run(source, { snapshot, bindings: {
-    wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) })
+    wait: declareHostOperation(async () => undefined, "re-issue")
   } })).toMatchObject({ ok: true, returnValue: expected });
 });

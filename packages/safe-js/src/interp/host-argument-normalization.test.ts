@@ -63,13 +63,16 @@ describe("host argument array normalization", () => {
     expect(Object.keys(values)).toStrictEqual([]);
   });
 
-  it("handles repeated aliases while retaining the indexed-cycle rejection", () => {
+  it("handles repeated aliases and indexed cycles", () => {
     const shared = Object.assign([1], { map: 0 });
     expect(digestHostCallArguments([shared, shared])).toBe(digestHostCallArguments([[1], [1]]));
     expect(shared.map).toBe(0);
     const cyclic: unknown[] = [];
     cyclic[0] = cyclic;
-    expect(() => digestHostCallArguments([cyclic])).toThrow("cannot contain cycles");
+    const copy: unknown[] = [];
+    copy[0] = copy;
+    expect(digestHostCallArguments([cyclic])).toBe(digestHostCallArguments([copy]));
+    expect(digestHostCallArguments([cyclic])).not.toBe(digestHostCallArguments([[[]]]));
   });
 
   it("retains the established named-cycle exclusion without changing digest identity", () => {

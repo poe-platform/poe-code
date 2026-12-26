@@ -39,7 +39,7 @@ export async function executeTest262(filename: string, source: string, options: 
     }
     let complete!: () => void;
     const completion = new Promise<void>(resolve => { complete = resolve; });
-    let asyncFailure = false;
+    let asyncFailure: string | undefined;
     let completionCount = 0;
     const configuredDeadline = options.budget?.deadline;
     const agentBudget = { ...options.budget, deadline: Math.min(Date.now() + options.timeoutMs,
@@ -57,11 +57,11 @@ export async function executeTest262(filename: string, source: string, options: 
         configuredDeadline instanceof Date ? configuredDeadline.getTime() : configuredDeadline ?? Infinity)
     }, message => {
       if (message.startsWith("Test262:AsyncTestFailure:")) {
-        asyncFailure = true;
+        asyncFailure = message;
         complete();
       } else if (message === "Test262:AsyncTestComplete") {
         completionCount += 1;
-        if (completionCount > 1) asyncFailure = true;
+        if (completionCount > 1) asyncFailure = "Test262 completed more than once.";
         complete();
       }
     }, undefined, {resolver:options.sourceResolver,filename}, { agent: agents, canBlock: !prepared.flags.includes("CanBlockIsFalse"), onError: onAgentError });
@@ -88,7 +88,7 @@ export async function executeTest262(filename: string, source: string, options: 
         if (result.status === "failed") return result;
         if (prepared.flags.includes("async")) {
           await completion;
-          if (asyncFailure) return { status: "failed", reason: "async-failure" };
+          if (asyncFailure !== undefined) return { status: "failed", reason: "async-failure", detail: asyncFailure };
         }
         const settlement = await realm.settle();
         if (realm.unsupportedCapabilities.has("gc")) return { status: "unsupported", reason: "gc" };
@@ -99,7 +99,7 @@ export async function executeTest262(filename: string, source: string, options: 
         }
         const settledAgentFailure = readAgentFailure();
         if (settledAgentFailure) return { status: "failed", reason: "host-error", detail: { message: settledAgentFailure.message } };
-        if (asyncFailure) return { status: "failed", reason: "async-failure" };
+        if (asyncFailure !== undefined) return { status: "failed", reason: "async-failure", detail: asyncFailure };
         return result;
       })();
       results.push({ mode: variant.mode, ...await Promise.race([execution, timeout]) });

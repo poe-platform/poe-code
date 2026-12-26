@@ -6,6 +6,7 @@ export type ThenableContinuation = {
   settlement: {state: "fulfilled" | "rejected"; value: SandboxValue} | undefined;
   completed: boolean;
   invocationPending: boolean;
+  queued?: {then: SandboxClosure; order: number};
 };
 export const thenableContinuations = new WeakMap<SandboxPromise, ThenableContinuation>();
 export const thenableStates = new WeakMap<object, ThenableContinuation>();
@@ -56,7 +57,8 @@ export const promiseAdoptionResolvers = new WeakMap<SandboxClosure, {
 export type PromiseContinuation =
   | { kind: "capability"; state: {promise: SandboxPromise; settled: boolean};
       resolution?: {status: "fulfilled" | "rejected"; value: SandboxValue} }
-  | { kind: "reaction"; phase: "waiting" | "running"; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
+  | { kind: "reaction"; phase: "waiting" | "running"; queuedOrder?: number; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
+      iterator?: {done: boolean; close?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot};
       aggregate?: SandboxPromise;
       capability?: {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure} };
 

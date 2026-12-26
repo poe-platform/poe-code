@@ -21,7 +21,7 @@ it.each(["identity", "cell", "parent", "accessor"])("rejects forged guest heap %
     else if (corruption === "cell") { scope.bindings[0][1] = scope.cells.length; message = "Unknown guest binding cell"; }
     else if (corruption === "parent") { delete scope.restoredBindings; scope.parent = { kind: "ref", id: Number(scopeId) }; message = "Cyclic guest scope parent graph"; }
     else {
-      const descriptor = nodes.flatMap(([, node]) => node.state?.properties.properties ?? []).find(entry => entry[0] === "label")![1];
+      const descriptor = nodes.flatMap(([, node]) => node.state?.properties?.properties ?? []).find(entry => entry[0] === "label")![1];
       descriptor.get = { kind: "ref", id: Number(scopeId) }; message = "Wrong guest heap reference kind";
     }
     expect(() => validateDumpEnvelope(snapshot)).toThrow(message);

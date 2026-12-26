@@ -1,6 +1,7 @@
 import type { Budget } from "./budget.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
+import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { constructGuestProxy } from "./guest-proxy-construct.js";
 import { isSandboxPromise, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "./values.js";
 
@@ -29,6 +30,7 @@ export async function invokeBuiltinClosure(
       stack: context?.stack ?? [],
       thisValue,
       newTarget: construct ? newTarget ?? closure : undefined,
+      getProperty: context?.getProperty ?? ((target, key) => sandboxGetProperty(target, key, target, budget, context)),
       invokeClosure: (target, values, receiver, asConstructor, targetConstructor) =>
         invokeBuiltinClosure(target, values, budget, context, receiver, asConstructor, targetConstructor)
     });

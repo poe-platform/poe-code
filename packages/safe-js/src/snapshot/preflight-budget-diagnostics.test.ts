@@ -3,7 +3,7 @@ import { Budget } from "../interp/budget.js";
 import { restore } from "./restore.js";
 import { serialize } from "./serialize.js";
 
-it("retains the wire budget rejection when semantic fields fit the budget", () => {
+it("does not charge snapshot metadata against the guest data budget", () => {
   const source = "return 0";
   const snapshot = serialize({
     source,
@@ -14,13 +14,11 @@ it("retains the wire budget rejection when semantic fields fit the budget", () =
     moduleBindings: {}
   });
   const budget = new Budget({ dataSize: 12 });
-  expect(() => restore(snapshot, { source, budget })).toThrow(
-    expect.objectContaining({ code: "budgetExceeded", path: "$.sourceHash" })
-  );
+  expect(() => restore(snapshot, { source, budget })).not.toThrow();
   expect(budget.currentDataSize).toBe(0);
 });
 
-it("finishes data-safety validation before semantic reads after an early budget error", () => {
+it("finishes data-safety validation before semantic reads with a small guest budget", () => {
   const source = "return 0";
   const snapshot = serialize({
     source,

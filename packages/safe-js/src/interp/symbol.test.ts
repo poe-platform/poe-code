@@ -1,8 +1,9 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { describe, expect, it } from "vitest";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+import { createSandboxClosure } from "./values.js";
 import { getSandboxDataProperty } from "./object-model.js";
 
 describe("Symbol values and property keys", () => {
@@ -69,14 +70,14 @@ describe("Symbol values and property keys", () => {
     const waiting = new Promise<void>(resolve => { entered = resolve; });
     const pending = new Promise<void>(resolve => { release = resolve; });
     const original = run(source, { bindings: {
-      wait: createSandboxClosure({ async: true, call: () => { entered(); return createSandboxPromise(pending); } })
+      wait: declareHostOperation(() => { entered(); return pending; }, "re-issue")
     } });
     let snapshot: ReturnType<typeof JSON.parse>;
     try { await waiting; snapshot = JSON.parse(await dump(original)); }
     finally { release(); await original; }
     expect(await original).toMatchObject({ ok: true, returnValue: [7, true, true] });
     expect(await run(source, { snapshot: restore(snapshot, { source }), bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) })
+      wait: declareHostOperation(() => Promise.resolve(), "re-issue")
     } })).toMatchObject({ ok: true, returnValue: [7, true, true] });
   });
 });

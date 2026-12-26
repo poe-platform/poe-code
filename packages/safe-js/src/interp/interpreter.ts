@@ -1,3 +1,6 @@
+import { asyncFunctionResultOwners, startAsyncFunction } from "./async-function-driver.js";
+import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
+import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
@@ -21,7 +24,7 @@ import { SandboxJobQueue, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { awaitSandboxValue, withCancellationSignal } from "./cancel.js";
 import { evaluateResourceScope, registerScopeResource, resourceSuspension } from "./resource-management.js";
 import { asyncGeneratorDrivers } from "./async-generator-driver.js";
-import { getGeneratorOrigin } from "./closure-origin.js";
+import { getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
 import { retainValues, runResources } from "./resources.js";
 import { templateObject, templateRawArrays } from "./template-objects.js";
 import { evaluateClass } from "./classes.js";
@@ -174,6 +177,7 @@ import { hasOwnSandboxProperty } from "./globals/object.js";
 import { collectionIteratorState, isSandboxCollectionIterator } from "./collection-iterator.js";
 import { getCollectionIteratorMember } from "./methods/collection-iterator.js";
 import { isSandboxRegExpIterator, regexpIteratorState } from "./regexp-iterator.js";
+import { isSandboxArguments } from "./arguments.js";
 import { getRegExpIteratorMember } from "./methods/regexp-iterator.js";
 import {
   getTypedArrayMember,
@@ -182,6 +186,7 @@ import {
 import { isNumericTypedArray } from "./typed-array.js";
 import { dateString, dateTime, isSandboxDate } from "./date.js";
 import {
+  createSandboxGenerator,
   createSandboxRegex,
   createSandboxPromise,
   allocateProducedSandboxValue,
@@ -217,6 +222,7 @@ export type InterpreterStats = {
 };
 
 export type InterpreterSnapshot = {
+  execution?: import("./values.js").SandboxPromise;
   bindings: Record<string, InterpreterValue>;
   loopIterations?: Record<string, LoopIterationSnapshot>;
   resumeNodeId?: number;
@@ -256,6 +262,8 @@ export type InterpreterResult =
     };
 
 export type InterpretOptions = {
+  shouldCheckpoint?: () => boolean;
+  entryPointArgs?: number;
   sourceReference?: AsyncEvaluationContext["sourceReference"];
   modulePhase?: "link" | "evaluate";
   /** Skip unused public bindings; retained data is still reconciled. */
@@ -474,7 +482,7 @@ export async function interpret(
     });
     const activeLoopIterations = new Map<number, LoopIterationSnapshot>();
     const jobs = options.jobs ?? new SandboxJobQueue();
-    if (options.script !== undefined) {
+    if (options.script !== undefined && options.snapshot?.execution === undefined) {
       if (node.type !== "BlockStatement") throw new TypeError("Script execution requires a Script statement list.");
       const lexical = new Set<string>();
       const names = new Set<string>();
@@ -498,10 +506,15 @@ export async function interpret(
           ? surfaceThrownValue(value, budget, [], node.span) : value;
       }
     }
-    if (options.modulePhase !== "evaluate") hoistVarDeclarations(node, scope);
+    if (options.modulePhase !== "evaluate" && options.snapshot?.execution === undefined) hoistVarDeclarations(node, scope);
     if (options.script?.strict === false && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, { deletable: false });
-    const context = {
+    let execution = options.snapshot?.execution;
+    const pendingYields: InterpreterYieldPoint[] = [];
+    const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
+      snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
+    const context: EvaluationContext = {
+      shouldCheckpoint: options.shouldCheckpoint,
       sourceReference: options.sourceReference,
       strict: options.script?.strict,
       evalCompletion: options.script !== undefined,
@@ -510,7 +523,16 @@ export async function interpret(
       compilation,
       budget,
       callStack: [],
-      onYield: options.onYield,
+      onYield: point => {
+        if (options.onYield === undefined) return;
+        if ((point.kind === "await" || point.kind === "checkpoint") && options.generatorYield === undefined) pendingYields.push(point);
+        else reportYield(point);
+      },
+      onAwaitReady: () => {
+        if (execution !== undefined && asyncFunctionResultOwners.get(execution)?.phase !== "running") {
+          for (const point of pendingYields.splice(0)) reportYield(point);
+        }
+      },
       onSuspend: options.onSuspend,
       captureReplayState: options.captureReplayState,
       rootNode: node,
@@ -540,19 +562,49 @@ export async function interpret(
       predeclareBlockBindings(node, context, true);
       return {ok: true, snapshot: {bindings: {}}, stats};
     }
-    const execute = () => node.type === "VariableDeclaration" && node.disposal !== undefined
-      ? evaluateResourceScope(scope, budget, {...createCoercionContext(context), onSuspend: context.onSuspend, signal: context.signal}, () => evaluateNode(node, context))
+    const evaluate = (context: EvaluationContext) => node.type === "VariableDeclaration" && node.disposal !== undefined
+      ? evaluateResourceScope(scope, budget, {...createCoercionContext(context), ...resourceSuspension(context, node), onSuspend: context.onSuspend, signal: context.signal}, () => evaluateNode(node, context))
       : evaluateNode(node, context);
+    const execute = async () => {
+      if (options.generatorYield !== undefined) return evaluate(context);
+      execution ??= startAsyncFunction(async () => {
+        const channel = createGeneratorChannel(generatorYield => evaluate({...context,
+          checkpointRoot: node, asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+          captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+            origin.suspendedScope = current; origin.blockScopes = blocks;
+            origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
+          }
+        }));
+        const generator = createSandboxGenerator(channel);
+        const origin = registerGeneratorOrigin(generator, node, scope, context);
+        origin.asyncFunction = true;
+        origin.executionRoot = {
+          ...(options.entryPointArgs === undefined ? {} : {entryPointArgs: options.entryPointArgs}),
+          ...(context.strict === undefined ? {} : {strict: context.strict}),
+          ...(context.evalCompletion ? {script: true} : {}),
+          ...(context.moduleInstantiated === undefined ? {} : {moduleInstantiated: context.moduleInstantiated})
+        };
+        return generator;
+      }, budget, undefined, options.signal, checkpoint => {
+        if (!checkpoint) options.onSuspend?.();
+        context.onAwaitReady?.();
+      }, false);
+      observeSandboxPromise(execution, true);
+      await execution.synchronousPrefix;
+      return await (asyncFunctionResultOwners.get(execution)?.phase === "waiting"
+        ? suspendJob(execution.promise) : execution.promise) as unknown as EvaluationResult;
+    };
     let evaluation = await withCancellationSignal(options.signal, () =>
       // A reported async prefix must suspend its own job, not release its caller.
       // Joined host operations without a prefix still share the caller's token.
       options.nested ? runAsyncPrefix(execute, options.onSuspend === undefined) : jobs.run(execute)
     );
     if (!options.nested) await jobs.drain();
+    context.onAwaitReady?.();
     if ((options.script !== undefined || options.modulePhase === "evaluate") && evaluation.kind === "error" && referenceErrorDiagnostics.has(evaluation.error)) {
       evaluation = createThrowCompletion(evaluation.error, budget, context.callStack, evaluation.error.span);
     }
-    const snapshot = options.captureSnapshot === false ? {bindings: {}} : scope.snapshot();
+    const snapshot = options.captureSnapshot === false ? {bindings: {}} : {...scope.snapshot(), execution};
     reconcileDataBudget(
       budget,
       stats,
@@ -641,7 +693,25 @@ export async function evaluateNode(
   context: EvaluationContext,
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
-  const checkpoint = SandboxJobQueue.checkpoint();
+  const checkpointRoot = context.checkpointRoot;
+  const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
+    context.functionEnvironment?.classInitializer !== true &&
+    (checkpointRoot.type.endsWith("Statement") || checkpointRoot.type === "VariableDeclaration" || checkpointRoot.type === "ClassDeclaration");
+  const resumingCheckpoint = context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
+    context.generatorResume.yieldNodeId === node.nodeId;
+  if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
+      (node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
+      (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
+    context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
+      context.generatorExpressionStates, context.statementCompletions);
+    if (!resumingCheckpoint) emitResumeBreakpoint(context, {kind: "checkpoint", nodeId: node.nodeId, span: node.span});
+    const completion = await context.generatorYield(undefined, node.nodeId, executionCheckpoint);
+    if (context.generatorResume !== undefined) context.generatorResume.completed = true;
+    if (completion.type === "throw") throw completion.value;
+    if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
+  }
+  const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -1536,11 +1606,19 @@ async function evaluateIdentifier(
 async function evaluateWithStatement(
   node: import("../parse.js").WithStatement, context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const result = await evaluateNode(node.object, context);
-  if (result.kind !== "normal") return result;
-  if (result.value === null || result.value === undefined) throw new TypeError("Cannot create a with environment from null or undefined.");
-  const object = typeof result.value === "object" ? result.value : createSandboxBox(result.value);
-  const evaluation = evaluateNode(node.body, {...context, scope: context.scope.withObject(object as SandboxObject)});
+  let scope = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorBlockScopes?.get(node.nodeId);
+  if (scope === undefined) {
+    const result = await evaluateNode(node.object, context);
+    if (result.kind !== "normal") return result;
+    if (result.value === null || result.value === undefined) throw new TypeError("Cannot create a with environment from null or undefined.");
+    const object = typeof result.value === "object" ? result.value : createSandboxBox(result.value);
+    scope = context.scope.withObject(object as SandboxObject);
+  }
+  const evaluation = evaluateNode(node.body, {...context, scope,
+    ...(context.generatorYield === undefined || node.nodeId === undefined ? {} : {
+      generatorBlockScopes: new Map([...(context.generatorBlockScopes ?? []), [node.nodeId, scope]])
+    })});
   if (!context.evalCompletion) return evaluation;
   const completion = await evaluation;
   return completion.kind !== "error" && !completion.hasValue
@@ -1832,7 +1910,7 @@ async function evaluateBlockStatement(
   const blockContext = createBlockContext(node, context);
   const resumeIndex = findResumeStatementIndex(node, blockContext);
   const generatorResumeIndex = findGeneratorResumeStatementIndex(node, blockContext);
-  const completion = context.evalCompletion && node !== context.functionBody ? new StatementCompletion(context.budget) : undefined;
+  const completion = context.evalCompletion && node !== context.functionBody ? new StatementCompletion(blockContext, node) : undefined;
   const evaluation = evaluateResourceScope(blockContext.scope, context.budget, {...createCoercionContext(blockContext), ...resourceSuspension(blockContext, node), onSuspend: blockContext.onSuspend, signal: blockContext.signal}, async () => {
   for (let index = 0; index < node.body.length; index += 1) {
     const statement = node.body[index]!;
@@ -2031,7 +2109,7 @@ async function evaluateSwitchStatement(
     switchContext
   );
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(switchContext, node, true) : undefined;
   const release = retainValues(context.budget, () => [progress.value]);
   try {
     return await evaluateResourceScope(progress.scope, context.budget, {...createCoercionContext(switchContext), ...resourceSuspension(switchContext, node), onSuspend: switchContext.onSuspend, signal: switchContext.signal}, async () => {
@@ -2142,7 +2220,7 @@ async function evaluateForOfStatement(
     const restored = context.scope.consumeRestoredBinding(restoredIteration.values[0]);
     if (restored.found && Array.isArray(restored.value)) {
       restoredEntry = { done: false, value: restored.value[1] };
-      if (Array.isArray(restored.value[0]) || isSandboxMap(restored.value[0]) || isSandboxSet(restored.value[0]) || isSandboxCollectionIterator(restored.value[0]) || isSandboxRegExpIterator(restored.value[0])) {
+      if (Array.isArray(restored.value[0]) || isSandboxArguments(restored.value[0]) || isSandboxMap(restored.value[0]) || isSandboxSet(restored.value[0]) || isSandboxCollectionIterator(restored.value[0]) || isSandboxRegExpIterator(restored.value[0])) {
         return evaluateForOfIterator(node, restored.value[0], context, restoredEntry);
       }
     }
@@ -2255,9 +2333,11 @@ async function evaluateForOfIterator(
     }
   };
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   const releaseIterator = retainValues(context.budget, () => [value, iterator.retainedValue]);
   const closeLoopIterator = async (completion: EvaluationResult): Promise<void> => {
+    if (completion.kind === "error" && referenceErrorDiagnostics.has(completion.error))
+      completion = createThrowCompletion(completion.error, context.budget, context.callStack, completion.error.span);
     const preserveThrow = completion.kind === "throw";
     if ((!context.asyncFunction && context.asyncGeneratorFrame === undefined) || !node.await || iterator.resumeAwait === undefined || node.nodeId === undefined || completion.kind === "error") {
       await closeIterator(iterator, preserveThrow);
@@ -2386,7 +2466,7 @@ async function evaluateForInStatement(
     return { kind: "normal", hasValue: context.evalCompletion === true, value: undefined };
   }
 
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   let keys: string[] = [];
   const release = retainValues(context.budget, () => [right.value, object as SandboxValue, keys]);
   try {
@@ -2551,7 +2631,7 @@ async function evaluateForStatement(
         [node.nodeId, { kind: "for", phase, loopScope, activeScope: scope }]])
     })
   });
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(loopContext, node, true) : undefined;
   const evaluation = evaluateResourceScope(loopScope, context.budget, {...createCoercionContext(loopContext), ...resourceSuspension(phaseContext("dispose", loopScope), node), onSuspend: loopContext.onSuspend, signal: loopContext.signal}, async () => {
   if (node.init !== undefined && (resumePhase === undefined || resumePhase === "init")) {
     const init = await evaluateNode(node.init, phaseContext("init", loopScope));
@@ -2626,7 +2706,7 @@ async function evaluateWhileStatement(
   node: WhileStatement,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   try {
   let resumeBody = context.generatorResume !== undefined && context.generatorResume.completed !== true &&
     containsResumeTarget(node.body, new Set([context.generatorResume.yieldNodeId]));
@@ -2668,7 +2748,7 @@ async function evaluateDoWhileStatement(
   node: DoWhileStatement,
   context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const completion = context.evalCompletion ? new StatementCompletion(context.budget, true) : undefined;
+  const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   try {
   let resumeTest = context.generatorResume !== undefined && context.generatorResume.completed !== true &&
     containsResumeTarget(node.test, new Set([context.generatorResume.yieldNodeId]));
@@ -2733,7 +2813,7 @@ function createLoopIterationContext(context: EvaluationContext, scope: Scope): E
       for (const [nodeId, iteration] of context.activeLoopIterations) {
         if (
           typeof iteration !== "number" &&
-          (Array.isArray(iteration.values[0]) || isSandboxMap(iteration.values[0]) || isSandboxSet(iteration.values[0]) || isSandboxCollectionIterator(iteration.values[0]) || isSandboxRegExpIterator(iteration.values[0]))
+          (Array.isArray(iteration.values[0]) || isSandboxArguments(iteration.values[0]) || isSandboxMap(iteration.values[0]) || isSandboxSet(iteration.values[0]) || isSandboxCollectionIterator(iteration.values[0]) || isSandboxRegExpIterator(iteration.values[0]))
         ) {
           const bindingName = `#for-of:${nodeId}`;
           snapshot.bindings[bindingName] = iteration.values;
@@ -2932,7 +3012,7 @@ async function yieldGeneratorValue(value: SandboxValue, node: YieldExpression, c
     if (driver === undefined) throw new TypeError("Missing async generator yield owner.");
     driver.suspension = "yield";
   }
-  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates);
+  context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions, context.generatorExpressionStates, context.statementCompletions);
   const produced = allocateProducedSandboxValue(value, context.budget);
   const yieldedResult = context.asyncGenerator ? undefined
     : node.delegate ? produced : createIteratorResult(produced, false, context.budget);
@@ -3117,8 +3197,8 @@ async function evaluateTryStatement(
     getProperty: (value: SandboxValue, key: PropertyKey) => getPropertyValue(value, key, context)
   }, evaluateNode, (pattern, value, catchContext) =>
     bindPattern(pattern, value, { kind: "let" }, catchContext.scope, createPatternContext(catchContext)));
-  if (!context.evalCompletion) return evaluation;
   const result = await evaluation;
+  if (!context.evalCompletion && result.kind === "normal") return normalEmptyResult();
   return context.evalCompletion && result.kind !== "error" && !result.hasValue
     ? {...result, hasValue: true, value: undefined} : result;
 }

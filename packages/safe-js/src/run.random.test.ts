@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dump } from "./dump.js";
-import { createSandboxClosure, createSandboxPromise } from "./interp/values.js";
+import { declareHostOperation } from "./interp/host-bridge.js";
 import { restore, type SafeJSSnapshot } from "./restore.js";
 import { run } from "./run.js";
 import { serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
@@ -56,13 +56,10 @@ describe("replayable default randomness", () => {
         }
       },
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: (args) => {
-            clock.mockReturnValue(2);
-            return createSandboxPromise(gate.then(() => args[0]));
-          }
-        })
+        wait: declareHostOperation(value => {
+          clock.mockReturnValue(2);
+          return gate.then(() => value);
+        }, "re-issue")
       }
     });
     const saved = await checkpoint;
@@ -85,10 +82,7 @@ describe("replayable default randomness", () => {
     const resumed = await run(source, {
       snapshot: restore(saved, { source }),
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: (args) => createSandboxPromise(Promise.resolve(args[0]))
-        })
+        wait: declareHostOperation(async value => value, "re-issue")
       }
     });
     expect(original.ok).toBe(true);
@@ -155,7 +149,7 @@ describe("replayable default randomness", () => {
         const execution = run(source, {
           randomSeed,
           bindings: {
-            wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(gate) })
+            wait: declareHostOperation(() => gate, "re-issue")
           }
         });
         const saved = JSON.parse(await dump(execution));
@@ -164,10 +158,7 @@ describe("replayable default randomness", () => {
         const resumed = await run(source, {
           snapshot: restore(saved, { source }),
           bindings: {
-            wait: createSandboxClosure({
-              async: true,
-              call: () => createSandboxPromise(Promise.resolve())
-            })
+            wait: declareHostOperation(async () => undefined, "re-issue")
           }
         });
         expect(original.ok).toBe(true);

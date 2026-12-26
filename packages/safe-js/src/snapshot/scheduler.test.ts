@@ -445,3 +445,17 @@ function createFsError(code: string, message: string): NodeJS.ErrnoException {
   error.code = code;
   return error;
 }
+
+it("captures values before an asynchronous checkpoint write can observe later mutations", async () => {
+  const writes: unknown[] = [];
+  const backend: SnapshotBackend = {read: async () => undefined, remove: async () => {}, write: async snapshot => {writes.push(snapshot);}};
+  const scheduler = createSnapshotScheduler({snapshotBackend: backend, snapshotIntervalMs: 1});
+  const state = {count: 1};
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2);
+  try {
+    scheduler.onYield(() => ({sourceHash: "source", bindings: {state}}));
+    state.count = 2;
+    await scheduler.finish();
+    expect(writes).toEqual([{version: 2, sourceHash: "source", bindings: {state: {count: 1}}}]);
+  } finally {clock.mockRestore();}
+});

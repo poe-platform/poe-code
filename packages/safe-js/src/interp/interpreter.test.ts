@@ -4,7 +4,8 @@ import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
-import { parse, parseModule, type ParseResult, type Statement } from "../parse.js";
+import { parse, type ParseResult, type Statement } from "../parse.js";
+import {parseModule} from "../parse/parser.js";
 import { Budget, SandboxError } from "./budget.js";
 import { createCollectionGlobals } from "./globals/collections.js";
 import { createConsoleJsonGlobals } from "./globals/console-json.js";
@@ -16,7 +17,7 @@ import { interpret, Scope } from "./interpreter.js";
 import { createSandboxClosure, createSandboxPromise, isSandboxPromise } from "./values.js";
 
 describe("interpret", () => {
-  describe("loop resume breakpoints", () => {
+  describe("legacy loop resume breakpoints", () => {
     it("restores a counter loop without repeated or skipped iterations", async () => {
       const program = block(
         parse("const output = []"),
@@ -431,6 +432,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "hello",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       },
       stats: {
@@ -442,6 +444,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: false,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       },
       stats: {
@@ -461,6 +464,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "planner",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           agentName: "planner"
         }
@@ -480,6 +484,7 @@ describe("interpret", () => {
         nodeType: "Identifier"
       },
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       },
       stats: {
@@ -1627,6 +1632,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 4,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           NaN: Number.NaN,
@@ -1700,6 +1706,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 42,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           answer: 42
         }
@@ -1714,6 +1721,7 @@ describe("interpret", () => {
     await expect(interpret(parse("return;"))).resolves.toEqual({
       ok: true,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       },
       stats: {
@@ -1739,6 +1747,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "reviewer",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           agentName: "reviewer",
           taskName: "ship"
@@ -1777,6 +1786,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 42,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           answer: 42
         }
@@ -1840,6 +1850,7 @@ describe("interpret", () => {
     ).resolves.toMatchObject({
       ok: true,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: expect.objectContaining({
           JSON: expect.any(Object),
           console: expect.any(Object)
@@ -1918,6 +1929,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 3,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           values: [1, 2, 3]
         }
@@ -1941,6 +1953,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: [2, 4, 6],
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           values: [1, 2, 3],
           double: expect.any(Object)
@@ -1970,6 +1983,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "ff",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           value: 255
         }
@@ -1989,6 +2003,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "12.35",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           value: 12.3456
         }
@@ -2616,6 +2631,7 @@ describe("interpret", () => {
         }
       },
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           input: {
             nested: {
@@ -2714,6 +2730,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: Math.E,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           NaN: Number.NaN,
@@ -2733,6 +2750,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: Math.PI,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           NaN: Number.NaN,
@@ -2756,6 +2774,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 0.2837369213812053,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           NaN: Number.NaN,
@@ -2770,6 +2789,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 0.4351300236303359,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           NaN: Number.NaN,
@@ -2838,6 +2858,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "done",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           load: expect.any(Object)
         }
@@ -2845,6 +2866,15 @@ describe("interpret", () => {
     });
 
     expect(yieldNodeIds).toEqual([topLevelAwait.argument.callee.body.nodeId, topLevelAwait.nodeId]);
+  });
+
+  it("reports nested awaits when the root finishes without awaiting the nested function", async () => {
+    const yields: number[] = [];
+    const result = await interpret(parseModule("{async function inner(){await 0} inner(); return 7}").body[0]!, {
+      onYield: point => {if (point.kind === "await") yields.push(point.nodeId!);}
+    });
+    expect(result).toMatchObject({ok: true, returnValue: 7});
+    expect(yields).toHaveLength(1);
   });
 
   it("treats await on plain values as a yield point and returns the original value", async () => {
@@ -2864,6 +2894,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: 42,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           value: 42
         }
@@ -2896,6 +2927,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: "ready",
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           value: "ready"
         }
@@ -2908,6 +2940,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: undefined,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       }
     });
@@ -3129,28 +3162,25 @@ describe("interpret", () => {
     });
   });
 
-  it("preserves a normal try completion value while running finally", async () => {
+  it("discards a normal non-script try completion while running finally", async () => {
     const events: string[] = [];
 
-    await expect(
-      interpret(
-        parse("try { push('try'); 'try-value'; } finally { push('finally'); 'finally-value'; }"),
-        {
-          bindings: {
-            push: createSandboxClosure({
-              call: ([event]) => {
-                events.push(String(event));
-                return undefined;
-              },
-              name: "push"
-            })
-          }
+    const result = await interpret(
+      parse("try { push('try'); 'try-value'; } finally { push('finally'); 'finally-value'; }"),
+      {
+        bindings: {
+          push: createSandboxClosure({
+            call: ([event]) => {
+              events.push(String(event));
+              return undefined;
+            },
+            name: "push"
+          })
         }
-      )
-    ).resolves.toMatchObject({
-      ok: true,
-      returnValue: "try-value"
-    });
+      }
+      );
+    expect(result).toMatchObject({ok: true});
+    expect(result).not.toHaveProperty("returnValue");
 
     expect(events).toEqual(["try", "finally"]);
   });
@@ -4410,6 +4440,7 @@ describe("interpret", () => {
     await expect(interpret(parse("if (false) { return 1; }"))).resolves.toEqual({
       ok: true,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {}
       },
       stats: {
@@ -4564,6 +4595,7 @@ describe("interpret", () => {
       ok: true,
       returnValue: [undefined, 5],
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           value: 5
         }
@@ -4734,7 +4766,8 @@ describe("interpret", () => {
 function cloneLoopSnapshot(
   snapshot: NonNullable<Parameters<typeof interpret>[1]["snapshot"]>
 ): NonNullable<Parameters<typeof interpret>[1]["snapshot"]> {
-  return JSON.parse(JSON.stringify(snapshot)) as NonNullable<
+  const {execution: ignoredExecution, ...legacy} = snapshot;
+  return JSON.parse(JSON.stringify(legacy)) as NonNullable<
     Parameters<typeof interpret>[1]["snapshot"]
   >;
 }

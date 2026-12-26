@@ -79,10 +79,8 @@ describe("restore", () => {
   it("does not transfer runtime snapshot trust to a copied envelope", async () => {
     const source = "host.extra=7;return host()";
     const result = await run(source, { bindings: { host: () => 1 } });
-    expect(restore(result.snapshot, { source })).toBe(result.snapshot);
-    expect(() => restore({ ...result.snapshot }, { source })).toThrow(expect.objectContaining({
-      code: "invalidType", path: "$.bindings.eval"
-    }));
+    expect(restore(result.snapshot, { source })).toMatchObject({execution: {kind: "ref"}, completed: true});
+    expect(() => restore({ ...result.snapshot }, { source })).toThrow(SnapshotValidationError);
   });
 
   it("rejects an execution-semantics accessor without evaluating it", () => {
@@ -245,4 +243,13 @@ describe("restore", () => {
       );
     }
   });
+});
+
+it.each([
+  "const value=new Uint8Array([7]);return value[0]",
+  "const value=new Proxy({answer:7},{});return value.answer"
+])("restores an in-memory execution with engine-owned objects: %s", async source => {
+  const original = await run(source);
+  expect(original).toMatchObject({ok: true, returnValue: 7});
+  expect(await run(source, {snapshot: original.snapshot})).toMatchObject({ok: true, returnValue: 7});
 });

@@ -66,6 +66,7 @@ type ScopeOptions = {
 };
 
 export type ScopeFrame = {
+  moduleId?: string;
   simpleCatchParameter?: string;
   globalEnvironment?: boolean;
   globalVarNames?: string[];
@@ -79,7 +80,7 @@ export type ScopeFrame = {
   functionBoundary: boolean;
   chargeData: boolean;
   bindings: Array<[string, number]>;
-  cells: Array<{ kind: VariableDeclarationKind; silentImmutable?: true; deletable?: true } & (
+  cells: Array<{ kind: VariableDeclarationKind; silentImmutable?: true; deletable?: true; importTarget?: {scope: Scope; name: string} } & (
     { initialized: false } | { initialized: true; value: InterpreterValue }
   )>;
   restoredBindings?: Array<[string, InterpreterValue]>;
@@ -286,6 +287,7 @@ export class Scope {
 
   retainedValues(): InterpreterValue[] {
     const values = this.parent?.retainedValues() ?? [];
+    if (this.moduleId !== undefined) values.push(this.moduleId);
     if (this.#globalVarNames !== undefined) values.push(this.#globalVarNameValues ??= [...this.#globalVarNames]);
     if (this.moduleEnvironment !== undefined) values.push(...Object.values(this.moduleEnvironment.namespaces));
     if (this.resourceState !== undefined) values.push(this.resourceState);
@@ -293,11 +295,13 @@ export class Scope {
       if (this.importMeta !== undefined) values.push(this.importMeta);
       if (this.privateNames !== undefined) values.push(...this.privateNames.values());
       for (const binding of this.#bindings.values()) {
-        if (binding.value !== uninitialized) values.push(this.readBindingValue(binding));
+        const value = this.readBindingValue(binding);
+        if (value !== uninitialized) values.push(value);
       }
     } else {
       for (const binding of this.#replacedBindings) {
-        if (binding.value !== uninitialized) values.push(this.readBindingValue(binding));
+        const value = this.readBindingValue(binding);
+        if (value !== uninitialized) values.push(value);
       }
     }
     return values;
@@ -334,87 +338,115 @@ export class Scope {
   }
 
   #visitRetainedDataRoots(append: (value: InterpreterValue) => void): void {
-    const floor = captureAncestorCount;
-    if (floor === MAX_CAPTURE_ANCESTORS) throw new RangeError("Too many captured scope ancestors.");
-    captureAncestors[captureAncestorCount++] = this;
-    try {
-      // Read links and foreign readers in the same order as recursive descent.
-      // A native callback can replace a link; this pass keeps the already-read one.
-      let current = captureAncestors[floor]!;
-      while (true) {
-        const parent = current.parent;
-        if (parent == null) break;
-        const read = parent.retainedDataRoots;
-        if (#bindings in parent && read === ownScopeDataRoots) {
-          if (captureAncestorCount === MAX_CAPTURE_ANCESTORS)
-            throw new RangeError("Too many captured scope ancestors.");
-          captureAncestors[captureAncestorCount++] = parent;
-          current = parent;
-        } else {
-          const captured = callScopeDataRoots(read, parent);
-          visitCapturedScopeRoots(captured, append);
-          break;
-        }
+    const visited = new ScopeBindingSet<Scope>();
+    let imports: ScopeBindingSet<Scope> | undefined;
+    let pending: Iterator<Scope> | undefined;
+    let root: Scope | undefined;
+    do {
+      if (root !== undefined && !visited.has(root) && root.retainedDataRoots !== ownScopeDataRoots) {
+        visited.add(root);
+        visitCapturedScopeRoots(callScopeDataRoots(root.retainedDataRoots, root), append);
+        root = pending?.next().value;
+        continue;
       }
-      // Every scope's metadata remains fresh, including shared ancestors visited
-      // by earlier closures. Only the temporary traversal storage is reused.
-      while (captureAncestorCount > floor) {
-        current = captureAncestors[--captureAncestorCount]!;
-        captureAncestors[captureAncestorCount] = undefined;
-        if (current.#globalVarNames !== undefined) append(current.#globalVarNameValues ??= [...current.#globalVarNames]);
-        if (current.withEnvironment && current.objectEnvironment !== undefined) append(current.objectEnvironment);
-        if (current.moduleEnvironment !== undefined) {
-          const environment = current.moduleEnvironment;
-          if (!hasImmutableEmptyModuleEnvironment(environment)) {
-            const namespaces = Object.values(environment.namespaces);
-            for (let key = 0; key < namespaces.length; key++) append(namespaces[key]);
+      const floor = captureAncestorCount;
+      if (floor === MAX_CAPTURE_ANCESTORS) throw new RangeError("Too many captured scope ancestors.");
+      captureAncestors[captureAncestorCount++] = root ?? this;
+      try {
+        // Read links and foreign readers in the same order as recursive descent.
+        // A native callback can replace a link; this pass keeps the already-read one.
+        let current = captureAncestors[floor]!;
+        while (true) {
+          const parent = current.parent;
+          if (parent == null || visited.has(parent)) break;
+          const read = parent.retainedDataRoots;
+          if (#bindings in parent && read === ownScopeDataRoots) {
+            if (captureAncestorCount === MAX_CAPTURE_ANCESTORS)
+              throw new RangeError("Too many captured scope ancestors.");
+            captureAncestors[captureAncestorCount++] = parent;
+            current = parent;
+          } else {
+            const captured = callScopeDataRoots(read, parent);
+            visitCapturedScopeRoots(captured, append);
+            break;
           }
         }
-        if (current.resourceState !== undefined) append(current.resourceState);
-        if (current.options.chargeData !== false) {
-          if (current.importMeta !== undefined) append(current.importMeta);
-          if (current.privateNames !== undefined)
-            for (const name of current.privateNames.values()) append(name);
-        }
-        if (current.#bindingDataRoot === undefined) {
-          const roots = new ScopeDataRootList();
-          const bindings = current.options.chargeData === false ? current.#replacedBindings : current.#bindings.values();
-          for (const binding of bindings) {
-            if (binding.deferred !== undefined) {
-              roots.append(binding.deferred.root);
-              continue;
+        // Every scope's metadata remains fresh, including shared ancestors visited
+        // by earlier closures. Only the temporary traversal storage is reused.
+        while (captureAncestorCount > floor) {
+          current = captureAncestors[--captureAncestorCount]!;
+          captureAncestors[captureAncestorCount] = undefined;
+          if (visited.has(current)) continue;
+          visited.add(current);
+          for (const binding of current.#bindings.values()) {
+            const target = binding.importTarget?.scope;
+            if (target === undefined) continue;
+            if (imports === undefined) {
+              imports = new ScopeBindingSet<Scope>();
+              imports.add(this);
+              pending = imports[Symbol.iterator]();
+              pending.next();
             }
-            const value = binding.value;
-            if (!isChargedBindingValue(value)) continue;
-            // Objects and symbols already have measurement identities. Only strings
-            // and bigints need cell roots to preserve independent primitive charges.
-            if (typeof value === "object" || typeof value === "symbol") {
-              roots.append(value);
-              continue;
-            }
-            if (binding.accounting === undefined) {
-              const root = freezeAccountingRoot({});
-              scopeDataRoots.set(root, {value});
-              binding.accounting = {value, root};
-            }
-            roots.append(binding.accounting.root);
+            imports.add(target);
           }
-          const snapshot = roots.snapshot();
-          current.#bindingDataRoot = null;
-          if (snapshot.length > 0) {
-            const group = freezeAccountingRoot({});
-            scopeDataRoots.set(group, {values: snapshot});
-            current.#bindingDataRoot = group;
+          if (current.moduleId !== undefined) append(current.moduleId);
+          if (current.#globalVarNames !== undefined) append(current.#globalVarNameValues ??= [...current.#globalVarNames]);
+          if (current.withEnvironment && current.objectEnvironment !== undefined) append(current.objectEnvironment);
+          if (current.moduleEnvironment !== undefined) {
+            const environment = current.moduleEnvironment;
+            if (!hasImmutableEmptyModuleEnvironment(environment)) {
+              const namespaces = Object.values(environment.namespaces);
+              for (let key = 0; key < namespaces.length; key++) append(namespaces[key]);
+            }
           }
+          if (current.resourceState !== undefined) append(current.resourceState);
+          if (current.options.chargeData !== false) {
+            if (current.importMeta !== undefined) append(current.importMeta);
+            if (current.privateNames !== undefined)
+              for (const name of current.privateNames.values()) append(name);
+          }
+          if (current.#bindingDataRoot === undefined) {
+            const roots = new ScopeDataRootList();
+            const bindings = current.options.chargeData === false ? current.#replacedBindings : current.#bindings.values();
+            for (const binding of bindings) {
+              if (binding.deferred !== undefined) {
+                roots.append(binding.deferred.root);
+                continue;
+              }
+              const value = binding.value;
+              if (!isChargedBindingValue(value)) continue;
+              // Objects and symbols already have measurement identities. Only strings
+              // and bigints need cell roots to preserve independent primitive charges.
+              if (typeof value === "object" || typeof value === "symbol") {
+                roots.append(value);
+                continue;
+              }
+              if (binding.accounting === undefined) {
+                const root = freezeAccountingRoot({});
+                scopeDataRoots.set(root, {value});
+                binding.accounting = {value, root};
+              }
+              roots.append(binding.accounting.root);
+            }
+            const snapshot = roots.snapshot();
+            current.#bindingDataRoot = null;
+            if (snapshot.length > 0) {
+              const group = freezeAccountingRoot({});
+              scopeDataRoots.set(group, {values: snapshot});
+              current.#bindingDataRoot = group;
+            }
+          }
+          if (current.#bindingDataRoot !== null) append(current.#bindingDataRoot);
         }
-        if (current.#bindingDataRoot !== null) append(current.#bindingDataRoot);
+      } finally {
+        while (captureAncestorCount > floor) captureAncestors[--captureAncestorCount] = undefined;
+        if (captureAncestorCount === 0 && captureAncestors.length > MAX_REUSABLE_CAPTURE_ANCESTORS)
+          captureAncestors.length = MAX_REUSABLE_CAPTURE_ANCESTORS;
       }
-    } finally {
-      while (captureAncestorCount > floor) captureAncestors[--captureAncestorCount] = undefined;
-      if (captureAncestorCount === 0 && captureAncestors.length > MAX_REUSABLE_CAPTURE_ANCESTORS)
-        captureAncestors.length = MAX_REUSABLE_CAPTURE_ANCESTORS;
-    }
+      root = pending?.next().value;
+    } while (root !== undefined);
   }
+
 
   declare(name: string, kind: VariableDeclarationKind, value: InterpreterValue,
     options?: {silentImmutable: true}
@@ -698,11 +730,12 @@ export class Scope {
       }
       for (const entry of scopes[index].#bindings.entries()) {
         const name = entry[0], binding = entry[1];
-        if (binding.value === uninitialized) {
+        const value = scopes[index].readBindingValue(binding);
+        if (value === uninitialized) {
           continue;
         }
 
-        defineSnapshotBinding(bindings, name, scopes[index].readBindingValue(binding));
+        defineSnapshotBinding(bindings, name, value);
       }
     }
 
@@ -717,12 +750,13 @@ export class Scope {
     const bindings: ScopeFrame["bindings"] = [];
     for (const entry of this.#bindings) {
       const name = entry[0], binding = entry[1];
-      if (binding.importTarget !== undefined) throw new TypeError("Source module import frames require graph checkpoint encoding.");
       let id = ids.get(binding);
       if (id === undefined) {
         id = cells.length;
         ids.set(binding, id);
-        cells.push(binding.value === uninitialized
+        cells.push(binding.importTarget !== undefined
+          ? {kind: "const", initialized: true, value: undefined, importTarget: binding.importTarget}
+          : binding.value === uninitialized
           ? { kind: binding.kind, initialized: false }
           : { kind: binding.kind, initialized: true, value: this.readBindingValue(binding),
               ...(binding.deletable ? {deletable: true} : {}),
@@ -732,6 +766,7 @@ export class Scope {
     }
     return {
       parent: this.parent,
+      ...(this.moduleId === undefined ? {} : {moduleId: this.moduleId}),
       ...(this.options.simpleCatchParameter === undefined ? {} : {simpleCatchParameter: this.options.simpleCatchParameter}),
       ...(this.moduleEnvironment === undefined || this.moduleEnvironment.available.length === 0 ? {} : {moduleEnvironment: this.moduleEnvironment}),
       ...(this.objectEnvironment === undefined ? {} : this.withEnvironment
@@ -766,6 +801,7 @@ export class Scope {
       cells.set(index, {
         __proto__: null,
         kind: cell.kind,
+        ...(cell.importTarget === undefined ? {} : {importTarget: cell.importTarget}),
         ...(cell.deletable ? {deletable: true as const} : {}),
         ...(cell.silentImmutable ? {silentImmutable: true as const} : {}),
         value: cell.initialized ? cell.value : uninitialized
@@ -795,6 +831,7 @@ export class Scope {
     const restored = new Map(frame.restoredBindings ?? []);
     if (restored.size !== (frame.restoredBindings?.length ?? 0)) throw new TypeError("Duplicate restored binding.");
     this.importMeta = frame.importMeta;
+    this.moduleId = frame.moduleId;
     this.moduleEnvironment = frame.moduleEnvironment;
     if (frame.withObject !== undefined && (frame.objectEnvironment !== undefined ||
       frame.parent === undefined || frame.functionBoundary || frame.globalEnvironment === true))
@@ -845,6 +882,12 @@ export class Scope {
   }
 
   private readBindingValue(binding: ScopeBinding): InterpreterValue {
+    if (binding.importTarget !== undefined) {
+      const {scope, name} = binding.importTarget;
+      const target = scope.#bindings.get(name);
+      if (target === undefined) throw new ReferenceError(`Missing imported binding '${name}'.`);
+      return scope.readBindingValue(target);
+    }
     const deferred = binding.deferred;
     if (deferred === undefined) return binding.value as InterpreterValue;
     const value = deferred.resolve();

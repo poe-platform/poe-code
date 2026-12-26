@@ -1,3 +1,4 @@
+import { declareHostOperation } from "../host-bridge.js";
 import { describe, expect, it } from "vitest";
 
 import { dump } from "../../dump.js";
@@ -10,12 +11,7 @@ import {
   enterCollectionCallback,
   enterRunningState
 } from "../running-state.js";
-import {
-  createSandboxClosure,
-  createSandboxPromise,
-  isSandboxPromise,
-  type SandboxValue
-} from "../values.js";
+import { createSandboxClosure, isSandboxPromise, type SandboxValue } from "../values.js";
 import { callArrayMethod, type ArrayMethodOptions } from "./array.js";
 
 const readMethods = [
@@ -340,11 +336,7 @@ describe("array callback lifetime", () => {
       const pending = deferred();
       const execution = run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            name: "wait",
-            call: () => createSandboxPromise(pending.promise)
-          })
+          wait: declareHostOperation(() => pending.promise, "re-issue")
         }
       });
       void execution.catch(() => undefined);
@@ -361,11 +353,7 @@ describe("array callback lifetime", () => {
       const replay = await run(source, {
         snapshot: restore(checkpoint, { source }),
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            name: "wait",
-            call: () => createSandboxPromise(Promise.resolve(undefined))
-          })
+          wait: declareHostOperation(() => Promise.resolve(undefined), "re-issue")
         }
       });
       expect(replay.ok).toBe(true);

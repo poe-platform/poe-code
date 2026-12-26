@@ -151,6 +151,12 @@ it.each(["CanBlockIsTrue"])("executes %s and classifies its thrown completion", 
     .toMatchObject({ results: [{ status: "failed", reason: "unexpected-throw" }] });
 });
 
+it("retains the assertion message from an asynchronous test failure", async () => {
+  expect(await executeTest262("async-message.js", '/*---\nflags: [async, onlyStrict]\n---*/\n$DONE("wrong value")',
+    {harness, timeoutMs: 1000})).toMatchObject({results: [{status: "failed", reason: "async-failure",
+      detail: "Test262:AsyncTestFailure:wrong value"}]});
+});
+
 it("keeps resource-policy exhaustion distinct from a matching guest negative", async () => {
   expect(await executeTest262("budget.js", '/*---\nflags: [raw]\nnegative: {phase: runtime, type: Error}\n---*/\nwhile(true){}',
     { harness, timeoutMs: 1000, budget: { maxSteps: 10 } }))

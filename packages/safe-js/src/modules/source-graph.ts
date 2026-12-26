@@ -1,9 +1,10 @@
-import {parseSourceModule, type ParsedSourceModule, type SourceExport, type SourceImport} from "../parse/source-module.js";
+import type {SourceExport, SourceImport} from "../parse/source-module.js";
+import {createSourceModule} from "../parse/dynamic-source.js";
 import {AsyncLocalStorage} from "#safe-js-platform";
 import type { Module } from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
-import {createModuleNamespace} from "../interp/module-namespace.js";
+import {createModuleNamespace, moduleNamespaceBindings} from "../interp/module-namespace.js";
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
@@ -18,7 +19,7 @@ export type SourceResolver = (specifier: string, referrer: string, context: {sig
 type RecordEntry = {
   id: string;
   source: string;
-  parsed: ParsedSourceModule;
+  parsed: ReturnType<typeof createSourceModule>;
   explicitExports: Map<string, SourceExport>;
   localImports: Map<string, SourceImport>;
   starExports: SourceExport[];
@@ -216,7 +217,7 @@ export class SourceModuleGraph {
         return known;
       }
       this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
-      const parsed = parseSourceModule(source.source, source.id, this.options.compilation?.owner ?? this.options.compileOwner, { sharedPositions: true, compactAst: true });
+      const parsed = createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id);
       const explicitExports = new Map<string, SourceExport>();
       const localImports = new Map<string, SourceImport>();
       const starExports: SourceExport[] = [];
@@ -379,8 +380,8 @@ export class SourceModuleGraph {
       const explicit = record.explicitExports.get(name);
       if (explicit?.local !== undefined) {
         const imported = record.localImports.get(explicit.local);
-        if (imported === undefined || imported.namespace === true) return {record,name:explicit.local};
-        return this.resolveDependency(record, imported.request, imported.imported,visited);
+        if (imported === undefined) return {record,name:explicit.local};
+        return this.resolveDependency(record, imported.request, imported.imported,visited, imported.namespace);
       }
       if (explicit?.request !== undefined) return this.resolveDependency(record,explicit.request,explicit.imported!,visited,explicit.namespace);
       if (name === "default") return undefined;
@@ -420,11 +421,15 @@ export class SourceModuleGraph {
   private namespace(record: RecordEntry): SandboxObject {
     if (record.namespace !== undefined) return record.namespace;
     const bindings = new Map<string,Binding>();
+    const links = new Map<string, {scope: Scope; name: string}>();
     record.namespace = createModuleNamespace(namespace => {
       record.namespace = namespace;
       for (const name of this.names(record)) {
         const resolved = this.resolve(record,name);
-        if (resolved !== undefined && resolved !== ambiguous) bindings.set(name,resolved);
+        if (resolved !== undefined && resolved !== ambiguous) {
+          bindings.set(name,resolved);
+          if ("record" in resolved) links.set(name, {scope: resolved.record.scope, name: resolved.name});
+        }
       }
       return Object.fromEntries([...bindings.keys()].map(name => [name,undefined]));
     }, name => {
@@ -433,22 +438,29 @@ export class SourceModuleGraph {
       const value = binding.record.scope.lookup(binding.name);
       if (!value.found) throw new ReferenceError(`Uninitialized module export '${name}'.`);
       return value.value;
-    }, () => record.scope.retainedDataRoots());
+    }, () => {
+      const scopes = new Set([record.scope, ...[...links.values()].map(link => link.scope)]);
+      return [...[...scopes].flatMap(scope => scope.retainedDataRoots()),
+        ...[...bindings.values()].flatMap(binding => "namespace" in binding ? [binding.namespace] : [])];
+    });
+    moduleNamespaceBindings.set(record.namespace, links);
     return record.namespace;
   }
 
   private async evaluate(record: RecordEntry): Promise<void> {
-    try {
-      await this.jobs.run(() => this.start(record));
-      await (record.cycleRoot ?? record).evaluation;
-    } catch (reason) {
-      for (const pending of this.evaluationStack.splice(0)) {
-        pending.onStack=false;
-        pending.cycleRoot=record;
-        pending.failure ??= {reason};
+    await this.jobs.run(async () => {
+      try {
+        await this.start(record);
+      } catch (reason) {
+        for (const pending of this.evaluationStack.splice(0)) {
+          pending.onStack=false;
+          pending.cycleRoot=record;
+          pending.failure ??= {reason};
+        }
+        throw reason;
       }
-      throw reason;
-    }
+    });
+    await (record.cycleRoot ?? record).evaluation;
   }
 
   private start(record: RecordEntry, ancestors = new Set<RecordEntry>()): Promise<void> {
@@ -502,7 +514,7 @@ export class SourceModuleGraph {
   }
 
   private async execute(record: RecordEntry, modulePhase: "link" | "evaluate", onSuspend?: () => void): Promise<void> {
-    const result = await interpret({type:"BlockStatement",body:record.parsed.module.body,span:record.parsed.module.span},
+    const result = await interpret(record.parsed.node,
       {...this.options, scope:record.scope, useScopeDirectly:true, captureSnapshot:false, jobs:this.jobs, nested:true,modulePhase,onSuspend});
     this.stats.nodeVisits += result.stats.nodeVisits;
     if (!result.ok) throw new Error(result.error.message);

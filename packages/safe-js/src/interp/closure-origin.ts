@@ -1,4 +1,4 @@
-import type { ArrowFunctionExpression, FunctionDeclaration, FunctionExpression } from "../parse.js";
+import type { ArrowFunctionExpression, FunctionDeclaration, FunctionExpression, ParseResult } from "../parse.js";
 import type { AsyncEvaluationContext } from "./async.js";
 import type { Scope } from "./scope.js";
 import type { SandboxClosure, SandboxGenerator } from "./values.js";
@@ -11,11 +11,14 @@ export type ClosureOrigin = {
   node: ArrowFunctionExpression | FunctionDeclaration | FunctionExpression;
   scope: Scope;
   environment?: AsyncEvaluationContext["functionEnvironment"];
+  sourceReference?: AsyncEvaluationContext["sourceReference"];
 };
 
 const origins = new WeakMap<object, ClosureOrigin>();
 
-export type GeneratorOrigin = ClosureOrigin & {
+export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
+  node: ParseResult;
+  executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
   realmIdentity?: object;
   resultPrototype?: object | null;
   asyncFunction?: boolean;
@@ -23,6 +26,7 @@ export type GeneratorOrigin = ClosureOrigin & {
   closureScope: Scope;
   suspendedScope?: Scope;
   blockScopes?: ReadonlyMap<number, Scope>;
+  statementCompletions?: AsyncEvaluationContext["statementCompletions"];
   finallyCompletions?: AsyncEvaluationContext["finallyCompletions"];
   expressionStates?: AsyncEvaluationContext["generatorExpressionStates"];
 };
@@ -39,7 +43,7 @@ export function getGeneratorSourceReference(value: object): AsyncEvaluationConte
 
 export function registerClosureOrigin(closure: SandboxClosure, node: ClosureOrigin["node"], context: AsyncEvaluationContext): void {
   registerFunctionRealm(closure, context.budget);
-  origins.set(closure, { node, scope: context.scope, environment: context.functionEnvironment });
+  origins.set(closure, { node, scope: context.scope, environment: context.functionEnvironment, sourceReference: context.sourceReference });
   const source = dynamicNodeSources.get(node);
   if (source !== undefined) dynamicValueSources.set(closure, source);
 }
@@ -48,11 +52,11 @@ export function getClosureOrigin(value: object): ClosureOrigin | undefined {
   return origins.get(value);
 }
 
-export function registerGeneratorOrigin(generator: SandboxGenerator, node: ClosureOrigin["node"], scope: Scope, context: AsyncEvaluationContext): GeneratorOrigin {
+export function registerGeneratorOrigin(generator: SandboxGenerator, node: GeneratorOrigin["node"], scope: Scope, context: AsyncEvaluationContext): GeneratorOrigin {
   const prototype = getSandboxPrototype({}, context.budget);
   const origin = { node, scope, closureScope: context.scope, environment: context.functionEnvironment,
     realmIdentity: prototype === null ? undefined : getIntrinsicRealmIdentity(prototype),
-    ...(node.type !== "ArrowFunctionExpression" && node.generator && node.async
+    ...("generator" in node && node.generator && node.async
       ? {resultPrototype: getSandboxPrototype({}, context.budget)} : {}) };
   generatorOrigins.set(generator, origin);
   if (context.sourceReference !== undefined) saveSourceReference(generator, context.sourceReference);

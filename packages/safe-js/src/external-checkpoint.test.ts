@@ -28,9 +28,10 @@ describe("external replay checkpoints", () => {
     }
   );
 
-  it.each(["re-issue", "read-side-effect"] as const)(
-    "restores a checkpoint requested while a %s host call is pending",
-    async (policy) => {
+  it.each((["re-issue", "read-side-effect"] as const).flatMap(policy =>
+    ([undefined, "capture", "replay"] as const).map(mode => ({policy, mode}))))(
+    "restores a $mode checkpoint requested while a $policy host call is pending",
+    async ({policy, mode}) => {
       const source = `const first = await lookup(2);
 const final = await checkpoint("hold");
 return { first, final };`;
@@ -50,15 +51,11 @@ return { first, final };`;
       try {
         await paused.promise;
         await new Promise<void>((resolve) => setImmediate(resolve));
-        expect(() => dump(execution)).toThrow(expect.objectContaining({ code: "reentry" }));
-        expect(() => dump(execution, { mode: "capture" })).toThrow(
-          expect.objectContaining({ code: "reentry" })
-        );
-
-        const saved = await dump(execution, { mode: "replay" });
+        const saved = await dump(execution, mode === undefined ? undefined : { mode });
         expect(released).toBe(false);
         const snapshot = restore(JSON.parse(saved), { source });
         expect(snapshot.executionSemantics).toBe("jobs-v9");
+        expect(snapshot.execution).toBeDefined();
         expect(snapshot.hostCalls).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ operation: "checkpoint", lifecycle: "running" })

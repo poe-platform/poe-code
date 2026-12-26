@@ -527,11 +527,7 @@ function createStreamDouble() {
 }
 
 function createWaitBinding(deferred: ReturnType<typeof createDeferred<string>>) {
-  return createSandboxClosure({
-    async: true,
-    call: () => createSandboxPromise(deferred.promise),
-    name: "wait"
-  });
+  return declareHostOperation(() => deferred.promise, "re-issue");
 }
 
 function createDeferred<T>() {

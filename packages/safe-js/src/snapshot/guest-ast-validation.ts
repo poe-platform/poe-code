@@ -1,3 +1,4 @@
+import {createEntryPointAwait} from "../parse/execution-root.js";
 export function isConstructibleGuestFunction(origin: Record<string, unknown>, record: Record<string, unknown>): boolean {
   return origin.type !== "ArrowFunctionExpression" && !origin.generator &&
     !(origin.type === "FunctionExpression" && origin.method === true) && !origin.async &&
@@ -41,14 +42,16 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     return;
   }
   if (origin === null || typeof origin !== "object" ||
-      !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type)))
+      (record.executionRoot === undefined && !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type))))
     throw new TypeError("Unknown guest function AST identity");
   if (record.kind !== "guest-generator") return;
-  const functionNode = origin as Record<string, unknown>;
+  const entryPointArgs = (record.executionRoot as {entryPointArgs?: number} | undefined)?.entryPointArgs;
+  const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
+    : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
-  if (record.asyncFunction === true
+  if (record.executionRoot === undefined && (record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
-      : functionNode.generator !== true || (functionNode.async === true) !== record.async)
+      : functionNode.generator !== true || (functionNode.async === true) !== record.async))
     throw new TypeError("Invalid generator AST identity");
 
   let yieldBlocks: ReadonlySet<number> | undefined;
@@ -68,7 +71,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
-    { value: functionNode.body, blocks: new Set(), finalizers: new Set(), expressions: new Map() }
+    { value: record.executionRoot ? functionNode : functionNode.body, blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
     const frame = pending.pop()!;
@@ -79,28 +82,31 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (node.type === "BlockStatement" && typeof node.nodeId === "number") blocks = new Set([...blocks, node.nodeId]);
     const cases = node.type === "SwitchStatement" ? node.cases as Array<{consequent:unknown[]}> : undefined;
     const resourceBoundary = representedAsync && (
+      (record.executionRoot !== undefined && node === functionNode && asyncResourceDeclaration(node)) ||
       (node.type === "BlockStatement" && Array.isArray(node.body) && node.body.some(asyncResourceDeclaration)) ||
       (node.type === "ForOfStatement" && asyncResourceDeclaration(node.left)) ||
       (node.type === "ForStatement" && asyncResourceDeclaration(node.init)) ||
       (cases !== undefined && cases.some(entry => entry.consequent.some(asyncResourceDeclaration))));
+    const checkpointBoundary = (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true &&
+      (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration");
     const iteratorBoundary = representedAsync && node.type === "ForOfStatement" && node.await === true &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
       ["await", "close", "return"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     if ((node.type === "YieldExpression" || (representedAsync && node.type === "AwaitExpression") ||
-        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary) && node.nodeId === record.yieldNodeId) {
+        (record.awaitPhase === "return" && node.type === "ReturnStatement") || resourceBoundary || iteratorBoundary || checkpointBoundary) && node.nodeId === record.yieldNodeId) {
       if (record.awaitPhase !== undefined) {
         const valid = record.awaitPhase === "await" ? node.type === "AwaitExpression" || resourceBoundary || iteratorBoundary || delegateBoundary
           : record.awaitPhase === "return" ? node.type === "ReturnStatement"
           : node.type === "YieldExpression" && (record.awaitPhase === "resume-return" || node.delegate !== true);
         if (!valid) throw new TypeError("Invalid async generator await source position.");
       }
-      yieldBlocks = blocks;
+      yieldBlocks = checkpointBoundary ? frame.blocks : blocks;
       yieldFinalizers = frame.finalizers;
       yieldExpressions = node.delegate === true && typeof node.nodeId === "number"
         ? new Map([...frame.expressions, [node.nodeId, { kind: "yield-delegate", async: record.async === true }]])
         : frame.expressions;
-      if (resourceBoundary && typeof node.nodeId === "number") {
+      if (resourceBoundary && !checkpointBoundary && typeof node.nodeId === "number") {
         if (node.type === "ForOfStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for-of",phase:"body",async:node.await===true}]]);
         if (node.type === "ForStatement") yieldExpressions = new Map([...frame.expressions, [node.nodeId, {kind:"for",phase:"dispose"}]]);
         if (cases !== undefined) {
@@ -188,7 +194,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             member: kind === "call" && (node.callee as Record<string, unknown>)?.type === "MemberExpression" }]]) }));
         continue;
       }
-      pending.push({ value, blocks: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
+      pending.push({ value, blocks: ((node.type === "CatchClause" && key === "param") ||
+        (node.type === "WithStatement" && key === "body")) && typeof node.nodeId === "number"
         ? new Set([...blocks, node.nodeId]) : blocks,
         expressions: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
           ? new Map([...frame.expressions, [node.nodeId, { kind: "pattern-source" }]])

@@ -35,7 +35,8 @@ vi.mock("node:worker_threads", async () => ({ ...await vi.importActual<typeof im
   }
 } }));
 
-it.each([false, true])("rolls back a partially activated queue while its owner remains live (BigInt: %s)", async bigint => {
+it.each([false, true].flatMap(bigint => [false, true].map(expired => ({bigint, expired}))))(
+  "rolls back a partially activated queue while its owner remains live (BigInt: $bigint, expired: $expired)", async ({bigint, expired}) => {
   schedule.registrations = 0;
   schedule.failAt = Infinity;
   schedule.terminated = 0;
@@ -50,11 +51,17 @@ it.each([false, true])("rolls back a partially activated queue while its owner r
     const first = await waitAsync.call([view, 0, bigint ? 0n : 0]);
     const second = await waitAsync.call([view, 1, bigint ? 0n : 0]);
     const source = "return 0";
-    const restored = restore(serialize({ source, currentAstNodeId: 1,
+    const saved = serialize({ source, currentAstNodeId: 1,
       scopeChain: [{ id: "external", bindings: { second, first, view } }],
-      callStack: [], pendingPromises: [], moduleBindings: {} }), { source });
+      callStack: [], pendingPromises: [], moduleBindings: {} });
+    if (expired) {
+      const waits = Object.values(saved.heap ?? {}).flatMap(node => node.kind === "pending-promise" && node.atomicWait !== undefined ? [node.atomicWait] : []);
+      waits.sort((left, right) => left.order - right.order);
+      waits[0]!.remaining = 0;
+    }
+    const restored = restore(saved, { source });
     // The first restored waiter registers; the second races a native writer.
-    schedule.failAt = schedule.registrations + 2;
+    schedule.failAt = schedule.registrations + (expired ? 1 : 2);
     let release!: () => void;
     schedule.terminationGate = new Promise<void>(resolve => { release = resolve; });
     const terminating = new Promise<void>(resolve => { schedule.terminationEntered = resolve; });

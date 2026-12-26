@@ -16,6 +16,8 @@ it.each(
   snapshot.executionSemantics = executionSemantics;
   if (version === 1) {
     snapshot.bindings = {};
+    delete snapshot.execution;
+    delete snapshot.completed;
     delete snapshot.heap;
   }
   const bytes = JSON.stringify(snapshot);

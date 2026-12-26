@@ -77,15 +77,18 @@ describe("ordinary template substitution coercion", () => {
   });
 
   it("coerces a sent generator value after restoring a suspended template", async () => {
-    const source = "const seen=[];function* g(){return `prefix:${yield 'pause'}`}const gen=g();const first=gen.next();const last=gen.next({toString(){seen.push('hook');return 'done'}});return [first,last,seen]";
-    const expected = runInNewContext(`(()=>{'use strict';${source}})()`);
-    const execution = run(source);
+    const source = "const seen=[];function* g(){return `prefix:${yield 'pause'}`}const gen=g();const first=gen.next();await wait();const last=gen.next({toString(){seen.push('hook');return 'done'}});return [first,last,seen]";
+    const expected = [{value: "pause", done: false}, {value: "prefix:done", done: true}, ["hook"]];
+    let finish!: () => void;
+    const execution = run(source, {bindings: {wait: () => new Promise<void>(resolve => {finish = resolve;})}});
     const snapshot = JSON.parse(await dump(execution));
     expect(snapshot.bindings.gen).toMatchObject({ kind: "ref" });
     expect(snapshot.heap[snapshot.bindings.gen.id]).toMatchObject({ kind: "guest-generator", state: "suspended" });
-    expect(snapshot.pendingAwaits[0].span.start.offset).toBe(source.indexOf("yield 'pause'"));
+    expect(snapshot.pendingAwaits[0].span.start.offset).toBe(source.indexOf("await wait()"));
+    finish();
     expect(await execution).toMatchObject({ ok: true, returnValue: expected });
-    expect(await run(source, { snapshot: restore(snapshot, { source }) })).toMatchObject({ ok: true, returnValue: expected });
+    expect(await run(source, { snapshot: restore(snapshot, { source }), bindings: {wait: () => Promise.resolve()} }))
+      .toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("coerces values and releases temporary roots across realm evaluations", async () => {

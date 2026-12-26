@@ -1,3 +1,5 @@
+import {serializeSafeJSSnapshot} from "./dump-format.js";
+import {SnapshotNotReadyError} from "./not-ready.js";
 import {
   FileSnapshotBackend,
   type FileSnapshotBackendOptions,
@@ -16,6 +18,7 @@ export type SnapshotSchedulerOptions = {
 };
 
 export type SnapshotScheduler<TSnapshot> = {
+  readonly checkpointDue: boolean;
   finish(): Promise<void>;
   onYield(createSnapshot: () => TSnapshot): void;
   pause(): void;
@@ -34,6 +37,7 @@ export function createSnapshotScheduler<TSnapshot>(
 
   if (snapshotBackend === undefined) {
     return {
+      checkpointDue: false,
       async finish() {},
       onYield() {},
       pause() {},
@@ -45,6 +49,7 @@ export function createSnapshotScheduler<TSnapshot>(
   const intervalMs = options.snapshotIntervalMs ?? DEFAULT_SNAPSHOT_INTERVAL_MS;
   if (intervalMs === 0) {
     return {
+      checkpointDue: false,
       async finish() {},
       onYield() {},
       pause() {},
@@ -61,6 +66,7 @@ export function createSnapshotScheduler<TSnapshot>(
   const writeErrors: unknown[] = [];
 
   return {
+    get checkpointDue() {return !isPaused && Date.now() >= nextCheckpointAt;},
     async finish() {
       await pendingWrite;
       if (writeErrors.length > 0) {
@@ -76,8 +82,13 @@ export function createSnapshotScheduler<TSnapshot>(
         return;
       }
 
+      let snapshot: Snapshot;
+      try {snapshot = JSON.parse(serializeSafeJSSnapshot(createSnapshot() as Snapshot)) as Snapshot;}
+      catch (error) {
+        if (!(error instanceof SnapshotNotReadyError)) writeErrors.push(error);
+        return;
+      }
       nextCheckpointAt = Date.now() + intervalMs;
-      const snapshot = createSnapshot();
       pendingWrite = pendingWrite
         .catch(() => undefined)
         .then(async () => {

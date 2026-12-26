@@ -1,3 +1,4 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { describe, expect, it } from "vitest";
 import { interpret } from "./interpreter.js";
 import { parseModule } from "../parse/parser.js";
@@ -7,7 +8,6 @@ import { findExportedConstInitializer } from "../loader/find-exported.js";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
 
 function program(source: string) {
   const module = parseModule(source);
@@ -23,7 +23,7 @@ describe("default class exports", () => {
     });
     const original = run(source, {
       bindings: {
-        wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+        wait: declareHostOperation(() => pending, "re-issue")
       },
       entryPointArgs: []
     });
@@ -38,10 +38,7 @@ describe("default class exports", () => {
     expect(
       await run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve())
-          })
+          wait: declareHostOperation(async () => undefined, "re-issue")
         },
         entryPointArgs: [],
         snapshot: restore(snapshot, { source })

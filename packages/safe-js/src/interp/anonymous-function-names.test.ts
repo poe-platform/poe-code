@@ -1,9 +1,10 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise, isSandboxClosure } from "./values.js";
+import { isSandboxClosure } from "./values.js";
 import { interpret } from "./interpreter.js";
 import { parseModule } from "../parse/parser.js";
 
@@ -85,7 +86,7 @@ describe("anonymous function name inference", () => {
       });
       const original = run(source, {
         bindings: {
-          wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+          wait: declareHostOperation(() => pending, "re-issue")
         }
       });
       let snapshot: ReturnType<typeof JSON.parse>;
@@ -99,10 +100,7 @@ describe("anonymous function name inference", () => {
       expect(
         await run(source, {
           bindings: {
-            wait: createSandboxClosure({
-              async: true,
-              call: () => createSandboxPromise(Promise.resolve())
-            })
+            wait: declareHostOperation(async () => undefined, "re-issue")
           },
           snapshot: restore(snapshot, { source })
         })

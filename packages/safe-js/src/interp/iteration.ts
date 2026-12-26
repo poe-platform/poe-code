@@ -1,6 +1,8 @@
 import {
+  createSandboxPromise,
   isSandboxClosure,
   isSandboxGenerator,
+  isSandboxPromise,
   isSandboxMap,
   isSandboxSet,
   type SandboxGenerator,
@@ -16,7 +18,8 @@ import { isSandboxCollectionIterator, nextCollectionIterator } from "./collectio
 import { isSandboxRegExpIterator } from "./regexp-iterator.js";
 import { nextObservableRegExpIterator, nextRegExpIterator } from "./methods/regexp-iterator.js";
 import { Budget, isFatalSandboxError } from "./budget.js";
-import { sandboxString } from "./string-coercion.js";
+import { sandboxNumber, sandboxString } from "./string-coercion.js";
+import { isSandboxArguments, type SandboxArguments } from "./arguments.js";
 import { awaitSandboxValue, awaitWithSignal } from "./cancel.js";
 import { HostCallResumabilityError } from "./host-call.js";
 import { suspendJob } from "./jobs.js";
@@ -27,8 +30,11 @@ import { getIntrinsicIdentity } from "./intrinsics.js";
 import { readPropertyDescriptor } from "./accessors.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
+import { attachPendingPromiseReaction, createPendingPromiseCapability, prepareAwaitedPromise } from "./promise.js";
+import { promiseReplayContext } from "./promise-replay.js";
+import { createThrowCompletion } from "./exceptions.js";
 
-export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean};
+export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean; result?: true};
 
 export type SandboxIterator = {
   awaitValue?(value: SandboxValue, state: IteratorAwaitState): Promise<SandboxValue>;
@@ -70,10 +76,10 @@ export async function restoreSandboxIterator(snapshot: IteratorSnapshot, budget:
   if (snapshot.kind === "unsupported") throw new TypeError("Host-owned iterator cannot be restored.");
   if (snapshot.kind === "guest") return guestIterator(snapshot.value, snapshot.next, snapshot.async, budget, context, signal);
   if (snapshot.kind === "async-from-sync") return asyncFromSyncIterator(await restoreSandboxIterator(snapshot.inner, budget, context, signal), budget, signal, context);
-  if (Array.isArray(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
+  if (Array.isArray(snapshot.value) || isSandboxArguments(snapshot.value)) return arrayIterator(snapshot.value, context, budget, snapshot.index);
   const iterator = isSandboxGenerator(snapshot.value)
-    ? { ...generatorObjectIterator(snapshot.value, budget, context),
-        ...(snapshot.value.async ? { asyncProtocol: true as const } : {}) }
+    ? Object.assign(generatorObjectIterator(snapshot.value, budget, context),
+        snapshot.value.async ? { asyncProtocol: true as const } : {})
     : getSandboxIterator(snapshot.value, budget, context);
   if (iterator === undefined) throw new TypeError("Invalid builtin iterator snapshot.");
   // Builtin cursor restoration never invokes a guest iterator factory or next getter.
@@ -139,6 +145,8 @@ export async function getSandboxIteratorFromMethod(
   asyncProtocol = false,
   signal?: AbortSignal
 ): Promise<SandboxIterator> {
+  if (!asyncProtocol && isSandboxArguments(value) && typeof factory === "function" && factory === Array.prototype.values)
+    return arrayIterator(value, context, budget);
   if (!asyncProtocol && (isSandboxMap(value) || isSandboxSet(value)) &&
       typeof factory === "object" && factory !== null &&
       getIntrinsicIdentity(factory) === JSON.stringify(isSandboxMap(value)
@@ -224,7 +232,7 @@ export function getSandboxAsyncIterator(
   if (isSandboxGenerator(value) && value.async) {
     return hasExplicitSandboxPrototype(value) ? context?.getProperty === undefined
       ? guestProtocolAdapter(value, budget, context, true, signal) : undefined
-      : { ...generatorObjectIterator(value, budget, context), asyncProtocol: true };
+      : Object.assign(generatorObjectIterator(value, budget, context), {asyncProtocol: true as const});
   }
   if (
     value !== null &&
@@ -251,6 +259,16 @@ function nativeAsyncIterator(
     throw new TypeError("Async iterator must be an object.");
   }
   const next = iterator.next;
+  const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
+    if (state.kind !== "result") throw new TypeError("Invalid native iterator await state.");
+    const {result} = await value() as unknown as {result: IteratorResult<SandboxValue>};
+    if ((typeof result !== "object" && typeof result !== "function") || result === null)
+      throw new TypeError("Iterator result must be an object.");
+    return {
+      get done() { return result.done; },
+      get value() { return result.value; }
+    };
+  };
   const invoke = async (
     operation: unknown,
     args: readonly SandboxValue[]
@@ -260,21 +278,13 @@ function nativeAsyncIterator(
     const pending = Promise.resolve(Reflect.apply(operation, iterator, args)).then((result) => ({
       result
     }));
-    const { result } = await awaitWithSignal(pending, signal);
-    if ((typeof result !== "object" && typeof result !== "function") || result === null) {
-      throw new TypeError("Iterator result must be an object.");
-    }
     // Keep protocol reads lazy without re-assimilating the result's `then` property.
-    return {
-      get done() {
-        return result.done;
-      },
-      get value() {
-        return result.value;
-      }
-    };
+    return resumeAwait({kind: "result"}, () => wrapper.awaitValue === undefined
+      ? awaitWithSignal(pending, signal)
+      : wrapper.awaitValue(createSandboxPromise(pending), {kind: "result"}));
   };
-  return {
+  const wrapper: SandboxIterator = {
+    resumeAwait,
     asyncProtocol: true,
     retainedValue: value,
     next: (...args) => invoke(next, args),
@@ -291,6 +301,7 @@ function nativeAsyncIterator(
         : (...args: [value?: SandboxValue]) => invoke(operation, args);
     }
   };
+  return wrapper;
 }
 
 function asyncFromSyncIterator(
@@ -301,10 +312,13 @@ function asyncFromSyncIterator(
 ): SandboxIterator {
   const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
     if (state.kind !== "value") throw new TypeError("Invalid async-from-sync await state.");
-    try {return {done: state.done, value: await value()};}
+    try {
+      const resolved = await value();
+      return state.result ? resolved as unknown as IteratorResult<SandboxValue> : {done: state.done, value: resolved};
+    }
     catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
-      if (state.closeOnReject) await closeIterator(iterator, true);
+      if (state.closeOnReject && !state.result) await closeIterator(iterator, true);
       throw error;
     }
   };
@@ -312,36 +326,43 @@ function asyncFromSyncIterator(
     method: "next" | "return" | "throw",
     args: [value?: SandboxValue]
   ): Promise<IteratorResult<SandboxValue>> => {
-    const operation =
-      iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
-    if (operation === undefined) {
-      if (method === "throw") {
-        await closeIterator(iterator);
-        throw new TypeError("Delegated iterator does not provide a throw method.");
-      }
-      return { done: true, value: args[0] };
-    }
-    const returned = operation(...args);
-    const result =
-      iterator.generator || iterator.asynchronous
-        ? await returned
-        : (returned as IteratorResult<SandboxValue>);
-    if ((typeof result !== "object" && typeof result !== "function") || result === null) {
-      throw new TypeError("Iterator result must be an object.");
-    }
-    const done = Boolean((await readIteratorResult(iterator, result, "done")).value);
-    const resultValue = (await readIteratorResult(iterator, result, "value")).value;
-    if (wrapper.awaitValue !== undefined) {
-      const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return"};
-      return resumeAwait(state, () => wrapper.awaitValue!(resultValue, state));
-    }
+    const adapted = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+    let done = false;
     try {
-      return { done, value: await awaitSandboxValue(resultValue, signal, budget, context) };
+      const operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
+      if (operation === undefined) {
+        done = true;
+        if (method === "throw") {
+          await closeIterator(iterator);
+          throw new TypeError("Delegated iterator does not provide a throw method.");
+        }
+        await adapted.resolve.call([createIteratorResult(args[0], true, budget)], context);
+      } else {
+        const returned = operation(...args);
+        const result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+        if ((typeof result !== "object" && typeof result !== "function") || result === null)
+          throw new TypeError("Iterator result must be an object.");
+        done = Boolean((await readIteratorResult(iterator, result, "done")).value);
+        const resultValue = (await readIteratorResult(iterator, result, "value")).value;
+        let source;
+        if (isSandboxPromise(resultValue)) source = await prepareAwaitedPromise(resultValue, budget, context);
+        else {
+          const capability = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+          await capability.resolve.call([resultValue], context);
+          source = capability.promise;
+        }
+        attachPendingPromiseReaction(source, adapted, undefined, undefined, budget, context, undefined,
+          {done, ...(!done && method !== "return" ? {close: iterator} : {})});
+      }
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
       if (!done && method !== "return") await closeIterator(iterator, true);
-      throw error;
+      await adapted.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
+    const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return", result: true};
+    return resumeAwait(state, () => wrapper.awaitValue === undefined
+      ? awaitSandboxValue(adapted.promise, signal, budget, context)
+      : wrapper.awaitValue(adapted.promise, state));
   };
   const wrapper: SandboxIterator = {
     resumeAwait,
@@ -483,14 +504,17 @@ export function getSandboxIterator(
   return syncIterator(iterator);
 }
 
-function arrayIterator(value: SandboxValue[], context: SandboxCallContext, budget?: Budget, initialIndex = 0): SandboxIterator {
+function arrayIterator(value: SandboxValue[] | SandboxArguments, context: SandboxCallContext, budget?: Budget, initialIndex = 0): SandboxIterator {
   let index = initialIndex;
   return {
     asynchronous: true,
     snapshotIndex: () => index,
     snapshot: () => ({ kind: "builtin", value, index }),
     next: async () => {
-      if (index >= value.length) return { done: true, value: undefined };
+      const length = Array.isArray(value) ? value.length
+        : await sandboxNumber(await context.getProperty!(value, "length"), budget ?? new Budget(), context);
+      if (index >= (Number.isNaN(length) ? 0 : Math.min(Math.max(Math.trunc(length), 0), Number.MAX_SAFE_INTEGER)))
+        return { done: true, value: undefined };
       budget?.visitNode();
       return { done: false, value: await context.getProperty!(value, index++) };
     }
@@ -569,8 +593,7 @@ function guestProtocolAdapter(
 function generatorObjectIterator(generator: SandboxGenerator, budget?: Budget, context?: SandboxCallContext): SandboxIterator {
   const iterator = generatorIterator(generator, budget, context);
   if (context?.getProperty === undefined) return iterator;
-  return {
-    ...iterator,
+  return Object.assign(iterator, {
     getOperation: async method => {
       if (method === "next" || (!hasExplicitSandboxPrototype(generator) &&
           getSandboxPropertyDescriptor(generator, method, budget) === undefined)) return iterator[method];
@@ -585,7 +608,7 @@ function generatorObjectIterator(generator: SandboxGenerator, budget?: Budget, c
     readResultProperty: async (result, property) => ({
       value: await context.getProperty!(result as unknown as SandboxValue, property)
     })
-  };
+  } satisfies Partial<SandboxIterator>);
 }
 
 export function generatorIterator(generator: SandboxGenerator, budget?: Budget, context?: SandboxCallContext): SandboxIterator {
@@ -614,10 +637,15 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
 
   const request = (method: "next" | "return" | "throw", value?: SandboxValue) => {
     if (!generator.async) return invoke(method, value);
-    return enqueueAsyncGeneratorRequest(generator, method, value, budget ?? new Budget(), context).promise as unknown as Promise<IteratorResult<SandboxValue>>;
+    const pending = enqueueAsyncGeneratorRequest(generator, method, value, budget ?? new Budget(), context);
+    return (wrapper.awaitValue === undefined ? pending.promise : wrapper.awaitValue(pending, {kind: "result"})) as unknown as Promise<IteratorResult<SandboxValue>>;
   };
 
-  return {
+  const wrapper: SandboxIterator = {
+    ...(generator.async ? {resumeAwait: async (state: IteratorAwaitState, value: () => Promise<SandboxValue>) => {
+      if (state.kind !== "result") throw new TypeError("Invalid generator iterator await state.");
+      return await value() as unknown as IteratorResult<SandboxValue>;
+    }} : {}),
     generator: true,
     snapshot: () => ({ kind: "builtin", value: generator, index: 0 }),
     readResultProperty: async (result, property) => ({ value: context?.getProperty !== undefined
@@ -627,6 +655,7 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
     return: (value) => request("return", value),
     throw: (error) => request("throw", error)
   };
+  return wrapper;
 }
 
 function syncIterator(iterator: Iterator<SandboxValue>): SandboxIterator {

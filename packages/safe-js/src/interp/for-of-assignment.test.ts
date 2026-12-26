@@ -3,7 +3,7 @@ import { run } from "../core.js";
 import { parseModule } from "../parse/parser.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+import { declareHostOperation } from "./host-bridge.js";
 
 describe("for-of assignment targets", () => {
   it("does not repeat target effects when resuming the loop body", async () => {
@@ -11,14 +11,14 @@ describe("for-of assignment targets", () => {
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     const original = run(source, { bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+      wait: declareHostOperation(() => pending, "re-issue")
     } });
     let snapshot: ReturnType<typeof JSON.parse>;
     try { snapshot = JSON.parse(await dump(original)); }
     finally { release(); await original; }
     expect(await original).toMatchObject({ ok: true, returnValue: [1, 7] });
     expect(await run(source, { snapshot: restore(snapshot, { source }), bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) })
+      wait: declareHostOperation(() => Promise.resolve(), "re-issue")
     } })).toMatchObject({ ok: true, returnValue: [1, 7] });
   });
   it.each([

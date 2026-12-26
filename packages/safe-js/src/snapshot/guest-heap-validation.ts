@@ -28,7 +28,7 @@ import { createSandboxTemporalPlainYearMonth, temporalPlainYearMonthFields, type
 let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean }> | undefined;
 
 const objectKinds = ["object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
-  "arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
+  "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
   "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
   "aggregate-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
   "pending-promise", "promise-reaction", "guest-function", "guest-class", "guest-generator", "mapped-arguments",
@@ -115,9 +115,29 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   if (record(raw).kind === "guest-source") {
     const source = record(raw);
     fields(source, ["kind", "functionKind", "parameters", "body"]);
-    if (!["normal", "async", "generator", "async-generator", "module"].includes(String(source.functionKind))
+    if (!["normal", "async", "generator", "async-generator", "module", "source-module"].includes(String(source.functionKind))
       || typeof source.parameters !== "string" || typeof source.body !== "string") throw new TypeError("Invalid dynamic source.");
-    if (source.functionKind === "module" && source.parameters !== "") throw new TypeError("Module sources cannot have parameters.");
+    if ((source.functionKind === "module" || source.functionKind === "source-module") && source.parameters !== "") throw new TypeError("Module sources cannot have parameters.");
+    return true;
+  }
+  if (record(raw).kind === "guest-arguments") {
+    const node = record(raw);
+    fields(node, ["kind", "state", "nativeIterator", "restrictedCallee"]);
+    if (typeof node.nativeIterator !== "boolean" || typeof node.restrictedCallee !== "boolean")
+      throw new TypeError("Invalid arguments intrinsic flags.");
+    validateGuestHeapNode({kind: "guest-object", state: node.state}, heap, maxArrayLength);
+    const properties = array(record(record(node.state).properties).properties).map(array);
+    if (node.nativeIterator) {
+      const iterator = properties.find(([key]) => typeof key === "object" && key !== null
+        && record(heap[String(record(key).id)]).wellKnown === "iterator");
+      if (iterator === undefined || record(iterator[1]).kind !== "data" || !absent(record(iterator[1]).value))
+        throw new TypeError("Invalid native arguments iterator descriptor.");
+    }
+    if (node.restrictedCallee) {
+      const callee = record(properties.find(([key]) => key === "callee")?.[1]);
+      if (callee.kind !== "data" || !absent(callee.value) || callee.writable !== false || callee.enumerable !== false || callee.configurable !== false)
+        throw new TypeError("Invalid restricted arguments callee descriptor.");
+    }
     return true;
   }
   if (record(raw).kind === "mapped-arguments") {
@@ -156,7 +176,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const node = record(raw);
   if (node.kind === "module-namespace") {
-    fields(node,["kind","entries"]);
+    fields(node,["kind","entries"],["bindings"]);
     const entries = array(node.entries);
     if (entries.length > maxArrayLength) throw new TypeError("Module namespace exceeds allocation limit.");
     const names = new Set<string>();
@@ -165,6 +185,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (entry.length !== 2 || typeof entry[0] !== "string" || names.has(entry[0]))
         throw new TypeError("Invalid module namespace export.");
       names.add(entry[0]);
+    }
+    const bindings = Object.entries(node.bindings === undefined ? {} : record(node.bindings));
+    if (entries.length + bindings.length > maxArrayLength) throw new TypeError("Module namespace exceeds allocation limit.");
+    for (const [key, rawLink] of bindings) {
+      if (names.has(key)) throw new TypeError("Duplicate module namespace export.");
+      const link = record(rawLink);
+      fields(link, ["scope", "name"]);
+      if (typeof link.name !== "string") throw new TypeError("Invalid module export binding.");
+      const ref = record(link.scope);
+      fields(ref, ["kind", "id"]);
+      const scope = record(heap[String(ref.id)]);
+      if (ref.kind !== "ref" || !Number.isSafeInteger(ref.id) || scope.kind !== "scope-frame")
+        throw new TypeError("Invalid module export scope.");
+      const binding = array(scope.bindings).map(array).find(entry => entry[0] === link.name);
+      const cell = binding === undefined ? undefined : record(array(scope.cells)[integer(binding[1])]);
+      if (cell === undefined || cell.importTarget !== undefined) throw new TypeError("Module export must reference a local binding.");
     }
     return true;
   }
@@ -182,6 +218,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const target = record(heap[String(ref.id)]);
     if (kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Wrong guest heap reference kind.");
     return target;
+  };
+  const sourceReference = (value: unknown) => {
+    if (value === undefined) return;
+    const entries = record(reference(value, ["object"]).entries);
+    fields(entries, ["referrer"]);
+    if (typeof entries.referrer !== "string") throw new TypeError("Invalid source referrer.");
   };
   const weakTarget = (value: unknown) => {
     if (absent(value)) return undefined;
@@ -214,7 +256,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const privateIdentity = (value: unknown, expected?: string) => {
     const identity = reference(value, ["object"]);
-    fields(identity, ["kind", "entries"]);
+    fields(identity, ["kind", "entries"], ["nullPrototype"]);
     const entries = record(identity.entries);
     fields(entries, ["description"]);
     if (typeof entries.description !== "string" || entries.description.length === 0 ||
@@ -301,7 +343,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (node.proxy !== null) reference(node.proxy, ["guest-proxy"]);
     state(node.state);
   } else if (node.kind === "thenable-state") {
-    fields(node, ["kind", "source", "owner", "completed"], ["settlement"]);
+    fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued"]);
+    if (node.queued !== undefined) {
+      const queued = record(node.queued);
+      fields(queued, ["then", "order"]);
+      callable(queued.then);
+      if (!Number.isSafeInteger(queued.order) || (queued.order as number) < 0 || node.completed !== false || node.settlement !== undefined)
+        throw new TypeError("Invalid queued thenable invocation.");
+    }
     reference(node.source);
     if (!absent(node.owner)) {
       const owner = reference(node.owner, ["pending-promise", "promise-reaction", "guest-promise"]);
@@ -399,7 +448,37 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner"] : ["capability", "aggregate", "producers"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
+    if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
+      throw new TypeError("Invalid Promise cancellation ownership.");
+    if (node.kind === "pending-promise" && node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
+    if (Object.hasOwn(node, "iterator")) {
+      const iterator = record(node.iterator);
+      fields(iterator, ["done"], ["close"]);
+      if (typeof iterator.done !== "boolean" || !absent(node.onFulfilled) || !absent(node.onRejected) || node.capability !== undefined)
+        throw new TypeError("Invalid async-from-sync reaction.");
+      if (iterator.close !== undefined) {
+        if (iterator.done) throw new TypeError("Completed iterator cannot require closing.");
+        const close = record(iterator.close);
+        if (close.kind === "guest") {
+          fields(close, ["kind", "value", "next", "async"]);
+          if (close.async !== false) throw new TypeError("Invalid synchronous iterator source.");
+          reference(close.value); callable(close.next);
+        } else if (close.kind === "builtin") {
+          fields(close, ["kind", "value", "index"]);
+          integer(close.index);
+          if (typeof close.value !== "string") reference(close.value,
+            ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid iterator close continuation.");
+      }
+    }
+    if (node.kind === "pending-promise" && Object.hasOwn(node, "imported")) {
+      const imported = record(node.imported);
+      fields(imported, ["callId", "node"]);
+      if (typeof imported.callId !== "string" || integer(imported.node) < 0 ||
+          ["hostCall", "atomicWait", "adoption", "thenable"].some(key => Object.hasOwn(node, key)))
+        throw new TypeError("Invalid imported Promise continuation.");
+    }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
       fields(invocation, ["id", "capability", "args", "callbacks"]);
@@ -439,6 +518,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (reference(bridge.owner, ["pending-promise"]) !== node) throw new TypeError("Invalid promise adoption owner.");
     }
     if (node.kind === "promise-reaction") {
+      if (Object.hasOwn(node, "queuedOrder")) integer(node.queuedOrder);
       if (Object.hasOwn(node, "aggregate")) {
         const aggregate = reference(node.aggregate, ["pending-promise", "guest-promise", "promise-reaction"]);
         if (aggregate === node || !Array.isArray(aggregate.producers) || !aggregate.producers.some(entry => reference(entry, ["promise-reaction"]) === node))
@@ -490,7 +570,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-promise") {
-    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner"]);
+    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned"]);
+    if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
+      throw new TypeError("Invalid Promise cancellation ownership.");
     if (Object.hasOwn(node, "reactions")) {
       if (!Array.isArray(node.reactions)) throw new TypeError("Invalid promise reactions.");
       const reactions = new Set<unknown>();
@@ -500,6 +582,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         reactions.add(reaction);
       }
     }
+    if (node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
+    if (node.hostCallId !== undefined && typeof node.hostCallId !== "string") throw new TypeError("Invalid settled host call identity.");
+    if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (node.status !== "fulfilled" && node.status !== "rejected") throw new TypeError("Invalid guest promise settlement.");
     if (node.status === "fulfilled" && node.value !== null && typeof node.value === "object" &&
         record(node.value).kind === "ref" && reference(node.value) === node)
@@ -1074,13 +1159,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-object" || node.kind === "guest-array") {
-    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType"]);
+    fields(node, ["kind", "state"], node.kind === "guest-array" ? ["templateNodeId", "templateOwner", "dynamicSource", "realm"] : ["errorType", "nullPrototype"]);
     if (Object.hasOwn(node, "realm") && (node.templateNodeId === undefined || !Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid template realm identity.");
     if (node.dynamicSource !== undefined) {
       reference(node.dynamicSource, ["guest-source", "guest-script"]);
       if (node.templateNodeId === undefined) throw new TypeError("Dynamic template source requires a template identity.");
     }
+    if (Object.hasOwn(node, "nullPrototype") && node.nullPrototype !== false)
+      throw new TypeError("Invalid object prototype.");
     if (Object.hasOwn(node, "errorType") && !sandboxErrorNames.includes(node.errorType as SandboxErrorName))
       throw new TypeError("Invalid guest error type.");
     if (Object.hasOwn(node, "templateOwner")) reference(node.templateOwner, ["guest-array"]);
@@ -1103,7 +1190,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   } else if (node.kind === "guest-class") {
-    fields(node, ["kind", "astNodeId", "scope", "state", "fields"], ["name", "privateMethods", "dynamicSource", "realm"]);
+    fields(node, ["kind", "astNodeId", "scope", "state", "fields"], ["name", "privateMethods", "dynamicSource", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid class realm identity.");
     if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
@@ -1142,7 +1230,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "guest-function") {
-    fields(node, ["kind", "astNodeId", "scope", "state"], ["name", "environment", "dynamicSource", "realm"]);
+    fields(node, ["kind", "astNodeId", "scope", "state"], ["name", "environment", "dynamicSource", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid function realm identity.");
     if (integer(node.astNodeId) < (node.dynamicSource === undefined ? 1 : 0)) throw new TypeError("Invalid guest AST identity.");
@@ -1160,23 +1249,44 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "expressionStates", "objectState", "asyncFunction", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
     if (node.resultPrototype !== undefined && node.resultPrototype !== null) reference(node.resultPrototype);
     if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
+    if (node.statementCompletions !== undefined) {
+      if (node.state !== "suspended") throw new TypeError("Invalid statement completion owner.");
+      for (const [id, entry] of Object.entries(record(node.statementCompletions))) {
+        if (!Number.isSafeInteger(Number(id)) || Number(id) < 0 || String(Number(id)) !== id) throw new TypeError("Invalid statement completion identity.");
+        const completion = record(entry);
+        fields(completion, ["hasValue", "value"]);
+        if (typeof completion.hasValue !== "boolean") throw new TypeError("Invalid statement completion value.");
+      }
+    }
+    if (node.executionRoot !== undefined) {
+      const root = record(node.executionRoot);
+      fields(root, [], ["strict", "script", "moduleInstantiated", "entryPointArgs", "checkpoint"]);
+      if (root.checkpoint !== undefined && (root.checkpoint !== true || node.state !== "suspended"))
+        throw new TypeError("Invalid execution checkpoint.");
+      if (root.entryPointArgs !== undefined && (integer(root.entryPointArgs) < 0 || node.astNodeId !== 0))
+        throw new TypeError("Invalid entry point frame.");
+      if (node.asyncFunction !== true || (root.strict !== undefined && typeof root.strict !== "boolean") ||
+          (root.script !== undefined && root.script !== true) || (root.moduleInstantiated !== undefined && typeof root.moduleInstantiated !== "boolean"))
+        throw new TypeError("Invalid execution root frame.");
+    }
     if (node.asyncFunction !== undefined && (node.asyncFunction !== true || node.async !== false)) throw new TypeError("Invalid async function suspension frame.");
     if (node.driver !== undefined && (node.async !== true || reference(reference(node.driver, ["async-generator-driver"]).generator) !== node)) throw new TypeError("Invalid async generator frame owner.");
     if (node.awaitPhase !== undefined && (node.driver === undefined || node.state !== "suspended" || !["await", "yield", "return", "resume-return"].includes(String(node.awaitPhase)))) throw new TypeError("Invalid async generator await phase.");
     if (Object.hasOwn(node, "objectState")) state(node.objectState);
-    if (!["start", "running", "suspended", "done"].includes(String(node.state)) || typeof node.async !== "boolean" || integer(node.astNodeId) < (node.dynamicSource === undefined ? 1 : 0))
+    if (!["start", "running", "suspended", "done"].includes(String(node.state)) || typeof node.async !== "boolean" || integer(node.astNodeId) < (node.dynamicSource === undefined && node.executionRoot === undefined ? 1 : 0))
       throw new TypeError("Invalid generator state.");
     reference(node.scope, ["scope-frame"]);
     reference(node.closureScope, ["scope-frame"]);
     if (Object.hasOwn(node, "suspendedScope")) reference(node.suspendedScope, ["scope-frame"]);
     if (Object.hasOwn(node, "blockScopes")) {
       for (const [id, scope] of Object.entries(record(node.blockScopes))) {
-        if (integer(Number(id)) < 1 || String(Number(id)) !== id) throw new TypeError("Invalid generator block identity.");
+        if (integer(Number(id)) < (node.executionRoot === undefined ? 1 : 0) || String(Number(id)) !== id) throw new TypeError("Invalid generator block identity.");
         reference(scope, ["scope-frame"]);
       }
     }
@@ -1242,7 +1352,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
-                fields(awaiting, ["kind", "done", "closeOnReject"]);
+                fields(awaiting, ["kind", "done", "closeOnReject"], ["result"]);
+                if (Object.hasOwn(awaiting, "result") && awaiting.result !== true) throw new TypeError("Invalid iterator result continuation.");
                 if (typeof awaiting.done !== "boolean" || typeof awaiting.closeOnReject !== "boolean" ||
                     awaiting.closeOnReject !== (expression.phase === "await" && completion.type !== "return" && !awaiting.done))
                   throw new TypeError("Invalid delegated async-from-sync continuation.");
@@ -1265,7 +1376,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
-                fields(awaiting, ["kind", "done", "closeOnReject"]);
+                fields(awaiting, ["kind", "done", "closeOnReject"], ["result"]);
+                if (Object.hasOwn(awaiting, "result") && awaiting.result !== true) throw new TypeError("Invalid iterator result continuation.");
                 if (typeof awaiting.done !== "boolean" || typeof awaiting.closeOnReject !== "boolean" || awaiting.closeOnReject !== (expression.phase === "next" && !awaiting.done))
                   throw new TypeError("Invalid async-from-sync continuation.");
               } else throw new TypeError("Invalid iterator await kind.");
@@ -1309,7 +1421,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               if (typeof iterator.value === "string" && (iterator.index as number) > iterator.value.length)
                 throw new TypeError("Invalid string iterator cursor.");
               if (typeof iterator.value !== "string") {
-                const target = reference(iterator.value, ["array", "guest-array", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+                const target = reference(iterator.value, ["array", "guest-array", "arguments", "guest-arguments", "mapped-arguments", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
                 if (["guest-generator", "collection-iterator", "regexp-iterator"].includes(String(target.kind)) && iterator.index !== 0)
                   throw new TypeError("Invalid stateful iterator cursor.");
                 if ((target.kind === "map" && (iterator.index as number) > array(target.entries).length) ||
@@ -1397,7 +1509,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (Object.hasOwn(completion, "stackFrames") && array(completion.stackFrames).some(value => typeof value !== "string")) throw new TypeError("Invalid completion stack.");
       }
     }
-    if (Object.hasOwn(node, "yieldNodeId") && integer(node.yieldNodeId) < 1) throw new TypeError("Invalid generator yield identity.");
+    if (Object.hasOwn(node, "yieldNodeId") && integer(node.yieldNodeId) < (node.executionRoot === undefined ? 1 : 0)) throw new TypeError("Invalid generator yield identity.");
     if (node.state === "suspended" && (!Object.hasOwn(node, "yieldNodeId") || !Object.hasOwn(node, "suspendedScope"))) throw new TypeError("Missing suspended generator state.");
     for (const rawCompletion of array(node.sent)) {
       const completion = record(rawCompletion);
@@ -1414,7 +1526,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (Object.hasOwn(environment, "construction")) reference(environment.construction, ["construction-environment"]);
     }
   } else {
-    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
+    fields(node, ["kind", "parent", "importMeta", "functionBoundary", "chargeData", "bindings", "cells"], ["restoredBindings", "privateNames", "resourceState", "objectEnvironment", "withObject", "moduleEnvironment", "moduleId", "globalEnvironment", "globalVarNames", "simpleCatchParameter"]);
+    if (node.moduleId !== undefined && typeof node.moduleId !== "string") throw new TypeError("Invalid module identity.");
     if (node.simpleCatchParameter !== undefined) {
       const bindings = array(node.bindings);
       const cells = array(node.cells);
@@ -1435,7 +1548,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (available.some(name=>typeof name !== "string") || new Set(available).size !== available.length)
         throw new TypeError("Invalid module environment names.");
       const namespaces = reference(environment.namespaces,["object"]);
-      fields(namespaces,["kind","entries"],["sandboxNullPrototype"]);
+      fields(namespaces,["kind","entries"],["sandboxNullPrototype","nullPrototype"]);
       for (const namespace of Object.values(record(namespaces.entries))) reference(namespace,["module-namespace"]);
     }
     if (node.objectEnvironment !== undefined) {
@@ -1466,7 +1579,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     for (const rawCell of cells) {
       const cell = record(rawCell);
       if (typeof cell.initialized !== "boolean" || !["var", "let", "const"].includes(String(cell.kind))) throw new TypeError("Invalid guest binding cell.");
-      fields(cell, cell.initialized ? ["kind", "initialized", "value"] : ["kind", "initialized"], ["silentImmutable", "deletable"]);
+      fields(cell, cell.initialized ? ["kind", "initialized", "value"] : ["kind", "initialized"], ["silentImmutable", "deletable", "importTarget"]);
+      if (cell.importTarget !== undefined) {
+        const target = record(cell.importTarget);
+        fields(target, ["scope", "name"]);
+        if (cell.kind !== "const" || cell.initialized !== true || !absent(cell.value) ||
+            cell.silentImmutable !== undefined || cell.deletable !== undefined || typeof target.name !== "string")
+          throw new TypeError("Invalid imported binding cell.");
+        const scope = reference(target.scope, ["scope-frame"]);
+        const binding = array(scope.bindings).map(entry => array(entry)).find(entry => entry[0] === target.name);
+        if (binding === undefined)
+          throw new TypeError("Missing imported binding target.");
+        if (record(array(scope.cells)[integer(binding[1])]).importTarget !== undefined)
+          throw new TypeError("Imported bindings must target a local binding.");
+      }
       if (cell.deletable !== undefined &&
           (cell.deletable !== true || cell.kind !== "var" || cell.initialized !== true))
         throw new TypeError("Invalid deletable binding cell.");

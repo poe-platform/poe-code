@@ -48,7 +48,7 @@ it("replays separate invocation and settlement growth", async () => {
     .toMatchObject({ok:true,returnValue:[[8,7],16,9]});
 });
 
-it("does not apply a pending invocation prefix twice when reissuing a call", async () => {
+it.each([false, true])("reissues a shared-memory call from its saved state (legacy=%s)", async legacyReplay => {
   let entered!:()=>void;
   const ready=new Promise<void>(resolve=>{entered=resolve;});
   let release!:()=>void;
@@ -63,10 +63,11 @@ it("does not apply a pending invocation prefix twice when reissuing a call", asy
     await ready;
     await new Promise<void>(resolve=>setImmediate(resolve));
     const snapshot=JSON.parse(await dump(pending,{mode:"replay"}));
+    if (legacyReplay) delete snapshot.execution;
     release();
     expect(await outcome).toMatchObject({ok:true,returnValue:[1,1]});
     expect(await run(source,{snapshot,bindings:{mutate:declareHostOperation(async(buffer:SharedArrayBuffer)=>{
       new Uint8Array(buffer)[0]++;
-    },"re-issue")}})).toMatchObject({ok:true,returnValue:[1,1]});
+    },"re-issue")}})).toMatchObject({ok:true,returnValue:[1,legacyReplay ? 1 : 2]});
   } finally {release();await outcome;}
 });

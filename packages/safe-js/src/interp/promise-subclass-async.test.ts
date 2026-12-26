@@ -72,3 +72,14 @@ it("assimilates subclass returns from a restored async closure graph", async () 
   if (!isSandboxPromise(result)) throw new Error("Restored closure did not return a promise");
   expect(await result.promise).toBe(42);
 });
+
+
+it("constructs a custom Promise species while resuming async return assimilation", async () => {
+  const source = `class Species {constructor(executor){return new Promise(executor)}}
+    class Child extends Promise {static get [Symbol.species](){return Species}}
+    async function read(){await 0;return Child.resolve(42)} return await read();`;
+  const execution = run(source);
+  const snapshot = restore(JSON.parse(await dump(execution)), {source});
+  await expect(execution).resolves.toMatchObject({ok:true,returnValue:42});
+  await expect(run(source,{snapshot})).resolves.toMatchObject({ok:true,returnValue:42});
+});

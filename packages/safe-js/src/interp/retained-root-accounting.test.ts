@@ -9,13 +9,16 @@ describe("interpreter retained-root accounting", () => {
     [["x".repeat(100), "y".repeat(25)], 125],
     [["x".repeat(50), "x".repeat(50)], 100]
   ] as const)("counts each registered string root once: %j", async (values, expected) => {
-    const budget = new Budget({ dataSize: 150 });
+    const baseline = new Budget({dataSize: Number.MAX_SAFE_INTEGER});
+    const baselineRealm = createRealm({budget: baseline});
+    try {await baselineRealm.evaluate("return 7");} finally {await baselineRealm.close();}
+    const budget = new Budget({ dataSize: baseline.peakDataSize + 150 });
     const realm = createRealm({ budget });
     const owners = values.map(() => ({}));
     for (const [index, owner] of owners.entries()) budget.setRetainedValues(owner, () => [values[index]]);
     try {
       expect(await realm.evaluate("return 7")).toMatchObject({ ok: true, returnValue: 7 });
-      expect(budget.peakDataSize).toBe(expected);
+      expect(budget.peakDataSize - baseline.peakDataSize).toBe(expected);
     } finally {
       for (const owner of owners) budget.setRetainedValues(owner, undefined);
       await realm.close();
@@ -57,12 +60,14 @@ describe("interpreter retained-root accounting", () => {
   });
 
   it("still rejects a single retained root above the limit", async () => {
-    const budget = new Budget({ dataSize: 99 });
+    const baseline = new Budget({dataSize: Number.MAX_SAFE_INTEGER});
+    await interpret(parse("return 7"), {budget: baseline});
+    const budget = new Budget({ dataSize: baseline.peakDataSize + 99 });
     const owner = {};
     budget.setRetainedValues(owner, () => ["x".repeat(100)]);
     try {
       await expect(interpret(parse("return 7"), { budget }))
-        .rejects.toMatchObject({ code: "budgetExceeded", budget: "dataSize", current: 100, limit: 99 });
+        .rejects.toMatchObject({ code: "budgetExceeded", budget: "dataSize", current: baseline.peakDataSize + 100, limit: baseline.peakDataSize + 99 });
     } finally {
       budget.setRetainedValues(owner, undefined);
     }

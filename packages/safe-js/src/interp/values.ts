@@ -82,6 +82,7 @@ import { importedPromises, importedPromiseSnapshots, importedPromisePropertySnap
 import { promiseContinuations, promiseReactionResults, promiseProducers } from "./promise-continuations.js";
 import { atomicWaitStates } from "./atomic-wait-state.js";
 import { asyncGeneratorDrivers, asyncGeneratorRequestOwners } from "./async-generator-driver.js";
+import { asyncFunctionResultOwners } from "./async-function-driver.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import {
   invokeCancelableClosure,
@@ -325,7 +326,7 @@ export type SandboxGenerator = {
 };
 
 type CopyFromSandboxOptions = {
-  representedPromise?: SandboxPromise;
+  representedPromises?: boolean;
   wrapClosure?: (value: SandboxClosure) => unknown;
   unwrapHostObject?: (value: SandboxObject) => unknown;
   onSharedBuffer?: (value: SharedArrayBuffer) => void;
@@ -584,6 +585,8 @@ export function createSandboxPromise(
   const recordSettlement = (status: "fulfilled" | "rejected", value: SandboxValue) => {
     promiseStates.set(sandboxPromise, { status, value });
     hostCallInvocations.delete(sandboxPromise);
+    if (metadata.hostCall !== undefined && metadata.hostCallJournal?.pendingPromises.get(metadata.hostCall.id) === sandboxPromise)
+      metadata.hostCallJournal.pendingPromises.delete(metadata.hostCall.id);
     // Importers brand the wrapper synchronously, before this reaction runs.
     // Preserve the original data, not the mutable object exposed to the guest.
     if (importedPromises.has(sandboxPromise) && !importedPromiseSnapshots.has(sandboxPromise)) {
@@ -609,6 +612,7 @@ export function createSandboxPromise(
   );
   trackSandboxPromise(sandboxPromise);
   registerPromiseCancellation(sandboxPromise);
+  if (metadata.synchronousPrefix !== undefined) SandboxJobQueue.trackSynchronousPrefix(metadata.synchronousPrefix);
 
   return captureSealedValueSymbols(freezeValueShape(sandboxPromise));
 }
@@ -1701,6 +1705,7 @@ function measureSandboxDataWithSeen(
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
             if (value.state === "suspended") {
               for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              for (const completion of origin.statementCompletions?.values() ?? []) visit(completion.value, depth + 1);
               for (const expression of origin.expressionStates?.values() ?? []) {
                 if ("left" in expression) visit(expression.left, depth + 1);
                 if ("parent" in expression) visit(expression.parent, depth + 1);
@@ -1756,6 +1761,7 @@ function measureSandboxDataWithSeen(
           break entry;
         }
         if (isSandboxPromise(value)) {
+          visit(asyncFunctionResultOwners.get(value), depth + 1);
           const atomicWait = atomicWaitStates.get(value);
           if (atomicWait !== undefined) {
             usage += 4;
@@ -1781,6 +1787,16 @@ function measureSandboxDataWithSeen(
             visit(continuation.source, depth + 1);
             visit(continuation.onFulfilled, depth + 1);
             visit(continuation.onRejected, depth + 1);
+            const close = continuation.iterator?.close;
+            if (close !== undefined) {
+              if (!("kind" in close)) visit(close.retainedValue, depth + 1);
+              else {
+                let iterator = close;
+                while (iterator.kind === "async-from-sync") iterator = iterator.inner;
+                if (iterator.kind !== "unsupported") visit(iterator.value, depth + 1);
+                if (iterator.kind === "guest") visit(iterator.next, depth + 1);
+              }
+            }
             if (continuation.capability !== undefined) {
               visit(continuation.capability.promise, depth + 1);
               visit(continuation.capability.resolve, depth + 1);
@@ -2911,7 +2927,7 @@ function* copyFromSandboxNode(
   if (isSandboxPromise(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    observeSandboxPromise(value, options.representedPromise === value);
+    observeSandboxPromise(value, options.representedPromises);
     const copySettlement = (settled: SandboxValue): unknown => {
       const owner = options.compilation?.owner;
       const operation = owner?.budget.acquireCompileOwner(false, owner);
@@ -3315,3 +3331,4 @@ function joinArrayPath(path: string, key: string | symbol): string {
   if (typeof key === "symbol") return `${path}[${String(key)}]`;
   return isArrayIndexKey(key) ? `${path}[${key}]` : joinPath(path, key);
 }
+import { SandboxJobQueue } from "./jobs.js";

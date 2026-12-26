@@ -111,6 +111,7 @@ export type SerializedHeapValue =
   | SerializedArray<SerializedSnapshotValue>
   | {
       kind: "object";
+      nullPrototype?: false;
       sandboxNullPrototype?: true;
       entries: Record<string, SerializedSnapshotValue>;
       symbolEntries?: Array<SerializedSymbolProperty<SerializedSnapshotValue>>;
@@ -223,6 +224,7 @@ export type SerializedPendingPromise = {
 
 export type SerializeInput = {
   source: string;
+  sourceType?: "module";
   currentAstNodeId: number;
   scopeChain: RuntimeScopeFrame[];
   callStack: RuntimeCallFrame[];
@@ -232,6 +234,7 @@ export type SerializeInput = {
 
 export type SerializedSnapshot = {
   sourceHash: string;
+  sourceType?: "module";
   currentAstNodeId: number;
   scopeChain: SerializedScopeFrame[];
   callStack: SerializedCallFrame[];
@@ -293,7 +296,8 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
   };
 
   const snapshot: SerializedSnapshot = {
-    sourceHash: hashSource(input.source),
+    sourceHash: hashSource(input.source, undefined, true, input.sourceType),
+    ...(input.sourceType === undefined ? {} : {sourceType: input.sourceType}),
     currentAstNodeId: input.currentAstNodeId,
     scopeChain: input.scopeChain.map((scope, index) =>
       serializeScopeFrame(scope, `scopeChain[${index}]`, state)
@@ -378,7 +382,7 @@ function serializeValue(
         const origin = getClosureOrigin(value) ?? classOrigins.get(value) ?? getGeneratorOrigin(value);
         const template = Array.isArray(value) ? templateOrigins.get(value as SandboxArray) : undefined;
         const body = template === undefined
-          ? origin === undefined ? undefined : functionSources.get(origin.node)?.text
+          ? origin === undefined || !(origin.node.type === "ClassDeclaration" || origin.node.type === "ClassExpression" || origin.node.type === "FunctionDeclaration" || origin.node.type === "FunctionExpression" || origin.node.type === "ArrowFunctionExpression") ? undefined : functionSources.get(origin.node)?.text
           : templateSources.get(template);
         if (body !== undefined && body !== state.source) {
           let sourceId = state.moduleSources.get(body);
@@ -643,6 +647,7 @@ function serializeHeapReference(
       const errorType = sandboxErrorTypes.get(value);
       const serializedObject: Extract<SerializedHeapValue, { kind: "object" }> = {
         kind: "object",
+        ...(Object.getPrototypeOf(value) === Object.prototype ? { nullPrototype: false as const } : {}),
         ...(hasNullObjectPrototype(value) ? { sandboxNullPrototype: true as const } : {}),
         entries,
         ...(errorType === undefined ? {} : { errorType })

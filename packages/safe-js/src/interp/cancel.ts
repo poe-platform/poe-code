@@ -26,6 +26,7 @@ import { consumeSettledHostCall, prepareAwaitedPromise, resolveSandboxValue } fr
 import { SandboxError, type Budget } from "./budget.js";
 
 export const activeCancellation = new AsyncLocalStorage<{ signal?: AbortSignal; host: boolean }>();
+export const promiseCancellationOwners = new WeakSet<SandboxPromise>();
 const sandboxPromises = new WeakSet<SandboxPromise>();
 const cancelableOutcomes = new WeakMap<
   SandboxPromise,
@@ -80,6 +81,7 @@ export function wrapCancelableBindings(
 }
 
 export function registerPromiseCancellation(promise: SandboxPromise): void {
+  if (promise.synchronousPrefix !== undefined) promiseCancellationOwners.add(promise);
   const active = activeCancellation.getStore();
   if (active?.host === false) sandboxPromises.add(promise);
   else if (active?.signal !== undefined) managePromiseCancellation(promise, active.signal);
@@ -93,6 +95,11 @@ export function readPromiseCancellation(
   return signal === undefined
     ? original
     : (cancelableOutcomes.get(promise)?.get(signal) ?? original);
+}
+
+export function hasPromiseCancellation(promise: SandboxPromise, signal?: AbortSignal): boolean {
+  return promiseCancellationOwners.has(promise) ||
+    (signal !== undefined && cancelableOutcomes.get(promise)?.has(signal) === true);
 }
 
 function managePromiseCancellation(promise: SandboxPromise, signal: AbortSignal): void {
@@ -172,8 +179,7 @@ export function awaitSandboxValue(
         (reason: unknown) => complete("rejected", reason)
       );
     });
-    return (value.synchronousPrefix !== undefined ||
-      (signal !== undefined && cancelableOutcomes.get(value)?.has(signal)))
+    return hasPromiseCancellation(value, signal)
       ? resolved
       : awaitWithSignal(resolved, signal);
   };

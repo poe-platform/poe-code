@@ -63,7 +63,14 @@ it("preserves host-export property cycles and reconnects only supplied capabilit
   for (let repeat=1;repeat<=3;repeat++) {
     const wire = serialize({source,currentAstNodeId:1,
       scopeChain:[{id:"module",bindings:{reader}}],callStack:[],pendingPromises:[],moduleBindings:{}});
-    expect(() => restore(wire, { source })).toThrow();
+    const unavailable = restore(wire, {source});
+    const missing = unavailable.currentScope.lookup("reader").value;
+    assert(isSandboxClosure(missing));
+    const rejected = await invokeBuiltinClosure(missing, [], unavailable.budget, undefined, undefined);
+    assert(isSandboxPromise(rejected));
+    await expect(rejected.promise).rejects.toMatchObject({
+      name: "HostCallResumabilityError", action: "external-reconciliation"
+    });
     const resumed = restore(JSON.parse(JSON.stringify(wire)), {source,modules:{fixture:{read:replacement}}});
     const binding = resumed.currentScope.lookup("reader");
     assert(binding.found && isSandboxClosure(binding.value));
@@ -77,7 +84,7 @@ it("preserves host-export property cycles and reconnects only supplied capabilit
 });
 
 it.each(["empty path", "non-string path", "extra field", "unregistered path"])(
-  "rejects a forged module-function reference: %s", async mutation => {
+  "rejects an unusable module-function reference at validation or invocation: %s", async mutation => {
     const source = "const namespace=await import('fixture');return ()=>namespace.read()";
     const read = vi.fn(() => 7);
     const result = await run(source, {modules:{fixture:{read}}});
@@ -91,8 +98,13 @@ it.each(["empty path", "non-string path", "extra field", "unregistered path"])(
     else if (mutation === "non-string path") Object.assign(reference, {path:[1]});
     else if (mutation === "extra field") Object.assign(reference, {native:"process"});
     else reference.path = ["__proto__", "constructor"];
-    expect(() => restore(wire, {source,modules:{fixture:{read}}})).toThrow(
-      mutation === "unregistered path" ? "Missing module function" : "Invalid snapshot");
+    if (mutation === "unregistered path") {
+      const resumed = restore(wire, {source, modules: {fixture: {read}}});
+      const reader = resumed.currentScope.lookup("reader").value;
+      assert(isSandboxClosure(reader));
+      await expect(invokeBuiltinClosure(reader, [], resumed.budget, undefined, undefined))
+        .rejects.toMatchObject({name: "HostCallResumabilityError", action: "external-reconciliation"});
+    } else expect(() => restore(wire, {source,modules:{fixture:{read}}})).toThrow("Invalid snapshot");
     expect(read).not.toHaveBeenCalled();
   });
 

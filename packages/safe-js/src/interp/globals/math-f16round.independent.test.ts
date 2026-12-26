@@ -315,8 +315,10 @@ describe("Math.f16round independent review", () => {
       expect(restore(serialized, { source: capture.source })).toBe(serialized);
       expectLegacyDumpGraph(serialized, expected, ["globalThis", "eval", "Proxy", "Atomics", "SharedArrayBuffer", "WeakRef", "FinalizationRegistry", "Temporal", "TextEncoder"]);
       const { version: ignoredVersion, bindings: ignoredBindings, heap: ignoredHeap, ...legacyMetadata } = expected;
-      const { version, bindings: ignoredNewBindings, heap: ignoredNewHeap, ...metadata } = serialized;
+      const { version, bindings: ignoredNewBindings, heap: ignoredNewHeap, execution, completed, ...metadata } = serialized;
       expect(version).toBe(2);
+      expect(execution).toMatchObject({kind: "ref"});
+      expect(completed).toBe(true);
       expect(metadata, kind).toStrictEqual(legacyMetadata);
       expect(waitCalls).toHaveBeenCalledTimes(kind === "pending" ? 1 : 0);
       expect(provider).not.toHaveBeenCalled();

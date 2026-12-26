@@ -1,3 +1,4 @@
+import {declareHostOperation} from "../interp/host-bridge.js";
 import { createFs, seedFiles, readText } from "../../test/native-files.js";
 import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
@@ -897,14 +898,10 @@ describe("runHarness", () => {
     const result = runHarness(filepath, {
       modulesFor: () => ({
         async: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => {
-              waitCalls += 1;
-              return createSandboxPromise(waitCalls === 1 ? first.promise : second.promise);
-            },
-            name: "wait"
-          })
+          wait: declareHostOperation(() => {
+            waitCalls += 1;
+            return waitCalls === 1 ? first.promise : second.promise;
+          }, "re-issue")
         }
       }),
       snapshotPath: "/checkpoints/harness.json",

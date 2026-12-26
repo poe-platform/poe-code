@@ -1,3 +1,4 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { Script, runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { Budget, createRealm, run } from "../core.js";
@@ -5,7 +6,7 @@ import { parseModule } from "../parse/parser.js";
 import { lint } from "../lint/index.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+
 
 describe("object method home objects", () => {
   it.each([
@@ -31,7 +32,7 @@ describe("object method home objects", () => {
     });
     const original = run(source, {
       bindings: {
-        wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+        wait: declareHostOperation(() => pending, "re-issue")
       }
     });
     let snapshot: ReturnType<typeof JSON.parse>;
@@ -45,10 +46,7 @@ describe("object method home objects", () => {
     expect(
       await run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve())
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })

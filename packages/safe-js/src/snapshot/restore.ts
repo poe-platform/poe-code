@@ -1,6 +1,12 @@
+import {enqueueThenableInvocation} from "../interp/promise.js";
+import {parseSourceModule} from "../parse/source-module.js";
+import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
+import { promiseCancellationOwners } from "../interp/cancel.js";
+import { prepareLegacyBlockFunctions } from "../interp/legacy-block-functions.js";
+import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
-import { HostCallResumabilityError, type HostCallJournal } from "../interp/host-call.js";
+import { HostCallResumabilityError, UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { createWeakReferenceState, weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
 import { createOwnedFinalizationRegistryState, type FinalizationActivation } from "../interp/owned-finalization-registry.js";
@@ -20,20 +26,21 @@ import { createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationCon
 import { createBuiltinBindings } from "../interp/globals.js";
 import { listIntrinsicIdentities, resolveIntrinsicIdentity } from "../interp/intrinsics.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
-import { createMappedSandboxArguments, mappedArgumentStates } from "../interp/arguments.js";
+import { createMappedSandboxArguments, mappedArgumentStates, sandboxArgumentsBrand, unrestrictedArgumentObjects } from "../interp/arguments.js";
+import { markDescriptorObject } from "../interp/object-model.js";
 import type { DynamicSource } from "../parse/dynamic-source.js";
 import { functionStrictness } from "../parse/function-source.js";
 import { createModuleEnvironment, resolveModuleFunction, type ModuleEnvironment } from "../modules/registry.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
-import { asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
+import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
 import { asyncGeneratorDrivers, asyncGeneratorRequestOwners, bindAsyncGeneratorSignal, createAsyncGeneratorHandler, type AsyncGeneratorDriver } from "../interp/async-generator-driver.js";
 import { registerTemplateObject } from "../interp/template-objects.js";
 import type { SandboxArray } from "../interp/values.js";
 import { restorePropertyDescriptors } from "./property-descriptors.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
-import { registerGeneratorOrigin } from "../interp/closure-origin.js";
+import { registerGeneratorOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
 import type { CompletionResult } from "../interp/exceptions.js";
 import { toPropertyKey } from "../interp/property-key.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
@@ -43,7 +50,7 @@ import { decodeSharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { decodeDataViewStorage } from "./data-view.js";
 import { restoreDateTime } from "../interp/date.js";
 import { createRawJson } from "../interp/raw-json.js";
-import { createModuleNamespace } from "../interp/module-namespace.js";
+import { createModuleNamespace, moduleNamespaceBindings } from "../interp/module-namespace.js";
 import { createSandboxBox } from "../interp/boxed.js";
 import { createSandboxTemporalInstant } from "../interp/temporal-instant.js";
 import { createSandboxTemporalZonedDateTime } from "../interp/temporal-zoned-date-time.js";
@@ -69,8 +76,8 @@ import { createSandboxDateTimeFormat, dateTimeFormatState } from "../interp/intl
 import { restoreBoxedProperties } from "./boxed.js";
 import { sandboxErrorNames, sandboxErrorTypes } from "../error/shape.js";
 import { SnapshotMismatchError } from "../restore.js";
-import { evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
-import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, isGuestClosure, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
+import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
+import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
 import { wrapCallerInjectedBindings, type CallerInjectedBinding } from "../interp/host-bridge.js";
 import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.js";
@@ -83,14 +90,14 @@ import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
 import { promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions } from "../interp/promise-resolvers.js";
-import { createPendingPromiseCapability, attachPendingPromiseReaction, createPromiseAdoptionBridge, createPromiseAggregateHandler } from "../interp/promise.js";
+import { createPendingPromiseCapability, pendingPromiseRejectors, attachPendingPromiseReaction, createPromiseAdoptionBridge, createPromiseAggregateHandler } from "../interp/promise.js";
 import { promiseAggregateStates, promiseAggregateEntries, linkPromiseAggregateProducer, type PromiseAggregateState } from "../interp/promise-continuations.js";
 import { createPromiseCapabilityExecutor } from "../interp/promise.js";
 import { createThenableBridge } from "../interp/promise.js";
 import { thenableContinuations } from "../interp/promise-continuations.js";
 import type { PromiseCapabilityExecutorState } from "../interp/promise-continuations.js";
-import { promiseAdoptionBridges, promiseContinuations, type PromiseContinuation } from "../interp/promise-continuations.js";
-import { SandboxJobQueue } from "../interp/jobs.js";
+import { promiseAdoptionBridges, promiseContinuations, trackPromiseContinuation, type PromiseContinuation } from "../interp/promise-continuations.js";
+import { SandboxJobQueue, runPromiseJob } from "../interp/jobs.js";
 import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { isSandboxPromise, isSandboxGenerator, getPromiseProperties } from "../interp/values.js";
 import type { PrivateElementData } from "./guest-heap.js";
@@ -150,7 +157,7 @@ import {
   restoreGeneratorChannel,
   type GeneratorCompletion
 } from "../interp/generator.js";
-import { hashSource } from "../parse/hash.js";
+import { hashParsedAst, hashSource } from "../parse/hash.js";
 import { getFunctionLength } from "../parse/bindings.js";
 import {
   parseExecutableModule,
@@ -188,8 +195,14 @@ import type {
 type SnapshotId = RuntimeScopeFrame["id"];
 
 export type RestoreOptions = {
+  hostBindings?: SerializedSnapshotValue;
+  jobs?: SandboxJobQueue;
+  globals?: Pick<Parameters<typeof createBuiltinBindings>[0], "sink" | "random" | "clock">;
+  shouldCheckpoint?: () => boolean;
+  onYield?: AsyncEvaluationContext["onYield"];
   hostCalls?: HostCallJournal;
   source: string;
+  importSpecifiers?: readonly string[];
   modules?: ModuleRegistry;
   budget?: Budget;
   signal?: AbortSignal;
@@ -221,14 +234,20 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  globals?: RestoreOptions["globals"];
+  shouldCheckpoint?: () => boolean;
+  onYield?: AsyncEvaluationContext["onYield"];
+  onAwaitReady?: () => void;
+  executionRoots: AsyncFunctionDriver[];
   hostCalls?: HostCallJournal;
   resumeHostCalls: Array<() => void>;
   finalizationActivation: FinalizationActivation;
-  atomicWaits: Array<{order: number; activate: () => Promise<void>}>;
+  atomicWaits: Array<{order: number; activate: () => Promise<() => void>}>;
   moduleFunctions: ModuleEnvironment;
   thenableBridges: Map<number, ReturnType<typeof createThenableBridge>>;
   constructionEnvironments: Map<number, NonNullable<NonNullable<AsyncEvaluationContext["functionEnvironment"]>["construction"]>>;
-  promiseReactionRecords: Map<SandboxPromise, {source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
+  promiseReactionRecords: Map<SandboxPromise, {queuedOrder?: number; source: SandboxPromise; capability: ReturnType<typeof createPendingPromiseCapability>; onFulfilled: SandboxValue; onRejected: SandboxValue;
+    iterator?: Extract<PromiseContinuation, {kind: "reaction"}>["iterator"];
     aggregate?: SandboxPromise;
     reactionCapability?: Extract<PromiseContinuation, {kind: "reaction"}>["capability"]}>;
   promiseReactionOrders: Map<SandboxPromise, SandboxPromise[]>;
@@ -272,7 +291,9 @@ export function restore(
     validateSnapshotSourceHash(snapshot);
     let currentSourceHash: string;
     try {
-      currentSourceHash = hashSource(options.source, operation.owner);
+      currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
+        : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
+        : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers));
     } catch (error) {
       if (error instanceof SandboxError) throw error;
       throw new Error(
@@ -284,7 +305,8 @@ export function restore(
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
     }
 
-    const ast = parseExecutableModule(options.source, "<input>", operation.owner);
+    const ast = snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
+      : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
     const nodeById = indexAstNodes(ast);
     const dynamicSources = new Map<number, DynamicSource>();
     validateInterpreterSnapshot(snapshot, nodeById, budget, dynamicSources, operation.owner);
@@ -294,7 +316,19 @@ export function restore(
       throw new Error(`Snapshot references unknown AST node ${snapshot.currentAstNodeId}.`);
     }
 
+    const pendingYields: import("../interp/async.js").InterpreterYieldPoint[] = [];
+    const executionRoots: AsyncFunctionDriver[] = [];
+    const onAwaitReady = options.onYield === undefined ? undefined : () => {
+      if (executionRoots.some(driver => driver.phase === "running")) return;
+      for (const point of pendingYields.splice(0)) options.onYield!(point);
+    };
     const state: RestoreState = {
+      globals: options.globals,
+      onYield: options.onYield === undefined ? undefined : point => {
+        if (point.kind === "await" || point.kind === "checkpoint") pendingYields.push(point);
+        else options.onYield!(point);
+      },
+      onAwaitReady, executionRoots, shouldCheckpoint: options.shouldCheckpoint,
       hostCalls: options.hostCalls,
       resumeHostCalls: [],
       finalizationActivation,
@@ -361,27 +395,12 @@ export function restore(
     }
 
     const callStack = snapshot.callStack.map((frame) => restoreCallFrame(frame, state));
+    const hostBindings = options.hostBindings === undefined ? [] : deserializeValue(options.hostBindings, state);
     for (const initialize of state.initializeIterators) initialize();
     for (const scope of state.guestScopes.values()) {
       if (scope.resourceState !== undefined) assertResourceScopeState(scope.resourceState);
     }
-    new SandboxJobQueue().bind(() => {
-      for (const value of state.heapValueById.values()) {
-        const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
-        if (driver !== undefined) bindAsyncFunctionSignal(driver, state.signal, budget);
-        if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
-      }
-      for (const [source, reactions] of state.promiseReactionOrders) {
-        for (const reaction of reactions) {
-          const record = state.promiseReactionRecords.get(reaction);
-          if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
-          attachPendingPromiseReaction(source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability);
-          if (record.aggregate !== undefined) linkPromiseAggregateProducer(reaction, record.aggregate);
-          state.promiseReactionRecords.delete(reaction);
-        }
-      }
-      if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
-    });
+
     for (const detach of state.detachBuffers) detach();
     reconcileCompiledValues(
       budget,
@@ -399,10 +418,67 @@ export function restore(
       if (orders.has(wait.order)) throw new TypeError("Duplicate atomic wait order.");
       orders.add(wait.order);
     }
+    const reactions = [...state.promiseReactionOrders].flatMap(([source, results]) => results.map(reaction => {
+      const record = state.promiseReactionRecords.get(reaction);
+      if (record === undefined || record.source !== source) throw new TypeError("Invalid restored promise reaction.");
+      state.promiseReactionRecords.delete(reaction);
+      return record;
+    }));
+    if (state.promiseReactionRecords.size !== 0) throw new TypeError("Unlisted restored promise reaction.");
+    if (!Array.isArray(hostBindings)) throw new TypeError("Invalid restored host bindings.");
+    for (const entry of hostBindings) {
+      const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
+      if (!isSandboxClosure(invocation.capability) || !Array.isArray(invocation.args) || !Array.isArray(invocation.callbacks))
+        throw new TypeError("Invalid restored host binding.");
+    }
     finalizationActivation.phase = "active";
     finalizationActivation.rollback.length = 0;
     for (const dispatch of finalizationActivation.pending.splice(0)) dispatch();
-    for (const resume of state.resumeHostCalls) resume();
+
+    if (state.atomicWaits.length > 0) for (const record of reactions) {
+      trackPromiseContinuation(record.capability.promise, {kind: "reaction", phase: "waiting",
+        source: record.source, onFulfilled: record.onFulfilled, onRejected: record.onRejected,
+        ...(record.queuedOrder === undefined ? {} : {queuedOrder: record.queuedOrder}),
+        ...(record.iterator === undefined ? {} : {iterator: record.iterator}),
+        ...(record.reactionCapability === undefined ? {} : {capability: record.reactionCapability})});
+      if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
+    }
+    const resumeExecution = () => {
+      (options.jobs ?? new SandboxJobQueue()).bind(() => {
+        for (const value of state.heapValueById.values()) {
+          const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
+          if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
+          if (driver?.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot?.checkpoint) {
+            bindAsyncFunctionSignal(driver, state.signal, budget);
+            void runPromiseJob(() => createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget).call([])).catch(error => {
+              driver.phase = "done";
+              driver.generator!.state = "done";
+              pendingPromiseRejectors.get(driver.capability.promise)!(error);
+            });
+          }
+          if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
+        }
+
+        const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
+          bridge.state.queued === undefined ? [] : [{order: bridge.state.queued.order,
+            run: () => queueMicrotask(() => enqueueThenableInvocation(bridge.state.queued!.then, bridge, {budget}))}]);
+        for (const record of reactions) jobs.push({order: record.queuedOrder ?? Infinity, run: () => {
+          const handler = isSandboxClosure(record.onRejected) ? asyncFunctionHandlers.get(record.onRejected) : undefined;
+          if (handler !== undefined && handler.generation === handler.driver.generation) bindAsyncFunctionSignal(handler.driver, state.signal, budget, undefined, record.source);
+          attachPendingPromiseReaction(record.source, record.capability, record.onFulfilled, record.onRejected, budget, undefined, record.reactionCapability, record.iterator);
+          if (record.aggregate !== undefined) linkPromiseAggregateProducer(record.capability.promise, record.aggregate);
+        }});
+        jobs.sort((left, right) => left.order - right.order);
+        for (const job of jobs) job.run();
+      });
+      for (const entry of hostBindings) {
+        const invocation = entry as unknown as import("../interp/host-call-state.js").HostCallInvocation;
+        const result = invocation.capability.call(invocation.args, {stack: [], thisValue: undefined, restoredHostCall: invocation});
+        if (isSandboxPromise(result)) observeSandboxPromise(result, true);
+      }
+      for (const resume of state.resumeHostCalls) resume();
+    };
+    if (state.atomicWaits.length === 0) resumeExecution();
     let activation: Promise<void> | undefined;
     let activationOwner: ReturnType<typeof runResources.getStore>;
     restored = {
@@ -423,7 +499,12 @@ export function restore(
           let release!: () => void;
           const lifetime = new Promise<void>(done => { release = done; });
           const task = withRunResources(activationOwner!.signal, async () => {
-            for (const wait of state.atomicWaits.sort((a, b) => a.order - b.order)) await wait.activate();
+            const settlements: Array<() => void> = [];
+            for (const wait of state.atomicWaits.sort((a, b) => a.order - b.order)) settlements.push(await wait.activate());
+            runResources.run(activationOwner!, () => {
+              for (const settle of settlements) settle();
+              resumeExecution();
+            });
             resolve();
             await lifetime;
           });
@@ -477,6 +558,13 @@ export function restore(
   }
   if (failure !== undefined) throw failure.reason;
   return restored;
+}
+
+function restoreSourceReference(reference: SerializedSnapshotValue | undefined, state: RestoreState): AsyncEvaluationContext["sourceReference"] {
+  if (reference === undefined) return;
+  const value = deserializeValue(reference, state) as NonNullable<AsyncEvaluationContext["sourceReference"]>;
+  state.initializeIterators.push(() => Object.freeze(value));
+  return value;
 }
 
 function isSandboxSnapshotValue(value: unknown): value is SandboxValue {
@@ -645,6 +733,12 @@ function restoreThenableBridge(value: SerializedSnapshotValue, state: RestoreSta
   state.initializeIterators.push(() => {
     const source = deserializeValue(serialized.source, state) as SandboxValue;
     const owner = deserializeValue(serialized.owner, state);
+    if (serialized.queued !== undefined) {
+      const then = deserializeValue(serialized.queued.then, state);
+      if (!isSandboxClosure(then)) throw new TypeError("Invalid queued thenable method.");
+      bridge.state.queued = {then, order: serialized.queued.order};
+      bridge.state.invocationPending = true;
+    }
     if (owner !== undefined && !isSandboxPromise(owner)) throw new TypeError("Invalid thenable owner.");
     Object.assign(bridge.state, {source, owner, settlement: serialized.settlement === undefined ? undefined : {
       state: serialized.settlement.state, value: deserializeValue(serialized.settlement.value, state)
@@ -895,7 +989,7 @@ function initializeIntrinsicRealm(state: RestoreState, realm = 0): Budget {
   const typedArrayPrototypes = float32?.kind !== "intrinsic" ||
     float32.state?.properties.properties.some(([key, descriptor]) => key === "prototype" && descriptor.kind === "data" &&
       !descriptor.writable && !descriptor.enumerable && !descriptor.configurable) === true;
-  createBuiltinBindings({ budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
+  createBuiltinBindings({ ...state.globals, hostCalls: state.hostCalls, budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
   return budget;
 }
 
@@ -980,10 +1074,27 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
   if (serialized.kind === "module-namespace") {
-    return createModuleNamespace(namespace => {
-      state.heapValueById.set(id,namespace as RuntimeSnapshotValue);
-      return Object.fromEntries(serialized.entries.map(([key,entry]) => [key,deserializeValue(entry,state) as SandboxValue]));
-    }) as RuntimeSnapshotValue;
+    const links = new Map<string, {scope: Scope; name: string}>();
+    for (const [key, link] of Object.entries(serialized.bindings ?? {})) {
+      const scope = state.guestScopes.get((link.scope as SerializedReferenceValue).id);
+      if (scope === undefined) throw new TypeError("Missing module export scope.");
+      links.set(key, {scope, name: link.name});
+    }
+    const entries: Record<string, SandboxValue> = Object.create(null);
+    const namespace = createModuleNamespace(namespace => {
+      state.heapValueById.set(id, namespace as RuntimeSnapshotValue);
+      for (const [key, entry] of serialized.entries) entries[key] = deserializeValue(entry, state) as SandboxValue;
+      for (const key of links.keys()) entries[key] = undefined;
+      return entries;
+    }, key => {
+      const link = links.get(key);
+      if (link === undefined) return entries[key];
+      const value = link.scope.lookup(link.name);
+      if (!value.found) throw new ReferenceError(`Uninitialized module export '${key}'.`);
+      return value.value;
+    }, () => [...Object.values(entries), ...[...new Set([...links.values()].map(link => link.scope))].flatMap(scope => scope.retainedDataRoots())]);
+    moduleNamespaceBindings.set(namespace, links);
+    return namespace as RuntimeSnapshotValue;
   }
   if (serialized.kind === "raw-json") {
     const value = createRawJson(serialized.text);
@@ -1084,6 +1195,27 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
       const mapping = mappedArgumentStates.get(args)!;
       for (const [key, name] of serialized.parameters) mapping.parameters.set(key, name);
+    });
+    return args as RuntimeSnapshotValue;
+  }
+
+  if (serialized.kind === "guest-arguments") {
+    const args = Object.defineProperty({}, sandboxArgumentsBrand, {value: true});
+    state.heapValueById.set(id, args as RuntimeSnapshotValue);
+    if (!serialized.restrictedCallee) unrestrictedArgumentObjects.add(args);
+    state.initializeIterators.push(() => {
+      const properties = Object.create(null);
+      restorePropertyDescriptors(properties, serialized.state.properties, (entry: SerializedSnapshotValue) => deserializeValue(entry, state));
+      const descriptors: Record<PropertyKey, PropertyDescriptor> = Object.getOwnPropertyDescriptors(properties);
+      if (serialized.nativeIterator) descriptors[Symbol.iterator] = {...descriptors[Symbol.iterator], value: Array.prototype.values};
+      if (serialized.restrictedCallee) descriptors.callee = Object.getOwnPropertyDescriptor(createSandboxArguments([]), "callee")!;
+      Object.defineProperties(args, descriptors);
+      markDescriptorObject(args);
+      if (serialized.state.prototype !== undefined)
+        setSandboxPrototype(args, deserializeValue(serialized.state.prototype, state) as object | null, state.budget);
+      if (serialized.state.privateElements !== undefined)
+        privateElements.set(args, restorePrivateElements(serialized.state.privateElements, entry => deserializeValue(entry, state) as SandboxValue));
+      if (!serialized.state.properties.extensible) Object.preventExtensions(args);
     });
     return args as RuntimeSnapshotValue;
   }
@@ -1246,6 +1378,15 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const reject = deserializeValue(serialized.capability.reject, state);
       if (!isSandboxGenerator(generator) || !isSandboxPromise(promise) || !isSandboxClosure(resolve) || !isSandboxClosure(reject)) throw new TypeError("Invalid async function capability.");
       Object.assign(driver, {generator, capability: {promise, resolve, reject}, phase: serialized.phase, generation: serialized.generation});
+      asyncFunctionResultOwners.set(promise, driver);
+      promiseCancellationOwners.add(promise);
+      if (getGeneratorOrigin(generator)?.executionRoot !== undefined) state.executionRoots.push(driver);
+      if (state.onAwaitReady !== undefined) asyncFunctionSuspensionNotifications.set(driver, state.onAwaitReady);
+      const release = () => {
+        if (getGeneratorOrigin(generator)?.executionRoot === undefined) asyncFunctionResultOwners.delete(promise);
+        state.onAwaitReady?.();
+      };
+      void promise.promise.then(release, release);
     });
     return driver;
   }
@@ -1389,8 +1530,23 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       initializeIntrinsicRealm(state);
       const capability = createPendingPromiseCapability(state.budget);
       value = capability.promise;
+      if (serialized.cancellationOwned) promiseCancellationOwners.add(capability.promise);
       state.pendingCapabilities.set(capability.promise, capability);
       state.initializeIterators.push(() => {
+        if (serialized.kind === "pending-promise" && serialized.imported !== undefined) {
+          const journal = state.hostCalls;
+          if (journal === undefined) throw new TypeError("Imported Promise restoration requires a host journal.");
+          const {callId, node} = serialized.imported;
+          state.resumeHostCalls.push(() => {
+            void journal.reconcileImportedPromise(callId, node, capability.promise).then(
+              value => capability.resolve.call([value]),
+              error => {
+                if (error instanceof HostCallResumabilityError) throw error;
+                return capability.reject.call([error]);
+              }
+            ).catch(capability.rejectNative);
+          });
+        }
         if (serialized.kind === "pending-promise" && serialized.hostCall !== undefined) {
           const journal = state.hostCalls;
           if (journal === undefined) throw new TypeError("Host call restoration requires a host journal.");
@@ -1407,11 +1563,16 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             return {status: callback.status, value: deserializeValue(callback.value, state) as SandboxValue};
           })};
           hostCallInvocations.set(capability.promise, invocation);
+          journal.pendingPromises.set(saved.id, capability.promise);
+          void capability.promise.promise.then(
+            () => journal.pendingPromises.delete(saved.id), () => journal.pendingPromises.delete(saved.id));
           state.resumeHostCalls.push(() => {
             void invokeBuiltinClosure(target, args, state.budget,
               {stack: [], thisValue: undefined, restoredHostCall: invocation}, undefined).then(async result => {
                 if (isSandboxPromise(result)) observeSandboxPromise(result, true);
-                const value = isSandboxPromise(result) ? await result.promise : result;
+                let value;
+                try { value = isSandboxPromise(result) ? await result.promise : result; }
+                finally { if (isSandboxPromise(result) && result.hostCall?.lifecycle === "settled") journal.consume(result.hostCall); }
                 await capability.resolve.call([value]);
               }, error => {
                 if (error instanceof HostCallResumabilityError) throw error;
@@ -1440,12 +1601,18 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
             atomicWaitOrders.set(state.budget, Math.max(atomicWaitOrders.get(state.budget) ?? 0, saved.order));
             waitState.startedAt = pending.async ? pending.startedAt ?? performance.now() : performance.now();
             const signal = runResources.getStore()?.signal;
-            void Promise.resolve(pending.value).then(
-              result => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.resolve.call([result]); } },
-              error => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.reject.call([error]); } }
-            ).catch(error => { if (!signal?.aborted) capability.rejectNative(error); });
+            const settlement = Promise.resolve(pending.value);
+            void settlement.catch(() => undefined);
+            return () => {
+              void settlement.then(
+                result => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.resolve.call([result]); } },
+                error => { if (!signal?.aborted) { atomicWaitStates.delete(capability.promise); return capability.reject.call([error]); } }
+              ).catch(error => { if (!signal?.aborted) capability.rejectNative(error); });
+            };
           }});
         }
+        if (serialized.kind === "pending-promise" && serialized.asyncOwner !== undefined)
+          deserializeValue(serialized.asyncOwner, state);
         if (serialized.kind === "pending-promise" && serialized.generatorOwner !== undefined)
           deserializeValue(serialized.generatorOwner, state);
         if (serialized.kind === "pending-promise" && serialized.adoption !== undefined)
@@ -1467,6 +1634,10 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           const aggregate = serialized.aggregate === undefined ? undefined : deserializeValue(serialized.aggregate, state);
           if (aggregate !== undefined && !isSandboxPromise(aggregate)) throw new TypeError("Invalid promise aggregate result.");
           state.promiseReactionRecords.set(capability.promise, {source, capability,
+            ...(serialized.queuedOrder === undefined ? {} : {queuedOrder: serialized.queuedOrder}),
+            ...(serialized.iterator === undefined ? {} : {iterator: {done: serialized.iterator.done,
+              ...(serialized.iterator.close === undefined ? {} : {close: mapIteratorSnapshot(serialized.iterator.close,
+                entry => deserializeValue(entry, state) as SandboxValue)})}}),
             ...(aggregate === undefined ? {} : {aggregate}),
             ...(reactionCapability === undefined ? {} : {reactionCapability}),
             onFulfilled: deserializeValue(serialized.onFulfilled, state) as SandboxValue,
@@ -1474,15 +1645,19 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         }
       });
     } else if (serialized.kind === "guest-promise") {
+      const record = serialized.hostCallId === undefined ? undefined : state.hostCalls?.records.find(record => record.id === serialized.hostCallId);
       let fulfill!: (value: SandboxValue) => void;
       let reject!: (value: SandboxValue) => void;
       const restored = createSandboxPromise(new Promise<SandboxValue>((resolve, rejectPromise) => {
         fulfill = resolve;
         reject = rejectPromise;
-      }), {trackReplay: false});
+      }), {trackReplay: false, ...(record === undefined ? {} : {hostCall: record, hostCallJournal: state.hostCalls})});
       value = restored;
+      if (serialized.handled) observeSandboxPromise(restored, true);
+      if (serialized.cancellationOwned) promiseCancellationOwners.add(restored);
       state.initializeIterators.push(() => {
         if (serialized.generatorOwner !== undefined) deserializeValue(serialized.generatorOwner, state);
+        if (serialized.asyncOwner !== undefined) deserializeValue(serialized.asyncOwner, state);
         const outcome = deserializeValue(serialized.value, state) as SandboxValue;
         promiseStates.set(restored, {status: serialized.status, value: outcome});
         if (serialized.status === "fulfilled") fulfill(outcome);
@@ -1608,9 +1783,20 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         boundState.args = serialized.args.map(entry => deserializeValue(entry, state) as SandboxValue);
       });
     } else if (serialized.kind === "module-function" || serialized.kind === "host-function") {
-      const capability = serialized.kind === "module-function"
-        ? resolveModuleFunction(state.moduleFunctions, serialized)
-        : state.hostCalls?.resolveCapability(serialized.capability);
+      let capability: SandboxClosure | undefined;
+      try {
+        capability = serialized.kind === "module-function"
+          ? resolveModuleFunction(state.moduleFunctions, serialized)
+          : state.hostCalls?.resolveCapability(serialized.capability);
+      } catch (error) {
+        if (serialized.kind !== "module-function" || !(error instanceof UnresolvedReplayCapabilityError)) throw error;
+        // A retained namespace can include operations the continuation never
+        // calls. Preserve their identity and report missing recovery on use.
+        capability = createSandboxClosure({call: () => {
+          throw new HostCallResumabilityError({id: error.id, lifecycle: "created"}, "external-reconciliation",
+            `Missing restored module operation '${serialized.module}:${serialized.path.join(".")}'.`);
+        }});
+      }
       if (capability === undefined) throw new TypeError("Host function restoration requires a host journal.");
       value = createSandboxClosure({
         ...capability, name: serialized.name,
@@ -1660,6 +1846,8 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const fields: Field[] = [];
       const constructor = createClassConstructor(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        sourceReference: restoreSourceReference(serialized.sourceReference, state),
+        onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
         stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
@@ -1701,11 +1889,14 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
       value = createInterpretedClosure(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        sourceReference: restoreSourceReference(serialized.sourceReference, state),
+        onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name, functionEnvironment: environment,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
         stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
       }, evaluateNode, environment?.homeObject, initializeGeneratorPrototype);
-    } else value = serialized.kind === "guest-array" ? [] : Object.create(null) as Record<string, RuntimeSnapshotValue>;
+    } else value = serialized.kind === "guest-array" ? []
+      : Object.create(serialized.kind === "guest-object" && serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
     state.heapValueById.set(id, value);
     if (serialized.kind === "iterator-helper") {
       const cursor = (record: { iterator: SerializedSnapshotValue; next: SerializedSnapshotValue }) => ({
@@ -1780,11 +1971,9 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     if (serialized.kind === "guest-array" && serialized.templateOwner !== undefined)
       deserializeValue(serialized.templateOwner, state);
     if (objectState !== undefined) state.initializeIterators.push(() => {
-      const intrinsicProperties = isSandboxClosure(value) ? value.properties : undefined;
       const target = isSandboxClosure(value)
-        ? isGuestClosure(value) ? materializeFunctionProperties(value) : intrinsicProperties
+        ? materializeFunctionProperties(value)
         : isSandboxRegex(value) ? getRegexProperties(value) : isSandboxPromise(value) ? getPromiseProperties(value) : value as object;
-      if (target === undefined) throw new TypeError(`Missing restored function properties for ${serialized.kind === "intrinsic" ? serialized.id : serialized.kind}.`);
       if (objectState.prototype !== undefined)
         setSandboxPrototype(value as object, deserializeValue(objectState.prototype, state) as object | null, valueBudget);
       if (serialized.kind === "guest-object" && serialized.errorType !== undefined)
@@ -1805,7 +1994,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
 
-  const object = Object.create(null) as Record<string, RuntimeSnapshotValue>;
+  const object = Object.create(serialized.nullPrototype === false ? Object.prototype : null) as Record<string, RuntimeSnapshotValue>;
   state.heapValueById.set(id, object);
   if (Object.hasOwn(serialized, "sandboxNullPrototype")) {
     if (serialized.sandboxNullPrototype !== true) throw new TypeError("Invalid object prototype.");
@@ -1815,7 +2004,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
 
   state.initializeIterators.push(() => {
     for (const [key, entry] of Object.entries(serialized.entries)) {
-      object[key] = deserializeValue(entry, state);
+      Object.defineProperty(object, key, { value: deserializeValue(entry, state), writable: true, enumerable: true, configurable: true });
     }
     restoreSymbolProperties(object, serialized.symbolEntries, entry => deserializeValue(entry, state));
   });
@@ -1829,10 +2018,15 @@ function restoreGuestGenerator(
 ): SandboxGenerator {
   const nodes = serialized.dynamicSource === undefined ? state.nodeById
     : state.dynamicSources.get((serialized.dynamicSource as SerializedReferenceValue).id)!.nodes;
-  const node = nodes.get(serialized.astNodeId);
-  if ((node?.type !== "FunctionDeclaration" && node?.type !== "FunctionExpression" && !(serialized.asyncFunction && node?.type === "ArrowFunctionExpression")) ||
-      (serialized.asyncFunction ? !node.async || ("generator" in node && node.generator) || serialized.async : !("generator" in node) || !node.generator || node.async !== serialized.async))
+  const sourceNode = nodes.get(serialized.astNodeId);
+  const node = sourceNode !== undefined && serialized.executionRoot?.entryPointArgs !== undefined
+    ? createEntryPointAwait(serialized.executionRoot.entryPointArgs, sourceNode.span) : sourceNode;
+  const functionNode = node?.type === "FunctionDeclaration" || node?.type === "FunctionExpression" || node?.type === "ArrowFunctionExpression" ? node : undefined;
+  if (node === undefined || (!serialized.executionRoot && (functionNode === undefined ||
+      (serialized.asyncFunction ? !functionNode.async || ("generator" in functionNode && functionNode.generator) || serialized.async
+        : !("generator" in functionNode) || !functionNode.generator || functionNode.async !== serialized.async))))
     throw new TypeError("Invalid generator AST identity.");
+  const body = serialized.executionRoot ? node : functionNode!.body;
   if (serialized.state === "running") throw new TypeError("Cannot restore an actively running generator.");
   const scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id);
   const closureScope = state.guestScopes.get((serialized.closureScope as SerializedReferenceValue).id);
@@ -1841,8 +2035,13 @@ function restoreGuestGenerator(
   if (scope === undefined || closureScope === undefined) throw new TypeError("Missing generator scope.");
   const context: AsyncEvaluationContext = {
     scope: closureScope, budget: serialized.realm === undefined ? state.budget : initializeIntrinsicRealm(state, serialized.realm), compilation: state.compilation,
-    strict: functionStrictness.get(node) ?? true,
-    signal: state.signal, rootNode: state.rootNode,
+    sourceReference: restoreSourceReference(serialized.sourceReference, state),
+    strict: serialized.executionRoot?.strict ?? (functionNode === undefined ? true : functionStrictness.get(functionNode) ?? true),
+    evalCompletion: serialized.executionRoot?.script,
+    scriptScope: serialized.executionRoot?.script ? scope : undefined,
+    moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
+    onYield: state.onYield, onAwaitReady: state.onAwaitReady,
+    signal: state.signal, rootNode: serialized.executionRoot ? node : state.rootNode,
     callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
@@ -1850,7 +2049,7 @@ function restoreGuestGenerator(
   for (const [id, ref] of Object.entries(serialized.blockScopes ?? {})) {
     const blockScope = state.guestScopes.get((ref as SerializedReferenceValue).id);
     const scopeNode: { type: string } | undefined = nodes.get(Number(id));
-    if (blockScope === undefined || (scopeNode?.type !== "BlockStatement" && scopeNode?.type !== "CatchClause"))
+    if (blockScope === undefined || !["BlockStatement", "CatchClause", "WithStatement"].includes(scopeNode?.type ?? ""))
       throw new TypeError("Invalid generator block scope.");
     blockScopes.set(Number(id), blockScope);
   }
@@ -1859,22 +2058,26 @@ function restoreGuestGenerator(
   const sent: GeneratorCompletion[] = [];
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
-      const result = await evaluateNode(node.body, {
-        ...context, scope: suspendedScope ?? scope, functionBody: node.body.type === "BlockStatement" ? node.body : undefined,
-        asyncGenerator: node.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
+      const evaluationContext: AsyncEvaluationContext = {
+        ...context, checkpointRoot: serialized.executionRoot ? node : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
         generatorExpressionStates: new Map(),
-        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId! } } : {}),
-        captureGeneratorScope: (current, blocks, completions, expressions) => {
+        ...(serialized.state === "suspended" ? { generatorResume: { sent, yieldNodeId: serialized.yieldNodeId!, checkpoint: serialized.executionRoot?.checkpoint } } : {}),
+        captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
           origin.suspendedScope = current; origin.blockScopes = blocks; origin.finallyCompletions = completions;
-          origin.expressionStates = expressions;
+          origin.expressionStates = expressions; origin.statementCompletions = statements;
         },
         generatorYield: (value, yieldNodeId, yieldedResult) => {
           generator.state = "suspended";
           return generatorYield(value, yieldNodeId, yieldedResult);
         }
-      });
+      };
+      const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
+        ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
+        : await evaluateNode(body, evaluationContext);
+      if (serialized.executionRoot) return result;
       if (result.kind === "error") throw result.error;
       if (result.kind === "throw") throw result.value;
       const value = result.hasValue ? result.value : undefined;
@@ -1889,11 +2092,13 @@ function restoreGuestGenerator(
   if (serialized.resultPrototype !== undefined)
     origin.resultPrototype = deserializeValue(serialized.resultPrototype, state) as object | null;
   origin.asyncFunction = serialized.asyncFunction;
+  origin.executionRoot = serialized.executionRoot === undefined ? undefined : {...serialized.executionRoot};
   origin.awaitPhase = serialized.awaitPhase;
   origin.suspendedScope = suspendedScope;
   origin.blockScopes = blockScopes;
   if (serialized.state === "done") void channel.return();
   state.initializeIterators.push(() => {
+    if (functionNode !== undefined) prepareLegacyBlockFunctions(functionNode, scope, scope.hasOwnBinding("arguments"));
     if (serialized.driver !== undefined) deserializeValue(serialized.driver, state);
     for (const completion of serialized.sent) sent.push({ type: completion.type, value: deserializeValue(completion.value, state) });
     const completions = new Map<number, CompletionResult>();
@@ -1905,6 +2110,11 @@ function restoreGuestGenerator(
       completions.set(Number(id), { ...metadata, value: deserializeValue(value, state) as SandboxValue,
         ...(node?.type === "BreakStatement" || node?.type === "ContinueStatement" ? { node } : {}) });
     }
+    const statements = new Map<number, import("../interp/statement-completion.js").StatementCompletionState>();
+    for (const [id, completion] of Object.entries(serialized.statementCompletions ?? {}))
+      statements.set(Number(id), {...completion, value: deserializeValue(completion.value, state) as SandboxValue});
+    context.restoredStatementCompletions = statements;
+    origin.statementCompletions = statements;
     context.restoredFinallyCompletions = completions;
     origin.finallyCompletions = completions;
     const expressions = new Map<number, import("../interp/generator-expression-state.js").GeneratorExpressionState>();
@@ -2277,7 +2487,7 @@ function normalizeModuleExports(moduleExports: ModuleExports): Map<string, Calle
 }
 
 function indexAstNodes(root: Module): Map<number, ParseResult> {
-  const nodeById = new Map<number, ParseResult>();
+  const nodeById = new Map<number, ParseResult>([[0, createExecutionRoot(root)]]);
   visit(root);
   return nodeById;
 

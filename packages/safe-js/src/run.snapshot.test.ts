@@ -44,12 +44,8 @@ describe("run snapshot checkpointing", () => {
       ),
       {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () =>
-              createSandboxPromise((waitCalls += 1) === 1 ? first.promise : second.promise),
-            name: "wait"
-          })
+          wait: declareHostOperation(() =>
+              (waitCalls += 1) === 1 ? first.promise : second.promise, "re-issue")
         },
         randomSeed: 123,
         snapshotPath: "/checkpoints/SafeJS.json"
@@ -64,6 +60,7 @@ describe("run snapshot checkpointing", () => {
     first.resolve("alpha");
     await flushMicrotasks();
 
+    await vi.waitFor(async () => expect(await readText(core, "/checkpoints/SafeJS.json")).toBeTypeOf("string"));
     second.resolve("omega");
     const finished = await result;
 
@@ -103,14 +100,10 @@ describe("run snapshot checkpointing", () => {
 
     const result = run("return await wait();", {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => {
+        wait: declareHostOperation(() => {
             waitCalls += 1;
-            return createSandboxPromise(first.promise);
-          },
-          name: "wait"
-        })
+            return first.promise;
+          }, "re-issue")
       },
       snapshotPath: "/checkpoints/SafeJS.json"
     });
@@ -138,14 +131,10 @@ describe("run snapshot checkpointing", () => {
 
     const result = run("await wait(); await wait(); return 'done';", {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => {
+        wait: declareHostOperation(() => {
             waitCalls += 1;
-            return createSandboxPromise(waitCalls === 1 ? first.promise : second.promise);
-          },
-          name: "wait"
-        })
+            return waitCalls === 1 ? first.promise : second.promise;
+          }, "re-issue")
       },
       snapshotBackend: {
         async read() {
@@ -279,7 +268,7 @@ describe("run snapshot checkpointing", () => {
     expect(warning).toHaveBeenCalledWith("Failed to write failure snapshot.", writeFailure);
   });
 
-  it("resolves dump() with the next yielded snapshot when requested mid-run", async () => {
+  it("captures the current suspension when dump() is requested after yielding", async () => {
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     let waitCalls = 0;
@@ -288,12 +277,8 @@ describe("run snapshot checkpointing", () => {
       ["return await (async () => { await wait(); await wait(); return 'done'; })();"].join("\n"),
       {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () =>
-              createSandboxPromise((waitCalls += 1) === 1 ? first.promise : second.promise),
-            name: "wait"
-          })
+          wait: declareHostOperation(() =>
+              (waitCalls += 1) === 1 ? first.promise : second.promise, "re-issue")
         }
       }
     );
@@ -301,28 +286,19 @@ describe("run snapshot checkpointing", () => {
     await flushMicrotasks();
     expect(waitCalls).toBe(1);
 
-    const dumpPromise = dump(result);
-    const onDump = vi.fn();
-    void dumpPromise.then(onDump);
-
-    await flushMicrotasks();
-    expect(onDump).not.toHaveBeenCalled();
-
-    first.resolve("alpha");
-    await flushMicrotasks();
-
-    expect(waitCalls).toBe(2);
-    expect(onDump).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(onDump.mock.calls[0][0] as string)).toMatchObject({
+    const snapshot = JSON.parse(await dump(result));
+    expect(waitCalls).toBe(1);
+    expect(snapshot).toMatchObject({
+      execution: {kind: "ref", id: expect.any(Number)},
       bindings: {
-        wait: {
-          async: true,
-          kind: "fn",
-          name: "wait"
-        }
+        wait: {kind: "ref", id: expect.any(Number)}
       },
       sourceHash: expect.any(String)
     });
+
+    first.resolve("alpha");
+    await flushMicrotasks();
+    expect(waitCalls).toBe(2);
 
     second.resolve("omega");
     await expect(result).resolves.toMatchObject({
@@ -331,7 +307,7 @@ describe("run snapshot checkpointing", () => {
     });
   });
 
-  it("waits for a later yield when dump() is requested again", async () => {
+  it("captures repeated requests at the current suspension and then advances", async () => {
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     const third = createDeferred<string>();
@@ -341,23 +317,19 @@ describe("run snapshot checkpointing", () => {
       ["await wait();", "await wait();", "await wait();", "return 'done';"].join("\n"),
       {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => {
+          wait: declareHostOperation(() => {
               waitCalls += 1;
 
               if (waitCalls === 1) {
-                return createSandboxPromise(first.promise);
+                return first.promise;
               }
 
               if (waitCalls === 2) {
-                return createSandboxPromise(second.promise);
+                return second.promise;
               }
 
-              return createSandboxPromise(third.promise);
-            },
-            name: "wait"
-          })
+              return third.promise;
+            }, "re-issue")
         }
       }
     );
@@ -365,43 +337,25 @@ describe("run snapshot checkpointing", () => {
     await flushMicrotasks();
     expect(waitCalls).toBe(1);
 
-    const firstDump = dump(result);
+    const firstSnapshot = JSON.parse(await dump(result));
+    const repeatedSnapshot = JSON.parse(await dump(result));
+    expect(waitCalls).toBe(1);
+    expect(firstSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 1}}}]});
+    expect(repeatedSnapshot).toEqual(firstSnapshot);
+
     first.resolve("alpha");
-    const firstSnapshot = JSON.parse(await firstDump) as {
-      sourceHash: string;
-    };
-
-    expect(waitCalls).toBe(2);
-
-    const secondDump = dump(result);
-    const onSecondDump = vi.fn();
-    void secondDump.then(onSecondDump);
-
     await flushMicrotasks();
-    expect(onSecondDump).not.toHaveBeenCalled();
+    expect(waitCalls).toBe(2);
+    const secondSnapshot = JSON.parse(await dump(result));
+    expect(secondSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 2}}}]});
+    expect(secondSnapshot.sourceHash).toBe(firstSnapshot.sourceHash);
 
     second.resolve("beta");
-    const secondSnapshot = JSON.parse(await secondDump) as {
-      sourceHash: string;
-    };
-
+    await flushMicrotasks();
     expect(waitCalls).toBe(3);
-    expect(withoutCheckpointPosition(secondSnapshot)).toEqual(
-      withoutCheckpointPosition(firstSnapshot)
-    );
-    expect(secondSnapshot.promiseReplay.steps).toBeGreaterThan(firstSnapshot.promiseReplay.steps);
-    expect(secondSnapshot.promiseReplay.promises).toBe(firstSnapshot.promiseReplay.promises + 3);
-    expect(secondSnapshot.promiseReplay.settlements).toEqual([
-      ...firstSnapshot.promiseReplay.settlements,
-      expect.objectContaining({ id: 4 }),
-      expect.objectContaining({ id: 5 }),
-      expect.objectContaining({ id: 6 })
-    ]);
-    expect(secondSnapshot.pendingAwaits).toEqual([
-      expect.objectContaining({
-        nodeId: expect.any(Number)
-      })
-    ]);
+    const thirdSnapshot = JSON.parse(await dump(result));
+    expect(thirdSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 3}}}]});
+    expect(thirdSnapshot.sourceHash).toBe(firstSnapshot.sourceHash);
 
     third.resolve("gamma");
     await expect(result).resolves.toMatchObject({
@@ -481,11 +435,7 @@ describe("run snapshot checkpointing", () => {
     const pending = createDeferred<void>();
     const result = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(pending.promise),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => pending.promise, "re-issue")
       }
     });
     const snapshot = JSON.parse(await dump(result));
@@ -494,11 +444,7 @@ describe("run snapshot checkpointing", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve()),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })
@@ -510,11 +456,7 @@ describe("run snapshot checkpointing", () => {
     const first = createDeferred<string>();
     const result = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(first.promise),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => first.promise, "re-issue")
       }
     });
     const snapshotPromise = dump(result);
@@ -531,11 +473,7 @@ describe("run snapshot checkpointing", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve("original")),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve("original"), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })
@@ -558,11 +496,7 @@ describe("run snapshot checkpointing", () => {
     let waitCalls = 0;
     const result = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(waits[waitCalls++]?.promise ?? Promise.resolve()),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => waits[waitCalls++]?.promise ?? Promise.resolve(), "re-issue")
       }
     });
 
@@ -573,11 +507,7 @@ describe("run snapshot checkpointing", () => {
       i: 0,
       total: 0
     });
-    // The first yield is the loop entry. Observe its pending await explicitly
-    // before requesting the next iteration, without relying on microtask counts.
-    const firstAwaitSnapshot = JSON.parse(await dump(result));
-    expect(firstAwaitSnapshot.pendingAwaits[0].span.start.line).toBe(4);
-    expect(firstAwaitSnapshot.bindings).toMatchObject({ i: 0, total: 0 });
+    expect(firstSnapshot).toMatchObject({pendingAwaits: [{span: {start: {line: 4}}}]});
     const snapshotPromise = dump(result);
     waits[0]?.resolve();
     await flushMicrotasks();
@@ -588,7 +518,7 @@ describe("run snapshot checkpointing", () => {
 
     expect(restored.bindings).toMatchObject({
       i: 1,
-      total: 0
+      total: 1
     });
 
     waits[1]?.resolve();
@@ -600,11 +530,7 @@ describe("run snapshot checkpointing", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve()),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restored
       })
@@ -647,11 +573,7 @@ describe("run snapshot checkpointing", () => {
     const first = createDeferred<void>();
     const result = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(first.promise),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => first.promise, "re-issue")
       }
     });
     const snapshotPromise = dump(result);
@@ -667,11 +589,7 @@ describe("run snapshot checkpointing", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve()),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })
@@ -686,11 +604,7 @@ describe("run snapshot checkpointing", () => {
     const first = createDeferred<void>();
     const result = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(first.promise),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => first.promise, "re-issue")
       }
     });
     const snapshotPromise = dump(result);
@@ -706,11 +620,7 @@ describe("run snapshot checkpointing", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve()),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })
@@ -733,12 +643,7 @@ describe("run snapshot checkpointing", () => {
     };
     const result = run(source, {
       bindings: {
-        later: createSandboxClosure({
-          async: true,
-          call: ([label]) =>
-            createSandboxPromise(label === "left" ? firstRun.left.promise : firstRun.right.promise),
-          name: "later"
-        })
+        later: declareHostOperation((label) => label === "left" ? firstRun.left.promise : firstRun.right.promise, "re-issue")
       }
     });
     const snapshotPromise = dump(result);
@@ -759,14 +664,7 @@ describe("run snapshot checkpointing", () => {
     };
     const resumed = run(source, {
       bindings: {
-        later: createSandboxClosure({
-          async: true,
-          call: ([label]) =>
-            createSandboxPromise(
-              label === "left" ? secondRun.left.promise : secondRun.right.promise
-            ),
-          name: "later"
-        })
+        later: declareHostOperation((label) => label === "left" ? secondRun.left.promise : secondRun.right.promise, "re-issue")
       },
       snapshot: restore(snapshot, { source })
     });
@@ -784,11 +682,7 @@ describe("run snapshot checkpointing", () => {
     const failure = new Error("boom");
     const result = run("return await wait();", {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(Promise.reject(failure)),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => Promise.reject(failure), "re-issue")
       }
     });
 
@@ -1196,21 +1090,6 @@ function createDeferred<T>() {
   };
 }
 
-async function flushMicrotasks(iterations = 20) {
-  for (let index = 0; index < iterations; index += 1) {
-    await Promise.resolve();
-  }
-}
-
-function withoutCheckpointPosition<
-  TSnapshot extends { pendingAwaits?: unknown; promiseReplay?: unknown }
->(snapshot: TSnapshot): Omit<TSnapshot, "pendingAwaits" | "promiseReplay"> {
-  const {
-    pendingAwaits: ignoredPendingAwaits,
-    promiseReplay: ignoredPromiseReplay,
-    ...rest
-  } = snapshot;
-  void ignoredPendingAwaits;
-  void ignoredPromiseReplay;
-  return rest;
+async function flushMicrotasks() {
+  await vi.advanceTimersByTimeAsync(0);
 }

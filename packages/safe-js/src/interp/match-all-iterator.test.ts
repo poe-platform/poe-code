@@ -1,9 +1,10 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+
 
 describe("matchAll iterator", () => {
   it.each([
@@ -31,7 +32,7 @@ describe("matchAll iterator", () => {
     const pending = new Promise<void>(resolve => { release = resolve; });
     const ready = new Promise<void>(resolve => { entered = resolve; });
     const original = run(source, { bindings: {
-      wait: createSandboxClosure({ async: true, call: () => { entered(); return createSandboxPromise(pending); } })
+      wait: declareHostOperation(() => { entered(); return pending; }, "re-issue")
     } });
     let snapshot: ReturnType<typeof JSON.parse>;
     try {
@@ -40,7 +41,7 @@ describe("matchAll iterator", () => {
     } finally { release(); await original; }
     expect(await original).toMatchObject({ ok: true, returnValue: [[0, 2, 4], true] });
     expect(await run(source, { snapshot: restore(snapshot, { source }), bindings: {
-      wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) })
+      wait: declareHostOperation(() => Promise.resolve(), "re-issue")
     } })).toMatchObject({ ok: true, returnValue: [[0, 2, 4], true] });
   });
 });

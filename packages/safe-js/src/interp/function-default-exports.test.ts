@@ -1,7 +1,8 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { describe, expect, it } from "vitest";
 import { interpret, Scope } from "./interpreter.js";
 import { parseModule } from "../parse/parser.js";
-import { createSandboxClosure, createSandboxPromise, isSandboxClosure } from "./values.js";
+import { createSandboxClosure, isSandboxClosure } from "./values.js";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
@@ -33,7 +34,7 @@ describe("default function declarations", () => {
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     const original = run(source, {
-      bindings: { wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) }) },
+      bindings: { wait: declareHostOperation(() => pending, "re-issue") },
       entryPointArgs: []
     });
     let snapshot: ReturnType<typeof JSON.parse>;
@@ -41,7 +42,7 @@ describe("default function declarations", () => {
     finally { release(); await original; }
     expect(await original).toMatchObject({ ok: true, returnValue: expected });
     expect(await run(source, {
-      bindings: { wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(Promise.resolve()) }) },
+      bindings: { wait: declareHostOperation(() => Promise.resolve(), "re-issue") },
       entryPointArgs: [], snapshot: restore(snapshot, { source })
     })).toMatchObject({ ok: true, returnValue: expected });
   });

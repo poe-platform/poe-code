@@ -54,8 +54,7 @@ describe("independent ordered PPR2 fresh writer continuations", () => {
           interval: 1, timeout: 1000
         });
         if (scenario.id.startsWith("retry")) await waitForRetryEffects(execution);
-        expect(() => dump(execution)).toThrow(expect.objectContaining({ code: "reentry" }));
-        captures.push(await dump(execution, { mode: "replay" }));
+        captures.push(await dump(execution));
         const signals = new EventEmitter();
         const delivered = deferred<string>();
         const errors = vi.fn();

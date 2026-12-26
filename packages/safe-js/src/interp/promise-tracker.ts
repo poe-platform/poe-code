@@ -134,7 +134,7 @@ export class SandboxPromiseRejectionTracker {
 }
 
 export const activePromiseTracker = new AsyncLocalStorage<SandboxPromiseRejectionTracker>();
-const fatalRejectionCleanup = new AsyncLocalStorage<boolean>();
+export const fatalRejectionCleanup = new AsyncLocalStorage<boolean>();
 
 export function assertPromiseExecutionAllowed(): void {
   const failure = activePromiseTracker.getStore()?.failure;
@@ -163,7 +163,10 @@ export function createSandboxPromiseRejectionTracker(): SandboxPromiseRejectionT
   return new SandboxPromiseRejectionTracker();
 }
 
+export const observedSandboxPromises = new WeakSet<SandboxPromise>();
+
 export function observeSandboxPromise(promise: SandboxPromise, represented = false): void {
+  observedSandboxPromises.add(promise);
   if (!represented) unrepresentedPromiseContinuations.add(promise);
   activePromiseTracker.getStore()?.observe(promise);
 }

@@ -1,10 +1,12 @@
 import { assert, expect, it, vi } from "vitest";
 import { atomicWaitStates } from "../interp/atomic-wait-state.js";
 import { Budget, SandboxError } from "../interp/budget.js";
+import { createBuiltinBindings } from "../interp/globals.js";
+import { getPromiseMember } from "../interp/promise.js";
 import { createAtomicsGlobal } from "../interp/globals/atomics.js";
 import { withRunResources } from "../interp/resources.js";
 import { createSharedArrayBufferStorage } from "../interp/shared-array-buffer.js";
-import type { SandboxClosure, SandboxPromise } from "../interp/values.js";
+import type { SandboxClosure, SandboxPromise, SandboxObject } from "../interp/values.js";
 import { serialize } from "./serialize.js";
 import { restore } from "./restore.js";
 
@@ -200,5 +202,29 @@ it.each([0, 1])("restores a pending atomic wait after the stored value becomes %
     const restoredWait = restored.currentScope.lookup("wait");
     expect(restoredWait.found).toBe(true);
     expect(await (restoredWait.value as {value: SandboxPromise}).value.promise).toBe("ok");
+  });
+});
+
+
+it("preserves wait reactions through another checkpoint before activation", async () => {
+  await withRunResources(undefined, async () => {
+    const budget = new Budget();
+    const globals = createBuiltinBindings({budget});
+    const view = new Int32Array(createSharedArrayBufferStorage(4, undefined, budget));
+    const wait = await ((globals.Atomics as SandboxObject).waitAsync as SandboxClosure).call([view, 0, 0]);
+    const observed = await (getPromiseMember("then", budget) as SandboxClosure).call([globals.String],
+      {stack: [], thisValue: (wait as {value: SandboxPromise}).value});
+    const source = "return 0";
+    const saved = serialize({source, currentAstNodeId: 1, scopeChain: [{id: "external", bindings: {view, observed}}],
+      callStack: [], pendingPromises: [], moduleBindings: {}});
+    const first = restore(saved, {source});
+    const paused = serialize({source, currentAstNodeId: 1, scopeChain: [{id: "external", bindings: {
+      view: first.currentScope.lookup("view").value, observed: first.currentScope.lookup("observed").value
+    }}], callStack: [], pendingPromises: [], moduleBindings: {}});
+    expect(Object.values(paused.heap ?? {}).some(node => node.kind === "promise-reaction")).toBe(true);
+    const restored = restore(JSON.parse(JSON.stringify(paused)), {source});
+    await restored.activateAtomicWaits();
+    expect(Atomics.notify(restored.currentScope.lookup("view").value as Int32Array, 0)).toBe(1);
+    expect(await (restored.currentScope.lookup("observed").value as SandboxPromise).promise).toBe("ok");
   });
 });

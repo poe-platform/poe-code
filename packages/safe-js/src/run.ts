@@ -1,3 +1,9 @@
+import {promiseContinuations, thenableResolvers} from "./interp/promise-continuations.js";
+import {restore as restoreExecution} from "./snapshot/restore.js";
+import type {SerializedSnapshot} from "./snapshot/serialize.js";
+import {getGeneratorOrigin} from "./interp/closure-origin.js";
+import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
+import { createExecutionRoot, createEntryPointAwait, createEntryPointArgName } from "./parse/execution-root.js";
 import type {SourceResolver} from "./modules/source-graph.js";
 import { createHostCallbackContext } from "#safe-js-platform";
 import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "./interp/jobs.js";
@@ -17,9 +23,6 @@ import type { ParseResult } from "./parse.js";
 import {
   findRegexLiteral,
   parseExecutableModule,
-  type AwaitExpression,
-  type CallExpression,
-  type Identifier,
   type Module,
   type SourceSpan,
   type Statement
@@ -62,6 +65,7 @@ import {
 } from "./interp/interpreter.js";
 import { consumeSettledHostCall } from "./interp/promise.js";
 import {
+  createSandboxPromise,
   deepCopyToSandbox,
   isSandboxClosure,
   isSandboxPromise,
@@ -81,7 +85,8 @@ import {
 } from "./observability/otel.js";
 import type { SnapshotBackend } from "./snapshot/backend.js";
 import { attachDumpController, createDumpController } from "./snapshot/dump.js";
-import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots } from "./snapshot/dump-format.js";
+import {SnapshotNotReadyError} from "./snapshot/not-ready.js";
+import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS, inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { createSnapshotScheduler, type SnapshotScheduler } from "./snapshot/scheduler.js";
 import { UnsnapshotableValueError } from "./snapshot/serialize.js";
 import { prepareReplayInputs, type ReplayInputs } from "./snapshot/replay-inputs.js";
@@ -214,6 +219,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     return attachExecutionControl(attachDumpController(result, dumpController), jobs, options.signal);
   }
   let capturePausedSnapshot: (() => RunSnapshot) | undefined;
+  let requestCapture: (() => void) | undefined;
   const lifecycle = {
     hostCallbackDepth: 0,
     hostCallbackContext: createHostCallbackContext()
@@ -221,7 +227,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
   const dumpController = createDumpController(lifecycle, {
     isPaused: () => jobs.executionState === "paused",
     snapshot: () => capturePausedSnapshot?.()
-  });
+  }, () => requestCapture?.());
   const promiseTracker = createSandboxPromiseRejectionTracker();
   const detachExecutionFailure = promiseTracker.onFatalRejection((error) => jobs.interrupt(error));
   let completedSnapshot: RunSnapshot | undefined;
@@ -235,7 +241,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           ? undefined
           : restore(options.snapshot, { source,
             ...(options.importSpecifiers ? { importSpecifiers: options.importSpecifiers } : {}) }, operation.owner);
-      const promiseReplay = new PromiseReplay(restoredSnapshot?.promiseReplay);
+      const promiseReplay = new PromiseReplay(restoredSnapshot?.execution === undefined ? restoredSnapshot?.promiseReplay : undefined);
       return await promiseReplayContext.run(promiseReplay, async () => {
         const deactivateOtelSink = activateOtelSink(options.otelSink);
         let leaveSnapshotRun: (() => void) | undefined;
@@ -277,7 +283,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             findRegexLiteral(module) === undefined && options.importSpecifiers === undefined
               ? hashSource(source, operation.owner, functionSourceText)
               : hashParsedAst(module, functionSourceText);
-          const hostCalls = new HostCallJournal(
+          const createHostCalls = () => new HostCallJournal(
             sourceHash,
             readHostCallSnapshot(restoredSnapshot),
             options.hostCallResumeProvider,
@@ -285,8 +291,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             budget,
             operation.owner
           );
+          const hostCalls = restoredSnapshot?.execution === undefined ? createHostCalls() : promiseReplayContext.exit(createHostCalls);
           leaveHostReplay = hostCalls.dispose.bind(hostCalls);
-          promiseReplay.validateCallbacks(hostCalls.callbackPositions());
+          if (restoredSnapshot?.execution === undefined) promiseReplay.validateCallbacks(hostCalls.callbackPositions());
           const generator =
             options.random ??
             createReplayableRandom({ seed: options.randomSeed, snapshot: restoredSnapshot });
@@ -310,14 +317,14 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   lifecycle
                 })
           );
-          const builtinBindings = createBuiltinBindings({
+          const builtinBindings = restoredSnapshot?.execution === undefined ? createBuiltinBindings({
             compileOwner: operation.owner,
             budget,
             hostCalls,
             sink: options.sink,
             random: random?.generator.next,
             clock: options.clock
-          });
+          }) : {};
           const importMeta = convertInitialInput(
             () => deepCopyToSandbox(options.importMeta ?? {}, { compilation }) as Record<string, SandboxValue>
           );
@@ -345,6 +352,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               promiseReplacements: inputPromiseReplacements
             })[id]!;
             if (!isSandboxClosure(binding)) throw new TypeError("Invalid initial promise operation.");
+            // The saved heap reconnects this operation. Preparing legacy inputs must not issue it again.
+            if (restoredSnapshot?.execution !== undefined)
+              return createSandboxPromise(Promise.resolve(undefined), {trackReplay: false});
             const prepared = binding.call([]) as SandboxPromise;
             hostCalls.registerInputPromise(prepared);
             if (promise !== undefined) inputPromiseReplacements.set(promise, prepared);
@@ -432,7 +442,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             interpreterSnapshot?.bindings as Record<string, SandboxValue> | undefined
           );
           const callerScope = scope.child(cancelableCallerBindings, {globalEnvironment: true});
-          const executionScope = new Scope(
+          let executionScope = new Scope(
             initialInputs.values.imports,
             callerScope,
             initialInputs.values.importMeta,
@@ -458,9 +468,81 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               sourceHash
             });
           capturePausedSnapshot = createFailureSnapshot;
+          const fallbackFailureSnapshot = createFailureSnapshot;
+          let executionFrame: import("./interp/values.js").SandboxPromise | undefined;
+          let checkpointGeneration = 0;
+          const publishCheckpoint = (capture: (frame?: SandboxPromise) => RunSnapshot, frame?: SandboxPromise) => {
+            if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "done") frame = executionFrame;
+            else if (frame !== undefined) executionFrame = frame;
+            capturePausedSnapshot = () => capture(frame);
+            const generation = ++checkpointGeneration;
+            let retry = false;
+            const captureStable = () => {
+              try { return JSON.parse(serializeSafeJSSnapshot(capture(frame))) as RunSnapshot; }
+              catch (error) { if (error instanceof SnapshotNotReadyError) retry = true; throw error; }
+            };
+            createFailureSnapshot = () => {
+              if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "waiting") {
+                try { return captureStable(); }
+                catch (error) { if (!(error instanceof SnapshotNotReadyError)) throw error; }
+              }
+              return fallbackFailureSnapshot();
+            };
+            if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "waiting") {
+              activeSnapshotScheduler.onYield(captureStable);
+              dumpController.onYield(captureStable);
+            } else retry = true;
+            requestCapture = () => { void jobs.drain().then(() => {
+              if (generation !== checkpointGeneration || (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase !== "waiting")) return;
+              activeSnapshotScheduler.onYield(captureStable);
+              dumpController.onYield(captureStable);
+            }).catch(error => dumpController.fail(error)); };
+            if (retry) requestCapture();
+          };
           let snapshotIteration = 0;
+          let restoredEntryPoint = false;
+          const onRestoredYield: NonNullable<import("./interp/async.js").AsyncEvaluationContext["onYield"]> = point => {
+            const capture = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
+              bindings: executionScope.snapshot().bindings, execution: executionFrame,
+              clock: options.clock, hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random,
+              pendingAwaits: [createPendingAwaitSnapshot(point)], sourceHash});
+            publishCheckpoint(capture, executionFrame);
+          };
+          if (restoredSnapshot?.execution !== undefined) {
+            hostCalls.resumeExecution();
+            const restored = restoreExecution({sourceHash: options.importSpecifiers === undefined
+              ? hashSource(source, operation.owner) : hashParsedAst(module), currentAstNodeId: 0,
+              scopeChain: [{id: "root", bindings: {execution: restoredSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue,
+                ...(restoredSnapshot.hostCalls === undefined ? {} : {hostCalls: restoredSnapshot.hostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+                ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+                ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
+              heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
+            }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules, signal: options.signal, jobs,
+              globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
+            const binding = restored.currentScope.lookup("execution");
+            if (!binding.found || !isSandboxPromise(binding.value)) throw new TypeError("Missing saved execution frame.");
+            executionFrame = binding.value;
+            const restoredCalls = restored.currentScope.lookup("hostCalls");
+            if (restoredCalls.found && Array.isArray(restoredCalls.value)) {
+              for (const saved of restoredCalls.value as unknown as HostCallRecord[]) {
+                const record = hostCalls.records.find(record => record.id === saved.id);
+                if (record !== undefined && saved.outcome !== undefined) record.outcome = saved.outcome;
+              }
+            }
+            const driver = asyncFunctionResultOwners.get(executionFrame);
+            const origin = driver?.generator === undefined ? undefined : getGeneratorOrigin(driver.generator);
+            if (origin?.executionRoot === undefined) throw new TypeError("Missing saved execution root.");
+            executionScope = origin.scope;
+            restoredEntryPoint = restoredSnapshot.completed === true || origin.executionRoot.entryPointArgs !== undefined;
+            await restored.activateAtomicWaits();
+            publishCheckpoint(() => createRunSnapshot({executionSemantics, migration: restoredSnapshot.migration,
+              bindings: executionScope.snapshot().bindings, execution: executionFrame,
+              clock: options.clock, hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random,
+              pendingAwaits: restoredSnapshot.pendingAwaits as RunPendingAwaitSnapshot[] | undefined, sourceHash}), executionFrame);
+          }
 
           const topLevelResult = await interpret(createExecutableNode(module), {
+            shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
             jobs,
             compilation,
             budget,
@@ -470,16 +552,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               safeAddEvent(yieldPoint.otelSpan ?? getActiveOtelSpan(), "snapshot.saved", {
                 iteration: snapshotIteration
               });
-              let snapshot: RunSnapshot | undefined;
-              const createSnapshot = () => {
-                if (snapshot !== undefined) {
-                  return snapshot;
-                }
+              const createSnapshot = (frame?: SandboxPromise) => {
                 const interpreterSnapshot = yieldPoint.snapshot();
-                snapshot = createRunSnapshot({
+                return createRunSnapshot({
                   executionSemantics,
                   migration: restoredSnapshot?.migration,
                   bindings: interpreterSnapshot.bindings,
+                  execution: frame ?? interpreterSnapshot.execution,
                   clock: options.clock,
                   hostCalls,
                   loopIterations: interpreterSnapshot.loopIterations,
@@ -491,20 +570,18 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                     typeof yieldPoint.replayState === "number" ? yieldPoint.replayState : undefined,
                   sourceHash
                 });
-                return snapshot;
               };
 
-              activeSnapshotScheduler.onYield(createSnapshot);
-              dumpController.onYield(createSnapshot);
+              publishCheckpoint(createSnapshot, yieldPoint.snapshot().execution);
             },
             scope: executionScope,
             signal: options.signal,
-            snapshot: interpreterSnapshot,
+            snapshot: executionFrame === undefined ? interpreterSnapshot : {bindings: {}, execution: executionFrame},
             surfaceUnhandledThrows: true,
             useScopeDirectly: true
           });
           const result =
-            entryPointArgs === undefined || !topLevelResult.ok
+            restoredEntryPoint || entryPointArgs === undefined || !topLevelResult.ok
               ? topLevelResult
               : await callEntryPoint({
                   jobs,
@@ -519,16 +596,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                     safeAddEvent(yieldPoint.otelSpan ?? getActiveOtelSpan(), "snapshot.saved", {
                       iteration: snapshotIteration
                     });
-                    let snapshot: RunSnapshot | undefined;
-                    const createSnapshot = () => {
-                      if (snapshot !== undefined) {
-                        return snapshot;
-                      }
+                    const createSnapshot = (frame?: SandboxPromise) => {
                       const interpreterSnapshot = yieldPoint.snapshot();
-                      snapshot = createRunSnapshot({
+                      return createRunSnapshot({
                         executionSemantics,
                         migration: restoredSnapshot?.migration,
                         bindings: interpreterSnapshot.bindings,
+                        execution: frame ?? interpreterSnapshot.execution,
                         clock: options.clock,
                         hostCalls,
                         loopIterations: interpreterSnapshot.loopIterations,
@@ -542,11 +616,9 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                             : undefined,
                         sourceHash
                       });
-                      return snapshot;
                     };
 
-                    activeSnapshotScheduler.onYield(createSnapshot);
-                    dumpController.onYield(createSnapshot);
+                    publishCheckpoint(createSnapshot, yieldPoint.snapshot().execution);
                   },
                   scope: executionScope,
                   signal: options.signal,
@@ -560,6 +632,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             executionSemantics,
             migration: restoredSnapshot?.migration,
             bindings: executionScope.snapshot().bindings,
+            execution: result.snapshot.execution, completed: true,
             clock: options.clock,
             hostCalls,
             initialInputs: initialInputs.snapshot,
@@ -567,6 +640,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             random,
             sourceHash
           });
+          if (restoredSnapshot?.completed === true && restoredSnapshot.promiseReplay !== undefined)
+            snapshot.promiseReplay = structuredClone(restoredSnapshot.promiseReplay as PromiseReplaySnapshot);
           dumpController.finalize(snapshot);
           completedSnapshot = snapshot;
 
@@ -645,7 +720,7 @@ async function throwIfReturnedPromiseRejected(result: InterpreterResult): Promis
     return;
   }
 
-  observeSandboxPromise(result.returnValue);
+  observeSandboxPromise(result.returnValue, true);
 
   let rejected = false;
   let rejectionReason: unknown;
@@ -707,6 +782,7 @@ async function callEntryPoint(input: {
   });
 
   return interpret(createEntryPointAwait(input.args.length, input.module.span), {
+    entryPointArgs: input.args.length,
     jobs: input.jobs,
     compilation: input.compilation,
     signal: input.signal,
@@ -720,38 +796,6 @@ async function callEntryPoint(input: {
   });
 }
 
-function createEntryPointAwait(argCount: number, span: SourceSpan): AwaitExpression {
-  return {
-    type: "AwaitExpression",
-    argument: createEntryPointCall(argCount, span),
-    span
-  };
-}
-
-function createEntryPointCall(argCount: number, span: SourceSpan): CallExpression {
-  return {
-    type: "CallExpression",
-    callee: createIdentifier("__agentScriptEntryPoint", span),
-    arguments: Array.from({ length: argCount }, (_value, index) =>
-      createIdentifier(createEntryPointArgName(index), span)
-    ),
-    optional: false,
-    span
-  };
-}
-
-function createIdentifier(name: string, span: SourceSpan): Identifier {
-  return {
-    type: "Identifier",
-    name,
-    span
-  };
-}
-
-function createEntryPointArgName(index: number): string {
-  return `__agentScriptEntryPointArg${index}`;
-}
-
 function createExecutableNode(module: Module): ParseResult {
   const executableStatements = module.body.filter(
     (statement): statement is Exclude<Statement, { type: "ImportDeclaration" }> =>
@@ -759,11 +803,7 @@ function createExecutableNode(module: Module): ParseResult {
   );
 
   if (executableStatements.length === 0) {
-    return {
-      type: "BlockStatement",
-      body: [],
-      span: module.span
-    };
+    return createExecutionRoot(module);
   }
 
   if (executableStatements.length === 1) {
@@ -771,17 +811,15 @@ function createExecutableNode(module: Module): ParseResult {
     return statement.type === "ExpressionStatement" ? statement.expression : statement;
   }
 
-  return {
-    type: "BlockStatement",
-    body: executableStatements,
-    span: module.span
-  };
+  return createExecutionRoot(module);
 }
 
 function createRunSnapshot(input: {
+  completed?: true;
   executionSemantics: "jobs-v6" | "jobs-v7" | "jobs-v8" | typeof EXECUTION_SEMANTICS;
   migration?: SafeJSSnapshot["migration"];
   bindings: InterpreterResult["snapshot"]["bindings"];
+  execution?: import("./interp/values.js").SandboxPromise;
   clock: RunClock | undefined;
   hostCalls: HostCallJournal;
   promiseReplay: PromiseReplay;
@@ -807,12 +845,28 @@ function createRunSnapshot(input: {
     replayError = error.message;
   }
   const hostCalls = input.hostCalls.snapshot();
+  const hostBindings = input.execution === undefined ? [] : (replay?.calls ?? hostCalls).flatMap(record => {
+    if (record.lifecycle !== "settled" && record.lifecycle !== "consumed") return [];
+    const invocation = input.hostCalls.reconnectableCalls.get(record.id);
+    if (invocation?.callbacks.includes(undefined)) throw new SnapshotNotReadyError("Cannot snapshot an active host callback.");
+    return invocation === undefined ? [] : [invocation];
+  });
+  const queuedPromiseJobs = [...runResources.getStore()?.queuedPromiseJobs ?? []].filter(promise => {
+    if (isSandboxClosure(promise)) return thenableResolvers.get(promise)?.continuation.queued !== undefined;
+    const continuation = promiseContinuations.get(promise);
+    return continuation?.kind === "reaction" && continuation.phase === "waiting";
+  });
   const snapshot: RunSnapshot = {
     version: DUMP_FORMAT_VERSION,
     executionSemantics: input.executionSemantics,
     sourceHash: input.sourceHash,
     ...(input.migration === undefined ? {} : { migration: structuredClone(input.migration) }),
     bindings: input.bindings,
+    ...(input.execution === undefined ? {} : {execution: input.execution}),
+    ...(input.execution === undefined || input.hostCalls.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...input.hostCalls.pendingPromises.values()]}),
+    ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
+    ...(hostBindings.length === 0 ? {} : {hostBindings}),
+    ...(input.completed ? {completed: true} : {}),
     clock: input.clock?.snapshot(),
     ...(hostCalls.length === 0 ? {} : { hostCalls }),
     ...(input.loopIterations === undefined ? {} : { loopIterations: input.loopIterations }),

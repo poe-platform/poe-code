@@ -1,6 +1,11 @@
+import {executionCheckpoint, type GeneratorChannelResult} from "./generator.js";
+import {promiseResolvingFunctions} from "./promise-resolvers.js";
+import { promiseStates } from "./promise-state.js";
+import { getGeneratorOrigin } from "./closure-origin.js";
+import { hasPromiseCancellation } from "./cancel.js";
 import { isFatalSandboxError, type Budget } from "./budget.js";
 import { createThrowCompletion } from "./exceptions.js";
-import { runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseFulfillers, pendingPromiseRejectors, requiresPromiseResolution } from "./promise.js";
 import { onFatalPromiseRejection, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
@@ -17,10 +22,11 @@ export type AsyncFunctionDriver = {
 export const asyncFunctionResultOwners = new WeakMap<SandboxPromise, AsyncFunctionDriver>();
 export const asyncFunctionDrivers = new WeakMap<object, AsyncFunctionDriver>();
 export const asyncFunctionHandlers = new WeakMap<SandboxClosure, {driver: AsyncFunctionDriver; action: "fulfilled" | "rejected"; generation: number}>();
+export const asyncFunctionSuspensionNotifications = new WeakMap<AsyncFunctionDriver, (checkpoint?: boolean) => void>();
 const asyncFunctionSignals = new WeakMap<AsyncFunctionDriver, AbortSignal>();
 const abortReleases = new WeakMap<AsyncFunctionDriver, () => void>();
 
-export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: AbortSignal | undefined, budget: Budget, context?: SandboxCallContext): void {
+export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: AbortSignal | undefined, budget: Budget, context?: SandboxCallContext, awaited?: SandboxPromise): void {
   abortReleases.get(driver)?.();
   if (signal === undefined) asyncFunctionSignals.delete(driver);
   else asyncFunctionSignals.set(driver, signal);
@@ -29,7 +35,10 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   let notify!: (reason: unknown) => void;
   const aborted = new Promise<unknown>(resolve => {notify = resolve;});
   let active = true;
-  const abort = () => notify(signal?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+  const abort = () => {
+    const reason = signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+    queueMicrotask(() => notify(reason));
+  };
   const release = () => {
     active = false;
     signal?.removeEventListener("abort", abort);
@@ -43,13 +52,14 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   // settles this notification and never executes guest code itself.
   void aborted.then(reason => runPromiseJob(async () => {
     if (!active || driver.phase !== "waiting" || driver.generation !== generation) return;
+    if (!isFatalSandboxError(reason) && awaited !== undefined && signal !== undefined && hasPromiseCancellation(awaited, signal)) return;
+    const status = awaited === undefined ? undefined : promiseStates.get(awaited)?.status;
+    if (!isFatalSandboxError(reason) && (status === "fulfilled" || status === "rejected")) return;
     if (isFatalSandboxError(reason)) {
       release();
       driver.phase = "running";
-      await withFatalPromiseCleanup(async () => {
-        if (driver.generator?.state !== "done") await driver.generator?.channel.throw(reason);
-      });
-      throw reason;
+      await withFatalPromiseCleanup(() => advanceAsyncFunction(driver, "rejected", reason, budget, context));
+      return;
     }
     const handler = createAsyncFunctionHandler(driver, "rejected", generation, budget, context);
     await handler.call([createThrowCompletion(reason, budget, context?.stack ?? []).value], context);
@@ -64,21 +74,24 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   if (signal?.aborted) abort();
 }
 
-export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal): SandboxPromise {
+export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: (checkpoint?: boolean) => void, trackReplay = true): SandboxPromise {
   let completePrefix!: () => void;
   let failPrefix!: (reason: unknown) => void;
   const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
   void prefix.catch(() => undefined);
-  const capability = createPendingPromiseCapability(budget, context, prefix);
+  const createCapability = () => createPendingPromiseCapability(budget, context, prefix);
+  const capability = trackReplay ? createCapability() : promiseReplayContext.exit(createCapability);
   const driver: AsyncFunctionDriver = {capability: {promise: capability.promise, resolve: capability.resolve, reject: capability.reject}, phase: "running", generation: 0};
   asyncFunctionDrivers.set(driver, driver);
   asyncFunctionResultOwners.set(capability.promise, driver);
+  if (onWaiting !== undefined) asyncFunctionSuspensionNotifications.set(driver, onWaiting);
   // The native continuation owns this frame through every suspended tail.
   // Keep that ownership visible to graph accounting until it settles/disposes.
   const releaseDriver = retainValues(budget, () => [driver]);
   const release = () => {
     releaseDriver();
-    asyncFunctionResultOwners.delete(capability.promise);
+    if (driver.generator === undefined || getGeneratorOrigin(driver.generator)?.executionRoot === undefined)
+      asyncFunctionResultOwners.delete(capability.promise);
   };
   void capability.promise.promise.then(release, release);
   bindAsyncFunctionSignal(driver, signal, budget, context);
@@ -88,7 +101,7 @@ export function startAsyncFunction(initialize: (onSuspend: () => void) => Promis
       await advanceAsyncFunction(driver, "fulfilled", undefined, budget, context);
     } catch (error) {
       driver.phase = "done";
-      if (isFatalSandboxError(error)) throw error;
+      if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
       await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
   }).then(completePrefix, error => {capability.rejectNative(error); failPrefix(error);});
@@ -117,15 +130,40 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
   return handler;
 }
 
-async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<void> {
+async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: unknown, budget: Budget, context?: SandboxCallContext): Promise<void> {
   const release = retainValues(budget, () => [driver]);
   try {
     const generator = driver.generator;
     if (generator === undefined) throw new TypeError("Missing async function frame.");
-    generator.state = "running";
-    const result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value);
+    let result: GeneratorChannelResult;
+    const root = getGeneratorOrigin(generator)?.executionRoot;
+    let record = root?.checkpoint !== true;
+    if (root !== undefined) delete root.checkpoint;
+    for (;;) {
+      generator.state = "running";
+      result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
+      if (result.done || result.yieldedResult !== executionCheckpoint) break;
+      if (root === undefined) throw new TypeError("Missing execution checkpoint owner.");
+      generator.state = "suspended";
+      driver.phase = "waiting";
+      root.checkpoint = true;
+      try {
+        asyncFunctionSuspensionNotifications.get(driver)?.(true);
+        if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+      } finally {delete root.checkpoint;}
+      driver.phase = "running";
+      action = "fulfilled";
+      value = undefined;
+      record = false;
+    }
     if (result.done) {
       generator.state = "done";
+      if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {
+        driver.phase = "done";
+        promiseResolvingFunctions.get(driver.capability.resolve)!.settled = true;
+        pendingPromiseFulfillers.get(driver.capability.promise)!(result.value as SandboxValue);
+        return;
+      }
       if (!requiresPromiseResolution(result.value as SandboxValue, budget)) {
         driver.phase = "done";
         await driver.capability.resolve.call([result.value as SandboxValue], context);
@@ -142,19 +180,25 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       await wrapper.resolve.call([prepared], context);
       awaited = wrapper.promise;
     }
-    driver.phase = "waiting";
-    driver.generation++;
-    bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context);
-    const reaction = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
-    attachPendingPromiseReaction(awaited, reaction,
-      createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget, context),
-      createAsyncFunctionHandler(driver, "rejected", driver.generation, budget, context), budget, context);
-    linkPromiseAggregateProducer(reaction.promise, driver.capability.promise);
+    const suspend = () => {
+      driver.phase = "waiting";
+      driver.generation++;
+      bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context, awaited);
+      const reaction = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+      attachPendingPromiseReaction(awaited, reaction,
+        createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget, context),
+        createAsyncFunctionHandler(driver, "rejected", driver.generation, budget, context), budget, context);
+      linkPromiseAggregateProducer(reaction.promise, driver.capability.promise);
+      if (driver.generation === 1) asyncFunctionSuspensionNotifications.get(driver)?.();
+    };
+    if (result.fatalCleanup) withFatalPromiseCleanup(suspend);
+    else suspend();
+
   } catch (error) {
     abortReleases.get(driver)?.();
     driver.phase = "done";
     if (driver.generator !== undefined) driver.generator.state = "done";
-    if (isFatalSandboxError(error)) throw error;
+    if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
     await driver.capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
   } finally {release();}
 }

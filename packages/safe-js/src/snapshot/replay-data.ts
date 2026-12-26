@@ -222,16 +222,16 @@ export function encodeReplayData(
         return { tag: "ref", id: index };
       }
     }
-    if (typeof entry === "object" && entry !== null && hasGuestObjectState(entry) && !isSandboxModuleNamespace(entry) &&
-        !(!hasExplicitSandboxPrototype(entry) && (capabilityProperties || hostFunctionPropertyTables.has(entry) || (isSandboxClosure(entry) && !isGuestClosure(entry))))) {
-      throw new MissingReplayCapabilityError("Guest function properties and prototype links cannot be serialized.");
-    }
     let capabilityId: string | undefined;
     if (isSandboxClosure(entry)) {
       capabilityId = options.identifyCapability?.(entry, path);
       if (typeof capabilityId !== "string" || capabilityId.length === 0)
         throw new MissingReplayCapabilityError("A callable needs an explicit resume capability.");
       if (!options.captureCapabilityProperties) return { tag: "capability", id: capabilityId };
+    }
+    if (typeof entry === "object" && entry !== null && hasGuestObjectState(entry) && !isSandboxModuleNamespace(entry) &&
+        !(!hasExplicitSandboxPrototype(entry) && (capabilityProperties || hostFunctionPropertyTables.has(entry) || (isSandboxClosure(entry) && !isGuestClosure(entry))))) {
+      throw new MissingReplayCapabilityError("Guest function properties and prototype links cannot be serialized.");
     }
     if (typeof entry !== "object" || isSandboxPromise(entry) || isSandboxGenerator(entry)) {
       throw new MissingReplayCapabilityError(

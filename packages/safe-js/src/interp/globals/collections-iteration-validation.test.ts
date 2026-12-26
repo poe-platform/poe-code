@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { restore, type SafeJSSnapshot } from "../../restore.js";
 import { parseModule } from "../../parse/parser.js";
 import { run } from "../../run.js";
+import { declareHostOperation } from "../host-bridge.js";
 import { serializeSafeJSSnapshot } from "../../snapshot/dump-format.js";
 import { Budget } from "../budget.js";
 import { interpret, type InterpreterSnapshot } from "../interpreter.js";
@@ -90,17 +91,12 @@ async function verifyCheckpoint(source: string, expected: unknown, pauseAt = 1) 
       }
     },
     bindings: {
-      pause: createSandboxClosure({
-        async: true,
-        call: () => {
-          calls += 1;
-          if (calls !== pauseAt) {
-            return createSandboxPromise(Promise.resolve(undefined));
-          }
-          clock.mockReturnValue(2);
-          return createSandboxPromise(gate);
-        }
-      })
+      pause: declareHostOperation(() => {
+        calls += 1;
+        if (calls !== pauseAt) return Promise.resolve(undefined);
+        clock.mockReturnValue(2);
+        return gate;
+      }, "re-issue")
     }
   });
   const saved = await Promise.race([
@@ -114,17 +110,13 @@ async function verifyCheckpoint(source: string, expected: unknown, pauseAt = 1) 
   expect(saved.pendingAwaits).toMatchObject([
     { span: { start: { offset: source.indexOf("await pause") } } }
   ]);
-  expect(saved.loopIterations).toBeDefined();
-  expect(saved.replay).toBeDefined();
+  expect(saved.execution).toBeDefined();
   expect(original).toMatchObject({ ok: true, returnValue: expected });
   const resumed = await run(source, {
     budget: new Budget({ maxSteps: 20_000 }),
     snapshot: restore(saved, { source }),
     bindings: {
-      pause: createSandboxClosure({
-        async: true,
-        call: () => createSandboxPromise(Promise.resolve(undefined))
-      })
+      pause: declareHostOperation(() => Promise.resolve(undefined), "re-issue")
     }
   });
   expect(resumed).toMatchObject({ ok: true, returnValue: expected });

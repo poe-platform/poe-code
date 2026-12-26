@@ -49,10 +49,15 @@ it("includes buffer metadata when hashing a view", () => {
   expect(digestHostCallArguments([first])).not.toBe(digestHostCallArguments([second]));
 });
 
-it("rejects view cycles through backing-buffer metadata", () => {
+it("digests view cycles through backing-buffer metadata", () => {
   const view = new Float32Array(2);
   Object.defineProperty(view.buffer, "owner", { value: view });
-  expect(() => digestHostCallArguments([view])).toThrow("cannot contain cycles");
+  const digest = digestHostCallArguments([view]);
+  const copy = new Float32Array(2);
+  Object.defineProperty(copy.buffer, "owner", {value: copy});
+  expect(digestHostCallArguments([copy])).toBe(digest);
+  copy[0] = 7;
+  expect(digestHostCallArguments([copy])).not.toBe(digest);
 });
 
 it("imports buffers supplied as initial bindings", async () => {

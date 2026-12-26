@@ -61,6 +61,7 @@ export class SandboxJobQueue {
   private ready: Array<() => void> = [];
   private readonly idle: Array<() => void> = [];
   private readonly unsettled = new Set<Promise<unknown>>();
+  private readonly synchronousPrefixes = new Set<Promise<unknown>>();
   private generation = 0;
   private controlled = false;
   private nodesUntilHostTurn = 4096;
@@ -150,10 +151,14 @@ export class SandboxJobQueue {
     this.interrupt(new Error("Execution is finished."));
   }
 
-  static checkpoint(): Promise<void> | undefined {
+  static get pauseRequested(): boolean {
+    return activeJob.getStore()?.queue.pauseRequest !== undefined;
+  }
+
+  static checkpoint(canPause = true): Promise<void> | undefined {
     const queue = activeJob.getStore()?.queue;
     if (queue === undefined || !queue.controlled) return;
-    if (queue.pauseRequest !== undefined) {
+    if (canPause && queue.pauseRequest !== undefined) {
       queue.pauseRequest.acknowledged = true;
       queue.pauseRequest.acknowledge();
       return queue.pauseRequest.continuation;
@@ -164,7 +169,7 @@ export class SandboxJobQueue {
     queue.nodesUntilHostTurn = 4096;
     return yieldToHost().then(() => {
       queue.lastHostTurn = Date.now();
-      if (queue.pauseRequest === undefined) return;
+      if (!canPause || queue.pauseRequest === undefined) return;
       queue.pauseRequest.acknowledged = true;
       queue.pauseRequest.acknowledge();
       return queue.pauseRequest.continuation;
@@ -231,9 +236,18 @@ export class SandboxJobQueue {
       const generation = this.generation;
       if (this.running || this.pending.length > 0 || this.ready.length > 0)
         await new Promise<void>((resolve) => this.idle.push(resolve));
+      if (this.synchronousPrefixes.size > 0) await Promise.allSettled([...this.synchronousPrefixes]);
       await Promise.resolve();
       idleTurns = generation === this.generation ? idleTurns + 1 : 0;
     }
+  }
+
+  static trackSynchronousPrefix(pending: Promise<unknown>): void {
+    const queue = activeJob.getStore()?.queue;
+    if (queue === undefined) return;
+    queue.synchronousPrefixes.add(pending);
+    const release = () => {queue.synchronousPrefixes.delete(pending); queue.generation++;};
+    void pending.then(release, release);
   }
 
   private advance(): void {
@@ -284,6 +298,13 @@ export function captureJobScheduler(): <T>(task: () => T | Promise<T>) => Promis
   const context = AsyncLocalStorage.snapshot();
   const attribution = captureJobAttribution();
   return task => context(() => attribution(() => queue.run(task)));
+}
+
+export function captureJobContext(): <T>(task: () => T) => T {
+  const context = AsyncLocalStorage.snapshot();
+  // Reentrant callbacks already belong to their caller's current job. Only
+  // callbacks entering from outside the runtime need their saved ownership.
+  return task => activeJob.getStore() === undefined ? context(task) : task();
 }
 
 export function keepJobTarget(target: object | symbol, budget: Budget): void {

@@ -1,10 +1,11 @@
+import { declareHostOperation } from "../host-bridge.js";
 import { describe, expect, it } from "vitest";
 
 import { run } from "../../run.js";
 import { dump } from "../../dump.js";
 import { restore } from "../../restore.js";
 import { serializeSafeJSSnapshot } from "../../snapshot/dump-format.js";
-import { createSandboxClosure, createSandboxPromise } from "../values.js";
+
 
 const callbackSites = [
   ...[
@@ -261,11 +262,7 @@ describe("callback argument positions and replay", () => {
     });
     const original = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(pending),
-          name: "wait"
-        })
+        wait: declareHostOperation(() => pending, "re-issue")
       }
     });
     let checkpoint;
@@ -279,11 +276,7 @@ describe("callback argument positions and replay", () => {
     await expect(
       run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve(undefined)),
-            name: "wait"
-          })
+          wait: declareHostOperation(() => Promise.resolve(undefined), "re-issue")
         },
         snapshot: restore(checkpoint, { source })
       })

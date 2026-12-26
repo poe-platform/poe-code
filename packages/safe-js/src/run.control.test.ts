@@ -272,3 +272,27 @@ it("closes a paused persistent realm and revokes further execution", async () =>
     await realm.close();
   }
 });
+
+
+it.each([
+  "[entered(),0,0,0,after()]",
+  "eval('entered();for(let i=0;i<2000;i++){}after()')",
+  "function f(){entered();for(let i=0;i<2000;i++){}after()}f();",
+  "class C{constructor(){entered();for(let i=0;i<2000;i++){}after()}}new C();",
+  "class C{static{entered();for(let i=0;i<2000;i++){}after()}}"
+])("pauses nested synchronous execution before its later effect: %s", async source => {
+  const entered=deferred<void>();
+  const after=vi.fn();
+  const task=run(source,{bindings:{entered:entered.resolve,after}});
+  try {
+    await entered.promise;
+    await task.pause();
+    expect(after).not.toHaveBeenCalled();
+    task.resume();
+    await expect(task).resolves.toMatchObject({ok:true});
+    expect(after).toHaveBeenCalledTimes(1);
+  } finally {
+    if(task.executionState === "paused")task.resume();
+    await task;
+  }
+});

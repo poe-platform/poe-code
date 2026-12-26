@@ -110,24 +110,17 @@ describe("inert host argument digest representation", () => {
     expect(Object.hasOwn(sparse, "1")).toBe(true);
   });
 
-  it("rejects unsupported bigint before entering JSON encoding", () => {
-    const spy = vi.spyOn(JSON, "stringify");
-    let encodedCalls: number;
-    try {
-      expect(() => digestHostCallArguments([1n])).toThrow(TypeError);
-      encodedCalls = spy.mock.calls.length;
-    } finally {
-      spy.mockRestore();
-    }
-    expect(encodedCalls).toBe(0);
+  it("represents bigint without losing integer precision", () => {
+    expect(digestHostCallArguments([9007199254740993n])).toBe(
+      digest('[{"$type":"bigint","value":"9007199254740993"}]'));
   });
 
-  it("retains ordinary and indexed cycle rejection", () => {
+  it("represents ordinary and indexed cycles", () => {
     const record: Record<string, unknown> = {};
     record.self = record;
     const array: unknown[] = [];
     array[0] = array;
-    expect(() => digestHostCallArguments([record])).toThrow("cannot contain cycles");
-    expect(() => digestHostCallArguments([array])).toThrow("cannot contain cycles");
+    expect(digestHostCallArguments([record])).toBe(digest('[{"self":{"$type":"ref","value":1}}]'));
+    expect(digestHostCallArguments([array])).toBe(digest('[[{"$type":"ref","value":1}]]'));
   });
 });

@@ -381,12 +381,7 @@ describe("independent AR-001 original workflows", () => {
           timeout: 1000
         });
         if (scenario.id.startsWith("retry")) await waitForRetryEffects(execution);
-        expect(() => dump(execution)).toThrow(expect.objectContaining({ code: "reentry" }));
-        expect(() => dump(execution, { mode: "capture" })).toThrow(
-          expect.objectContaining({ code: "reentry" })
-        );
-        expect(() => dumpCurrent(execution)).toThrow(expect.objectContaining({ code: "reentry" }));
-        publicSnapshot = await dump(execution, { mode: "replay" });
+        publicSnapshot = await dumpCurrent(execution);
         expect(host.isHeld()).toBe(true);
         const emitter = new EventEmitter();
         const delivered = deferred<string>();

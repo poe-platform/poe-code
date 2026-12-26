@@ -7,7 +7,7 @@ import {
   functionStrictness,
   templateSources
 } from "./function-source.js";
-import type { ParseResult, SourceSpan } from "./parser.js";
+import type { ParseResult, SourceSpan, TemplateLiteral } from "./parser.js";
 
 const chunkLength = 65536;
 const scalarMask = 0x0fffffff;
@@ -261,6 +261,7 @@ export class CompactModuleAst {
     if (this.dynamicSource && this.dynamicSource !== source)
       throw new TypeError("Foreign compiler dynamic source owner.");
     this.dynamicSource = source;
+    const taggedTemplates: number[] = [];
     const rows = new NativeRowMap<number, number>(),
       seen = new Set<number>(),
       pending = [root];
@@ -281,7 +282,10 @@ export class CompactModuleAst {
         if (idIndex >= 0 && typeIndex >= 0) {
           const id = this.decode(this.read(row + 1 + idIndex));
           const type = this.decode(this.read(row + 1 + typeIndex));
-          if (typeof id === "number" && type !== "Module") nativeIndexMap.set(rows, id, row);
+          if (typeof id === "number" && type !== "Module") {
+            nativeIndexMap.set(rows, id, row);
+            if (type === "TaggedTemplateExpression") taggedTemplates.push(id);
+          }
         }
         for (let i = 0; i < keys.length; i++) {
           if (keys[i]!.startsWith("@")) continue;
@@ -295,7 +299,7 @@ export class CompactModuleAst {
       if (typeof id === "number" && nativeIndexMap.has(rows, id))
         dynamicNodeSources.set(node, source);
     }
-    return new CompactNodeIndex(recordToken, rows, (row) => this.object(row) as ParseResult);
+    return new CompactNodeIndex(recordToken, rows, (row) => this.object(row) as ParseResult, taggedTemplates);
   }
 
   private scalar(value: unknown): number {
@@ -678,11 +682,19 @@ export function compactAstStatistics(value: object) {
 class CompactNodeIndex extends Map<number, ParseResult> {
   #rows: Map<number, number>;
   #decode: (row: number) => ParseResult;
-  constructor(token: symbol, rows: Map<number, number>, decode: (row: number) => ParseResult) {
+  #taggedTemplates: number[];
+  constructor(token: symbol, rows: Map<number, number>, decode: (row: number) => ParseResult, taggedTemplates: number[]) {
     super();
     if (token !== recordToken) throw new TypeError("Foreign compiler index authority.");
     this.#rows = rows;
     this.#decode = decode;
+    this.#taggedTemplates = taggedTemplates;
+  }
+  *templateSites(): Iterable<TemplateLiteral> {
+    for (const id of this.#taggedTemplates) {
+      const node = this.get(id);
+      if (node?.type === "TaggedTemplateExpression") yield node.quasi;
+    }
   }
   override get size(): number {
     return nativeIndexMap.size(this.#rows);
@@ -734,4 +746,11 @@ export function compactDynamicNodes(
 ): Map<number, ParseResult> | undefined {
   const handle = record(root);
   return handle?.owner.dynamicNodes(handle.row, source);
+}
+
+export function* taggedTemplateSites(nodes: Map<number, ParseResult>): Iterable<TemplateLiteral> {
+  if (nodes instanceof CompactNodeIndex) yield* nodes.templateSites();
+  else for (const node of nodes.values()) {
+    if (node.type === "TaggedTemplateExpression") yield node.quasi;
+  }
 }

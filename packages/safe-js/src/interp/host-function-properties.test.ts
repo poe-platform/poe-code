@@ -61,7 +61,9 @@ it("restores module function properties, deleted metadata, aliases and prototype
   for (let count=1;count<=2;count++) {
     const saved = serialize({source,currentAstNodeId:1,scopeChain:[{id:"module",bindings:{reader}}],
       callStack:[],pendingPromises:[],moduleBindings:{}});
-    expect(() => restore(saved,{source})).toThrow();
+    const unavailable = restore(saved,{source}).currentScope.lookup("reader").value;
+    if (!isSandboxClosure(unavailable)) throw new Error("missing reader");
+    await expect(unavailable.call([])).rejects.toMatchObject({name:"HostCallResumabilityError",action:"external-reconciliation"});
     const restored = restore(JSON.parse(JSON.stringify(saved)),{source,modules:{fixture:{fn:()=>11}}});
     const binding = restored.currentScope.lookup("reader");
     if (!binding.found || !isSandboxClosure(binding.value)) throw new Error("missing reader");

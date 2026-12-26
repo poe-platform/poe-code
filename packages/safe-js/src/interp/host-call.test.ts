@@ -11,6 +11,19 @@ import {
 
 const sourceHash = "source-hash";
 
+it("digests BigInts and cyclic argument topology deterministically", () => {
+  expect(digestHostCallArguments([1n])).not.toBe(digestHostCallArguments([2n]));
+  expect(digestHostCallArguments([1n])).not.toBe(digestHostCallArguments(["1"]));
+  const self: Record<string, unknown> = {};
+  self.next = self;
+  const copy: Record<string, unknown> = {};
+  copy.next = copy;
+  const pair: Record<string, unknown> = {};
+  pair.next = {next: pair};
+  expect(digestHostCallArguments([self])).toBe(digestHostCallArguments([copy]));
+  expect(digestHostCallArguments([self])).not.toBe(digestHostCallArguments([pair]));
+});
+
 it("preserves stored argument digests across Unicode and WASM transfer boundaries", () => {
   for (const [args, expected] of [
     [[], "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],

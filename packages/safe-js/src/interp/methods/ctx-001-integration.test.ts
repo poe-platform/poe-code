@@ -1,10 +1,11 @@
+import { declareHostOperation } from "../host-bridge.js";
 import { describe, expect, it } from "vitest";
 
 import { dump } from "../../dump.js";
 import { restore } from "../../restore.js";
 import { run } from "../../run.js";
 import { serializeSafeJSSnapshot } from "../../snapshot/dump-format.js";
-import { createSandboxClosure, createSandboxPromise } from "../values.js";
+
 
 const cases = [
   {
@@ -187,11 +188,7 @@ describe("CTX-001 LANG/AW ordered integration", () => {
     });
     const execution = run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          name: "wait",
-          call: () => createSandboxPromise(pending)
-        })
+        wait: declareHostOperation(() => pending, "re-issue")
       }
     });
     let checkpoint;
@@ -207,11 +204,7 @@ describe("CTX-001 LANG/AW ordered integration", () => {
     expect(checkpoint.pendingAwaits.length).toBeGreaterThan(0);
     const replay = await run(source, {
       bindings: {
-        wait: createSandboxClosure({
-          async: true,
-          name: "wait",
-          call: () => createSandboxPromise(Promise.resolve(undefined))
-        })
+        wait: declareHostOperation(() => Promise.resolve(undefined), "re-issue")
       },
       snapshot: restore(checkpoint, { source })
     });

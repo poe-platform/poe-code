@@ -74,8 +74,14 @@ export function hydrateGuestScopes(
       }
     }
     const resourceState = frame.resourceState === undefined ? undefined : decode(frame.resourceState);
+    if (frame.moduleId !== undefined) {
+      budget.allocateString(frame.moduleId);
+      budget.visitNode(frame.moduleId.length);
+      budget.chargeDataUsage(frame.moduleId.length);
+    }
     scope.hydrateFrame({
       parent: parent === undefined ? undefined : scopes.get(parent),
+      ...(frame.moduleId === undefined ? {} : {moduleId: frame.moduleId}),
       importMeta: decode(frame.importMeta),
       functionBoundary: frame.functionBoundary,
       simpleCatchParameter: frame.simpleCatchParameter,
@@ -91,7 +97,12 @@ export function hydrateGuestScopes(
       ...(frame.withObject === undefined ? {} : {withObject: decode(frame.withObject) as SandboxObject}),
       ...(resourceState === undefined ? {} : {resourceState: resourceState as ResourceScopeState}),
       ...(frame.privateNames === undefined ? {} : { privateNames: frame.privateNames.map(([name, identity]) => [name, decode(identity) as PrivateName] as [string, PrivateName]) }),
-      cells: frame.cells.map(cell => cell.initialized ? { ...cell, value: decode(cell.value) } : cell),
+      cells: frame.cells.map(({importTarget, ...cell}) => {
+        const target = importTarget === undefined ? undefined : scopes.get((importTarget.scope as {id: number}).id);
+        if (importTarget !== undefined && target === undefined) throw new TypeError("Missing imported scope frame.");
+        return {...(cell.initialized ? {...cell, value: decode(cell.value)} : cell),
+          ...(importTarget === undefined ? {} : {importTarget: {scope: target!, name: importTarget.name}})};
+      }),
       ...(frame.restoredBindings === undefined ? {} : {
         restoredBindings: frame.restoredBindings.map(([name, value]) => [name, decode(value)] as [string, SandboxValue])
       })

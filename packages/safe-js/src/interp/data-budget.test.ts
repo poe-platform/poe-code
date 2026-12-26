@@ -131,9 +131,9 @@ describe("aggregate sandbox data budget", () => {
 
   it("does not double-charge aliased retained objects", async () => {
     const result = await interpret(
-      block("const value = { nested: [] }", "const alias = value", "return alias"),
+      block('const value = { nested: ["x".repeat(1000)] }', "const alias = value", "return alias"),
       {
-        budget: new Budget({ dataSize: 9 })
+        budget: new Budget({ dataSize: 2000 })
       }
     );
 
@@ -142,6 +142,11 @@ describe("aggregate sandbox data budget", () => {
       currentDataSize: expect.any(Number),
       peakDataSize: expect.any(Number)
     });
+    await expect(interpret(
+      block('const value = { nested: ["x".repeat(1000)] }',
+        'const alias = { nested: ["x".repeat(1000)] }', "return alias"),
+      {budget: new Budget({dataSize: 2000})}
+    )).rejects.toMatchObject({code: "budgetExceeded", budget: "dataSize"});
   });
 
   it("rolls back provisional host-result charges after a failed import", () => {

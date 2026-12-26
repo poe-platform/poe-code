@@ -246,28 +246,27 @@ describe("interpreter running-state guards", () => {
 
   it("rejects restoring the same snapshot while its run is active and clears ownership", async () => {
     const source = "return await callback()";
-    const completed = await run(source, {
-      bindings: { callback: async () => 1 }
-    });
-    const snapshot = completed.snapshot;
-    let replayed = false;
+    let release!: (value: number) => void;
+    const original = run(source, {bindings: {callback: declareHostOperation(() => new Promise<number>(resolve => {release = resolve;}), "re-issue")}});
+    const snapshot = JSON.parse(await dump(original));
+    release(1);
+    await original;
+    let resumed = false;
     const activeRun = run(source, {
       snapshot,
       bindings: {
-        callback: declareHostOperation(async () => 2, "re-issue", {
-          onReplay() {
-            replayed = true;
-            expect(() => restore(snapshot, { source })).toThrowError(
-              expect.objectContaining({ code: "reentry", name: "SandboxError" })
-            );
-          }
-        })
+        callback: declareHostOperation(async () => {
+          resumed = true;
+          expect(() => restore(snapshot, {source})).toThrowError(
+            expect.objectContaining({code: "reentry", name: "SandboxError"})
+          );
+          return 2;
+        }, "re-issue")
       }
     });
-
-    await expect(activeRun).resolves.toMatchObject({ ok: true, returnValue: 1 });
-    expect(replayed).toBe(true);
-    expect(restore(snapshot, { source })).toBe(snapshot);
+    await expect(activeRun).resolves.toMatchObject({ok: true, returnValue: 2});
+    expect(resumed).toBe(true);
+    expect(restore(snapshot, {source})).toBe(snapshot);
   });
 
   it("uses a stable sandbox error shape", () => {

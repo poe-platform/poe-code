@@ -8715,3 +8715,41 @@ preserves that declaration and restores the caller normally. **Twelve new tests*
 passed on the existing implementation, uninterrupted and restored at every event;
 no runtime fix was needed or made. These tests retain the safe behavior and caller
 binding restoration. All 12 tests, lint and both typechecks passed for this test-only addition.
+
+
+Automatic-local inheritance publisher **51948202875** released **0.0.251**.
+Its source revision and downloaded SHA-512 were verified. All **48 installed
+tests**, seven background-recovery scenarios and **24 installed fresh-process
+scenarios / 791 restarts** passed. The consumer was removed.
+
+The special-array coverage local **15b4d9e8b8e** reached remote main as
+**be401af71bcf945e6f9034c7e8d717fdf88d2886**. Exact trees and remote ancestry
+were verified; the delivery checkout and patch were removed. Root CI
+**51948864159** and owning workflow **51948864146** passed. Version **0.0.252**
+was downloaded and its revision and SHA-512 verified. All **12 installed tests**
+and seven background-recovery scenarios passed; the consumer was removed.
+
+### Outer-local unset semantics (2026-12-26, implementing)
+
+Bash recordings confirmed that an inner function normally removes a caller’s
+local binding, exposing the preceding binding. The existing core incorrectly
+kept it empty. Enabling `localvar_unset` selects the empty-binding behavior.
+The first 54 recordings produced **104 failing tests** before implementation.
+Format **182** adds the option to root, saved and child environments. Removing
+a binding restores its previous attributes and pending global writes. Temporary
+command assignments retain their distinct unset behavior.
+
+Child shells also need to undo removals from ancestor restoration tables. AST
+frames now retain those removed entries and restore them when leaving or
+unwinding a synchronous child. Validation checks their indices, binding shapes,
+uniqueness and ownership. Tests cover signal changes before unset and malformed
+root, saved, child and removal state. All **9,028 package tests** passed before
+the final early-exit and validation additions. The expanded fixtures, fresh
+process recovery, final checks and delivery remain in progress.
+
+The final **204 focused unset/recovery tests**, lint, both typechecks and build
+pass. Thirty-five fresh-process scenarios are in progress. Native probing also
+validated a separate parser defect: adjacent opening parentheses can begin nested
+subshells when the first closing parenthesis is not followed by another closing
+parenthesis. That parser repair is the next atomic change; unset fixtures use
+explicitly spaced parentheses to keep their scope focused.

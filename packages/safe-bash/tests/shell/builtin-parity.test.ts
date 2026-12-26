@@ -127,8 +127,8 @@ test("caller tracks script main, nested functions, sources and subshells", async
   try {
     const result = await shell.exec("bash /script");
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, "1 outer /script\n3 main /script\n1 outer /script\n4 main /script\n3 source /sourced\n4 main /script\n");
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "1 outer /script\n3 main /script\n1 outer /script\n4 main /script\n3 source /sourced\n4 main /script\n0 NULL\n");
+    assert.equal(result.exitCode, 0);
   } finally { await shell.dispose(); }
 });
 

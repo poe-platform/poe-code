@@ -130,10 +130,12 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
     context.bound("depth", depth);
     for (const block of blocks) {
       context.checkpoint();
-      if (block.kind === "footnote" && !notes.has(block.label)) {
-        context.bound("references", notes.size + 1);
-        context.charge("retainedBytes", block.label.length * 2 + 48);
-        notes.set(block.label, block);
+      if (block.kind === "footnote") {
+        if (!notes.has(block.label)) {
+          context.bound("references", notes.size + 1);
+          context.charge("retainedBytes", block.label.length * 2 + 48);
+          notes.set(block.label, block);
+        } else if (extensions.pandoc_last_reference) notes.set(block.label, block);
       }
       if ("blocks" in block) collect(block.blocks, depth + 1);
       if (block.kind === "list") for (const item of block.items) collect(item.blocks, depth + 1);

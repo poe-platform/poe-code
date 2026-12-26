@@ -3,6 +3,11 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 import {convert, convertToOutput} from "./engine.js";
 
+// Recorded Pandoc 3.15 metadata and blocks; the AST API version is omitted.
+const noteParagraph = (text: string) => ({t: "Para", c: [
+  {t: "Str", c: "Text"}, {t: "Note", c: [{t: "Para", c: [{t: "Str", c: text}]}]}
+]});
+
 for (const retained of [false, true]) {
   async function render(text: string, from = "markdown", to = "json") {
     const input = {bytes: new TextEncoder().encode(text)};
@@ -17,6 +22,35 @@ for (const retained of [false, true]) {
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     return output;
+  }
+  it.each(["markdown", "gfm+footnotes"])(`selects duplicate notes using %s rules (retained=${retained})`, async from => {
+    const document = JSON.parse(await render("Text[^x]\n\n[^x]: One\n\n[^x]: Two\n", from));
+    expect({meta: document.meta, blocks: document.blocks}).toEqual({
+      meta: {}, blocks: [noteParagraph(from === "markdown" ? "Two" : "One")]
+    });
+  });
+  for (const from of ["markdown", "gfm+footnotes"]) {
+    it.each(["joined", "file-scope", "unique"])(`resolves %s file notes in ${from} (retained=${retained})`, async mode => {
+      const files: Record<string, string> = {
+        "one.md": "Text[^x]\n\n[^x]: One\n",
+        "two.md": mode === "unique" ? "Text[^y]\n\n[^y]: Two\n" : "Text[^x]\n\n[^x]: Two\n"
+      };
+      let output = "", errors = "";
+      const result = await createStandalonePandocCommand(retained ? {
+        workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384}
+      } : {}).execute({
+        args: ["-f", from, "-t", "json", ...(mode === "file-scope" ? ["--file-scope"] : []), "one.md", "two.md"],
+        stdin: [], signal: new AbortController().signal,
+        readFile: async path => new TextEncoder().encode(files[path]),
+        stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
+        stderr: {async write(bytes) {errors += new TextDecoder().decode(bytes);}}
+      });
+      expect(result.exitCode, errors).toBe(0);
+      expect(errors).toBe("");
+      const document = JSON.parse(output);
+      const notes = mode === "joined" ? (from === "markdown" ? ["Two", "Two"] : ["One", "One"]) : ["One", "Two"];
+      expect({meta: document.meta, blocks: document.blocks}).toEqual({meta: {}, blocks: notes.map(noteParagraph)});
+    });
   }
   it(`resolves footnotes to Note nodes and HTML (retained=${retained})`, async () => {
     const text = "Footnote here[^n].\n\n[^n]: Note *text*.\n\n    Second paragraph.\n";

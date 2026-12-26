@@ -51,21 +51,22 @@ export async function assembleRetainedCommonMark(
         }
         await imageTarget(target, sourceLine);
       }), extensions.footnotes ? async label => {
-        let position = (await parser.node(parser.root)).first;
+        let position = (await parser.node(parser.root)).first, note = 0;
         while (position) {
           await context.cooperate();
           const block = await parser.node(position);
           if (block.kind === "footnote" && block.info.end - block.info.start === label.length && await source.starts(block.info, label)) {
-            if (active.includes(position)) return undefined;
-            context.bound("depth", depth + 1);
-            context.charge("retainedBytes", (active.length + 1) * 8);
-            return ast.tag("Note", await assembleRetainedCommonMark(parser, ast, tape, context, extensions, imageTarget, position, [...active, position], depth + 1, citationsState, identifiers, gfmCounts));
+            note = position;
+            if (!extensions.pandoc_last_reference) break;
           }
           if (block.first) {position = block.first; continue;}
           while (position && !(await parser.node(position)).next) position = (await parser.node(position)).parent;
           if (position) position = (await parser.node(position)).next;
         }
-        return undefined;
+        if (!note || active.includes(note)) return undefined;
+        context.bound("depth", depth + 1);
+        context.charge("retainedBytes", (active.length + 1) * 8);
+        return ast.tag("Note", await assembleRetainedCommonMark(parser, ast, tape, context, extensions, imageTarget, note, [...active, note], depth + 1, citationsState, identifiers, gfmCounts));
       } : undefined, citationsState
     );
   };

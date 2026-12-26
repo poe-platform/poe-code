@@ -19,13 +19,13 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState, caseAttribute: 'l' | 'u' | null = null): Value {
   work(name.length + 1);
   if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || (variable.kind === 'srandom' || variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && variable.value === undefined)) return '';
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'epoch-seconds' || variable.kind === 'epoch-realtime') && format === 'declaration') sampleDynamic(variable, environment);
   const array = isArrayVariable(variable);
-  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '');
+  const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '') + (caseAttribute ?? '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
@@ -45,7 +45,7 @@ export function formatAssignmentTransform(name: string, values: Value[], declara
   work(prefix.length + values.length + 1);
   if (keys) {
     const variable: Variable = { kind: attributes.startsWith('a') ? 'indexed' : 'associative', elements: keys.map((key, index) => [key, values[index]!]) };
-    const line = formatDeclaration(name, variable, attributes.endsWith('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'));
+    const line = formatDeclaration(name, variable, attributes.includes('x'), unicode, 'declaration', work, attributes.includes('i'), attributes.includes('r'), false, attributes.includes('t'), undefined, attributes.includes('l') ? 'l' : attributes.includes('u') ? 'u' : null);
     return [prefix + '=', sliceValue(line, prefix.length + 1, -1)];
   }
   if (vector) return [prefix];

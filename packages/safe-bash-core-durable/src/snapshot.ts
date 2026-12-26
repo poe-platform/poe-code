@@ -342,7 +342,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 185 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 186 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -904,7 +904,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (frame.indirect !== undefined) {
             const selected = frame.indirect;
             if (!sourceParameter.indirect && frame.nameref === undefined || !record(selected) || !integer(selected.reference) || !shellValue(frame.target) || typeof selected.unreadable !== 'boolean' || selected.pass !== 1 && selected.pass !== 2 ||
-              selected.pass === 2 && !['#', '##', '%', '%%', ':', '^', '^^', ',', ',,', '/', '//', '/#', '/%', '@a', '@A', '@Q', '@E', '@U', '@u', '@L', '@K', '@k'].includes(sourceParameter.operator) ||
+              selected.pass === 2 && !['#', '##', '%', '%%', ':', '^', '^^', ',', ',,', '/', '//', '/#', '/%', '@a', '@A', '@Q', '@E', '@U', '@u', '@L', '@K', '@k', '@invalid'].includes(sourceParameter.operator) ||
               !references.get(JSON.stringify(joinValues([frame.target, '='])))?.has(selected.reference) || selected.key !== null && !shellValue(selected.key) ||
               (selected.key === null ? selected.kind !== null : selected.kind !== 'indexed' && selected.kind !== 'associative' || selected.kind === 'indexed' && !number(selected.key)) ||
               selected.key !== null && (selected.key.length === 0 || selected.kind === 'indexed' && (selected.key as string).startsWith('-')) && !selected.unreadable ||
@@ -942,9 +942,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           } else {
           if (frame.indexEvaluation !== undefined) return invalid();
           if (sourceParameter.indirect && frame.nameref === undefined) {
-            if (frame.phase === 'enter' ? frame.target !== undefined : frame.target !== null && !shellValue(frame.target)) return invalid();
+            if (frame.phase === 'enter' ? frame.target !== undefined && !(sourceParameter.operator.startsWith('@') && frame.target === null) : frame.target !== null && !shellValue(frame.target)) return invalid();
             if (frame.phase !== 'enter' && frame.phase !== 'reference' && (frame.target === null
-              ? sourceParameter.name !== '@' && sourceParameter.name !== '*' && !(decimal(sourceParameter.name) && Number(sourceParameter.name) > 0)
+              ? !sourceParameter.operator.startsWith('@') && sourceParameter.name !== '@' && sourceParameter.name !== '*' && !(decimal(sourceParameter.name) && Number(sourceParameter.name) > 0)
               : frame.indirect === undefined && (typeof frame.target !== 'string' || !identifier(frame.target) && !['?', '#', '@', '*', '-', '$'].includes(frame.target) && !decimal(frame.target) && !indirectVector))) return invalid();
           } else if (frame.nameref === undefined && (frame.target !== undefined || frame.phase === 'reference')) return invalid();
           if (frame.nameref !== undefined && frame.nameref !== null) {
@@ -964,7 +964,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             !strings(frame.arrayIndices) || !frame.arrayIndices.every((key, index, keys) => number(key) && !key.startsWith('-') && (index === 0 || BigInt(keys[index - 1]!) < BigInt(key))) ||
             ['enter', 'reference', 'unbound'].includes(String(frame.phase)) || !values(frame.operands) || frame.operands.length > frame.arrayIndices.length)) return invalid();
           const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
-          const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a' || parameter.operator === '@A' || parameter.operator === '@K' || parameter.operator === '@k';
+          const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L' || parameter.operator === '@a' || parameter.operator === '@A' || parameter.operator === '@K' || parameter.operator === '@k' || parameter.operator === '@invalid';
           const names = parameter.operator === '@' || parameter.operator === '*';
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
           const mode = (removal || substring || replacement || transform) && frame.phase !== "enter" && frame.phase !== 'reference' && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? frame.mode === 'scalar' ? 'scalar' : 'replacement' : "pattern"
@@ -1166,9 +1166,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { if (frame.interrupt === 'arithmetic') failure = true; words.push(part.word); }
           if (part.kind === "parameter") {
             if (part.subscript) { words.push(part.subscript); if (frame.interrupt === 'arithmetic' || frame.interrupt === 'nounset') failure = true; }
-            if ((frame.interrupt === "parameter" || frame.interrupt === 'readonly') && (part.indirect || part.operator === "=" || part.operator === "?" || part.operator === ':')) failure = true;
+            if ((frame.interrupt === "parameter" || frame.interrupt === 'readonly') && (part.indirect || part.operator === "=" || part.operator === "?" || part.operator === ':' || part.operator === '@invalid')) failure = true;
             if (frame.interrupt === "nounset" && (part.indirect || (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
-              part.operator === '@Q' || part.operator === '@E' || part.operator === '@U' || part.operator === '@u' || part.operator === '@L' || part.operator === '@a' || part.operator === '@A' || part.operator === '@K' || part.operator === '@k' ||
+              part.operator === '@Q' || part.operator === '@E' || part.operator === '@U' || part.operator === '@u' || part.operator === '@L' || part.operator === '@a' || part.operator === '@A' || part.operator === '@K' || part.operator === '@k' || part.operator === '@invalid' ||
               part.operator === '^' || part.operator === '^^' || part.operator === ',' || part.operator === ',,' ||
               part.operator === '/' || part.operator === '//' || part.operator === '/#' || part.operator === '/%') &&
               !["?", "#", "@", "*", "-", "$"].includes(part.name))) failure = true;

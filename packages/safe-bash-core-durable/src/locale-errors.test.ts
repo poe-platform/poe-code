@@ -72,6 +72,24 @@ const cases = [
     "stdout": "f () \n{ \n    printf \"%s\" \"$(printf untouched)\"\"$(printf\"\n}\n",
     "stderr": "",
     "status": 0
+  },
+  {
+    "source": "printf before; printf \"<%s>\" $\"bad\"; printf after",
+    "stdout": "before<>after",
+    "stderr": "",
+    "status": 0
+  },
+  {
+    "source": "x=abc; printf before; printf \"<%s>\" $\"bad\"; printf after",
+    "stdout": "before",
+    "stderr": "${x@Z}: bad substitution\n",
+    "status": 127
+  },
+  {
+    "source": "set -u; printf before; printf \"<%s>\" $\"bad\"; printf after",
+    "stdout": "before",
+    "stderr": "x: unbound variable\n",
+    "status": 127
   }
 ];
 for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`translated substitution failure ${index}, restore=${restore}`, async () => {
@@ -88,7 +106,8 @@ for (const [index, fixture] of cases.entries()) for (const restore of [false, tr
   assert.equal(new TextDecoder().decode(execution.result.stdout),fixture.stdout);
   assert.equal(execution.result.exitCode,fixture.status);
   const stderr=new TextDecoder().decode(execution.result.stderr);
-  if (fixture.stderr) {
+  if (fixture.stderr && !fixture.stderr.includes("command substitution:") && !fixture.stderr.includes("array assign:")) assert.equal(stderr, fixture.stderr);
+  else if (fixture.stderr) {
    assert.match(stderr,/command substitution:/);
    assert.equal(stderr.startsWith('effect'),fixture.stderr.startsWith('effect'));
    assert.equal(stderr.split('command substitution:').length,2);

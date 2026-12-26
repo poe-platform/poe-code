@@ -11,6 +11,8 @@ mod date_output;
 mod date_clock_tests;
 #[cfg(test)]
 mod id_tests;
+#[cfg(test)]
+mod cut_tests;
 mod fold_widths;
 mod iconv_iso2022jp;
 mod iconv_utf7;
@@ -3466,7 +3468,12 @@ fn cmd_cut(
             let mut emitted = false;
             let mut previous_range: isize = -1;
             for (index, &b) in line_bytes.iter().enumerate() {
+                #[cfg(test)]
+                cut_tests::BYTE_VISITS.with(|count| count.set(count.get() + 1));
                 let range = selected(index + 1, &mut cursor);
+                if !complement && cursor >= ranges.len() {
+                    break;
+                }
                 if range >= 0 {
                     if range != previous_range && emitted && out_delim.is_some() {
                         out_bytes.extend_from_slice(&output_delim_bytes);

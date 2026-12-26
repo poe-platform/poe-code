@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 208 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 209 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -755,9 +755,23 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         }
         continue;
       }
+      if (frame.scope !== undefined) {
+        if (!array?.compound || parent?.kind !== 'simple' || !Array.isArray(parent.args) || !['local', 'visible', 'global'].includes(String(frame.scope))) return invalid();
+        let scope = parent.args[0] !== 'readonly' && value.frames.slice(0, index).some(entry => entry.kind === 'call') ? 'local' : 'visible', selected: string | null = null;
+        for (const argument of parent.args.slice(1)) {
+          if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+' || argument === '--') break;
+          for (const option of argument.slice(1)) {
+            if (option === 'a' && argument[0] === '-') selected = 'indexed';
+            else if (option === 'A' && argument[0] === '-') selected = 'associative';
+            else if (option === 'g' && argument[0] === '-' && scope !== 'visible') scope = 'global';
+          }
+        }
+        if (frame.scope !== scope || selected !== null && frame.arrayKind !== selected) return invalid();
+        if (frame.phase === 'retype' && (scope !== 'global' || selected !== null || frame.arrayKind !== 'associative')) return invalid();
+      }
       if (frame.phase === 'nameref-error') {
         if (!array || parent?.kind !== 'simple' && parent?.kind !== 'declaration' || frame.word !== parent.word || frame.script !== parent.script || frame.list !== parent.list || frame.command !== parent.command ||
-          !shellValue(frame.expression) || frame.expression.length === 0 || frame.evaluation !== null || frame.key !== null || frame.index !== 0 || frame.field !== 0 || frame.next !== '0' || frame.binding !== undefined || frame.arrayKind !== null || frame.braceexpand !== undefined ||
+          !shellValue(frame.expression) || frame.expression.length === 0 || frame.evaluation !== null || frame.key !== null || frame.index !== 0 || frame.field !== 0 || frame.next !== '0' || frame.binding !== undefined || (frame.scope === undefined ? frame.arrayKind !== null : frame.arrayKind !== null && frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative') || frame.braceexpand !== undefined ||
           !Array.isArray(frame.values) || !frame.values.every(values) || !Array.isArray(frame.keys) || frame.keys.length) return invalid();
         continue;
       }
@@ -772,20 +786,6 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !integer(frame.index) || frame.index > array.elements.length || !integer(frame.field) ||
         typeof frame.next !== 'string' || !decimal(frame.next) || String(BigInt(frame.next)) !== frame.next || BigInt(frame.next) > 9223372036854775808n ||
         frame.key !== null && !shellValue(frame.key) || !shellValue(frame.expression)) return invalid();
-      if (frame.scope !== undefined) {
-        if (!array.compound || parent.kind !== 'simple' || !['local', 'visible', 'global'].includes(String(frame.scope))) return invalid();
-        let scope = parent.args[0] !== 'readonly' && value.frames.slice(0, index).some(entry => entry.kind === 'call') ? 'local' : 'visible', selected: string | null = null;
-        for (const argument of parent.args.slice(1)) {
-          if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+' || argument === '--') break;
-          for (const option of argument.slice(1)) {
-            if (option === 'a' && argument[0] === '-') selected = 'indexed';
-            else if (option === 'A' && argument[0] === '-') selected = 'associative';
-            else if (option === 'g' && argument[0] === '-' && scope !== 'visible') scope = 'global';
-          }
-        }
-        if (frame.scope !== scope || selected !== null && frame.arrayKind !== selected) return invalid();
-        if (frame.phase === 'retype' && (scope !== 'global' || selected !== null || frame.arrayKind !== 'associative')) return invalid();
-      }
       if (frame.phase === 'target-error' && (!array.error || frame.index !== 0 || frame.field !== 0 || frame.evaluation !== null || frame.expression !== '')) return invalid();
       if (frame.phase === 'retype' && (frame.scope !== 'global' || command?.kind !== 'simple' || command.words[frame.word as number]!.assignment!.endsWith('+') ||
         frame.evaluation !== null || frame.expression !== '')) return invalid();
@@ -1263,7 +1263,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         !command.words.some(word => word.array && (word.array.error || !word.array.compound)))) return invalid();
       if (frame.interrupt === 'let' && (command.kind !== 'simple' || frame.action !== 'exit' || frame.status !== 1 && frame.status !== 127)) return invalid();
       if (frame.interrupt === 'STOP' || frame.interrupt === 'CONT') return invalid();
-      if (frame.interrupt === 'nameref' && (frame.action !== 'exit' || frame.status !== 1 || command.kind !== 'simple' || !command.words.some(word => word.assignment !== null))) return invalid();
+      if (frame.interrupt === 'nameref' && (frame.action !== 'exit' || frame.status !== 1 && (frame.status !== 4 || !integer(frame.target) || !['subshell', 'background'].includes(String(value.frames[frame.target]?.kind))) || command.kind !== 'simple' || !command.words.some(word => word.assignment !== null && (frame.status !== 4 || word.array?.compound)))) return invalid();
       if (frame.interrupt === 'readonly' && (frame.action !== 'exit' || frame.status !== 1)) return invalid();
       if (frame.interrupt === 'declaration' && (command.kind !== 'simple' || !command.words.some(word => word.array) || frame.action !== 'exit')) return invalid();
       if (!promptTarget && frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' && frame.interrupt !== 'array' || frame.status !== 1) || frame.interrupt === 'failglob' &&

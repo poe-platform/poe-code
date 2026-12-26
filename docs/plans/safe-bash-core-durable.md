@@ -9900,3 +9900,41 @@ A follow-up audit has recorded invalid dynamic nameref writes in
 while read/printf/export/declaration/mapfile/getopts have builtin-specific
 diagnostics and continue. The current binding resolver still throws an
 internal error for those targets. Validate with failing tests before fixing.
+
+
+Invalid dynamic nameref **0.0.285** completed publication and Pages. Its
+downloaded artifact matches source `bec91dec90d661c0097c66adf835989acc299431`
+and SHA-512, passed installed tests and seven background recovery scenarios,
+and completed **66 cases / 1,561 process restarts**. Its consumer was removed.
+
+Indirect operators are local commit `b9fb3c71fd363`; do not deliver until its
+350-case source sweep finishes. Its built output is still used by that sweep;
+do not rebuild while those four partitions are running.
+
+Invalid dynamic nameref writes are under implementation. Native tests reproduced
+**18 failures / 22 initial tests**, mostly internal `Invalid nameref target`
+exceptions. Binding errors now retain builtin-specific diagnostics and statuses;
+for-loop nameref assignments bypass integer conversion unless resolving a
+self-reference to an outer binding. Expanded tests cover multiple operands,
+printf `%n`, array declarations, substitutions, subshells, background jobs,
+pipefail and stderr through two-byte pipelines. A rejected typed array
+declaration must retain its type for child status 4 and pass snapshot
+validation. Source changes and tests are uncommitted; full validation is pending.
+
+
+Indirect nameref operators passed **350 cases / 9,853 fresh-process restarts**.
+Local commit `b9fb3c71fd363` is verified on remote main as
+`226e879d341188d45656d7e57834dc91951caa1b`. Root CI **52001264161**
+passed; publisher **52001264152** and Pages **52001264100** are running.
+
+Invalid dynamic nameref writes pass **13,642 full-suite tests** and build.
+Snapshot format **209** retains rejected typed array declarations and their
+child exit status. Focused tests reject tampered scope/type state. The source
+fresh-process sweep contains 74 cases and is running; lint/typechecks are
+finishing. The changes remain uncommitted. The next declaration case-attribute
+audit has 72 native recordings in `out/durable-case-attributes-native.json`.
+
+Invalid dynamic nameref writes also pass lint and both typechecks. Its 74-case
+source sweep is still running against the built format-209 output; do not
+rebuild until it completes. The declaration case-attribute baseline reproduced
+**144 failures / 144 tests**, all unsupported-attribute errors.

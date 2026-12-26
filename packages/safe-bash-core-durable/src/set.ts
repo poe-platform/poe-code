@@ -24,11 +24,11 @@ export function parseSet(args: readonly Value[], work: (amount: number) => void)
         if (name === undefined || !name.length || indexValue(name, '-') === 0 || indexValue(name, '+') === 0) {
           actions.push(...setOptionNames.map(name => ({ kind: 'listing' as const, name, reusable: prefix === '+' })));
         } else {
-          if (['emacs', 'errtrace', 'functrace', 'hashall', 'histexpand', 'history', 'ignoreeof', 'interactive-comments', 'keyword', 'noexec', 'nolog', 'notify', 'onecmd', 'posix', 'privileged', 'verbose', 'vi', 'xtrace'].some(option => option === name)) throw new SyntaxError('Unsupported set option');
+          if (['emacs', 'errtrace', 'functrace', 'hashall', 'histexpand', 'history', 'ignoreeof', 'interactive-comments', 'keyword', 'noexec', 'nolog', 'onecmd', 'posix', 'privileged', 'verbose', 'vi', 'xtrace'].some(option => option === name)) throw new SyntaxError('Unsupported set option');
           index++; actions.push({ kind: 'option', name, enabled: prefix === '-' });
         }
       } else {
-        const name = letter === 'm' ? 'monitor' : letter === 'a' ? 'allexport' : letter === 'e' ? 'errexit' : letter === 'u' ? 'nounset' : letter === 'f' ? 'noglob' : letter === 'C' ? 'noclobber' : letter === 'B' ? 'braceexpand' : letter === 'P' ? 'physical' : null;
+        const name = letter === 'b' ? 'notify' : letter === 'm' ? 'monitor' : letter === 'a' ? 'allexport' : letter === 'e' ? 'errexit' : letter === 'u' ? 'nounset' : letter === 'f' ? 'noglob' : letter === 'C' ? 'noclobber' : letter === 'B' ? 'braceexpand' : letter === 'P' ? 'physical' : null;
         if (name === null) throw new SyntaxError(`Unsupported set option: ${prefix}${letter}`);
         actions.push({ kind: 'option', name, enabled: prefix === '-' });
       }
@@ -39,7 +39,7 @@ export function parseSet(args: readonly Value[], work: (amount: number) => void)
 }
 
 export function optionFlags(options: Record<typeof setOptionNames[number], boolean>): string {
-  return (options.allexport ? 'a' : '') + (options.errexit ? 'e' : '') +
+  return (options.allexport ? 'a' : '') + (options.notify ? 'b' : '') + (options.errexit ? 'e' : '') +
     (options.noglob ? 'f' : '') + (options.monitor ? 'm' : '') + (options.nounset ? 'u' : '') +
     (options.braceexpand ? 'B' : '') + (options.noclobber ? 'C' : '') + (options.physical ? 'P' : '');
 }

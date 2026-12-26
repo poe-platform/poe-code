@@ -8553,3 +8553,22 @@ a child environment instead of the saved parent; restore now follows that saved
 environment. Build passes, and final fresh-process verification passed all
 **20 scenarios / 857 restarts**, with one host invocation per scenario and no
 repeated effect. No automatic completion-notice output was added.
+
+### Noninteractive notify option (2026-12-26, in progress)
+
+CHLD wait selection local **eb939aefd3c** reached remote main as
+**71c4591562a84c41ffe667ebe1cc865bb5a59536**. Exact package/plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. Publisher
+**51941533335** is running; exact root CI **51941533372** passed.
+
+Recorded Bash stdin comparisons cover `set -b`, named notify changes and queries,
+flag order, subshell/substitution/pipeline/background inheritance, `local -`, eval,
+EXIT handlers and job retention at input-unit boundaries. Additional delayed
+completion probes confirm these noninteractive shells produce no automatic job
+completion notices, even with notify and monitor both enabled. All **36** new
+tests failed before implementation. Format **178** retains the notify setting in
+current, saved, child and local-option environments, with strict boolean
+validation and existing per-option pause boundaries. All **8,496 package tests**,
+lint, both typechecks and build pass. Fresh-process verification passed all
+**17 scenarios / 491 restarts**, including two-byte pipeline backpressure.
+Process identity parameters remain outstanding; the 96-hour goal remains active.

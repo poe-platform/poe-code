@@ -141,7 +141,7 @@ test("default composition keeps structured and search limits local to their fami
   try {
     const structured = await shell.exec("jq .", { stdin: "[1]" });
     assert.notEqual(structured.exitCode, 0);
-    assert.match(structured.stderr, /maxInputBytes/u);
+    assert.equal(structured.stderr, "jq: Media input limit exceeded\n");
     const search = await shell.exec("rg -F aa", { stdin: "aa\n" });
     assert.equal(search.exitCode, 2);
     assert.match(search.stderr, /limit/u);

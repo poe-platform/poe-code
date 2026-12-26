@@ -15380,11 +15380,10 @@ test("awk validates the entire program before actions or file writes", async () 
 });
 
 
-test("awk resolves function names and arity before executing the program", async () => {
-  const sh = new RustWasmBash();
+test("awk validates declarations before execution and resolves unknown calls when reached", async () => {
+  const sh = new RustWasmBash({forceNative: true});
   try {
     for (const [source, message] of [
-      ["0 { missing(a[1,2], nested(3)) }", "unsupported function 'nested'"],
       ["function f(a) {} END { f(1,2) }", "invalid argument count for 'f'"],
       ["{ print substr($0) }", "invalid argument count for 'substr'"],
       ["function f(a,a) {}", "duplicate function parameter"],
@@ -15392,7 +15391,6 @@ test("awk resolves function names and arity before executing the program", async
       ["function f() {} function f(x) {}", "duplicate or reserved function 'f'"],
       ["function int(x) {}", "duplicate or reserved function 'int'"],
       ["function f();", "expected '{' at byte 39"],
-      ["{ print chr(1) }", "unsupported function 'chr'"],
       ["{ print sqrt }", "reserved variable 'sqrt'"],
     ]) {
       let reads = 0;
@@ -15401,6 +15399,17 @@ test("awk resolves function names and arity before executing the program", async
       });
       assert.deepEqual([r.exitCode,r.stdout,r.stderr,reads], [2,"","awk: "+message+"\n",WebAssembly.Suspending ? 0 : 1], source);
       await assert.rejects(readFuseFile(sh.fs, "/out"));
+    }
+    for (const [source, status, error] of [
+      ["0 { missing(a[1,2], nested(3)) }", 0, ""],
+      ["{ print chr(1) }", 2, "awk: unsupported function 'chr'\n"],
+    ]) {
+      let reads = 0;
+      const r = await sh.exec(`awk 'BEGIN { print 1 > "/out" } ${source}'`, {
+        stdin: {async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("x"); }},
+      });
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr,reads], [status,"",error,1], source);
+      assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), "1\n", source);
     }
     for (const [cmd, output] of [
       [`awk 'BEGIN { x=2; print chr(2), length ("abc"), x (3) } function chr(x,y) {return x+40}'`, "42 3 23\n"],

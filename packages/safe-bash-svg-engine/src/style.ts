@@ -82,7 +82,8 @@ export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElem
       if (inline.type === "DeclarationList") apply(declarations(inline.children.toArray()), [1, 0, 0, 0]);
     }
     for (const [name, winner] of winners) result[name] = winner.value;
-    for (const [name, value] of Object.entries(result)) if (value === "inherit") {
+    // CSS keywords ignore case and surrounding whitespace; XML identifiers do not.
+    for (const [name, value] of Object.entries(result)) if (value.trim().toLowerCase() === "inherit" && (lexer.getProperty(name) || name.startsWith("--"))) {
       if (inherited[name] === undefined) delete result[name]; else result[name] = inherited[name]!;
     }
     if (result.fill?.trim().toLowerCase() === "initial") result.fill = "black";

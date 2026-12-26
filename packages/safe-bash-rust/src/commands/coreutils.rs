@@ -21067,6 +21067,18 @@ fn cmd_shuf<'a>(
                 ex
             } else if matches.len() == 1 {
                 matches[0]
+            } else if matches.len() > 1 {
+                let possibilities: Vec<String> = matches
+                    .iter()
+                    .map(|&&(name, _, _)| format!("'--{name}'"))
+                    .collect();
+                return err_out(
+                    &format!(
+                        "shuf: option '{a}' is ambiguous; possibilities: {}\nTry 'shuf --help' for more information.\n",
+                        possibilities.join(" ")
+                    ),
+                    1,
+                );
             } else {
                 return err_out(
                     &format!(

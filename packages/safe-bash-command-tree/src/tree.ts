@@ -46,6 +46,8 @@ function type(entry: Entry): FuseStat["type"] | undefined {
 function directory(entry: Entry): boolean { return (entry.followed?.type ?? type(entry)) === "directory"; }
 
 function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
+  const entries = Object.entries(value).map(([key, field]) =>
+    [key, field instanceof Uint8Array ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(field) : field] as const);
   let size = 2;
   const add = (count: number): void => { budget.checkOutput(size += count); };
   const string = (text: string): void => {
@@ -59,14 +61,14 @@ function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
     }
   };
   let first = true;
-  for (const [key, field] of Object.entries(value)) {
+  for (const [key, field] of entries) {
     if (!first) add(1);
     first = false;
     string(key); add(1);
     if (typeof field === "string") string(field);
     else add(String(field).length);
   }
-  return `{${Object.entries(value).map(([key, field]) => `${JSON.stringify(key)}:${typeof field === "bigint" ? field : JSON.stringify(field)}`).join(",")}}`.replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu,
+  return `{${entries.map(([key, field]) => `${JSON.stringify(key)}:${typeof field === "bigint" ? field : JSON.stringify(field)}`).join(",")}}`.replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu,
     character => character.split("").map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
 }
 

@@ -12,7 +12,7 @@ export interface Arguments {
   si: boolean;
   du: boolean;
   date: boolean;
-  timefmt: string | undefined;
+  timefmt: Uint8Array | undefined;
   inodes: boolean;
   device: boolean;
   metafirst: boolean;
@@ -96,7 +96,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (arg === "--device") { result.device = true; continue; }
     if (arg === "--metafirst") { result.metafirst = true; continue; }
     if (arg === "--timefmt" || arg.startsWith("--timefmt=")) {
-      result.timefmt = value("--timefmt", arg.startsWith("--timefmt=") ? arg.slice(10) : undefined);
+      value("--timefmt", arg.startsWith("--timefmt=") ? arg.slice(10) : undefined);
+      result.timefmt = values.bytes(index)!.subarray(arg.startsWith("--timefmt=") ? 10 : 0);
       result.date = true; continue;
     }
     if (arg === "--ignore-case") { result.ignoreCase = true; continue; }

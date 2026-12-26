@@ -2,10 +2,11 @@ import type { FuseStat } from "safe-bash-contracts";
 import { permissionString } from "safe-bash-metadata-engine";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
+import { bytesFrom, concatBytes } from "safe-bash-byte-engine";
 import type { Arguments } from "./arguments.js";
 import { escaped, type WalkBudget } from "./io.js";
 
-export type Fields = Record<string, string | number | bigint | null>;
+export type Fields = Record<string, string | Uint8Array | number | bigint | null>;
 
 export function sizeText(size: bigint, args: Arguments): string {
   if (!args.human) return String(size).padStart(11);
@@ -46,16 +47,24 @@ export function metadata(stat: FuseStat | undefined, size: bigint | undefined, a
   return fields;
 }
 
-export function metadataText(fields: Fields, args: Arguments, budget: WalkBudget): string {
-  const parts: string[] = [];
+export function metadataText(fields: Fields, args: Arguments, budget: WalkBudget): string | Uint8Array {
+  const parts: Uint8Array[] = [];
   for (const [key, value] of Object.entries(fields)) {
     if (key === "mode") continue;
+    if (parts.length) parts.push(bytesFrom(" "));
+    if (key === "time" && (typeof value === "string" || value instanceof Uint8Array)) {
+      budget.outputText(value);
+      parts.push(bytesFrom(value));
+      continue;
+    }
     let text = value === null ? "?" : String(value);
     if (key === "inode") text = text.padStart(7);
     else if (key === "dev") text = text.padStart(3);
     else if (key === "user" || key === "group") text = text.padEnd(8);
     else if (key === "size") text = text.padStart(args.human ? 4 : 11);
-    parts.push(escaped(text, budget));
+    parts.push(bytesFrom(escaped(text, budget)));
   }
-  return parts.length ? `[${parts.join(" ")}]  ` : "";
+  if (!parts.length) return "";
+  budget.checkOutput(parts.reduce((size, part) => size + part.length, 4));
+  return concatBytes([bytesFrom("["), ...parts, bytesFrom("]  ")]);
 }

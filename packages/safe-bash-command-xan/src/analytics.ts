@@ -3,6 +3,7 @@ import { unsigned, type Arguments } from "./argv.js";
 import { Budget, XanError } from "./budget.js";
 import { cellText, decimalNumber, emitted, textRow } from "./cells.js";
 import type { RecordRow } from "./csv.js";
+import { readStringLiteral } from "./expression.js";
 import type { InputScope } from "./io.js";
 import { parseSelection, resolveSelection } from "./selector.js";
 import type { Writer } from "./writer.js";
@@ -62,21 +63,33 @@ export async function* analyticRows(args: Arguments, scope: InputScope, budget: 
     }
     const source = args.operand!;
     budget.bound("maxSelectorBytes", await budget.textSize(source)); budget.hold(source.length * 8);
-    const parts: string[] = [];
-    let start = 0, depth = 0, quote = "";
+    const parts: { text: string; operands: string[] }[] = [];
+    let start = 0, operandStart = 0, depth = 0, quote = "";
+    let operands: string[] = [];
     for (let offset = 0; offset <= source.length; offset++) {
       budget.work(); const char = source[offset];
-      if (quote) { if (char === quote) quote = ""; }
-      else if (char === "'" || char === '"') quote = char;
-      else if (char === "(") { depth++; budget.bound("maxSelectorDepth", depth); if (depth > 1) throw new XanError("nested window expressions are unsupported"); }
-      else if (char === ")") { if (--depth < 0) throw new XanError("unbalanced window expression"); }
+      if (quote) {
+        if (char === "\\" && offset + 1 < source.length) { budget.work(); offset++; }
+        else if (char === quote) quote = "";
+      }
+      else if (char === "'" || char === '"' || char === "`") quote = char;
+      else if (char === "(") {
+        depth++; budget.bound("maxSelectorDepth", depth);
+        if (depth > 1) throw new XanError("nested window expressions are unsupported");
+        operandStart = offset + 1;
+      }
+      else if (char === "," && depth === 1 || char === ")") {
+        if (char === ")" && --depth < 0) throw new XanError("unbalanced window expression");
+        budget.hold(32); operands.push(source.slice(operandStart, offset).trim()); operandStart = offset + 1;
+      }
       if (offset === source.length || char === "," && !quote && depth === 0) {
-        budget.add("maxSelectorNodes", 1); budget.hold(64); parts.push(source.slice(start, offset).trim()); start = offset + 1;
+        budget.add("maxSelectorNodes", 1); budget.hold(64);
+        parts.push({ text: source.slice(start, offset).trim(), operands }); start = offset + 1; operands = [];
       }
     }
     if (quote || depth) throw new XanError("unterminated window expression");
     const specs: { name: string; label: string; column?: number; offset: number; fallback: string }[] = [];
-    for (const part of parts) {
+    for (const { text: part, operands } of parts) {
       const open = part.indexOf("("), close = part.lastIndexOf(")");
       if (open < 1 || close < open) throw new XanError("expected a window function call");
       const name = part.slice(0, open).trim();
@@ -91,7 +104,6 @@ export async function* analyticRows(args: Arguments, scope: InputScope, budget: 
         }
         if (!alias) throw new XanError("empty window alias"); label = alias;
       }
-      const operands = part.slice(open + 1, close).split(",").map(value => value.trim());
       const arity = operands.length === 1 && operands[0] === "" ? 0 : operands.length;
       if (name === "row_number" ? arity !== 0 : name === "rolling_sum" ? arity !== 2 : name === "lag" || name === "lead" ? arity < 1 || arity > 3 : arity !== 1) throw new XanError(`invalid arguments for ${name}`);
       let column: number | undefined;
@@ -102,7 +114,11 @@ export async function* analyticRows(args: Arguments, scope: InputScope, budget: 
       const offset = Number(await unsigned(name === "rolling_sum" ? operands[0]! : operands[1] ?? "1", "window offset", budget));
       if (!Number.isSafeInteger(offset) || name === "rolling_sum" && offset < 1) throw new XanError("invalid window offset");
       let fallback = operands[2] ?? "";
-      if (fallback.startsWith("'") && fallback.endsWith("'") || fallback.startsWith('"') && fallback.endsWith('"')) fallback = fallback.slice(1, -1);
+      if (fallback[0] === "'" || fallback[0] === '"' || fallback[0] === "`") {
+        const literal = readStringLiteral(fallback, 0, budget);
+        if (literal.offset !== fallback.length) throw new XanError("expected a window fallback literal");
+        fallback = literal.value;
+      }
       specs.push({ name, label, ...(column === undefined ? {} : { column }), offset, fallback });
     }
     const grouping = options.has("groupby") ? await select(options.get("groupby")!) : [];

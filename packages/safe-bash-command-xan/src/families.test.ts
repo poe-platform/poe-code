@@ -55,6 +55,70 @@ for (const [args, input, stdout] of [
 }
 
 
+test("window lag preserves commas in a quoted fallback", async () => {
+  assert.deepEqual(await run(["window", 'lag(a, 1, "none,missing") as adjacent'], "a\n1\n2\n"), {
+    exitCode: 0, stdout: 'a,adjacent\n1,"none,missing"\n2,1\n', stderr: "",
+  });
+});
+
+for (const name of ["lag", "lead"]) {
+  test(`window ${name} decodes quoted fallback literals without changing input bytes`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const input = new TextEncoder().encode("a\n1\n2\n");
+    await writeFuseFile(fs, "/input.csv", input);
+    try {
+      // Recorded native reference bytes for the first six cases; extra escapes
+      // follow the existing expression language. No native executable is needed.
+      for (const [literal, cell] of [
+        ['"none"', "none"],
+        ['"none,missing"', '"none,missing"'],
+        ['"none(missing)"', "none(missing)"],
+        ['"aucun,β"', '"aucun,β"'],
+        ['"can\'t"', "can't"],
+        [String.raw`"a\"b"`, '"a""b"'],
+        [String.raw`'can\'t,stop'`, '"can\'t,stop"'],
+        [String.raw`"end\\"`, "end\\"],
+        [String.raw`"a\"),b"`, '"a""),b"'],
+        ['"line\\nnext\\r\\t\\0\\`"', '"line\nnext\r\t\0`"'],
+        ["`none,missing`", '"none,missing"'],
+        ['""', ""],
+      ]) {
+        const stdout = name === "lag" ? `a,adjacent\n1,${cell}\n2,1\n` : `a,adjacent\n1,2\n2,${cell}\n`;
+        assert.deepEqual(await run(["window", `${name}(a, 1, ${literal}) as adjacent`, "/input.csv"], "", {}, fs),
+          { exitCode: 0, stdout, stderr: "" }, literal);
+        assert.deepEqual(await readFuseFile(fs, "/input.csv"), input);
+      }
+    } finally { await fs.destroy(); }
+  });
+
+  test(`window ${name} rejects malformed fallback literals`, async () => {
+    for (const literal of ['"missing', String.raw`"missing\"`, "'missing", String.raw`"bad\q"`, '"one" "two"']) {
+      const result = await run(["window", `${name}(a, 1, ${literal}) as adjacent`], "a\n1\n2\n");
+      assert.equal(result.exitCode, 1, literal);
+      assert.equal(result.stdout, "", literal);
+      assert.match(result.stderr, /unterminated window expression|unsupported string escape|expected a window fallback literal/, literal);
+    }
+  });
+}
+
+test("window quoted fallbacks preserve grouped boundaries and multiple expressions", async () => {
+  assert.deepEqual(await run(["window", String.raw`lag(a, 1, "none,missing") as previous, lead(a, 1, "a\"b") as next`, "-g", "group"],
+    "group,a\nx,1\ny,4\nx,2\n"), {
+    exitCode: 0, stderr: "",
+    stdout: 'group,a,previous,next\nx,1,"none,missing",2\ny,4,"none,missing","a""b"\nx,2,1,"a""b"\n',
+  });
+});
+
+test("window quoted fallbacks remain subject to command limits", async () => {
+  const expression = 'lag(a, 1, "none,missing") as previous, lead(a, 1, "none,missing") as next';
+  for (const [limit, value] of [["maxSelectorBytes", 32], ["maxSelectorNodes", 1], ["maxWork", 64], ["maxRetainedBytes", 128]] as const) {
+    const result = await run(["window", expression], "a\n1\n2\n", { [limit]: value });
+    assert.equal(result.exitCode, 1, limit);
+    assert.equal(result.stdout, "", limit);
+    assert.equal(result.stderr, limit === "maxWork" ? "" : `xan window: ${limit} limit exceeded\n`);
+  }
+});
+
 test("bisect reads virtual files, supports exact bounds, and preserves numeric order", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("n,name\n2,a\n10,b\n10,c\n20,d\n"));

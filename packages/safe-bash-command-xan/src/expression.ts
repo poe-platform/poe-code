@@ -11,6 +11,24 @@ export function truthy(value: Value): boolean {
   return Array.isArray(value) ? value.length > 0 : Boolean(value);
 }
 
+export function readStringLiteral(text: string, offset: number, budget: Budget): { value: string; offset: number } {
+  const quote = text[offset++];
+  let value = "";
+  while (offset < text.length && text[offset] !== quote) {
+    budget.work();
+    let char = text[offset++]!;
+    if (char === "\\") {
+      const escaped = text[offset++];
+      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", "0": "\0", "\\": "\\", "'": "'", '"': '"', "`": "`" };
+      if (escaped === undefined || !Object.hasOwn(escapes, escaped)) throw new XanError("unsupported string escape");
+      char = escapes[escaped]!;
+    }
+    value += char;
+  }
+  if (text[offset++] !== quote) throw new XanError("unclosed expression string");
+  return { value, offset };
+}
+
 /** Shared, bounded Moonblade subset. Never executes host JavaScript or IO. */
 export async function expressions(text: string, header: RecordRow | undefined, noHeaders: boolean, budget: Budget, currentColumn?: number, resolveFunction?: FunctionResolver): Promise<Expression[]> {
   budget.bound("maxSelectorBytes", await budget.textSize(text));
@@ -162,20 +180,9 @@ export async function expressions(text: string, header: RecordRow | undefined, n
       offset++; const items = argumentsUntil(']');
       left = row => { hold(items.length * 16); return items.map(item => item(row)); };
     } else if (char === "'" || char === '"' || char === '`') {
-      offset++; let value = "";
-      while (offset < text.length && text[offset] !== char) {
-        budget.work();
-        let c = text[offset++]!;
-        if (c === '\\') {
-          const escaped = text[offset++];
-          const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '0': '\0', '\\': '\\', "'": "'", '"': '"', '`': '`' };
-          if (escaped === undefined || !Object.hasOwn(escapes, escaped)) throw new XanError('unsupported string escape');
-          c = escapes[escaped]!;
-        }
-        value += c;
-      }
-      if (text[offset++] !== char) throw new XanError("unclosed expression string");
-      left = () => value;
+      const literal = readStringLiteral(text, offset, budget);
+      offset = literal.offset;
+      left = () => literal.value;
     } else if (signedLiteral || char !== undefined && (char >= "0" && char <= "9" || char === ".")) {
       const start = offset;
       if (signedLiteral) offset++;

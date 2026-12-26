@@ -317,15 +317,24 @@ export async function render(doc: Document, nodes: Node[], options: Arguments, b
   }
   if (options.output === "plain") {
     const pieces: string[] = [];
+    let previousInline = false;
     const walk = async (n: Node): Promise<void> => {
       await budget.cooperate();
       const value = plain(n.inline) || n.text;
-      if (value) pieces.push(value);
-      for (const row of n.rows ?? []) pieces.push(join(row.map(plain).filter(Boolean), " "));
+      if (value) {
+        if (pieces.length && (!previousInline || n.kind !== "inline")) pieces.push("\n\n");
+        pieces.push(value);
+        previousInline = n.kind === "inline";
+      }
+      for (const row of n.rows ?? []) {
+        if (pieces.length) pieces.push("\n\n");
+        pieces.push(join(row.map(plain).filter(Boolean), " "));
+        previousInline = false;
+      }
       for (const child of n.children) await walk(child);
     };
     for (const n of nodes) await walk(n);
-    const raw = join(pieces, "\n\n"), parts: string[] = [];
+    const raw = join(pieces), parts: string[] = [];
     budget.charge("retainedBytes", raw.length * 2);
     let pending = 0;
     for (const line of raw.split("\n")) {

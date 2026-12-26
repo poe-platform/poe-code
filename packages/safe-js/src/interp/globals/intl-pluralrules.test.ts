@@ -4,7 +4,7 @@ import { run } from "../../run.js";
 import { Budget } from "../budget.js";
 import { serialize, type RuntimeSnapshotValue } from "../../snapshot/serialize.js";
 import { restore } from "../../snapshot/restore.js";
-import { isSandboxClosure, measureSandboxData } from "../values.js";
+import { deepCopyFromSandbox, isSandboxClosure, measureSandboxData } from "../values.js";
 import { dump } from "../../dump.js";
 import { restore as restoreRun } from "../../restore.js";
 
@@ -48,7 +48,9 @@ it.each([
 it("accounts for private plural options after removal of the guest prototype", async () => {
   const result = await run("const f=new Intl.PluralRules('en');const options=f.resolvedOptions();Object.setPrototypeOf(f,null);return [f,options]");
   if (!result.ok || !Array.isArray(result.returnValue)) throw new Error("Missing plural result");
-  expect(measureSandboxData([result.returnValue[0]])).toBe(1 + measureSandboxData([result.returnValue[1]]));
+  // Private options retain data; the public result additionally retains its realm prototypes.
+  const options = deepCopyFromSandbox(result.returnValue[1]);
+  expect(measureSandboxData([result.returnValue[0]])).toBe(1 + measureSandboxData([options]));
 });
 
 it("retains exact integer and decimal plural operands", async () => {

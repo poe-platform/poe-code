@@ -9,7 +9,7 @@ import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { sandboxString } from "../string-coercion.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.Collator.supportedLocalesOf;
 
@@ -66,7 +66,7 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
         const source = intlOptionsObject(options, budget);
         const option = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = option === undefined ? undefined : await convertIntlOption(option, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -77,7 +77,7 @@ export function createCollatorConstructor(realmBudget: Budget): SandboxClosure {
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...collatorState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...collatorState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true },
     compare: { get: accessorAdapter(createSandboxClosure({

@@ -55,7 +55,9 @@ export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
           budget.visitNode(Math.min(text.length, length));
           budget.provisionDataUsage(6)();
           const { read, written } = encoder.encodeInto(text, nativeTypedArrayView(destination) as Uint8Array);
-          return { read, written };
+          const result = { read, written };
+          setSandboxPrototype(result, getSandboxPrototype(result, budget), budget);
+          return result;
         }
         // Count UTF-8 bytes before allocating; lone surrogates encode as U+FFFD.
         let length = 0;

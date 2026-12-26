@@ -7,7 +7,7 @@ import { createSandboxListFormat, formatList, listFormatState } from "../intl-li
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult, type SandboxIterator } from "../iteration.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.ListFormat.supportedLocalesOf;
 const optionTypes = [
@@ -57,7 +57,7 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -68,7 +68,7 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...listFormatState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...listFormatState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true }
   });
@@ -103,7 +103,7 @@ export function createListFormatConstructor(realmBudget: Budget): SandboxClosure
               checkpoint(strings, value.length + 1);
             }
           }
-          return allocateProducedSandboxValue(formatList(receiver, strings, method === "formatToParts"), budget);
+          return allocateIntrinsicData(formatList(receiver, strings, method === "formatToParts"), budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true });

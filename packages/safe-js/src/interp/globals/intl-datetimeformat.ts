@@ -10,7 +10,7 @@ import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { sandboxNumber } from "../string-coercion.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.DateTimeFormat.supportedLocalesOf;
 
@@ -25,7 +25,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
       const release = retainValues(budget, () => [context?.thisValue, value]);
       try {
         value = input === undefined ? await now.call([], context) as number : isTemporalDateTimeInput(input) ? input : await sandboxNumber(input, budget, context);
-        return allocateProducedSandboxValue(formatDateTimeValue(context?.thisValue, "format", [value]), budget);
+        return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, "format", [value]), budget);
       } finally { release(); }
     }
   });
@@ -66,7 +66,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -77,7 +77,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...dateTimeFormatState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...dateTimeFormatState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true },
     format: { get: accessorAdapter(createSandboxClosure({
@@ -108,7 +108,7 @@ export function createDateTimeFormatConstructor(realmBudget: Budget, now: Sandbo
         try {
           values.push(!range && first === undefined ? await now.call([], context) as number : isTemporalDateTimeInput(first) ? first : await sandboxNumber(first, budget, context));
           if (range) values.push(isTemporalDateTimeInput(second) ? second : await sandboxNumber(second, budget, context));
-          return allocateProducedSandboxValue(formatDateTimeValue(context?.thisValue, method, values), budget);
+          return allocateIntrinsicData(formatDateTimeValue(context?.thisValue, method, values), budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true });

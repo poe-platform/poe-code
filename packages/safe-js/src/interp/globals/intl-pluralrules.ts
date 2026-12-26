@@ -7,7 +7,7 @@ import { numberFormatValue } from "../intl-numberformat.js";
 import { readIntlDigitOptions } from "../intl-digit-options.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.PluralRules.supportedLocalesOf;
 const optionTypes = [
@@ -57,7 +57,7 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -69,7 +69,7 @@ export function createPluralRulesConstructor(realmBudget: Budget): SandboxClosur
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const options = pluralRulesState(context?.thisValue).options;
-        return allocateProducedSandboxValue({ ...options, pluralCategories: [...options.pluralCategories as string[]] }, budget);
+        return allocateIntrinsicData({ ...options, pluralCategories: [...options.pluralCategories as string[]] }, budget);
       }
     }), writable: true, configurable: true }
   });

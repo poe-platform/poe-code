@@ -9,7 +9,7 @@ import { canonicalizeGuestLocales, convertIntlOption, intlOptionsObject, readInt
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxValue } from "../values.js";
 
 const supportedLocalesOf = Intl.NumberFormat.supportedLocalesOf;
 
@@ -24,7 +24,7 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
       const release = retainValues(budget, () => [context?.thisValue, value]);
       try {
         value = await numberFormatValue(input, budget, context);
-        return allocateProducedSandboxValue(formatNumberValue(context?.thisValue, "format", [value], budget), budget);
+        return allocateIntrinsicData(formatNumberValue(context?.thisValue, "format", [value], budget), budget);
       } finally { release(); }
     }
   });
@@ -65,7 +65,7 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -76,7 +76,7 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...numberFormatState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...numberFormatState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true },
     format: { get: accessorAdapter(createSandboxClosure({
@@ -107,7 +107,7 @@ export function createNumberFormatConstructor(realmBudget: Budget): SandboxClosu
         try {
           values.push(await numberFormatValue(first, budget, context));
           if (range) values.push(await numberFormatValue(second, budget, context));
-          return allocateProducedSandboxValue(formatNumberValue(context?.thisValue, method, values, budget), budget);
+          return allocateIntrinsicData(formatNumberValue(context?.thisValue, method, values, budget), budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true });

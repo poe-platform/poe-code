@@ -8,7 +8,7 @@ import { formatDurationParts } from "../intl-duration-parts.js";
 import { createSandboxDurationFormat, durationFormatState, type DurationSettings } from "../intl-durationformat.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.NumberFormat.supportedLocalesOf;
 
@@ -49,7 +49,7 @@ export function createDurationFormatConstructor(realmBudget: Budget): SandboxClo
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -60,7 +60,7 @@ export function createDurationFormatConstructor(realmBudget: Budget): SandboxClo
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...durationFormatState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...durationFormatState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true }
   });
@@ -76,7 +76,7 @@ export function createDurationFormatConstructor(realmBudget: Budget): SandboxClo
           const record = await readDurationRecord(input, budget, context);
           budget.visitNode(100);
           const parts = formatDurationParts(settings, record, settings.separator);
-          return allocateProducedSandboxValue(method === "format" ? parts.map(part => part.value).join("") : parts, budget);
+          return allocateIntrinsicData(method === "format" ? parts.map(part => part.value).join("") : parts, budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true });

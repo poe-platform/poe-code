@@ -796,6 +796,19 @@ export function allocateProducedSandboxValue(value: SandboxValue, budget: Budget
   return value;
 }
 
+// Native Intl results contain only newly created ordinary records and arrays.
+// Record their realm before they can be inspected by a different execution.
+export function allocateIntrinsicData(value: SandboxValue, budget: Budget): SandboxValue {
+  const pending = [value];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object") continue;
+    setSandboxPrototype(current, getSandboxPrototype(current, budget), budget);
+    for (const child of Object.values(current)) pending.push(child);
+  }
+  return allocateProducedSandboxValue(value, budget);
+}
+
 export type StructuredCloneRequest = { descriptor: PropertyDescriptor; receiver: SandboxValue } | { stringValue: SandboxValue };
 const structuredCloneErrorNames = ["Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"] as const;
 

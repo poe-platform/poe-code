@@ -3,7 +3,7 @@ import { getFunctionRealmPrototype } from "../function-realm.js";
 import { accessorAdapter, readPropertyDescriptor } from "../accessors.js";
 import { buildLocaleTag, createSandboxLocale, localeMember, localeTag } from "../intl-locale.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
 export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
@@ -41,7 +41,7 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
         const receiver = context?.thisValue;
         const result = name === "toString" ? localeTag(receiver) : localeMember(receiver, name);
         if (name === "maximize" || name === "minimize") return create(result as string, budget);
-        return allocateProducedSandboxValue(result, budget);
+        return allocateIntrinsicData(result, budget);
       }
     });
     Object.defineProperty(prototype, name, getter

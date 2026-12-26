@@ -7,7 +7,7 @@ import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsi
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.Segmenter.supportedLocalesOf;
 const optionTypes = [
@@ -59,7 +59,7 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -70,7 +70,7 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
       call: (_args, context) => {
         const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
-        return allocateProducedSandboxValue({ ...segmenterState(context?.thisValue).options }, budget);
+        return allocateIntrinsicData({ ...segmenterState(context?.thisValue).options }, budget);
       }
     }), writable: true, configurable: true },
     segment: { value: createSandboxClosure({
@@ -100,7 +100,7 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       try {
         const number = await sandboxNumber(input, budget, context);
         const index = Number.isNaN(number) ? 0 : Math.trunc(number);
-        return allocateProducedSandboxValue(containingSegment(receiver, index, false, budget), budget);
+        return allocateIntrinsicData(containingSegment(receiver, index, false, budget), budget);
       } finally { release(); }
     }
   });
@@ -122,7 +122,7 @@ export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure 
       const receiver = context?.thisValue;
       const state = segmentState(receiver, true);
       const value = containingSegment(receiver, state.index!, true, budget);
-      return allocateProducedSandboxValue({ value, done: value === undefined }, budget);
+      return allocateIntrinsicData({ value, done: value === undefined }, budget);
     }
   });
   Object.defineProperties(segmentsPrototype, {

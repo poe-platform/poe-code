@@ -30,7 +30,7 @@ let intrinsicKinds: Map<string, { callable: boolean; constructible: boolean }> |
 const objectKinds = ["object", "array", "map", "set", "float32array", "typedarray", "arraybuffer", "sharedarraybuffer", "dataview",
   "arguments", "guest-arguments", "boxed", "date", "regex-object", "module-namespace", "raw-json", "guest-proxy", "guest-proxy-revoker",
   "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver",
-  "aggregate-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
+  "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor", "intrinsic", "bound-function", "promise-resolver",
   "pending-promise", "promise-reaction", "guest-function", "guest-class", "guest-generator", "mapped-arguments",
   "guest-temporal-plain-year-month", "guest-temporal-plain-month-day", "guest-temporal-zoned-date-time", "guest-temporal-plain-date", "guest-temporal-plain-date-time", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-temporal-instant", "guest-temporal-duration", "guest-temporal-plain-time", "guest-locale", "guest-listformat", "guest-pluralrules",
   "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator",
@@ -62,7 +62,7 @@ function targetFlags(node: Record<string, unknown>): { callable: boolean; constr
   if (node.kind === "guest-function" || node.kind === "host-function" || node.kind === "module-function") return { callable: true };
   if (node.kind === "guest-class") return { callable: true, constructible: true };
   return { callable: ["guest-proxy-revoker", "async-generator-handler", "async-function-handler",
-    "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "adoption-resolver", "capability-executor",
+    "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "adoption-resolver", "capability-executor",
     "promise-resolver"].includes(String(node.kind)), constructible: false };
 }
 
@@ -216,7 +216,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "finally-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -327,7 +327,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const callable = (value: unknown) => {
     if (absent(value)) return;
-    const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
+    const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "finally-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);
     if (target.kind === "guest-proxy" && target.callable !== true)
       throw new TypeError("Guest accessor Proxy is not callable.");
     if (target.kind === "intrinsic" && intrinsicCatalogue().get(String(target.id))?.callable !== true)
@@ -501,6 +501,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         (aggregate.method === "all" && node.action !== "fulfilled") ||
         (aggregate.method === "any" && node.action !== "rejected") || aggregate.method === "race")
       throw new TypeError("Invalid promise aggregate handler action.");
+  } else if (node.kind === "finally-handler") {
+    fields(node, ["kind", "action", "handler", "state"]);
+    if (node.action !== "fulfilled" && node.action !== "rejected") throw new TypeError("Invalid finally handler action.");
+    const handler = record(node.handler);
+    if (handler.kind === "callback") {
+      fields(handler, ["kind", "callback", "constructor", "prototype"]);
+      if (absent(handler.callback) || absent(handler.constructor)) throw new TypeError("Missing finally callback or constructor.");
+      callable(handler.callback);
+      callable(handler.constructor);
+      reference(handler.prototype);
+    } else if (handler.kind === "value") {
+      fields(handler, ["kind", "value"]);
+    } else throw new TypeError("Invalid finally handler kind.");
+    state(node.state);
   } else if (node.kind === "promise-adoption") {
     fields(node, ["kind", "owner", "source"]);
     const owner = reference(node.owner, ["pending-promise"]);

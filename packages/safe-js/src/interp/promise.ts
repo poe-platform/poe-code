@@ -18,7 +18,7 @@ import { captureJobAttribution, runPromiseJob } from "./jobs.js";
 import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
-import { promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
+import { promiseFinallyHandlers, type PromiseFinallyHandler, promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
 import { thenableContinuations, thenableResolvers, thenableStates, type ThenableContinuation } from "./promise-continuations.js";
 import { trackPromiseContinuation, promiseAdoptions, promiseAdoptionBridges, promiseAdoptionResolvers, promiseAggregateHandlers, promiseAggregateStates, promiseAggregateEntries, type PromiseAggregateState, type PromiseAggregateEntry, type PromiseAdoptionBridge, type PromiseContinuation } from "./promise-continuations.js";
 import {
@@ -563,54 +563,8 @@ function getPromisePrototype(budget: Budget): SandboxObject {
           if (!isSandboxClosure(then))
             throw new TypeError("Promise.finally requires a callable then.");
           const handlers = isSandboxClosure(onFinally)
-            ? (["fulfilled", "rejected"] as const).map((state) =>
-                createSandboxClosure({
-                  sandbox: true,
-                  name: "",
-                  length: 1,
-                  retainedValues: () => [onFinally, constructor],
-                  call: async ([value]) => {
-                    const result = await callPromiseClosure(
-                      onFinally,
-                      [],
-                      undefined,
-                      budget,
-                      context
-                    );
-                    let pending: SandboxValue;
-                    const actualConstructor = isSandboxPromise(result)
-                      ? await readPromiseProperty(result, "constructor", prototype, budget, context)
-                      : undefined;
-                    if (isSandboxPromise(result) && actualConstructor === constructor) {
-                      pending = result;
-                    } else if (constructor === intrinsicPromiseConstructors.get(budget)) {
-                      pending = createSandboxPromise(resolveSandboxValue(result, { budget, context }));
-                      setSandboxPrototype(pending, prototype, budget);
-                    } else {
-                      pending = await settleConstructedPromise(constructor, result, "fulfilled", budget, context);
-                    }
-                    const cleanupThen = await readPromiseProperty(pending, "then", prototype, budget, context);
-                    if (!isSandboxClosure(cleanupThen))
-                      throw new TypeError("Promise cleanup requires a callable then.");
-                    return callPromiseClosure(
-                      cleanupThen,
-                      [
-                        createSandboxClosure({
-                          sandbox: true,
-                          retainedValues: () => [value],
-                          call: () => {
-                            if (state === "rejected") throw value;
-                            return value;
-                          }
-                        })
-                      ],
-                      pending,
-                      budget,
-                      context
-                    );
-                  }
-                })
-              )
+            ? (["fulfilled", "rejected"] as const).map(action =>
+                createPromiseFinallyHandler({kind: "callback", action, callback: onFinally, constructor, prototype}, budget, context))
             : [onFinally, onFinally];
           if (guestProxyStates.has(then)) return callGuestProxy(then, handlers, budget, context, target);
           return then.call(handlers, {
@@ -640,6 +594,45 @@ function getPromisePrototype(budget: Budget): SandboxObject {
   }
   promisePrototypes.set(budget, prototype);
   return prototype;
+}
+
+export function createPromiseFinallyHandler(state: PromiseFinallyHandler, budget: Budget, context?: SandboxCallContext): SandboxClosure {
+  const handler = state.kind === "value"
+    ? createSandboxClosure({
+        sandbox: true, guest: true, name: "", length: 0,
+        retainedValues: () => [state.value],
+        call: () => {
+          if (state.action === "rejected") throw state.value;
+          return state.value;
+        }
+      })
+    : createSandboxClosure({
+        sandbox: true, guest: true, name: "", length: 1,
+        retainedValues: () => [state.callback, state.constructor, state.prototype],
+        call: async ([value], caller) => {
+          const callContext = context ?? caller;
+          const result = await callPromiseClosure(state.callback, [], undefined, budget, callContext);
+          let pending: SandboxValue;
+          const actualConstructor = isSandboxPromise(result)
+            ? await readPromiseProperty(result, "constructor", state.prototype, budget, callContext)
+            : undefined;
+          if (isSandboxPromise(result) && actualConstructor === state.constructor) {
+            pending = result;
+          } else if (state.constructor === intrinsicPromiseConstructors.get(budget)) {
+            const capability = createPendingPromiseCapability(budget, callContext);
+            pending = capability.promise;
+            await capability.resolve.call([result], callContext);
+          } else {
+            pending = await settleConstructedPromise(state.constructor, result, "fulfilled", budget, callContext);
+          }
+          const then = await readPromiseProperty(pending, "then", state.prototype, budget, callContext);
+          if (!isSandboxClosure(then)) throw new TypeError("Promise cleanup requires a callable then.");
+          return callPromiseClosure(then,
+            [createPromiseFinallyHandler({kind: "value", action: state.action, value}, budget)], pending, budget, callContext);
+        }
+      });
+  promiseFinallyHandlers.set(handler, state);
+  return handler;
 }
 
 function readPromiseReceiverProperty(

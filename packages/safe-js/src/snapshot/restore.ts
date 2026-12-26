@@ -92,12 +92,12 @@ import { iteratorHelperStates } from "../interp/iterator-helper.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
 import { promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions } from "../interp/promise-resolvers.js";
-import { createPendingPromiseCapability, pendingPromiseRejectors, attachPendingPromiseReaction, createPromiseAdoptionBridge, createPromiseAggregateHandler } from "../interp/promise.js";
+import { createPendingPromiseCapability, pendingPromiseRejectors, attachPendingPromiseReaction, createPromiseAdoptionBridge, createPromiseAggregateHandler, createPromiseFinallyHandler } from "../interp/promise.js";
 import { promiseAggregateStates, promiseAggregateEntries, linkPromiseAggregateProducer, type PromiseAggregateState } from "../interp/promise-continuations.js";
 import { createPromiseCapabilityExecutor } from "../interp/promise.js";
 import { createThenableBridge } from "../interp/promise.js";
 import { thenableContinuations } from "../interp/promise-continuations.js";
-import type { PromiseCapabilityExecutorState } from "../interp/promise-continuations.js";
+import type { PromiseCapabilityExecutorState, PromiseFinallyHandler } from "../interp/promise-continuations.js";
 import { promiseAdoptionBridges, promiseContinuations, trackPromiseContinuation, type PromiseContinuation } from "../interp/promise-continuations.js";
 import { SandboxJobQueue, runPromiseJob } from "../interp/jobs.js";
 import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
@@ -1513,6 +1513,31 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     const handler = createPromiseAggregateHandler(entry, serialized.action, state.budget);
     state.heapValueById.set(id, handler);
     state.initializeIterators.push(() => {
+      const objectState = serialized.state;
+      if (objectState.prototype !== undefined)
+        setSandboxPrototype(handler, deserializeValue(objectState.prototype, state) as object | null, state.budget);
+      restorePropertyDescriptors(materializeFunctionProperties(handler), objectState.properties,
+        value => deserializeValue(value as SerializedSnapshotValue, state));
+      if (objectState.privateElements !== undefined) privateElements.set(handler,
+        restorePrivateElements(objectState.privateElements, value => deserializeValue(value, state) as SandboxValue));
+    });
+    return handler;
+  }
+  if (serialized.kind === "finally-handler") {
+    const captured = {kind: serialized.handler.kind, action: serialized.action} as PromiseFinallyHandler;
+    const handler = createPromiseFinallyHandler(captured, state.budget);
+    state.heapValueById.set(id, handler);
+    state.initializeIterators.push(() => {
+      if (serialized.handler.kind === "value") {
+        Object.assign(captured, {value: deserializeValue(serialized.handler.value, state)});
+      } else {
+        const callback = deserializeValue(serialized.handler.callback, state);
+        const constructor = deserializeValue(serialized.handler.constructor, state);
+        const prototype = deserializeValue(serialized.handler.prototype, state);
+        if (!isSandboxClosure(callback) || !isSandboxClosure(constructor) || constructor.construct === undefined ||
+            prototype === null || typeof prototype !== "object") throw new TypeError("Invalid finally callback state.");
+        Object.assign(captured, {callback, constructor, prototype});
+      }
       const objectState = serialized.state;
       if (objectState.prototype !== undefined)
         setSandboxPrototype(handler, deserializeValue(objectState.prototype, state) as object | null, state.budget);

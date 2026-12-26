@@ -45,6 +45,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const variable = (value: unknown, name?: unknown): boolean => {
     if (shellValue(value)) return true;
     if (record(value) && value.kind === 'unset') return Object.keys(value).length === 1;
+    if (record(value) && value.kind === 'line') return name === 'LINENO' && Object.keys(value).length === 2 && typeof value.value === 'string' && decimal(value.value) && String(Number(value.value)) === value.value && integer(Number(value.value));
     if (!record(value) || value.kind !== 'indexed' && value.kind !== 'associative' || !Array.isArray(value.elements)) return false;
     if (value.callStack !== undefined && (value.callStack !== true || value.kind !== 'indexed' || name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO')) return false;
     if (value.unassigned !== undefined && (value.unassigned !== true || value.elements.length !== 0)) return false;
@@ -314,7 +315,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 173 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 174 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();

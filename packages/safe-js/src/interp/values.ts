@@ -92,7 +92,7 @@ import {
 } from "./cancel.js";
 import { parseRegex, type RegexPattern } from "./regex/parse.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
-import { sandboxErrorTypes } from "../error/shape.js";
+import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
 import { dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
@@ -2343,14 +2343,57 @@ function* copyToSandboxNode(
     return copy;
   }
 
+  if (!state.structuredClone && nodeTypes.isNativeError(value)) {
+    const existing = state.seen.get(value);
+    if (existing !== undefined) return existing;
+    let name: string | undefined;
+    let errorType: SandboxErrorName = "Error";
+    let prototype: object | null = Object.getPrototypeOf(value);
+    let prototypeDepth = 0;
+    while (prototype !== null && !nodeTypes.isProxy(prototype)) {
+      assertSandboxDataDepth(++prototypeDepth);
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, "name");
+      if (typeof descriptor?.value === "string") {
+        name ??= descriptor.value;
+        const known = sandboxErrorNames.find(entry => entry === descriptor.value);
+        if (known !== undefined) {errorType = known; break;}
+      }
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    const copy: SandboxObject = {};
+    state.seen.set(value, copy);
+    sandboxErrorTypes.set(copy, errorType);
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      // V8 can expose stack as a lazy accessor. Import diagnostics without
+      // invoking host accessors or its prepareStackTrace hook.
+      if (key === "stack" && !("value" in descriptor)) continue;
+      if (!("value" in descriptor)) throw new TypeError("Error accessor properties cannot be copied as data.");
+      if (typeof key === "string") state.compilation?.owner?.budget.allocateString(key);
+      else if (key.description !== undefined) state.compilation?.owner?.budget.allocateString(key.description);
+      Object.defineProperty(copy, key, {...descriptor,
+        value: yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), cloneSandboxCollections, depth + 1)});
+    }
+    const defaults = {enumerable: true, writable: !Object.isFrozen(value), configurable: !Object.isSealed(value)};
+    if (!Object.hasOwn(copy, "name")) Object.defineProperty(copy, "name", {...defaults, value: name ?? errorType});
+    if (!Object.hasOwn(copy, "message")) Object.defineProperty(copy, "message", {...defaults, value: ""});
+    if (!Object.hasOwn(copy, "stack")) {
+      const diagnosticName = typeof copy.name === "string" ? copy.name : name ?? errorType;
+      Object.defineProperty(copy, "stack", {...defaults,
+        value: typeof copy.message === "string" && copy.message !== "" ? `${diagnosticName}: ${copy.message}` : diagnosticName});
+    }
+    if (!Object.isExtensible(value)) Object.preventExtensions(copy);
+    return copy;
+  }
+
   if (cloneSandboxCollections && !state.structuredClone && typeof value === "object" && value !== null &&
-      sandboxErrorTypes.has(value) && hasExplicitSandboxPrototype(value)) {
+      sandboxErrorTypes.has(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
     const copy = createPlainObject(Object.getPrototypeOf(value) === null);
     state.seen.set(value, copy);
     sandboxErrorTypes.set(copy, sandboxErrorTypes.get(value)!);
-    setSandboxPrototype(copy, getSandboxPrototype(value));
+    if (hasExplicitSandboxPrototype(value)) setSandboxPrototype(copy, getSandboxPrototype(value));
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key === "symbol" && internalSymbols.has(key)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
@@ -2764,17 +2807,17 @@ function* copyFromSandboxNode(
   }
 
   assertNativeProxyCopyable(value);
-  if (sandboxErrorTypes.has(value) && hasExplicitSandboxPrototype(value)) {
-    const prototype = getSandboxPrototype(value);
-    let nativePrototype: object | null = null;
-    if (prototype !== null) {
+  if (sandboxErrorTypes.has(value)) {
+    const nativePrototypes: Record<string, object> = {
+      Error: Error.prototype, TypeError: TypeError.prototype, RangeError: RangeError.prototype,
+      ReferenceError: ReferenceError.prototype, SyntaxError: SyntaxError.prototype,
+      URIError: URIError.prototype, EvalError: EvalError.prototype, AggregateError: AggregateError.prototype,
+      SuppressedError: NativeSuppressedError.prototype
+    };
+    const prototype = hasExplicitSandboxPrototype(value) ? getSandboxPrototype(value) : undefined;
+    let nativePrototype: object | null = prototype === null ? null : nativePrototypes[sandboxErrorTypes.get(value)!] ?? Error.prototype;
+    if (prototype !== null && prototype !== undefined) {
       const identity = getIntrinsicIdentity(prototype);
-      const nativePrototypes: Record<string, object> = {
-        Error: Error.prototype, TypeError: TypeError.prototype, RangeError: RangeError.prototype,
-        ReferenceError: ReferenceError.prototype, SyntaxError: SyntaxError.prototype,
-        URIError: URIError.prototype, EvalError: EvalError.prototype, AggregateError: AggregateError.prototype,
-        SuppressedError: NativeSuppressedError.prototype
-      };
       const path = identity === undefined ? [] : JSON.parse(identity) as unknown[];
       if (path.length !== 2 || typeof path[0] !== "string" || path[1] !== "prototype" || !Object.hasOwn(nativePrototypes, path[0]))
         throw new TypeError("Custom Error prototype links cannot be copied as data.");

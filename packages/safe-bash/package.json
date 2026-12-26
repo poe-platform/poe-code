@@ -460,21 +460,21 @@
           "portable": true
         },
         "safe-bash-command-xq": {
-          "version": "0.0.33",
+          "version": "0.0.35",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.50",
+            "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.67",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
+            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.89",
             "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.49"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.50",
+            "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.67",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.63",
+            "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.89",
             "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.49"
           },
           "portable": true
@@ -4937,7 +4937,7 @@
     "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.68",
     "tsx": "^4.23.12",
     "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.47",
-    "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.33",
+    "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.35",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.37",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.41",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.44",

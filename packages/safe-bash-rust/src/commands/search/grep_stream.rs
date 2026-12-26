@@ -102,7 +102,7 @@ struct Records<'a> {
 }
 
 impl Records<'_> {
-    fn prefix(&self, cfg: &GrepConfig, number: usize, offset: usize, sep: char) -> String {
+    fn prefix(&self, cfg: &GrepConfig, number: usize, offset: usize, sep: char) -> Vec<u8> {
         let mut s = String::new();
         if self.named {
             s.push_str(self.label);
@@ -117,7 +117,7 @@ impl Records<'_> {
         if !s.is_empty() && cfg.initial_tab {
             s.push('\t');
         }
-        s
+        stream_string_to_bytes(&s)
     }
 
     fn batch(
@@ -233,7 +233,7 @@ impl Records<'_> {
                     *group = true;
                     while let Some((n, off, prev, highlights)) = self.before.pop_front() {
                         if !cfg.only_matching {
-                            out.piece(self.prefix(cfg, n, off, '-').as_bytes())?;
+                            out.piece(&self.prefix(cfg, n, off, '-'))?;
                             out.record(&prev, &highlights)?;
                             out.piece(&[self.delimiter])?;
                         }
@@ -256,7 +256,7 @@ impl Records<'_> {
                             }
                             return Ok(false);
                         }
-                        out.piece(self.prefix(cfg, self.number, offset + a, ':').as_bytes())?;
+                        out.piece(&self.prefix(cfg, self.number, offset + a, ':'))?;
                         let highlight = [(0, b - a)];
                         out.record(&line[a..b], if self.color { &highlight } else { &[] })?;
                         out.piece(&[self.delimiter])?;
@@ -273,14 +273,14 @@ impl Records<'_> {
                         out.bytes.extend_from_slice(line);
                         out.bytes.push(self.delimiter);
                     } else {
-                        out.piece(self.prefix(cfg, self.number, offset, ':').as_bytes())?;
+                        out.piece(&self.prefix(cfg, self.number, offset, ':'))?;
                         out.record(line, if self.color { &spans } else { &[] })?;
                         out.piece(&[self.delimiter])?;
                     }
                 }
             } else if self.after > 0 && !self.binary {
                 if !cfg.only_matching {
-                    out.piece(self.prefix(cfg, self.number, offset, '-').as_bytes())?;
+                    out.piece(&self.prefix(cfg, self.number, offset, '-'))?;
                     out.record(line, if self.color { &spans } else { &[] })?;
                     out.piece(&[self.delimiter])?;
                 }

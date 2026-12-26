@@ -1,3 +1,4 @@
+import "./grep-filename-bytes.wasm.test.mjs";
 import "./pdffonts-appearances.wasm.test.mjs";
 import "./command-limits.wasm.test.mjs";
 import "./split-large-counts.wasm.test.mjs";

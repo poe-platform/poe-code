@@ -80,6 +80,38 @@ fn native_stashes_list_and_resolve_newest_first() {
 }
 
 #[test]
+fn stash_pretty_and_oneline_match_native_output() {
+    let fs = repository();
+    let original_log = fs.read_str(LOG).unwrap();
+    let latest = original_log.lines().last().unwrap();
+    // Native Git 2.56.1 output for the recorded fixture's single latest entry.
+    fs.write_str(LOG, &format!("{latest}\n"));
+    for (options, expected) in [
+        (vec![], "stash@{0}: On main: fifth beta\n"),
+        (vec!["--pretty=format:%gd"], "stash@{0}"),
+        (vec!["--pretty=tformat:%gd"], "stash@{0}\n"),
+        (vec!["--oneline"], "ee484b3 refs/stash@{0}: On main: fifth beta\n"),
+        (vec!["--pretty=oneline"], "ee484b38c83b7323405604f60a89136ccb42dfe8 refs/stash@{0}: On main: fifth beta\n"),
+        (vec!["--format=%gd"], "stash@{0}\n"),
+        (vec!["--format=%h %s"], "ee484b3 On main: fifth beta\n"),
+        (vec!["--oneline", "--pretty=format:%gd"], "stash@{0}"),
+        (vec!["--pretty=format:%gd", "--oneline"], "ee484b3 refs/stash@{0}: On main: fifth beta\n"),
+    ] {
+        let mut args = vec!["stash", "list"];
+        args.extend(options);
+        assert_eq!(git(&fs, &args), expected, "{args:?}");
+    }
+    fs.write_str(LOG, &original_log);
+    assert_eq!(git(&fs, &["stash", "list", "-2", "--pretty=format:%gd"]), "stash@{0}\nstash@{1}");
+    assert_eq!(git(&fs, &["stash", "list", "-2", "--pretty=tformat:%gd"]), "stash@{0}\nstash@{1}\n");
+    assert_eq!(git(&fs, &["stash", "list", "--skip=1", "-1", "--oneline"]), "8ba8f7e refs/stash@{1}: On main: fourth café\n");
+    fs.write_str(LOG, "");
+    for option in ["--pretty=format:%gd", "--pretty=tformat:%gd", "--pretty=oneline", "--oneline"] {
+        assert_eq!(git(&fs, &["stash", "list", option]), "");
+    }
+}
+
+#[test]
 fn stash_identity_filters_preserve_selectors_and_limit_matching_entries() {
     let fs = repository();
     let original_log = fs.read_str(LOG).unwrap();

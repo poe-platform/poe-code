@@ -2507,6 +2507,7 @@ pub fn execute_git_cli_with_input(
         "stash" => {
             if sub_args.first() == Some(&"list") {
                 let mut format = None;
+                let mut abbrev = false;
                 let mut count = usize::MAX;
                 let mut skip = 0;
                 let mut since = None;
@@ -2525,8 +2526,13 @@ pub fn execute_git_cli_with_input(
                             return CliResult::err(129, "error: --format requires a value\n");
                         };
                         format = Some(value);
-                    } else if let Some(value) = arg.strip_prefix("--format=") {
+                    } else if let Some(value) = arg.strip_prefix("--format=")
+                        .or_else(|| arg.strip_prefix("--pretty="))
+                    {
                         format = Some(value);
+                    } else if arg == "--oneline" {
+                        format = Some("oneline");
+                        abbrev = true;
                     } else if matches!(arg.split('=').next(), Some("--since" | "--until")) {
                         let (name, value) = if let Some(pair) = arg.split_once('=') {
                             pair
@@ -2686,7 +2692,10 @@ pub fn execute_git_cli_with_input(
                         continue;
                     }
                     let message = entry.split_once('\t').map_or("", |(_, message)| message);
-                    if let Some(format) = format {
+                    if format == Some("oneline") {
+                        let oid = &commit.as_ref().unwrap().oid;
+                        out.push_str(&format!("{} refs/stash@{{{index}}}: {message}\n", if abbrev { &oid[..7] } else { oid }));
+                    } else if let Some(format) = format {
                         let terminate = !format.starts_with("format:");
                         let template = format.strip_prefix("format:")
                             .or_else(|| format.strip_prefix("tformat:"))

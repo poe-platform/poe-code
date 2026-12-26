@@ -9,7 +9,7 @@ import { sha256, sourceProvenance } from "./provenance.js";
 import { countEntries, aggregateReports } from "./report.js";
 import { createTest262Executor, WORKER_STARTUP_TIMEOUT_MS } from "./isolate.js";
 
-export const TEST262_REVISION = "419d3e0a2273ba01a3bfcbec423f2801425b8e93";
+export const TEST262_REVISION = "3bdf15a6e251c469fea90cc613486b84272785a7";
 export type CorpusEntry = { filename: string; sourceHash?: string } & (
   Awaited<ReturnType<typeof executeTest262>> |
   { kind: "metadata-error" | "execution-error"; message: string }

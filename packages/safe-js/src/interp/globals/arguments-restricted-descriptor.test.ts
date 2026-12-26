@@ -16,7 +16,7 @@ it.each([
     let error;try{d.get()}catch(e){error=e.name}
     return [d.get===d.set,d.get===f,d.enumerable,d.configurable,error];})()`;
   return expect(run(source)).resolves.toMatchObject({
-    // ECMA-262 edition 16 uses the same realm thrower for these accessors.
+    // CreateUnmappedArgumentsObject uses the same realm thrower for these accessors.
     ok: true, returnValue: [true, true, false, false, "TypeError"]
   });
 });

@@ -178,7 +178,7 @@ export function callStringMethod(
   const pattern = args[0];
   if (symbol !== undefined && types.isRegExp(pattern))
     throw new TypeError(`String#${methodName} does not accept unbranded host RegExp values.`);
-  if (symbol === undefined || pattern === null || pattern === undefined) return fallback();
+  if (symbol === undefined || pattern === null || (typeof pattern !== "object" && typeof pattern !== "function")) return fallback();
   const readProperty = (key: PropertyKey) => context?.getProperty !== undefined
     ? context.getProperty(pattern, key)
     : key === "flags" && isSandboxRegex(pattern) && getSandboxPropertyDescriptor(pattern, key, budget) === undefined
@@ -194,8 +194,7 @@ export function callStringMethod(
     const hook = readProperty(symbol);
     return hook instanceof Promise ? hook.then(applyHook) : applyHook(hook);
   };
-  if ((methodName === "replaceAll" || methodName === "matchAll") &&
-      (typeof pattern === "object" || typeof pattern === "function")) {
+  if (methodName === "replaceAll" || methodName === "matchAll") {
     const checkFlags = (flags: SandboxValue) => {
       const checkText = (text: string) => {
         if (!text.includes("g")) throw new TypeError(`String#${methodName} requires a global regex.`);

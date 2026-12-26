@@ -346,6 +346,7 @@ function wrapCallerInjectedFunction(
       const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);
       const compilation = new CompileScope(operationLease.owner);
+      let captured: ReturnType<RealmBridge["captureArguments"]> | undefined;
       try {
         if (options.signal?.aborted) throw readAbortReason(options.signal);
         const stackFrames = context?.stack ?? [];
@@ -377,7 +378,7 @@ function wrapCallerInjectedFunction(
               options.signal
             ))
         }) as unknown[];
-        const captured = options.realm?.captureArguments(callable, args, copyArguments);
+        captured = options.realm?.captureArguments(callable, args, copyArguments);
         const hostArgs = captured?.args ?? copyArguments(args);
 
         const budgetedOperation = budgetedHostOperations.get(callable);
@@ -388,9 +389,15 @@ function wrapCallerInjectedFunction(
           return validateResult === undefined ? result : validateResult(result);
         };
         const resources = options.resources;
-        const callOperation = resources === undefined
+        const invoke = resources === undefined
           ? invokeOperation
           : () => runResources.run(resources, invokeOperation);
+        const callOperation = options.realm === undefined ? invoke : () => {
+          const result = options.realm!.invoke(callable, invoke);
+          // A successful invocation transfers its captured references to the host.
+          captured = undefined;
+          return result;
+        };
 
         const operation = options.operation ?? bindingName;
         const moduleId = options.moduleId ?? "<bindings>";
@@ -399,17 +406,7 @@ function wrapCallerInjectedFunction(
           readRegisteredPendingHostCallPolicy(moduleId, operation) ??
           "re-issue";
         if (hostCalls === undefined) {
-          let result: unknown;
-          if (options.realm !== undefined) {
-            try {
-              result = options.realm.invoke(callable, callOperation);
-            } catch (error) {
-              captured!.rollback();
-              throw error;
-            }
-          } else {
-            result = invokeHostCallback(callOperation, options);
-          }
+          const result = invokeHostCallback(callOperation, options);
           if (awaitResult) {
             return wrapHostPromiseWithSignal(Promise.resolve(result), options.signal)
               .then(value => copyHostResultToSandbox(value, stackFrames, options), error => {
@@ -548,8 +545,11 @@ function wrapCallerInjectedFunction(
 
         throw createHostErrorValue(error, context?.stack ?? [], options.budget, context?.span);
       } finally {
-        compilation.dispose();
-        operationLease.release();
+        try { captured?.rollback(); }
+        finally {
+          compilation.dispose();
+          operationLease.release();
+        }
       }
     },
     name: bindingName,

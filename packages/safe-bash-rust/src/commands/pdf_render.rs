@@ -51,19 +51,21 @@ struct TableRow {
 struct Block {
     kind: BlockKind,
     text: String,
-    // Explicit inline styles; other text keeps the block's defaults.
+    // Inline formatting; other text keeps the block's defaults.
     styles: Vec<(Range<usize>, TextStyle)>,
     links: Vec<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
 struct TextStyle {
+    bold: bool,
     color: Option<[f64; 3]>,
     size: Option<f64>,
 }
 
 fn text_style(el: &crate::commands::structured::HtmlElement, inherited: TextStyle) -> TextStyle {
     let mut result = inherited;
+    result.bold |= el.tag == "b";
     for (_, style) in el.attrs.iter().filter(|(name, _)| name == "style") {
         for declaration in style.split(';') {
             let Some((name, value)) = declaration.split_once(':') else {
@@ -600,9 +602,8 @@ fn draw_rect(
 
 fn draw_text<S: AsRef<str>, C: AsRef<str>>(
     stream: &mut Vec<u8>,
-    runs: impl IntoIterator<Item = (S, C, f64)>,
+    runs: impl IntoIterator<Item = (S, C, f64, usize)>,
     [x, y]: [f64; 2],
-    font: usize,
     limit: usize,
 ) -> Result<(), &'static str> {
     if !stream.is_empty() {
@@ -615,7 +616,7 @@ fn draw_text<S: AsRef<str>, C: AsRef<str>>(
         coordinate(y)
     )
     .unwrap();
-    for (text, color, size) in runs {
+    for (text, color, size, font) in runs {
         writeln!(stream, "/F{font} {} Tf", coordinate(size)).unwrap();
         writeln!(stream, "{} rg", color.as_ref()).unwrap();
         literal(&win_ansi(text.as_ref()), stream);
@@ -823,9 +824,8 @@ pub(in super::super) fn render_html(
                                 let font = page_font("Helvetica", &mut fonts, &mut objects);
                                 draw_text(
                                     &mut stream,
-                                    [(&text, &ink, 10.)],
+                                    [(&text, &ink, 10., font)],
                                     [left + x, y - dy],
-                                    font,
                                     limit,
                                 )?;
                             }
@@ -887,9 +887,8 @@ pub(in super::super) fn render_html(
                             for (i, line) in lines.iter().enumerate() {
                                 draw_text(
                                     &mut stream,
-                                    [(line, &ink, 9.5)],
+                                    [(line, &ink, 9.5, font)],
                                     [cell_x + 5., row_bottom + row_height - 14. - i as f64 * 13.],
-                                    font,
                                     limit,
                                 )?;
                             }
@@ -1091,14 +1090,20 @@ pub(in super::super) fn render_html(
                         })
                         .collect();
                     if !text.is_empty() {
+                        let font = if style.bold && family == "Helvetica" {
+                            page_font("Helvetica-Bold", &mut fonts, &mut objects)
+                        } else {
+                            font
+                        };
                         runs.push((
                             text,
                             rgb(style.color.unwrap_or(color)),
                             style.size.unwrap_or(size),
+                            font,
                         ));
                     }
                 }
-                draw_text(&mut stream, runs, [text_x, y - line_size], font, limit)?;
+                draw_text(&mut stream, runs, [text_x, y - line_size], limit)?;
                 y -= line_pitch(line_size);
             }
             if external_links {
@@ -1175,9 +1180,9 @@ pub(in super::super) fn render_html(
                             &text,
                             rgb([0.35, 0.35, 0.38]),
                             f64::from(item.size.unwrap_or(10).min(10)),
+                            font,
                         )],
                         [x, y],
-                        font,
                         limit,
                     )?;
                 }

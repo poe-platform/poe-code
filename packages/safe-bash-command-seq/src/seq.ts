@@ -1,12 +1,12 @@
-import { utf8ByteLength } from "safe-bash-byte-engine";
-import type { CommandDefinition } from "safe-bash-contracts";
+import { bytesFrom, concatBytes, utf8ByteLength } from "safe-bash-byte-engine";
+import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { UsageError } from "safe-bash-io-engine/internal";
 import { command, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 import { numericLocale } from "./locale.js";
 
 interface Decimal { readonly infinity?: number; readonly coefficient: bigint; readonly scale: number; readonly precision: number; readonly negativeZero: boolean; readonly width: number }
-interface Format { readonly prefix: string; readonly suffix: string; readonly flags: string; readonly width: number; readonly precision: number; readonly kind: string; readonly grouping: boolean }
+interface Format { readonly prefix: Uint8Array; readonly suffix: Uint8Array; readonly flags: string; readonly width: number; readonly precision: number; readonly kind: string; readonly grouping: boolean }
 
 function decimal(text: string, numeric: ReturnType<typeof numericLocale>, session?: Session): Decimal {
   const input = text.includes(".") ? text : text.replaceAll(numeric.decimal, ".");
@@ -74,7 +74,7 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
     text = (coefficient < 0 ? "-" : format.flags.includes("+") ? "+" : format.flags.includes(" ") ? " " : "") + text;
     if (format.kind === format.kind.toUpperCase()) text = text.toUpperCase();
     text = format.flags.includes("-") ? text.padEnd(format.width, " ") : text.padStart(format.width, " ");
-    return format.prefix + text + format.suffix;
+    return text;
   }
   const kind = format.kind.toLowerCase();
   let precision = format.precision;
@@ -148,7 +148,7 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
     const prefixLength = sign.length + (kind === "a" ? 2 : 0);
     text = text.slice(0, prefixLength) + text.slice(prefixLength).padStart(Math.max(0, format.width - prefixLength), "0");
   } else text = text.padStart(format.width, " ");
-  return format.prefix + text + format.suffix;
+  return text;
 }
 
 function binaryDecimal(coefficient: bigint, scale: number): { coefficient: bigint; scale: number } {
@@ -174,14 +174,15 @@ function binaryDecimal(coefficient: bigint, scale: number): { coefficient: bigin
     : { coefficient: value * 5n ** BigInt(-power), scale: -power };
 }
 
-async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: string, numeric: ReturnType<typeof numericLocale>, session: Session): Promise<void> {
+async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: Uint8Array, numeric: ReturnType<typeof numericLocale>, session: Session): Promise<void> {
   const firstDecimal = binaryDecimal(first.coefficient, first.scale), incrementDecimal = binaryDecimal(increment.coefficient, increment.scale), lastDecimal = binaryDecimal(last.coefficient, last.scale);
   const scale = Math.max(firstDecimal.scale, incrementDecimal.scale, lastDecimal.scale);
   const align = (value: { coefficient: bigint; scale: number }): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
   const firstCoefficient = first.infinity ?? align(firstDecimal), incrementCoefficient = increment.infinity ?? align(incrementDecimal), finish = last.infinity ?? align(lastDecimal);
   if (incrementCoefficient > 0n ? firstCoefficient > finish : firstCoefficient < finish) return;
   const canBatch = session.limits.maxOutputBytes === Infinity && session.limits.maxChunkBytes >= 16384 && session.limits.maxSteps === Infinity;
-  let batch = "";
+  let batch: Uint8Array[] = [];
+  let batchSize = 0;
   let previous = "";
   for (let index = 0n;; index++) {
     { const s = session.step(); if (s) await s; }
@@ -192,63 +193,68 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
       : align(binaryDecimal(firstCoefficient + offset, scale));
     const outside = incrementCoefficient > 0n ? current > finish : current < finish;
     const text = formatted(current, scale, format, numeric, index === 0n && first.negativeZero);
-    session.check(utf8ByteLength(text), session.limits.maxRecordBytes, "record");
+    session.check(format.prefix.length + utf8ByteLength(text) + format.suffix.length, session.limits.maxRecordBytes, "record");
     if (outside) {
       if (typeof current === "number") break;
       if (text === previous) break;
       // This is our bounded formatted output, not another user operand.
-      const output = text.slice(format.prefix.length, text.length - format.suffix.length).trim();
+      const output = text.trim();
       const value = decimal(numeric.thousands ? output.replaceAll(numeric.thousands, "") : output, numeric);
       const endpoint = binaryDecimal(value.coefficient, value.scale);
       if (endpoint.coefficient * 10n ** BigInt(lastDecimal.scale) !== lastDecimal.coefficient * 10n ** BigInt(endpoint.scale)) break;
     }
+    const parts = [format.prefix, bytesFrom(text), format.suffix];
+    if (index) parts.unshift(separator);
     if (canBatch) {
-      batch += (index ? separator : "") + text;
-      if (batch.length >= 16384) { await session.text(batch); batch = ""; }
+      batch.push(...parts);
+      batchSize += parts.reduce((size, part) => size + part.length, 0);
+      if (batchSize >= 16384) { await session.output(concatBytes(batch, batchSize)); batch = []; batchSize = 0; }
     } else {
-      await session.text((index ? separator : "") + text);
+      await session.output(concatBytes(parts));
     }
     previous = text;
     if (outside) break;
   }
   if (canBatch) {
-    batch += "\n";
-    await session.text(batch);
+    batch.push(bytesFrom("\n"));
+    await session.output(concatBytes(batch, batchSize + 1));
   } else {
     await session.text("\n");
   }
 }
 
-async function parseFormat(text: string, session: Session): Promise<Format> {
-  session.check(utf8ByteLength(text), session.limits.maxRecordBytes, "format");
-  let literal = "", result: Format | undefined;
-  for (let offset = 0; offset < text.length; offset++) {
+async function parseFormat(bytes: Uint8Array, session: Session): Promise<Format> {
+  session.check(bytes.length, session.limits.maxRecordBytes, "format");
+  const text = new TextDecoder().decode(bytes);
+  const literal = new Uint8Array(bytes.length);
+  let size = 0, result: Format | undefined;
+  for (let offset = 0; offset < bytes.length; offset++) {
     if ((offset & 127) === 0) { const s = session.step(); if (s) await s; }
-    if (text[offset] !== "%") { literal += text[offset]; continue; }
-    if (text[offset + 1] === "%") { literal += "%"; offset++; continue; }
+    if (bytes[offset] !== 37) { literal[size++] = bytes[offset]!; continue; }
+    if (bytes[offset + 1] === 37) { literal[size++] = 37; offset++; continue; }
     if (result) throw new UsageError(`format '${text}' has too many % directives`);
     let cursor = offset + 1;
     let flags = "";
-    while (cursor < text.length && "-+ #0'".includes(text[cursor]!)) {
+    while (cursor < bytes.length && "-+ #0'".includes(String.fromCharCode(bytes[cursor]!))) {
       if ((cursor & 127) === 0) { const s = session.step(); if (s) await s; }
-      flags += text[cursor++]!;
+      flags += String.fromCharCode(bytes[cursor++]!);
     }
     let widthDigits = "";
-    while (cursor < text.length && text[cursor]! >= "0" && text[cursor]! <= "9") {
+    while (cursor < bytes.length && bytes[cursor]! >= 48 && bytes[cursor]! <= 57) {
       if ((cursor & 127) === 0) { const s = session.step(); if (s) await s; }
-      widthDigits += text[cursor++]!;
+      widthDigits += String.fromCharCode(bytes[cursor++]!);
     }
     let precisionDigits: string | undefined;
-    if (text[cursor] === ".") {
+    if (bytes[cursor] === 46) {
       cursor++;
       precisionDigits = "";
-      while (cursor < text.length && text[cursor]! >= "0" && text[cursor]! <= "9") {
+      while (cursor < bytes.length && bytes[cursor]! >= 48 && bytes[cursor]! <= 57) {
         if ((cursor & 127) === 0) { const s = session.step(); if (s) await s; }
-        precisionDigits += text[cursor++]!;
+        precisionDigits += String.fromCharCode(bytes[cursor++]!);
       }
     }
-    if (text[cursor] === "L") cursor++;
-    const kind = text[cursor];
+    if (bytes[cursor] === 76) cursor++;
+    const kind = cursor < bytes.length ? String.fromCharCode(bytes[cursor]!) : undefined;
     if (!kind) throw new UsageError(`format '${text}' ends in %`);
     if (!"fFeEgGaA".includes(kind)) throw new UsageError(`format '${text}' has unknown %${kind} directive`);
     const width = Number(widthDigits || 0);
@@ -256,11 +262,11 @@ async function parseFormat(text: string, session: Session): Promise<Format> {
     session.check(width, session.limits.maxRecordBytes, "format width");
     session.check(Math.max(0, precision), session.limits.maxNumericDigits, "format precision");
     const grouping = flags.includes("'");
-    result = { prefix: literal, suffix: "", flags, width, precision, kind, grouping };
-    literal = ""; offset = cursor;
+    result = { prefix: literal.slice(0, size), suffix: new Uint8Array(), flags, width, precision, kind, grouping };
+    size = 0; offset = cursor;
   }
   if (!result) throw new UsageError(`format '${text}' has no % directive`);
-  return { ...result, suffix: literal };
+  return { ...result, suffix: literal.slice(0, size) };
 }
 
 export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefinition {
@@ -268,8 +274,9 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     const env = session.context.env;
     const numeric = numericLocale(env.LC_ALL || env.LC_NUMERIC || env.LANG || "C");
     const operands: string[] = [];
-    let separator = "\n", equalWidth = false, formatText: string | undefined, ended = false;
-    const args = session.context.args;
+    let separator: Uint8Array = bytesFrom("\n"), equalWidth = false, formatBytes: Uint8Array | undefined, ended = false;
+    const arguments_ = getCommandArguments(session.context);
+    const args = arguments_.args;
     for (let index = 0; index < args.length; index++) {
       const argument = args[index]!;
       if (ended || argument === "-" || !argument.startsWith("-") || /^-[\d.]/u.test(argument)) { ended = true; operands.push(argument); continue; }
@@ -282,18 +289,18 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
           if (equals >= 0) throw new UsageError(`option '--${key}' doesn't allow an argument\nTry 'seq --help' for more information.`);
           equalWidth = true;
         } else if (option === "separator" || option === "format") {
-          const value = equals < 0 ? args[++index] : argument.slice(equals + 1);
+          const value = equals < 0 ? arguments_.bytes(++index) : arguments_.bytes(index)!.subarray(equals + 1);
           if (value === undefined) throw new UsageError(`option '--${key}' requires an argument\nTry 'seq --help' for more information.`);
-          if (option === "separator") separator = value; else formatText = value;
+          if (option === "separator") separator = value; else formatBytes = value;
         } else throw new UsageError(`unrecognized option '${argument}'\nTry 'seq --help' for more information.`);
       } else {
         for (let offset = 1; offset < argument.length; offset++) {
           const key = argument[offset]!;
           if (key === "w") equalWidth = true;
           else if (key === "s" || key === "f") {
-            const value = argument.slice(offset + 1) || args[++index];
+            const value = argument.length > offset + 1 ? arguments_.bytes(index)!.subarray(offset + 1) : arguments_.bytes(++index);
             if (value === undefined) throw new UsageError(`option requires an argument -- '${key}'\nTry 'seq --help' for more information.`);
-            if (key === "s") separator = value; else formatText = value;
+            if (key === "s") separator = value; else formatBytes = value;
             break;
           } else throw new UsageError(`invalid option -- '${key}'\nTry 'seq --help' for more information.`);
         }
@@ -301,7 +308,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     }
     if (!operands.length) throw new UsageError("missing operand\nTry 'seq --help' for more information.");
     if (operands.length > 3) throw new UsageError(`extra operand '${operands[3]}'\nTry 'seq --help' for more information.`);
-    if (equalWidth && formatText !== undefined) throw new UsageError("format string may not be specified when printing equal width strings");
+    if (equalWidth && formatBytes !== undefined) throw new UsageError("format string may not be specified when printing equal width strings");
     const first = decimal(operands.length === 1 ? "1" : operands[0]!, numeric, session);
     const increment = decimal(operands.length === 3 ? operands[1]! : "1", numeric, session);
     const last = decimal(operands.at(-1)!, numeric, session);
@@ -314,7 +321,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     let current = align(first);
     const step = align(increment), finish = align(last);
     const precision = Math.max(first.precision, increment.precision);
-    const selectedFormat = formatText ?? (precision === Infinity || last.precision === Infinity || first.infinity !== undefined || increment.infinity !== undefined ? "%g" : undefined);
+    const selectedFormat = formatBytes ?? (precision === Infinity || last.precision === Infinity || first.infinity !== undefined || increment.infinity !== undefined ? bytesFrom("%g") : undefined);
     const format = selectedFormat === undefined ? undefined : await parseFormat(selectedFormat, session);
     if (format) {
       await floatingSequence(first, increment, last, format, separator, numeric, session);
@@ -331,31 +338,32 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     }
     if (precision > 0) {
       // GNU's default decimal format uses the same long-double arithmetic as -f.
-      await floatingSequence(first, increment, last, { prefix: "", suffix: "", flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, numeric, session);
+      await floatingSequence(first, increment, last, { prefix: new Uint8Array(), suffix: new Uint8Array(), flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, numeric, session);
       return;
     }
     const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384 && limits.maxSteps === Infinity;
-    let batch = "";
+    let batch: Uint8Array[] = [];
+    let batchSize = 0;
     let written = false;
     while (step > 0n ? current <= (last.infinity ?? finish) : current >= (last.infinity ?? finish)) {
       { const s = session.step(); if (s) await s; }
       let text = (!written && first.negativeZero ? "-" : "") + fixed(current, scale, precision);
       if (equalWidth) text = text.startsWith("-") ? "-" + text.slice(1).padStart(width - 1, "0") : text.padStart(width, "0");
       session.check(utf8ByteLength(text), limits.maxRecordBytes, "record");
+      const bytes = bytesFrom(text);
       if (canBatch) {
-        batch += (written ? separator : "") + text;
-        if (batch.length >= 16384) { await session.text(batch); batch = ""; }
+        if (written) { batch.push(separator); batchSize += separator.length; }
+        batch.push(bytes); batchSize += bytes.length;
+        if (batchSize >= 16384) { await session.output(concatBytes(batch, batchSize)); batch = []; batchSize = 0; }
       } else {
-        await session.text((written ? separator : "") + text);
+        await session.output(written ? concatBytes([separator, bytes]) : bytes);
       }
       written = true;
       current += step;
     }
     if (written) {
-      if (canBatch) { batch += "\n"; await session.text(batch); }
+      if (canBatch) { batch.push(bytesFrom("\n")); await session.output(concatBytes(batch, batchSize + 1)); }
       else await session.text("\n");
-    } else if (batch) {
-      await session.text(batch);
     }
   });
 }

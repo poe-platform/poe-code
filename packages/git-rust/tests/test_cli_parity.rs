@@ -9,6 +9,10 @@ fn ok(fs: &MemoryFs, args: &[&str]) -> String {
     result.stdout
 }
 fn commit(fs: &MemoryFs, content: &str, message: &str) -> String {
+    // History-order tests deliberately compare commits with equal timestamps.
+    let _env = git_rust::environment::EnvironmentScope::new(
+        [("POE_GIT_TIMESTAMP".into(), "946684800".into())].into(),
+    );
     fs.write_str("/repo/a.txt", content);
     ok(fs, &["add", "."]);
     ok(fs, &["commit", "-m", message]);

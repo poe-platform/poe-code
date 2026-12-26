@@ -10528,3 +10528,34 @@ Final redirection-only local checks passed **16,545 tests**, build, lint and bot
 typechecks. The source fresh-process sweep remains active against unchanged
 format-223 dist. The change is ready for delivery; installed qualification will
 verify the exact published artifact independently.
+
+
+Redirection-only local commit `786b87e9a3a` is verified on remote main as
+`322b0d43ac23561a0f913272aba81491c8548e7c`. Root CI **52020353853** and Pages
+**52020353836** passed; owner publisher **52020353834** remains active.
+The source fresh-process sweep passed **82 cases / 2448 restarts**.
+The file-read fixture required the existing explicit read-recovery protocol in
+the external harness; the corrected fixture passed from a clean start. One host
+key invocation survived three recovery handoffs without truncating the marker.
+
+The next direct-descriptor audit reproduced **20 failures / 30 checks** for
+negative array targets, including fatal tested-context behavior under `set -e`.
+A focused fix now uses the selected array kind after a pause, emits both binding
+diagnostics on nonfatal failure, and unwinds fatal writes while keeping failed
+closes nonfatal in tested contexts. Its expanded recorded corpus and full checks
+are running. Do not rebuild dist until the format-223 source sweep is collected.
+
+
+Redirection-only publisher **52020353834** succeeded with **0.0.300**.
+Its downloaded artifact gate is running against exact remote revision
+`322b0d43ac23561a0f913272aba81491c8548e7c`.
+
+Direct descriptor failures now pass **59 recorded cases in both modes**, four
+recovery tests, and the full **16,667-test** package suite, build, lint and both
+typechecks. Recovery retains rejected indexed selections when a signal replaces
+the array with an associative array. Fatal root, pipeline and background failures
+release opened files without repeating truncation. Canonical descriptor spelling
+uses the existing shell formatter; readonly protection wins over an invalid
+index. Close lookup skips subscript expansion for scalar or unassigned values.
+No snapshot shape changed; format **223** is retained. The **64-case source
+fresh-process sweep** now runs in two parts, 0:32 and 32:64. Keep dist unchanged.

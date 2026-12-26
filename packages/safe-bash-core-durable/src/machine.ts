@@ -6,7 +6,7 @@ import { builtinNames, hostedBuiltinNames, keywordNames, parseResolution, type L
 import { parseUmask } from './umask.js';
 import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
-import { parseSet, type SetAction } from './set.js';
+import { parseSet, optionFlags, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
 import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
@@ -150,7 +150,7 @@ export type Frame = (
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
-  | { kind: 'bad-substitution'; script: number; list: number; command: number; reference: number; source: Value }
+  | { kind: 'bad-substitution'; script: number; list: number; command: number; reference?: number; source: Value }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "variable" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; selected?: number; admitted: boolean; resources: string[]; saved: Record<string, string>; undo: { fd: number; backup: number | null }[]; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell-body"; script: number; list: number; command: number; phase: "start" | "body" }
@@ -171,7 +171,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 150;
+  version: 151;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -408,7 +408,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 150, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 151, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2335,7 +2335,7 @@ export class DurableExecution {
           if (state.frames.slice(target + 1).some(entry => entry.kind === 'eval' && entry.callback)) state.status = 127;
           state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
             phase: "before", action: "exit", status: state.status, target, interrupt: frame.kind === 'unbound' ? 'nounset' : 'parameter',
-            ...(frame.kind === 'bad-substitution' ? { reference: frame.reference } : {}) });
+            ...(frame.kind === 'bad-substitution' && frame.reference !== undefined ? { reference: frame.reference } : {}) });
           continue;
         }
         if (frame.kind === 'glob') {
@@ -2580,7 +2580,7 @@ export class DurableExecution {
               ? readElement(variable, selectedKey!, amount => this.#patternWork(amount)) : selectedKey === '0' || parameter.operator === ':' && (frame.key === '@' || frame.key === '*') ? readVariable(variables, parameter.name, amount => this.#patternWork(amount)) : undefined : undefined;
             if (vector) parameter = { ...parameter, name: indirectVector ?? parameter.subscript!.plain! };
             const operand = arrayReference ? vector ? { kind: 'vector' as const, value: parameter.name as '@' | '*', values: positionals }
-              : { kind: 'value' as const, value: selected ?? '' } : parameter.name === '!' ? { kind: 'value' as const, value: state.lastBackground ?? '' } : { kind: parameter.length ? 'length' as const : 'variable' as const, braced: true as const, value: parameter.name };
+              : { kind: 'value' as const, value: selected ?? '' } : parameter.name === '!' || parameter.name === '-' ? { kind: 'value' as const, value: parameter.name === '-' ? optionFlags(state) : state.lastBackground ?? '' } : { kind: parameter.length ? 'length' as const : 'variable' as const, braced: true as const, value: parameter.name };
             if (arrayReference && parameter.length && frame.phase === 'enter') {
               if (!vector && selected === undefined && state.nounset) {
                 frame.phase = 'unbound';
@@ -2596,7 +2596,7 @@ export class DurableExecution {
             if (frame.phase === 'enter' && parameter.indirect && frame.target === undefined && frame.nameref === undefined) {
               const name = parameter.name;
               const set = arrayReference && !vector ? selected !== undefined : identifier(name) ? readVariable(variables, name, amount => this.#patternWork(amount)) !== undefined : name === '@' || name === '*' ? positionals.length > 0
-                : ['?', '#'].includes(name) || Number(name) <= positionals.length;
+                : ['?', '#', '-'].includes(name) || Number(name) <= positionals.length;
               const sample: Expansion = { fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false };
               expand({ ...operand, quoted: true }, variables, state.status, positionals, 'scalar', sample, this.#state.argv0, amount => this.#patternWork(amount), [], implicitReferences);
               this.#patternWork(name.length + sample.value.length + 1);
@@ -2619,7 +2619,7 @@ export class DurableExecution {
               }
             }
             const invalidReference = frame.phase === 'reference' && !frame.indirect && !indirectVector && (frame.target === null ? identifier(parameter.name) : typeof frame.target !== 'string' ||
-              !identifier(frame.target) && !['?', '#', '@', '*'].includes(frame.target) && !(frame.target.length > 0 && [...frame.target].every(character => character >= '0' && character <= '9')));
+              !identifier(frame.target) && !['?', '#', '@', '*', '-'].includes(frame.target) && !(frame.target.length > 0 && [...frame.target].every(character => character >= '0' && character <= '9')));
             if (frame.phase === 'reference' && !invalidReference) frame.phase = 'enter';
             if (frame.phase === "match" || frame.phase === "transform") {
               const operator = parameter.operator;
@@ -2813,7 +2813,7 @@ export class DurableExecution {
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
               }
               const set = !missingReference && (arrayReference && !vector ? selected !== undefined : name === "@" || name === "*" ? positionals.length > 0
-                : name === "!" ? state.lastBackground !== null : name === "?" || name === "#" ? true
+                : name === "!" ? state.lastBackground !== null : name === "?" || name === "#" || name === "-" ? true
                   : identifier(name) ? readVariable(variables, name, amount => this.#patternWork(amount)) !== undefined : Number(name) <= positionals.length);
               if (parameter.operator === '') {
                 if (!set && state.nounset && (missingReference || name !== '@' && name !== '*')) {
@@ -3072,8 +3072,7 @@ export class DurableExecution {
             continue;
           }
           if (part.kind === 'bad-substitution') {
-            if (frame.reference === undefined) throw new Error('Invalid bad substitution source');
-            state.frames.push({ kind: 'bad-substitution', script: frame.script, list: frame.list, command: frame.command, reference: frame.reference, source: part.source });
+            state.frames.push({ kind: 'bad-substitution', script: frame.script, list: frame.list, command: frame.command, ...(frame.reference === undefined ? {} : { reference: frame.reference }), source: part.source });
             return { kind: 'before-bad-substitution', sequence: ++this.#state.sequence, offset: command.offset, expression: part.source };
           }
           if (part.kind === 'arithmetic') {
@@ -3082,7 +3081,7 @@ export class DurableExecution {
             return { kind: 'arithmetic-enter', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if ((part.kind === "variable" || part.kind === "length") && !state.namerefs.includes(part.value) && state.nounset && (identifier(part.value) ? readVariable(variables, part.value, amount => this.#patternWork(amount)) === undefined
-            : part.value === "!" ? part.kind !== "length" && state.lastBackground === null : !["?", "#", "@", "*"].includes(part.value) && Number(part.value) > state.positional.length)) {
+            : part.value === "!" ? part.kind !== "length" && state.lastBackground === null : !["?", "#", "@", "*", "-"].includes(part.value) && Number(part.value) > state.positional.length)) {
             const name = part.kind === 'variable' && part.value === '!' && !part.braced ? '$!' : part.value;
             state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name });
             return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name };
@@ -3110,7 +3109,9 @@ export class DurableExecution {
             return { kind: "substitution-enter", sequence: ++this.#state.sequence, offset: command.offset };
           }
           const message = parameter?.kind === "parameter" && parameter.operator === "?" && frame.mode === "message";
-          expand((part.kind === 'variable' || part.kind === 'length') && part.value === '!' ? { kind: 'value', value: part.kind === 'length' ? String((state.lastBackground ?? '').length) : state.lastBackground ?? '', quoted: part.quoted } : frame.kind === "parameter" && !message && part.kind === "text" ? { ...part, kind: "value" } : part,
+          const special = (part.kind === 'variable' || part.kind === 'length') && (part.value === '!' || part.value === '-')
+            ? part.value === '-' ? optionFlags(state) : state.lastBackground ?? '' : undefined;
+          expand(special !== undefined ? { kind: 'value', value: part.kind === 'length' ? String(special.length) : special, quoted: part.quoted } : frame.kind === "parameter" && !message && part.kind === "text" ? { ...part, kind: "value" } : part,
             variables, state.status, state.positional, frame.mode, frame, this.#state.argv0, amount => this.#patternWork(amount), state.directoryStack, implicitReferences);
           frame.part++;
           continue;

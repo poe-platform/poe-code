@@ -37,3 +37,9 @@ export function parseSet(args: readonly Value[], work: (amount: number) => void)
   work(actions.reduce((size, action) => size + (action.kind === 'status' ? 1 : action.kind !== 'positional' ? action.name.length + 1 : action.values.reduce((size, value) => size + value.length + 1, 0)), 0));
   return actions;
 }
+
+export function optionFlags(options: Record<typeof setOptionNames[number], boolean>): string {
+  return (options.allexport ? 'a' : '') + (options.errexit ? 'e' : '') +
+    (options.noglob ? 'f' : '') + (options.monitor ? 'm' : '') + (options.nounset ? 'u' : '') +
+    (options.braceexpand ? 'B' : '') + (options.noclobber ? 'C' : '') + (options.physical ? 'P' : '');
+}

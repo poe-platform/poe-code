@@ -1,0 +1,48 @@
+{
+  "reference": "GNU Bash 5.3.0(1), SHA256 372aea5e0cae606f98cdbd158ea6134ee5fe734fe8fe1c4e175165d408a4dcde",
+  "originalReference": "The SIGINT after readiness case also matches the recorded GNU Bash 5.3.0(1) result from binary SHA256 e377747a91bd353a4d38bfc221f5217d56748cf12e2f2ec8bba7f133788f0ee7.",
+  "cases": [
+    {
+      "name": "SIGINT after readiness",
+      "script": "{ printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -INT \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "numeric SIGINT",
+      "script": "{ printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -2 \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "SIGQUIT after readiness",
+      "script": "{ printf ready >ready; sleep 0.12; printf survived; } & p=$!; while [ ! -e ready ]; do :; done; kill -QUIT \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "survived:0\n",
+      "stderr": ""
+    },
+    {
+      "name": "TERM after readiness",
+      "script": "{ printf ready >ready; while :; do :; done; printf unreachable; } & p=$!; while [ ! -e ready ]; do :; done; kill -TERM \"$p\"; wait \"$p\"; printf \":%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": ":143\n",
+      "stderr": ""
+    },
+    {
+      "name": "SIGINT preserves isolation and shared fd0",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { { read -r first; v=child; cd \"$original\"; printf ready >\"$original/ready\"; while [ ! -e \"$original/finish\" ]; do :; done; printf '%s;' \"$first\"; exit 7; } <&0 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -INT \"$p\"; kill -0 \"$p\"; printf 'live:%s;' \"$?\"; touch \"$original/finish\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\"; printf '%s' \"$?\"; } <<< $'one\\ntwo'",
+      "exitCode": 0,
+      "stdout": "live:0;one;wait:7;two:parent:0",
+      "stderr": ""
+    },
+    {
+      "name": "SIGINT preserves isolation and shared fd3",
+      "script": "original=$PWD; mkdir parent; cd parent; parent=$PWD; v=parent; { exec 3<&0; { read -r first; v=child; cd \"$original\"; printf ready >\"$original/ready\"; while [ ! -e \"$original/finish\" ]; do :; done; printf '%s;' \"$first\"; exit 7; } <&3 & p=$!; while [ ! -e \"$original/ready\" ]; do :; done; kill -INT \"$p\"; kill -0 \"$p\"; printf 'live:%s;' \"$?\"; touch \"$original/finish\"; wait \"$p\"; printf 'wait:%s;' \"$?\"; read -r second; printf '%s:%s:' \"$second\" \"$v\"; test \"$PWD\" = \"$parent\"; printf '%s' \"$?\"; } <<< $'one\\ntwo'",
+      "exitCode": 0,
+      "stdout": "live:0;one;wait:7;two:parent:0",
+      "stderr": ""
+    }
+  ]
+}

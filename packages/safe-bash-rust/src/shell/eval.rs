@@ -15814,6 +15814,9 @@ impl<'a> EvalState<'a> {
             };
             match sig_num {
                 0 if self.env.contains_key(&format!("\0job_stopped__{pid}")) => continue,
+                // Without job control, asynchronous lists inherit ignored
+                // SIGINT/SIGQUIT. Leave the live task and its wait status alone.
+                2 | 3 if self.background_jobs.get(&pid).is_some_and(|job| !job.task.done()) => continue,
                 19..=22 => {
                     self.env
                         .insert(format!("\0job_stopped__{pid}"), sig_num.to_string());

@@ -20331,11 +20331,20 @@ fn apply_sql_row_affinity(
                     if let Ok(number) = text.parse::<f64>() {
                         *value = format!("{number:?}");
                     }
-                } else if let Some(text) = value.strip_prefix(SQL_TEXT_PREFIX) {
+                } else {
+                    let text = value.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(value);
                     if let Ok(number) = text.parse::<i64>() {
                         *value = number.to_string();
                     } else if let Ok(number) = text.parse::<f64>() {
-                        *value = number.to_string();
+                        // SQLite leaves REALs at either int64 endpoint as REAL.
+                        *value = if number.fract() == 0.0
+                            && number > i64::MIN as f64
+                            && number < -(i64::MIN as f64)
+                        {
+                            (number as i64).to_string()
+                        } else {
+                            format!("{number:?}")
+                        };
                     }
                 }
             }

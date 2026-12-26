@@ -2,6 +2,91 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
+fn sqlite3_numeric_affinity_converts_integral_reals() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell.exec("sqlite3 :memory: <<'SQL'\nPRAGMA encoding='UTF-8'; CREATE TABLE t(r REAL,n NUMERIC,u); INSERT INTO t VALUES(2.0,2.0,2.0); SELECT typeof(r),quote(r),typeof(n),quote(n),typeof(u),quote(u),typeof(r/3) FROM t;\nSQL").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "real|2.0|integer|2|real|2.0|real\n");
+    assert_eq!(result.stderr, "");
+}
+
+#[test]
+fn sqlite3_numeric_affinity_preserves_fractions_and_integer_boundaries() {
+    // Expected storage classes and exact integers match native SQLite.
+    for declaration in ["NUMERIC", "INTEGER"] {
+        for (value, storage_class, integer) in [
+            ("2.0", "integer", Some("2")),
+            ("-2.0", "integer", Some("-2")),
+            ("-0.0", "integer", Some("0")),
+            ("3e5", "integer", Some("300000")),
+            ("2.5", "real", None),
+            ("-2.5", "real", None),
+            ("9007199254740993", "integer", Some("9007199254740993")),
+            (
+                "9223372036854775807",
+                "integer",
+                Some("9223372036854775807"),
+            ),
+            (
+                "-9223372036854775808",
+                "integer",
+                Some("-9223372036854775808"),
+            ),
+            (
+                "9223372036854774784.0",
+                "integer",
+                Some("9223372036854774784"),
+            ),
+            (
+                "-9223372036854774784.0",
+                "integer",
+                Some("-9223372036854774784"),
+            ),
+            ("9223372036854775807.0", "real", None),
+            ("-9223372036854775808.0", "real", None),
+            ("9223372036854777856.0", "real", None),
+            ("-9223372036854777856.0", "real", None),
+            ("1e999", "real", None),
+        ] {
+            for input in [value.to_string(), format!("'{value}'")] {
+                let (mut shell, _) = Shell::with_memory_fs();
+                let projection = if integer.is_some() {
+                    "n"
+                } else {
+                    "n = original"
+                };
+                let result = shell.exec(&format!(
+                    "sqlite3 :memory: <<'SQL'\nCREATE TABLE t(n {declaration},original); INSERT INTO t VALUES({input},{value}); SELECT typeof(n),{projection} FROM t;\nSQL"
+                )).unwrap();
+                assert_eq!(
+                    result.exit_code, 0,
+                    "{declaration}: {input}: {}",
+                    result.stderr
+                );
+                assert_eq!(
+                    result.stdout,
+                    format!("{storage_class}|{}\n", integer.unwrap_or("1")),
+                    "{declaration}: {input}"
+                );
+                assert_eq!(result.stderr, "");
+            }
+        }
+    }
+}
+
+#[test]
+fn sqlite3_numeric_affinity_applies_to_updates_and_insert_select() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell.exec("sqlite3 :memory: <<'SQL'\nCREATE TABLE t(n NUMERIC,i INTEGER,r REAL,u); INSERT INTO t SELECT 2.0,2.0,2.0,2.0; SELECT typeof(n),n,typeof(i),i,typeof(r),typeof(u) FROM t; UPDATE t SET n=3.0,i=3.0,r=3.0,u=3.0; SELECT typeof(n),n,typeof(i),i,typeof(r),typeof(u) FROM t;\nSQL").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        "integer|2|integer|2|real|real\ninteger|3|integer|3|real|real\n"
+    );
+    assert_eq!(result.stderr, "");
+}
+
+#[test]
 fn sqlite3_text_affinity_keeps_distinct_keys() {
     let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(

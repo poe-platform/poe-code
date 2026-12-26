@@ -24,7 +24,7 @@ test("bundled csvgrep preserves partial output and numeric match-file identity",
   const failed = await shell.exec("csvgrep -u2 -c1 -m123 /input > /output");
   assert.equal(failed.exitCode, 1);
   assert.equal(failed.stdout, "");
-  assert.equal(failed.stderr, "error: argument of type 'float' is not iterable\n");
+  assert.equal(failed.stderr, "TypeError: argument of type 'float' is not iterable\n");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "n\n123\n");
   const matched = await shell.exec("csvgrep -u2 -c1 -f /matches /input");
   assert.equal(matched.exitCode, 0);

@@ -3494,7 +3494,7 @@ fn run_audio_info(
             files.push(arg.as_str());
         }
     }
-    if files.is_empty() || files.len() > 64 {
+    if files.len() > 64 {
         return err_out(&format!("{prefix}: Expected bounded input files\n"), 1);
     }
     let failure = |message: String| err_out(if verbosity == 0 { "" } else { &message }, 1);
@@ -18348,7 +18348,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 }
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args.iter().any(|a| a == "--help" || a == "-h") {
         return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)

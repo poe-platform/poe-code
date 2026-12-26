@@ -13,6 +13,16 @@ const cases: { args: string[]; stderr: string; exitCode?: number; env?: Record<s
  // Recorded GNU coreutils 9.7-3 C-locale output for NBSP-prefixed infinity.
  { args: ["\u00a0inf", "bad"], stderr: "sleep: invalid time interval '\\302\\240inf'\nsleep: invalid time interval 'bad'\n" + hint },
  { args: ["inf", "--", "-1", "-0x1", "NaN"], stderr: "sleep: invalid time interval '-1'\nsleep: invalid time interval '-0x1'\nsleep: invalid time interval 'NaN'\n" + hint },
+ // Recorded GNU coreutils 9.7-3 result: negative decimal underflow is invalid.
+ { args: ["--", "-1e-9999"], stderr: "sleep: invalid time interval '-1e-9999'\n" + hint },
+ // Coefficient variants and the hexadecimal control must also fail before waiting.
+ { args: ["--", "-.1E-9999s"], stderr: "sleep: invalid time interval '-.1E-9999s'\n" + hint },
+ { args: ["--", "-000.001e-9999m"], stderr: "sleep: invalid time interval '-000.001e-9999m'\n" + hint },
+ { args: ["--", "-0x1p-9999"], stderr: "sleep: invalid time interval '-0x1p-9999'\n" + hint },
+ { args: ["inf", "--", "-1e-9999", "bad"], stderr: "sleep: invalid time interval '-1e-9999'\nsleep: invalid time interval 'bad'\n" + hint },
+ // Exponent digits do not make a zero coefficient nonzero.
+ { args: ["--", "-0", "-0.000e-9999", "-.0E+9999d", "-000e9", "-0x0p-9999"], stderr: "", exitCode: 0 },
+ { args: ["1e-9999", "+.1E-9999s", "000.001e-9999m"], stderr: "", exitCode: 0 },
  { args: ["a'b", "a\nb"], stderr: "sleep: invalid time interval 'a\\'b'\nsleep: invalid time interval 'a\\nb'\n" + hint },
  { args: ["é", "a\\b"], stderr: "sleep: invalid time interval '\\303\\251'\nsleep: invalid time interval 'a\\\\b'\n" + hint },
  { args: ["é", "a'b"], env: { LC_ALL: "C.UTF-8" }, stderr: "sleep: invalid time interval ‘é’\nsleep: invalid time interval ‘a'b’\n" + hint },

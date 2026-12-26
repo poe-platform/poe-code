@@ -27,6 +27,8 @@ const cases: { args: string[]; env: Record<string, string>; milliseconds?: numbe
  { args: ["1,2,3"], env: { LC_NUMERIC: "de_DE.UTF-8" } },
  { args: ["1,2.3"], env: { LC_NUMERIC: "de_DE.UTF-8" } },
  { args: ["0,1", "--", "-0,1"], env: { LC_NUMERIC: "de_DE.UTF-8" } },
+ { args: ["--", "-0,1e-9999"], env: { LC_NUMERIC: "de_DE.UTF-8" } },
+ { args: ["--", "-0,0e-9999"], env: { LC_NUMERIC: "de_DE.UTF-8" }, milliseconds: 0 },
 ];
 
 for (const { args, env, milliseconds } of cases) {

@@ -55,9 +55,10 @@ function duration(arguments_: readonly string[], locale: string, utf8: boolean, 
         operand = Number(`${coefficient}e${exponent}`);
       }
     } else {
+      // Check the coefficient before floating-point underflow can turn it into zero.
+      if (match[1] === "-" && /^[^eE]*[1-9]/.test(match[2]!)) { invalid.push(value); continue; }
       operand = Number(match[2]);
     }
-    if (operand && match[1] === "-") { invalid.push(value); continue; }
     const multiplier = match[3] === "d" ? 86400 : match[3] === "h" ? 3600 : match[3] === "m" ? 60 : 1;
     seconds += operand * multiplier;
   }

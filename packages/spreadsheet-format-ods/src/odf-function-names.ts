@@ -123,6 +123,8 @@ export const odfWriterFunctionNames: Readonly<Record<string, string>> = Object.f
   "EVEN": "EVEN",
   "EXACT": "EXACT",
   "EXCEL.CHAR": "CHAR",
+  // DATE and EXCEL.DATE share their evaluator and numeric argument contract.
+  "EXCEL.DATE": "DATE",
   "EXCEL.EXACT": "EXACT",
   "EXCEL.FIND": "FIND",
   "EXCEL.GROWTH": "GROWTH",

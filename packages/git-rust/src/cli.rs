@@ -2537,9 +2537,14 @@ pub fn execute_git_cli_with_input(
                         };
                         count = usize::try_from(value).unwrap_or(usize::MAX);
                     } else if arg == "--skip" || arg.starts_with("--skip=") {
+                        // Native stash list forwards refs/stash to log, which
+                        // consumes it as the value when --skip has no argument.
                         let value = arg.strip_prefix("--skip=")
-                            .unwrap_or_else(|| args.next().unwrap_or(""));
-                        skip = value.parse::<usize>().unwrap_or(0);
+                            .unwrap_or_else(|| args.next().unwrap_or("refs/stash"));
+                        let Ok(value) = value.parse::<isize>() else {
+                            return CliResult::err(128, format!("fatal: '{value}': not an integer\n"));
+                        };
+                        skip = usize::try_from(value).unwrap_or(0);
                     }
                 }
                 let entries = crate::GitStashManager::new(&repo_root, Some(&gitdir))

@@ -120,6 +120,11 @@ fn stash_list_count_and_skip_match_native_git() {
         (vec!["--skip=1", "-1"], vec![1]),
         (vec!["-1", "--skip=1"], vec![1]),
         (vec!["--skip=0", "-1"], vec![0]),
+        (vec!["--skip=-1"], vec![0, 1]),
+        (vec!["--skip", "-2"], vec![0, 1]),
+        (vec!["--skip=-0"], vec![0, 1]),
+        (vec!["--skip=1", "--skip=-1"], vec![0, 1]),
+        (vec!["--skip=-1", "-1"], vec![0]),
         (vec!["--skip=1", "--max-count=-2"], vec![1]),
         (vec!["-n", "-1", "--skip=1"], vec![1]),
         (vec!["--skip=8", "-n-2"], vec![]),
@@ -149,6 +154,50 @@ fn stash_list_count_and_skip_match_native_git() {
     assert_eq!(fs.read_str("/repo/.git/logs/refs/stash").unwrap(), reflog);
     assert_eq!(fs.read_str("/repo/.git/config").unwrap(), config);
     assert_eq!(fs.read_str("/repo/a").unwrap(), "unsaved\n");
+}
+
+#[test]
+fn stash_list_rejects_malformed_skip_without_changing_repository() {
+    let fs = repo();
+    fs.write_str("/repo/a", "saved\n");
+    git(&fs, &["stash", "push", "-m", "saved"]);
+    fs.write_str("/repo/a", "unsaved\n");
+    let paths = [
+        "/repo/a",
+        "/repo/.git/HEAD",
+        "/repo/.git/refs/heads/main",
+        "/repo/.git/refs/stash",
+        "/repo/.git/logs/refs/stash",
+        "/repo/.git/config",
+        "/repo/.git/index",
+    ];
+    let before: Vec<_> = paths.iter().map(|path| fs.read_file(path).unwrap()).collect();
+    // Recorded native Git 2.56.1 diagnostics. A missing value consumes the
+    // refs/stash argument that native stash list passes to its log command.
+    for (options, value) in [
+        (vec!["--skip=no"], "no"),
+        (vec!["--skip", "no"], "no"),
+        (vec!["--skip="], ""),
+        (vec!["--skip", ""], ""),
+        (vec!["--skip"], "refs/stash"),
+        (vec!["--skip=-oops"], "-oops"),
+        (vec!["--skip=1x"], "1x"),
+    ] {
+        for format in [None, Some("%gd")] {
+            let mut args = vec!["stash", "list"];
+            if let Some(format) = format {
+                args.extend(["--format", format]);
+            }
+            args.extend(&options);
+            let result = execute_git_cli(&fs, "/repo", &args);
+            assert_eq!(result.exit_code, 128, "{args:?}");
+            assert_eq!(result.stdout, "", "{args:?}");
+            assert_eq!(result.stderr, format!("fatal: '{value}': not an integer\n"), "{args:?}");
+            for (path, contents) in paths.iter().zip(&before) {
+                assert_eq!(&fs.read_file(path).unwrap(), contents, "{args:?}: {path}");
+            }
+        }
+    }
 }
 
 #[test]

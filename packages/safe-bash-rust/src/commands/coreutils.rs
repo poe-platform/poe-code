@@ -13945,6 +13945,7 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
     let mut all_mode = false;
     let mut ignore_n = 0u64;
     let mut ended = false;
+    let mut first_operand = None;
     let mut i = 0usize;
     while i < args.len() {
         let a = &args[i];
@@ -13988,8 +13989,15 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         } else if !ended && a.starts_with('-') {
             return err_out(&format!("nproc: unrecognized option '{a}'\n"), 1);
         } else {
-            return err_out(&format!("nproc: extra operand '{a}'\n"), 1);
+            first_operand.get_or_insert(a);
+            if ended || env.contains_key("POSIXLY_CORRECT") {
+                break;
+            }
+            i += 1;
         }
+    }
+    if let Some(operand) = first_operand {
+        return err_out(&format!("nproc: extra operand '{operand}'\n"), 1);
     }
     let parse_omp_pos = |raw: &str| -> Option<u64> {
         let digits = raw

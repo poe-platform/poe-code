@@ -232,7 +232,7 @@ test("read pauses during backend input and resumes assignments without rereading
     const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
     await restored.run();
     assert.equal(reads, 1);
-    assert.deepEqual((JSON.parse(restored.snapshot()) as Snapshot).variables, { first: 'first', second: 'second', OPTIND: '1', OPTERR: '1', PIPESTATUS: { kind: 'indexed', elements: [['0', '0']] } });
+    assert.deepEqual((JSON.parse(restored.snapshot()) as Snapshot).variables, { FUNCNAME: { kind: 'indexed', elements: [], functionStack: true, unassigned: true }, first: 'first', second: 'second', OPTIND: '1', OPTERR: '1', PIPESTATUS: { kind: 'indexed', elements: [['0', '0']] } });
     assert.equal(restored.files.size, 0);
   } finally { finish.resolve(); await fs.destroy(); }
 });

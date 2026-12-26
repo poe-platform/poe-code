@@ -30,7 +30,7 @@ here-document delimiter remains literal and never runs a command.
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
-| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots`, `globstar` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
+| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots`, `globstar`, `nocaseglob` and `extglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | Variable and function exports, export removal, and `unset [-v|-f]` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections; `set -P` makes physical resolution the default |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -293,9 +293,9 @@ again by the host on restore. Missing metadata or identity support raises
 `ENOTSUP`; missing paths produce false. These predicates do not borrow host
 process identity or access the host filesystem.
 
-Conditional regular expressions (`=~`) and capture arrays, array-subscript tests
-and locale collation are still being implemented. Extended patterns are enabled
-inside conditional comparisons; other pattern contexts still use basic patterns.
+Locale collation is still being implemented. Extended patterns are enabled
+inside conditional comparisons; `shopt -s extglob` enables them in other pattern
+contexts.
 `[[ -R name ]]` checks the nameref attribute. The current descriptor model has
 no terminal handles, so `-t` returns false. File predicates share the shell's
 saved descriptor namespace, including `/dev/fd`, normalized paths, relative
@@ -821,8 +821,27 @@ as `[:alpha:]`, `[:digit:]` and `[:space:]` follow Unicode classifications unles
 settings defer to the next variable. Those two locales select ASCII classes.
 Pathname traversal saves its selected class locale across pauses and signals.
 The same classes apply to case conversion, edge removal and replacement.
-Extended patterns are supported in `[[ … ]]` comparisons. Extended patterns in
-other contexts and collation/equivalence elements remain unsupported. The default
+Extended patterns are always supported in `[[ … ]]` comparisons. Use
+`shopt -s extglob` to enable `?(…)`, `*(…)`, `+(…)`, `@(…)` and `!(…)` in pathname
+expansion, case selection, parameter removal/replacement, and case conversion.
+Nested alternatives preserve quoting and use the same cumulative work budget.
+Collation/equivalence elements remain unsupported.
+
+Enable the option before the input unit containing extended syntax is parsed:
+
+```bash
+shopt -s extglob
+printf '%s\n' @(report|summary).txt
+value=abbac
+printf '%s\n' "${value//+(a|b)/X}" # Xc
+```
+
+Checkpoints retain the parsing option for every source unit, including evaluated
+and streamed source. Already parsed functions use the current option when they
+match patterns. A pathname walk retains its selected options even if a signal
+changes them while paused. Each extended alternative enforces leading-period
+rules: `@(.hidden|*)` admits `.hidden` explicitly without admitting every hidden
+file through `*`. The default
 `maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
 and matching work. It is cumulative across patterns, child scopes and restores.
 
@@ -2470,7 +2489,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 153. Lastpipe job receipts retain producer identities, statuses and signal observations independently of the final stage. It retains the selected lastpipe mode, current-shell final-stage progress, saved stdin, and detached producer ownership after return or exit. Bad-substitution frames retain source ownership for ordinary words as well as expanded references. Kill frames retain the operand, selected virtual targets and next delivery cursor. Fatal unwinds retain child-handler cleanup progress and the selected exit-status context. Signal frames retain a selected child-handler batch, its remaining count and the interrupted pipeline status. Each shell environment retains its pending child-completion count. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 154. Shell environments, parsed source units, streaming-source readers and pathname walks retain their extglob selection. Lastpipe job receipts retain producer identities, statuses and signal observations independently of the final stage. It retains the selected lastpipe mode, current-shell final-stage progress, saved stdin, and detached producer ownership after return or exit. Bad-substitution frames retain source ownership for ordinary words as well as expanded references. Kill frames retain the operand, selected virtual targets and next delivery cursor. Fatal unwinds retain child-handler cleanup progress and the selected exit-status context. Signal frames retain a selected child-handler batch, its remaining count and the interrupted pipeline status. Each shell environment retains its pending child-completion count. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

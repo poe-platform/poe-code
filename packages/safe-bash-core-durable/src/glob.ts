@@ -8,6 +8,7 @@ export interface GlobState {
   nullglob: boolean;
   failglob: boolean;
   globstar: boolean;
+  extglob: boolean;
   dotglob: boolean;
   nocaseglob: boolean;
   globskipdots: boolean;
@@ -78,7 +79,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
     if (state.phase === 'field') {
       if (state.index === fields.length) { state.phase = 'finish'; return 'finish'; }
       const pattern = patterns[state.index]!;
-      if (!hasPattern(pattern, work)) { retain(fields[state.index]!); state.result.push(fields[state.index++]!); continue; }
+      if (!hasPattern(pattern, work, state.extglob)) { retain(fields[state.index]!); state.result.push(fields[state.index++]!); continue; }
       work(pattern.length);
       state.components = globComponents(pattern);
       state.pending = [{ path: '', index: 0 }];
@@ -94,7 +95,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
         if (end === state.components.length) {
           if (current.path.length) {
             let expanded = end > current.index + 1;
-            for (let part = 0; part < current.index && !expanded; part++) expanded = hasPattern(state.components[part]!, work);
+            for (let part = 0; part < current.index && !expanded; part++) expanded = hasPattern(state.components[part]!, work, state.extglob);
             const path = expanded ? sliceValue(current.path, 0, -1) : current.path;
             retain(path); state.matches.push(path);
           }
@@ -106,8 +107,9 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
       for (let index = 0; index < state.entries.length + (state.globskipdots || !state.readPage ? 0 : 2); index++) {
         work(1);
         const name = index < state.entries.length ? state.entries[index]! : index === state.entries.length ? '.' : '..';
-        if ((name === '.' || name === '..') && !dot) continue;
-        if (indexValue(name, '.') === 0 && !dot && !state.dotglob || !matchPattern(name, pattern, work, state.unicode, false, state.nocaseglob)) continue;
+        if ((name === '.' || name === '..') && !dot && !state.extglob) continue;
+        if (indexValue(name, '.') === 0 && !dot && !state.dotglob && !state.extglob ||
+          !matchPattern(name, pattern, work, state.unicode, state.extglob, state.nocaseglob, !state.dotglob || name === '.' || name === '..')) continue;
         work(current.path.length + name.length + 1);
         const path = joinValues([current.path, name, !recursive && current.index + 1 < state.components.length ? '/' : '']);
         retain(path);
@@ -140,7 +142,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
     if (current.recursive === 'inspect') { state.phase = 'descend'; return 'descend'; }
     if (current.index === state.components.length) { state.phase = 'stat'; return 'stat'; }
     const component = state.components[current.index]!;
-    if (hasPattern(component, work)) { state.phase = 'read'; return 'read'; }
+    if (hasPattern(component, work, state.extglob)) { state.phase = 'read'; return 'read'; }
     work(current.path.length + component.length + 1);
     const path = joinValues([current.path, literalPattern(component), current.index + 1 < state.components.length ? '/' : '']);
     retain(path);

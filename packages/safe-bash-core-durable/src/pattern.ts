@@ -16,7 +16,7 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
 };
 
 /** Replace leftmost-longest matches; pattern work also bounds search and output allocation. */
-export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false, insensitive = false): Value {
+export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false, insensitive = false, extended = false): Value {
   work(value.length);
   if (pattern === '' && (operator === '/' || operator === '//')) return value;
   const multibyte = unicode && validCharacters(pattern), result: Value[] = [];
@@ -30,7 +30,7 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
     }
   }
   unicode = multibyte && unicodeStart === 0;
-  let characters = valueCharacters(value, unicode), tokens = parsePattern(pattern, work, unicode);
+  let characters = valueCharacters(value, unicode), tokens = parsePattern(pattern, work, unicode, extended);
   let cursor = 0;
   while (cursor <= characters.length) {
     // Each global replacement searches the remaining suffix afresh. Once its
@@ -38,34 +38,46 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
     if (multibyte && !unicode && cursor >= unicodeStart) {
       work(characters.length);
       characters = [...characters.slice(0, cursor), ...valueCharacters(joinValues(characters.slice(cursor)))];
-      tokens = parsePattern(pattern, work, true); unicode = true;
+      tokens = parsePattern(pattern, work, true, extended); unicode = true;
     }
-    work((tokens.length + 1) * 2);
-    let active: number[] = new Array(tokens.length + 1).fill(-1), next: number[] = new Array(tokens.length + 1).fill(-1);
     let selected: { start: number; end: number } | undefined;
-    for (let position = cursor; position <= characters.length; position++) {
-      work(tokens.length * 3 + 1);
-      if ((operator !== '/#' || position === cursor) && !selected && active[0] === -1) active[0] = position;
-      for (let index = 0; index < tokens.length; index++) {
-        if (tokens[index]!.kind === 'star' && active[index]! >= 0 && (active[index + 1] === -1 || active[index]! < active[index + 1]!)) active[index + 1] = active[index]!;
+    if (tokens.some(token => token.kind === 'extended')) {
+      for (let start = cursor; start <= characters.length; start++) {
+        if (start === characters.length && operator !== '/%' && !(characters.length === 0 && (tokens[0]?.kind === 'star' || tokens[0]?.kind === 'extended' && tokens[0].operator === '*'))) break;
+        work(1);
+        const ends = matchExtended(characters, tokens, work, unicode, insensitive, start);
+        let longest = -1;
+        for (const end of ends) { work(1); if (end > longest && (operator !== '/%' || end === characters.length)) longest = end; }
+        if (longest >= 0) { selected = { start, end: longest }; break; }
+        if (operator === '/#') break;
       }
-      const start = active[tokens.length]!;
-      if (start >= 0 && (operator !== '/%' || position === characters.length) && (!selected || start <= selected.start)) selected = { start, end: position };
-      // Each active state retains its earliest start: later starts in the same
-      // state cannot beat it. Finish once no earlier/equal start can extend.
-      if (position === characters.length || selected && !active.some((start, index) => index < tokens.length && start >= 0 && start <= selected!.start)) break;
-      next.fill(-1);
-      const character = characters[position]!;
-      for (let index = 0; index < tokens.length; index++) {
-        if (active[index] === -1) continue;
-        const token = tokens[index]!;
-        const matches = token.kind === 'star' || token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, character, unicode, insensitive) ||
-          token.kind === 'class' && matchesClass(token, character, work, unicode, insensitive);
-        if (!matches) continue;
-        const target = token.kind === 'star' ? index : index + 1;
-        if (next[target] === -1 || active[index]! < next[target]!) next[target] = active[index]!;
+    } else {
+      work((tokens.length + 1) * 2);
+      let active: number[] = new Array(tokens.length + 1).fill(-1), next: number[] = new Array(tokens.length + 1).fill(-1);
+      for (let position = cursor; position <= characters.length; position++) {
+        work(tokens.length * 3 + 1);
+        if ((operator !== '/#' || position === cursor) && !selected && active[0] === -1) active[0] = position;
+        for (let index = 0; index < tokens.length; index++) {
+          if (tokens[index]!.kind === 'star' && active[index]! >= 0 && (active[index + 1] === -1 || active[index]! < active[index + 1]!)) active[index + 1] = active[index]!;
+        }
+        const start = active[tokens.length]!;
+        if (start >= 0 && (operator !== '/%' || position === characters.length) && (!selected || start <= selected.start)) selected = { start, end: position };
+        // Each active state retains its earliest start: later starts in the same
+        // state cannot beat it. Finish once no earlier/equal start can extend.
+        if (position === characters.length || selected && !active.some((start, index) => index < tokens.length && start >= 0 && start <= selected!.start)) break;
+        next.fill(-1);
+        const character = characters[position]!;
+        for (let index = 0; index < tokens.length; index++) {
+          if (active[index] === -1) continue;
+          const token = tokens[index]!;
+          const matches = token.kind === 'star' || token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, character, unicode, insensitive) ||
+            token.kind === 'class' && matchesClass(token, character, work, unicode, insensitive);
+          if (!matches) continue;
+          const target = token.kind === 'star' ? index : index + 1;
+          if (next[target] === -1 || active[index]! < next[target]!) next[target] = active[index]!;
+        }
+        [active, next] = [next, active];
       }
-      [active, next] = [next, active];
     }
     if (!selected) break;
     work(selected.end - cursor);
@@ -89,7 +101,7 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
 }
 
 /** Shell case operators use single-character mappings and test only the first character for ^ and ,. */
-export function modifyCase(value: Value, pattern: Value | null, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void): Value {
+export function modifyCase(value: Value, pattern: Value | null, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void, extended = false): Value {
   work(value.length);
   if (unicode && typeof value !== 'string') {
     const bytes = valueBytes(value), result: Value[] = [];
@@ -116,7 +128,7 @@ export function modifyCase(value: Value, pattern: Value | null, operator: '^' | 
       work(1);
       if (pattern !== null) {
         const next = advance(offset), character = valueFromBytes(bytes.subarray(offset, next));
-        if (!matchPattern(character, pattern, work, unicode)) { result.push(character); offset = next; continue; }
+        if (!matchPattern(character, pattern, work, unicode, extended)) { result.push(character); offset = next; continue; }
       }
       const decoded = decode(offset);
       let character = decoded.value;
@@ -131,14 +143,14 @@ export function modifyCase(value: Value, pattern: Value | null, operator: '^' | 
   for (let index = 0; index < count; index++) {
     work(1);
     const character = characters[index]!;
-    if (typeof character === 'string' && (pattern === null || matchPattern(character, pattern, work, unicode))) characters[index] = convertCaseCharacter(character, operator[0] === '^', unicode);
+    if (typeof character === 'string' && (pattern === null || matchPattern(character, pattern, work, unicode, extended))) characters[index] = convertCaseCharacter(character, operator[0] === '^', unicode);
   }
   work(value.length);
   return joinValues(characters);
 }
 
 /** Remove the shortest/longest matching edge, charging scans and copies before allocation. */
-export function removePattern(value: Value, pattern: Value, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void, unicode = false): Value {
+export function removePattern(value: Value, pattern: Value, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void, unicode = false, extended = false): Value {
   work(value.length);
   unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const characters = valueCharacters(value, unicode);
@@ -147,7 +159,7 @@ export function removePattern(value: Value, pattern: Value, operator: "#" | "##"
   for (let count = longest ? characters.length : 0; count >= 0 && count <= characters.length; count += longest ? -1 : 1) {
     work(count + 1);
     const candidate = joinValues(prefix ? characters.slice(0, count) : characters.slice(characters.length - count));
-    if (matchPattern(candidate, pattern, work, unicode)) {
+    if (matchPattern(candidate, pattern, work, unicode, extended)) {
       work(characters.length - count);
       return joinValues(prefix ? characters.slice(count) : characters.slice(0, characters.length - count));
     }
@@ -242,7 +254,7 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
 }
 
 /** Cache endpoint sets on an explicit stack; repetitions never revisit an empty edge. */
-function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void, unicode: boolean, insensitive: boolean): boolean {
+function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void, unicode: boolean, insensitive: boolean, start = 0, period = false): Set<number> {
   type Group = Extract<Token, { kind: 'extended' }>;
   type Frame = { kind: 'sequence'; tokens: Token[]; start: number; index: number; positions: number[]; cursor: number; next: Set<number> }
     | { kind: 'group'; token: Group; start: number; positions: number[]; cursor: number; alternative: number; ends: Set<number>; visited: Set<number> };
@@ -260,7 +272,7 @@ function matchExtended(input: Value[], tokens: Token[], work: (amount: number) =
     if (!entries) { entries = new Map(); memo.set(pattern, entries); }
     entries.set(start, ends); frames.pop();
   }
-  push(tokens, 0);
+  push(tokens, start);
   while (frames.length) {
     work(1);
     const frame = frames.at(-1)!;
@@ -276,12 +288,13 @@ function matchExtended(input: Value[], tokens: Token[], work: (amount: number) =
         const ends = memo.get(token)?.get(position);
         if (!ends) { push(token, position); continue; }
         for (const end of ends) { work(1); frame.next.add(end); }
-      } else if (token.kind === 'star') {
+      } else if (token.kind === 'star' && !(period && position === 0 && input[0] === '.')) {
         for (let end = position; end <= input.length; end++) { work(1); frame.next.add(end); }
-      } else if (position < input.length && (token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, input[position]!, unicode, insensitive) ||
+      } else if (position < input.length && !(period && position === 0 && input[0] === '.' && token.kind !== 'literal') && (token.kind === 'any' || token.kind === 'literal' && matchesCharacter(token.value, input[position]!, unicode, insensitive) ||
         token.kind === 'class' && matchesClass(token, input[position]!, work, unicode, insensitive))) frame.next.add(position + 1);
       frame.cursor++;
     } else {
+      if (period && frame.start === 0 && input[0] === '.' && frame.token.operator === '!') { finish(frame.token, frame.start, new Set()); continue; }
       if (frame.cursor === frame.positions.length) {
         if (frame.token.operator === '?' || frame.token.operator === '*') frame.ends.add(frame.start);
         if (frame.token.operator === '!') {
@@ -303,20 +316,21 @@ function matchExtended(input: Value[], tokens: Token[], work: (amount: number) =
       frame.alternative++;
     }
   }
-  return memo.get(tokens)!.get(0)!.has(input.length);
+  return memo.get(tokens)!.get(start)!;
 }
 
-export function hasPattern(pattern: Value, work: (amount: number) => void): boolean {
-  return parsePattern(pattern, work).some(token => token.kind !== 'literal');
+export function hasPattern(pattern: Value, work: (amount: number) => void, extended = false): boolean {
+  return parsePattern(pattern, work, false, extended).some(token => token.kind !== 'literal');
 }
 
 /** Anchored shell matching. Work is charged before allocation and during scans. */
-export function matchPattern(value: Value, pattern: Value, work: (amount: number) => void, unicode = false, extended = false, insensitive = false): boolean {
+export function matchPattern(value: Value, pattern: Value, work: (amount: number) => void, unicode = false, extended = false, insensitive = false, period = false): boolean {
   work(value.length);
   unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const input = valueCharacters(value, unicode);
   const tokens = parsePattern(pattern, work, unicode, extended);
-  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work, unicode, insensitive);
+  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work, unicode, insensitive, 0, period).has(input.length);
+  if (period && input[0] === '.' && !(tokens[0]?.kind === 'literal' && tokens[0].value === '.')) return false;
   let position = 0;
   let index = 0;
   let star = -1;

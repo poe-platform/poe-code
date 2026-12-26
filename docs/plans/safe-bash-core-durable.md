@@ -9408,3 +9408,47 @@ seven background scenarios and **176 fresh cases / 4952 restarts**. Its consumer
 was removed. **0.0.267** and **0.0.268** publishers, root CI and Pages passed;
 both downloaded artifacts passed their initial installed tests and background
 checks, with fresh-process qualification still pending.
+
+Format **195** local `b7573f1473487` was delivered as remote main
+`7ef48a18efe18e9c9fb2c37d0399f5711dea6f83`. Root **51974968890**, publisher
+**51974968891** and Pages **51974968844** passed. Downloaded **0.0.269**
+qualification is running.
+
+Downloaded **0.0.267** passed **488 installed tests**, seven background scenarios
+and **134 fresh cases / 4,305 restarts**. Downloaded **0.0.268** passed
+**387 installed tests**, seven background scenarios and **80 fresh cases /
+2,268 restarts**. Both revisions/SHA-512 values matched; consumers were removed.
+
+Format **196** implements ERR traps using serializable trap continuations. Native
+fixtures cover condition suppression, pipeline/background ownership, nested child
+handlers, function inheritance, handler mutation, local options, errexit changes,
+return/exit/break/continue and trap listings. Inversion captures errexit at entry;
+changing set -e later follows that saved selection. Corrupted failure ownership
+was reproduced and rejected before handler execution. Full checks remain pending.
+
+The same native audit confirms DEBUG and RETURN trap support is still absent;
+retain `out/durable-err-trap-extra-native.json` rows 6 and 7 for the next separate
+implementation. Malformed [[ ]] diagnostic evidence from the prompt-command
+scope also remains outstanding. No claim of complete Bash compatibility.
+
+Format **196** passed the final **11,034-test** full gate, lint, both typechecks
+and build. Its **184-case** fresh-process source matrix is running against the
+format-196 dist tree; preserve that build until both ranges finish. The tests
+include completed host-effect counters and handler checkpoints. Delivery can
+proceed while this additional recovery qualification continues.
+
+Downloaded **0.0.269** matched revision/SHA-512 and passed **59 installed tests**,
+seven background scenarios and **22 fresh cases / 251 restarts**. Its consumer
+was removed. Native RETURN-trap fixtures are being recorded for the next scope.
+
+Format **196** local `d25976449e9a0` was delivered as verified remote main
+`f757fa45339bcba5696a236913dfa3f412d6bb18`. Source fresh-process testing is
+still running; the dist tree must remain format 196. The next RETURN-trap
+fixtures cover ordinary and explicit returns, local bindings, sources, nested
+functions, handler changes, handler returns and status preservation. Native
+unbounded return-in-RETURN recursion is probed with an explicit small counter.
+
+An ERR event-origin follow-up reproduces and fixes dynamic trap-entry and
+failed-command completion source identities. It passed **375 focused tests**,
+lint, both typechecks, a separate build, and **one fresh case / 22 restarts**.
+The original format-196 source matrix still uses its unchanged dist tree.

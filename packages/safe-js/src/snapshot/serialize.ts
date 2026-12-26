@@ -361,7 +361,12 @@ function serializePendingPromise(
       continue;
     }
 
-    serialized[key] = serializeValue(value as RuntimeSnapshotValue, `${path}.${key}`, state);
+    // Recovery tags are checkpoint metadata, even when the same object also
+    // appears in guest data. The reader validates their fields before hydration.
+    serialized[key] = key === "sideEffectTag" && value !== null && typeof value === "object" && isPlainObject(value)
+      ? Object.fromEntries(Object.entries(value).map(([name, entry]) =>
+          [name, serializeValue(entry, `${path}.${key}.${name}`, state)]))
+      : serializeValue(value as RuntimeSnapshotValue, `${path}.${key}`, state);
   }
 
   return serialized;
@@ -756,7 +761,10 @@ function indexHeapContainers(input: SerializeInput): Pick<SerializationState, "h
         continue;
       }
 
-      collectContainerStats(value as RuntimeSnapshotValue, stats, ancestors, guestValues, 0, reached);
+      if (key === "sideEffectTag" && value !== null && typeof value === "object" && isPlainObject(value)) {
+        for (const entry of Object.values(value))
+          collectContainerStats(entry, stats, ancestors, guestValues, 0, reached);
+      } else collectContainerStats(value as RuntimeSnapshotValue, stats, ancestors, guestValues, 0, reached);
     }
   }
 

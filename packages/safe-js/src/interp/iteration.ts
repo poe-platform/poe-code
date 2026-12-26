@@ -446,7 +446,7 @@ export function getSandboxIterator(
   }
   if (isGuestHostObject(value)) return getHostObjectIterator(value);
   if (isNumericTypedArray(value)) {
-    if (hasExplicitSandboxPrototype(value) || (budget !== undefined && typedArrayPrototypes.has(budget))) {
+    if (hasExplicitSandboxPrototype(value) || (budget !== undefined && typedArrayPrototypes.has(budget.realm))) {
       if (getSandboxPropertyDescriptor(value, Symbol.iterator, budget) === undefined) return undefined;
       return guestProtocolAdapter(value, budget ?? new Budget(), context, false);
     }

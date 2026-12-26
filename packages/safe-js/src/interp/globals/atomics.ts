@@ -26,12 +26,13 @@ const integerArrayTypes = new Set<unknown>([
 ]);
 const nativePause = Reflect.get(Atomics, "pause") as (() => void) | undefined;
 
-export function createAtomicsGlobal(budget: Budget): SandboxObject {
+export function createAtomicsGlobal(realmBudget: Budget): SandboxObject {
   const atomics = createIntrinsicObject({});
   for (const [name, method] of Object.entries(atomicMethods)) {
     const closure = createSandboxClosure({
       sandbox: true, guest: true, name, length: method.length,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const values: Array<number | bigint> = [];
         const release = retainValues(budget, () => [...args, ...values]);
         try {
@@ -88,11 +89,12 @@ export function createAtomicsGlobal(budget: Budget): SandboxObject {
       }
     });
     Object.defineProperty(atomics, name, { value: closure, writable: true, configurable: true });
-    registerIntrinsicFunction(budget, closure);
+    registerIntrinsicFunction(realmBudget, closure);
   }
   const pause = createSandboxClosure({
     sandbox: true, guest: true, name: "pause", length: 0,
-    call: () => {
+    call: (_args, executionContext) => {
+      const budget = realmBudget.forExecution(executionContext?.execution?.budget ?? realmBudget);
       budget.visitNode();
       // Current semantics ignore arguments, including on hosts with an older hint-count API.
       if (nativePause !== undefined) Reflect.apply(nativePause, Atomics, []);
@@ -100,9 +102,9 @@ export function createAtomicsGlobal(budget: Budget): SandboxObject {
     }
   });
   Object.defineProperty(atomics, "pause", { value: pause, writable: true, configurable: true });
-  registerIntrinsicFunction(budget, pause);
+  registerIntrinsicFunction(realmBudget, pause);
   Object.defineProperty(atomics, Symbol.toStringTag, { value: "Atomics", configurable: true });
-  registerBuiltinIdentities(budget, { Atomics: atomics });
-  registerIntrinsicObject(budget, atomics);
+  registerBuiltinIdentities(realmBudget, { Atomics: atomics });
+  registerIntrinsicObject(realmBudget, atomics);
   return atomics;
 }

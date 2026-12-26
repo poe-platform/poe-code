@@ -19,12 +19,13 @@ import { totalTemporalDuration } from "./temporal-duration-total.js";
 import { readTemporalRelativeTo } from "./temporal-relative-to.js";
 import { roundTemporalDuration } from "./temporal-duration-round.js";
 
-export function createTemporalDurationConstructor(budget: Budget): SandboxClosure {
+export function createTemporalDurationConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor: SandboxClosure = createSandboxClosure({
     guest: true, sandbox: true, name: "Duration", length: 0,
     call: () => { throw new TypeError("Temporal.Duration requires new."); },
     construct: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields: Record<string, number> = Object.create(null);
       let result: SandboxValue;
       let selected: SandboxValue;
@@ -56,6 +57,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   const methods: SandboxClosure[] = [];
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let first: TemporalBackend.Duration | undefined;
       let second: TemporalBackend.Duration | undefined;
       let current: SandboxValue;
@@ -74,12 +76,16 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   Object.defineProperty(materializeFunctionProperties(constructor), "compare", { value: compare, writable: true, configurable: true });
   methods.push(compare);
   const total = createSandboxClosure({ guest: true, sandbox: true, name: "total", length: 1,
-    call: ([options], context) => totalTemporalDuration(temporalDurationFields(context?.thisValue), options, budget, context)
+    call: ([options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return totalTemporalDuration(temporalDurationFields(context?.thisValue), options, budget, context);
+    }
   });
   Object.defineProperty(prototype, "total", { value: total, writable: true, configurable: true });
   methods.push(total);
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalDurationFields(context?.thisValue);
       const result = await roundTemporalDuration(fields, options, budget, context);
       setSandboxPrototype(result, prototype, budget);
@@ -91,6 +97,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   methods.push(round);
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalDurationFields(context?.thisValue);
       let locales: string[] = [];
       let settings: DurationSettings | undefined;
@@ -108,8 +115,11 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   methods.push(toLocaleString);
   for (const name of ["toString", "toJSON"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
-      call: ([options], context) => formatTemporalDuration(temporalDurationFields(context?.thisValue),
-        name === "toJSON" ? undefined : options, budget, context)
+      call: ([options], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return formatTemporalDuration(temporalDurationFields(context?.thisValue),
+        name === "toJSON" ? undefined : options, budget, context);
+      }
     });
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     methods.push(method);
@@ -117,6 +127,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   for (const name of ["add", "subtract"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 1,
       call: async ([input], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalDurationFields(context?.thisValue);
         const other = await readTemporalDuration(input, budget, context);
         const duration = TemporalBackend.Duration.from(fields)[name](other);
@@ -131,6 +142,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   }
   const withMethod = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalDurationFields(context?.thisValue);
       const partial = await readTemporalPartialDuration(input, budget, context);
       const result = createSandboxTemporalDuration({ ...fields, ...partial });
@@ -142,6 +154,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   Object.defineProperty(prototype, "with", { value: withMethod, writable: true, configurable: true });
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const duration = await readTemporalDuration(input, budget, context);
       const result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(name => [name, duration[name]])));
       setSandboxPrototype(result, prototype, budget);
@@ -153,6 +166,7 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
   for (const name of ["negated", "abs"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalDurationFields(context?.thisValue);
         const result = createSandboxTemporalDuration(Object.fromEntries(temporalDurationFieldNames.map(field =>
           [field, name === "negated" ? -fields[field] : Math.abs(fields[field])])));
@@ -180,9 +194,9 @@ export function createTemporalDurationConstructor(budget: Budget): SandboxClosur
     Object.defineProperty(prototype, name, { get: accessorAdapter(getter, "get"), configurable: true });
     getters.push(getter);
   }
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  registerRealmPrototype(budget, "Temporal.Duration", prototype);
-  for (const fn of [constructor, from, withMethod, valueOf, ...getters, ...methods]) registerIntrinsicFunction(budget, fn);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  registerRealmPrototype(realmBudget, "Temporal.Duration", prototype);
+  for (const fn of [constructor, from, withMethod, valueOf, ...getters, ...methods]) registerIntrinsicFunction(realmBudget, fn);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }

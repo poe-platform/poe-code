@@ -276,6 +276,7 @@ it("closes a paused persistent realm and revokes further execution", async () =>
 
 it.each([
   "[entered(),0,0,0,after()]",
+  "const f=()=>[entered(),0,0,0,after()];f()",
   "eval('entered();for(let i=0;i<2000;i++){}after()')",
   "function f(){entered();for(let i=0;i<2000;i++){}after()}f();",
   "class C{constructor(){entered();for(let i=0;i<2000;i++){}after()}}new C();",

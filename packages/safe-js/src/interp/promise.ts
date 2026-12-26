@@ -179,26 +179,28 @@ export function attachPendingPromiseReaction(
 }
 
 export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobals {
-  promisePrototypes.delete(options.budget);
+  promisePrototypes.delete(options.budget.realm);
   const prototype = getPromisePrototype(options.budget);
   const construct: NonNullable<SandboxClosure["construct"]> = async ([executor], context) => {
+    const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
     if (!isSandboxClosure(executor)) throw new TypeError("Promise executor must be a function.");
     const prototypeValue = context?.newTarget === undefined ? prototype
       : context.getProperty === undefined
-        ? getSandboxDataProperty(context.newTarget, "prototype", options.budget)
+        ? getSandboxDataProperty(context.newTarget, "prototype", budget)
         : context.getProperty(context.newTarget, "prototype");
     const candidate = prototypeValue instanceof Promise ? await prototypeValue : prototypeValue;
     const targetPrototype = candidate !== null && typeof candidate === "object" ? candidate
       : getFunctionRealmPrototype(context?.newTarget, "Promise", prototype);
-    const capability = createPendingPromiseCapability(options.budget, context);
+    const capability = createPendingPromiseCapability(budget, context);
     const pending = capability.promise;
     if (typeof targetPrototype === "object" && targetPrototype !== null && targetPrototype !== prototype)
-      setSandboxPrototype(pending, targetPrototype, options.budget);
+      setSandboxPrototype(pending, targetPrototype, budget);
     try {
       const resolvers = [capability.resolve, capability.reject];
       const result = guestProxyStates.has(executor)
-        ? callGuestProxy(executor, resolvers, options.budget, context, undefined)
-        : executor.call(resolvers, { stack: context?.stack ?? [], thisValue: undefined });
+        ? callGuestProxy(executor, resolvers, budget, context, undefined)
+        : executor.call(resolvers, { execution: context?.execution, compilation: context?.compilation,
+          stack: context?.stack ?? [], thisValue: undefined });
       if (executor.async !== true) await result;
       else if (isSandboxPromise(result) && result.synchronousPrefix !== undefined)
         await result.synchronousPrefix;
@@ -212,7 +214,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
         throw error;
       }
       capability.reject.call([isSourceReferenceError(error)
-        ? coerceThrownValue(error, options.budget, context?.stack ?? [])
+        ? coerceThrownValue(error, budget, context?.stack ?? [])
         : error as SandboxValue]);
     }
     return pending;
@@ -365,7 +367,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
     configurable: true
   });
   promiseConstructors.add(promiseConstructor);
-  intrinsicPromiseConstructors.set(options.budget, promiseConstructor);
+  intrinsicPromiseConstructors.set(options.budget.realm, promiseConstructor);
   registerIntrinsicFunction(options.budget, species);
   registerIntrinsicFunction(options.budget, promiseConstructor);
   installPromisePrototype(options.budget, prototype, promiseConstructor);
@@ -379,7 +381,7 @@ export function createPromiseGlobals(options: { budget: Budget }): PromiseGlobal
 }
 
 export function getPromiseMember(property: string | number, budget: Budget): SandboxValue {
-  if (!intrinsicPromiseConstructors.has(budget)) createPromiseGlobals({ budget });
+  if (!intrinsicPromiseConstructors.has(budget.realm)) createPromiseGlobals({ budget });
   const prototype = getPromisePrototype(budget);
   return Object.hasOwn(prototype, property) ? prototype[property] : undefined;
 }
@@ -469,7 +471,7 @@ async function callPromiseClosure(
 }
 
 function getPromisePrototype(budget: Budget): SandboxObject {
-  const existing = promisePrototypes.get(budget);
+  const existing = promisePrototypes.get(budget.realm);
   if (existing !== undefined) return existing;
   const prototype = createIntrinsicObject({
     then: createSandboxClosure({
@@ -480,7 +482,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
         if (!isSandboxPromise(target))
           throw new TypeError("Promise.then requires a promise receiver.");
         const finish = (constructor: SandboxClosure) => attribution(() => {
-          if (constructor !== intrinsicPromiseConstructors.get(budget)) {
+          if (constructor !== intrinsicPromiseConstructors.get(budget.realm)) {
             return createPromiseCapability(constructor, budget, context).then(capability => attribution(() => {
               observeSandboxPromise(target, isSandboxPromise(capability.promise));
               const continuation: Extract<PromiseContinuation, {kind: "reaction"}> | undefined = isSandboxPromise(capability.promise)
@@ -593,7 +595,7 @@ function getPromisePrototype(budget: Budget): SandboxObject {
   for (const name of Object.keys(prototype)) {
     Object.defineProperty(prototype, name, { enumerable: false });
   }
-  promisePrototypes.set(budget, prototype);
+  promisePrototypes.set(budget.realm, prototype);
   return prototype;
 }
 
@@ -619,7 +621,7 @@ export function createPromiseFinallyHandler(state: PromiseFinallyHandler, budget
             : undefined;
           if (isSandboxPromise(result) && actualConstructor === state.constructor) {
             pending = result;
-          } else if (state.constructor === intrinsicPromiseConstructors.get(budget)) {
+          } else if (state.constructor === intrinsicPromiseConstructors.get(budget.realm)) {
             const capability = createPendingPromiseCapability(budget, callContext);
             pending = capability.promise;
             await capability.resolve.call([result], callContext);
@@ -663,7 +665,7 @@ function getPromiseSpeciesConstructor(
   budget: Budget,
   context?: SandboxCallContext
 ): SandboxClosure | Promise<SandboxClosure> {
-  const defaultConstructor = intrinsicPromiseConstructors.get(budget)!;
+  const defaultConstructor = intrinsicPromiseConstructors.get(budget.realm)!;
   const validate = (constructor: SandboxValue): SandboxClosure | Promise<SandboxClosure> => {
     if (constructor === undefined) return defaultConstructor;
     if (typeof constructor !== "object" || constructor === null)
@@ -708,6 +710,7 @@ async function settleIterable(
   constructor: SandboxValue,
   context: SandboxCallContext | undefined
 ): Promise<SandboxValue> {
+  budget = budget.forExecution(context?.execution?.budget ?? budget);
   const capability = await createPromiseCapability(constructor, budget, context);
   const prototype = getPromisePrototype(budget);
   if (isSandboxPromise(capability.promise)) unrepresentedPromiseContinuations.add(capability.promise);
@@ -869,8 +872,8 @@ export function prepareAwaitedPromise(
   budget: Budget,
   context?: SandboxCallContext
 ): SandboxPromise | Promise<SandboxPromise> {
-  if (!intrinsicPromiseConstructors.has(budget)) createPromiseGlobals({ budget });
-  const constructor = intrinsicPromiseConstructors.get(budget)!;
+  if (!intrinsicPromiseConstructors.has(budget.realm)) createPromiseGlobals({ budget });
+  const constructor = intrinsicPromiseConstructors.get(budget.realm)!;
   const actualConstructor = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context);
   const finish = (actual: SandboxValue) => {
     if (actual === constructor) return value;
@@ -907,6 +910,7 @@ function resolveSandboxValueNow(
   options: PromiseResolutionOptions
 ): Promise<SandboxValue> {
   if (isPromiseLike(value)) {
+    if (options.self !== undefined) unrepresentedPromiseContinuations.add(options.self);
     return Promise.resolve(value).then(
       (resolved) => resolveSandboxValueNow(resolved, options),
       (reason: SandboxValue) => Promise.reject(budgetIfNeeded(reason, options.budget))
@@ -1284,6 +1288,7 @@ function resolvePromiseResult(
   context?: SandboxCallContext
 ): Promise<SandboxValue> {
   if (isPromiseLike(result)) {
+    if (self !== undefined) unrepresentedPromiseContinuations.add(self);
     return Promise.resolve(result).then((resolved) => resolvePromiseResult(resolved, budget, self, context));
   }
   if (isSelfResolution(result, self)) {

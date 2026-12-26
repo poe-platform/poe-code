@@ -4,7 +4,7 @@ import { StackContext } from "./context.js";
 // Hosts may supply native asynchronous context without Node module resolution.
 export const AsyncLocalStorage: typeof StackContext = Reflect.get(globalThis, "AsyncLocalStorage") ?? StackContext;
 export { types } from "./types.js";
-import { SandboxError } from "../interp/budget.js";
+import { SandboxError } from "../error/shape.js";
 import type { HostCallbackContext } from "../interp/host-callback-context.js";
 
 export const cloneSharedBufferWrapper: (value: SharedArrayBuffer) => SharedArrayBuffer = structuredClone;

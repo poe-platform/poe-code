@@ -1,7 +1,9 @@
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, run } from "../../core.js";
 import { dump } from "../../dump.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Object.fromEntries guest construction", () => {
   it.each([
@@ -96,19 +98,21 @@ describe("Object.fromEntries guest construction", () => {
 
   it("does not rescan the whole graph after every primitive property", async () => {
     const budget = new Budget({ dataSize: 1000000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     const entries = Array.from({ length: 5000 }, (_, index) => [String(index), index]);
     expect(await run("return Object.keys(Object.fromEntries(entries)).length", { budget, bindings: { entries } }))
       .toMatchObject({ ok: true, returnValue: 5000 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 
   it("does not rescan the whole graph after every already-rooted object property", async () => {
     const budget = new Budget({ dataSize: 1000000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     const entries = Array.from({ length: 1000 }, (_, index) => [String(index), { value: index }]);
     expect(await run("return Object.keys(Object.fromEntries(entries)).length", { budget, bindings: { entries } }))
       .toMatchObject({ ok: true, returnValue: 1000 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 });

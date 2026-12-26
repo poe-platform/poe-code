@@ -212,7 +212,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
   const detachExecutionFailure = promiseTracker.onFatalRejection((error) => jobs.interrupt(error));
   let completedSnapshot: RunSnapshot | undefined;
   const execute = async () => {
-    const budget = options.budget ?? new Budget();
+    const budget = options.budget?.forkRealm() ?? new Budget();
     const operation = budget.acquireCompileOwner(true);
     const compilation = new CompileScope(operation.owner);
     const releaseRejections = retainValues(budget, () => promiseTracker.snapshot());
@@ -396,7 +396,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             hostCalls.rebindHostCapability.bind(hostCalls),
             compilation,
             hostCalls.registerInputSymbols.bind(hostCalls),
-            hostCalls.inputPromiseOrder()
+            hostCalls.inputPromiseOrder(),
+            durable
           );
           leaveInputReplay = () => {
             budget.setRetainedDataUsage(initialInputs,0);
@@ -455,8 +456,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             { functionBoundary: true }
           );
           executionScope.moduleEnvironment = moduleEnvironment;
-          const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker">) => buildRunSnapshot({
-            ...input, promiseTracker, ...(sourceType === "module" ? {sourceType} : {}),
+          const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker" | "source">) => buildRunSnapshot({
+            ...input, source, promiseTracker, ...(sourceType === "module" ? {sourceType} : {}),
             ...(sourceGraph === undefined ? {} : {bindings: {}, moduleGraph: sourceGraph.snapshot()})
           });
           const activeSnapshotScheduler = createSnapshotScheduler<RunSnapshot>({
@@ -846,6 +847,7 @@ function createExecutableNode(module: Module): ParseResult {
 }
 
 function buildRunSnapshot(input: {
+  source: string;
   sourceType?: "module";
   moduleGraph?: SourceModuleGraphSnapshot;
   completed?: true;
@@ -927,7 +929,7 @@ function buildRunSnapshot(input: {
             state: input.random.generator.snapshot()
           }
   };
-  inMemoryRunSnapshots.add(snapshot);
+  inMemoryRunSnapshots.set(snapshot, input.source);
   return snapshot;
 }
 

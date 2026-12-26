@@ -1,4 +1,44 @@
+import type { BudgetName } from "../interp/budget.js";
 import { internalSymbols } from "../interp/internal-symbols.js";
+
+export class SandboxError extends Error {
+  readonly code: "aborted" | "budgetExceeded" | "reentry";
+  readonly budget?: BudgetName;
+  readonly current?: number;
+  readonly limit?: number;
+
+  constructor(input: "aborted");
+  constructor(input: "reentry");
+  constructor(input: { budget: BudgetName; current: number; limit: number });
+  constructor(
+    input: "aborted" | "reentry" | { budget: BudgetName; current: number; limit: number }
+  ) {
+    super(
+      input === "aborted"
+        ? "aborted"
+        : input === "reentry"
+          ? "Sandbox object is already running."
+          : `Sandbox budget exceeded for ${input.budget}: ${input.current} > ${input.limit}.`
+    );
+    this.name = "SandboxError";
+    replaceErrorStack(this);
+
+    if (input === "aborted") {
+      this.code = "aborted";
+      return;
+    }
+
+    if (input === "reentry") {
+      this.code = "reentry";
+      return;
+    }
+
+    this.code = "budgetExceeded";
+    this.budget = input.budget;
+    this.current = input.current;
+    this.limit = input.limit;
+  }
+}
 
 export type ErrorSourceSpan = {
   start: ErrorSourcePosition;

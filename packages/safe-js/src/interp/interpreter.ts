@@ -6,7 +6,7 @@ import { promiseReplayContext } from "./promise-replay.js";
 import { createSandboxBox } from "./boxed.js";
 import { legacyBlockFunctions, prepareLegacyEvalFunctions } from "./legacy-block-functions.js";
 import { compileDynamicFunction } from "./dynamic-function.js";
-import { activeFunctionRealmPrototypes, functionRealms } from "./function-realm.js";
+import { activeFunctionRealmPrototypes, functionRealms, intrinsicRealmContexts, inheritExecution } from "./function-realm.js";
 import { getRealmGlobalObject, isRealmEval } from "./intrinsics.js";
 import { createEvalSource } from "../parse/dynamic-source.js";
 import { evalFunctionDeclarations } from "../parse/function-source.js";
@@ -298,7 +298,6 @@ export type InterpretOptions = {
 };
 
 type EvaluationContext = AsyncEvaluationContext;
-export const intrinsicRealmContexts = new WeakMap<object, EvaluationContext>();
 
 type EvaluationResult = AsyncEvaluationResult;
 type MemberReference = { kind: "nullish" } | {
@@ -558,7 +557,7 @@ export async function interpret(
     };
     // Foreign eval and dynamic constructors need this realm's global scope, not the private
     // lexical scope of either the owner script or its eventual caller.
-    const realm = activeFunctionRealmPrototypes.get(budget);
+    const realm = activeFunctionRealmPrototypes.get(budget.realm);
     if (realm !== undefined && !intrinsicRealmContexts.has(realm))
       intrinsicRealmContexts.set(realm, { ...context, scope: scope.globalScope() });
     if (options.modulePhase === "link") {
@@ -600,7 +599,7 @@ export async function interpret(
           ...(context.evalCompletion ? {script: true} : {}),
           ...(context.moduleInstantiated === undefined ? {} : {moduleInstantiated: context.moduleInstantiated})
         };
-        return generator;
+        return {generator};
       }, budget, undefined, options.signal, checkpoint => {
         if (!checkpoint) options.onSuspend?.();
         context.onAwaitReady?.();
@@ -713,11 +712,13 @@ export async function evaluateNode(
   const checkpointRoot = context.checkpointRoot;
   const canCheckpoint = checkpointRoot !== undefined && checkpointRoot === context.rootNode &&
     context.functionEnvironment?.classInitializer !== true &&
-    (checkpointRoot.type.endsWith("Statement") || checkpointRoot.type === "VariableDeclaration" || checkpointRoot.type === "ClassDeclaration");
-  const resumingCheckpoint = context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
+    (context.asyncFunctionFrame === undefined || getGeneratorOrigin(context.asyncFunctionFrame)?.syncFrame !== undefined);
+  const resumedExpression = node.nodeId === undefined ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
+  const resumingCall = resumedExpression !== undefined && "frame" in resumedExpression && resumedExpression.frame !== undefined;
+  const resumingCheckpoint = !resumingCall && context.generatorResume?.checkpoint === true && !context.generatorResume.completed &&
     context.generatorResume.yieldNodeId === node.nodeId;
   if (canCheckpoint && context.generatorYield !== undefined && node.nodeId !== undefined &&
-      (node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
+      (node === checkpointRoot || node.type.endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration") &&
       (resumingCheckpoint || ((context.generatorResume === undefined || context.generatorResume.completed === true) && (context.shouldCheckpoint?.() || SandboxJobQueue.pauseRequested)))) {
     context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
       context.generatorExpressionStates, context.statementCompletions);
@@ -728,7 +729,7 @@ export async function evaluateNode(
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
   }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint || context.activeExpressionRoot === checkpointRoot);
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -751,6 +752,12 @@ export async function evaluateNode(
       error: createError("UNSUPPORTED_NODE", node, `Unsupported AST node type '${node.type}'.`)
     };
   }
+
+  // Parameter initialization can still reach the body-entry checkpoint. Once an
+  // expression root starts, its children need native pauses between effects.
+  if (node === checkpointRoot && !node.type.endsWith("Statement") &&
+      node.type !== "VariableDeclaration" && node.type !== "ClassDeclaration")
+    context = {...context, activeExpressionRoot: node};
 
   // Primitive literals never compile source or regexes. Keep their await and
   // data checkpoint, but avoid an empty scope and a copied context.
@@ -3607,8 +3614,8 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Eval realm has no execution context.");
-    if (realm !== activeFunctionRealmPrototypes.get(context.budget)) {
-      context = {...owner, shouldCheckpoint: context.shouldCheckpoint, onYield: context.onYield, onAwaitReady: context.onAwaitReady};
+    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) {
+      context = inheritExecution(owner, context);
       direct = false;
     }
   }
@@ -4344,13 +4351,14 @@ function compileGuestDynamicFunction(context: EvaluationContext, kind: import(".
     const realm = functionRealms.get(intrinsic);
     const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
     if (owner === undefined) throw new TypeError("Dynamic function realm has no execution context.");
-    if (realm !== activeFunctionRealmPrototypes.get(context.budget)) context = owner;
+    if (realm !== activeFunctionRealmPrototypes.get(context.budget.realm)) context = inheritExecution(owner, context);
   }
   return compileDynamicFunction(context, evaluateNode, kind, parameters, body);
 }
 
 export function createCoercionContext(context: EvaluationContext): SandboxCallContext {
   return {
+    execution: context,
     evaluateEval: (source, realm) => evaluateGuestEval(source, context, false, realm),
     createDynamicFunction: (kind, parameters, body, realm) => compileGuestDynamicFunction(context, kind, parameters, body, realm),
     stack: context.callStack,
@@ -4950,8 +4958,8 @@ function createSetMethodOptions(context: EvaluationContext): SetMethodOptions {
 function createFunctionMethodOptions(context: EvaluationContext): FunctionMethodOptions {
   return {
     budget: context.budget,
-    callClosure: (closure, args, stack, thisValue, construct, newTarget) =>
-      invokeSandboxClosure(closure, args, context, stack, undefined, thisValue, construct, newTarget)
+    callClosure: (closure, args, stack, thisValue, construct, newTarget, invocation) =>
+      invokeSandboxClosure(closure, args, inheritExecution(context, invocation?.execution), stack, undefined, thisValue, construct, newTarget)
   };
 }
 
@@ -4971,7 +4979,7 @@ async function invokeSandboxClosure(
   const leaveCall = context.budget.enterCall();
   let releaseScope: (() => void) | undefined;
   const realm = functionRealms.get(callee);
-  const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget)
+  const foreignContext = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget.realm)
     ? intrinsicRealmContexts.get(realm) : undefined;
   const errorBudget = callee.sandbox === true ? foreignContext?.budget : undefined;
 
@@ -4984,11 +4992,10 @@ async function invokeSandboxClosure(
     }
     const invoke = construct ? callee.construct : callee.call;
     if (invoke === undefined) throw new TypeError("Value is not a constructor.");
-    const compilation = realm !== undefined && realm !== activeFunctionRealmPrototypes.get(context.budget)
-      ? foreignContext?.compilation : context.compilation;
-    const result = frame === undefined ? Reflect.apply(invoke, undefined, [
+    let result = frame === undefined ? Reflect.apply(invoke, undefined, [
       args,
       {
+        execution: context,
         stack,
         thisValue,
         executeSyncFrame,
@@ -4997,7 +5004,7 @@ async function invokeSandboxClosure(
         evaluateEval: (source: string, realm?: SandboxClosure) => evaluateGuestEval(source, context, directEval, realm, executeSyncFrame),
         createDynamicFunction: (kind: import("../parse/parser.js").DynamicFunctionKind, parameters: string, body: string, realm?: SandboxClosure) =>
           compileGuestDynamicFunction(context, kind, parameters, body, realm),
-        compilation,
+        compilation: context.compilation,
         getProperty: (value: SandboxValue, property: string | number) =>
           getPropertyValue(value, property, context),
         reconcileData: (value: SandboxValue) =>
@@ -5017,6 +5024,7 @@ async function invokeSandboxClosure(
     if (result instanceof Promise)
       releaseScope = retainValues(context.budget, () => context.scope.retainedDataRoots());
 
+    if (callee.async === true && executeSyncFrame !== undefined && result instanceof Promise) result = await result;
     if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) {
       await result.synchronousPrefix;
     }
@@ -5065,9 +5073,13 @@ function createCallContinuation(
   const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      node.nodeId === undefined || (!evalCall && (functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)))
+      (context.asyncFunctionFrame !== undefined && getGeneratorOrigin(context.asyncFunctionFrame)?.syncFrame === undefined) ||
+      node.nodeId === undefined || (!evalCall && functionNode === undefined)
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
+      const frameOrigin = getGeneratorOrigin(frame);
+      const asyncPrefix = frameOrigin?.asyncFunction === true;
+      let handedOff = false;
       state.frame = frame;
       state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
       let completion: import("./generator.js").GeneratorCompletion = {type: "normal", value: undefined};
@@ -5077,31 +5089,48 @@ function createCallContinuation(
         completion = await context.generatorYield!(undefined, node.nodeId, executionCheckpoint);
         if (context.generatorResume !== undefined) context.generatorResume.completed = true;
       };
-      try {
+      const advanceFrame = async (): Promise<import("./generator.js").GeneratorChannelResult> => {
         if (resuming) await suspend();
         for (;;) {
           frame.state = "running";
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          if (asyncPrefix && (result.done || result.yieldedResult !== executionCheckpoint)) return result;
           if (result.done) {
             if (classOrigin !== undefined) {
               const construction = getGeneratorOrigin(frame)?.environment?.construction;
               const state = construction === undefined ? undefined : constructionStates.get(construction);
               if (state === undefined) throw new TypeError("Missing class construction state.");
-              return finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
-            }
-            if (construct && (typeof result.value !== "object" || result.value === null)) {
+              result.value = finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
+            } else if (construct && (typeof result.value !== "object" || result.value === null)) {
               const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
               if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");
-              return receiver.value;
+              result.value = receiver.value;
             }
-            return result.value as SandboxValue;
+            return result;
           }
           if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid synchronous frame suspension.");
           frame.state = "suspended";
           await suspend();
         }
+      };
+      try {
+        if (!asyncPrefix) return (await advanceFrame()).value as SandboxValue;
+        const callContext = {...createCoercionContext(context), stack: frameOrigin!.syncFrame!.stack};
+        const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
+        const promise = startAsyncFunction(async (_onSuspend, driver) => {
+          driver.generator = frame;
+          try {
+            return {generator: frame, firstStep: {result: await advanceFrame()}};
+          } catch (error) {
+            if (isFatalSandboxError(error)) throw error;
+            return {generator: frame, firstStep: {error}};
+          } finally {delete frameOrigin!.syncFrame;}
+        }, budget, callContext, context.signal, context.onAwaitReady);
+        handedOff = true;
+        await promise.synchronousPrefix;
+        return promise;
       } finally {
-        frame.state = "done";
+        if (!handedOff) frame.state = "done";
         delete state.frame;
       }
     };

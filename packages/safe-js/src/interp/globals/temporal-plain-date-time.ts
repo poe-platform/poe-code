@@ -24,11 +24,12 @@ import { createSandboxTemporalPlainDate } from "../temporal-plain-date.js";
 import { createSandboxTemporalZonedDateTime, isSandboxTemporalZonedDateTime, temporalZonedDateTimeFields } from "../temporal-zoned-date-time.js";
 import { parseTemporalTimeZoneString } from "../temporal-time-zone-string.js";
 
-export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTimePrototype: object, durationPrototype: object, plainDatePrototype: object, prototype: SandboxObject, zonedDateTimePrototype: object): SandboxClosure {
+export function createTemporalPlainDateTimeConstructor(realmBudget: Budget, plainTimePrototype: object, durationPrototype: object, plainDatePrototype: object, prototype: SandboxObject, zonedDateTimePrototype: object): SandboxClosure {
   const constructor: SandboxClosure = createSandboxClosure({
     guest: true, sandbox: true, name: "PlainDateTime", length: 3,
     call: () => { throw new TypeError("Temporal.PlainDateTime requires new."); },
     construct: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields: Record<string, number> = Object.create(null);
       let result: SandboxValue;
       let selected: SandboxValue;
@@ -63,6 +64,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   for (const name of ["calendarId", "era", "eraYear", "year", "month", "monthCode", "day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond", "dayOfWeek", "dayOfYear", "weekOfYear", "yearOfWeek", "daysInWeek", "daysInMonth", "daysInYear", "monthsInYear", "inLeapYear"] as const) {
     const getter = createSandboxClosure({ guest: true, sandbox: true, name: `get ${name}`, length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
         const value = new Backend.PlainDateTime(fields.isoYear, fields.isoMonth, fields.isoDay,
           fields.hour, fields.minute, fields.second, fields.millisecond, fields.microsecond, fields.nanosecond, fields.calendar)[name];
@@ -78,6 +80,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   Object.defineProperty(prototype, "valueOf", { value: valueOf, writable: true, configurable: true });
   const from = createSandboxClosure({ guest: true, sandbox: true, name: "from", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = await readTemporalPlainDateTime(input, options, budget, context);
       setSandboxPrototype(result, prototype, budget);
       createDataCheckpoint(budget, context)(result, 0, true);
@@ -87,6 +90,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   Object.defineProperty(materializeFunctionProperties(constructor), "from", { value: from, writable: true, configurable: true });
   const withFields = createSandboxClosure({ guest: true, sandbox: true, name: "with", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       const result = await readTemporalPlainDateTime(input, options, budget, context, fields);
       setSandboxPrototype(result, prototype, budget);
@@ -99,6 +103,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   for (const name of ["until", "since"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 1,
       call: async ([other, options], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
         let otherFields: TemporalPlainDateTimeFields | undefined;
         let result: SandboxValue;
@@ -125,6 +130,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   for (const name of ["add", "subtract"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 1,
       call: async ([input, options], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
         const result = await addTemporalPlainDateTime(fields, input, options, name, budget, context);
         setSandboxPrototype(result, prototype, budget);
@@ -137,6 +143,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   }
   const compare = createSandboxClosure({ guest: true, sandbox: true, name: "compare", length: 2,
     call: async ([one, two], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let first: TemporalPlainDateTimeFields | undefined;
       let second: TemporalPlainDateTimeFields | undefined;
       const release = retainValues(budget, () => [one, two, first, second]);
@@ -152,6 +159,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   });
   const equals = createSandboxClosure({ guest: true, sandbox: true, name: "equals", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       const release = retainValues(budget, () => [fields, input]);
       try {
@@ -164,6 +172,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   Object.defineProperty(prototype, "equals", { value: equals, writable: true, configurable: true });
   const toPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainTime", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = createSandboxTemporalPlainTime(temporalPlainDateTimeFields(context?.thisValue));
       setSandboxPrototype(result, plainTimePrototype, budget);
       createDataCheckpoint(budget, context)(result, 0, true);
@@ -172,6 +181,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   });
   const toZonedDateTime = createSandboxClosure({ guest: true, sandbox: true, name: "toZonedDateTime", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       let timeZone: string | undefined;
       let current: SandboxValue;
@@ -202,6 +212,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   Object.defineProperty(prototype, "toZonedDateTime", { value: toZonedDateTime, writable: true, configurable: true });
   const toPlainDate = createSandboxClosure({ guest: true, sandbox: true, name: "toPlainDate", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const result = createSandboxTemporalPlainDate(temporalPlainDateTimeFields(context?.thisValue));
       setSandboxPrototype(result, plainDatePrototype, budget);
       createDataCheckpoint(budget, context)(result, 0, true);
@@ -210,6 +221,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   });
   const withPlainTime = createSandboxClosure({ guest: true, sandbox: true, name: "withPlainTime", length: 0,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       const release = retainValues(budget, () => [fields, input]);
       try {
@@ -225,6 +237,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   });
   const withCalendar = createSandboxClosure({ guest: true, sandbox: true, name: "withCalendar", length: 1,
     call: ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       let result: SandboxValue;
       const release = retainValues(budget, () => [fields, input, result]);
@@ -245,6 +258,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   });
   const round = createSandboxClosure({ guest: true, sandbox: true, name: "round", length: 1,
     call: async ([options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       let result: SandboxValue;
       const release = retainValues(budget, () => [fields, options, result]);
@@ -269,6 +283,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   const formatting: SandboxClosure[] = [];
   const toLocaleString = createSandboxClosure({ guest: true, sandbox: true, name: "toLocaleString", length: 0,
     call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const fields = temporalPlainDateTimeFields(context?.thisValue);
       let locales: string[] = [];
       let options: Record<string, string | number | boolean> = Object.create(null);
@@ -290,6 +305,7 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
   for (const name of ["toString", "toJSON"] as const) {
     const method = createSandboxClosure({ guest: true, sandbox: true, name, length: 0,
       call: async ([options], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const fields = temporalPlainDateTimeFields(context?.thisValue);
         const release = retainValues(budget, () => [fields, options]);
         try {
@@ -303,9 +319,9 @@ export function createTemporalPlainDateTimeConstructor(budget: Budget, plainTime
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     formatting.push(method);
   }
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  registerRealmPrototype(budget, "Temporal.PlainDateTime", prototype);
-  for (const fn of [constructor, from, withFields, compare, equals, valueOf, toPlainTime, toPlainDate, toZonedDateTime, withPlainTime, withCalendar, round, ...arithmetic, ...getters, ...formatting]) registerIntrinsicFunction(budget, fn);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  registerRealmPrototype(realmBudget, "Temporal.PlainDateTime", prototype);
+  for (const fn of [constructor, from, withFields, compare, equals, valueOf, toPlainTime, toPlainDate, toZonedDateTime, withPlainTime, withCalendar, round, ...arithmetic, ...getters, ...formatting]) registerIntrinsicFunction(realmBudget, fn);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }

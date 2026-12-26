@@ -11,11 +11,8 @@ import { isSandboxRegExpIterator, regexpIteratorState, type SandboxRegExpIterato
 import { hasGuestObjectState, hasNullObjectPrototype, isGuestClosure } from "../interp/object-model.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { assertSnapshotDataDepth, assertSnapshotGraphDepth } from "../graph-depth.js";
-import { captureGuestHeapNode, captureGuestHeapRealm, type GuestHeapNode, type GuestObjectState, type PrivateElementData } from "./guest-heap.js";
-import { getClosureOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
-import { classOrigins } from "../interp/classes.js";
-import { functionSources, templateSources } from "../parse/function-source.js";
-import { templateOrigins } from "../interp/template-objects.js";
+import { captureGuestHeapNode, captureGuestHeapRealm, captureGuestModuleSource, type GuestHeapNode, type GuestObjectState, type PrivateElementData } from "./guest-heap.js";
+import { getGeneratorOrigin } from "../interp/closure-origin.js";
 import { serializeArguments, type SerializedArguments } from "./arguments.js";
 import { requiresArrayEntries, serializeArray, type SerializedArray } from "./arrays.js";
 import { typedArrayStorage, isNumericTypedArray, type NumericTypedArray } from "../interp/typed-array.js";
@@ -39,7 +36,6 @@ import {
   getRegexProperties,
   isSandboxSet,
   type SandboxMap,
-  type SandboxArray,
   type SandboxClosure,
   type SandboxGenerator,
   type SandboxPromise,
@@ -383,24 +379,7 @@ function serializeValue(
       state.serializedHeapIds.add(id);
       const node = captureGuestHeapNode(value, entry => serializeValue(entry as RuntimeSnapshotValue, `${path}.<guest>`, state), state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
       if (node === undefined) throw new TypeError(`Missing guest heap state at ${path}.`);
-      if ((node.kind === "guest-function" || node.kind === "guest-class" || node.kind === "guest-generator" || node.kind === "guest-array") && node.dynamicSource === undefined) {
-        const origin = getClosureOrigin(value) ?? classOrigins.get(value) ?? getGeneratorOrigin(value);
-        const template = Array.isArray(value) ? templateOrigins.get(value as SandboxArray) : undefined;
-        const body = template === undefined
-          ? origin === undefined || !(origin.node.type === "ClassDeclaration" || origin.node.type === "ClassExpression" || origin.node.type === "FunctionDeclaration" || origin.node.type === "FunctionExpression" || origin.node.type === "ArrowFunctionExpression") ? undefined : functionSources.get(origin.node)?.text
-          : templateSources.get(template);
-        if (body !== undefined && body !== state.source) {
-          let sourceId = state.moduleSources.get(body);
-          if (sourceId === undefined) {
-            const source = { kind: "guest-source" as const, functionKind: "module" as const, parameters: "", body };
-            sourceId = state.heapIds.size + 1;
-            state.heapIds.set(source, sourceId);
-            state.moduleSources.set(body, sourceId);
-            state.heap[String(sourceId)] = source;
-          }
-          node.dynamicSource = { kind: "ref", id: sourceId };
-        }
-      }
+      captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
       captureGuestHeapRealm(node, value, state.intrinsicRealms);
       state.heap[String(id)] = node;
     }

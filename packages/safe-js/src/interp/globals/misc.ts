@@ -25,7 +25,8 @@ export function createMiscGlobals(options: {
     isNaN: createSandboxClosure({
       sandbox: true,
       call: ([value], context) => {
-        const number = sandboxNumber(value, options.budget, context);
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        const number = sandboxNumber(value, budget, context);
         return typeof number === "number" ? Number.isNaN(number) : number.then(Number.isNaN);
       },
       name: "isNaN",
@@ -34,7 +35,8 @@ export function createMiscGlobals(options: {
     isFinite: createSandboxClosure({
       sandbox: true,
       call: ([value], context) => {
-        const number = sandboxNumber(value, options.budget, context);
+        const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
+        const number = sandboxNumber(value, budget, context);
         return typeof number === "number" ? Number.isFinite(number) : number.then(Number.isFinite);
       },
       name: "isFinite",

@@ -34,7 +34,7 @@ export function restoreSandboxRegExpIterator(
   states.set(target, state.exhausted
     ? { ...state, matcher: undefined, input: undefined, exhausted: true }
     : { ...state });
-  const prototype = budget === undefined ? undefined : regexpIteratorPrototypes.get(budget);
+  const prototype = budget === undefined ? undefined : regexpIteratorPrototypes.get(budget.realm);
   if (prototype !== undefined) setSandboxPrototype(target, prototype, budget);
   return target;
 }

@@ -4,7 +4,7 @@ import {asyncFunctionResultOwners} from "../interp/async-function-driver.js";
 import { createWeakSnapshotGraph } from "./weak-graph.js";
 import type { WeakCollectionKey } from "../interp/weak-collection.js";
 export const DUMP_FORMAT_VERSION = 2;
-export const inMemoryRunSnapshots = new WeakSet<object>();
+export const inMemoryRunSnapshots = new WeakMap<object, string | undefined>();
 import { getRegexProperties, isSandboxClosure, isSandboxPromise, isSandboxRegex, type SandboxPromise } from "../interp/values.js";
 import { promiseContinuations, promiseProducers, promiseReactionResults, promiseAdoptions, promiseAdoptionBridges } from "../interp/promise-continuations.js";
 import { isPromiseResolvingFunction } from "../interp/promise.js";
@@ -18,7 +18,7 @@ import { isSandboxRegExpIterator, regexpIteratorState } from "../interp/regexp-i
 import { hasCustomRegexProperties, serializeRegexProperties, type RegexPropertyData } from "./regexp-properties.js";
 export const EXECUTION_SEMANTICS = "jobs-v9";
 import { assertSnapshotGraphDepth, assertSnapshotDataDepth } from "../graph-depth.js";
-import { captureGuestHeapNode, captureGuestHeapRealm, type GuestHeapNode } from "./guest-heap.js";
+import { captureGuestHeapNode, captureGuestHeapRealm, captureGuestModuleSource, type GuestHeapNode } from "./guest-heap.js";
 import { hasGuestObjectState, hasNullObjectPrototype, isGuestClosure } from "../interp/object-model.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getSandboxArgumentEntries, isSandboxArguments } from "../interp/arguments.js";
@@ -82,6 +82,8 @@ type DumpState = {
   weakEntries: Map<object, Array<[WeakCollectionKey, unknown]>>;
   weakTargets: Map<object, object | symbol>;
   finalizationTargets: Map<object, Array<{target?: object | symbol; token?: object | symbol}>>;
+  source?: string;
+  moduleSources: Map<string, number>;
   intrinsicRealms: Map<object, number>;
   pendingGuests: Array<{ value: object; path: string; id: number }>;
 };
@@ -159,6 +161,8 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
     heap: {},
     ...indexHeapContainers(snapshot),
     serializedHeapIds: new Set(),
+    source: inMemoryRunSnapshots.get(snapshot),
+    moduleSources: new Map(),
     intrinsicRealms: new Map(),
     pendingGuests: []
   };
@@ -189,6 +193,7 @@ function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
       return serialized;
     }, state.weakEntries.get(value), state.weakTargets.get(value), state.finalizationTargets.get(value));
     if (node === undefined) throw new TypeError(`Missing guest heap node at ${path}.`);
+    captureGuestModuleSource(node, value, state.source, state.heapIds, state.moduleSources, state.heap);
     captureGuestHeapRealm(node, value, state.intrinsicRealms);
     state.heap[String(id)] = node;
   }

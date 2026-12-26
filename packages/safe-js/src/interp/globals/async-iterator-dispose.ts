@@ -8,14 +8,15 @@ import { attachPendingPromiseReaction, createPendingPromiseCapability, getPromis
 import { wellKnownSymbols } from "../symbols.js";
 import { createSandboxClosure, isSandboxClosure, isSandboxPromise, type SandboxCallContext, type SandboxObject, type SandboxValue } from "../values.js";
 
-export function installAsyncIteratorDispose(prototype: SandboxObject, budget: Budget): void {
-  const promiseConstructor = getPromiseMember("constructor", budget);
+export function installAsyncIteratorDispose(prototype: SandboxObject, realmBudget: Budget): void {
+  const promiseConstructor = getPromiseMember("constructor", realmBudget);
   const unwrap = createSandboxClosure({guest: true, sandbox: true, name: "", length: 1, call: () => undefined});
-  registerBuiltinIdentities(budget, {"%AsyncIteratorDisposeResult%": unwrap});
-  registerIntrinsicFunction(budget, unwrap);
+  registerBuiltinIdentities(realmBudget, {"%AsyncIteratorDisposeResult%": unwrap});
+  registerIntrinsicFunction(realmBudget, unwrap);
   const dispose = createSandboxClosure({
     guest: true, sandbox: true, name: "[Symbol.asyncDispose]", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let completePrefix!: () => void;
       let failPrefix!: (reason: unknown) => void;
       const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
@@ -43,11 +44,11 @@ export function installAsyncIteratorDispose(prototype: SandboxObject, budget: Bu
     }
   });
   Object.defineProperty(prototype, wellKnownSymbols.asyncDispose, {value: dispose, writable: true, configurable: true});
-  registerIntrinsicFunction(budget, dispose);
+  registerIntrinsicFunction(realmBudget, dispose);
 
   async function read(value: SandboxValue, key: PropertyKey, context?: SandboxCallContext): Promise<SandboxValue> {
     if (context?.getProperty !== undefined) return context.getProperty(value, key);
-    const descriptor = getSandboxPropertyDescriptor(value, key, budget);
+    const descriptor = getSandboxPropertyDescriptor(value, key, realmBudget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   }
 }

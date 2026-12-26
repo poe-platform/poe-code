@@ -10,7 +10,7 @@ import { canHoldWeakTarget } from "../weak-reference.js";
 import { createWeakCollection, deleteWeakEntry, setWeakEntry, weakCollectionStates } from "../weak-collection.js";
 import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, measureSandboxData, type SandboxClosure, type SandboxValue } from "../values.js";
 
-export function createWeakCollectionGlobals(budget: Budget): { WeakMap: SandboxClosure; WeakSet: SandboxClosure } {
+export function createWeakCollectionGlobals(realmBudget: Budget): { WeakMap: SandboxClosure; WeakSet: SandboxClosure } {
   const constructors = {} as { WeakMap: SandboxClosure; WeakSet: SandboxClosure };
   for (const [name, kind, adderName] of [["WeakMap", "map", "set"], ["WeakSet", "set", "add"]] as const) {
     const prototype = createIntrinsicObject();
@@ -18,6 +18,7 @@ export function createWeakCollectionGlobals(budget: Budget): { WeakMap: SandboxC
       guest: true, sandbox: true, name, length: 0,
       call: () => { throw new TypeError(`Constructor ${name} requires 'new'.`); },
       construct: async ([source], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const collection = createWeakCollection(kind);
         const read = async (value: SandboxValue, key: string): Promise<SandboxValue> => {
           budget.visitNode();
@@ -73,6 +74,7 @@ export function createWeakCollectionGlobals(budget: Budget): { WeakMap: SandboxC
         guest: true, sandbox: true, name: method,
         length: method === "set" || method === "getOrInsert" || method === "getOrInsertComputed" ? 2 : 1,
         call: ([key, value], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const receiver = context?.thisValue;
           const state = receiver !== null && typeof receiver === "object" ? weakCollectionStates.get(receiver) : undefined;
           if (state?.kind !== kind) throw new TypeError(`Incompatible ${name} receiver.`);
@@ -114,9 +116,9 @@ export function createWeakCollectionGlobals(budget: Budget): { WeakMap: SandboxC
         }
       }) });
     }
-    setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-    registerIntrinsicFunction(budget, constructor);
-    registerIntrinsicObject(budget, prototype);
+    setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+    registerIntrinsicFunction(realmBudget, constructor);
+    registerIntrinsicObject(realmBudget, prototype);
     constructors[name] = constructor;
   }
   return constructors;

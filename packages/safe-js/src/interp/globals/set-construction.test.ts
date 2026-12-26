@@ -1,9 +1,11 @@
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, run } from "../../core.js";
 import { dump } from "../../dump.js";
 import { createSandboxMap, isSandboxSet, type SandboxValue } from "../values.js";
 import { createCollectionGlobals } from "./collections.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Set iterable construction", () => {
   it.each([
@@ -134,10 +136,11 @@ describe("Set iterable construction", () => {
 
   it("does not rescan all roots after every object value", async () => {
     const budget = new Budget({ dataSize: 1000000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     const values = Array.from({ length: 1000 }, (_, index) => ({ value: index }));
     expect(await run("return new Set(values).size", { budget, bindings: { values } }))
       .toMatchObject({ ok: true, returnValue: 1000 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 });

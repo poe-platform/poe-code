@@ -1,4 +1,6 @@
 import { MAX_DATA_DEPTH } from "../graph-depth.js";
+import { getClosureOrigin } from "../interp/closure-origin.js";
+import { classOrigins } from "../interp/classes.js";
 import { dataCopyIterable, runDataCopy, type DataCopyOperation } from "../interp/data-copy.js";
 import { importedPromises, importedPromiseSnapshots, importedPromisePropertySnapshots, promiseStates } from "../interp/promise-state.js";
 import { Budget } from "../interp/budget.js";
@@ -71,7 +73,7 @@ type Atom =
   | { tag: "undefined" }
   | { tag: "bigint"; value: string }
   | { tag: "number"; value: "NaN" | "Infinity" | "-Infinity" | "-0" }
-  | { tag: "capability"; id: string }
+  | { tag: "capability"; id: string; guest?: true }
   | { tag: "promise-capability"; id: string }
   | { tag: "input-symbol"; id: number }
   | { tag: "imported-promise-reference"; callId: string; node: number }
@@ -228,6 +230,8 @@ export function encodeReplayData(
       if (typeof capabilityId !== "string" || capabilityId.length === 0)
         throw new MissingReplayCapabilityError("A callable needs an explicit resume capability.");
       if (!options.captureCapabilityProperties) return { tag: "capability", id: capabilityId };
+      if (getClosureOrigin(entry) !== undefined || classOrigins.has(entry))
+        return { tag: "capability", id: capabilityId, guest: true };
     }
     if (typeof entry === "object" && entry !== null && hasGuestObjectState(entry) && !isSandboxModuleNamespace(entry) &&
         !(!hasExplicitSandboxPrototype(entry) && (capabilityProperties || hostFunctionPropertyTables.has(entry) || (isSandboxClosure(entry) && !isGuestClosure(entry))))) {
@@ -444,7 +448,7 @@ export function decodeReplayData(
   input: unknown,
   options: {
     resolveInputSymbol?: (id: number) => symbol | undefined;
-    resolveCapability?: (id: string) => SandboxClosure | undefined;
+    resolveCapability?: (id: string, guest?: boolean) => SandboxClosure | undefined;
     resolvePromise?: (id: string) => SandboxPromise | undefined;
     onCapabilityRestored?: (original: SandboxClosure, restored: SandboxClosure) => void;
     onImportedPromiseRestored?: (promise: SandboxPromise, scheduleId?: number) => void;
@@ -522,7 +526,8 @@ export function decodeReplayData(
         const id = own(atom, "id");
         if (typeof id !== "string" || id.length === 0)
           throw new TypeError("Invalid replay capability reference.");
-        const capability = options.resolveCapability?.(id);
+        if (atom.guest !== undefined && atom.guest !== true) throw new TypeError("Invalid guest input capability.");
+        const capability = options.resolveCapability?.(id, atom.guest === true);
         if (!isSandboxClosure(capability))
           throw new TypeError(`Missing replay capability '${id}'.`);
         return capability;

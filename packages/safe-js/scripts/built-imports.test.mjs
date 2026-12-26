@@ -42,10 +42,10 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
   const directory = new URL("../dist/", import.meta.url).pathname;
   const result = await build({
     stdin: { contents: `import { run, makeFsModule, makeEnvModule, makeLogModule, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } from "@poe-code/safe-js";
-      import { createRealm, createRootedSourceResolver } from "./core.js";
+      import { Budget, createRealm, createRootedSourceResolver } from "./core.js";
       import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
       import { writeFuseFile, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
-      export { run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
+      export { Budget, run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
     bundle: true, platform: "neutral", format: "esm", conditions: [condition], write: false,
     outdir: "/memory/safe-js", loader: {".wasm": "copy"}
   });
@@ -59,13 +59,92 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     globalThis.process = undefined; globalThis.Buffer = undefined;
     globalThis.SharedArrayBuffer = undefined;`;
   const script = `${initialize}
-    const { run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = ${condition === "workerd" ? "sdk" : `await import(${JSON.stringify(url)})`};
+    const { Budget, run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = ${condition === "workerd" ? "sdk" : `await import(${JSON.stringify(url)})`};
     if ([dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation].some(value => typeof value !== "function")) throw new Error("Missing portable API");
     const source = 'return "x".repeat(1100000);';
     const execution = run(source);
     await execution;
     const restored = restore(JSON.parse(await dump(execution)), { source });
     if (restored.sourceHash === undefined) throw new Error("Portable snapshot restore failed");
+    const ownerBudget = new Budget();
+    const foreign = (await run("return eval", {budget:ownerBudget})).returnValue;
+    const getLong = (await run('const s="x".repeat(100);return ()=>s')).returnValue;
+    const budgetFailures = [];
+    for (const [source, limits, expected] of [
+      ['return foreign("for(let i=0;i<1000;i++);42")', {maxSteps: 100}, "steps"],
+      ['return await foreign("(async()=>{await 0;for(let i=0;i<1000;i++);return 42})()")', {maxSteps: 100}, "steps"],
+      ['return foreign("(function(){for(let i=0;i<1000;i++);return 42}).bind(null)()")', {maxSteps: 100}, "steps"],
+      ['return new (foreign("Promise"))(foreign("resolve=>{for(let i=0;i<1000;i++);resolve(42)}"))', {maxSteps: 100}, "steps"],
+      ['return foreign("new(class{value=(()=>{for(let i=0;i<1000;i++);return 42})()})")', {maxSteps: 100}, "steps"],
+      ['return foreign("Array").from({length:50}).length', {arrayLength: 25}, "arrayLength"],
+      ['return new (foreign("Uint8Array"))({length:50}).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Array.from")({length:50}).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Function.prototype.apply").call(()=>1,null,{length:50})', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Number.prototype.toFixed").call(1,{valueOf(){return 100}}).length', {stringLength: 100}, "stringLength"],
+      ['return foreign("String.prototype.repeat").call("xx",{valueOf(){return 100}}).length', {stringLength: 100}, "stringLength"],
+      ['const rx={flags:"g",lastIndex:0,constructor:{[Symbol.species]:function(){this.exec=()=>({0:{toString:getLong}})}}};return foreign("RegExp.prototype[Symbol.matchAll]").call(rx,"a").next().done', {stringLength: 80}, "stringLength"],
+      ['return foreign("Array").from({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}}).length', {arrayLength: 25}, "arrayLength"],
+      ['return new (foreign("ArrayBuffer"))(50).byteLength', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("new TextEncoder()").encode("x".repeat(50)).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Array.prototype.map").call({length:50,0:1},x=>x).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Array.prototype.join").call(Array(20).fill("xxxxxxxxxx"),",").length', {stringLength: 100}, "stringLength"],
+      ['try{await foreign("Promise").any({*[Symbol.iterator](){for(let i=0;i<50;i++)yield Promise.reject(i)}})}catch(e){return e.errors.length}', {arrayLength: 25}, "arrayLength"],
+      ['return new (foreign("AggregateError"))({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}},"m").errors.length', {arrayLength: 25}, "arrayLength"],
+      ['const o={};for(let i=0;i<50;i++)o[i]=i;return foreign("Object.entries")(o).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("/a/g")[Symbol.split]("a".repeat(50)).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Uint8Array").from({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}}).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Uint8Array.prototype.join").call(new Uint8Array(20),"xxxxxxxxxx").length', {stringLength: 100}, "stringLength"],
+      ['return foreign("Object.groupBy")({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}},()=>"a").a.length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("JSON.stringify")(Array(50).fill("xxxx")).length', {stringLength: 100}, "stringLength"],
+      ['return foreign("Iterator.from")({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}}).toArray().length', {arrayLength: 25}, "arrayLength"],
+      ['function* outer(){for(let i=0;i<30;i++)yield(function*(){yield i})()}return foreign("Iterator.zip")(outer()).next().value.length', {arrayLength: 25}, "arrayLength"],
+      ['const inputs={};for(let i=0;i<30;i++)inputs[i]=(function*(){yield i})();return foreign("Iterator.zipKeyed")(inputs).next().value[0]', {maxSteps: 100}, "steps"],
+      ['return foreign("Set.prototype.union").call(new Set([1,2]),{size:50,has:()=>false,keys:function*(){for(let i=0;i<50;i++)yield i}}).size', {maxSteps: 100}, "steps"],
+      ['class Sub extends foreign("Array"){};return new Sub(50).length', {arrayLength: 25}, "arrayLength"]
+    ]) {
+      const ownerSteps = ownerBudget.stepsUsed;
+      let failure;
+      try { await run(source, {bindings: {foreign,getLong}, budget: new Budget(limits)}); }
+      catch (error) { failure = error; }
+      if (failure?.budget !== expected) budgetFailures.push(source);
+      if (ownerBudget.stepsUsed !== ownerSteps) budgetFailures.push("Charged the former owner: " + source);
+      const beforeSuccess = ownerBudget.stepsUsed;
+      const success = await run(source, {bindings: {foreign,getLong}});
+      if (!success.ok || ownerBudget.stepsUsed !== beforeSuccess)
+        budgetFailures.push("Successful operation changed owner accounting: " + source);
+    }
+    for (const source of [
+      'const Locale=foreign("Intl.Locale");return new Locale("en-US").maximize().minimize().toString()',
+      'return new (foreign("Number"))({valueOf(){return 7}}).valueOf()',
+      'return new (foreign("String"))({toString(){return "text"}}).valueOf()',
+      'return new (foreign("Boolean"))(true).valueOf()'
+    ]) {
+      const steps=ownerBudget.stepsUsed;
+      const data=ownerBudget.currentDataSize;
+      const result=await run(source,{bindings:{foreign}});
+      if(!result.ok || ownerBudget.stepsUsed!==steps || ownerBudget.currentDataSize!==data)
+        budgetFailures.push("Constructor helper charged its former owner: "+source);
+    }
+    const getIso = (await run('const s="2020-01-01T00:00:00.000Z";return ()=>s', {budget:ownerBudget})).returnValue;
+    for (const expression of [
+      "Temporal.Instant.from",
+      "x=>Temporal.Instant.compare(x,x)",
+      "x=>new Temporal.Instant(0n).equals(x)",
+      "x=>new Temporal.Instant(0n).until(x)",
+      "x=>new Temporal.Instant(0n).since(x)"
+    ]) {
+      const convert = (await run('return evaluate(expression)', {bindings:{evaluate:foreign,expression}})).returnValue;
+      const source = 'return convert({toString:getIso})';
+      const ownerSteps = ownerBudget.stepsUsed;
+      let failure;
+      try { await run(source, {bindings:{convert,getIso}, budget:new Budget({stringLength:20})}); }
+      catch (error) { failure = error; }
+      if(failure?.budget !== "stringLength") budgetFailures.push("Instant conversion missed the caller limit: " + expression);
+      const success = await run(source, {bindings:{convert,getIso}});
+      if(!success.ok || ownerBudget.stepsUsed !== ownerSteps)
+        budgetFailures.push("Instant conversion charged its former owner: " + expression);
+    }
+    if (budgetFailures.length) throw new Error("Foreign execution missed the caller budget: " + budgetFailures.join("; "));
     if (makeEnvModule(["MISSING"]).get("MISSING") !== undefined) throw new Error("Missing env failed");
     if (makeEnvModule({ allow: ["TOKEN"], values: { TOKEN: "explicit" } }).get("TOKEN") !== "explicit") throw new Error("Explicit env failed");
     const lines = [];
@@ -111,6 +190,30 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
 });
 
 }
+
+test("portable shared-memory operations retain the caller budget across coercion", async () => {
+  const result = await build({
+    stdin: {contents: 'export {run, Budget} from "./core.js";', resolveDir: new URL("../dist/", import.meta.url).pathname},
+    bundle: true, platform: "neutral", format: "esm", conditions: ["browser"], write: false,
+    outdir: "/memory/safe-js", loader: {".wasm": "copy"}
+  });
+  const entry = result.outputFiles.find(file => file.path.endsWith("/stdin.js"));
+  const url = "data:text/javascript;base64," + Buffer.from(entry.text).toString("base64");
+  const script = `
+    globalThis.crypto ??= (await import("node:crypto")).webcrypto;
+    globalThis.process = undefined;
+    const {run,Budget} = await import(${JSON.stringify(url)});
+    const foreign = (await run("globalThis.buffer=new SharedArrayBuffer(50);return eval")).returnValue;
+    for (const source of ['return new (foreign("SharedArrayBuffer"))(50).byteLength', 'return foreign("buffer").slice().byteLength']) {
+      let failure;
+      try { await run(source,{bindings:{foreign},budget:new Budget({arrayLength:25})}); }
+      catch(error) { failure=error; }
+      if(failure?.budget!=="arrayLength") throw new Error("Shared-memory caller budget was lost: "+source);
+    }
+  `;
+  const execution = spawnSync(process.execPath, ["--input-type=module"], {input: script, encoding: "utf8", timeout: nativeProbeTimeoutMs, maxBuffer: 10 * 1024 * 1024});
+  assert.equal(execution.status, 0, execution.stderr.slice(-4000) || String(execution.error));
+});
 
 // Load each complete module graph in a fresh native realm using the same
 // external startup budget as the portable subprocess probes.

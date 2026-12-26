@@ -75,7 +75,7 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
   if (signal?.aborted) abort();
 }
 
-export function startAsyncFunction(initialize: (onSuspend: () => void) => Promise<SandboxGenerator>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: (checkpoint?: boolean) => void, trackReplay = true): SandboxPromise {
+export function startAsyncFunction(initialize: (onSuspend: () => void, driver: AsyncFunctionDriver) => Promise<{generator: SandboxGenerator; firstStep?: {result: GeneratorChannelResult} | {error: unknown}}>, budget: Budget, context?: SandboxCallContext, signal?: AbortSignal, onWaiting?: (checkpoint?: boolean) => void, trackReplay = true): SandboxPromise {
   let completePrefix!: () => void;
   let failPrefix!: (reason: unknown) => void;
   const prefix = new Promise<void>((resolve, reject) => {completePrefix = resolve; failPrefix = reject;});
@@ -98,10 +98,13 @@ export function startAsyncFunction(initialize: (onSuspend: () => void) => Promis
   bindAsyncFunctionSignal(driver, signal, budget, context);
   void runAsyncPrefix(async () => {
     try {
-      driver.generator = await initialize(completePrefix);
-      await advanceAsyncFunction(driver, "fulfilled", undefined, budget, context);
+      const {generator, firstStep} = await initialize(completePrefix, driver);
+      driver.generator = generator;
+      if (firstStep !== undefined && "error" in firstStep) throw firstStep.error;
+      await advanceAsyncFunction(driver, "fulfilled", undefined, budget, context, firstStep?.result);
     } catch (error) {
       driver.phase = "done";
+      if (driver.generator !== undefined) driver.generator.state = "done";
       if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
       await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
@@ -131,7 +134,7 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
   return handler;
 }
 
-async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: unknown, budget: Budget, context?: SandboxCallContext): Promise<void> {
+async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: unknown, budget: Budget, context?: SandboxCallContext, firstStep?: GeneratorChannelResult): Promise<void> {
   const release = retainValues(budget, () => [driver]);
   try {
     const generator = driver.generator;
@@ -142,7 +145,8 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     if (root !== undefined) delete root.checkpoint;
     for (;;) {
       generator.state = "running";
-      result = await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
+      result = firstStep ?? await generator.channel[action === "fulfilled" ? "next" : "throw"](value, record);
+      firstStep = undefined;
       if (result.done || result.yieldedResult !== executionCheckpoint) break;
       if (root === undefined) throw new TypeError("Missing execution checkpoint owner.");
       generator.state = "suspended";

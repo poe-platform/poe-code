@@ -1,7 +1,7 @@
 import type { Budget } from "../budget.js";
 import { requireUint8Array, typedArrayStorage } from "../typed-array.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
-import { getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
+import { getSandboxPropertyDescriptor, getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 import { readPropertyDescriptor } from "../accessors.js";
 import { retainValues } from "../resources.js";
 
@@ -11,10 +11,11 @@ const alphabets = {
 };
 type ChunkMode = "loose" | "strict" | "stop-before-partial";
 
-export function installUint8Base64(budget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
+export function installUint8Base64(realmBudget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
   const fromBase64 = createSandboxClosure({
     guest: true, sandbox: true, name: "fromBase64", length: 1,
     call: async ([text, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (typeof text !== "string") throw new TypeError("Base64 input must be a string.");
       const release = retainValues(budget, () => [text, options]);
       try {
@@ -23,6 +24,7 @@ export function installUint8Base64(budget: Budget, constructor: SandboxClosure, 
         if (result.error !== undefined) throw result.error;
         budget.provisionDataUsage(result.bytes.length * 2 + 3)();
         const value = new Uint8Array(result.bytes);
+        setSandboxPrototype(value.buffer, getSandboxPrototype(value.buffer, budget), budget);
         setSandboxPrototype(value, prototype, budget);
         return value;
       } finally { release(); }
@@ -31,13 +33,14 @@ export function installUint8Base64(budget: Budget, constructor: SandboxClosure, 
   Object.defineProperty(materializeFunctionProperties(constructor), "fromBase64", {
     value: fromBase64, writable: true, configurable: true
   });
-  registerIntrinsicFunction(budget, fromBase64);
+  registerIntrinsicFunction(realmBudget, fromBase64);
   Object.defineProperties(prototype, {
     toBase64: {
       writable: true, configurable: true,
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "toBase64", length: 0,
         call: async ([options], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           const release = retainValues(budget, () => [value, options]);
           try {
@@ -63,6 +66,7 @@ export function installUint8Base64(budget: Budget, constructor: SandboxClosure, 
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "setFromBase64", length: 1,
         call: async ([text, options], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           if (typeof text !== "string") throw new TypeError("Base64 input must be a string.");
           const release = retainValues(budget, () => [value, text, options]);

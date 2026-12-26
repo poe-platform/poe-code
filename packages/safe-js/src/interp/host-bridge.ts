@@ -1,4 +1,6 @@
 import {internalSymbols} from "./internal-symbols.js";
+import {getClosureOrigin} from "./closure-origin.js";
+import {classOrigins} from "./classes.js";
 import { captureJobContext, captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue } from "./promise.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
@@ -348,10 +350,13 @@ function wrapCallerInjectedFunction(
   const awaitResult = awaitedHostOperations.has(value) || options.realm?.awaitResult(callable) === true;
   if (awaitResult && schedulesHostCallbacks(callable)) throw new TypeError("Queued callbacks cannot be combined with awaitResult or nestedOperation.");
 
+  const definingOptions = options;
   return createSandboxClosure({
     ...(isAsyncFunction(callable) && !awaitResult ? { async: true as const } : {}),
     cancellationSignal: options.signal,
     call: (args, context) => {
+      const options = context?.execution === undefined ? definingOptions : {...definingOptions,
+        budget: context.execution.budget, compileOwner: context.compilation?.owner, signal: context.execution.signal};
       options.realm?.assertActive();
       const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);
@@ -1382,7 +1387,8 @@ function* copyHostValueNode(
         const entry = pending.pop()!;
         if (seen.has(entry.value)) continue;
         seen.add(entry.value);
-        options.hostCalls.registerHostCapability(JSON.stringify([options.moduleId ?? "<bindings>", ...entry.path]), entry.value, entry.value);
+        if (getClosureOrigin(entry.value) === undefined && !classOrigins.has(entry.value))
+          options.hostCalls.registerHostCapability(JSON.stringify([options.moduleId ?? "<bindings>", ...entry.path]), entry.value, entry.value);
         for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(entry.value.properties ?? {}))) {
           if ("value" in descriptor && isSandboxClosure(descriptor.value))
             pending.push({value: descriptor.value, path: [...entry.path, key]});

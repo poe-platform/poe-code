@@ -7,7 +7,7 @@ import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsi
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.Segmenter.supportedLocalesOf;
 const optionTypes = [
@@ -15,15 +15,16 @@ const optionTypes = [
   ["granularity", ["grapheme", "word", "sentence"]]
 ] as const;
 
-export function createSegmenterConstructor(budget: Budget): SandboxClosure {
+export function createSegmenterConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const segmentsPrototype = createIntrinsicObject();
   const iteratorPrototype = createIntrinsicObject();
-  setSandboxPrototype(iteratorPrototype, resolveIntrinsicIdentity(budget, '["%IteratorPrototype%"]'));
+  setSandboxPrototype(iteratorPrototype, resolveIntrinsicIdentity(realmBudget, '["%IteratorPrototype%"]'));
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "Segmenter", length: 0,
     call: () => { throw new TypeError("Constructor Segmenter requires 'new'."); },
     construct: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -51,13 +52,14 @@ export function createSegmenterConstructor(budget: Budget): SandboxClosure {
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -66,11 +68,15 @@ export function createSegmenterConstructor(budget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "Intl.Segmenter", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...segmenterState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateIntrinsicData({ ...segmenterState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true },
     segment: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "segment", length: 1,
       call: async ([input], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         segmenterState(receiver);
         const release = retainValues(budget, () => [receiver, input]);
@@ -87,19 +93,21 @@ export function createSegmenterConstructor(budget: Budget): SandboxClosure {
   const containing = createSandboxClosure({
     guest: true, sandbox: true, name: "containing", length: 1,
     call: async ([input], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       segmentState(receiver, false);
       const release = retainValues(budget, () => [receiver, input]);
       try {
         const number = await sandboxNumber(input, budget, context);
         const index = Number.isNaN(number) ? 0 : Math.trunc(number);
-        return allocateProducedSandboxValue(containingSegment(receiver, index, false, budget), budget);
+        return allocateIntrinsicData(containingSegment(receiver, index, false, budget), budget);
       } finally { release(); }
     }
   });
   const iterate = createSandboxClosure({
     guest: true, sandbox: true, name: "[Symbol.iterator]", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const state = segmentState(context?.thisValue, false);
       budget.visitNode(state.input.length);
       const value = createSandboxSegments({ segmenter: state.segmenter, input: state.input, index: 0 });
@@ -110,10 +118,11 @@ export function createSegmenterConstructor(budget: Budget): SandboxClosure {
   const next = createSandboxClosure({
     guest: true, sandbox: true, name: "next", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       const state = segmentState(receiver, true);
       const value = containingSegment(receiver, state.index!, true, budget);
-      return allocateProducedSandboxValue({ value, done: value === undefined }, budget);
+      return allocateIntrinsicData({ value, done: value === undefined }, budget);
     }
   });
   Object.defineProperties(segmentsPrototype, {
@@ -124,8 +133,8 @@ export function createSegmenterConstructor(budget: Budget): SandboxClosure {
     next: { value: next, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "Segmenter String Iterator", configurable: true }
   });
-  registerBuiltinIdentities(budget, { "%IntlSegmentsPrototype%": segmentsPrototype, "%IntlSegmentIteratorPrototype%": iteratorPrototype });
-  for (const closure of [containing, iterate, next]) registerIntrinsicFunction(budget, closure);
-  for (const value of [segmentsPrototype, iteratorPrototype]) registerIntrinsicObject(budget, value);
+  registerBuiltinIdentities(realmBudget, { "%IntlSegmentsPrototype%": segmentsPrototype, "%IntlSegmentIteratorPrototype%": iteratorPrototype });
+  for (const closure of [containing, iterate, next]) registerIntrinsicFunction(realmBudget, closure);
+  for (const value of [segmentsPrototype, iteratorPrototype]) registerIntrinsicObject(realmBudget, value);
   return constructor;
 }

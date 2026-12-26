@@ -8,12 +8,13 @@ import { retainValues } from "../resources.js";
 import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 import { canHoldWeakTarget, createWeakReferenceState, weakReferenceStates } from "../weak-reference.js";
 
-export function createWeakRefGlobal(budget: Budget): SandboxClosure {
+export function createWeakRefGlobal(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "WeakRef", length: 1,
     call: () => { throw new TypeError("WeakRef requires new."); },
     construct: async ([target], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (!canHoldWeakTarget(target, budget)) throw new TypeError("Invalid WeakRef target.");
       let selected: SandboxValue;
       const release = retainValues(budget, () => [target, selected]);
@@ -34,6 +35,7 @@ export function createWeakRefGlobal(budget: Budget): SandboxClosure {
   const deref = createSandboxClosure({
     guest: true, sandbox: true, name: "deref", length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       const state = receiver !== null && typeof receiver === "object" ? weakReferenceStates.get(receiver) : undefined;
       if (state === undefined) throw new TypeError("Incompatible WeakRef receiver.");
@@ -48,10 +50,10 @@ export function createWeakRefGlobal(budget: Budget): SandboxClosure {
     deref: { value: deref, writable: true, configurable: true },
     [Symbol.toStringTag]: { value: "WeakRef", configurable: true }
   });
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  registerBuiltinIdentities(budget, { WeakRef: constructor });
-  registerIntrinsicFunction(budget, constructor);
-  registerIntrinsicFunction(budget, deref);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  registerBuiltinIdentities(realmBudget, { WeakRef: constructor });
+  registerIntrinsicFunction(realmBudget, constructor);
+  registerIntrinsicFunction(realmBudget, deref);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }

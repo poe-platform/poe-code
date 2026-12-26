@@ -24,7 +24,7 @@ import { validateSnapshotData } from "./validation.js";
 import { types } from "#safe-js-platform";
 import { readNativeMap, readNativeSet } from "../interp/native-collections.js";
 import { nativePromiseDataProperties } from "../interp/native-promise-properties.js";
-import type { HostCallJournal } from "../interp/host-call.js";
+import { UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import type { Budget } from "../interp/budget.js";
 import { getCollectionProperties } from "../interp/collection-properties.js";
 import { dataViewBuffer, isSandboxDataView } from "../interp/data-view.js";
@@ -105,7 +105,8 @@ export function prepareReplayInputs<T extends ReplayInputs | ModuleReplayInputs>
   onCapabilityRestored?: (original: SandboxClosure, restored: SandboxClosure) => void,
   compilation?: CompileScope,
   onInputSymbols?: (symbols: ReadonlyMap<number, symbol>) => void,
-  restoredPromiseOrder: readonly string[] = []
+  restoredPromiseOrder: readonly string[] = [],
+  restoreFromHeap = false
 ): {
   values: T;
   snapshot: ReplayData;
@@ -217,9 +218,17 @@ export function prepareReplayInputs<T extends ReplayInputs | ModuleReplayInputs>
     }
     return value;
   };
-  const resolveCapability = (id: string) => {
+  const deferredGuestInputs = new Map<string, SandboxClosure>();
+  const resolveCapability = (id: string, guest = false) => {
     const value = saved === undefined ? capabilities.get(id) : readCapability(id);
-    return isSandboxClosure(value) ? value : undefined;
+    if (isSandboxClosure(value)) return value;
+    // The saved execution restores these functions, including their lexical
+    // identity. Entry arguments may still be needed before entrypoint invocation.
+    if (!restoreFromHeap || !guest || JSON.parse(id)[0] === "entryPointArgs") return undefined;
+    if (!deferredGuestInputs.has(id)) deferredGuestInputs.set(id, createSandboxClosure({
+      call: () => {throw new UnresolvedReplayCapabilityError(id);}
+    }));
+    return deferredGuestInputs.get(id);
   };
   const memo = { nodes: context.nodes, values: new Map<number, SandboxValue>() };
   const restoredRootPromises = new Set<string>();

@@ -15,12 +15,13 @@ import { installIteratorFrom } from "./iterator-from.js";
 import { installIteratorConsumers } from "./iterator-consumers.js";
 import { installLazyIteratorHelpers } from "./iterator-lazy.js";
 
-export function createIteratorGlobal(budget: Budget): SandboxClosure {
-  const prototype = resolveIntrinsicIdentity(budget, '["%IteratorPrototype%"]') as SandboxObject;
+export function createIteratorGlobal(realmBudget: Budget): SandboxClosure {
+  const prototype = resolveIntrinsicIdentity(realmBudget, '["%IteratorPrototype%"]') as SandboxObject;
   const constructor: SandboxClosure = createSandboxClosure({
     guest: true, sandbox: true, name: "Iterator", length: 0,
     call: () => { throw new TypeError("Iterator is an abstract constructor."); },
     construct: async (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       if (target === undefined || target === constructor)
         throw new TypeError("Iterator is an abstract constructor.");
@@ -45,6 +46,7 @@ export function createIteratorGlobal(budget: Budget): SandboxClosure {
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", {value:prototype,writable:false});
   const getter = createSandboxClosure({guest:true,sandbox:true,name:"get constructor",length:0,call:()=>constructor});
   const setter = createSandboxClosure({guest:true,sandbox:true,name:"set constructor",length:1,call:async ([value],context)=>{
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     const receiver=context?.thisValue;
     if (receiver === prototype || receiver === null || typeof receiver !== "object")
       throw new TypeError("Iterator constructor setter requires a distinct object receiver.");
@@ -57,11 +59,12 @@ export function createIteratorGlobal(budget: Budget): SandboxClosure {
     return undefined;
   }});
   Object.defineProperty(prototype,"constructor",{get:accessorAdapter(getter,"get"),set:accessorAdapter(setter,"set"),configurable:true});
-  registerIntrinsicFunction(budget,getter);
-  registerIntrinsicFunction(budget,setter);
+  registerIntrinsicFunction(realmBudget,getter);
+  registerIntrinsicFunction(realmBudget,setter);
   const dispose = createSandboxClosure({
     guest: true, sandbox: true, name: "[Symbol.dispose]", length: 0,
     call: async (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       if (receiver === null || receiver === undefined) throw new TypeError("Cannot read return from a nullish receiver.");
       const caller: SandboxCallContext = {
@@ -81,12 +84,12 @@ export function createIteratorGlobal(budget: Budget): SandboxClosure {
     }
   });
   Object.defineProperty(prototype, wellKnownSymbols.dispose, {value: dispose, writable: true, configurable: true});
-  registerIntrinsicFunction(budget, dispose);
-  installIteratorFrom(constructor,budget);
-  installIteratorConsumers(prototype,budget);
-  installLazyIteratorHelpers(prototype,budget,constructor);
-  registerIntrinsicFunction(budget,constructor);
-  completeIntrinsicObjectInitialization(budget, prototype);
-  registerIntrinsicObject(budget,prototype);
+  registerIntrinsicFunction(realmBudget, dispose);
+  installIteratorFrom(constructor,realmBudget);
+  installIteratorConsumers(prototype,realmBudget);
+  installLazyIteratorHelpers(prototype,realmBudget,constructor);
+  registerIntrinsicFunction(realmBudget,constructor);
+  completeIntrinsicObjectInitialization(realmBudget, prototype);
+  registerIntrinsicObject(realmBudget,prototype);
   return constructor;
 }

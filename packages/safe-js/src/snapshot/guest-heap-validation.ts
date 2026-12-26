@@ -1,3 +1,4 @@
+import { realmScopeIntrinsics } from "../interp/function-realm.js";
 import { Budget } from "../interp/budget.js";
 import { sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { createRawJson } from "../interp/raw-json.js";
@@ -1169,7 +1170,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   } else if (node.kind === "async-function-driver") {
     fields(node, ["kind", "generator", "capability", "phase", "generation"]);
     const generator = reference(node.generator, ["guest-generator"]);
-    if (generator.asyncFunction !== true || !["waiting", "done"].includes(String(node.phase))) throw new TypeError("Invalid async function frame.");
+    if (generator.asyncFunction !== true || generator.syncFrame !== undefined || !["waiting", "done"].includes(String(node.phase))) throw new TypeError("Invalid async function frame.");
     integer(node.generation);
     const capability = record(node.capability);
     fields(capability, ["promise", "resolve", "reject"]);
@@ -1202,10 +1203,14 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module function identity.");
     state(node.state);
   } else if (node.kind === "intrinsic") {
-    fields(node, ["kind", "id"], ["state", "symbolRegistry", "realm"]);
+    fields(node, ["kind", "id"], ["state", "symbolRegistry", "realm", "globalScope"]);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid intrinsic realm identity.");
     if (typeof node.id !== "string" || !intrinsicCatalogue().has(node.id)) throw new TypeError("Unknown intrinsic identity.");
+    if (node.globalScope !== undefined) {
+      if (!realmScopeIntrinsics.has(node.id)) throw new TypeError("Invalid intrinsic global scope owner.");
+      reference(node.globalScope, ["scope-frame"]);
+    }
     if (Object.hasOwn(node, "symbolRegistry")) {
       if (![JSON.stringify(["Symbol"]), JSON.stringify(["Symbol", "for"]), JSON.stringify(["Symbol", "keyFor"])].includes(node.id) || !Array.isArray(node.symbolRegistry))
         throw new TypeError("Invalid symbol registry owner.");
@@ -1370,8 +1375,20 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.syncFrame !== undefined) {
       const frame = record(node.syncFrame);
-      fields(frame, ["stack"]);
-      if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false || node.asyncFunction !== undefined ||
+      fields(frame, ["stack"], ["parameters", "callee"]);
+      if (frame.callee !== undefined) {
+        reference(frame.callee, ["guest-function"]);
+        if (frame.parameters === undefined) throw new TypeError("Missing generator activation parameters.");
+      }
+      if (frame.parameters !== undefined) {
+        const parameters = record(frame.parameters);
+        fields(parameters, ["args", "index"], ["rest"]);
+        reference(parameters.args, ["array", "guest-array"]);
+        if (parameters.rest !== undefined) reference(parameters.rest, ["array", "guest-array"]);
+        if (integer(parameters.index) < 0 || node.executionRoot !== undefined)
+          throw new TypeError("Invalid function parameter continuation.");
+      }
+      if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false ||
           node.state !== "suspended" || array(node.sent).length !== 0 || node.driver !== undefined || node.awaitPhase !== undefined ||
           node.objectState !== undefined || node.resultPrototype !== undefined)
         throw new TypeError("Invalid synchronous function frame.");
@@ -1384,6 +1401,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (root.entryPointArgs !== undefined && (integer(root.entryPointArgs) < 0 || node.astNodeId !== 0))
         throw new TypeError("Invalid entry point frame.");
       if (node.syncFrame !== undefined) {
+        if (node.asyncFunction !== undefined) throw new TypeError("Invalid eval execution frame.");
         reference(node.dynamicSource, ["guest-script"]);
         if (node.astNodeId !== 0 || root.script !== true || typeof root.strict !== "boolean" ||
             root.moduleInstantiated !== undefined || root.entryPointArgs !== undefined)

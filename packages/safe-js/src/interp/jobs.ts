@@ -26,15 +26,15 @@ type ExecutionJob = {
   keptTargets?: Map<Budget, Set<object | symbol>>;
 };
 
-const activeJob = new AsyncLocalStorage<ExecutionJob>();
-const activeAttribution = new AsyncLocalStorage<{
+let activeJob: AsyncLocalStorage<ExecutionJob> | undefined;
+let activeAttribution: AsyncLocalStorage<{
   job: ExecutionJob | undefined;
   values: ReadonlyMap<object, object | undefined> | undefined;
-}>();
+}> | undefined;
 
 function currentJobAttribution(): ReadonlyMap<object, object | undefined> | undefined {
-  const job = activeJob.getStore();
-  const scoped = activeAttribution.getStore();
+  const job = activeJob?.getStore();
+  const scoped = activeAttribution?.getStore();
   return scoped !== undefined && scoped.job === job
     ? scoped.values
     : job?.attribution ?? scoped?.values;
@@ -47,12 +47,12 @@ export function getJobAttribution(key: object): object | undefined {
 export function withJobAttribution<Result>(key: object, value: object | undefined, task: () => Result): Result {
   const values = new Map(currentJobAttribution());
   values.set(key, value);
-  return activeAttribution.run({ job: activeJob.getStore(), values }, task);
+  return (activeAttribution ??= new AsyncLocalStorage()).run({ job: activeJob?.getStore(), values }, task);
 }
 
 export function captureJobAttribution(): <Result>(task: () => Result) => Result {
   const values = currentJobAttribution();
-  return task => activeAttribution.run({ job: activeJob.getStore(), values }, task);
+  return task => (activeAttribution ??= new AsyncLocalStorage()).run({ job: activeJob?.getStore(), values }, task);
 }
 
 export class SandboxJobQueue {
@@ -93,7 +93,7 @@ export class SandboxJobQueue {
   pause(): Promise<void> {
     if (this.finished) return Promise.reject(new Error("Execution is finished."));
     if (this.interruption !== undefined) return Promise.reject(this.interruption.reason);
-    let owner = activeJob.getStore();
+    let owner = activeJob?.getStore();
     while (owner !== undefined && !owner.ownsExecution) owner = owner.prefixParent;
     if (owner?.queue === this) return Promise.reject(new SandboxError("reentry"));
     if (this.pauseRequest !== undefined) return this.pauseRequest.acknowledgement;
@@ -152,11 +152,11 @@ export class SandboxJobQueue {
   }
 
   static get pauseRequested(): boolean {
-    return activeJob.getStore()?.queue.pauseRequest !== undefined;
+    return activeJob?.getStore()?.queue.pauseRequest !== undefined;
   }
 
   static checkpoint(canPause = true): Promise<void> | undefined {
-    const queue = activeJob.getStore()?.queue;
+    const queue = activeJob?.getStore()?.queue;
     if (queue === undefined || !queue.controlled) return;
     if (canPause && queue.pauseRequest !== undefined) {
       queue.pauseRequest.acknowledged = true;
@@ -177,7 +177,7 @@ export class SandboxJobQueue {
   }
 
   bind<T>(task: () => T): T {
-    return activeJob.run({queue: this, ownsExecution: false, attribution: currentJobAttribution()}, task);
+    return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run({queue: this, ownsExecution: false, attribution: currentJobAttribution()}, task);
   }
 
   acquire(job: ExecutionJob): Promise<void> {
@@ -207,7 +207,7 @@ export class SandboxJobQueue {
     return this.track((async () => {
       const job = { queue: this, ownsExecution: false, attribution: currentJobAttribution() };
       await this.acquire(job);
-      return activeJob.run(job, async () => {
+      return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(job, async () => {
         try {
           return await task();
         } finally {
@@ -243,7 +243,7 @@ export class SandboxJobQueue {
   }
 
   static trackSynchronousPrefix(pending: Promise<unknown>): void {
-    const queue = activeJob.getStore()?.queue;
+    const queue = activeJob?.getStore()?.queue;
     if (queue === undefined) return;
     queue.synchronousPrefixes.add(pending);
     const release = () => {queue.synchronousPrefixes.delete(pending); queue.generation++;};
@@ -287,14 +287,14 @@ export function attachExecutionControl<T extends object>(
 }
 
 export function runPromiseJob<T>(task: () => T | Promise<T>): Promise<T> {
-  const job = activeJob.getStore();
+  const job = activeJob?.getStore();
   return job === undefined ? Promise.resolve().then(task) : job.queue.run(task);
 }
 
 // Native notifications do not inherit the guest invocation's async context.
 // Capture ownership when registering, not when a later notice arrives.
 export function captureJobScheduler(): <T>(task: () => T | Promise<T>) => Promise<T> {
-  const queue = activeJob.getStore()?.queue ?? new SandboxJobQueue();
+  const queue = activeJob?.getStore()?.queue ?? new SandboxJobQueue();
   const context = AsyncLocalStorage.snapshot();
   const attribution = captureJobAttribution();
   return task => context(() => attribution(() => queue.run(task)));
@@ -304,11 +304,11 @@ export function captureJobContext(): <T>(task: () => T) => T {
   const context = AsyncLocalStorage.snapshot();
   // Reentrant callbacks already belong to their caller's current job. Only
   // callbacks entering from outside the runtime need their saved ownership.
-  return task => activeJob.getStore() === undefined ? context(task) : task();
+  return task => activeJob?.getStore() === undefined ? context(task) : task();
 }
 
 export function keepJobTarget(target: object | symbol, budget: Budget): void {
-  let job = activeJob.getStore();
+  let job = activeJob?.getStore();
   while (job !== undefined && !job.ownsExecution) job = job.prefixParent;
   // Standalone intrinsic calls use their surrounding native execution lifetime.
   if (job === undefined) return;
@@ -328,25 +328,25 @@ export function keepJobTarget(target: object | symbol, budget: Budget): void {
 export function createResumableJobContext(): {run<T>(task: () => T): T; release(): void} {
   let frame: ExecutionJob | undefined;
   return {run: task => {
-    const parent = activeJob.getStore();
+    const parent = activeJob?.getStore();
     if (parent === undefined) return task();
     frame ??= {queue: parent.queue, ownsExecution: false};
     // Reentry already belongs to this frame's execution ancestry. Reconnecting
     // it to its descendant would make prefix-owner lookup cycle forever.
     for (let ancestor: ExecutionJob | undefined = parent; ancestor !== undefined; ancestor = ancestor.prefixParent) {
-      if (ancestor === frame) return activeJob.run(frame, task);
+      if (ancestor === frame) return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(frame, task);
     }
     frame.queue = parent.queue;
     frame.attribution = currentJobAttribution();
     frame.prefixParent = parent;
-    return activeJob.run(frame, task);
+    return (activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(frame, task);
   }, release: () => {
     if (frame !== undefined) frame.queue.release(frame);
   }};
 }
 
 export function runAsyncPrefix<T>(task: () => Promise<T>, joinOwner = false): Promise<T> {
-  const parent = activeJob.getStore();
+  const parent = activeJob?.getStore();
   if (parent === undefined) return task();
   let owner: ExecutionJob | undefined = parent;
   while (owner !== undefined && !owner.ownsExecution) owner = owner.prefixParent;
@@ -356,10 +356,10 @@ export function runAsyncPrefix<T>(task: () => Promise<T>, joinOwner = false): Pr
   // host implementation yield alone still holds the enclosing prefix.
   if (joinOwner) {
     const attribution = captureJobAttribution();
-    return parent.queue.track(activeJob.run(owner, () => attribution(task)));
+    return parent.queue.track((activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(owner, () => attribution(task)));
   }
   const job = { queue: parent.queue, ownsExecution: false, prefixParent: parent, attribution: currentJobAttribution() };
-  return job.queue.track(activeJob.run(job, async () => {
+  return job.queue.track((activeJob ??= new AsyncLocalStorage<ExecutionJob>()).run(job, async () => {
     try {
       return await task();
     } finally {
@@ -369,7 +369,7 @@ export function runAsyncPrefix<T>(task: () => Promise<T>, joinOwner = false): Pr
 }
 
 export async function suspendJob<T>(pending: Promise<T>): Promise<T> {
-  const job = activeJob.getStore();
+  const job = activeJob?.getStore();
   if (job === undefined) return pending;
   job.queue.release(job);
   try {

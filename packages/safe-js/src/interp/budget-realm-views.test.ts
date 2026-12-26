@@ -99,7 +99,7 @@ it("installs independent builtin graphs with shared execution accounting", async
   } finally { releaseObjectPrototype(first); releaseObjectPrototype(second); }
 });
 
-it("invalidates every realm's template cache when shared accounting resets", () => {
+it("preserves other realms' template identities when shared accounting resets", () => {
   const statement = parseModule('tag`x`').body[0];
   if (statement.type !== "ExpressionStatement" || statement.expression.type !== "TaggedTemplateExpression")
     throw new Error("Missing template site");
@@ -111,6 +111,7 @@ it("invalidates every realm's template cache when shared accounting resets", () 
   child.reset();
   expect([...root.retainedValues()]).toEqual([]);
   for (let index = 0; index < views.length; index++)
-    expect(templateObject(statement.expression.quasi, views[index]) === before[index]).toBe(false);
+    expect(templateObject(statement.expression.quasi, views[index]) === before[index]).toBe(views[index] !== child);
+  expect([...root.retainedValues()]).toHaveLength(3);
   root.reset();
 });

@@ -36,6 +36,7 @@ import {
   isSandboxRegex,
   getRegexProperties,
   isSandboxSet,
+  type SandboxCallContext,
   type SandboxClosure,
   type SandboxObject,
   type SandboxValue
@@ -46,8 +47,9 @@ import { retainValues } from "../resources.js";
 import { getFunctionRealmPrototype } from "../function-realm.js";
 import { defineDataProperty, objectProperties } from "./object-array.js";
 
-export function createObjectGlobal(methods: SandboxObject, budget: Budget): SandboxClosure {
-  const construct = ([value]: readonly SandboxValue[]): SandboxValue => {
+export function createObjectGlobal(methods: SandboxObject, realmBudget: Budget): SandboxClosure {
+  const construct = ([value]: readonly SandboxValue[], context?: SandboxCallContext): SandboxValue => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (value === null || value === undefined) {
       budget.chargeDataUsage(1);
       const object = Object.create(null) as SandboxObject;
@@ -70,9 +72,10 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     length: 1,
     call: construct,
     construct: (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       if (context?.newTarget === undefined || context.newTarget === constructor)
-        return construct(args);
-      const value = construct([]) as SandboxObject;
+        return construct(args, context);
+      const value = construct([], context) as SandboxObject;
       const candidate = context.getProperty!(context.newTarget, "prototype");
       const finish = (selected: SandboxValue) => {
         setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected
@@ -93,8 +96,9 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     toLocaleString: createSandboxClosure({
       guest: true, sandbox: true, name: "toLocaleString", length: 0,
       call: async (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = requireReceiver(context?.thisValue);
-        const object = construct([receiver]);
+        const object = construct([receiver], context);
         const descriptor = getSandboxPropertyDescriptor(object, "toString", budget);
         const method = context?.getProperty === undefined
           ? descriptor === undefined ? undefined : await readPropertyDescriptor(descriptor, receiver, context)
@@ -108,10 +112,11 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
       name: "toString",
       length: 0,
       call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (receiver === undefined || receiver === null)
           return budget.allocateString(`[object ${typeTag(receiver)}]`);
-        const object = construct([receiver]);
+        const object = construct([receiver], context);
         if (typeof object === "object" && object !== null && guestProxyStates.has(object)) {
           const fallback = sandboxIsArray(object, budget) ? "Array" : isSandboxClosure(object) ? "Function" : "Object";
           return Promise.resolve(sandboxGetProperty(object, Symbol.toStringTag, object, budget, context)).then(tag =>
@@ -135,7 +140,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
       length: 0,
       call: (_args, context) => {
         const value = requireReceiver(context?.thisValue);
-        return construct([value]);
+        return construct([value], context);
       }
     }),
     hasOwnProperty: createSandboxClosure({
@@ -143,6 +148,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
       name: "hasOwnProperty",
       length: 1,
       call: async ([key], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const property = await toPropertyKey(key, budget, context);
         const receiver = context?.thisValue;
         if (typeof receiver === "object" && receiver !== null && guestProxyStates.has(receiver))
@@ -155,6 +161,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
       name: "propertyIsEnumerable",
       length: 1,
       call: async ([key], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const property = await toPropertyKey(key, budget, context);
         const receiver = context?.thisValue;
         if (typeof receiver === "object" && receiver !== null && guestProxyStates.has(receiver))
@@ -167,6 +174,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
       name: "isPrototypeOf",
       length: 1,
       call: async ([value], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         if (typeof value !== "object" || value === null) return false;
         const receiver = requireReceiver(context?.thisValue);
         let depth = 0;
@@ -196,7 +204,8 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     prototypeMethods[name] = createSandboxClosure({
       guest: true, sandbox: true, name, length: define ? 2 : 1,
       call: async ([key, accessor], context) => {
-        const target = construct([requireReceiver(context?.thisValue)]);
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        const target = construct([requireReceiver(context?.thisValue)], context);
         let current: SandboxValue = target;
         const release = retainValues(budget, () => [target, key, accessor, current]);
         try {
@@ -233,7 +242,8 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     get: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "get __proto__", length: 0,
       call: (_args, context) => {
-        const target = construct([requireReceiver(context?.thisValue)]);
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        const target = construct([requireReceiver(context?.thisValue)], context);
         objectProperties(target);
         return sandboxGetPrototypeOf(target, budget, context);
       }
@@ -241,6 +251,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     set: accessorAdapter(createSandboxClosure({
       guest: true, sandbox: true, name: "set __proto__", length: 1,
       call: ([parent], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const target = requireReceiver(context?.thisValue);
         if (parent !== null && typeof parent !== "object") return undefined;
         if (typeof target !== "object") return undefined;
@@ -259,7 +270,7 @@ export function createObjectGlobal(methods: SandboxObject, budget: Budget): Sand
     }), "set")
   });
   markDescriptorObject(prototype);
-  installObjectPrototype(budget, prototype, constructor);
+  installObjectPrototype(realmBudget, prototype, constructor);
   return constructor;
 }
 

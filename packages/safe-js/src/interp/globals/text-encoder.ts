@@ -10,7 +10,7 @@ import { checkTypedArrayAllocation, nativeTypedArrayView, requireUint8Array, typ
 import { typedArrayPrototypes } from "../typed-array-prototypes.js";
 import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure, type SandboxValue } from "../values.js";
 
-export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
+export function createTextEncoderGlobal(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const instances = new WeakSet<object>();
   const encoder = new TextEncoder();
@@ -18,6 +18,7 @@ export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
     guest: true, sandbox: true, name: "TextEncoder", length: 0,
     call: () => { throw new TypeError("TextEncoder requires new."); },
     construct: async (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let selected: SandboxValue;
       const release = retainValues(budget, () => [selected]);
       try {
@@ -42,6 +43,7 @@ export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
   const methods = ["encode", "encodeInto"].map(name => createSandboxClosure({
     guest: true, sandbox: true, name, length: name === "encode" ? 0 : 2,
     call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       if (!instances.has(receiver as object)) throw new TypeError("Incompatible TextEncoder receiver.");
       const release = retainValues(budget, () => [receiver, ...args]);
@@ -53,7 +55,9 @@ export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
           budget.visitNode(Math.min(text.length, length));
           budget.provisionDataUsage(6)();
           const { read, written } = encoder.encodeInto(text, nativeTypedArrayView(destination) as Uint8Array);
-          return { read, written };
+          const result = { read, written };
+          setSandboxPrototype(result, getSandboxPrototype(result, budget), budget);
+          return result;
         }
         // Count UTF-8 bytes before allocating; lone surrogates encode as U+FFFD.
         let length = 0;
@@ -64,7 +68,8 @@ export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
         }
         checkTypedArrayAllocation(length, budget, 1);
         const bytes = encoder.encode(text);
-        const bytePrototype = typedArrayPrototypes.get(budget)?.get(Uint8Array);
+        setSandboxPrototype(bytes.buffer, getSandboxPrototype(bytes.buffer, budget), budget);
+        const bytePrototype = typedArrayPrototypes.get(budget.realm)?.get(Uint8Array);
         if (bytePrototype !== undefined) setSandboxPrototype(bytes, bytePrototype, budget);
         return bytes;
       } finally { release(); }
@@ -77,9 +82,9 @@ export function createTextEncoderGlobal(budget: Budget): SandboxClosure {
     [Symbol.toStringTag]: { value: "TextEncoder", configurable: true },
   });
   for (const method of methods) Object.defineProperty(prototype, method.name!, { value: method, writable: true, enumerable: true, configurable: true });
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  registerBuiltinIdentities(budget, { TextEncoder: constructor });
-  for (const closure of [constructor, encoding, ...methods]) registerIntrinsicFunction(budget, closure);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  registerBuiltinIdentities(realmBudget, { TextEncoder: constructor });
+  for (const closure of [constructor, encoding, ...methods]) registerIntrinsicFunction(realmBudget, closure);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }

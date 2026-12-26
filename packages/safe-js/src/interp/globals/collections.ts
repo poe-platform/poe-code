@@ -46,12 +46,13 @@ export function createCollectionGlobals(options: { budget: Budget }): Collection
       throw new TypeError("Constructor Map requires 'new'.");
     },
     construct: ([source], context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       const map = createSandboxMap([]);
       let key: SandboxValue;
       let value: SandboxValue;
       return populateCollection(source, map, {
         name: "Map",
-        budget: options.budget,
+        budget,
         context,
         retainedValues: () => [key, value],
         append: (entry, adder) => {
@@ -60,15 +61,15 @@ export function createCollectionGlobals(options: { budget: Budget }): Collection
           const store = (entryValue: SandboxValue) => {
             value = entryValue;
             if (adder !== undefined)
-              return invokeBuiltinClosure(adder, [key, value], options.budget, context, map).then(() => {
+              return invokeBuiltinClosure(adder, [key, value], budget, context, map).then(() => {
                 key = value = undefined;
                 return 0;
               });
             const added = map.entries.has(key) ? 0 : 1;
             const growth =
               added +
-              (options.budget.limits.dataSize === undefined ? 0 : measureSandboxData([key, value]));
-            options.budget.allocateCollectionEntries(map.entries.size + added);
+              (budget.limits.dataSize === undefined ? 0 : measureSandboxData([key, value]));
+            budget.allocateCollectionEntries(map.entries.size + added);
             map.entries.set(key, value);
             key = value = undefined;
             return growth;
@@ -78,13 +79,13 @@ export function createCollectionGlobals(options: { budget: Budget }): Collection
             const result =
               context?.getProperty !== undefined
                 ? context.getProperty(entry, 1)
-                : getSandboxDataProperty(entry, 1, options.budget);
+                : getSandboxDataProperty(entry, 1, budget);
             return result instanceof Promise ? result.then(store) : store(result);
           };
           const result =
             context?.getProperty !== undefined
               ? context.getProperty(entry, 0)
-              : getSandboxDataProperty(entry, 0, options.budget);
+              : getSandboxDataProperty(entry, 0, budget);
           return result instanceof Promise ? result.then(readValue) : readValue(result);
         }
       });
@@ -99,19 +100,20 @@ export function createCollectionGlobals(options: { budget: Budget }): Collection
       throw new TypeError("Constructor Set requires 'new'.");
     },
     construct: ([source], context) => {
+      const budget = options.budget.forExecution(context?.execution?.budget ?? options.budget);
       const set = createSandboxSet([]);
       return populateCollection(source, set, {
         name: "Set",
-        budget: options.budget,
+        budget,
         context,
         append: (value, adder) => {
           if (adder !== undefined)
-            return invokeBuiltinClosure(adder, [value], options.budget, context, set).then(() => 0);
+            return invokeBuiltinClosure(adder, [value], budget, context, set).then(() => 0);
           const added = set.values.has(value) ? 0 : 1;
           const growth =
             added +
-            (options.budget.limits.dataSize === undefined ? 0 : measureSandboxData([value]));
-          options.budget.allocateCollectionEntries(set.values.size + added);
+            (budget.limits.dataSize === undefined ? 0 : measureSandboxData([value]));
+          budget.allocateCollectionEntries(set.values.size + added);
           set.values.add(value);
           return growth;
         }

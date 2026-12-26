@@ -1,5 +1,7 @@
-import { replaceErrorStack } from "../error/shape.js";
+import { SandboxError } from "../error/shape.js";
+export { SandboxError } from "../error/shape.js";
 import { releaseTemplateObjects } from "./template-cache.js";
+import {getJobAttribution, withJobAttribution} from "./jobs.js";
 
 export type BudgetName =
   | "steps"
@@ -29,44 +31,6 @@ export const REGEX_COMPILE_LIMITS = Object.freeze({
 });
 const DEADLINE_CHECK_INTERVAL = 1_024;
 
-export class SandboxError extends Error {
-  readonly code: "aborted" | "budgetExceeded" | "reentry";
-  readonly budget?: BudgetName;
-  readonly current?: number;
-  readonly limit?: number;
-
-  constructor(input: "aborted");
-  constructor(input: "reentry");
-  constructor(input: { budget: BudgetName; current: number; limit: number });
-  constructor(
-    input: "aborted" | "reentry" | { budget: BudgetName; current: number; limit: number }
-  ) {
-    super(
-      input === "aborted"
-        ? "aborted"
-        : input === "reentry"
-          ? "Sandbox object is already running."
-          : `Sandbox budget exceeded for ${input.budget}: ${input.current} > ${input.limit}.`
-    );
-    this.name = "SandboxError";
-    replaceErrorStack(this);
-
-    if (input === "aborted") {
-      this.code = "aborted";
-      return;
-    }
-
-    if (input === "reentry") {
-      this.code = "reentry";
-      return;
-    }
-
-    this.code = "budgetExceeded";
-    this.budget = input.budget;
-    this.current = input.current;
-    this.limit = input.limit;
-  }
-}
 
 type BudgetLimits = {
   maxSteps?: number;
@@ -128,7 +92,6 @@ class BudgetAccounting {
   reconciliationHolds = 0;
   readonly deferredCompileDiscards = new Set<CompileTicket>();
 
-  realmViews?: Set<WeakRef<Budget>>;
 
   constructor(options: BudgetOptions = {}) {
     this.deadline = normalizeDeadline(options.deadline);
@@ -149,12 +112,45 @@ class BudgetAccounting {
 }
 
 export class Budget {
-  private accounting: BudgetAccounting;
+  private ownAccounting: BudgetAccounting;
+  private borrowedExecution = false;
+  private definingRealm?: Budget;
+  private executionViews?: WeakMap<BudgetAccounting, Budget>;
   private realmView = false;
   private realmLease = false;
 
   constructor(options: BudgetOptions = {}) {
-    this.accounting = new BudgetAccounting(options);
+    this.ownAccounting = new BudgetAccounting(options);
+  }
+
+  private get accounting(): BudgetAccounting {
+    return this.borrowedExecution
+      ? getJobAttribution(this) as BudgetAccounting | undefined ?? this.ownAccounting
+      : this.ownAccounting;
+  }
+
+  get realm(): Budget { return this.definingRealm ?? this; }
+
+  forExecution(caller: Budget): Budget {
+    const accounting = caller.accounting;
+    if (accounting === this.ownAccounting) return this;
+    let view = this.executionViews?.get(accounting);
+    if (view === undefined) {
+      view = new Budget();
+      view.ownAccounting = accounting;
+      view.definingRealm = this.realm;
+      (this.executionViews ??= new WeakMap()).set(accounting, view);
+    }
+    return view;
+  }
+
+  withExecution<Result>(caller: Budget, task: () => Result): Result {
+    // Keep realm-indexed tables on this Budget, while this invocation and its
+    // async continuations charge the caller. Concurrent calls keep separate owners.
+    const accounting = caller.accounting;
+    if (accounting === this.accounting) return task();
+    this.borrowedExecution = true;
+    return withJobAttribution(this, accounting, task);
   }
 
   get deadline(): number | undefined { return this.accounting.deadline; }
@@ -204,10 +200,8 @@ export class Budget {
   forkRealm(): Budget {
     // Realm-indexed caches use the view identity; all limits and usage stay shared.
     const view = new Budget();
-    view.accounting = this.accounting;
+    view.ownAccounting = this.accounting;
     view.realmView = true;
-    const views = this.accounting.realmViews ??= new Set([new WeakRef(this)]);
-    views.add(new WeakRef(view));
     return view;
   }
 
@@ -548,11 +542,6 @@ export class Budget {
   reset(): void {
     if (this.accounting.compileUses !== 0) throw new SandboxError("reentry");
     releaseTemplateObjects(this);
-    for (const reference of this.accounting.realmViews ?? []) {
-      const view = reference.deref();
-      if (view === undefined) this.accounting.realmViews!.delete(reference);
-      else if (view !== this) releaseTemplateObjects(view);
-    }
     this.accounting.compileGeneration += 1;
     this.accounting.defaultCompileOwner = undefined;
     this.accounting.provisionalScopes = 0;

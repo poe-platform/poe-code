@@ -76,7 +76,7 @@ export async function nextObservableRegExpIterator(iterator: SandboxRegExpIterat
   }
 }
 
-export function getRegExpIteratorMember(property: PropertyKey, budget: Budget): SandboxValue {
+export function getRegExpIteratorMember(property: PropertyKey, realmBudget: Budget): SandboxValue {
   if (property === Symbol.toStringTag) return "RegExp String Iterator";
   if (property === Symbol.iterator) return createSandboxClosure({
     sandbox: true,
@@ -90,6 +90,7 @@ export function getRegExpIteratorMember(property: PropertyKey, budget: Budget): 
     name: "next",
     length: 0,
     call: (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       if (!isSandboxRegExpIterator(receiver))
         throw new TypeError("RegExp string iterator next requires a matching receiver.");

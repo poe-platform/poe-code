@@ -14,19 +14,22 @@ import { canonicalizeGuestLocales } from "../intl-options.js";
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { createIntrinsicObject, registerIntrinsicFunction, registerIntrinsicObject } from "../object-model.js";
 import { sandboxString } from "../string-coercion.js";
-import { allocateProducedSandboxValue, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxObject, type SandboxValue } from "../values.js";
+import { allocateIntrinsicData, createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxObject, type SandboxValue } from "../values.js";
 
 const supportedValuesOf = Intl.supportedValuesOf;
 
 export function createIntlGlobal(budget: Budget, now: ReturnType<typeof createSandboxClosure>): SandboxObject {
   const methods: Record<string, (args: readonly SandboxValue[], context?: SandboxCallContext) => Promise<SandboxValue>> = {
-    getCanonicalLocales: async ([locales], context) =>
-      allocateProducedSandboxValue(await canonicalizeGuestLocales(locales, budget, context), budget),
+    getCanonicalLocales: async ([locales], context) => {
+      const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
+      return allocateIntrinsicData(await canonicalizeGuestLocales(locales, executionBudget, context), executionBudget);
+    },
     supportedValuesOf: async ([key], context) => {
-      const text = await sandboxString(key, budget, context);
-      budget.visitNode(text.length);
+      const executionBudget = budget.forExecution(context?.execution?.budget ?? budget);
+      const text = await sandboxString(key, executionBudget, context);
+      executionBudget.visitNode(text.length);
       const values = supportedValuesOf(text as Parameters<typeof supportedValuesOf>[0]);
-      return allocateProducedSandboxValue(text === "unit" ? [...new Set([...values, "microsecond", "nanosecond"])].sort() : values, budget);
+      return allocateIntrinsicData(text === "unit" ? [...new Set([...values, "microsecond", "nanosecond"])].sort() : values, executionBudget);
     }
   };
   const intl = createIntrinsicObject();

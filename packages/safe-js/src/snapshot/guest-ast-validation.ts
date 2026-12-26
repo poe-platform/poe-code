@@ -52,11 +52,20 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
-      ? functionNode.async === true || functionNode.generator === true || record.async !== false
+      ? (functionNode.generator === true
+        ? record.asyncFunction !== undefined || (record.syncFrame as {callee?: unknown}).callee === undefined
+        : (functionNode.async === true) !== (record.asyncFunction === true) || (record.syncFrame as {callee?: unknown}).callee !== undefined) || record.async !== false
       : record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
       : functionNode.generator !== true || (functionNode.async === true) !== record.async))
     throw new TypeError("Invalid generator AST identity");
+
+  const parameters = (record.syncFrame as {parameters?: {index: number; rest?: unknown}} | undefined)?.parameters;
+  if (parameters !== undefined && (!Array.isArray(functionNode.params) || parameters.index >= functionNode.params.length))
+    throw new TypeError("Invalid function parameter continuation.");
+
+  if (parameters !== undefined && (((functionNode.params as Array<{type: string}>)[parameters.index].type === "RestElement") !== (parameters.rest !== undefined)))
+    throw new TypeError("Invalid rest parameter continuation.");
 
   let yieldBlocks: ReadonlySet<number> | undefined;
   let yieldFinalizers: ReadonlySet<number> | undefined;
@@ -75,7 +84,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "object"; index: number; key: boolean };
   let yieldExpressions: ReadonlyMap<number, ExpressionPosition> | undefined;
   const pending: Array<{ value: unknown; blocks: ReadonlySet<number>; finalizers: ReadonlySet<number>; expressions: ReadonlyMap<number, ExpressionPosition> }> = [
-    { value: record.executionRoot ? functionNode : functionNode.body, blocks: new Set(), finalizers: new Set(), expressions: new Map() }
+    { value: record.executionRoot ? functionNode : parameters === undefined ? functionNode.body : (functionNode.params as unknown[])[parameters.index], blocks: new Set(), finalizers: new Set(), expressions: new Map() }
   ];
   while (pending.length > 0) {
     const frame = pending.pop()!;
@@ -94,7 +103,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     const callBoundary = ["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(String(node.type)) &&
       (record.expressionStates as Record<string, {frame?: unknown}> | undefined)?.[String(node.nodeId)]?.frame !== undefined;
     const checkpointBoundary = ((record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint === true || record.syncFrame !== undefined) &&
-      (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration");
+      (String(node.type).endsWith("Statement") || node.type === "VariableDeclaration" || node.type === "ClassDeclaration" ||
+        (record.syncFrame !== undefined && node === functionNode.body));
     const iteratorBoundary = representedAsync && node.type === "ForOfStatement" && node.await === true &&
       ["next", "close"].includes((record.expressionStates as Record<string, {phase:string}> | undefined)?.[String(node.nodeId)]?.phase ?? "");
     const delegateBoundary = representedAsync && node.type === "YieldExpression" && node.delegate === true &&
@@ -321,6 +331,27 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (!scopes.has(construction.thisScope.id))
           throw new TypeError("Invalid class construction frame scope.");
       }
+      const activationCallee = (child.syncFrame as {callee?: {id: number}} | undefined)?.callee;
+      if (activationCallee !== undefined && activationCallee.id !== (expression.callee as {id: number}).id)
+        throw new TypeError("Invalid generator activation callee.");
+      const parameters = (child.syncFrame as {parameters?: {args: {id: number}}} | undefined)?.parameters;
+      if (parameters !== undefined) {
+        const caller = expression.args as {id: number};
+        if (expected?.kind === "tagged") {
+          const args = (heap[String(parameters.args.id)] as {items: unknown[]}).items;
+          const substitutions = (heap[String(caller.id)] as {items: unknown[]}).items;
+          const template = heap[String((args[0] as {id?: number})?.id)] as {templateNodeId?: number} | undefined;
+          const tag = resolveOrigin({...record, astNodeId: Number(id)}) as {quasi?: {nodeId: number}};
+          if (template?.templateNodeId !== tag.quasi?.nodeId || args.length !== substitutions.length + 1 ||
+              substitutions.some((value, index) => {
+                const actual = args[index + 1];
+                if (value === actual) return false;
+                if (value === null || actual === null || typeof value !== "object" || typeof actual !== "object") return true;
+                const entries = Object.entries(value);
+                return entries.length !== Object.keys(actual).length || entries.some(([key, entry]) => (actual as Record<string, unknown>)[key] !== entry);
+              })) throw new TypeError("Invalid tagged parameter arguments.");
+        } else if (parameters.args.id !== caller.id) throw new TypeError("Invalid function parameter arguments.");
+      }
       const evalFrame = child.syncFrame !== undefined && child.executionRoot !== undefined;
       if (evalFrame) {
         const source = heap[String((child.dynamicSource as {id: number}).id)] as {body: string};
@@ -334,7 +365,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         const direct = expected?.kind === "call" && expected.directEval && callee?.realm === record.realm;
         const parent = heap[String(parentId)] as {globalEnvironment?: boolean; parent: {id?: number}};
         if (scope.parent.id !== parentId || (direct ? parentId !== (record.suspendedScope as {id: number}).id
-            : parent.globalEnvironment !== true && parent.parent.id !== undefined))
+            : callee?.globalScope !== undefined ? (callee.globalScope as {id: number}).id !== parentId
+            : parent.globalEnvironment !== true && parent.parent?.id !== undefined))
           throw new TypeError("Invalid eval frame scope.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||

@@ -6,7 +6,7 @@ import { createSandboxRelativeTimeFormat, formatRelativeTime, relativeTimeFormat
 import { sandboxNumber, sandboxString } from "../string-coercion.js";
 import { createIntrinsicObject, getSandboxPropertyDescriptor, materializeFunctionProperties, setSandboxPrototype } from "../object-model.js";
 import { retainValues } from "../resources.js";
-import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
+import { allocateIntrinsicData, allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure } from "../values.js";
 
 const supportedLocalesOf = Intl.RelativeTimeFormat.supportedLocalesOf;
 const optionTypes = [
@@ -16,12 +16,13 @@ const optionTypes = [
   ["numeric", ["always", "auto"]]
 ] as const;
 
-export function createRelativeTimeFormatConstructor(budget: Budget): SandboxClosure {
+export function createRelativeTimeFormatConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "RelativeTimeFormat", length: 0,
     call: () => { throw new TypeError("Constructor RelativeTimeFormat requires 'new'."); },
     construct: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget;
       let selected = target === undefined || target === constructor ? prototype
         : context?.getProperty !== undefined ? await context.getProperty(target, "prototype")
@@ -49,13 +50,14 @@ export function createRelativeTimeFormatConstructor(budget: Budget): SandboxClos
   Object.defineProperty(properties, "supportedLocalesOf", { value: createSandboxClosure({
     guest: true, sandbox: true, name: "supportedLocalesOf", length: 1,
     call: async ([input, options], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const locales = await canonicalizeGuestLocales(input, budget, context);
       const release = retainValues(budget, () => [locales]);
       try {
         const source = intlOptionsObject(options, budget);
         const raw = await readIntlProperty(source, "localeMatcher", budget, context);
         const matcher = raw === undefined ? undefined : await convertIntlOption(raw, "localeMatcher", ["lookup", "best fit"], budget, context);
-        return allocateProducedSandboxValue(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
+        return allocateIntrinsicData(supportedLocalesOf(locales, { localeMatcher: matcher as "lookup" | "best fit" | undefined }), budget);
       } finally { release(); }
     }
   }), writable: true, configurable: true });
@@ -64,13 +66,17 @@ export function createRelativeTimeFormatConstructor(budget: Budget): SandboxClos
     [Symbol.toStringTag]: { value: "Intl.RelativeTimeFormat", configurable: true },
     resolvedOptions: { value: createSandboxClosure({
       guest: true, sandbox: true, name: "resolvedOptions", length: 0,
-      call: (_args, context) => allocateProducedSandboxValue({ ...relativeTimeFormatState(context?.thisValue).options }, budget)
+      call: (_args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return allocateIntrinsicData({ ...relativeTimeFormatState(context?.thisValue).options }, budget);
+      }
     }), writable: true, configurable: true }
   });
   for (const method of ["format", "formatToParts"] as const) {
     Object.defineProperty(prototype, method, { value: createSandboxClosure({
       guest: true, sandbox: true, name: method, length: 2,
       call: async ([input, unit], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         relativeTimeFormatState(receiver);
         const release = retainValues(budget, () => [receiver, input, unit]);
@@ -78,7 +84,7 @@ export function createRelativeTimeFormatConstructor(budget: Budget): SandboxClos
           const value = await sandboxNumber(input, budget, context);
           const convertedUnit = await sandboxString(unit, budget, context);
           budget.visitNode(convertedUnit.length);
-          return allocateProducedSandboxValue(formatRelativeTime(receiver, value, convertedUnit, method === "formatToParts"), budget);
+          return allocateIntrinsicData(formatRelativeTime(receiver, value, convertedUnit, method === "formatToParts"), budget);
         } finally { release(); }
       }
     }), writable: true, configurable: true });

@@ -327,6 +327,7 @@ function validateDumpReferences(
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
       (record.kind === "scope-frame" && key === "parent") ||
+      (record.kind === "intrinsic" && key === "globalScope") ||
       ((record.kind === "source-module-graph" || record.kind === "module-namespace") && key === "scope") ||
       (record.kind === "construction-environment" && key === "thisScope") ||
       ((record.kind === "guest-function" || record.kind === "guest-class" || record.kind === "mapped-arguments") && key === "scope") ||

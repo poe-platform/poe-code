@@ -12,7 +12,7 @@ import { asyncFunctionPrototypes, generatorPrototypes } from "../generator-proto
 import { registerBuiltinIdentities } from "../intrinsics.js";
 import { accessorAdapter } from "../accessors.js";
 
-export function createFunctionPrototype(budget: Budget, installHasInstance = true) {
+export function createFunctionPrototype(realmBudget: Budget, installHasInstance = true) {
   const prototype = createSandboxClosure({ guest: true, sandbox: true, name: "", length: 0, call: () => undefined });
   const properties = materializeFunctionProperties(prototype);
   const restricted = createSandboxClosure({ guest: true, sandbox: true, name: "", length: 0,
@@ -31,38 +31,42 @@ export function createFunctionPrototype(budget: Budget, installHasInstance = tru
     Object.defineProperty(properties, name, { writable: true, configurable: true,
       value: createSandboxClosure({ guest: true, sandbox: true, name, length,
         call: (args, context) => callFunctionMethod(context?.thisValue, name, args, {
-          budget,
-          callClosure: (target, values, stack, thisValue, construct, newTarget) =>
-            context?.invokeClosure !== undefined
-              ? context.invokeClosure(target, values, thisValue, construct, newTarget)
-              : invokeBuiltinClosure(target, values, budget, { ...context, stack, thisValue, newTarget }, thisValue, construct, newTarget)
+          budget: realmBudget.forExecution(context?.execution?.budget ?? realmBudget),
+          callClosure: (target, values, stack, thisValue, construct, newTarget, invocation = context) =>
+            invocation?.invokeClosure !== undefined
+              ? invocation.invokeClosure(target, values, thisValue, construct, newTarget)
+              : invokeBuiltinClosure(target, values, invocation?.execution === undefined ? realmBudget : realmBudget.forExecution(invocation.execution.budget),
+                { ...invocation, stack, thisValue, newTarget }, thisValue, construct, newTarget)
         }, context?.stack ?? [], context)
       })
     });
   }
   const hasInstance = installHasInstance ? createSandboxClosure({ guest: true, sandbox: true, name: "[Symbol.hasInstance]", length: 1,
-    call: ([value], context) => ordinaryHasInstance(value, context?.thisValue, budget, context)
+    call: ([value], context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+      return ordinaryHasInstance(value, context?.thisValue, budget, context);
+    }
   }) : undefined;
   if (hasInstance !== undefined) Object.defineProperty(properties, Symbol.hasInstance, { value: hasInstance });
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  installFunctionPrototype(budget, prototype);
-  registerBuiltinIdentities(budget, { "%ThrowTypeError%": restricted });
-  registerIntrinsicFunction(budget, restricted);
-  if (hasInstance !== undefined) registerIntrinsicFunction(budget, hasInstance);
-  return createDynamicConstructor(budget, "normal", "Function", prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  installFunctionPrototype(realmBudget, prototype);
+  registerBuiltinIdentities(realmBudget, { "%ThrowTypeError%": restricted });
+  registerIntrinsicFunction(realmBudget, restricted);
+  if (hasInstance !== undefined) registerIntrinsicFunction(realmBudget, hasInstance);
+  return createDynamicConstructor(realmBudget, "normal", "Function", prototype);
 }
 
 export function installDynamicFunctionConstructors(budget: Budget, functionConstructor: SandboxClosure): void {
   const asyncPrototype = createIntrinsicObject();
   Object.defineProperty(asyncPrototype, Symbol.toStringTag, {value: "AsyncFunction", configurable: true});
   setSandboxPrototype(asyncPrototype, getSandboxPrototype(functionConstructor, budget));
-  asyncFunctionPrototypes.set(budget, asyncPrototype);
+  asyncFunctionPrototypes.set(budget.realm, asyncPrototype);
   registerIntrinsicObject(budget, asyncPrototype);
   registerBuiltinIdentities(budget, {"%AsyncFunctionPrototype%": asyncPrototype});
   for (const [kind, name, prototype] of [
     ["async", "AsyncFunction", asyncPrototype],
-    ["generator", "GeneratorFunction", generatorPrototypes.get(budget)!.get(false)!.functionPrototype],
-    ["async-generator", "AsyncGeneratorFunction", generatorPrototypes.get(budget)!.get(true)!.functionPrototype]
+    ["generator", "GeneratorFunction", generatorPrototypes.get(budget.realm)!.get(false)!.functionPrototype],
+    ["async-generator", "AsyncGeneratorFunction", generatorPrototypes.get(budget.realm)!.get(true)!.functionPrototype]
   ] as const) {
     const constructor = createDynamicConstructor(budget, kind, name, prototype);
     setSandboxPrototype(constructor, functionConstructor);
@@ -71,8 +75,9 @@ export function installDynamicFunctionConstructors(budget: Budget, functionConst
   }
 }
 
-function createDynamicConstructor(budget: Budget, kind: DynamicFunctionKind, name: string, prototype: SandboxObject | SandboxClosure): SandboxClosure {
+function createDynamicConstructor(realmBudget: Budget, kind: DynamicFunctionKind, name: string, prototype: SandboxObject | SandboxClosure): SandboxClosure {
   const invoke = async (args: readonly SandboxValue[], context?: SandboxCallContext) => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     if (context?.createDynamicFunction === undefined) throw new TypeError("Dynamic functions require a guest execution context.");
     const strings: string[] = [];
     let closure: SandboxClosure | undefined;
@@ -96,8 +101,8 @@ function createDynamicConstructor(budget: Budget, kind: DynamicFunctionKind, nam
   Object.defineProperty(isSandboxClosure(prototype) ? materializeFunctionProperties(prototype) : prototype, "constructor", {
     value: constructor, writable: kind === "normal", configurable: true
   });
-  completeIntrinsicObjectInitialization(budget, prototype);
-  if (isSandboxClosure(prototype)) completeIntrinsicObjectInitialization(budget, materializeFunctionProperties(prototype));
-  registerIntrinsicFunction(budget, constructor);
+  completeIntrinsicObjectInitialization(realmBudget, prototype);
+  if (isSandboxClosure(prototype)) completeIntrinsicObjectInitialization(realmBudget, materializeFunctionProperties(prototype));
+  registerIntrinsicFunction(realmBudget, constructor);
   return constructor;
 }

@@ -11,13 +11,14 @@ import { retainValues } from "../resources.js";
 import { wellKnownSymbols } from "../symbols.js";
 import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue } from "../values.js";
 
-export function createDisposableStackGlobal(budget: Budget): SandboxClosure {
+export function createDisposableStackGlobal(realmBudget: Budget): SandboxClosure {
   const prototype: SandboxObject = createIntrinsicObject();
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
   const constructor: SandboxClosure = createSandboxClosure({
     guest: true, sandbox: true, name: "DisposableStack", length: 0,
     call: () => { throw new TypeError("DisposableStack requires new."); },
     construct: async (_args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const target = context?.newTarget ?? constructor;
       const candidate = await read(target, "prototype", context);
       const parent = candidate !== null && typeof candidate === "object" ? candidate
@@ -42,6 +43,7 @@ export function createDisposableStackGlobal(budget: Budget): SandboxClosure {
     const method = createSandboxClosure({
       guest: true, sandbox: true, name, length: name === "adopt" ? 2 : name === "move" || name === "dispose" ? 0 : 1,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         const state = requireState(receiver);
         if (name === "dispose") {
@@ -99,14 +101,14 @@ export function createDisposableStackGlobal(budget: Budget): SandboxClosure {
     Object.defineProperty(prototype, name, { value: method, writable: true, configurable: true });
     if (name === "dispose") Object.defineProperty(prototype, wellKnownSymbols.dispose, { value: method, writable: true, configurable: true });
   }
-  registerBuiltinIdentities(budget, { DisposableStack: constructor });
-  registerIntrinsicFunction(budget, constructor);
-  registerIntrinsicObject(budget, prototype);
+  registerBuiltinIdentities(realmBudget, { DisposableStack: constructor });
+  registerIntrinsicFunction(realmBudget, constructor);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 
   async function read(value: SandboxValue, key: PropertyKey, context?: SandboxCallContext): Promise<SandboxValue> {
     if (context?.getProperty !== undefined) return context.getProperty(value, key);
-    const descriptor = getSandboxPropertyDescriptor(value, key, budget);
+    const descriptor = getSandboxPropertyDescriptor(value, key, realmBudget);
     return descriptor === undefined ? undefined : readPropertyDescriptor(descriptor, value, context);
   }
 }

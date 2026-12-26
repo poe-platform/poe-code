@@ -20,8 +20,8 @@ export function registerBuiltinIdentities(
   budget: Budget,
   bindings: Record<string, unknown>
 ): void {
-  let realm = realms.get(budget);
-  if (realm === undefined) realms.set(budget, realm = { identity: Object.freeze(Object.create(null)), values: new Map() });
+  let realm = realms.get(budget.realm);
+  if (realm === undefined) realms.set(budget.realm, realm = { identity: Object.freeze(Object.create(null)), values: new Map() });
   type Path = Array<string | { symbol: string }>;
   const pending: Array<[Path, unknown]> = Object.entries(bindings).map(([name, value]) => [[name], value]);
   const visited = new WeakSet<object>();
@@ -37,8 +37,8 @@ export function registerBuiltinIdentities(
     if (previous !== undefined && previous !== value)
       throw new TypeError(`Duplicate intrinsic identity: ${id}`);
     realm.values.set(id, value);
-    if (path.length === 1 && path[0] === "globalThis") runtimeGlobals.set(budget, value as SandboxObject);
-    if (path.length === 1 && path[0] === "eval") runtimeEvaluators.set(budget, value);
+    if (path.length === 1 && path[0] === "globalThis") runtimeGlobals.set(budget.realm, value as SandboxObject);
+    if (path.length === 1 && path[0] === "eval") runtimeEvaluators.set(budget.realm, value);
     if (!identities.has(value)) identities.set(value, { id, realm: realm.identity });
     if (visited.has(value)) continue;
     visited.add(value);
@@ -76,27 +76,27 @@ export function getIntrinsicRealmIdentity(value: object): object | undefined {
 }
 
 export function resolveIntrinsicIdentity(budget: Budget, id: string): object {
-  const value = realms.get(budget)?.values.get(id);
+  const value = realms.get(budget.realm)?.values.get(id);
   if (value === undefined) throw new TypeError(`Unknown intrinsic identity: ${id}`);
   return value;
 }
 
 export function listIntrinsicIdentities(budget: Budget): string[] {
-  return [...(realms.get(budget)?.values.keys() ?? [])];
+  return [...(realms.get(budget.realm)?.values.keys() ?? [])];
 }
 
 export function releaseIntrinsicIdentities(budget: Budget): void {
-  realms.delete(budget);
+  realms.delete(budget.realm);
 }
 
 // Runtime global access outlives the snapshot-resolution table when an SDK
 // caller retains a guest closure. The visible globalThis binding may be changed.
 export function getRealmGlobalObject(budget: Budget): SandboxObject {
-  const global = runtimeGlobals.get(budget);
+  const global = runtimeGlobals.get(budget.realm);
   if (global === undefined) throw new TypeError("Realm global object is not installed.");
   return global;
 }
 
 export function isRealmEval(value: object, budget: Budget): boolean {
-  return runtimeEvaluators.get(budget) === value;
+  return runtimeEvaluators.get(budget.realm) === value;
 }

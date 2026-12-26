@@ -22,7 +22,8 @@ import { arrayBufferDataProperties, arrayBufferLength, arrayBufferOptions, copyA
 import { isSandboxSharedArrayBuffer, sharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { copyDataViewStorage, dataViewBuffer, dataViewDataProperties, dataViewGetters, isSandboxDataView } from "./data-view.js";
 import { internalSymbols } from "./internal-symbols.js";
-import { getIntrinsicIdentity } from "./intrinsics.js";
+import { getIntrinsicIdentity, getRealmGlobalObject } from "./intrinsics.js";
+import { functionRealms, intrinsicRealmContexts, realmScopeIntrinsics } from "./function-realm.js";
 import { getGeneratorProperties } from "./generator-properties.js";
 import { getRegexProperties, regexGuestProperties } from "./regexp-properties.js";
 import { getCollectionProperties, collectionGuestProperties, copyCollectionPropertiesOperation } from "./collection-properties.js";
@@ -243,6 +244,7 @@ export type SandboxRegex = {
 };
 
 export type SandboxCallContext = {
+  readonly execution?: import("./async.js").AsyncEvaluationContext;
   readonly executeSyncFrame?: (frame: SandboxGenerator) => Promise<SandboxValue>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
@@ -794,6 +796,19 @@ export function allocateProducedSandboxValue(value: SandboxValue, budget: Budget
   return value;
 }
 
+// Native Intl results contain only newly created ordinary records and arrays.
+// Record their realm before they can be inspected by a different execution.
+export function allocateIntrinsicData(value: SandboxValue, budget: Budget): SandboxValue {
+  const pending = [value];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== "object") continue;
+    setSandboxPrototype(current, getSandboxPrototype(current, budget), budget);
+    for (const child of Object.values(current)) pending.push(child);
+  }
+  return allocateProducedSandboxValue(value, budget);
+}
+
 export type StructuredCloneRequest = { descriptor: PropertyDescriptor; receiver: SandboxValue } | { stringValue: SandboxValue };
 const structuredCloneErrorNames = ["Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"] as const;
 
@@ -834,12 +849,25 @@ export function* cloneStructuredGraph(
   const plain = isPlainObject(value) && !isSandboxRegex(value) && !isRawJson(value) && nativeBoxedValue(value) === undefined;
   if (!map && !set && !array && !plain) {
     const copy = copyToSandbox(value, state, "<root>", true, depth);
+    if (typeof copy === "object" && copy !== null) {
+      const prototype = getSandboxPrototype(copy, budget);
+      if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+      const buffer = isNumericTypedArray(copy) ? typedArrayStorage(copy).buffer
+        : isSandboxDataView(copy) ? dataViewBuffer(copy) : undefined;
+      if (buffer !== undefined) {
+        const prototype = getSandboxPrototype(buffer, budget);
+        if (prototype !== null) setSandboxPrototype(buffer, prototype, budget);
+      }
+    }
     allocateProducedSandboxValue(copy, budget);
     return copy;
   }
   if (array) budget.allocateArrayLength(value.length);
   budget.provisionDataUsage(1)();
   const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(Object.getPrototypeOf(value) === null);
+  const prototype = getSandboxPrototype(copy, budget);
+  if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
+  else if (plain) Object.setPrototypeOf(copy, Object.prototype);
   state.seen.set(value, copy);
   const errorType = sandboxErrorTypes.get(value);
   let pending: unknown;
@@ -850,7 +878,7 @@ export function* cloneStructuredGraph(
       const nameDescriptor = getSandboxPropertyDescriptor(value, "name", budget);
       current = nameDescriptor === undefined ? undefined : "value" in nameDescriptor ? nameDescriptor.value : yield {descriptor:nameDescriptor,receiver:value};
       const name = structuredCloneErrorNames.find(name => name === current) ?? "Error";
-      const prototype = errorPrototypes.get(budget)?.get(name);
+      const prototype = errorPrototypes.get(budget.realm)?.get(name);
       if (prototype !== undefined) setSandboxPrototype(copy, prototype, budget);
       sandboxErrorTypes.set(copy, name);
       const message = Object.getOwnPropertyDescriptor(value, "message");
@@ -890,7 +918,9 @@ export function* cloneStructuredGraph(
       for (const key of keys) {
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
         if (descriptor === undefined) continue;
-        current = "value" in descriptor ? descriptor.value : yield { descriptor, receiver: value };
+        if (descriptor.get !== undefined && retainedAccessorClosures({get:descriptor.get}).length === 0)
+          throw new TypeError(`Unsupported sandbox value at ${joinPath("<root>", key)}: accessor property`);
+        current = "value" in descriptor ? descriptor.value : descriptor.get === undefined ? undefined : yield { descriptor, receiver: value };
         defineOwnDataProperty(copy, key, yield* cloneStructuredGraph(current, state, budget, depth + 1));
       }
     }
@@ -1093,10 +1123,16 @@ function measureSandboxDataWithSeen(
   const collectClosureCaptures = (closure: SandboxClosure, depth: number): CaptureBuffer | undefined => {
     if (options.ignoreClosureCaptures) return;
     const collect = readIndexedClosureCaptures(closure);
-    if (collect !== undefined) {
+    const realm = realmScopeIntrinsics.has(getIntrinsicIdentity(closure) ?? "") ? functionRealms.get(closure) : undefined;
+    const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+    if (collect !== undefined || owner !== undefined) {
       let roots: CaptureBuffer | undefined;
       try {
-        collect(collector.append);
+        collect?.(collector.append);
+        if (owner !== undefined) {
+          for (const root of owner.scope.retainedDataRoots()) collector.append(root);
+          collector.append(getRealmGlobalObject(owner.budget));
+        }
         roots = captures;
         return roots;
       } finally {
@@ -1711,7 +1747,10 @@ function measureSandboxDataWithSeen(
           visit(origin?.resultPrototype, depth + 1);
           if (origin !== undefined) {
             visit(origin.syncFrame?.stack, depth + 1);
-            for (const root of (origin.suspendedScope ?? origin.closureScope).retainedDataRoots()) visit(root, depth + 1);
+            visit(origin.syncFrame?.callee, depth + 1);
+            visit(origin.syncFrame?.parameters?.args, depth + 1);
+            visit(origin.syncFrame?.parameters?.rest, depth + 1);
+            for (const root of (origin.suspendedScope ?? origin.scope).retainedDataRoots()) visit(root, depth + 1);
             for (const scope of origin.blockScopes?.values() ?? [])
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
             if (value.state === "suspended") {
@@ -2256,6 +2295,7 @@ function* copyToSandboxNode(
   }
 
   if (isRawJson(value)) {
+    if (state.structuredClone) throw new DOMException("Raw JSON values cannot be structured cloned.", "DataCloneError");
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
     const copy = createRawJson(value.rawJSON);

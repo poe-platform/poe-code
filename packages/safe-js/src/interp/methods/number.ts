@@ -27,7 +27,8 @@ export function getNumberMember(
     guest: true,
     name: property,
     length: property === "toLocaleString" ? 0 : 1,
-    call: (args, context) => callNumberMethod(context?.thisValue, property, args, budget, context)
+    call: (args, context) => callNumberMethod(context?.thisValue, property, args,
+      budget.forExecution(context?.execution?.budget ?? budget), context)
   });
 }
 

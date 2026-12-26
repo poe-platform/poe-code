@@ -79,11 +79,11 @@ describe("String#localeCompare", () => {
     });
     expect(exact.stepsUsed).toBe(baseline.stepsUsed + units);
     const budget = new Budget({ maxSteps: baseline.stepsUsed + units - 1 });
-    const visitNode = budget.visitNode.bind(budget);
+    const visitNode = Budget.prototype.visitNode;
     let failure: unknown;
-    vi.spyOn(budget, "visitNode").mockImplementation((chargedUnits) => {
+    const observer = vi.spyOn(Budget.prototype, "visitNode").mockImplementation(function (this: Budget, chargedUnits) {
       try {
-        visitNode(chargedUnits);
+        visitNode.call(this, chargedUnits);
       } catch (error) {
         failure = error;
         throw error;
@@ -96,10 +96,12 @@ describe("String#localeCompare", () => {
         (error: unknown) => error
       );
       expect(outcome).toBeInstanceOf(SandboxError);
+      expect(observer).toHaveBeenCalled();
       expect(outcome).toBe(failure);
       expect(outcome).toMatchObject({ code: "budgetExceeded", budget: "steps" });
       expect(native).not.toHaveBeenCalled();
     } finally {
+      observer.mockRestore();
       native.mockRestore();
     }
   });

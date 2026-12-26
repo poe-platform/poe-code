@@ -12,8 +12,12 @@ export const templateRawArrays = new WeakMap<SandboxArray, SandboxArray>();
 export const templateCookedArrays = new WeakMap<SandboxArray, SandboxArray>();
 
 export function templateObject(node: TemplateLiteral, budget: Budget): SandboxArray {
-  const cached = templateRealms.get(budget)?.get(node);
-  if (cached !== undefined) return cached;
+  const realm = templateRealms.get(budget.realm);
+  const cached = realm?.get(node);
+  if (cached !== undefined) {
+    budget.setRetainedValues(realm!, () => realm!.values());
+    return cached;
+  }
   budget.allocateArrayLength(node.quasis.length);
   const strings = node.quasis.map(quasi => quasi.value.cooked === undefined
     ? undefined : budget.allocateString(quasi.value.cooked)) as SandboxArray;
@@ -32,12 +36,12 @@ export function registerTemplateObject(node: TemplateLiteral, value: SandboxArra
       node.quasis.some((quasi, index) => Object.getOwnPropertyDescriptor(value, String(index))?.value !== quasi.value.cooked ||
         Object.getOwnPropertyDescriptor(raw, String(index))?.value !== quasi.value.raw))
     throw new TypeError("Invalid template object contents.");
-  let realm = templateRealms.get(budget);
+  let realm = templateRealms.get(budget.realm);
   const existing = realm?.get(node);
   if (existing !== undefined && existing !== value) throw new TypeError("Conflicting template object identity.");
   if (realm === undefined) {
     realm = new Map();
-    templateRealms.set(budget, realm);
+    templateRealms.set(budget.realm, realm);
     const retained = realm;
     budget.setRetainedValues(realm, () => retained.values());
   }

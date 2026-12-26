@@ -1,18 +1,20 @@
 import type { Budget } from "../budget.js";
 import { checkTypedArrayAllocation, requireUint8Array, typedArrayStorage } from "../typed-array.js";
 import { createSandboxClosure, type SandboxClosure, type SandboxObject } from "../values.js";
-import { materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
+import { getSandboxPrototype, materializeFunctionProperties, registerIntrinsicFunction, setSandboxPrototype } from "../object-model.js";
 
 const hexDigits = "0123456789abcdef";
 
-export function installUint8Hex(budget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
+export function installUint8Hex(realmBudget: Budget, constructor: SandboxClosure, prototype: SandboxObject): void {
   const fromHex = createSandboxClosure({
     guest: true, sandbox: true, name: "fromHex", length: 1,
-    call: ([text]) => {
+    call: ([text], executionContext) => {
+      const budget = realmBudget.forExecution(executionContext?.execution?.budget ?? realmBudget);
       if (typeof text !== "string") throw new TypeError("Hex input must be a string.");
       if (text.length % 2 !== 0) throw new SyntaxError("Hex input must have an even length.");
       checkTypedArrayAllocation(text.length / 2, budget, 1);
       const value = new Uint8Array(text.length / 2);
+      setSandboxPrototype(value.buffer, getSandboxPrototype(value.buffer, budget), budget);
       decodeHexInto(text, value, budget);
       setSandboxPrototype(value, prototype, budget);
       return value;
@@ -21,13 +23,14 @@ export function installUint8Hex(budget: Budget, constructor: SandboxClosure, pro
   Object.defineProperty(materializeFunctionProperties(constructor), "fromHex", {
     value: fromHex, writable: true, configurable: true
   });
-  registerIntrinsicFunction(budget, fromHex);
+  registerIntrinsicFunction(realmBudget, fromHex);
   Object.defineProperties(prototype, {
     toHex: {
       writable: true, configurable: true,
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "toHex", length: 0,
         call: (_args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           const { length } = typedArrayStorage(value, true);
           budget.provisionDataUsage(length * 2)();
@@ -46,6 +49,7 @@ export function installUint8Hex(budget: Budget, constructor: SandboxClosure, pro
       value: createSandboxClosure({
         guest: true, sandbox: true, name: "setFromHex", length: 1,
         call: ([text], context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const value = requireUint8Array(context?.thisValue);
           if (typeof text !== "string") throw new TypeError("Hex input must be a string.");
           typedArrayStorage(value, true);

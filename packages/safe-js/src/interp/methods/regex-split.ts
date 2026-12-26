@@ -11,6 +11,7 @@ import { regexExec } from "./regex.js";
 
 export async function regexSplit(target: SandboxValue, input: SandboxValue, limit: SandboxValue,
   constructor: SandboxClosure, budget: Budget, context?: SandboxCallContext): Promise<SandboxValue[]> {
+  budget = budget.forExecution(context?.execution?.budget ?? budget);
   if (target === null || typeof target !== "object") throw new TypeError("RegExp split requires an object receiver.");
   let string: string | undefined;
   let species: SandboxValue;

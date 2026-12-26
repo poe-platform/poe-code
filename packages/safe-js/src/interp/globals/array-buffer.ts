@@ -14,12 +14,13 @@ import { createDataCheckpoint } from "../data-checkpoint.js";
 const resizeBuffer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "resize")?.value as ((length: number) => void) | undefined;
 const transferBuffer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "transfer")?.value as ((length?: number) => ArrayBuffer) | undefined;
 
-export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
+export function createArrayBufferGlobal(realmBudget: Budget): SandboxClosure {
   const prototype: SandboxObject = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "ArrayBuffer", length: 1,
     call: () => { throw new TypeError("ArrayBuffer requires new."); },
     construct: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       let selected: SandboxValue;
       let current: SandboxValue;
       const callerContext: SandboxCallContext = {
@@ -80,6 +81,7 @@ export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
   Object.defineProperty(prototype, "slice", { writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "slice", length: 2,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (!isSandboxArrayBuffer(receiver)) throw new TypeError("ArrayBuffer slice requires a buffer receiver.");
         // A zero-length view validates detachment even on hosts without .detached.
@@ -134,6 +136,7 @@ export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
   for (const key of ["transfer", "transferToFixedLength"]) Object.defineProperty(prototype, key, { writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: key, length: 0,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (!isSandboxArrayBuffer(receiver)) throw new TypeError("ArrayBuffer transfer requires a buffer receiver.");
         let result: ArrayBuffer | undefined;
@@ -143,6 +146,7 @@ export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
           const number = args[0] === undefined ? arrayBufferLength(receiver) : await sandboxNumber(args[0], budget, context);
           const length = Number.isNaN(number) ? 0 : Math.trunc(number);
           if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid ArrayBuffer transfer length.");
+          budget.visitNode();
           if (arrayBufferDetached(receiver)) throw new TypeError("Cannot transfer a detached ArrayBuffer.");
           const options = key === "transfer" ? arrayBufferOptions(receiver) : undefined;
           if (options !== undefined && length > options.maxByteLength) throw new RangeError("Transfer length exceeds ArrayBuffer capacity.");
@@ -174,6 +178,7 @@ export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
   Object.defineProperty(prototype, "resize", { writable: true, configurable: true,
     value: createSandboxClosure({ guest: true, sandbox: true, name: "resize", length: 1,
       call: async (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         const receiver = context?.thisValue;
         if (resizeBuffer === undefined || !isSandboxArrayBuffer(receiver) || arrayBufferOptions(receiver) === undefined)
           throw new TypeError("ArrayBuffer resize requires a resizable buffer receiver.");
@@ -204,12 +209,12 @@ export function createArrayBufferGlobal(budget: Budget): SandboxClosure {
     Object.defineProperty(prototype, key, { get: accessorAdapter(getter, "get"), configurable: true });
     getters.push(getter);
   }
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  arrayBufferPrototypes.set(budget, prototype);
-  registerBuiltinIdentities(budget, { ArrayBuffer: constructor });
-  registerIntrinsicFunction(budget, constructor);
-  for (const getter of getters) registerIntrinsicFunction(budget, getter);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  arrayBufferPrototypes.set(realmBudget.realm, prototype);
+  registerBuiltinIdentities(realmBudget, { ArrayBuffer: constructor });
+  registerIntrinsicFunction(realmBudget, constructor);
+  for (const getter of getters) registerIntrinsicFunction(realmBudget, getter);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }
 import { isNumericTypedArray } from "../typed-array.js";

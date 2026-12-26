@@ -63,7 +63,7 @@ it.each(["ArrayBuffer", "SharedArrayBuffer"])("checks %s growth charge before mu
   const { b, a, method } = result.returnValue as { b: ArrayBuffer; a: Uint8Array; method: unknown };
   if (!isSandboxClosure(method)) throw new Error("Missing binary intrinsic");
   const retained = measureSandboxData(budget.retainedValues());
-  const provision = vi.spyOn(budget, "provisionDataUsage").mockImplementation(() => {
+  const provision = vi.spyOn(Budget.prototype, "provisionDataUsage").mockImplementation(() => {
     throw new RangeError("injected budget rejection");
   });
   try {
@@ -77,4 +77,26 @@ it.each(["ArrayBuffer", "SharedArrayBuffer"])("checks %s growth charge before mu
   }
   await method.call([8], { stack: [], thisValue: b });
   expect(Array.from(a)).toEqual([18, 52, 86, 120, 0, 0, 0, 0]);
+});
+
+it.each(["ArrayBuffer", "SharedArrayBuffer"])("applies the shared accounting limit before retained %s growth", async kind => {
+  const budget = new Budget({dataSize: 10000});
+  const operation = kind === "ArrayBuffer" ? "resize" : "grow";
+  const result = await run(`const b=new ${kind}(4,{maxByteLength:8});
+    const bytes=new Uint8Array(b);bytes.set([18,52,86,120]);return {b,bytes,method:b.${operation}}`, {budget});
+  expect(result.ok).toBe(true);
+  const {b,bytes,method} = result.returnValue as {b:ArrayBuffer;bytes:Uint8Array;method:unknown};
+  if (!isSandboxClosure(method)) throw new Error("Missing binary intrinsic");
+  const usage = budget.currentDataSize;
+  const retained = measureSandboxData(budget.retainedValues());
+  budget.currentDataSize = 9997;
+  try {
+    await expect(method.call([8],{stack:[],thisValue:b})).rejects.toMatchObject({code:"budgetExceeded",budget:"dataSize"});
+    expect(b.byteLength).toBe(4);
+    expect(Array.from(bytes)).toEqual([18,52,86,120]);
+    expect(budget.currentDataSize).toBe(9997);
+    expect(measureSandboxData(budget.retainedValues())).toBe(retained);
+  } finally {budget.currentDataSize = usage;}
+  await method.call([8],{stack:[],thisValue:b});
+  expect(Array.from(bytes)).toEqual([18,52,86,120,0,0,0,0]);
 });

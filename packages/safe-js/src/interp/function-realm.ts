@@ -1,21 +1,35 @@
+import type { AsyncEvaluationContext } from "./async.js";
 import type { Budget } from "./budget.js";
 import { boundFunctionStates } from "./bound-function-state.js";
 import { guestProxyStates, requireActiveGuestProxy } from "./guest-proxy.js";
 import type { SandboxValue } from "./values.js";
+
+export const intrinsicRealmContexts = new WeakMap<object, AsyncEvaluationContext>();
+export const realmScopeIntrinsics = new Set(["eval", "Function", "%AsyncFunction%", "%GeneratorFunction%", "%AsyncGeneratorFunction%"].map(name => JSON.stringify([name])));
+
+export function inheritExecution(context: AsyncEvaluationContext, caller: AsyncEvaluationContext | undefined): AsyncEvaluationContext {
+  return caller === undefined ? context : {...context,
+    budget: context.budget.forExecution(caller.budget),
+    compilation: caller.compilation, signal: caller.signal, assertActive: caller.assertActive,
+    stats: caller.stats, onYield: caller.onYield, onSuspend: caller.onSuspend,
+    onAwaitReady: caller.onAwaitReady, shouldCheckpoint: caller.shouldCheckpoint,
+    captureReplayState: caller.captureReplayState
+  };
+}
 
 export const functionRealms = new WeakMap<object, Map<string, object>>();
 export const activeFunctionRealmPrototypes = new WeakMap<Budget, Map<string, object>>();
 
 export function registerFunctionRealm(value: object, budget: Budget): void {
   if (functionRealms.has(value)) return;
-  let prototypes = activeFunctionRealmPrototypes.get(budget);
-  if (prototypes === undefined) activeFunctionRealmPrototypes.set(budget, prototypes = new Map());
+  let prototypes = activeFunctionRealmPrototypes.get(budget.realm);
+  if (prototypes === undefined) activeFunctionRealmPrototypes.set(budget.realm, prototypes = new Map());
   functionRealms.set(value, prototypes);
 }
 
 export function registerRealmPrototype(budget: Budget, name: string, prototype: object): void {
-  let prototypes = activeFunctionRealmPrototypes.get(budget);
-  if (prototypes === undefined) activeFunctionRealmPrototypes.set(budget, prototypes = new Map());
+  let prototypes = activeFunctionRealmPrototypes.get(budget.realm);
+  if (prototypes === undefined) activeFunctionRealmPrototypes.set(budget.realm, prototypes = new Map());
   if (!prototypes.has(name)) prototypes.set(name, prototype);
 }
 

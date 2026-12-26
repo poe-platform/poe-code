@@ -89,7 +89,7 @@ export type MathGlobals = {
 
 export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals {
   const random = options.random ?? Math.random;
-  const budget = options.budget ?? new Budget();
+  const realmBudget = options.budget ?? new Budget();
   const mathObject = createIntrinsicObject({
     E: Math.E,
     LN2: Math.LN2,
@@ -102,7 +102,10 @@ export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals
     random: createSandboxClosure({ sandbox: true, guest: true, call: () => random(), name: "random", length: 0 }),
     sumPrecise: createSandboxClosure({
       sandbox: true, guest: true, name: "sumPrecise", length: 1,
-      call: ([source], context) => sumPrecise(source, budget, context)
+      call: ([source], context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return sumPrecise(source, budget, context);
+      }
     })
   });
 
@@ -112,7 +115,10 @@ export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals
       sandbox: true,
       guest: true,
       length: method.length,
-      call: (args, context) => callNumericMethod(method, args, variadic, budget, context),
+      call: (args, context) => {
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
+        return callNumericMethod(method, args, variadic, budget, context);
+      },
       name
     });
   }
@@ -126,11 +132,11 @@ export function createMathGlobals(options: MathGlobalsOptions = {}): MathGlobals
     });
   }
   Object.defineProperty(mathObject, Symbol.toStringTag, { value: "Math", configurable: true });
-  registerBuiltinIdentities(budget, { Math: mathObject });
+  registerBuiltinIdentities(realmBudget, { Math: mathObject });
   for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(mathObject))) {
-    if (isSandboxClosure(descriptor.value)) registerIntrinsicFunction(budget, descriptor.value);
+    if (isSandboxClosure(descriptor.value)) registerIntrinsicFunction(realmBudget, descriptor.value);
   }
-  registerIntrinsicObject(budget, mathObject);
+  registerIntrinsicObject(realmBudget, mathObject);
 
   return {
     Infinity,

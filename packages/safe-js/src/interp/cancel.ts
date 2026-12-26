@@ -24,6 +24,7 @@ import {
 import { replaceErrorStack } from "../error/shape.js";
 import { consumeSettledHostCall, prepareAwaitedPromise, resolveSandboxValue } from "./promise.js";
 import { SandboxError, type Budget } from "./budget.js";
+import {functionRealms, intrinsicRealmContexts} from "./function-realm.js";
 
 export const activeCancellation = new AsyncLocalStorage<{ signal?: AbortSignal; host: boolean }>();
 export const promiseCancellationOwners = new WeakSet<SandboxPromise>();
@@ -44,6 +45,7 @@ export function invokeCancelableClosure(
   context?: SandboxCallContext,
   construct = false
 ): SandboxValue | Promise<SandboxValue> {
+  const invoke = () => {
   assertPromiseExecutionAllowed();
   const active = activeCancellation.getStore();
   if (active === undefined) return operation(args, context);
@@ -70,6 +72,11 @@ export function invokeCancelableClosure(
     registerCancelablePromises(result, signal);
     return result;
   });
+  };
+  const realm = functionRealms.get(closure);
+  const owner = realm === undefined ? undefined : intrinsicRealmContexts.get(realm);
+  return context?.execution === undefined || owner === undefined
+    ? invoke() : owner.budget.withExecution(context.execution.budget, invoke);
 }
 
 export function wrapCancelableBindings(

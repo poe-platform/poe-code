@@ -38,12 +38,13 @@ methods.setFloat16 = function (this: DataView, ...args: unknown[]) {
   return Reflect.apply(writeUint16, this, [args[0], sign | bits, args[2]]);
 };
 
-export function createDataViewGlobal(budget: Budget): SandboxClosure {
+export function createDataViewGlobal(realmBudget: Budget): SandboxClosure {
   const prototype: SandboxObject = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "DataView", length: 1,
     call: () => { throw new TypeError("DataView requires new."); },
     construct: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const buffer = args[0];
       if (!isSandboxArrayBuffer(buffer) && !isSandboxSharedArrayBuffer(buffer)) throw new TypeError("DataView requires supported backing storage.");
       let selected: SandboxValue;
@@ -91,6 +92,7 @@ export function createDataViewGlobal(budget: Budget): SandboxClosure {
     Object.defineProperty(prototype, name, { writable: true, configurable: true,
       value: createSandboxClosure({ guest: true, sandbox: true, name, length: setter ? 2 : 1,
         call: async (args, context) => {
+          const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
           const receiver = context?.thisValue;
           if (!isSandboxDataView(receiver)) throw new TypeError("DataView method requires a DataView receiver.");
           const release = retainValues(budget, () => [receiver, ...args]);
@@ -102,12 +104,12 @@ export function createDataViewGlobal(budget: Budget): SandboxClosure {
           } finally { release(); }
         } }) });
   }
-  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), budget));
-  dataViewPrototypes.set(budget, prototype);
-  registerBuiltinIdentities(budget, { DataView: constructor });
-  registerIntrinsicFunction(budget, constructor);
-  for (const getter of getters) registerIntrinsicFunction(budget, getter);
-  registerIntrinsicObject(budget, prototype);
+  setSandboxPrototype(prototype, getSandboxPrototype(Object.create(null), realmBudget));
+  dataViewPrototypes.set(realmBudget.realm, prototype);
+  registerBuiltinIdentities(realmBudget, { DataView: constructor });
+  registerIntrinsicFunction(realmBudget, constructor);
+  for (const getter of getters) registerIntrinsicFunction(realmBudget, getter);
+  registerIntrinsicObject(realmBudget, prototype);
   return constructor;
 }
 

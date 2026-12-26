@@ -13,12 +13,13 @@ import { createSandboxClosure, isSandboxClosure, type SandboxCallContext, type S
 
 const growStorage = Reflect.get(sharedPrototype,"grow") as ((length:number)=>void) | undefined;
 
-export function createSharedArrayBufferGlobal(budget:Budget): SandboxClosure {
+export function createSharedArrayBufferGlobal(realmBudget:Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
   const constructor = createSandboxClosure({
     guest:true,sandbox:true,name:"SharedArrayBuffer",length:1,
     call:()=>{throw new TypeError("SharedArrayBuffer requires new.");},
     construct:async (args,context)=>{
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       context=sharedBufferContext(context,budget);
       let selected:SandboxValue;
       let maximum:SandboxValue;
@@ -66,6 +67,7 @@ export function createSharedArrayBufferGlobal(budget:Budget): SandboxClosure {
   Object.defineProperty(prototype,"grow",{writable:true,configurable:true,
     value:createSandboxClosure({guest:true,sandbox:true,name:"grow",length:1,
       call:async (args,context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         context=sharedBufferContext(context,budget);
         const receiver=context?.thisValue;
         if (!isSandboxSharedArrayBuffer(receiver)||!sharedArrayBufferStorage(receiver).growable||growStorage===undefined)
@@ -86,6 +88,7 @@ export function createSharedArrayBufferGlobal(budget:Budget): SandboxClosure {
   Object.defineProperty(prototype,"slice",{writable:true,configurable:true,
     value:createSandboxClosure({guest:true,sandbox:true,name:"slice",length:2,
       call:async (args,context)=>{
+        const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
         context=sharedBufferContext(context,budget);
         const receiver=context?.thisValue;
         if (!isSandboxSharedArrayBuffer(receiver)) throw new TypeError("Shared buffer slice requires shared storage.");
@@ -121,12 +124,12 @@ export function createSharedArrayBufferGlobal(budget:Budget): SandboxClosure {
           return result;
         } finally { release(); }
       }})});
-  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),budget));
-  sharedArrayBufferPrototypes.set(budget,prototype);
-  registerBuiltinIdentities(budget,{SharedArrayBuffer:constructor});
-  registerIntrinsicFunction(budget,constructor);
-  for (const getter of getters) registerIntrinsicFunction(budget,getter);
-  registerIntrinsicObject(budget,prototype);
+  setSandboxPrototype(prototype,getSandboxPrototype(Object.create(null),realmBudget));
+  sharedArrayBufferPrototypes.set(realmBudget.realm,prototype);
+  registerBuiltinIdentities(realmBudget,{SharedArrayBuffer:constructor});
+  registerIntrinsicFunction(realmBudget,constructor);
+  for (const getter of getters) registerIntrinsicFunction(realmBudget,getter);
+  registerIntrinsicObject(realmBudget,prototype);
   return constructor;
 }
 

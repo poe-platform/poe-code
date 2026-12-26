@@ -2,6 +2,51 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn ignore_trailing_space_matches_recorded_gnu_result() {
+    // Recorded GNU coreutils 9.7 result; the reference binary is not run here.
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            env: [
+                ("LC_ALL".into(), "C".into()),
+                ("NPROC".into(), "1".into()),
+                ("OMP_NUM_THREADS".into(), "7".into()),
+                ("OMP_THREAD_LIMIT".into(), "".into()),
+            ]
+            .into(),
+            ..Default::default()
+        },
+    );
+    for args in ["--ignore=' 2 '", "--ignore ' 2 '"] {
+        let result = shell.exec(&format!("nproc {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (1, "", "nproc: invalid number: ' 2 '\n"),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+    for args in ["--ignore=2", "--ignore=+2", "--ignore=' 2'"] {
+        let result = shell.exec(&format!("nproc {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "5\n", ""),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn openmp_invalid_counts_match_recorded_gnu_results() {
     // GNU coreutils 9.7 in the C locale with one-CPU affinity ignored these
     // signed counts and counts surrounded by nonbreaking spaces.

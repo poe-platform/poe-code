@@ -13972,7 +13972,7 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             } else {
                 &a["--ignore=".len()..]
             };
-            let trimmed = val_str.trim();
+            let trimmed = val_str.trim_start();
             let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
             if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
                 return err_out(&format!("nproc: invalid number: '{val_str}'\n"), 1);

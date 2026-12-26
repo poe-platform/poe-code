@@ -20973,6 +20973,8 @@ fn cmd_shuf<'a>(
         });
 
     let parse_dec = |val: &str| -> Option<u64> {
+        let val = val.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+        let val = val.strip_prefix('+').unwrap_or(val);
         if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }

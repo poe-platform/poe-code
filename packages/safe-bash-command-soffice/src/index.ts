@@ -6921,28 +6921,56 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const widths = rtf ? b.columnWidths : undefined;
       const border = b.htmlBorder;
       const borders = border ? `<w:tcBorders>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:val="${border.style}" w:sz="${Math.max(2, Math.min(96, Math.round(border.width * 8)))}" w:color="${border.color}"/>`).join("")}</w:tcBorders>` : "";
-      const trs = b.rows.map((row, rowIndex) => `<w:tr>${row.map((cell, column) => {
-        const text = (value: string) => esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
-        let content = "", offset = 0;
-        if (rtf) for (const style of b.cellStyles?.[rowIndex]?.[column] ?? []) {
-          if (style.noteId) {
-            content += text(cell.slice(offset, style.start)) + `</w:${textTag}></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${style.noteKind}Reference w:id="${style.noteId}"/></w:r><w:r><w:${textTag} xml:space="preserve">`;
-            offset = style.end; continue;
-          }
-          if (!style.image) continue;
-          const id = ++imageCount;
-          content += text(cell.slice(offset, style.start)) + `</w:${textTag}>` + docxInlinePicture(id, style.image.width, style.image.height) + `<w:${textTag} xml:space="preserve">`;
-          media[`word/media/image${id}.png`] = style.image.bytes;
-          relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
-          offset = style.end;
+      const active = new Map<number, {span: number; end: number}>();
+      const coveredCell = (span: number, merge: boolean) => `<w:tc><w:tcPr>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge ? '<w:vMerge w:val="continue"/>' : ""}${borders}</w:tcPr><w:p/></w:tc>`;
+      const trs = b.rows.map((row, rowIndex) => {
+        let lastCovered = -1;
+        for (const [column, cell] of active) {
+          if (cell.end <= rowIndex) active.delete(column);
+          else lastCovered = Math.max(lastCovered, column);
         }
-        content += text(cell.slice(offset));
-        const runs = styledRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
-        const span = b.cellColSpans?.[rowIndex]?.[column] ?? 1;
-        const properties = (widths?.[column] === undefined ? "" : `<w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/>`)
-          + (span > 1 ? `<w:gridSpan w:val="${span}"/>` : "") + borders;
-        return `<w:tc>${properties ? `<w:tcPr>${properties}</w:tcPr>` : ""}<w:p>${runs}</w:p></w:tc>`;
-      }).join("")}</w:tr>`).join("");
+        let gridColumn = 0;
+        const covered = () => {
+          let xml = "", cell;
+          while ((cell = active.get(gridColumn))) {
+            xml += coveredCell(cell.span, true);
+            gridColumn += cell.span;
+          }
+          return xml;
+        };
+        let cells = row.map((cell, column) => {
+          const before = covered();
+          const text = (value: string) => esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
+          let content = "", offset = 0;
+          if (rtf) for (const style of b.cellStyles?.[rowIndex]?.[column] ?? []) {
+            if (style.noteId) {
+              content += text(cell.slice(offset, style.start)) + `</w:${textTag}></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${style.noteKind}Reference w:id="${style.noteId}"/></w:r><w:r><w:${textTag} xml:space="preserve">`;
+              offset = style.end; continue;
+            }
+            if (!style.image) continue;
+            const id = ++imageCount;
+            content += text(cell.slice(offset, style.start)) + `</w:${textTag}>` + docxInlinePicture(id, style.image.width, style.image.height) + `<w:${textTag} xml:space="preserve">`;
+            media[`word/media/image${id}.png`] = style.image.bytes;
+            relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
+            offset = style.end;
+          }
+          content += text(cell.slice(offset));
+          const runs = styledRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
+          const span = b.cellColSpans?.[rowIndex]?.[column] ?? 1;
+          const rowSpan = b.cellRowSpans?.[rowIndex]?.[column] ?? 1;
+          if (rowSpan > 1) active.set(gridColumn, {span, end: rowIndex + rowSpan});
+          gridColumn += span;
+          const properties = (widths?.[column] === undefined ? "" : `<w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/>`)
+            + (span > 1 ? `<w:gridSpan w:val="${span}"/>` : "")
+            + (rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : "") + borders;
+          return `${before}<w:tc>${properties ? `<w:tcPr>${properties}</w:tcPr>` : ""}<w:p>${runs}</w:p></w:tc>`;
+        }).join("");
+        while (gridColumn <= lastCovered) {
+          if (active.has(gridColumn)) cells += covered();
+          else {cells += coveredCell(1, false); gridColumn++;}
+        }
+        return `<w:tr>${cells}</w:tr>`;
+      }).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
       bodyParts.push(`<w:tbl>${grid}${trs}</w:tbl>`);
     } else {

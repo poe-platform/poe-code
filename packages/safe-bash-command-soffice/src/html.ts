@@ -96,6 +96,7 @@ export interface DocBlock {
   rows?: string[][];
   cellVerticals?: DocxCellVertical[][];
   cellColSpans?: number[][];
+  cellRowSpans?: number[][];
   cellDirections?: ("tbRl" | "btLr" | undefined)[][];
   cellBorders?: import("./odp-cell-borders.js").OdpCellBorders[][];
   cellFills?: (string | undefined)[][];
@@ -769,7 +770,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let paragraphBreakAfter = false, pendingBreakAfter = false;
   let styles: NonNullable<DocBlock["styles"]> = [];
   let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
-  const tables: { caption: boolean; blockIndex: number; vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; cellColSpans: number[][]; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
+  const tables: { caption: boolean; blockIndex: number; vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; cellColSpans: number[][]; cellRowSpans: number[][]; groupStart: number; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
     const source = table.cell ?? "";
     let start = offset, end = source.length;
@@ -1187,6 +1188,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         const columnWidths = htmlTableWidths("attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value : undefined, table.rows, table.cellStyles, table.padding, undefined, table.paragraphs, borderWidth, spacing);
         if (tables.length) append(table.rows.map(row => row.join(" ")).join(" "));
         else blocks.splice(table.blockIndex, 0, { kind: "table", rows: table.rows, htmlCellPadding: table.padding, htmlCellSpacing: spacing, cellVerticals: table.cellVerticals, cellColSpans: table.cellColSpans,
+          cellRowSpans: table.cellRowSpans.map((row, index) => row.map(span => Math.min(span, table.rows.length - index))),
           ...(border === undefined ? {} : {htmlLayoutBorder: borderWidth}),
           ...(columnWidths ? {columnWidths} : {}),
           htmlAutoWidth: !cssWidth && !("attrs" in node && node.attrs.some(attr => attr.name === "width")),
@@ -1200,14 +1202,18 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         const pixels = attribute && Array.from(attribute).every(char => char >= "0" && char <= "9") ? Number(attribute) : NaN;
         // Writer preserves zero and floors positive pixel padding at 28 twips.
         const padding = Number.isSafeInteger(pixels) ? pixels === 0 ? 0 : Math.max(28 / 20, pixels * 0.75) : 28 / 20;
-        tables.push({ caption: false, blockIndex: blocks.length, vertical: vertical ?? "middle", rowVertical: vertical ?? "middle", cellVerticals: [], cellColSpans: [], padding, rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0, lineSpacing: undefined });
+        tables.push({ caption: false, blockIndex: blocks.length, vertical: vertical ?? "middle", rowVertical: vertical ?? "middle", cellVerticals: [], cellColSpans: [], cellRowSpans: [], groupStart: 0, padding, rows: [], row: [], cell: undefined, styles: [], cellStyles: [], paragraphs: [], offset: 0, styleOffset: 0, top: 0, lineSpacing: undefined });
       }
     } else if (tables.length && !tables.at(-1)!.caption && tag !== "caption") {
       const table = tables.at(-1)!;
-      if (tag === "tr") {
+      if (["thead", "tbody", "tfoot"].includes(tag) && exit) {
+        for (let row = table.groupStart; row < table.rows.length; row++)
+          table.cellRowSpans[row] = table.cellRowSpans[row]!.map(span => Math.min(span, table.rows.length - row));
+        table.groupStart = table.rows.length;
+      } else if (tag === "tr") {
         if (exit) table.rows.push(table.row);
         else {
-          table.row = []; table.cellStyles.push([]); table.paragraphs.push([]); table.cellVerticals.push([]); table.cellColSpans.push([]);
+          table.row = []; table.cellStyles.push([]); table.paragraphs.push([]); table.cellVerticals.push([]); table.cellColSpans.push([]); table.cellRowSpans.push([]);
           table.rowVertical = vertical ?? table.vertical;
         }
       } else if (tag === "td" || tag === "th") {
@@ -1223,6 +1229,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           table.paragraphs.at(-1)!.push([]);
           const span = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "colspan")?.value ?? "" : "", 10);
           table.cellColSpans.at(-1)!.push(Number.isNaN(span) ? 1 : Math.max(1, Math.min(1000, span)));
+          const rowSpan = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "rowspan")?.value ?? "" : "", 10);
+          table.cellRowSpans.at(-1)!.push(Number.isNaN(rowSpan) || rowSpan < 0 ? 1 : rowSpan === 0 ? 65534 : Math.max(1, Math.min(65534, rowSpan)));
           const alignment = vertical ?? table.rowVertical;
           // HTML defaults to middle; keep the existing padding and shared layout.
           table.cellVerticals.at(-1)!.push({top: table.padding, bottom: table.padding,

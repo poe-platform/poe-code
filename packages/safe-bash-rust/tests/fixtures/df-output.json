@@ -1,0 +1,247 @@
+[
+  {
+    "command": "df --output=source /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nsandbox-vfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=fstype /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Type\nvfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=size /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "1K-blocks\n  1048576\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source /proc",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nproc\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=itotal /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": " Inodes\n1048576\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=file,target /workspace/item-0",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "File              Mounted on\n/workspace/item-0 /\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source,fstype,itotal,size,file,target --total / /tmp /proc",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem     Type   Inodes 1K-blocks File  Mounted on\nsandbox-vfs    vfs   1048576   1048576 /     /\ntmpfs          tmpfs  262144    262144 /tmp  /tmp\nproc           proc        0         0 /proc /proc\ntotal          -     1310720   1310720 -     -\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -h --output=size --total / /tmp",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": " Size\n 1.0G\n 256M\n 1.2G\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=size --total / /tmp",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "  1-blocks\n1073741824\n 268435456\n1342177280\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nsandbox-vfs\ntmpfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -a --output=source",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nsandbox-vfs\ntmpfs\nproc\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source -t proc -a",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nproc\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source -x vfs",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\ntmpfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source -t absent",
+    "usage": false,
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "df: no file systems processed\n"
+  },
+  {
+    "command": "df --output=source /missing",
+    "usage": false,
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "df: /missing: No such file or directory\n"
+  },
+  {
+    "command": "df --output=source /missing /",
+    "usage": false,
+    "exitCode": 1,
+    "stdout": "Filesystem\nsandbox-vfs\n",
+    "stderr": "df: /missing: No such file or directory\n"
+  },
+  {
+    "command": "df --output=source ''",
+    "usage": false,
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "df: '': No such file or directory\n"
+  },
+  {
+    "command": "df --output=source /workspace/item-0/",
+    "usage": false,
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "df: /workspace/item-0/: Not a directory\n"
+  },
+  {
+    "command": "df --output=source /workspace/../tmp",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\ntmpfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source --output=fstype /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem     Type\nsandbox-vfs    vfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=used /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": " Used\n 8195\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=avail /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "     Avail\n1073733629\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=pcent /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Use%\n  1%\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=iused /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "IUsed\n    5\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=iavail /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "  IFree\n1048571\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=ipcent /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "IUse%\n   1%\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=source,used /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem      Used\nsandbox-vfs     8195\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -B1 --output=source,used,iused --total / /tmp /proc",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem      Used IUsed\nsandbox-vfs     8195     5\ntmpfs           4096     1\nproc               0     0\ntotal          12291     6\n",
+    "stderr": ""
+  },
+  {
+    "command": "df /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem     1K-blocks  Used   Avail Use% Mounted on\nsandbox-vfs      1048576     9 1048568   1% /\n",
+    "stderr": ""
+  },
+  {
+    "command": "df -i /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem      Inodes IUsed   IFree IUse% Mounted on\nsandbox-vfs    1048576     5 1048571    1% /\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem     Type  Inodes IUsed   IFree IUse% 1K-blocks  Used   Avail Use% File Mounted on\nsandbox-vfs    vfs  1048576     5 1048571    1%   1048576     9 1048568   1% /    /\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source --output=used /",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem      Used\nsandbox-vfs        9\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=source --output /",
+    "usage": false,
+    "exitCode": 0,
+    "stdout": "Filesystem\nsandbox-vfs\n",
+    "stderr": ""
+  },
+  {
+    "command": "df --output=used /proc",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": " Used\n    0\n",
+    "stderr": ""
+  },
+  {
+    "command": "df",
+    "usage": true,
+    "exitCode": 0,
+    "stdout": "Filesystem     1K-blocks  Used   Avail Use% Mounted on\nsandbox-vfs      1048576     9 1048568   1% /\ntmpfs             262144     4  262140   1% /tmp\n",
+    "stderr": ""
+  }
+]

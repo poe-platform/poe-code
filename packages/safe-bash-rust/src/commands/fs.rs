@@ -5387,6 +5387,9 @@ fn format_df_human(bytes: u64, base: u64) -> String {
     }
 }
 
+#[cfg(test)]
+mod df_static_output;
+
 fn compute_df_vfs_usage(
     root_path: &str,
     mount_targets: &[&str],
@@ -5729,6 +5732,38 @@ fn cmd_df(
         }
     }
 
+    let is_custom_output = output_fields.is_some();
+    let active_fields: Vec<String> = if let Some(cols) = output_fields {
+        if cols.is_empty() {
+            VALID_FIELDS.iter().map(|s| (*s).to_string()).collect()
+        } else {
+            cols
+        }
+    } else if show_inodes {
+        if print_type {
+            vec![
+                "source", "fstype", "itotal", "iused", "iavail", "ipcent", "target",
+            ]
+        } else {
+            vec!["source", "itotal", "iused", "iavail", "ipcent", "target"]
+        }
+        .into_iter()
+        .map(String::from)
+        .collect()
+    } else if print_type {
+        vec![
+            "source", "fstype", "size", "used", "avail", "pcent", "target",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect()
+    } else {
+        vec!["source", "size", "used", "avail", "pcent", "target"]
+            .into_iter()
+            .map(String::from)
+            .collect()
+    };
+
     #[derive(Clone)]
     struct DfMount {
         source: &'static str,
@@ -5742,8 +5777,17 @@ fn cmd_df(
     }
 
     let mount_targets = ["/", "/tmp", "/proc"];
-    let (root_used_b, root_used_i) = compute_df_vfs_usage("/", &mount_targets, fs, budget);
-    let (tmp_used_b, tmp_used_i) = compute_df_vfs_usage("/tmp", &mount_targets, fs, budget);
+    let ((root_used_b, root_used_i), (tmp_used_b, tmp_used_i)) = if active_fields.iter().any(|field| {
+        matches!(field.as_str(), "used" | "avail" | "pcent" | "iused" | "iavail" | "ipcent")
+    }) {
+        (
+            compute_df_vfs_usage("/", &mount_targets, fs, budget),
+            compute_df_vfs_usage("/tmp", &mount_targets, fs, budget),
+        )
+    } else {
+        // Static columns (including totals) never display these usage counters.
+        ((0, 0), (0, 0))
+    };
     let root_total_b: u64 = 1024 * 1024 * 1024;
     let root_total_i: u64 = 1_048_576;
     let tmp_total_b: u64 = 256 * 1024 * 1024;
@@ -5875,38 +5919,6 @@ fn cmd_df(
             let clamped = pct.clamp(if used > 0 { 1 } else { 0 }, 100);
             format!("{clamped}%")
         }
-    };
-
-    let is_custom_output = output_fields.is_some();
-    let active_fields: Vec<String> = if let Some(cols) = output_fields {
-        if cols.is_empty() {
-            VALID_FIELDS.iter().map(|s| (*s).to_string()).collect()
-        } else {
-            cols
-        }
-    } else if show_inodes {
-        if print_type {
-            vec![
-                "source", "fstype", "itotal", "iused", "iavail", "ipcent", "target",
-            ]
-        } else {
-            vec!["source", "itotal", "iused", "iavail", "ipcent", "target"]
-        }
-        .into_iter()
-        .map(String::from)
-        .collect()
-    } else if print_type {
-        vec![
-            "source", "fstype", "size", "used", "avail", "pcent", "target",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect()
-    } else {
-        vec!["source", "size", "used", "avail", "pcent", "target"]
-            .into_iter()
-            .map(String::from)
-            .collect()
     };
 
     let header_row: Vec<String> = active_fields

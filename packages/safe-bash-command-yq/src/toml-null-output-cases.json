@@ -1,0 +1,72 @@
+[
+  {
+    "name": "root null",
+    "input": "{\"name\": null, \"control\": \"ok\"}\n",
+    "stdout": "control = \"ok\"\n"
+  },
+  {
+    "name": "nested null",
+    "input": "{\"outer\": {\"name\": null, \"control\": \"ok\"}}\n",
+    "stdout": "[outer]\ncontrol = \"ok\"\n"
+  },
+  {
+    "name": "null array entry",
+    "input": "{\"items\": [\"a\", null, \"b\"]}\n",
+    "stdout": "items = [\"a\", \"\", \"b\"]\n"
+  },
+  {
+    "name": "nested null array",
+    "input": "{\"items\": [[null], null]}\n",
+    "stdout": "items = [[\"\"], \"\"]\n"
+  },
+  {
+    "name": "inline null field",
+    "input": "{\"items\": [{\"name\": null, \"control\": \"ok\"}, null]}\n",
+    "stdout": "items = [{ control = \"ok\" }, \"\"]\n"
+  },
+  {
+    "name": "only null fields",
+    "input": "{\"name\": null}\n",
+    "stdout": ""
+  },
+  {
+    "name": "nested only null fields",
+    "input": "{\"outer\": {\"name\": null}}\n",
+    "stdout": ""
+  },
+  {
+    "name": "empty map",
+    "input": "{}\n",
+    "stdout": ""
+  },
+  {
+    "name": "empty containers",
+    "input": "{\"empty\": \"\", \"none\": null, \"map\": {}, \"array\": []}\n",
+    "stdout": "empty = \"\"\narray = []\n\n[map]\n"
+  },
+  {
+    "name": "ordinary map",
+    "input": "{\"name\": \"alice\", \"count\": 2, \"enabled\": true}\n",
+    "stdout": "name = \"alice\"\ncount = 2\nenabled = true\n"
+  },
+  {
+    "name": "ordinary arrays",
+    "input": "{\"items\": [\"a\", \"b\"], \"numbers\": [1, 2, 3]}\n",
+    "stdout": "items = [\"a\", \"b\"]\nnumbers = [1, 2, 3]\n"
+  },
+  {
+    "name": "null parent with empty child",
+    "input": "{\"outer\": {\"a\": null, \"inner\": {}}}\n",
+    "stdout": "[outer.inner]\n"
+  },
+  {
+    "name": "null table before empty table",
+    "input": "{\"outer\": {\"a\": null}, \"after\": {}}\n",
+    "stdout": "[after]\n"
+  },
+  {
+    "name": "inline only null fields",
+    "input": "{\"items\": [{\"a\": null}, null]}\n",
+    "stdout": "items = [{  }, \"\"]\n"
+  }
+]

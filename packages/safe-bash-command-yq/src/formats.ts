@@ -362,7 +362,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       };
       const tomlValue = async (item: Value, depth: number): Promise<string> => {
         { const t = work.tick(); if (t) await t; } work.depth(depth);
-        if (item === null) throw new MikeError("TOML cannot encode null");
+        if (item === null) return '""';
         if (Array.isArray(item)) {
           const items: string[] = [];
           for (const child of item) items.push(await tomlValue(child, depth + 1));
@@ -370,19 +370,22 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
         }
         if (mapping(item)) {
           const entries: string[] = [];
-          for (const [key, child] of Object.entries(item)) entries.push(`${tomlKey(key)} = ${await tomlValue(child, depth + 1)}`);
+          for (const [key, child] of Object.entries(item)) if (child !== null) entries.push(`${tomlKey(key)} = ${await tomlValue(child, depth + 1)}`);
           return `{ ${entries.join(", ")} }`;
         }
         return json(item);
       };
       const write = async (item: { [key: string]: Value }, path: string[], depth: number): Promise<void> => {
         { const t = work.tick(); if (t) await t; } work.depth(depth);
-        const leaves = Object.entries(item).filter(([, child]) => !mapping(child))
+        const leaves = Object.entries(item).filter(([, child]) => !mapping(child) && (format !== "toml" || child !== null))
           .map(([key, child]): [string, Value] => [format === "toml" ? tomlKey(key) : iniKey(key), child]);
         const width = format === "ini" ? Math.max(0, ...leaves.map(([key]) => utf8ByteLength(key))) : 0;
-        if (path.length) append(`[${path.map(key => format === "toml" ? tomlKey(key) : key).join(".")}]\n`);
+        if (path.length && (format !== "toml" || leaves.length || Object.keys(item).length === 0)) {
+          if (format !== "toml" || size > 0) append("\n");
+          append(`[${path.map(key => format === "toml" ? tomlKey(key) : key).join(".")}]\n`);
+        }
         for (const [key, child] of leaves) append(`${key}${format === "ini" ? " ".repeat(width - utf8ByteLength(key)) : ""} = ${format === "toml" ? await tomlValue(child, depth + 1) : iniValue(child)}\n`);
-        for (const [key, child] of Object.entries(item)) if (mapping(child)) { if (format !== "toml" || size > 0) append("\n"); await write(child, [...path, key], depth + 1); }
+        for (const [key, child] of Object.entries(item)) if (mapping(child)) await write(child, [...path, key], depth + 1);
       };
       await write(value, [], 0);
     } else {

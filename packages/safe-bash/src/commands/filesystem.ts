@@ -65,7 +65,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       const mode = value(parsed, "m");
       const mask: unknown = Reflect.get(context.fs, creationUmask);
       const umask = typeof mask === "number" ? mask : 0o022;
-      const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 & ~umask });
+      const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
       const createDirectory = async (operand: string, preflight: boolean): Promise<void> => {
         const path = pathOf(context, operand);
         const recursive = parsed.flags.has("p");

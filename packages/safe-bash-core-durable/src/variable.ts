@@ -9,7 +9,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
+export type Variable = Value | ArrayVariable | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
@@ -29,6 +29,7 @@ export function orderedElements(value: Variable | undefined, work: (amount: numb
   if (value.kind === 'pid') return [['0', value.value = value.pid]];
   if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
   if (value.kind === 'command') return [['0', value.value = value.current]];
+  if (value.kind === 'shell-name') return [['0', value.value]];
   if (value.kind === 'line') return [['0', value.value]];
   if (value.argumentStack?.values !== null && value.argumentStack && !value.argumentStack.read) {
     const initial = value.argumentStack.values;
@@ -68,7 +69,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'command' ? value.value = value.current : value.kind === 'line' ? value.value : readElement(value, '0', work);
+  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'command' ? value.value = value.current : value.kind === 'shell-name' || value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
@@ -76,7 +77,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
-  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'pid' ? [['0', previous.value = previous.pid]] : previous?.kind === 'subshell' ? [['0', previous.value = String(previous.level)]] : previous?.kind === 'command' ? [['0', previous.value = previous.current]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
+  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'pid' ? [['0', previous.value = previous.pid]] : previous?.kind === 'subshell' ? [['0', previous.value = String(previous.level)]] : previous?.kind === 'command' ? [['0', previous.value = previous.current]] : previous?.kind === 'shell-name' || previous?.kind === 'line' ? [['0', previous.value]] : [];
   let index = -1;
   for (let offset = 0; offset < elements.length; offset++) {
     const current = elements[offset]![0]; work(current.length + key.length + 1);
@@ -108,6 +109,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (isArrayVariable(previous) && previous.callStack) return;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'shell-name' && (typeof value === 'string' || Array.isArray(value))) value = { kind: 'shell-name', value };
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'pid') && (typeof value === 'string' || Array.isArray(value))) {
     delete previous.unassigned;
     if (previous.kind === 'pid') delete previous.exported;

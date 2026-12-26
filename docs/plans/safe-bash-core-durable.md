@@ -9670,11 +9670,36 @@ Diagnostic labels and functrace/errtrace restoration survive child scopes.
 
 Local checks: **12,014 full tests**, plus the two subsequently added live-pause
 and malformed-DEBUG-return tests. Lint, both typechecks, and build pass, with
-lint/typechecks repeated successfully after the final tests. Fresh-process source
-qualification covers **102 cases** in `out/durable-extdebug-fresh.mjs` and is
-running in three partitions. It checks source format 202, retained budgets,
-command invocation counts and final resource cleanup. README describes the
-implemented behavior. This is the local extdebug delivery candidate; source
-fresh-process qualification and publication are still pending. Keep the
-goal active through 2026-12-28 04:51:24 UTC; the package remains separate from
-Safe Bash.
+lint/typechecks repeated successfully after the final tests. Source qualification
+passed **102 cases / 4,667 fresh-process restarts**, checking format 202, retained
+budgets, invocation counts and final task/pipe cleanup.
+
+Local commit `cbec5ed8926f5fe89c7b66061ff982805f73c962` is verified on remote
+main as `8aab663b1c4fd914be11861279a1e2287e54de08`. Root CI **51987415058**
+succeeded; package publisher **51987414986** and Pages **51987415046** succeeded.
+Published **0.0.278** matches the source revision and SHA-512, and passed **902
+installed tests** plus seven background recovery scenarios. The same 102-case
+restart matrix is running against the downloaded artifact. The runner is
+`out/durable-extdebug-fresh.mjs`. No existing Safe Bash consumer was connected.
+
+The next validated gap is `BASH_ARGV0`: eight of eleven initial native cases
+mismatched the durable interpreter. Uncommitted format **203** now treats argv0
+as per-environment byte-preserving state and gives BASH_ARGV0 its dynamic binding.
+Assignments update `$0`; ordinary local shadows and array conversion detach the
+binding, while explicit inherited locals retain it. Child scopes restore the
+parent name. Dynamic assignment ignores append/integer conversion as Bash does.
+Getopts destinations use the normal variable write hooks, and scan frames retain
+the diagnostic name selected before a later signal changes `$0`.
+
+Current coverage: **39 native cases** run both directly and restored, plus live
+signal-diagnostic and malformed-snapshot tests (**80 focused tests**).
+Getopts-focused regressions passed **233 tests** before the final malformed-state
+test was added. All **12,096 full tests**, lint, both typechecks and build pass. A full run caught
+getopts incorrectly refreshing GLOBIGNORE after routing destination writes through
+the normal hooks; this was fixed while preserving dynamic-variable updates.
+The focused getopts/GLOBIGNORE regressions passed **320 tests**. The **41-case / 888-restart**
+fresh-process matrix passed at `out/durable-argv0-fresh.mjs`; normal dist is
+format 203. Those two partitions are finished.
+This is the local BASH_ARGV0 delivery candidate; remote delivery and publication
+are pending. Keep the goal active through
+2026-12-28 04:51:24 UTC; the package remains separate from Safe Bash.

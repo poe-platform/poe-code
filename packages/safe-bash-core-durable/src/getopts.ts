@@ -22,7 +22,7 @@ export function getoptsIndex(value: Value | undefined, work: (amount: number) =>
   return Number(BigInt.asIntN(32, number * sign));
 }
 
-export function scanGetopts(original: GetoptsState, spec: Value, args: readonly Value[], report: boolean, argv0: string,
+export function scanGetopts(original: GetoptsState, spec: Value, args: readonly Value[], report: boolean, argv0: Value,
   work: (amount: number) => void): GetoptsResult {
   work(spec.length + 1);
   const specification = valueBytes(spec), silent = specification[0] === 58;

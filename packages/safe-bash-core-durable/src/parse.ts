@@ -1737,7 +1737,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "process" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
-  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
+  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: Value, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
     let home: Value | undefined;

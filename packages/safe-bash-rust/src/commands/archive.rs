@@ -9167,7 +9167,8 @@ pub(super) fn cmd_zip(
             }
         }
     }
-    let unchanged = members.values().all(|(_, source, _)| source.is_none());
+    let unchanged = members.values().all(|(_, source, _)| source.is_none())
+        && (input.is_some() || includes.is_empty());
     if stdout_archive && unchanged {
         notices.push_str("\nzip error: Nothing to do! (-)\n");
         return err_out(&notices, 12);

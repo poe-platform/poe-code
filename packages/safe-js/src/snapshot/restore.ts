@@ -25,7 +25,7 @@ import { atomicWaitStates, atomicWaitOrders } from "../interp/atomic-wait-state.
 import { waitForAtomicValue } from "../interp/atomic-wait.js";
 import { isSandboxSharedArrayBuffer } from "../interp/shared-array-buffer.js";
 import { runResources, withRunResources } from "../interp/resources.js";
-import { createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
+import { createClosureScope, createInterpretedClosure, executeAsyncFunction, type AsyncEvaluationContext } from "../interp/async.js";
 import { createBuiltinBindings } from "../interp/globals.js";
 import { listIntrinsicIdentities, resolveIntrinsicIdentity, getRealmGlobalObject } from "../interp/intrinsics.js";
 import { allocateGuestScopes, hydrateGuestScopes } from "./scope-frames.js";
@@ -2191,6 +2191,10 @@ function restoreGuestGenerator(
           return generatorYield(value, yieldNodeId, yieldedResult);
         }
       };
+      if (origin.syncFrame?.parameters !== undefined) {
+        evaluationContext.scope = await createClosureScope(functionNode!, origin.syncFrame.parameters.args, undefined,
+          {...evaluationContext, scope: closureScope}, evaluateNode, origin);
+      }
       const result = serialized.executionRoot && body.type === "VariableDeclaration" && body.disposal !== undefined
         ? await evaluateResourceScope(scope, state.budget, {...createCoercionContext(evaluationContext), ...resourceSuspension(evaluationContext, body), signal: state.signal}, () => evaluateNode(body, evaluationContext))
         : await evaluateNode(body, evaluationContext);
@@ -2221,7 +2225,12 @@ function restoreGuestGenerator(
       intrinsicRealmContexts.set(realm, {...context, scope: scope.globalScope()});
     if (serialized.syncFrame !== undefined && serialized.executionRoot?.script && !serialized.executionRoot.strict && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, {deletable: true, restored: true});
-    if (functionNode !== undefined) prepareLegacyBlockFunctions(functionNode, scope, scope.hasOwnBinding("arguments"));
+    if (functionNode !== undefined && serialized.syncFrame?.parameters === undefined) prepareLegacyBlockFunctions(functionNode, scope, scope.hasOwnBinding("arguments"));
+    if (serialized.syncFrame?.parameters !== undefined) origin.syncFrame!.parameters = {
+      index: serialized.syncFrame.parameters.index,
+      args: deserializeValue(serialized.syncFrame.parameters.args, state) as SandboxValue[],
+      ...(serialized.syncFrame.parameters.rest === undefined ? {} : {rest: deserializeValue(serialized.syncFrame.parameters.rest, state) as SandboxValue[]})
+    };
     if (serialized.driver !== undefined) deserializeValue(serialized.driver, state);
     for (const completion of serialized.sent) sent.push({ type: completion.type, value: deserializeValue(completion.value, state) });
     const completions = new Map<number, CompletionResult>();

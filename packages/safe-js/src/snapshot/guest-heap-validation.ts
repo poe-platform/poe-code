@@ -1375,7 +1375,15 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.syncFrame !== undefined) {
       const frame = record(node.syncFrame);
-      fields(frame, ["stack"]);
+      fields(frame, ["stack"], ["parameters"]);
+      if (frame.parameters !== undefined) {
+        const parameters = record(frame.parameters);
+        fields(parameters, ["args", "index"], ["rest"]);
+        reference(parameters.args, ["array", "guest-array"]);
+        if (parameters.rest !== undefined) reference(parameters.rest, ["array", "guest-array"]);
+        if (integer(parameters.index) < 0 || node.executionRoot !== undefined)
+          throw new TypeError("Invalid function parameter continuation.");
+      }
       if (array(frame.stack).some(entry => typeof entry !== "string") || node.async !== false || node.asyncFunction !== undefined ||
           node.state !== "suspended" || array(node.sent).length !== 0 || node.driver !== undefined || node.awaitPhase !== undefined ||
           node.objectState !== undefined || node.resultPrototype !== undefined)

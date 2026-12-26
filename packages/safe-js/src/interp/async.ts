@@ -39,7 +39,7 @@ import { functionSources, functionStrictness } from "../parse/function-source.js
 import { getRealmGlobalObject } from "./intrinsics.js";
 import { createSandboxBox } from "./boxed.js";
 import { createMappedSandboxArguments } from "./arguments.js";
-import { getGeneratorOrigin, registerClosureOrigin, registerGeneratorOrigin } from "./closure-origin.js";
+import { getGeneratorOrigin, registerClosureOrigin, registerGeneratorOrigin, type GeneratorOrigin } from "./closure-origin.js";
 import { constructionStates, type ConstructionState } from "./construction-state.js";
 import {
   boundIdentifiers,
@@ -624,9 +624,8 @@ export async function executeClosure(
   const compilation = new CompileScope(operation.owner, parent);
   context = { ...context, checkpointRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true };
   try {
-    const scope = await createClosureScope(node, args, thisValue, context, evaluateNode);
-
-    const execute = async (frameContext: AsyncEvaluationContext) => {
+    const execute = async (frameContext: AsyncEvaluationContext, origin?: GeneratorOrigin) => {
+      const scope = await createClosureScope(node, args, thisValue, frameContext, evaluateNode, origin);
       const result = await evaluateNode(node.body, {
         ...frameContext,
         asyncGenerator: false,
@@ -676,9 +675,9 @@ export async function executeClosure(
         generator.state = "suspended";
         return generatorYield(value, nodeId, yieldedResult);
       }
-    }));
+    }, origin));
     const generator = createSandboxGenerator(channel);
-    const origin = registerGeneratorOrigin(generator, node, scope, context);
+    const origin = registerGeneratorOrigin(generator, node, context.scope, context);
     origin.syncFrame = {stack: [...context.callStack]};
     return await callContext.executeSyncFrame(generator);
   } finally {
@@ -687,17 +686,19 @@ export async function executeClosure(
   }
 }
 
-async function createClosureScope(
+export async function createClosureScope(
   node: ArrowFunctionExpression | FunctionDeclaration | FunctionExpression,
   args: readonly SandboxValue[],
   thisValue: SandboxValue,
   context: AsyncEvaluationContext,
-  evaluateNode: EvaluateAsyncNode
+  evaluateNode: EvaluateAsyncNode,
+  origin?: GeneratorOrigin
 ): Promise<Scope> {
-  const functionScope = context.scope.child({}, { functionBoundary: true });
+  const resumed = origin?.syncFrame?.parameters;
+  const functionScope = resumed === undefined ? context.scope.child({}, { functionBoundary: true }) : origin!.scope;
   const hasParameterExpressions = node.params.some(containsParameterExpression);
   const separateParameters = hasParameterExpressions && functionStrictness.get(node) === false;
-  const scope = separateParameters ? functionScope.child() : functionScope;
+  const scope = separateParameters && resumed === undefined ? functionScope.child() : functionScope;
   const needsArguments = node.type !== "ArrowFunctionExpression"
     && !node.params.some(param => [...boundIdentifiers(param)].some(identifier => identifier.name === "arguments"))
     && (hasParameterExpressions || !isBlockBody(node.body) || !node.body.body.some(statement => {
@@ -708,7 +709,7 @@ async function createClosureScope(
     }));
   const mapped = needsArguments && functionStrictness.get(node) === false
     && node.params.every(param => param.type === "Identifier");
-  if (node.type !== "ArrowFunctionExpression") {
+  if (resumed === undefined && node.type !== "ArrowFunctionExpression") {
     if (functionStrictness.get(node) === false) {
       if (thisValue === null || thisValue === undefined)
         thisValue = getRealmGlobalObject(context.budget);
@@ -728,7 +729,12 @@ async function createClosureScope(
     }
     await construction?.initialize(scope);
   }
-  await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var");
+  const parameters = resumed ?? {args, index: 0};
+  if (origin?.syncFrame !== undefined) {
+    origin.scope = scope;
+    origin.syncFrame.parameters = parameters;
+  }
+  await bindParameters(node.params, args, scope, context, evaluateNode, separateParameters ? "let" : "var", parameters, resumed !== undefined);
   if (mapped) scope.declare("arguments", "var", createMappedSandboxArguments(
     args, node.params.map(param => {if (param.type !== "Identifier") throw new TypeError("Invalid mapped parameter."); return param.name;}),
     scope, context.callee, getArrayValuesIntrinsic(context.budget)
@@ -749,6 +755,10 @@ async function createClosureScope(
       }
     }
   }
+  if (origin?.syncFrame !== undefined) {
+    origin.scope = bodyScope;
+    origin.syncFrame.parameters = undefined;
+  }
   return bodyScope;
 }
 
@@ -764,13 +774,15 @@ async function bindParameters(
   scope: Scope,
   context: AsyncEvaluationContext,
   evaluateNode: EvaluateAsyncNode,
-  kind: "let" | "var"
+  kind: "let" | "var",
+  progress: {index: number; rest?: SandboxValue[]},
+  resumed: boolean
 ): Promise<void> {
   const names = new Set<string>();
   for (const param of params) {
     for (const identifier of boundIdentifiers(param)) {
       if (names.has(identifier.name)) continue;
-      scope.predeclare(identifier.name, kind);
+      if (!resumed) scope.predeclare(identifier.name, kind);
       names.add(identifier.name);
     }
   }
@@ -778,6 +790,11 @@ async function bindParameters(
   names.clear();
   for (let index = 0; index < params.length; index += 1) {
     const param = params[index];
+    if (index < progress.index) {
+      if (param.type === "Identifier") names.add(param.name);
+      continue;
+    }
+    progress.index = index;
     if (param.type === "Identifier") {
       if (names.has(param.name)) {
         await scope.assign(param.name, args[index]);
@@ -786,10 +803,13 @@ async function bindParameters(
       names.add(param.name);
     }
     if (param.type === "RestElement") {
-      const rest = args.slice(index);
-      const prototype = getSandboxPrototype(rest, context.budget);
-      if (prototype !== null) setSandboxPrototype(rest, prototype, context.budget);
-      context.budget.allocateArrayLength(rest.length);
+      const rest = progress.rest ?? args.slice(index);
+      if (progress.rest === undefined) {
+        const prototype = getSandboxPrototype(rest, context.budget);
+        if (prototype !== null) setSandboxPrototype(rest, prototype, context.budget);
+        context.budget.allocateArrayLength(rest.length);
+        progress.rest = rest;
+      }
       const binding = await bindPattern(param, rest, { kind, initialize: true }, scope, createPatternContext(context, scope, evaluateNode));
       if (!binding.ok) {
         if (binding.result.kind === "error") {

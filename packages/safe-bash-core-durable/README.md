@@ -370,10 +370,13 @@ their selected body even when a later definition replaces the function.
 `FUNCNAME` contains the active function names, with the current call first.
 Sourced scripts add a `source` entry. `BASH_SOURCE` retains the matching source
 filenames, including the path spelling used to load each file. Functions keep
-their definition's filename after the source call returns. Child tasks inherit
-their call stack, and snapshots retain raw name bytes and removed entries. Ordinary
-assignments leave this special array intact; unsetting the entire variable removes
-its special behavior. The next assignment then creates an ordinary variable.
+their definition's filename after the source call returns. `BASH_LINENO` retains
+the corresponding call-site lines through multiline arguments, eval, aliases,
+command substitutions and streamed source input. Child tasks inherit their call
+stack, and snapshots retain raw name bytes and removed entries. Ordinary assignments
+leave these special arrays intact. Unsetting `FUNCNAME` removes its special behavior;
+the next assignment creates an ordinary variable. Direct unsets of `BASH_SOURCE`
+and `BASH_LINENO` fail, as they do in Bash.
 
 ```text
 outer → inner → snapshot → restore → inner returns → outer

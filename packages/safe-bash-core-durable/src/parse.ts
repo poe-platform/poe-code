@@ -1,3 +1,4 @@
+import { formatShell } from './display.js';
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
 import { readVariable, type Variables } from './variable.js';
@@ -23,7 +24,7 @@ export interface Word {
 }
 export type Redirection = { fd: number; variable?: Value; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
-  { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number; operator?: "<" | ">" })[]; document: Value }
+  { operator: "<<" | "<<-"; delimiter: Value; offset: number; line: number; endLine: number; spelling: (Value | { script: number; operator?: "<" | ">" })[]; document: Value }
 );
 export type ConditionalNode = ({ kind: 'not'; operand: number }
   | { kind: 'and' | 'or'; left: number; right: number }
@@ -45,6 +46,8 @@ type CommandBody = (
 );
 export type Command = CommandBody & {
   offset: number;
+  line: number;
+  endLine: number;
   negate: boolean;
   redirects: Redirection[];
 };
@@ -54,7 +57,7 @@ export interface AndOr {
   newline?: true;
   background?: true;
 }
-export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][] } }
+export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { lineOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -123,11 +126,23 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
     : value.map(byte => byte < 128 ? String.fromCharCode(byte) : [byte]);
+  const lineStarts = [0];
+  for (let index = 0; index < input.length; index++) if (input[index] === '\n' || input[index] === 10) lineStarts.push(index + 1);
+  function sourceLine(offset: number): number {
+    let start = 0, end = lineStarts.length;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (lineStarts[middle]! <= offset) start = middle + 1; else end = middle;
+    }
+    return start + (inputUnit?.lineOffset ?? 0) + (inputUnit?.backtick?.lineOffset ?? 0);
+  }
+  const commandLines = new Map(inputUnit?.backtick?.lines?.map(([offset, line, endLine]) => [offset, { line: line + (inputUnit.lineOffset ?? 0), endLine: endLine + (inputUnit.lineOffset ?? 0) }]));
+  let enclosingLine = inputUnit?.lineOffset ?? 0, enclosingPhysicalLine = enclosingLine, documentLine = 0;
   const rawWords = new WeakMap<Word, WordPart[]>();
   let source = units(inputUnit?.end === undefined ? input : input.slice(0, inputUnit.end));
   let position = 0;
@@ -297,17 +312,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       if (!closed) syntax('Unclosed here-document');
       redirect.document = joinValues(body);
+      redirect.offset = bodyOffsets.at(-1)!;
+      redirect.line = redirect.endLine = commandLines.get(redirect.offset)?.line ?? sourceLine(redirect.offset);
       if (quoted) {
         const value = joinValues(body);
         redirect.word = { parts: [typeof value === 'string' ? { kind: 'text', value, quoted: true } : { kind: 'bytes', value, quoted: true }], assignment: null, plain: null };
       }
       else {
-        const saved = { source, position, offsets, documents };
+        const saved = { source, position, offsets, documents, documentLine };
+        documentLine = redirect.line;
         source = body; position = 0; offsets = bodyOffsets; documents = [];
         try {
           redirect.word = word(depth, false, undefined, true);
           if (documents.length) syntax("Unclosed here-document");
-        } finally { ({ source, position, offsets, documents } = saved); }
+        } finally { ({ source, position, offsets, documents, documentLine } = saved); }
       }
     }
   }
@@ -558,6 +576,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       if (character === "`") {
         plain = false;
+        const beginLine = sourceLine(offsets[position]!);
         position++;
         const body: Value[] = [];
         const bodyOffsets: number[] = [];
@@ -575,7 +594,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position++;
         const substitution = scripts.length;
         if (maxSyntaxDepth !== undefined && depth + 1 > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
-        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: bodyOffsets.filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]) } });
+        scripts.push({ lists: [], backtick: { lineOffset: (inputUnit?.backtick?.lineOffset ?? 0) + (here ? documentLine - beginLine : enclosingLine - enclosingPhysicalLine), units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: bodyOffsets.filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]) } });
         parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
@@ -583,11 +602,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (!here && !arithmetic && quote === undefined && parameterQuote !== true && (token('<(') || token('>('))) {
         const begin = offsets[position]!, operator = character as '<' | '>';
         position += token(operator + '('); plain = false;
-        const captured = { source, offsets, position, aliases }; aliases = [];
+        const captured = { source, offsets, position, aliases, enclosingLine, enclosingPhysicalLine }; aliases = [];
         const pending = documents; documents = [];
         let body: number;
         try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
-        finally { documents = pending; aliases = captured.aliases; }
+        finally { documents = pending; aliases = captured.aliases; enclosingLine = captured.enclosingLine; enclosingPhysicalLine = captured.enclosingPhysicalLine; }
         if (source[position] !== ')') syntax('Unclosed process substitution');
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
@@ -640,6 +659,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             ({ source, position, offsets } = saved);
             scripts.length = scriptCount;
           }
+          const substitutionLine = enclosingLine, substitutionPhysicalLine = enclosingPhysicalLine;
+          // Here-documents parse their substitutions after reading the delimiter;
+          // ordinary $(...) instead executes Bash's reconstructed command text.
+          const documentOffset = here ? (inputUnit?.backtick?.lineOffset ?? 0) + documentLine - sourceLine(offsets[position]!) : undefined;
           const captured = { source, offsets, position, aliases };
           aliases = [];
           const pending = documents;
@@ -655,6 +678,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
             depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (offsets[dollar]! >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
           };
+          if (documentOffset !== undefined && scripts[body]!.backtick) scripts[body]!.backtick!.lineOffset = documentOffset;
+          else reprint(body, substitutionLine);
+          enclosingLine = substitutionLine; enclosingPhysicalLine = substitutionPhysicalLine;
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
           parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true });
@@ -853,10 +879,45 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return result;
   }
 
+  function lineWords(command: Command | Extract<Redirection, { document: Value }>): Word[] {
+    const words = 'document' in command ? [command.word]
+      : 'words' in command ? [...command.words ?? []] : command.kind === 'arithmetic-command' ? [command.expression]
+      : command.kind === 'arithmetic-for' ? [...command.expressions] : [];
+    if ('redirects' in command) words.push(...command.redirects.filter(redirect => !('document' in redirect)).map(redirect => redirect.word));
+    return words;
+  }
+
+  // Keep lexical offsets for recovery while assigning the rendered call lines.
+  function reprint(body: number, baseLine: number): void {
+    const lines = new Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>();
+    formatShell({ name: null, body, substitution: true }, scripts, () => {}, lines);
+    for (const [command, location] of lines) {
+      const delta = baseLine + location.line - 1 - command.line, words = lineWords(command);
+      while (words.length) {
+        const word = words.pop()!;
+        if (word.array) words.push(...word.array.words);
+        for (const part of word.parts) {
+          if (part.kind === 'substitution') {
+            const deferred = scripts[part.script]!.backtick!;
+            if ('document' in command || deferred.lines === undefined) deferred.lineOffset = (deferred.lineOffset ?? 0) + delta;
+          } else if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') {
+            words.push(part.word); if (part.kind === 'parameter' && part.subscript) words.push(part.subscript);
+          }
+        }
+      }
+      command.line = baseLine + location.line - 1;
+      command.endLine = baseLine + location.endLine - 1;
+    }
+    if (scripts[body]!.backtick) scripts[body]!.backtick!.lines = [...lines].map(([command]) => [command.offset, command.line - (inputUnit?.lineOffset ?? 0), command.endLine - (inputUnit?.lineOffset ?? 0)]);
+  }
+
   function command(depth: number): Command {
     whitespace();
     expandAlias(true);
     const offset = locations.get(offsets[position]!) ?? offsets[position]!;
+    const line = commandLines.get(offset)?.line ?? sourceLine(offset);
+    enclosingLine = line; enclosingPhysicalLine = sourceLine(offset);
+    const endLine = (): number => commandLines.get(offset)?.endLine ?? sourceLine(locations.get(offsets[position]!) ?? offsets[position]!);
     let negate = false;
     const redirects: Redirection[] = [];
     while (keyword('!')) {
@@ -897,7 +958,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             whitespace();
             const begin = offsets[position]!;
             const target = delimiter();
-            const redirect: Extract<Redirection, { delimiter: Value }> = { fd, ...(variable === undefined ? {} : { variable }), operator: strip ? "<<-" : "<<", delimiter: target.value, spelling: spelling(begin, offsets[position]!), document: '',
+            const redirect: Extract<Redirection, { delimiter: Value }> = { fd, ...(variable === undefined ? {} : { variable }), operator: strip ? "<<-" : "<<", delimiter: target.value, offset: 0, line: 0, endLine: 0, spelling: spelling(begin, offsets[position]!), document: '',
               word: { parts: [], assignment: null, plain: null } };
             redirects.push(redirect);
             documents.push({ redirect, quoted: target.quoted, depth });
@@ -944,8 +1005,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       return true;
     }
     function finish(value: CommandBody & { offset: number; negate: boolean }): Command {
+      enclosingLine = enclosingPhysicalLine = sourceLine(locations.get(offsets[position]!) ?? offsets[position]!);
       while (redirect()) { /* Trailing redirects belong to this compound command. */ }
-      return { ...value, redirects };
+      return { ...value, line, endLine: endLine(), redirects };
     }
     function definition(word: Word, start: number, end: number, parentheses: boolean): Command {
       let name = joinValues(spelling(start, end, true) as Value[]);
@@ -972,7 +1034,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         scripts.push({ lists: [{ commands: [scope], operators: [] }] });
       }
       scripts[body]!.functionBody = scope;
-      return { kind: "function", name, invalidName, body, offset, negate, redirects: [] };
+      return { kind: "function", name, invalidName, body, offset, line, endLine: endLine(), negate, redirects: [] };
     }
     if (keyword('coproc')) {
       position += keyword('coproc'); whitespace();
@@ -989,7 +1051,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       const child = command(depth + 1), body = scripts.length;
       scripts.push({ lists: [{ commands: [child], operators: [] }] });
-      return { kind: 'coproc', words, body, offset, negate, redirects: [] };
+      return { kind: 'coproc', words, body, offset, line, endLine: endLine(), negate, redirects: [] };
     }
     if (keyword('[[')) {
       position += keyword('[[');
@@ -1325,7 +1387,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (reserved === '}') syntax("Unexpected closing brace");
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (typeof source[position] === 'string' && "<>(".includes(source[position] as string)) unsupported("redirection or compound command");
-    return { kind: "simple", words, offset, negate, redirects };
+    return { kind: "simple", words, offset, line, endLine: endLine(), negate, redirects };
   }
 
   function pipeline(depth: number): Command {
@@ -1352,7 +1414,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       scripts.push({ lists: [{ commands: [command], operators: [] }] });
       return id;
     });
-    return { kind: "pipeline", stages, offset: first.offset, negate, redirects: [] };
+    return { kind: "pipeline", stages, offset: first.offset, line: first.line, endLine: commands.at(-1)!.endLine, negate, redirects: [] };
   }
 
   function script(depth: number, terminators: string[] = []): number {
@@ -1409,6 +1471,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     scripts.length = start;
     if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
     else throw reason;
+  }
+  // Process substitutions start at the completed enclosing command's line.
+  for (let index = start; index < scripts.length; index++) for (const list of scripts[index]!.lists) for (const command of list.commands) {
+    const words = lineWords(command);
+    while (words.length) {
+      const word = words.pop()!;
+      if (word.array) words.push(...word.array.words);
+      for (const part of word.parts) {
+        if (part.kind === 'process') reprint(part.script, command.endLine);
+        else if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') {
+          words.push(part.word); if (part.kind === 'parameter' && part.subscript) words.push(part.subscript);
+        }
+      }
+    }
   }
   return scripts;
 }

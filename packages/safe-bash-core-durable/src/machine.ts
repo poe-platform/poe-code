@@ -185,7 +185,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 170;
+  version: 171;
   aliases: Alias[];
   expand_aliases: boolean;
   disabledBuiltins: string[];
@@ -198,7 +198,7 @@ export interface Snapshot {
   argv0: string;
   source: Value;
   rootLocale: boolean;
-  sources: ({ filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
+  sources: ({ lineOffset: number; filename: Value | null; stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; aliasLocale: boolean; extglob: boolean; disabledBuiltins: string[]; aliases: Alias[]; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -434,12 +434,13 @@ export class DurableExecution {
     const variables: Variables = Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; }));
     variables.FUNCNAME = { kind: 'indexed', elements: [], unassigned: true, callStack: true };
     variables.BASH_SOURCE = { kind: 'indexed', elements: [], callStack: true };
+    variables.BASH_LINENO = { kind: 'indexed', elements: [], callStack: true };
     const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 170, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
-      variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE'), cwd,
+      version: 171, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
@@ -1448,7 +1449,7 @@ export class DurableExecution {
               }
             }
             argument = frame.target ?? argument;
-            if (frame.target === 'BASH_SOURCE' && !Object.hasOwn(frame.assignments, 'BASH_SOURCE')) {
+            if ((frame.target === 'BASH_SOURCE' || frame.target === 'BASH_LINENO') && !Object.hasOwn(frame.assignments, frame.target)) {
               await this.#diagnostic(joinValues(['unset: ', frame.args[frame.index]!, ': cannot unset\n']));
               frame.status = 1; frame.index++; delete frame.target; continue;
             }
@@ -1462,7 +1463,7 @@ export class DurableExecution {
               frame.index++; delete frame.target; continue;
             }
             const { reference, name } = target;
-            if (name === 'BASH_SOURCE' && !(frame.target !== undefined && indexValue(frame.args[frame.index]!, '[') < 0)) {
+            if ((name === 'BASH_SOURCE' || name === 'BASH_LINENO') && !(frame.target !== undefined && indexValue(frame.args[frame.index]!, '[') < 0)) {
               const supplied = frame.args[frame.index]!, bracket = indexValue(supplied, '[');
               await this.#diagnostic(joinValues(['unset: ', bracket < 0 ? supplied : sliceValue(supplied, 0, bracket), ': cannot unset\n']));
               frame.status = 1; frame.index++; delete frame.target; continue;
@@ -3738,10 +3739,10 @@ export class DurableExecution {
           }
           if (stream.origin === null) {
             stream.origin = body;
-            this.#state.sources.push({ filename: frame.name, stream: true, source, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases! });
+            this.#state.sources.push({ lineOffset: 0, filename: frame.name, stream: true, source, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases! });
           } else {
             this.#state.sources.find(entry => entry.script === stream.origin)!.source = source;
-            this.#state.sources.push({ filename: frame.name, origin: stream.origin, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases! });
+            this.#state.sources.push({ lineOffset: 0, filename: frame.name, origin: stream.origin, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale, aliasLocale: stream.byteLocale, extglob: stream.extglob!, disabledBuiltins: stream.disabledBuiltins!, aliases: stream.aliases! });
           }
           frame.source = source; stream.bytes = []; stream.offset = source.length;
           frame.body = body; frame.phase = 'body';
@@ -3767,7 +3768,7 @@ export class DurableExecution {
               frame.stream.byteLocale = null; frame.stream.extglob = null; frame.stream.disabledBuiltins = null; frame.stream.aliases = null; frame.phase = 'input'; state.status = 0;
               return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
-            try { frame.body = this.#compile(frame.source!, false, 0, undefined, frame.kind === 'source' ? frame.name : undefined); }
+            try { frame.body = this.#compile(frame.source!, false, 0, undefined, frame.kind === 'source' ? frame.name : undefined, frame.kind === 'eval' ? command.endLine - 1 : 0); }
             catch (reason) {
               if (!(reason instanceof SyntaxError)) throw reason;
               await this.#diagnostic(`${frame.kind}: ${reason.message}\n`);
@@ -6864,18 +6865,19 @@ export class DurableExecution {
     return entry.origin === 0 ? this.#state.source : this.#state.sources.find(source => source.script === entry.origin)!.source!;
   }
 
-  #compile(source: Value, reference = false, offset = 0, backtick?: number, filename?: Value | null): number {
+  #compile(source: Value, reference = false, offset = 0, backtick?: number, filename?: Value | null, lineOffset?: number): number {
+    lineOffset ??= offset > 0 || backtick !== undefined ? this.#state.sources.findLast(entry => entry.script <= (backtick ?? this.#task.frames.at(-1)?.script ?? 0))?.lineOffset ?? 0 : 0;
     filename ??= this.#state.sources.findLast(entry => entry.script <= (this.#task.frames.at(-1)?.script ?? 0))?.filename ?? null;
     const locale = readVariable(this.#task.variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
     const aliasLocale = locale === 'C' || locale === 'POSIX';
     const byteLocale = (backtick === undefined ? undefined : this.#program[backtick]!.backtick!.byteLocale) ?? aliasLocale;
     const aliases = this.#task.expand_aliases ? [...this.#task.aliases] : [];
-    const existing = this.#state.sources.find(entry => (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
+    const existing = this.#state.sources.find(entry => entry.lineOffset === lineOffset && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && JSON.stringify(entry.aliases) === JSON.stringify(aliases) && entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.aliasLocale === aliasLocale && entry.extglob === this.#task.extglob && JSON.stringify(entry.disabledBuiltins) === JSON.stringify(this.#task.disabledBuiltins) && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
-    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
-    const origin = offset > 0 || backtick !== undefined ? filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
-    this.#state.sources.push({ filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
+    parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { lineOffset, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
+    const origin = offset > 0 || backtick !== undefined ? lineOffset === 0 && filename === null && equalValues(source, this.#state.source) ? 0 : this.#state.sources.find(entry => entry.lineOffset === lineOffset && entry.source !== undefined && (filename === null ? entry.filename === null : entry.filename !== null && equalValues(entry.filename, filename!)) && equalValues(entry.source, source))?.script : undefined;
+    this.#state.sources.push({ lineOffset, filename, ...(origin === undefined ? { source } : { origin }), script, offset, byteLocale, aliasLocale, extglob: this.#task.extglob, disabledBuiltins: [...this.#task.disabledBuiltins], aliases, ...(reference ? { reference: true } : {}), ...(backtick === undefined ? {} : { backtick }) });
     return script;
   }
 
@@ -6945,10 +6947,10 @@ export class DurableExecution {
   }
 
   #enterCallStack(frame: Extract<Frame, { kind: 'call' | 'source' }>, name: Value): void {
-    for (const variable of ['FUNCNAME', 'BASH_SOURCE']) {
+    for (const variable of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
       const value = this.#task.variables[variable];
       if (!isArrayVariable(value) || !value.callStack) continue;
-      const entry = variable === 'FUNCNAME' ? name : frame.kind === 'source' ? frame.name
+      const entry = variable === 'FUNCNAME' ? name : variable === 'BASH_LINENO' ? String(this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.endLine) : frame.kind === 'source' ? frame.name
         : this.#state.sources.findLast(entry => entry.script <= frame.body)?.filename ?? 'environment';
       const elements = orderedElements(value, amount => this.#patternWork(amount)).map(([key, value]) => [String(BigInt(key as string) + 1n), value] as [Value, Value]);
       elements.unshift(['0', entry]);
@@ -6962,7 +6964,7 @@ export class DurableExecution {
     const state = this.#task;
     if ((frame.kind === 'call' || frame.kind === 'source') && frame.stacked) {
       delete frame.stacked;
-      for (const name of ['FUNCNAME', 'BASH_SOURCE']) {
+      for (const name of ['FUNCNAME', 'BASH_SOURCE', 'BASH_LINENO']) {
         const value = state.variables[name];
         if (!isArrayVariable(value) || !value.callStack) continue;
         const elements = orderedElements(value, amount => this.#patternWork(amount)).slice(1).map(([key, value]) => [String(BigInt(key as string) - 1n), value] as [Value, Value]);
@@ -7019,7 +7021,7 @@ export class DurableExecution {
         if (this.#function(name)?.readonly) { await this.#diagnostic(joinValues(['unset: ', name, ': cannot unset: readonly function\n'])); status = 1; continue; }
         state.functions = state.functions.filter(entry => !equalValues(entry.name, name));
       } else if (typeof name === 'string') {
-        if (name === 'BASH_SOURCE') { await this.#diagnostic('unset: BASH_SOURCE: cannot unset\n'); status = 1; continue; }
+        if (name === 'BASH_SOURCE' || name === 'BASH_LINENO') { await this.#diagnostic(`unset: ${name}: cannot unset\n`); status = 1; continue; }
         if (state.readonlyVariables.includes(name)) { await this.#diagnostic(`unset: ${name}: ${mode === 'n' || isArrayVariable(state.variables[name]) ? 'cannot unset: ' : ''}readonly variable\n`); status = 1; continue; }
         for (let index = state.frames.length - 1; index >= 0; index--) {
           const owner = state.frames[index]!;

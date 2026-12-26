@@ -3,13 +3,14 @@ import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: Value | null; body: number } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void): Value {
+export function formatShell(target: { name: Value | null; body: number; substitution?: true } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void, lines?: Map<Command | Extract<Redirection, { document: Value }>, { line: number; endLine: number }>): Value {
   const name = 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
-  let first = name === null;
+  let first = name === null && !('substitution' in target && target.substitution);
+  let line = 1, functionDepth = 0;
   let documents: Extract<Redirection, { document: Value }>[] = [];
-  const put = (value: Value): void => { work(value.length + 1); output.push(value); };
+  const put = (value: Value): void => { work(value.length + 1); output.push(value); if (lines) for (let index = 0; index < value.length; index++) if (value[index] === '\n' || value[index] === 10) line++; };
   const spelling = (parts: (Value | { script: number; operator?: "<" | ">" })[], trim = false): void => {
     for (let part of parts) {
       if (typeof part === 'object' && !Array.isArray(part)) {
@@ -38,7 +39,7 @@ export function formatShell(target: { name: Value | null; body: number } | { scr
     if (job && documents.length === 0) { if (output.at(-1)?.at(-1) !== ' ') put(' '); return; }
     if (first) { first = false; put(' '); return; }
     put('\n');
-    for (const document of documents) { put(document.document); put(document.delimiter); put('\n'); }
+    for (const document of documents) { put(document.document); lines?.set(document, { line, endLine: line }); put(document.delimiter); put('\n'); }
     if (documents.length && blank) put('\n');
     documents.length = 0;
     put(name === null && indent ? ' ' : indent);
@@ -61,6 +62,7 @@ export function formatShell(target: { name: Value | null; body: number } | { scr
   }
   function command(value: Command, indent: string): void {
     work(1);
+    const startLine = line;
     const nested = indent + '    ';
     if (value.negate) put('! ');
     switch (value.kind) {
@@ -84,8 +86,11 @@ export function formatShell(target: { name: Value | null; body: number } | { scr
         };
         put('[[ '); condition(value.root, 0); put(' ]]'); break;
       }
-      case 'group': put('{ '); newline(nested); script(value.body, nested, job); newline(indent); put('}'); break;
-      case 'subshell': put('( '); script(value.body, indent); put(' )'); break;
+      case 'group':
+        if ('substitution' in target && target.substitution && !functionDepth) { put('{ '); script(value.body, indent, true, true); put(' }'); }
+        else { put('{ '); newline(nested); script(value.body, nested, job); newline(indent); put('}'); }
+        break;
+      case 'subshell': put('( '); script(value.body, indent, false, 'substitution' in target && target.substitution && !functionDepth); put(' )'); break;
       case 'coproc':
         put('coproc ');
         if (value.words.length) word(value.words[0]!); else put('COPROC');
@@ -156,12 +161,16 @@ export function formatShell(target: { name: Value | null; body: number } | { scr
         word(redirect.word);
       }
     }
+    lines?.set(value, { line: startLine, endLine: line });
   }
   function definition(value: Command, indent: string): void {
+    functionDepth++;
     if (value.kind === 'group') command(value, indent);
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
+    functionDepth--;
   }
-  if (!('script' in target)) {
+  if ('substitution' in target && target.substitution) { script(target.body, '', false, true); if (documents.length) newline('', false); }
+  else if (!('script' in target)) {
     if (name === null) put('() '); else { if (typeof name === 'string' && keywordNames.has(name)) put('function '); put(name!); put(' () '); newline(''); }
     definition(program[target.body]!.functionBody!, '');
     if (name !== null || documents.length) newline('', name !== null);

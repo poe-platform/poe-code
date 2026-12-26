@@ -8322,3 +8322,37 @@ substitutions; call-site lines use completed argument lines but exclude here-doc
 bodies; eval offsets its lines from its caller; aliases retain insertion-line
 identity. LINENO, BASH_LINENO and caller remain in progress, as do job-notification
 cleanup and process identity parameters. The 96-hour goal remains active.
+
+
+### Call-site line stack (2026-12-26)
+
+Source-filename local **d1535a2a2c8** reached remote main as
+**8f3ac772bd3302a809cfa8b6f50a3130c3f6bbcb**. Publisher **51928128745** released
+**0.0.239**; root **51928128811** passed. The downloaded artifact matched its
+source and SHA-512, passing **389 installed tests**, seven background-recovery
+scenarios and **545 fresh-process restarts**. Its consumer was removed.
+
+`BASH_LINENO` now retains call-site lines alongside FUNCNAME and BASH_SOURCE.
+The parser keeps command start and completed-argument lines separately. Eval
+compilation identity includes its caller's line offset, and source input units
+retain that offset through recovery. Substitutions use reconstructed command
+positions; here-documents retain their delimiter-relative expansion positions.
+Nested backticks, compound redirects and process substitutions have recorded
+regressions. Byte and UTF-16 offsets remain independent of line counting.
+
+Snapshot format is **171**. Restore validates line-offset types and bounds,
+continuation origins, active eval/source origins, and surviving call-stack entries.
+Array assignment, readonly, nameref removal, child inheritance and ordinary
+listings retain the existing special-array behavior.
+
+The **384 focused checks** and full **6,848-test** package suite pass. Lint,
+both typechecks and build pass on Node **26.15.0**. Twenty fresh-process scenarios
+are being verified against the completed build before delivery, including bounded
+source streams and pending host output without repeated command execution.
+
+Next: `caller` and dynamic LINENO. Caller argument and mutable-array behavior is
+recorded in `out/durable-caller-options-native.json`. A line-layout probe also
+validated an arithmetic diagnostic mismatch: `$((f; f))` reports “unexpected
+token” instead of Bash's “invalid arithmetic operator”; fix it as a separate
+atomic change. Job-notification cleanup and process identity parameters remain.
+The 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.

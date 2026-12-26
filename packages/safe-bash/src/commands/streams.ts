@@ -4,6 +4,7 @@ import { runYieldCheckpoint, yieldTurn } from "../contracts/yield.js";
 import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
 import { getCommandArguments } from "../contracts/command.js";
 import { shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
+import { latin1Text } from "../byte-encoding.js";
 import { streamInput as input, streamPath as pathOf, streamDiagnostic as diagnostic, streamName } from "./stream-input.js";
 import { openCommandFile } from "../contracts/filesystem-descriptor.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
@@ -47,7 +48,7 @@ function compileTrConfig(args: readonly string[]): TrCompiledConfig {
 }
 
 function compileTrConfigSlow(args: readonly string[]): TrCompiledConfig {
-  const cacheKey = args.length <= 4 ? args.join("\0") : undefined;
+  const cacheKey = args.length <= 4 ? JSON.stringify(args) : undefined;
   if (cacheKey !== undefined) {
     const cached = trConfigCache.get(cacheKey);
     if (cached) return cached;
@@ -609,11 +610,9 @@ function characterSet(specification: string, repeatLength?: number, translatingS
       }
       // tr quotes unknown escapes; echo's stop-output escape has no meaning here.
       const controls = TR_CONTROLS;
-      const character = String.fromCodePoint(specification.codePointAt(start)!);
-      return { bytes: controls[next] === undefined ? [...encoder.encode(character)] : [controls[next]], end: start + character.length, literal: false };
+      return { bytes: [controls[next] ?? specification.charCodeAt(start)], end: start + 1, literal: false };
     }
-    const character = String.fromCodePoint(specification.codePointAt(offset)!);
-    return { bytes: [...encoder.encode(character)], end: offset + character.length, literal: character === "-" };
+    return { bytes: [specification.charCodeAt(offset)], end: offset + 1, literal: specification[offset] === "-" };
   };
   for (let offset = 0; offset < specification.length;) {
     const classEnd = specification.startsWith("[:", offset) ? specification.indexOf(":]", offset + 2) : -1;
@@ -765,7 +764,9 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
     }),
     define("tr", context => {
       runYieldCheckpoint(context.signal);
-      const { deleting, squeezing, mapping, removed, squeezed } = compileTrConfig(context.args);
+      const args = getCommandArguments(context);
+      // Keep one code unit per byte through option/set parsing and cache lookup.
+      const { deleting, squeezing, mapping, removed, squeezed } = compileTrConfig(args.values.map((_, index) => latin1Text(args.bytes(index)!)));
       const iter = input(context)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
         tryNextSync?: () => IteratorResult<Uint8Array> | undefined;
         syncReturn?: () => void;

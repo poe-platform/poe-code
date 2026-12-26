@@ -1,3 +1,4 @@
+import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { hostCallInvocations } from "./host-call-state.js";
 import { createTrackedProxy } from "../platform/types.js";
 import { runDataCopy, type DataCopyOperation } from "./data-copy.js";
@@ -547,6 +548,9 @@ export function createSandboxPromise(
       return readPromiseCancellation(sandboxPromise, original);
     }
   } as SandboxPromise;
+
+  const importGroup = importGroupContext.getStore();
+  if (importGroup !== undefined) promiseImportGroups.set(sandboxPromise, importGroup);
 
   snapshotRuntimeGetters.add(Object.getOwnPropertyDescriptor(sandboxPromise, "promise")!.get!);
 
@@ -1765,6 +1769,7 @@ function measureSandboxDataWithSeen(
         }
         if (isSandboxPromise(value)) {
           visit(asyncFunctionResultOwners.get(value), depth + 1);
+          visit(promiseImportGroups.get(value), depth + 1);
           const atomicWait = atomicWaitStates.get(value);
           if (atomicWait !== undefined) {
             usage += 4;

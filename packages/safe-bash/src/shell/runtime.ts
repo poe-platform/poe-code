@@ -6104,7 +6104,7 @@ export class Runtime {
   async executeCommand(command: Command, state: State, originalIO: IO, fileShortcut = false): Promise<number> {
     const raw = stateMonitor(state)?.raw ?? state;
     const checkedCwd = this.directoryReferences.get(raw)?.path === state.cwd || this.missingCwds.get(raw) === state.cwd;
-    const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && checkedCwd && isCwdIndependentConditional(command.expression)
+    const deferredCwd = (command.kind === "arithmetic" || command.kind === "conditional" && isCwdIndependentConditional(command.expression, checkedCwd)
       || checkedCwd && (command.kind === "function" || command.kind === "subshell" || command.kind === "simple" && this.isLiteralPathIndependentBuiltin(command, state)))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state);

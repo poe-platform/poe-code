@@ -198,6 +198,7 @@ class RealmState {
   restoration?: Promise<void>;
   active?: Promise<unknown>;
   execution?: SandboxPromise;
+  evaluatingModule = false;
   disposal?: Promise<void>;
   closed = false;
   initialized = false;
@@ -1051,7 +1052,9 @@ class RealmState {
       }
       if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
       const graph = restored.currentScope.lookup("moduleGraph");
-      if (graph.found) this.ensureSourceGraph().restore(graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot);
+      const savedGraph = graph.found ? graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot : undefined;
+      if (savedGraph !== undefined) this.ensureSourceGraph().restore(savedGraph);
+      const moduleEntry = savedGraph?.records.find(record => record.id === savedGraph.entry && (!record.completed || savedGraph.entryGroup !== undefined));
       for (const [name, namespace] of Object.entries(this.scope.lookupModuleEnvironment()?.namespaces ?? {}))
         this.convertedModules.set(name, namespace as Record<string, SandboxValue>);
       if (snapshot.clock !== undefined) this.options.clock?.restore?.(snapshot.clock);
@@ -1069,12 +1072,13 @@ class RealmState {
               ? createImmutableEmptyModuleEnvironment(moduleOptions) : createModuleEnvironment(this.modules, moduleOptions));
           origin.scope.moduleEnvironment = moduleEnvironment;
           attachSourceLoader(moduleEnvironment,
-            (specifier, referrer) => this.ensureSourceGraph().import(specifier, referrer),
+            (specifier, referrer, capability) => this.ensureSourceGraph().import(specifier, referrer, capability),
             {preserveImmutableNamespaces: true});
         }
         const reportUnhandledThrows = origin.executionRoot.script === true && this.options.classicScriptErrors === "report";
         this.execution = execution;
         this.restoration = restored.activateAtomicWaits().then(async () => {
+          this.sourceGraph?.resume();
           const result = await interpret(origin.node, {
             scope: origin.scope, useScopeDirectly: true, budget: this.budget, compilation: this.compilation,
             signal: this.controller.signal, jobs: this.queue, assertActive: this.assertOpen,
@@ -1087,8 +1091,26 @@ class RealmState {
           await this.queue.drain();
           await this.checkUnhandledRejection();
         }).finally(() => {if (this.execution === execution) this.execution = undefined;});
-        this.trackWork(this.restoration);
-      } else this.restoration = restored.activateAtomicWaits();
+      } else if (moduleEntry !== undefined) {
+        this.evaluatingModule = true;
+        this.restoration = restored.activateAtomicWaits().then(async () => {
+          await this.sourceGraph!.withImportGroup(async () => {
+            await this.sourceGraph!.evaluateSource({id: moduleEntry.id, source: moduleEntry.source});
+            if (this.options.callbackScheduling !== "after-prefix") await this.sourceGraph!.settle();
+          });
+          await this.checkUnhandledRejection();
+        }).finally(() => {this.evaluatingModule = false;});
+      } else {
+        this.restoration = restored.activateAtomicWaits().then(async () => {
+          this.sourceGraph?.resume();
+          await this.queue.drain();
+          await this.checkUnhandledRejection();
+        });
+      }
+      this.restoration = this.restoration.catch(reason => {
+        throw this.controller.signal.aborted ? this.controller.signal.reason : reason;
+      });
+      this.trackWork(this.restoration);
       void this.restoration.catch(reason => this.poison(reason));
       reconcileCompiledValues(this.budget, this.scope.retainedDataRoots(), this.compilation);
     }
@@ -1096,15 +1118,17 @@ class RealmState {
 
   dump = async (): Promise<string> => {
     this.assertOpen();
-    const active = this.active !== undefined || this.execution !== undefined;
+    const active = this.active !== undefined || this.execution !== undefined || this.evaluatingModule;
+    const executionPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
+    const pendingImport = this.execution === undefined && (this.sourceGraph?.sourceModuleStatus().pendingImports ?? 0) > 0;
     if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration) ||
-        active && (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase !== "waiting"))
+        active && !this.evaluatingModule && !pendingImport && executionPhase !== "waiting" && executionPhase !== "done")
       throw new SnapshotNotReadyError("Cannot snapshot a realm during an active evaluation or callback.");
     const pending = Promise.resolve().then(() => withSandboxPromiseRejectionTracker(this.tracker, () =>
       runResources.run(this.resources, () => withCancellationSignal(this.controller.signal, async () => {
         try {
           this.initialize();
-          if (this.execution === undefined) await this.restoration;
+          if (this.execution === undefined && !this.evaluatingModule && this.queue.executionState !== "paused") await this.restoration;
         } catch (error) {
           this.poison(error);
           await this.dispose();
@@ -1113,11 +1137,14 @@ class RealmState {
         if (this.queue.executionState !== "paused") {
           await this.queue.drain();
           // A finished frame still has native error/rejection bookkeeping to join.
-          if (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase === "done")
+          const graph = this.evaluatingModule ? this.sourceGraph?.snapshot() : undefined;
+          const moduleDone = graph !== undefined && graph.imports.length === 0 && graph.records.some(record => record.id === graph.entry && record.completed);
+          if (moduleDone || !this.evaluatingModule && (this.execution === undefined || asyncFunctionResultOwners.get(this.execution)?.phase === "done"))
             await this.restoration;
         }
         this.assertOpen();
-        if (this.execution !== undefined && asyncFunctionResultOwners.get(this.execution)?.phase !== "waiting")
+        const capturedPhase = this.execution === undefined ? undefined : asyncFunctionResultOwners.get(this.execution)?.phase;
+        if (this.execution !== undefined && capturedPhase !== "waiting" && capturedPhase !== "done")
           throw new SnapshotNotReadyError("Cannot snapshot a realm while its evaluation is completing.");
         if (this.pendingCallbacks.size > 0 || [...this.pendingWork].some(work => work !== this.active && work !== this.restoration))
           throw new SnapshotNotReadyError("Cannot snapshot a realm during an active callback.");
@@ -1225,8 +1252,11 @@ class RealmState {
         if (!scheduled) await graph.settle();
         return namespace;
       };
-      const namespace = scheduled ? await graph.withImportGroup(evaluate) : await evaluate();
-      return {ok:true,returnValue:namespace,snapshot:{bindings:{}},stats:{nodeVisits:graph.stats.nodeVisits - before,currentDataSize:this.budget.currentDataSize,peakDataSize:this.budget.peakDataSize}};
+      this.evaluatingModule = true;
+      try {
+        const namespace = await graph.withImportGroup(evaluate);
+        return {ok:true,returnValue:namespace,snapshot:{bindings:{}},stats:{nodeVisits:graph.stats.nodeVisits - before,currentDataSize:this.budget.currentDataSize,peakDataSize:this.budget.peakDataSize}};
+      } finally {this.evaluatingModule = false;}
     }
     const script = this.options.classicScripts ? createEvalSource(source, {}, this.lease.owner, filename, {compactAst: true}) : undefined;
     const module = script?.node ?? parseExecutableModule(source, filename, this.lease.owner);
@@ -1245,7 +1275,7 @@ class RealmState {
         : createModuleEnvironment(this.modules, moduleOptions);
       if (sourceReference)
         attachSourceLoader(moduleEnvironment,
-          (specifier, referrer) => this.ensureSourceGraph().import(specifier, referrer),
+          (specifier, referrer, capability) => this.ensureSourceGraph().import(specifier, referrer, capability),
           { preserveImmutableNamespaces: true });
       const imports = script ? {} : resolveModuleImports(module, this.modules, {
         environment: moduleEnvironment,
@@ -1423,7 +1453,8 @@ class RealmState {
     this.closed = true;
     this.controller.abort(new Error("SafeJS realm is closed."));
     this.options.signal?.removeEventListener("abort", this.abort);
-    if (this.options.callbackScheduling === "after-prefix" || this.releaseReconciliation !== undefined || this.pendingWork.size > 0) {
+    if (this.options.callbackScheduling === "after-prefix" || this.releaseReconciliation !== undefined || this.pendingWork.size > 0 ||
+        (this.sourceGraph?.sourceModuleStatus().pendingImports ?? 0) > 0) {
       this.disposal = Promise.resolve().then(async () => {
         while (this.pendingWork.size > 0) await Promise.allSettled([...this.pendingWork]);
         await this.sourceGraph?.settle();

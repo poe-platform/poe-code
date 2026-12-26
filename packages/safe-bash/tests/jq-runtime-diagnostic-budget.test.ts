@@ -9,7 +9,7 @@ test("bundled jq shares its output budget with runtime diagnostics", async t => 
     .use(jqCommands({ limits: { maxOutputBytes: 100 } }));
   t.after(() => shell.dispose());
   const input = JSON.stringify("a".repeat(80));
-  const result = await shell.exec(`jq -c '., error("x")'`, { stdin: input });
+  const result = await shell.exec(`jq --unbuffered -c '., error("x")'`, { stdin: input });
   assert.equal(result.stdout, `${input}\n`);
   assert.equal(result.stderr, "jq: Media output limit exceeded\n");
   assert.equal(result.exitCode, 1);

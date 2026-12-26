@@ -248,9 +248,16 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     return target;
   };
   if (node.kind === "source-module-graph") {
-    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack"]);
+    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry", "evaluationStack", "groups", "entryGroup"]);
     reference(node.scope, ["scope-frame"]);
     const records = array(node.records).map(record);
+    const tokens = node.groups === undefined ? [] : array(node.groups);
+    const groups = tokens.length;
+    const identities = new Set(tokens.map(token => reference(token, ["object", "guest-object"])));
+    if (identities.size !== groups) throw new TypeError("Duplicate module import groups.");
+    if (groups > records.length + array(node.imports).length) throw new TypeError("Invalid module import groups.");
+    if (node.entryGroup !== undefined && (node.entry === undefined || integer(node.entryGroup) >= groups))
+      throw new TypeError("Invalid module entry group.");
     const ids = new Set(records.map(entry => entry.id));
     if (ids.size !== records.length || records.length > maxArrayLength ||
       records.some(entry => typeof entry.id !== "string" || entry.id.length === 0))
@@ -262,7 +269,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid module evaluation stack.");
     for (const entry of records) {
       fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
-        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex"]);
+        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex", "dfsAncestor", "dependencyIndex", "group"]);
+      if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module evaluation group.");
       if (typeof entry.source !== "string" || ["started", "linked", "async", "completed"].some(key => typeof entry[key] !== "boolean") ||
         entry.cycleRoot !== undefined && !ids.has(entry.cycleRoot)) throw new TypeError("Invalid module graph record.");
       if (entry.dfsIndex !== undefined) integer(entry.dfsIndex);
@@ -297,7 +305,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     for (const raw of array(node.imports)) {
       const entry = record(raw);
-      fields(entry, ["specifier", "referrer", "capability"]);
+      fields(entry, ["specifier", "referrer", "capability"], ["group"]);
+      if (entry.group !== undefined && integer(entry.group) >= groups) throw new TypeError("Invalid module import group.");
       if (typeof entry.specifier !== "string" || typeof entry.referrer !== "string") throw new TypeError("Invalid saved import.");
       const capability = record(entry.capability);
       fields(capability, ["promise", "resolve", "reject"]);
@@ -421,7 +430,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     fields(node, ["kind", "source", "owner", "completed"], ["settlement", "queued"]);
     if (node.queued !== undefined) {
       const queued = record(node.queued);
-      fields(queued, ["then", "order"]);
+      fields(queued, ["then", "order"], ["importGroup"]);
+      if (queued.importGroup !== undefined) reference(queued.importGroup, ["object", "guest-object"]);
       callable(queued.then);
       if (!Number.isSafeInteger(queued.order) || (queued.order as number) < 0 || node.completed !== false || node.settlement !== undefined)
         throw new TypeError("Invalid queued thenable invocation.");
@@ -523,7 +533,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["handled", "imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned", "asyncOwner", "importGroup"] : ["handled", "capability", "aggregate", "producers", "iterator", "cancellationOwned", "queuedOrder", "importGroup"]);
+    if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
     if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
@@ -646,7 +657,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-promise") {
-    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned"]);
+    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned", "importGroup"]);
+    if (node.importGroup !== undefined) reference(node.importGroup, ["object", "guest-object"]);
     if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
       throw new TypeError("Invalid Promise cancellation ownership.");
     if (Object.hasOwn(node, "reactions")) {

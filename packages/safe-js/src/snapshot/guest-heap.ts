@@ -1,3 +1,4 @@
+import {promiseImportGroups} from "../interp/import-group.js";
 import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import { getClosureOrigin, getGeneratorOrigin, getGeneratorSourceReference } from "../interp/closure-origin.js";
 import { hasPromiseCancellation } from "../interp/cancel.js";
@@ -110,7 +111,7 @@ export type GuestHeapNode<T> =
   | {kind: "async-cleanup"; resources: AsyncResourceData<T>[]; capability: {promise: T; resolve: T; reject: T}; phase: "waiting" | "done"; failed: boolean; failure: T; needsAwait: boolean; hasAwaited: boolean; generation: number}
   | {kind: "async-cleanup-handler"; cleanup: T; action: "fulfilled" | "rejected"; generation: number; state: GuestObjectState<T>}
   | { kind: "disposable-stack"; disposed: boolean; resources: Array<{method: T; receiver: T; args: T[]}>; state: GuestObjectState<T> }
-  | {kind: "thenable-state"; queued?: {then: T; order: number}; source: T; owner: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
+  | {kind: "thenable-state"; queued?: {then: T; order: number; importGroup?: T}; source: T; owner: T; completed: boolean; settlement?: {state: "fulfilled" | "rejected"; value: T}}
   | {kind: "thenable-resolver"; continuation: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T>}
   | { kind: "construction-environment"; constructor: T; newTarget: T; prototype: T; thisValue: T; thisScope: T; initialized: boolean }
   | { kind: "capability-executor"; resolve: T; reject: T; state: GuestObjectState<T> }
@@ -118,12 +119,12 @@ export type GuestHeapNode<T> =
   | { kind: "aggregate-entry"; aggregate: T; index: number; called: boolean }
   | { kind: "aggregate-handler"; entry: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T> }
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
-  | { kind: "guest-promise"; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "guest-promise"; importGroup?: T; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; importGroup?: T; handled?: true; asyncOwner?: T; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
-  | { kind: "promise-reaction"; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+  | { kind: "promise-reaction"; importGroup?: T; handled?: true; queuedOrder?: number; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
       iterator?: {done: boolean; close?: IteratorSnapshot<T>};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
@@ -216,6 +217,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     const graph = value as SourceModuleGraphSnapshot;
     return {kind: "source-module-graph", ...(graph.entry === undefined ? {} : {entry: graph.entry}), scope: encode(graph.scope),
       ...(graph.evaluationStack === undefined ? {} : {evaluationStack: graph.evaluationStack}),
+      ...(graph.groups === undefined ? {} : {groups: graph.groups.map(encode)}),
+      ...(graph.entryGroup === undefined ? {} : {entryGroup: graph.entryGroup}),
       records: graph.records.map(({scope, namespace, execution, failure, dependencies, ...record}) => ({...record, scope: encode(scope),
         ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
         ...(execution === undefined ? {} : {execution: encode(execution)}),
@@ -224,6 +227,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
           "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
       requests: graph.requests.map(([key, result]) => [key, "id" in result ? result : {failure: encode(result.failure)}]),
       imports: graph.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+        ...(entry.group === undefined ? {} : {group: entry.group}),
         capability: {promise: encode(entry.capability.promise), resolve: encode(entry.capability.resolve), reject: encode(entry.capability.reject)}}))};
   }
 
@@ -350,7 +354,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (thenable !== undefined) {
     if ((thenable.invocationPending && thenable.queued === undefined) || (!thenable.completed && thenable.settlement !== undefined))
       throw new SnapshotNotReadyError("Cannot serialize an active thenable invocation or settlement.");
-    return {kind: "thenable-state", ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
+    return {kind: "thenable-state", ...(thenable.queued === undefined ? {} : {queued: {then: encode(thenable.queued.then), order: thenable.queued.order,
+      ...(thenable.queued.importGroup === undefined ? {} : {importGroup: encode(thenable.queued.importGroup)})}}), source: encode(thenable.source), owner: encode(thenable.owner), completed: thenable.completed,
       ...(thenable.settlement === undefined ? {} : {settlement: {state: thenable.settlement.state, value: encode(thenable.settlement.value)}})};
   }
   const thenableResolver = isSandboxClosure(value) ? thenableResolvers.get(value) : undefined;
@@ -384,7 +389,9 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   if (isSandboxPromise(value)) {
     const generatorOwner = asyncGeneratorRequestOwners.get(value);
-    const ownerState = generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)};
+    const importGroup = promiseImportGroups.get(value);
+    const ownerState = {...(generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)}),
+      ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)})};
     const observationState = observedSandboxPromises.has(value) ? {handled: true as const} : {};
     const cancellationState = hasPromiseCancellation(value) ? {cancellationOwned: true as const} : {};
     const producerState = promiseProducers.has(value) ? {producers: [...promiseProducers.get(value)!].filter(retainedReaction).map(encode)} : {};
@@ -450,6 +457,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     }
     if (continuation?.kind === "reaction" && continuation.phase === "waiting")
       return {kind: "promise-reaction", source: encode(continuation.source),
+        ...(importGroup === undefined ? {} : {importGroup: encode(importGroup)}),
         ...(continuation.queuedOrder === undefined ? {} : {queuedOrder: continuation.queuedOrder}),
         ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
           ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close

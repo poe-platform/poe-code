@@ -1,3 +1,4 @@
+import {importGroupContext, promiseImportGroups} from "./import-group.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
@@ -151,8 +152,8 @@ export function attachPendingPromiseReaction(
     }
   };
   source.promise.then(
-    value => attribution(() => react(onFulfilled, value, "fulfilled")),
-    reason => attribution(() => react(onRejected, reason, "rejected"))
+    value => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onFulfilled, value, "fulfilled"))),
+    reason => importGroupContext.run(promiseImportGroups.get(capability.promise), () => attribution(() => react(onRejected, reason, "rejected")))
   );
   trackPromiseContinuation(capability.promise, continuation);
   const asyncHandler = isSandboxClosure(onRejected) ? asyncFunctionHandlers.get(onRejected) : undefined;
@@ -989,7 +990,7 @@ export function enqueueThenableInvocation(
   options: {budget?: Budget; context?: SandboxCallContext}
 ): void {
   bridge.state.invocationPending = true;
-  bridge.state.queued = {then, order: nextReactionOrder++};
+  bridge.state.queued = {then, order: nextReactionOrder++, importGroup: importGroupContext.getStore()};
   const job = callInPromiseJob(then, bridge.resolvers, bridge.state.source, bridge.invocation,
     options.context, options.budget, undefined, bridge.state);
   if (options.budget !== undefined) retainQueuedPromiseJob(bridge.resolvers[0], options.budget, job);

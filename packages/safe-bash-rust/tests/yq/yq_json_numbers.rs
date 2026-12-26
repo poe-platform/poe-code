@@ -144,7 +144,8 @@ fn jq_keeps_its_own_number_formatting() {
     let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec("jq -cn '[1e3,1e+03,-0]' ").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    assert_eq!(result.stdout, "[1E+3,1E+3,-0]\n");
+    // Recorded jq 1.8.2: negating a decimal zero literal clears its sign.
+    assert_eq!(result.stdout, "[1E+3,1E+3,0]\n");
 }
 
 #[test]

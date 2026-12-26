@@ -10,10 +10,17 @@ fn jq_pow_matches_recorded_native_results_without_fallback() {
             ..Default::default()
         },
     );
-    // pow(2;3) was reported against jq 1.8.2. These additional numeric,
-    // type and stream controls were recorded with jq 1.7; no host jq runs in tests.
+    // Numeric results use jq 1.8.2, including its literal and computed zero signs.
+    // Type and stream diagnostics retain jq 1.7 recordings; no host jq runs in tests.
     for (input, filter, status, stdout, stderr) in [
         ("null", "pow(2;3)", 0, "8\n", ""),
+        (
+            "null",
+            "[pow(-(0+0);3),pow(-(0+0);2),pow(-(0+0);-3)]",
+            0,
+            "[-0,0,-1.7976931348623157e+308]\n",
+            "",
+        ),
         (
             "null",
             "builtins | index(\"pow/2\") != null",
@@ -27,7 +34,7 @@ fn jq_pow_matches_recorded_native_results_without_fallback() {
             "null",
             "[pow(2;-3),pow(9;0.5),pow(-2;3),pow(-2;0.5),pow(0;0),pow(-0;3)]",
             0,
-            "[0.125,3,-8,null,1,-0]\n",
+            "[0.125,3,-8,null,1,0]\n",
             "",
         ),
         (
@@ -41,7 +48,7 @@ fn jq_pow_matches_recorded_native_results_without_fallback() {
             "null",
             "[pow(0;-1),pow(-0;-3),pow(2;infinite),pow(2;-infinite)]",
             0,
-            "[1.7976931348623157e+308,-1.7976931348623157e+308,1.7976931348623157e+308,0]\n",
+            "[1.7976931348623157e+308,1.7976931348623157e+308,1.7976931348623157e+308,0]\n",
             "",
         ),
         (

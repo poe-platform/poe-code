@@ -1401,7 +1401,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           for (let i = 0; i < fn.params.length; i++) {
             const param = fn.params[i]!;
             const arg = args[i]!;
-            if (param.array !== (arg instanceof Map)) throw new Error(`Function ${expr.name} argument type mismatch.`);
+            if (param.array !== (arg instanceof Map)) throw new ArithmeticError(`Function ${expr.name} argument type mismatch.`);
             if (arg instanceof Map && param.reference) {
               frame.arrays.set(param.name, arg);
             } else if (arg instanceof Map) {

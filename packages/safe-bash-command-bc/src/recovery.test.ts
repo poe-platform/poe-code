@@ -73,6 +73,48 @@ test("bc retains matching-arity calls and recursion", async () => {
   });
 });
 
+// Recorded GNU bc 1.07.1 stdout/status. Diagnostic wording and bytecode
+// addresses differ; the mismatch must report a runtime error and resume input.
+for (const [program, stdout, functionName] of [
+  ["define f(x) { return x; }\na[0]=6\nf(a[]);9\n4\n", "4\n", "(main)"],
+  ["define f(x[]) { return x[0]; }\nf(2);9\n4\n", "4\n", "(main)"],
+  ["define f(*x[]) { x[0]=7; return x[0]; }\nf(2);9\n4\n", "4\n", "(main)"],
+  ["x=7; a[0]=3\ndefine f(x[]) { return x[0]; }\ndefine g(x) { auto a[]; a[0]=8; y=5; print x; return f(2); }\ndefine h(x) { return g(x+1); }\nz=1; h(2); z=9\nx; a[0]; y; z; f(a[]); 4\n", "37\n3\n5\n1\n3\n4\n", "g"],
+  ["define f(x) { x+=1; return x; }\nx=2\nf(x);x;9\n4\n", "3\n2\n9\n4\n", undefined],
+  ["define f(x[]) { x[0]+=1; return x[0]; }\na[0]=2\nf(a[]);a[0];9\n4\n", "3\n2\n9\n4\n", undefined],
+  ["define f(*x[]) { x[0]+=1; return x[0]; }\na[0]=2\nf(a[]);a[0];9\n4\n", "3\n3\n9\n4\n", undefined],
+] as const) {
+  for (const chunkSize of [1, program.length]) {
+    test(`bc recovers from argument type errors and retains matching calls (${chunkSize}-byte chunks): ${JSON.stringify(program)}`, async () => {
+      const stdin = (async function* () {
+        const bytes = Buffer.from(program);
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);
+      })();
+      assert.deepEqual(await evaluate("", {}, [], { stdin }), {
+        exitCode: 0, stdout,
+        stderr: functionName === undefined ? "" : `bc: Runtime error (func=${functionName}): Function f argument type mismatch.\n`,
+      });
+    });
+  }
+}
+
+test("bc keeps resource errors fatal after an argument type error", async () => {
+  assert.deepEqual(await evaluate("define f(x[]) { return x[0]; }\nf(2);9\n2^5\n4\n", { maxExponent: 4 }), {
+    exitCode: 1, stdout: "",
+    stderr: "bc: Runtime error (func=(main)): Function f argument type mismatch.\nbc: exponent exceeds maximum limit (4)\n",
+  });
+});
+
+test("bc propagates cancellation while reporting an argument type error", async () => {
+  const controller = new AbortController();
+  const reason = new Error("type error cancelled");
+  await assert.rejects(evaluate("define f(x[]) { return x[0]; }\nf(2);9\n4\n", {}, [], {
+    signal: controller.signal,
+    stderr: { async write() { controller.abort(reason); } },
+    stdout: { async write() { assert.fail("must not write after cancellation"); } },
+  }), error => error === reason);
+});
+
 // Recorded GNU bc 1.07.1 zero-divisor cases, retaining division controls.
 for (const [operator, message] of [["%", "Modulo by zero"], ["/", "Divide by zero"]] as const) {
   for (const assignment of ["", "="]) {

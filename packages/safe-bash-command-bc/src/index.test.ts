@@ -864,13 +864,19 @@ for (const [program, stdout] of [
   });
 }
 
-for (const program of ["define f(a[]) { return a[0]; }; f(1)", "define f(a) { return a; }; f(x[])", "x[]+1"]) {
-  test(`bc rejects scalar and array type mismatches: ${program}`, async () => {
-    const result = await evaluate(program);
-    assert.equal(result.exitCode, 1);
-    assert.notEqual(result.stderr, "");
+for (const program of ["define f(a[]) { return a[0]; }; f(1)", "define f(a) { return a; }; f(x[])"]) {
+  test(`bc recovers from scalar and array argument type mismatches: ${program}`, async () => {
+    assert.deepEqual(await evaluate(`${program};9\n4\n`), {
+      exitCode: 0, stdout: "4\n", stderr: "bc: Runtime error (func=(main)): Function f argument type mismatch.\n",
+    });
   });
 }
+
+test("bc rejects arrays in scalar expressions", async () => {
+  const result = await evaluate("x[]+1");
+  assert.equal(result.exitCode, 1);
+  assert.notEqual(result.stderr, "");
+});
 
 test("bc charges copied array entries to the work budget", async () => {
   const program = "define f(a[]) { return 0; }; for(i=0;i<20;i++) x[i]=i; " + "y=f(x[]);".repeat(100);
@@ -990,9 +996,9 @@ for (const definition of ["define f(*a) { return a; }", "define void f() { retur
   });
 }
 
-test("bc rejects scalar arguments for reference array parameters", async () => {
-  assert.deepEqual(await evaluate("define f(*a[]) { a[0]=7; }; f(1)"), {
-    exitCode: 1, stdout: "", stderr: "bc: Function f argument type mismatch.\n",
+test("bc recovers from scalar arguments for reference array parameters", async () => {
+  assert.deepEqual(await evaluate("define f(*a[]) { a[0]=7; }; f(1);9\n4\n"), {
+    exitCode: 0, stdout: "4\n", stderr: "bc: Runtime error (func=(main)): Function f argument type mismatch.\n",
   });
 });
 

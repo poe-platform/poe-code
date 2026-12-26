@@ -219,7 +219,7 @@ export class RetainedJsonOptions {
     if (header.kind === "array") return header.children > 0;
     if (header.kind === "string") return header.end > node + 32;
     const value = await this.tree.smallText(node, 5);
-    return value !== "null" && value !== "false" && value !== "0";
+    return value !== "null" && value !== "false";
   }
   async *stringify(node: number, transform?: (source: AsyncIterable<string>) => AsyncIterable<string>): AsyncGenerator<string> {
     const finish = (await this.tree.describe(node)).end;

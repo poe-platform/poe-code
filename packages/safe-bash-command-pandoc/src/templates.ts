@@ -101,7 +101,7 @@ export class LocalTemplate {
               append(await render(i, separator < 0 ? finish : separator, {...bindings, [key]: item, it: item}, depth + 1));
               first = false;
             }
-          } else if (value && (!Array.isArray(value) || value.length)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
+          } else if (typeof value === "number" || value && (!Array.isArray(value) || value.length)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
           else if (alternate >= 0) append(await render(alternate + 6, finish, bindings, depth + 1));
           i = finishEnd;
         } else {

@@ -184,7 +184,8 @@ async function bindPatternValue(
   while (member.type === "AssignmentPattern" || member.type === "RestElement")
     member = member.type === "AssignmentPattern" ? member.left : member.argument;
   let reference: AssignmentReference | undefined;
-  if ("assign" in target && member.type === "Identifier" && context.bindingOperations !== undefined) {
+  if (("assign" in target || (target.kind === "var" && target.initialize !== true)) &&
+      member.type === "Identifier" && context.bindingOperations !== undefined) {
     const binding = await scope.resolveBinding(member.name, context.bindingOperations);
     reference = {object: binding.kind === "object" ? binding.object : undefined, key: member.name,
       ...(binding.kind === "binding" ? {scope: binding.scope} : {}),

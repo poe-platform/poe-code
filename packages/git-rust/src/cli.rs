@@ -394,6 +394,27 @@ pub fn execute_git_cli_with_input(
                         .filter(|(p, _, _, _)| seen.insert(p.clone()))
                         .collect();
                     if short {
+                        let unmerged = match crate::GitIndexManager::acquire(fs, &gitdir, |index| {
+                            Ok(index.entries_map().iter().filter_map(|(path, entry)| {
+                                let stages = entry.stages.iter().flatten()
+                                    .filter(|stage| stage.flags.stage != 0)
+                                    .fold(0u8, |mask, stage| mask | (1 << (stage.flags.stage - 1)));
+                                let code = match stages {
+                                    1 => "DD",
+                                    2 => "AU",
+                                    3 => "UD",
+                                    4 => "UA",
+                                    5 => "DU",
+                                    6 => "AA",
+                                    7 => "UU",
+                                    _ => return None,
+                                };
+                                Some((path.clone(), code))
+                            }).collect::<std::collections::BTreeMap<_, _>>())
+                        }) {
+                            Ok(unmerged) => unmerged,
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        };
                         let renames = match crate::commands::worktree::staged_status_renames(fs, &gitdir, &rows) {
                             Ok(renames) => renames,
                             Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
@@ -421,6 +442,10 @@ pub fn execute_git_cli_with_input(
                             out.push_str(&format!("## {label}\n"));
                         }
                         for (path, head, workdir, stage) in rows {
+                            if let Some(code) = unmerged.get(&path) {
+                                out.push_str(&format!("{code} {path}\n"));
+                                continue;
+                            }
                             if renamed_sources.contains(&path) && (workdir == 0 || !untracked) {
                                 continue;
                             }

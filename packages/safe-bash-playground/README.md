@@ -34,6 +34,8 @@ Open the local URL printed by Vite, normally `http://127.0.0.1:5173/`. Enter `he
 
 Files and history live only in the current tab’s memory. Download anything you want to keep before refreshing, closing, or resetting. Files and the working directory persist between submissions; variables and function definitions do not. Uploads and editor saves are limited to 2 MiB per file, and the workspace has a 16 MiB total byte budget. Captured output is limited to 64 KiB.
 
+Opening or downloading an untouched file preserves its original bytes, including line endings. The text editor displays CRLF and CR line endings as LF; saving actual edits writes UTF-8 text with LF line endings. Discard restores the displayed text without rewriting the file.
+
 Each submission runs in a browser worker that is terminated if it exceeds the five-second deadline. This deadline does not impose a browser heap limit. Host files and OS processes are unavailable, and external service connections are not configured. Use `help` to see the registered command set; the `node`, `python`, and `safejs` runtimes are not included. The supported shell subset is not complete Bash compatibility.
 
 See [Safe Bash](../safe-bash/README.md) to embed a configurable shell in your own application.

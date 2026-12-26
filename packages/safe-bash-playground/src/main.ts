@@ -334,8 +334,9 @@ async function loadPreview(path: string): Promise<void> {
   const content = isBinary ? "" : await session.readFile(path);
   selectedPath = path;
   binary = isBinary;
-  originalText = content;
   editor.value = content;
+  // Compare edits against the textarea's normalized newlines, not the file bytes.
+  originalText = editor.value;
   editor.hidden = binary;
   preview.hidden = false;
   const entry = entries.find((candidate) => candidate.path === path);

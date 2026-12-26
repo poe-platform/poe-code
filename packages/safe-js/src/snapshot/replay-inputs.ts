@@ -1,3 +1,5 @@
+import {declareHostOperation, wrapCallerInjectedBindings, type HostBridgeOptions} from "../interp/host-bridge.js";
+import {observeSandboxPromise} from "../interp/promise-tracker.js";
 import { collectionIteratorState, isSandboxCollectionIterator } from "../interp/collection-iterator.js";
 import { regexpIteratorState, isSandboxRegExpIterator } from "../interp/regexp-iterator.js";
 import {
@@ -28,6 +30,17 @@ export type ReplayInputs = {
 };
 
 type ModuleReplayInputs = {namespace: Record<string,SandboxValue>};
+
+export function createInputPromiseBinding(promise: SandboxPromise | undefined, id: string, options: HostBridgeOptions): SandboxClosure {
+  if (promise !== undefined) observeSandboxPromise(promise);
+  const operation = declareHostOperation(() => {
+    if (promise === undefined) throw new TypeError(`Missing initial promise '${id}'.`);
+    return promise.promise;
+  }, "read-side-effect");
+  const binding = wrapCallerInjectedBindings({[id]: operation}, {...options, moduleId: "<inputs>"})[id]!;
+  if (!isSandboxClosure(binding)) throw new TypeError("Invalid initial promise operation.");
+  return binding;
+}
 
 export function prepareReplayInputs<T extends ReplayInputs | ModuleReplayInputs>(
   current: T,

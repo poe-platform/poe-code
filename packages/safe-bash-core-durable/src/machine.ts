@@ -186,7 +186,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 172;
+  version: 173;
   aliases: Alias[];
   expand_aliases: boolean;
   disabledBuiltins: string[];
@@ -440,7 +440,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 172, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 173, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2659,7 +2659,19 @@ export class DurableExecution {
           if (frame.kind === 'arithmetic-subscript' && frame.part === word.parts.length) {
             if (parent.kind !== 'arithmetic' && parent.kind !== 'arithmetic-subscript') throw new Error('Invalid arithmetic subscript owner');
             this.#patternWork(frame.value.length + 1);
-            const value = quoteLiteral(frame.value);
+            let end = parent.value.length - 1;
+            while (end > 0) {
+              const unit = sliceValue(parent.value, end - 1, end); this.#patternWork(1);
+              if (typeof unit !== 'string' || !' \t\r\n'.includes(unit)) break;
+              end--;
+            }
+            let start = end;
+            while (start > 0) {
+              const unit = sliceValue(parent.value, start - 1, start); this.#patternWork(1);
+              if (typeof unit !== 'string' || !identifier('_' + unit)) break;
+              start--;
+            }
+            const value = identifier(sliceValue(parent.value, start, end)) ? quoteLiteral(frame.value) : frame.value;
             this.#patternWork(value.length);
             expand({ kind: 'value', value, quoted: true }, variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount), [], implicitReferences);
             parent.part++; state.frames.pop(); continue;
@@ -2668,7 +2680,9 @@ export class DurableExecution {
             const part = wordAt(wordCommand, frame.word, frame.redirect, path.slice(0, -1), frame.element, frame.variant)?.parts[path.at(-1)!];
             if (parent.kind !== 'arithmetic-command' && parent.kind !== 'arithmetic-for' && (part?.kind !== 'arithmetic' || parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic' && parent.kind !== 'arithmetic-subscript')) throw new Error('Invalid arithmetic owner');
             if (frame.phase === 'error') {
-              await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n']));
+              const error = frame.evaluation!.error!, pending = frame.evaluation!.frames.at(-1);
+              const writeError = pending?.kind === 'node' && pending.phase === 'write';
+              await this.#diagnostic(joinValues([parent.kind === 'arithmetic-command' && error.name === null && !writeError ? '((: ' : '', error.message, '\n']));
               if ((parent.kind === 'arithmetic-command' || parent.kind === 'arithmetic-for') && frame.evaluation!.error!.name === null) {
                 parent.status = 1;
                 if (parent.kind === 'arithmetic-for') parent.phase = 'finish';

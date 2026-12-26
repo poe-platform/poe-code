@@ -523,6 +523,9 @@ Arithmetic failures emit `before-arithmetic-error` before their diagnostic and
 shell-scope exit. Missing variables under nounset use `before-unbound-variable`.
 Earlier assignments survive errors, including syntax errors later in an expression;
 EXIT sees those values. An error inside EXIT preserves its entering exit status.
+For example, `a++ ;2` keeps the increment before the invalid operator, while
+`a=1;2` leaves `a` unchanged because its right-hand expression fails. Both outcomes
+survive a pause at the error boundary.
 `maxArithmeticSteps` defaults to 1,000,000 cumulative parsing/evaluation units;
 `maxArithmeticDepth` defaults to 128 for expression nesting and recursive variable
 evaluation, including nested array subscript evaluations. Saved decimal strings

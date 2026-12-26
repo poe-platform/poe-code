@@ -155,7 +155,8 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
     else return failure('syntax error: operand expected', token.offset);
     for (;;) {
       const operator = current();
-      if (typeof operator !== 'string') break;
+      const invalidOperator = tokens[cursor - 1]?.value === ')' ? 'syntax error: operand expected' : 'syntax error: invalid arithmetic operator';
+      if (typeof operator !== 'string') return failure(invalidOperator, tokens[cursor]!.offset, left);
       if (operator === '++' || operator === '--') {
         const offset = tokens[cursor++]!.offset;
         work(1);
@@ -164,7 +165,12 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
         continue;
       }
       const priority = Object.hasOwn(precedence, operator) ? precedence[operator]! : 0;
-      if (priority === 0 || priority < minimum) break;
+      if (priority === 0) {
+        if (operator && !identifier(operator) && !(operator[0]! >= '0' && operator[0]! <= '9') && !['(', ')', ':', '!', '~'].includes(operator))
+          return failure(invalidOperator, tokens[cursor]!.offset, left);
+        break;
+      }
+      if (priority < minimum) break;
       const offset = tokens[cursor++]!.offset;
       work(1);
       if (operator === '?') {
@@ -183,7 +189,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
     return left;
   };
   const tree: Node = tokens.length ? expression(1, 1) : { kind: 'literal', value: '0' };
-  if (cursor < tokens.length) failure('syntax error: unexpected token', tokens[cursor]!.offset);
+  if (cursor < tokens.length) failure('syntax error in expression', tokens[cursor]!.offset);
   return { tree, error };
 }
 

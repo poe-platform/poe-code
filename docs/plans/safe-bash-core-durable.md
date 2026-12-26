@@ -8383,3 +8383,29 @@ Next: the validated arithmetic diagnostics, then dynamic LINENO. Native binding
 cases for LINENO are recorded in `out/durable-lineno-bindings-native.json`; local
 shadowing and array conversion remove its dynamic behavior, while ordinary scalar
 writes do not. No LINENO implementation has started. The 96-hour goal stays active.
+
+
+### Arithmetic syntax errors (2026-12-26)
+
+Caller local **b16484dbddf** reached remote main as
+**c4f31bb54b41f818da705dcc0454ce7949b29198** after **1,012 fresh-process
+restarts**. Publisher **51931452877** passed, releasing **0.0.241**; root
+**51931452721** passed. Downloaded-artifact verification is running.
+
+Arithmetic syntax failures now retain their position within the expression AST.
+A completed postfix increment before an invalid operator survives, while an
+assignment whose right side fails remains unapplied. Grouped expressions and
+prefix increments preserve Bash's different failure order and diagnostics.
+Arithmetic commands include their command prefix on expression errors while
+readonly write failures keep their variable diagnostic. Expanded bracket text
+is quoted only for actual variable subscripts. Snapshot format is **173**.
+
+The **222 recorded arithmetic diagnostic checks** exercise expansion, arithmetic
+commands and let, both uninterrupted and restoring every event. The full
+**7,275-test** package suite, lint, both typechecks and build pass on Node
+**26.15.0**. A fresh-process sweep includes pending host output in bounded pipes;
+its final result and remote delivery follow.
+
+Next: dynamic LINENO, job-notification cleanup and process identity parameters.
+The package remains independent of Safe Bash. The 96-hour goal remains active
+through at least **2026-12-28 04:51:24 UTC**.

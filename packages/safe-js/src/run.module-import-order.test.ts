@@ -18,12 +18,12 @@ it.each([{width: 0, lazy: false}, {width: 10, lazy: false}, {width: 0, lazy: tru
       lazy: body,
       ...Object.fromEntries(extra.map(id => [id, "export const value=1;"])),
       a: 'import {record} from "host"; record("a"); globalThis.pending=import("dyn");',
-      b: 'import {mark,record} from "host"; let total=0; for(let i=0;i<200;i++)total+=i; mark(); record("b"); export const value=total;',
+      b: 'import {mark,record} from "host"; let total=0; for(let i=0;i<20;i++)total+=i; mark(); record("b"); export const value=total;',
       dyn: kind === "throw" ? 'throw new Error("dyn-fail");'
         : `${kind === "dependent" ? 'import {value as b} from "b";' : ''}
           import {record} from "host"; record("dyn"); export const value=${kind === "dependent" ? 'b+1' : '5'};`
     };
-    const expected = [19900, kind === "throw" ? "dyn-fail" : kind === "dependent" ? 19901 : 5];
+    const expected = [190, kind === "throw" ? "dyn-fail" : kind === "dependent" ? 191 : 5];
     const events = ["b", "entry", ...(kind === "throw" ? [] : ["dyn"]), "after"];
     const resolver = (id: string) => ({id, source: sources[id]!});
     let ready!: () => void;

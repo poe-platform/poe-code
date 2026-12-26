@@ -942,7 +942,7 @@ function buildRunSnapshot(input: {
     const continuation = promiseContinuations.get(promise);
     return continuation?.kind === "reaction" && continuation.phase === "waiting";
   });
-  const unobservedPromises = input.promiseTracker.snapshot();
+  const unobservedPromises = input.execution === undefined && input.moduleGraph === undefined ? [] : input.promiseTracker.snapshot();
   const snapshot: RunSnapshot = {
     version: DUMP_FORMAT_VERSION,
     executionSemantics: input.executionSemantics,

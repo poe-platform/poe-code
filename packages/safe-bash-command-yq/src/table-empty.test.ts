@@ -46,4 +46,10 @@ for (const format of ["csv", "tsv"]) {
       exitCode: 0, stdout: '"!!null"\n', stderr: "", file: undefined,
     });
   });
+  for (const value of ["\u00a0", "\u2003", "# literal", "'literal'"]) test(`${format} preserves literal ${JSON.stringify(value)}`, async () => {
+    const delimiter = format === "csv" ? "," : "\t";
+    assert.deepEqual(await run(format, `name${delimiter}note\nalice${delimiter}${value}\n`, "stdin"), {
+      exitCode: 0, stdout: JSON.stringify([{ name: "alice", note: value }]) + "\n", stderr: "", file: undefined,
+    });
+  });
 }

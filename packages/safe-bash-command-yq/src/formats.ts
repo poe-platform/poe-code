@@ -146,11 +146,11 @@ async function table(text: string, delimiter: string, yaml: YamlModule, work: Na
     if (cells.length !== headers.length) throw new MikeError("wrong number of fields");
     const item: { [key: string]: Value } = Object.create(null);
     for (let index = 0; index < cells.length; index++) {
-      if (cells[index]!.trim() === "") {
+      const parsed = yaml.parseDocument(cells[index]!, { schema: "core" });
+      if (parsed.contents === null && cells[index]!.trim() === "") {
         item[headers[index]!] = null;
         continue;
       }
-      const parsed = yaml.parseDocument(cells[index]!, { schema: "core" });
       item[headers[index]!] = !parsed.errors.length && yaml.isScalar(parsed.contents) && typeof parsed.contents.value !== "string" ? parsed.contents.value as Value : cells[index]!;
     }
     result.push(item);

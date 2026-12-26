@@ -39,7 +39,8 @@ test("bundled ffprobe preserves AV1 chroma, bit depth and monochrome profiles", 
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       assert.equal(result.exitCode, 0, `${pixFmt}: ${stderr}`);
-      assert.equal(stderr, "", pixFmt);
+      // dav1d caps 32-bit decoding to 8192² pixels; FFmpeg logs that notice at error level.
+      assert.match(stderr, /^(?:\[libdav1d @ 0x[0-9a-f]+\] Frame size limit reduced from 2147483647 to 67108864\.\n){2}$/u, pixFmt);
       const { streams } = JSON.parse(stdout);
       assert.equal(streams.length, 1, pixFmt);
       assert.equal(streams[0].codec_name, "av1", pixFmt);

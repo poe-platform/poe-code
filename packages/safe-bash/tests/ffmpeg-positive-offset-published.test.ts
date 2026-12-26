@@ -17,7 +17,7 @@ for (const format of ["yuv420p", "gray", "yuv444p"]) {
       await writeFuseFile(fs, "/in.raw", input);
       let baseline: Uint8Array | undefined;
       for (const offset of [0, .25, .5, 1, 2]) {
-        const encoded = await shell.exec(`ffmpeg -y -v error -f rawvideo -pix_fmt ${format} -s 16x16 -r 4 -i /in.raw -vf setpts=PTS+${offset}/TB -fps_mode passthrough -c:v libx264 -crf 0 -bf 0 /out.mp4`);
+        const encoded = await shell.exec(`ffmpeg -y -v error -f rawvideo -pix_fmt ${format} -s 16x16 -r 4 -i /in.raw -vf setpts=PTS+${offset}/TB:strip_fps=0 -fps_mode passthrough -c:v libx264 -crf 0 -bf 0 /out.mp4`);
         assert.equal(encoded.exitCode, 0, encoded.stderr);
         const probe = await shell.exec("ffprobe -count_frames -count_packets -show_frames -show_entries stream=start_time,duration,nb_read_frames,nb_read_packets:frame=pts_time -of json /out.mp4");
         assert.equal(probe.exitCode, 0, probe.stderr);

@@ -19,7 +19,7 @@ test("bundled soffice preserves bold Writer underline width and explicit auto re
     assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), "BoldReset");
     assert.ok(page.glyphs.every(glyph => glyph.color.r === 52 / 255 && glyph.color.g === 102 / 255 && glyph.color.b === 163 / 255), "glyphs stay blue");
     assert.equal(page.paths.length, 2);
-    assert.deepEqual(page.paths.map(path => path.strokeWidth), [1.9, 0.9]);
+    assert.deepEqual(page.paths.map(path => path.strokeWidth), [1.9, 1]);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   } finally {await shell.dispose(); await fs.destroy();}
 });

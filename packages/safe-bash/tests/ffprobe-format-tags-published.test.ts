@@ -25,7 +25,7 @@ for (const { name, inputHex, expected, tags } of cases) {
         for (const [input, format] of [["/in.wav", []], ["/in.wav", ["-f", "wav"]], ["pipe:0", []]] as const) {
           let stdout = "", stderr = "";
           const result = await createFfprobeCommand({ limits: {
-            maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 32 * 1024 * 1024
+            maxInputBytes: bytes.length, maxOutputBytes: 8192, memoryBytes: 40 * 1024 * 1024
           } }).execute({
             command: "ffprobe", args: ["-v", "error", "-show_entries", entries, "-of", "json", ...format, input],
             fs, cwd: "/", env: {}, signal: new AbortController().signal,

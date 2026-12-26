@@ -107,11 +107,12 @@ it.each([false, true])("resumes scheduled module checkpoints (dynamic=%s)", asyn
   }
 }, 3000);
 
-it.each([false, true])("checkpoints a restored module again before its first await (tla=%s)", async tla => {
-  const source = 'import {value} from "leaf"; export const result=value;';
+it.each([{tla: false, width: 0}, {tla: true, width: 0}, {tla: false, width: 40}])(
+  "checkpoints a restored module again before its first await (tla=$tla, extra dependencies=$width)", async ({tla, width}) => {
+  const source = Array.from({length: width}, (_, i) => `import "m${i}";`).join("\n")+
+    'import {value} from "leaf"; export const result=value;';
   const leaf = `import {mark, wait} from "host"; let total=0;
-    for(let i=0;i<100;i++)total+=i; mark(0);
-    for(let i=100;i<200;i++)total+=i; mark(1);
+    for(let i=0;i<200;i++)total+=i; mark(0); mark(1);
     ${tla ? 'await wait();' : ''} export const value=total;`;
   let snapshot: ReturnType<typeof restore> | undefined;
   for (let phase=0;phase<3;phase++) {
@@ -119,7 +120,7 @@ it.each([false, true])("checkpoints a restored module again before its first awa
     const entered = new Promise<void>(resolve => {ready=resolve;});
     const mark = vi.fn((index: number) => {if (index===phase) ready();});
     const execution = run(source, {sourceType: "module", filename: "entry", snapshot,
-      sourceResolver: id => ({id, source: leaf}), modules: {host: {
+      sourceResolver: id => ({id, source: id === "leaf" ? leaf : "export const value=0;"}), modules: {host: {
         mark: declareHostOperation(mark, "re-issue"), wait: declareHostOperation(() => Promise.resolve(), "re-issue")
       }}});
     try {

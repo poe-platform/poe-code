@@ -60,6 +60,7 @@ import "./scalar-input-budget.wasm.test.mjs";
 import "./wall-clock.wasm.test.mjs";
 import "./session-key-order.wasm.test.mjs";
 import "./session-hash.wasm.test.mjs";
+import "./session-random.wasm.test.mjs";
 import "./date-local-time.wasm.test.mjs";
 import "./audio-compat.wasm.test.mjs";
 import "./video-memory.wasm.test.mjs";

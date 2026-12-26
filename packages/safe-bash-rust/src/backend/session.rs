@@ -252,6 +252,8 @@ impl HybridBackend {
                 ),
             ),
             ("variablesComplete", Value::Bool(true)),
+            ("randomSeed", Value::Number(env.get("\0random_seed").and_then(|s| s.parse::<u64>().ok()).unwrap_or(1) as f64)),
+            ("randomDisabled", Value::Bool(env.get("\0random_disabled").is_some_and(|v| v == "1"))),
             ("secondsOrigin", Value::Number(seconds_origin)),
             ("secondsDisabled", Value::Bool(env.get("\0seconds_disabled").is_some_and(|v| v == "1"))),
             ("variables", object(variables)),
@@ -458,6 +460,12 @@ impl HybridBackend {
         if let Some(Value::Number(n)) = v.get("status") {
             env.insert("\0last_exit".into(), (*n as i32).to_string());
         }
+        if let Some(Value::Number(seed)) = v.get("randomSeed") {
+            env.insert("\0random_seed".into(), (*seed as u64).to_string());
+        }
+        if let Some(Value::Bool(disabled)) = v.get("randomDisabled") {
+            env.insert("\0random_disabled".into(), if *disabled { "1" } else { "0" }.into());
+        }
         if let Some(Value::Number(origin)) = v.get("secondsOrigin") {
             // The next execution starts its virtual clock at zero.
             env.insert("\0seconds_origin_ms".into(), ((*origin - crate::vfs::now_ms()).floor() as i64).to_string());
@@ -523,6 +531,30 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn random_progress_survives_session_restore() {
+        for setup in ["RANDOM=42; first=$RANDOM", "first=$RANDOM"] {
+            let (mut original, _) = Shell::with_memory_fs();
+            let probe = "printf '%s|%s\\n' \"$first\" \"$RANDOM\"";
+            assert_eq!(original.exec(setup).unwrap().exit_code, 0);
+            let snapshot: serde_json::Value = serde_json::from_str(&original.session_snapshot(0)).unwrap();
+            let state = serde_json::to_vec(&snapshot).unwrap();
+            let continuous = original.exec(probe).unwrap();
+            assert_eq!(continuous.exit_code, 0, "{}", continuous.stderr);
+            let (mut cold, _) = Shell::with_memory_fs();
+            for shell in [&mut original, &mut cold] {
+                shell.restore_session(&state).unwrap();
+                // Taking another snapshot must not draw a random sample.
+                let restored: serde_json::Value = serde_json::from_str(&shell.session_snapshot(0)).unwrap();
+                let result = shell.exec(probe).unwrap();
+                assert_eq!((result.exit_code, result.stdout, result.stderr),
+                    (continuous.exit_code, continuous.stdout.clone(), continuous.stderr.clone()));
+                assert_eq!(restored["randomSeed"], snapshot["randomSeed"]);
+            }
+            assert!(snapshot["randomSeed"].is_u64());
+        }
+    }
 
     #[test]
     fn command_hashes_survive_session_restore() {

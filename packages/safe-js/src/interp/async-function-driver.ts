@@ -101,7 +101,7 @@ export function startAsyncFunction(initialize: (onSuspend: () => void) => Promis
       await advanceAsyncFunction(driver, "fulfilled", undefined, budget, context);
     } catch (error) {
       driver.phase = "done";
-      if (isFatalSandboxError(error)) throw error;
+      if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
       await capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
   }).then(completePrefix, error => {capability.rejectNative(error); failPrefix(error);});
@@ -198,7 +198,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
     abortReleases.get(driver)?.();
     driver.phase = "done";
     if (driver.generator !== undefined) driver.generator.state = "done";
-    if (isFatalSandboxError(error)) throw error;
+    if (isFatalSandboxError(error) || (driver.generator !== undefined && getGeneratorOrigin(driver.generator)?.executionRoot !== undefined)) throw error;
     await driver.capability.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
   } finally {release();}
 }

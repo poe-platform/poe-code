@@ -1118,6 +1118,7 @@ export class RustWasmBash extends WasmShell {
     if (options.signal || filesystem || this.#commands || options.stdin?.[Symbol.asyncIterator]) {
       options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, this.#lifetime.signal]) : this.#lifetime.signal };
     }
+    const signal = options.signal ?? this.#lifetime.signal;
     const externalFs = filesystem != null && (this.#hostRoot != null || filesystem !== this.fs);
     if (externalFs && this.companionFactory && !this.forceNative && !this._companion) {
       // The call has its own filesystem. It neither needs the default
@@ -1165,8 +1166,8 @@ export class RustWasmBash extends WasmShell {
       if (before && options.state == null) {
         for (const [key, value] of env) validateEnvEntry(key, value);
       }
-      const state = options.state ?? (before && await before({source: script, options}));
-      options.signal?.throwIfAborted();
+      const state = options.state ?? (before && await untilAbort(before({source: script, options}), signal));
+      signal.throwIfAborted();
       if (options.limits) shell.setLimits(options.limits);
       if (externalFs) {
         if (!WebAssembly.Suspending || !WebAssembly.promising) throw new TypeError("Executing with a host filesystem requires WebAssembly Promise Integration");
@@ -1261,7 +1262,6 @@ export class RustWasmBash extends WasmShell {
       const waitMs = Math.min(elapsedMs, 50);
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
-    const signal = options.signal ?? this.#lifetime.signal;
     signal.throwIfAborted();
     if (options.stdout && typeof options.stdout.write === "function" && res.stdoutBytes.byteLength > 0) {
       await untilAbort(options.stdout.write(res.stdoutBytes), signal);
@@ -1281,7 +1281,9 @@ export class RustWasmBash extends WasmShell {
     }
     if (res.state) {
       await options.onState?.(res.state, res);
-      await (options.hooks?.afterExec ?? this.hooks?.afterExec)?.(res.state, res);
+      signal.throwIfAborted();
+      await untilAbort((options.hooks?.afterExec ?? this.hooks?.afterExec)?.(res.state, res), signal);
+      signal.throwIfAborted();
     }
     return res;
   }

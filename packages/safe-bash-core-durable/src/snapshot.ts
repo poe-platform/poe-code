@@ -12,6 +12,7 @@ import { associativeHash } from './variable.js';
 import { joinValues, valueFromBytes, valueBytes, indexValue, sliceValue, valueCharacters, equalValues, quoteLiteral, type Value } from './value.js';
 import { identifier, parse, wordAt, parameterPart, arrayElements, type Script, type Word } from "./parse.js";
 import type { Limits, Snapshot } from "./machine.js";
+import { killOptions, killNumber } from './kill.js';
 import { signalNumbers, signalNames, isStopSignal, trapOptions, type Signal } from "./signals.js";
 import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
@@ -299,7 +300,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 149 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 150 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1236,12 +1237,25 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             if (frame.phase === 'subscript' ? frame.evaluation !== null || frame.expression !== '' : frame.evaluation === null ? frame.phase !== 'remove' : false) return invalid();
             if (frame.evaluation !== null) checkArithmetic(frame.evaluation, frame.expression, frame.phase === 'remove' ? 'finish' : String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
           }
+        } else if (frame.kind === 'kill') {
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'kill' || !['select', 'deliver', 'finish'].includes(String(frame.phase)) ||
+            !integer(frame.index) || !strings(frame.selected) || !integer(frame.cursor) || frame.status !== 0 && frame.status !== 1 ||
+            frame.selected.some(id => id !== '0' && !jobId(id)) || new Set(frame.selected).size !== frame.selected.length) return invalid();
+          const options = killOptions(frame.args);
+          if ('error' in options || options.start === frame.args.length || frame.index < options.start || frame.index > frame.args.length ||
+            (frame.phase === 'finish') !== (frame.index === frame.args.length) ||
+            (frame.phase === 'deliver' ? options.list || !frame.selected.length || frame.cursor >= frame.selected.length : frame.selected.length !== 0 || frame.cursor !== 0)) return invalid();
+          if (frame.phase === 'deliver') {
+            const operand = frame.args[frame.index]!, pid = killNumber(operand);
+            if (pid === null ? indexValue(operand, '%') !== 0 : pid > 0 && (frame.selected.length !== 1 || frame.selected[0] !== String(pid))) return invalid();
+          }
         } else if (frame.kind === 'signal-list') {
-          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'trap' || !['write', 'finish'].includes(String(frame.phase)) ||
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'trap' && frame.args[0] !== 'kill' || !['write', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || frame.index > signalNames.length || !integer(frame.status) || frame.status > 1 ||
             frame.phase === 'write' && (frame.index === signalNames.length || frame.status !== 0) ||
             frame.phase === 'finish' && (frame.index === 0 || frame.status === 0 && frame.index !== signalNames.length)) return invalid();
-          if (!('list' in trapOptions(frame.args))) return invalid();
+          if (frame.args[0] === 'trap') { if (!('list' in trapOptions(frame.args))) return invalid(); }
+          else { const options = killOptions(frame.args); if ('error' in options || !options.list || options.start !== frame.args.length) return invalid(); }
         } else if (frame.kind === 'trap-command') {
           if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'trap' || !['apply', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || frame.action !== null && !shellValue(frame.action) || !integer(frame.status) || frame.status > 1) return invalid();

@@ -1,4 +1,5 @@
 export const signalNumbers = {
+  "32": 32, "33": 33,
   "HUP": 1, "INT": 2, "QUIT": 3, "ILL": 4, "TRAP": 5,
   "ABRT": 6, "BUS": 7, "FPE": 8, "KILL": 9, "USR1": 10,
   "SEGV": 11, "USR2": 12, "PIPE": 13, "ALRM": 14, "TERM": 15,
@@ -14,7 +15,7 @@ export const signalNumbers = {
   "RTMAX-1": 63, "RTMAX": 64,
 } as const;
 export type Signal = keyof typeof signalNumbers;
-export const signalNames = Object.keys(signalNumbers) as Signal[];
+export const signalNames = Object.keys(signalNumbers).filter(name => name !== '32' && name !== '33') as Signal[];
 export type StopSignal = 'STOP' | 'TSTP' | 'TTIN' | 'TTOU';
 
 export function isStopSignal(value: unknown): value is StopSignal {
@@ -31,10 +32,11 @@ export function signalName(value: string): Signal | "EXIT" {
     ? String.fromCharCode(character.charCodeAt(0) - 32) : character;
   if (upper === 'EXIT') return 'EXIT';
   const name = upper.startsWith('SIG') ? upper.slice(3) : upper;
-  if (Object.hasOwn(signalNumbers, name)) return name as Signal;
+  if (Object.hasOwn(signalNumbers, name) && name !== '32' && name !== '33') return name as Signal;
   const numeric = value.length > 0 && [...value].every(character => character >= '0' && character <= '9');
   let number = numeric ? Number(value) : null;
   if (number === 0) return 'EXIT';
+  if (number === 32 || number === 33) return String(number) as '32' | '33';
   if (name.startsWith('RTMIN+')) {
     const offset = name.slice(6);
     if (offset.length && [...offset].every(character => character >= '0' && character <= '9') && Number(offset) <= signalNumbers.RTMAX - signalNumbers.RTMIN)

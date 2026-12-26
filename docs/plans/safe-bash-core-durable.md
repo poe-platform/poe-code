@@ -10298,3 +10298,29 @@ unchanged. Special-subscript source/tests/docs are ready for an atomic commit.
 The separate `declaration-reference-special.test.ts` now reproduces **88 failures
 / 108 checks** for readonly/declare reference subscripts. Do not include it in
 the export special-subscript commit. No declaration-reference fix has begun.
+
+
+Export special subscripts passed **57 source cases / 1,592 restarts**, including
+one host-key invocation recovered across three handoffs. Local `65f0e40069e`
+is verified on remote main as `8e847ff2ee30c59d48aa87d7cbe094ed0ba59d9d`.
+Compound exports **0.0.295** passed **100 installed cases / 2,404 restarts**;
+its consumer was removed. Export-reference Pages passed, publisher still runs.
+
+Declaration references expanded baseline failed **160/216** checks. The fix
+prepares array types before evaluating element references, skips invalid writes,
+appends from the selected element, and preserves readonly's separate assignment
+and protection behavior. Bare unadorned declarations clear the referenced array
+as Bash does; explicit attributes preserve its contents. It now passes **216
+recorded checks**, **15,895 full-suite tests**, and four additional recovery
+checks (signal, prepared readonly state and a host key invoked once). Working
+format **218**. Final lint/build and fresh-process verification are pending.
+
+
+Declaration-reference build passed. Its **110-case source sweep** runs against
+format-218 dist; keep dist unchanged. Final lint and both typechecks are still
+running. Special-subscript publisher **52013403522** waits behind reference
+publisher **52012787719**; root CI **52013403462** passed, Pages **52013403280**
+runs. No authentication issue remains; gh API, Git transport and package
+downloads were verified with the existing authenticated session.
+
+Declaration-reference final lint and both typechecks passed. Source sweep runs.

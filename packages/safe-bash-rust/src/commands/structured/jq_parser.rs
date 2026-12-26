@@ -1295,8 +1295,20 @@ impl<'a> Parser<'a, '_> {
         }
     }
     fn variable(&mut self) -> Result<(), String> {
-        let name = self.name("expected variable name")?;
-        if name != "ENV" && !self.variables.contains(&name) && !self.arguments.contains_key(name) {
+        let start = self.current.at;
+        let mut name = Cow::Borrowed(self.name("expected variable name")?);
+        if self.accept("::")? {
+            let member = self.name("expected namespace member")?;
+            name = Cow::Owned(format!("{name}::{member}"));
+            let end = self.previous.at + self.previous.text.len();
+            // The replacement already removes comments inside the qualified name.
+            self.lexer.comments.retain(|range| range.start < start || range.end > end);
+            self.replacements.push((start..end, name.to_string()));
+        }
+        if name != "ENV"
+            && !self.variables.contains(&name.as_ref())
+            && !self.arguments.contains_key(name.as_ref())
+        {
             return Err(self.fail(&format!("undefined variable ${name}")));
         }
         Ok(())
@@ -1965,11 +1977,16 @@ impl Modules<'_> {
             if segment.kind != Kind::EndQuote {
                 return Err("module directive requires a string path".into());
             }
+            let mut data = false;
             let alias = if qualified {
                 if lexer.next()?.text != "as" {
                     return Err("import requires a namespace".into());
                 }
-                let name = lexer.next()?;
+                let mut name = lexer.next()?;
+                if name.text == "$" {
+                    data = true;
+                    name = lexer.next()?;
+                }
                 if name.kind != Kind::Name {
                     return Err("import requires a namespace".into());
                 }
@@ -2020,8 +2037,9 @@ impl Modules<'_> {
             }
             let mut found = false;
             let filename = crate::vfs::shell_text(&path);
+            let extension = if data { "json" } else { "jq" };
             for dir in search_dirs.iter().chain(self.dirs) {
-                let full = resolve_posix_path(self.cwd, &format!("{dir}/{filename}.jq"));
+                let full = resolve_posix_path(self.cwd, &format!("{dir}/{filename}.{extension}"));
                 if self.active.contains(&full) {
                     return Err(format!("module dependency cycle: {path}").into());
                 }
@@ -2034,6 +2052,33 @@ impl Modules<'_> {
                     }
                     Err(e) => return Err(e),
                 };
+                if data {
+                    self.remaining -= contents.len();
+                    let mut input = super::jq_input::files(
+                        Vec::new(),
+                        super::jq_input::Source::Json(Some(&contents)),
+                        self.cwd,
+                        self.fs,
+                        self.budget,
+                        false,
+                        true,
+                        false,
+                        false,
+                        false,
+                        false,
+                    );
+                    let value = input
+                        .next()
+                        .map_err(|(code, error)| ProgramError(code, error))?
+                        .expect("slurp always yields one value");
+                    let alias = alias.expect("data import has a binding");
+                    scope
+                        .bindings
+                        .insert(format!("{alias}::{alias}"), value.clone());
+                    scope.bindings.insert(alias.into(), value);
+                    found = true;
+                    break;
+                }
                 self.active.push(full);
                 let mut child = JqScope {
                     functions: Default::default(),

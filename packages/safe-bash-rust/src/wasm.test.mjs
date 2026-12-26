@@ -1,6 +1,7 @@
 import "./df-static-output.wasm.test.mjs";
 import "./output-cancellation.wasm.test.mjs";
 import "./jq-computed-binding.wasm.test.mjs";
+import "./jq-data-import.wasm.test.mjs";
 import "./jq-definition-comma.wasm.test.mjs";
 import "./xan-select-output.wasm.test.mjs";
 import "./pipestatus.wasm.test.mjs";

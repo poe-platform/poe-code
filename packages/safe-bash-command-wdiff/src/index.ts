@@ -1,7 +1,7 @@
 import { commandRuntimeIdentity, getCommandArguments, isFsError, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/io";
-import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import packageMetadata from "../package.json" with { type: "json" };
 
@@ -62,7 +62,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
       return budget.run(context, async context => {
         const argumentValues = getCommandArguments(context);
         const args = argumentValues.args;
-        const operands: string[] = [];
+        const operands: (Uint8Array | null)[] = [];
         const hidden = new Set<string>();
         const markers: Record<string, string> = {};
         let diffInput = false; let printer = false; let less = false; let avoidWraps = false;
@@ -77,7 +77,11 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         };
         for (let index = 0; index < args.length && !information && !error; index++) {
           const arg = args[index]!;
-          if (optionsEnded || arg === "-" || !arg.startsWith("-")) { operands.push(arg); continue; }
+          if (optionsEnded || arg === "-" || !arg.startsWith("-")) {
+            const bytes = argumentValues.bytes(index)!;
+            operands.push(bytes.length === 1 && bytes[0] === 45 ? null : bytes);
+            continue;
+          }
           if (arg === "--") { optionsEnded = true; continue; }
           const equals = arg.indexOf("=");
           const long = arg.startsWith("--");
@@ -164,23 +168,30 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const deleteEnd = markers.x ?? (printer || termEndDelete ? "" : "-]");
         const insertStart = markers.y ?? (printer || termStartInsert ? "" : "{+");
         const insertEnd = markers.z ?? (printer || termEndInsert ? "" : "+}");
-        if (diffInput ? operands.length > 1 : operands.length !== 2 || operands.filter(name => name === "-").length > 1) {
+        if (diffInput ? operands.length > 1 : operands.length !== 2 || operands.filter(name => name === null).length > 1) {
           await writeBytes(context.stderr, new TextEncoder().encode(diffInput
             ? "wdiff: expected at most one unified diff file\n"
             : "wdiff: expected two files (at most one stdin operand)\n"), context.signal);
           return { exitCode: 2 };
         }
         const inputs: Awaited<ReturnType<typeof readWords>>[] = [];
-        for (const name of diffInput ? [operands[0] || "-"] : operands) {
+        for (const name of diffInput ? [operands[0]?.length ? operands[0] : null] : operands) {
           let bytes: Uint8Array;
           try {
-            bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
-              : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
+            if (name === null) bytes = await collectBytes(context.stdin, { signal: context.signal });
+            else {
+              const prefix = name[0] === 47 || !name.length ? new Uint8Array() : new TextEncoder().encode(context.cwd + "/");
+              const path = new Uint8Array(prefix.length + name.length);
+              path.set(prefix); path.set(name, prefix.length);
+              bytes = await readFuseFile(context.fs, new BytePath(path), { signal: context.signal, maxBytes: maxInputBytes });
+            }
           } catch (error) {
             context.signal.throwIfAborted();
             budget.assertOpen();
             if (!isFsError(error) || ["EFBIG", "ENOMEM", "ECANCELED"].includes(error.code)) throw error;
-            await writeBytes(context.stderr, new TextEncoder().encode(`wdiff: ${name}: ${error.message}\n`), context.signal);
+            await writeBytes(context.stderr, new TextEncoder().encode("wdiff: "), context.signal);
+            await writeBytes(context.stderr, name ?? Uint8Array.of(45), context.signal);
+            await writeBytes(context.stderr, new TextEncoder().encode(`: ${error.message}\n`), context.signal);
             return { exitCode: 2 };
           }
           if (diffInput) {
@@ -331,8 +342,8 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             for (const [side, total, changedWords, label] of [
               [0, a.length, changedLeft, "deleted"], [1, b.length, changedRight, "inserted"],
             ] as const) {
-              const name = diffInput || operands[side] === "-" ? "(null)" : operands[side]!;
-              let summary = `${name}: ${total} ${total === 1 ? "word" : "words"}`;
+              const name = diffInput || operands[side] === null ? new TextEncoder().encode("(null)") : operands[side]!;
+              let summary = `: ${total} ${total === 1 ? "word" : "words"}`;
               if (total) {
                 for (const [count, category] of [[common, "common"], [total - common - changedWords, label], [changedWords, "changed"]] as const) {
                   const percent = count * 100 / total;
@@ -342,6 +353,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
                 }
               }
               context.checkBudget?.();
+              await writeBytes(context.stdout, name, context.signal);
               await writeBytes(context.stdout, new TextEncoder().encode(summary + "\n"), context.signal);
             }
           }

@@ -2,15 +2,22 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
-fn openmp_leading_plus_matches_recorded_gnu_results() {
-    // GNU coreutils 9.7 with one-CPU affinity ignored these signed counts.
+fn openmp_invalid_counts_match_recorded_gnu_results() {
+    // GNU coreutils 9.7 in the C locale with one-CPU affinity ignored these
+    // signed counts and counts surrounded by nonbreaking spaces.
     // NPROC fixes the virtual CPU baseline without consulting the host.
-    for (threads, limit, stdout) in [("+7", "", "1\n"), ("11", "+3", "11\n")] {
+    for (threads, limit, stdout) in [
+        ("+7", "", "1\n"),
+        ("11", "+3", "11\n"),
+        ("\u{a0}7\u{a0}", "", "1\n"),
+        ("11", "\u{a0}3\u{a0}", "11\n"),
+    ] {
         let mut shell = Shell::new(
             Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 env: [
+                    ("LC_ALL".into(), "C".into()),
                     ("NPROC".into(), "1".into()),
                     ("OMP_NUM_THREADS".into(), threads.into()),
                     ("OMP_THREAD_LIMIT".into(), limit.into()),
@@ -51,6 +58,10 @@ fn openmp_counts_and_ignore_keep_their_distinct_grammars() {
         ("11,7", "3", "", "3\n"),
         (" \t7 ", "", "", "7\n"),
         ("11", " \t3 ", "", "3\n"),
+        (" \t\n\r\u{b}\u{c}7 \t\n\r\u{b}\u{c}", "", "", "7\n"),
+        ("11", " \t\n\r\u{b}\u{c}3 \t\n\r\u{b}\u{c}", "", "3\n"),
+        (" \t7 \r,11", "", "", "7\n"),
+        ("11", "\u{b}3\u{c},7", "", "3\n"),
         (" \t+7 ", "", "", "1\n"),
         ("11", " \t+3 ", "", "11\n"),
         ("+7,11", "", "", "1\n"),

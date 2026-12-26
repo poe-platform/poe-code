@@ -13989,7 +13989,10 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         }
     }
     let parse_omp_pos = |raw: &str| -> Option<usize> {
-        let digits = raw.split(',').next()?.trim();
+        let digits = raw
+            .split(',')
+            .next()?
+            .trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
         if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
             return None;
         }

@@ -14,8 +14,8 @@ test("nested function scopes and positional arguments survive every boundary", a
       const calls: string[][] = [];
       const commands = new CommandRegistry([{ name: "record", execute: context => { calls.push([...context.args]); return { exitCode: 0 }; } }]);
       let execution = new DurableExecution(source, { commands, fs });
-      const entered: string[] = [];
-      const left: string[] = [];
+      const entered: (string | number[])[] = [];
+      const left: (string | number[])[] = [];
       for (let count = 0; count < 180; count++) {
         const event = await execution.step();
         if (event.kind === "function-enter") entered.push(event.name);
@@ -201,9 +201,9 @@ test("function checkpoints reject wrong bodies, scopes, argument vectors and old
   try {
     for(let count=0;count<10;count++) if((await execution.step()).kind === "function-enter") break;
     const snapshot=execution.snapshot();
-    const mutate:((value:{version:number; functions:Record<string,unknown>; positional:unknown; frames:Record<string,unknown>[]})=>void)[] = [
+    const mutate:((value:{version:number; functions:{body:number}[]; positional:unknown; frames:Record<string,unknown>[]})=>void)[] = [
       value=>{value.version=4;},
-      value=>{value.functions.f=0;},
+      value=>{value.functions[0]!.body=0;},
       value=>{value.positional=[1];},
       value=>{value.frames.at(-1)!.body=0;},
       value=>{value.frames.at(-1)!.name="other";},
@@ -215,7 +215,7 @@ test("function checkpoints reject wrong bodies, scopes, argument vectors and old
       const value=JSON.parse(snapshot); tamper(value);
       assert.throws(()=>DurableExecution.restore(source,JSON.stringify(value),{commands,fs}),/snapshot/i);
     }
-    for(const invalid of ['f(arg) { local x; }','function 9f { local x; }','f() { local x;','f() ( local x;']) {
+    for(const invalid of ['f(arg) { local x; }','f() { local x;','f() ( local x;']) {
       assert.throws(()=>new DurableExecution(invalid,{commands,fs}),SyntaxError);
     }
   } finally { await fs.destroy(); }

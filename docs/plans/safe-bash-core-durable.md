@@ -8173,3 +8173,43 @@ saved locale settings. **5,826 package tests**, lint, both typechecks and build
 passed on pinned Node 26. Seven scenarios passed **353 fresh-process restarts**,
 including a streaming nested process substitution. Delivery and publication
 verification follow; the 96-hour task remains active.
+
+### Function names and byte-preserving exports (2026-12-26)
+
+Alias locale local **ad88d115a24** reached remote main as
+**a9d937084fc6f050c750327d2c13a6f91c6a3103**, with scoped tree equality and ancestry
+verified. Publisher **51920048354** released **0.0.235** successfully; root
+**51920048287** also passed. The downloaded artifact matched its source revision
+and SHA-512 and passed **162 installed tests**, seven background-recovery
+scenarios and **353 fresh-process restarts**. Its consumer was removed.
+
+Native recordings and initially failing tests reproduced rejected punctuation,
+numeric-prefix, Unicode and raw-byte function names. Definitions, calls, lookup,
+readonly/export attributes, listings and unset now retain names as shell values.
+The function inventory stores each name, body and attributes together. Child
+shells copy these records, and active calls retain their original bodies.
+Quoted or expanded names diagnose only when their definitions execute, without
+executing substitutions in the name. Malformed definitions still fail parsing.
+Keyword lookup includes `time` and `select` when functions share those names.
+
+Prepared invocation environments retain byte names and duplicate entries.
+`environmentEntries(context.env)` exposes their exact Contracts shell values;
+the ordinary text environment keeps its compatible view. Recorded Bash cases
+cover the different export rules for `export -f`, declarations and `set -a`,
+including names containing `/` and `=`. Snapshot format is **167**. Restore
+validates the source-backed function body/name pairs, attributes, canonical
+bytes and prepared environment entries. Function lookup work is metered across
+restores, with a failing-budget regression for large inventories.
+
+The **6,004-test** package suite, lint, both typechecks and build passed on
+pinned Node **26.15.0**. Nine scenarios passed **274 fresh-process restarts**,
+including bounded streaming with background tasks, exact byte exports and
+pending host-call recovery without repeated execution. Delivery and downloaded
+artifact verification follow. The package remains independent of Safe Bash and
+root workspaces, and the 96-hour goal remains active through at least
+**2026-12-28 04:51:24 UTC**.
+
+Next validated gap: six native/current probes show missing `LINENO`, `FUNCNAME`,
+`BASH_SOURCE`, `BASH_LINENO` and `caller` behavior in nested functions, eval and
+substitution. Native recordings and current outputs are retained in `out/` for
+the next TDD slice; implementation has not started.

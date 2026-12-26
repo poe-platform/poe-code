@@ -274,7 +274,7 @@ test('nested pipeline snapshots reject forged byte arguments and environments be
       assert.equal(frame.kind, 'simple');
       if (mutation === 'command') frame.args[0] = [255];
       else if (mutation === 'argument') frame.args[1] = [65];
-      else if (mutation === 'environment') frame.invocation!.context.env.TOKEN = [256];
+      else if (mutation === 'environment') frame.invocation!.context.env.find(entry => entry.name === 'TOKEN')!.value = [256];
       else if (mutation === 'assignment') frame.assignments.TOKEN = [-1];
       else {
         const scope = task.frames.find(frame => frame.kind === 'pipeline')!;

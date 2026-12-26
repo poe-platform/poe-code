@@ -2667,7 +2667,10 @@ commands' environments as `BASH_FUNC_<name>%%`. `export -nf name` or
 `declare +x -f name` removes that attribute. Redefining an exported function
 keeps its attribute; unsetting the function removes it. Subshells, substitutions
 and pipeline stages isolate these changes, while functions share their shell's
-function table.
+function table. Names can contain punctuation, numeric prefixes, Unicode or raw
+bytes. A quoted or expanded definition name fails only when that definition
+executes; substitutions in the name do not run. Function entry and exit events
+carry the name as a string or byte array.
 
 `export -pf` lists exported definitions with their attributes. Declaration
 listings with `-p` inspect attributes without changing them, so
@@ -2678,5 +2681,12 @@ Environment serialization preserves the function's body bytes, here-documents,
 nested syntax and redirections without executing the body. A prepared invocation
 keeps that exact environment even when a later signal redefines the function.
 `exec -c` clears function exports along with the rest of the command environment.
+Use `environmentEntries(context.env)` to read the prepared environment as
+`{ name, value }` pairs of Contracts `ShellValue`s. It preserves byte names and
+duplicate entries that a string-keyed object cannot represent. Pass either
+field to Contracts' `shellValueBytes()` when you need its exact bytes. The
+ordinary `context.env` object contains text names, with the last value for a
+repeated name. `export -f` rejects names containing `/` or `=`, as Bash does;
+declaration and automatic exports retain their distinct Bash behavior.
 Host-provided `BASH_FUNC_` entries remain environment data; execution requires an
 explicitly supplied shell definition rather than an automatic environment import.

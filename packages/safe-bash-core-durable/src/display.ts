@@ -1,8 +1,9 @@
+import { keywordNames } from './command-resolution.js';
 import type { Command, Script, Word, Redirection } from './parse.js';
 import { joinValues, sliceValue, type Value } from './value.js';
 
 /** Render parsed definitions without evaluating words or opening redirections. */
-export function formatShell(target: { name: string | null; body: number } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void): Value {
+export function formatShell(target: { name: Value | null; body: number } | { script: number; list: number; command?: number; lastpipe?: true }, program: Script[], work: (amount: number) => void): Value {
   const name = 'script' in target ? undefined : target.name;
   const job = name === undefined;
   const output: Value[] = [];
@@ -99,7 +100,7 @@ export function formatShell(target: { name: string | null; body: number } | { sc
         });
         break;
       case 'function':
-        put('function ' + value.name + ' () '); newline(indent);
+        put('function '); put(value.name); put(' () '); newline(indent);
         definition(program[value.body]!.functionBody!, indent);
         break;
       case 'if': {
@@ -161,7 +162,7 @@ export function formatShell(target: { name: string | null; body: number } | { sc
     else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
   }
   if (!('script' in target)) {
-    if (name === null) put('() '); else { put(name + ' () '); newline(''); }
+    if (name === null) put('() '); else { if (typeof name === 'string' && keywordNames.has(name)) put('function '); put(name!); put(' () '); newline(''); }
     definition(program[target.body]!.functionBody!, '');
     if (name !== null || documents.length) newline('', name !== null);
   } else {

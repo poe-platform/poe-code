@@ -18,7 +18,7 @@ test('automatic export stays isolated in concurrent pipeline stages and carries 
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
     assert.deepEqual(environments, [{ root: 'child', 'BASH_FUNC_f%%': '() {  :\n}' }, { line: 'first' }, { line: 'second' }, {}]);
-    const state = JSON.parse(execution.snapshot()); assert.equal(state.allexport, false); assert.deepEqual(state.exported, []); assert.deepEqual(state.exportedFunctions, []);
+    const state = JSON.parse(execution.snapshot()); assert.equal(state.allexport, false); assert.deepEqual(state.exported, []); assert.equal(state.functions.some((entry: { exported: boolean }) => entry.exported), false);
   } finally { await fs.destroy(); }
 });
 

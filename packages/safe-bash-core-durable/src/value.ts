@@ -81,6 +81,12 @@ export function equalValues(left: Value, right: Value): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
+export function compareValues(left: Value, right: Value): number {
+  const a = valueBytes(left), b = valueBytes(right);
+  for (let index = 0; index < Math.min(a.length, b.length); index++) if (a[index] !== b[index]) return a[index]! - b[index]!;
+  return a.length - b.length;
+}
+
 export function sliceValue(value: Value, start: number, end?: number): Value {
   return typeof value === 'string' ? value.slice(start, end) : valueFromBytes(Uint8Array.from(value.slice(start, end)));
 }

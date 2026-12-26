@@ -91,16 +91,13 @@ import {
 import { enterRunningState } from "./running-state.js";
 import { promiseReplayContext } from "./promise-replay.js";
 import { hostErrorData, sandboxErrorTypes } from "../error/shape.js";
+import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
 import { encodeReplayData, type ReplayData } from "../snapshot/replay-data.js";
 import type { RunLifecycle } from "../snapshot/dump.js";
 
 const AsyncFunction = (async () => undefined).constructor;
 const constructorPromiseThen = Promise.prototype.then;
 const nativeHostConstructors = new WeakSet<SandboxClosure>();
-const domExceptionDiagnostics = {
-  name: Object.getOwnPropertyDescriptor(DOMException.prototype, "name")?.get,
-  message: Object.getOwnPropertyDescriptor(DOMException.prototype, "message")?.get
-};
 
 const hostErrorMetadata = {
   code: "string",
@@ -943,21 +940,6 @@ function createHostErrorValue(
 
   attachErrorSpan(error, span);
   return error;
-}
-
-function readHostErrorDiagnostic(error: object, key: "name" | "message", fallback: string): string {
-  let current: object | null = error;
-  while (current !== null && !types.isProxy(current)) {
-    const descriptor = Object.getOwnPropertyDescriptor(current, key);
-    if (descriptor !== undefined) {
-      if (descriptor.get !== undefined && descriptor.get === domExceptionDiagnostics[key]) {
-        try { return Reflect.apply(descriptor.get, error, []) as string; } catch { return fallback; }
-      }
-      return "value" in descriptor && typeof descriptor.value === "string" ? descriptor.value : fallback;
-    }
-    current = Object.getPrototypeOf(current);
-  }
-  return fallback;
 }
 
 function copyHostErrorMetadata(

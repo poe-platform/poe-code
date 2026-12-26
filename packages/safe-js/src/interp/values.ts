@@ -93,6 +93,7 @@ import {
 import { parseRegex, type RegexPattern } from "./regex/parse.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorNames, sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
+import { readHostErrorDiagnostic } from "../error/host-diagnostics.js";
 import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
 import { dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
@@ -2346,7 +2347,6 @@ function* copyToSandboxNode(
   if (!state.structuredClone && nodeTypes.isNativeError(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    let name: string | undefined;
     let errorType: SandboxErrorName = "Error";
     let prototype: object | null = Object.getPrototypeOf(value);
     let prototypeDepth = 0;
@@ -2354,7 +2354,6 @@ function* copyToSandboxNode(
       assertSandboxDataDepth(++prototypeDepth);
       const descriptor = Object.getOwnPropertyDescriptor(prototype, "name");
       if (typeof descriptor?.value === "string") {
-        name ??= descriptor.value;
         const known = sandboxErrorNames.find(entry => entry === descriptor.value);
         if (known !== undefined) {errorType = known; break;}
       }
@@ -2375,10 +2374,18 @@ function* copyToSandboxNode(
         value: yield copyToSandboxNode(descriptor.value, state, joinPath(path, key), cloneSandboxCollections, depth + 1)});
     }
     const defaults = {enumerable: true, writable: !Object.isFrozen(value), configurable: !Object.isSealed(value)};
-    if (!Object.hasOwn(copy, "name")) Object.defineProperty(copy, "name", {...defaults, value: name ?? errorType});
-    if (!Object.hasOwn(copy, "message")) Object.defineProperty(copy, "message", {...defaults, value: ""});
+    const name = readHostErrorDiagnostic(value, "name", errorType);
+    if (!Object.hasOwn(copy, "name")) {
+      state.compilation?.owner?.budget.allocateString(name);
+      Object.defineProperty(copy, "name", {...defaults, value: name});
+    }
+    if (!Object.hasOwn(copy, "message")) {
+      const message = readHostErrorDiagnostic(value, "message", "");
+      state.compilation?.owner?.budget.allocateString(message);
+      Object.defineProperty(copy, "message", {...defaults, value: message});
+    }
     if (!Object.hasOwn(copy, "stack")) {
-      const diagnosticName = typeof copy.name === "string" ? copy.name : name ?? errorType;
+      const diagnosticName = typeof copy.name === "string" ? copy.name : name;
       Object.defineProperty(copy, "stack", {...defaults,
         value: typeof copy.message === "string" && copy.message !== "" ? `${diagnosticName}: ${copy.message}` : diagnosticName});
     }

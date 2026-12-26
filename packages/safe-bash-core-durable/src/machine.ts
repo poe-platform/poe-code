@@ -93,9 +93,11 @@ export type Frame = (
   | { kind: 'getopts'; script: number; list: number; command: number; phase: 'scan' | 'index' | 'argument' | 'destination' | 'finish'; spec: Value; name: Value; input: Value[]; report: boolean; reset: boolean; start: GetoptsState | null; result: GetoptsResult | null; status: number }
   | { kind: 'lookup'; script: number; list: number; command: number; args: Value[]; options: LookupOptions; index: number; status: number; failed: boolean }
   | { kind: 'umask'; script: number; list: number; command: number; args: Value[] }
+  | { kind: 'coproc'; script: number; list: number; command: number; phase: 'expand' | 'name' | 'start' | 'array' | 'read' | 'write' | 'pid' | 'finish'; name: Value; child: string | null }
+  | { kind: 'coproc-cleanup'; script: number; list: number; command: number; child: string; phase: 'fds' | 'array' | 'pid' | 'finish' }
   | { kind: 'process-start'; script: number; list: number; command: number; body: number; mode: 'r' | 'w' }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; coprocess?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -171,7 +173,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 156;
+  version: 157;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -240,7 +242,7 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { lastpipe?: true; id: string; script: number; list: number; command?: number; substitution?: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
+  jobs: { coprocess?: { name: string; read: number; write: number; ready: boolean }; lastpipe?: true; id: string; script: number; list: number; command?: number; substitution?: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
@@ -258,6 +260,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-coprocess' | 'before-coprocess-array' | 'before-coprocess-pid' | 'before-coprocess-cleanup'; sequence: number; offset: number; name: Value }
   | { kind: 'before-source-unit'; sequence: number; offset: number }
   | { kind: 'select-menu' | 'select-prompt' | 'select-choice'; sequence: number; offset: number; index: number; value: Value }
   | { kind: 'select-input'; sequence: number; offset: number; exitCode: number }
@@ -413,7 +416,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 156, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 157, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -700,6 +703,13 @@ export class DurableExecution {
         this.#eventSource = event.source;
         return { ...event, sequence: ++this.#state.sequence };
       }
+      const completedCoprocess = state.jobs.find(job => job.coprocess?.ready && job.status !== null && !state.frames.some(frame => frame.kind === 'coproc-cleanup' && frame.child === job.id));
+      if (completedCoprocess) {
+        const job = completedCoprocess;
+        state.frames.push({ kind: 'coproc-cleanup', script: job.script, list: job.list, command: job.command!, child: job.id, phase: 'fds' });
+        this.#eventSource = this.#source(job.script);
+        return { kind: 'before-coprocess-cleanup', sequence: ++this.#state.sequence, offset: this.#program[job.script]!.lists[job.list]!.commands[job.command!]!.offset, name: job.coprocess!.name };
+      }
       while (state.frames.length) {
         const released = await this.#collectDescriptors(); if (released) return released;
         const active = state.frames.at(-1);
@@ -710,7 +720,8 @@ export class DurableExecution {
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline' || frame.kind === 'background');
         const kill = state.signals.indexOf('KILL');
-        const deferHandler = active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
+        const publishingCoprocess = state.frames.some((frame, index) => index > signalScope && (frame.kind === 'coproc' && frame.child !== null || frame.kind === 'coproc-cleanup'));
+        const deferHandler = publishingCoprocess || active?.kind === 'simple' && active.invocation?.started || (active?.kind === 'fg' || active?.kind === 'foreground-wait') && active.phase === 'wait';
         const closingScope = active && ((active.kind === 'subshell' || active.kind === 'substitution') && active.phase === 'finish' ||
           (active.kind === 'background' || active.kind === 'pipeline') && active.phase !== 'body');
         const redirect = state.frames.at(-2);
@@ -962,6 +973,10 @@ export class DurableExecution {
             if (pending.input) delete this.#state.descriptions[pending.input];
             if (pending.output) delete this.#state.descriptions[pending.output];
           }
+          if (pending.kind === 'coproc' && pending.child !== null) {
+            const job = state.jobs.find(job => job.id === pending.child);
+            if (job?.coprocess) job.coprocess.ready = true;
+          }
           if (pending.kind === 'integer-value') delete state.frames.at(-3)!.integer;
           if (pending.kind === 'indirect-reference') delete (state.frames.at(-3) as Extract<Frame, { kind: 'parameter' }>).indirect;
           state.frames.splice(-2, 1);
@@ -1039,6 +1054,8 @@ export class DurableExecution {
           const firstArgument = command.kind === 'simple' ? command.words.findIndex(word => word.assignment === null) : -1;
           state.frames.push(command.kind === "simple"
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "arguments", args: [], assignments: {}, word: firstArgument < 0 ? command.words.length : firstArgument, substitutionStatus: null }
+            : command.kind === 'coproc'
+              ? { kind: 'coproc', script: frame.script, list: frame.list, command: index, phase: 'expand', name: 'COPROC', child: null }
             : command.kind === 'conditional'
               ? { kind: 'conditional', script: frame.script, list: frame.list, command: index, phase: 'enter', stack: [{ node: command.root, phase: 'enter' }], word: 0, operands: [], numbers: [], evaluation: null, status: 0 }
             : command.kind === 'arithmetic-command'
@@ -1067,7 +1084,92 @@ export class DurableExecution {
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
         const list = this.#program[frame.script]!.lists[frame.list]!;
         const negate = command.negate && command.kind !== "select" && !(list.background && list.commands.length === 1);
-        if (frame.kind === 'arithmetic-reference' || frame.kind === 'indirect-reference' || frame.kind === 'binding-reference') {
+        if (frame.kind === 'coproc-cleanup') {
+          const job = state.jobs.find(job => job.id === frame.child)!, coprocess = job.coprocess!;
+          if (frame.phase === 'fds') {
+            delete state.fds[String(coprocess.read)]; delete state.fds[String(coprocess.write)];
+            frame.phase = 'array';
+            return { kind: 'before-coprocess-array', sequence: ++this.#state.sequence, offset: command.offset, name: coprocess.name };
+          }
+          if (frame.phase === 'array') {
+            const name = await this.#resolveNameref(coprocess.name, state.variables);
+            frame.phase = 'pid';
+            if (typeof name === 'string' && identifier(name)) {
+              if (state.readonlyVariables.includes(name)) await this.#diagnostic(`${name}: cannot unset: readonly variable\n`);
+              else { await this.#resolveNameref(coprocess.name, state.variables); await this.#unset(['-v', name], {}); }
+            }
+            return { kind: 'before-coprocess-pid', sequence: ++this.#state.sequence, offset: command.offset, name: coprocess.name + '_PID' };
+          }
+          if (frame.phase === 'pid') {
+            const name = coprocess.name + '_PID';
+            state.readonlyVariables = state.readonlyVariables.filter(entry => entry !== name);
+            await this.#unset(['-v', name], {}); frame.phase = 'finish';
+          }
+          delete job.coprocess; state.frames.pop(); continue;
+        }
+        if (frame.kind === 'coproc' && command.kind === 'coproc') {
+          if (frame.phase === 'expand') {
+            this.#admitCommand(); frame.phase = 'name';
+            if (command.words.length) {
+              state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command, word: 0,
+                part: 0, prefix: false, mode: 'scalar', redirect: false, fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+              continue;
+            }
+          }
+          if (frame.phase === 'name') {
+            if (typeof frame.name !== 'string' || !identifier(frame.name)) {
+              await this.#diagnostic(joinValues(['`', frame.name, "': not a valid identifier\n"]));
+              state.frames.pop(); state.status = negate ? 0 : 1; return this.#completed(frame, true);
+            }
+            frame.phase = 'start';
+            return { kind: 'before-coprocess', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name };
+          }
+          if (frame.phase === 'start') {
+            const previous = [...state.jobs, ...state.inheritedJobs].find(job => job.coprocess);
+            if (previous) await this.#diagnostic(`warning: execute_coproc: coproc [${previous.id}:${previous.coprocess!.name}] still exists\n`);
+            frame.child = this.#forkCoprocess(frame); frame.phase = 'array';
+            return { kind: 'before-coprocess-array', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name };
+          }
+          const job = state.jobs.find(job => job.id === frame.child)!, coprocess = job.coprocess!;
+          if (frame.phase === 'array' || frame.phase === 'read' || frame.phase === 'write') {
+            const phase = frame.phase, target = await this.#resolveNameref(coprocess.name, state.variables, false, false, true);
+            frame.phase = phase === 'array' ? 'read' : phase === 'read' ? 'write' : 'pid';
+            if (typeof target !== 'string' || !identifier(target)) {
+              await this.#diagnostic(joinValues(['`', target ?? coprocess.name, "': not a valid identifier\n"])); frame.phase = 'finish';
+            } else {
+              const global = state.namerefs.includes(target) && readVariable(state.variables, target, amount => this.#patternWork(amount)) !== undefined;
+              if (this.#readonlyAttribute(target, global)) {
+                await this.#diagnostic(`${target}: readonly variable\n`); frame.phase = 'finish';
+              } else {
+                if (phase === 'array' && !global && state.namerefs.includes(target)) {
+                  this.#setNameref(target, false);
+                  await this.#diagnostic(`warning: ${target}: removing nameref attribute\n`);
+                }
+                const variables = global ? this.#globalVariables() : state.variables;
+                if (phase === 'array') this.#writeVariable(variables, target, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
+                else this.#writeElement(variables, target, phase === 'read' ? '0' : '1', String(phase === 'read' ? coprocess.read : coprocess.write), 'indexed', amount => this.#patternWork(amount));
+                if (global) this.#writeGlobal(target, variables[target]!);
+              }
+            }
+            return { kind: frame.phase === 'read' || frame.phase === 'write' ? 'before-coprocess-array' : 'before-coprocess-pid', sequence: ++this.#state.sequence, offset: command.offset, name: frame.phase === 'read' || frame.phase === 'write' ? coprocess.name : coprocess.name + '_PID' };
+          }
+          if (frame.phase === 'pid') {
+            const binding = await this.#binding(frame, coprocess.name + '_PID', state.variables);
+            if (binding && 'sequence' in binding) return binding;
+            frame.phase = 'finish';
+            if (!binding) await this.#diagnostic(`${coprocess.name}_PID: invalid variable reference\n`);
+            else if (this.#readonlyAttribute(binding.name, false, binding.local)) await this.#diagnostic(`${binding.name}: readonly variable\n`);
+            else if (binding.key !== null) {
+              const local = binding.local === undefined ? undefined : state.frames[binding.local];
+              const variables = local && 'locals' in local ? { [binding.name]: local.locals[binding.name]!.value ?? { kind: 'unset' as const } } : state.variables;
+              this.#writeElement(variables, binding.name, binding.key, frame.child!, binding.arrayKind!, amount => this.#patternWork(amount));
+              this.#writeVariable(state.variables, binding.name, variables[binding.name]!, amount => this.#patternWork(amount));
+            } else this.#writeVariable(state.variables, binding.name, frame.child!, amount => this.#patternWork(amount));
+          }
+          coprocess.ready = true; state.frames.pop(); state.status = negate ? 1 : 0;
+          return this.#completed(frame);
+        }
+        if (frame.kind === 'arithmetic-reference'  || frame.kind === 'indirect-reference' || frame.kind === 'binding-reference') {
           if (frame.phase === 'expand') {
             const parsed = this.#program[frame.reference]!.lists[0]!.commands[0]!;
             if (parsed.kind !== 'simple') throw new Error('Invalid arithmetic subscript source');
@@ -1864,7 +1966,7 @@ export class DurableExecution {
                 await this.#diagnostic(target === name ? `${builtin}: ${name}: nameref variable self references not allowed\n` : joinValues([builtin, ': `', target, "': invalid variable name for name reference\n"]));
                 frame.status = 1; frame.index++; frame.phase = 'next'; continue;
               }
-              if (target === name) await this.#diagnostic(`${builtin}: warning: ${name}: circular name reference\n`);
+              if (target === name) await this.#diagnostic(`${builtin}: warning: ${name}: circular name reference\nwarning: ${name}: circular name reference\n`);
             }
             const current = variables[name];
             if (frame.arrayKind && isArrayVariable(current) && current.kind !== frame.arrayKind) {
@@ -2978,7 +3080,7 @@ export class DurableExecution {
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             }
-          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'indirect-reference' && parent.kind !== 'binding-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target' && parent.kind !== 'wait-target') throw new Error("Invalid expansion owner");
+          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "coproc" && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "select" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'declaration-operand' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'indirect-reference' && parent.kind !== 'binding-reference' && parent.kind !== 'read-target' && parent.kind !== 'descriptor-target' && parent.kind !== 'wait-target') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
             if (frame.phase === 'expand') {
@@ -3074,6 +3176,7 @@ export class DurableExecution {
               if (frame.binding) (parent.assignmentTargets ??= []).push({ word: frame.word, name, ...(frame.binding?.local !== undefined ? { local: frame.binding.local } : {}) });
               if (parent.args.length === 0) this.#autoexport(name);
             }
+            else if (parent.kind === 'coproc') parent.name = joinValues(frame.fields);
             else if (parent.kind === "simple") parent.args.push(...frame.fields);
             if (parent.kind === "simple" || parent.kind === "for" || parent.kind === "select") parent.word++;
             state.frames.pop();
@@ -3897,7 +4000,7 @@ export class DurableExecution {
         }
         if (frame.kind === 'background' || frame.kind === 'pipeline' && command.kind === 'pipeline') {
           if (frame.phase === 'body') {
-            if (frame.kind === 'pipeline' || frame.foreground || frame.substitution || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
+            if (frame.kind === 'pipeline' || frame.foreground || frame.substitution || frame.coprocess || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
               const event = this.#startExitTrap(); if (event) return event;
             }
             frame.phase = 'leave';
@@ -3978,6 +4081,7 @@ export class DurableExecution {
             state.functions = { ...state.functions }; state.exportedFunctions = [...state.exportedFunctions]; state.readonlyFunctions = [...state.readonlyFunctions];
             state.positional = [...state.positional];
             state.fds = { ...state.fds };
+            for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) { delete state.fds[String(job.coprocess.read)]; delete state.fds[String(job.coprocess.write)]; }
             state.inheritedTraps ??= state.traps;
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
@@ -5140,6 +5244,9 @@ export class DurableExecution {
               env['BASH_FUNC_' + name + '%%'] = formatShell({ name: null, body: state.functions[name]! }, this.#program, amount => this.#patternWork(amount));
             }
             const fds = { ...state.fds };
+            if (frame.exec || typeof name !== 'string' || !hostedBuiltinNames.has(name)) for (const job of [...state.jobs, ...state.inheritedJobs]) if (job.coprocess) {
+              delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)];
+            }
             if (frame.exec || typeof name === 'string' && !hostedBuiltinNames.has(name)) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
               if (change.backup !== null) delete fds[String(change.backup)];
             }
@@ -5991,6 +6098,69 @@ export class DurableExecution {
     this.#resetCurrentJobs(environment);
   }
 
+  #forkCoprocess(frame: Extract<Frame, { kind: 'coproc' }>): string {
+    const state = this.#task;
+    if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
+    if (state.jobs.length + state.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
+    if (!this.#state.limits.maxPipelineBytes) throw new Error('Invalid pipe capacity');
+    const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+    if (command.kind !== 'coproc' || typeof frame.name !== 'string') throw new Error('Invalid coprocess body');
+    const occupied = new Set(Object.keys(state.fds).map(Number)), slots: number[] = [];
+    for (let pair = 0; pair < 2; pair++) {
+      const ends: number[] = [];
+      for (let end = 0; end < 2; end++) {
+        let fd = 0; while (occupied.has(fd)) { this.#patternWork(1); fd++; }
+        occupied.add(fd); ends.push(fd);
+      }
+      for (const fd of ends) {
+        let high = 63; while (high >= 0 && occupied.has(high)) { this.#patternWork(1); high--; }
+        if (high < 0) high = fd;
+        else { occupied.delete(fd); occupied.add(high); }
+        slots.push(high);
+      }
+    }
+    const id = String(this.#state.nextTask++), output = 'p' + this.#state.nextPipe++, input = 'p' + this.#state.nextPipe++;
+    const saved = structuredClone(this.#environment());
+    const fds: Record<string, string> = { ...saved.fds, '0': input + ':r', '1': output + ':w' };
+    for (const pipe of [output, input]) {
+      this.#state.pipes[pipe] = createPipe(this.#state.limits.maxPipelineBytes!);
+      const stat = this.#streamStat();
+      this.#state.descriptions[pipe + ':r'] = { kind: 'pipe', pipe, mode: 'r', stat };
+      this.#state.descriptions[pipe + ':w'] = { kind: 'pipe', pipe, mode: 'w', stat };
+      this.#state.retainedPipes.push(pipe);
+    }
+    for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
+    const endpoints: string[] = [];
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
+      const description = this.#state.descriptions[descriptor];
+      if (description?.kind !== 'pipe') continue;
+      if (descriptor !== input + ':r' && descriptor !== output + ':w') retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+      endpoints.push(descriptor);
+    }
+    const frames = structuredClone(state.frames), scope = frames.length - 1;
+    for (const inherited of frames) {
+      if (inherited.kind === 'redirect') inherited.resources = [];
+      if (inherited.kind === 'and-or') delete inherited.processes;
+    }
+    const localOptions = this.#localOptionScope()?.localOptions;
+    const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
+    const group = saved.jobControl ? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
+    frames[scope] = { kind: 'background', coprocess: true, group, script: frame.script, list: frame.list, command: frame.command, phase: 'body', saved,
+      locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
+    frames.push({ kind: 'script', script: command.body, list: 0 });
+    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null,
+      fds, status: state.status, frames, signals: [], childSignals: 0, writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
+    for (const job of [...state.jobs, ...state.inheritedJobs]) delete job.coprocess;
+    state.jobs.push({ id, script: frame.script, list: frame.list, command: frame.command, coprocess: { name: frame.name, read: slots[0]!, write: slots[3]!, ready: false },
+      number: [...state.inheritedJobs, ...state.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1,
+      controlled: state.jobControl, listed: true, notified: false, status: null, completed: null });
+    state.lastBackground = id;
+    state.fds[String(slots[0])] = output + ':r'; state.fds[String(slots[3])] = input + ':w';
+    this.#state.retainedEndpoints.push({ owner: this.#taskId, descriptor: output + ':r' }, { owner: this.#taskId, descriptor: input + ':w' });
+    this.#resetCurrentJobs(state); this.#notify(); return id;
+  }
+
   #forkProcess(frame: Extract<Frame, { kind: 'process-start' }>): { child: string; fd: number } {
     const state = this.#task;
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
@@ -6013,6 +6183,7 @@ export class DurableExecution {
     this.#state.retainedPipes.push(pipe);
     const endpoint = pipe + (frame.mode === 'r' ? ':w' : ':r');
     fds[frame.mode === 'r' ? '1' : '0'] = endpoint;
+    for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
     const endpoints: string[] = [];
     for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
@@ -6067,7 +6238,8 @@ export class DurableExecution {
     const list = this.#program[frame.script]!.lists[frame.list]!, command = list.commands[frame.command]!;
     const processes = (foreground || list.commands.length === 1) && command.kind === 'pipeline' ? command.stages.map(() => ({ id: String(this.#state.nextTask++), status: null })) : undefined;
     const saved = structuredClone(this.#environment());
-    const fds = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
+    const fds: Record<string, string> = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
+    for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
     const endpoints: string[] = [];
     for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
@@ -6118,6 +6290,7 @@ export class DurableExecution {
     const input = frame.index === 0 ? null : frame.pipes[frame.index - 1]! + ':r';
     const output = frame.index === frame.pipes.length ? null : frame.pipes[frame.index]! + ':w';
     const fds = { ...saved.fds }; if (input) fds['0'] = input; if (output) fds['1'] = output;
+    for (const job of [...saved.jobs, ...saved.inheritedJobs]) if (job.coprocess) { delete fds[String(job.coprocess.read)]; delete fds[String(job.coprocess.write)]; }
     const endpoints: string[] = [];
     for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];

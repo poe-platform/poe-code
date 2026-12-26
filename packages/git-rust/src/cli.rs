@@ -1980,12 +1980,16 @@ pub fn execute_git_cli_with_input(
             let mut line_count = None;
             let mut tag_format = None;
             let mut points_at: Option<&str> = None;
-            let mut tag_contains: Option<&str> = None;
+            let mut tag_contains = std::collections::HashSet::new();
+            let mut tag_no_contains = std::collections::HashSet::new();
+            let mut tag_merged = std::collections::HashSet::new();
+            let mut tag_no_merged = std::collections::HashSet::new();
             let mut patterns = Vec::new();
             let mut sort_keys = Vec::new();
             let mut ti = 0;
             while ti < sub_args.len() {
                 let arg = sub_args[ti];
+                let (option, value) = arg.split_once('=').map_or((arg, None), |(name, value)| (name, Some(value)));
                 if arg == "-n" {
                     line_count = Some(1);
                 } else if let Some(count) = arg.strip_prefix("-n") {
@@ -1993,18 +1997,42 @@ pub fn execute_git_cli_with_input(
                         Ok(count) => line_count = Some(count),
                         Err(_) => return CliResult::err(129, format!("error: invalid tag line count '{count}'\n")),
                     }
-                } else if matches!(arg, "--contains" | "--points-at") {
-                    let mut rev = "HEAD";
-                    if ti + 1 < sub_args.len() && !sub_args[ti + 1].starts_with('-') {
+                } else if matches!(option, "--contains" | "--no-contains" | "--merged" | "--no-merged" | "--points-at") {
+                    let rev = if let Some(value) = value {
+                        value
+                    } else if ti + 1 < sub_args.len() && !sub_args[ti + 1].starts_with('-') {
                         ti += 1;
-                        rev = sub_args[ti];
+                        sub_args[ti]
+                    } else {
+                        "HEAD"
+                    };
+                    if option == "--points-at" {
+                        points_at = Some(rev);
+                    } else {
+                        let merged = matches!(option, "--merged" | "--no-merged");
+                        let oid = match crate::cli_history::resolve_commit(fs, &gitdir, rev) {
+                            Ok(oid) => oid,
+                            Err(_) => return if merged {
+                                CliResult::err(128, format!("fatal: malformed object name {rev}\n"))
+                            } else {
+                                CliResult::err(129, format!("error: malformed object name {rev}\n"))
+                            },
+                        };
+                        let selected = match option {
+                            "--contains" => &mut tag_contains,
+                            "--no-contains" => &mut tag_no_contains,
+                            "--merged" => &mut tag_merged,
+                            _ => &mut tag_no_merged,
+                        };
+                        if merged {
+                            match crate::commands::plumbing::log(fs, &gitdir, Some(&oid), None, None, None, false, false) {
+                                Ok(history) => selected.extend(history.into_iter().map(|commit| commit.oid)),
+                                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                            }
+                        } else {
+                            selected.insert(oid);
+                        }
                     }
-                    if arg == "--contains" { tag_contains = Some(rev); }
-                    else { points_at = Some(rev); }
-                } else if let Some(rev) = arg.strip_prefix("--contains=") {
-                    tag_contains = Some(rev);
-                } else if let Some(rev) = arg.strip_prefix("--points-at=") {
-                    points_at = Some(rev);
                 } else if arg == "--format" {
                     ti += 1;
                     let Some(value) = sub_args.get(ti) else {
@@ -2021,7 +2049,8 @@ pub fn execute_git_cli_with_input(
                 } else if !arg.starts_with('-') { patterns.push(arg); }
                 ti += 1;
             }
-            if sub_args.is_empty() || list_flag || line_count.is_some() || tag_format.is_some() || points_at.is_some() || tag_contains.is_some() {
+            let ancestry_filter = !tag_contains.is_empty() || !tag_no_contains.is_empty() || !tag_merged.is_empty() || !tag_no_merged.is_empty();
+            if sub_args.is_empty() || list_flag || line_count.is_some() || tag_format.is_some() || points_at.is_some() || ancestry_filter {
                 let tag_format = match tag_format.map(crate::cli_refs::parse_format).transpose() {
                     Ok(format) => format,
                     Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
@@ -2036,7 +2065,6 @@ pub fn execute_git_cli_with_input(
                     return CliResult::err(128, format!("fatal: {}\n", e.message));
                 }
                 let pa_oid = points_at.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
-                let tc_oid = tag_contains.and_then(|r| crate::cli_history::resolve(fs, &gitdir, r).ok());
                 let mut out = Vec::new();
                 for full_ref in tags {
                     let t = full_ref.strip_prefix("refs/tags/").unwrap();
@@ -2053,10 +2081,23 @@ pub fn execute_git_cli_with_input(
                     {
                         continue;
                     }
-                    if let Some(ref c_id) = tc_oid {
-                        let hist = crate::commands::plumbing::log(fs, &gitdir, Some(&target_oid), None, None, None, false, false).unwrap_or_default();
-                        if !hist.iter().any(|c| &c.oid == c_id) {
+                    if ancestry_filter {
+                        let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, &raw_oid) else {
                             continue;
+                        };
+                        if (!tag_merged.is_empty() && !tag_merged.contains(&commit_oid)) || tag_no_merged.contains(&commit_oid) {
+                            continue;
+                        }
+                        if !tag_contains.is_empty() || !tag_no_contains.is_empty() {
+                            let history = match crate::commands::plumbing::log(fs, &gitdir, Some(&commit_oid), None, None, None, false, false) {
+                                Ok(history) => history,
+                                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                            };
+                            if (!tag_contains.is_empty() && !history.iter().any(|c| tag_contains.contains(&c.oid)))
+                                || history.iter().any(|c| tag_no_contains.contains(&c.oid))
+                            {
+                                continue;
+                            }
                         }
                     }
                     if let Some(ref format) = tag_format {

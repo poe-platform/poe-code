@@ -7609,3 +7609,64 @@ wait-publication caching and repeated trailing separators. These are covered by
 **86 focused tests**, now passing; final full-suite, fresh-process and publication
 verification follows before claiming delivery. Snapshot format **155** is pending.
 The 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.
+
+### Ignore filters and replacement interpretation verified (2026-12-26)
+
+Ignore-filter commit **1a05394102** reached remote main as
+**5729fdca7ad705e44466e9881edd3baa2dd8b7b6**. Its package tree and remote ancestry
+were verified, and the delivery checkout was removed. Format **155** retains
+cached `GLOBIGNORE` patterns, including variable-refresh behavior, dotglob changes,
+function restoration, child isolation and per-expansion selection. Native
+comparisons also corrected trailing separator collapse before filtering without
+changing a globstar's retained directory prefix.
+
+**4,967 package tests**, lint, both type checks and build passed. Twelve scenarios
+passed **477 fresh Node restarts**. Publisher **51894291911 succeeded**, releasing
+**0.0.216**. The downloaded 65-member archive passed SHA-512 verification:
+`U1PLITwwWyO5kMk1/EnFcWMh3BKa8u3mUWgxGrq6nZU9GLAJX8fdxoQZaOuhF9ABLRKaJQ2tgmxQ+z+dLhv6Jg==`.
+Fresh-cache installation passed **227 installed tests**, seven background-recovery
+scenarios and the twelve ignore-filter scenarios across another **477 Node
+restarts**. Root **51894291980 passed**. The installed consumer was removed.
+
+Replacement-option commit **77ce23ac45** reached remote main as
+**c73f9bf802b766a75cfd7c99b6d912b2e5945b74**, with package-tree equality and remote
+ancestry verified. Its delivery checkout was removed. Format **156** saves
+`patsub_replacement` in every shell environment and uses the existing expansion
+mode to retain literal versus matched-text-reference interpretation. Signal
+changes cannot reinterpret a prepared replacement; quotes, expanded backslashes,
+raw bytes, arrays and child scopes retain Bash's behavior.
+
+**4,987 package tests**, lint, both type checks and build passed. Seven scenarios
+passed **217 fresh Node restarts**. Publisher **51894844549 succeeded**, releasing
+**0.0.217**. The downloaded 65-member archive passed SHA-512 verification:
+`ZieM3E16TxVjsFhzfUj9uFGIMQPGkKq67kNUHcCVNH5sIKME8qTo2porC5BG59DNMNyKh91sHu2qvU/T8RFjhA==`.
+Fresh-cache installation passed **152 installed tests**, seven background-recovery
+scenarios and the seven replacement scenarios across another **217 Node
+restarts**. Root **51894844545** and Pages **51894844428 passed**. No consumer pin
+changed. The package remains standalone, and the 96-hour goal remains active.
+
+Next validated gap: a 1,804-case native replacement comparison found **47
+mismatches**, all in empty suffix-match admission; a separate 1,804-case direct
+pattern comparison found **67 mismatches** around ordinary stars preceding
+extended groups. Added uncommitted `src/extended-admission.test.ts`: five compact
+recorded scripts, uninterrupted and restored after every event, produce **10
+failing tests**. Production code has not yet changed for this follow-up. The
+published suite results above do not include these new failing regressions.
+
+Do not fix this by simply admitting every mathematically empty match or rejecting
+all empty suffixes. Bash's replacement engine first checks an anchored admission
+pattern (`*` before a suffix pattern, without adding a trailing `*`). Its ordinary
+star scanner has special behavior before extended groups at the input endpoint.
+For example, `@()` matches an empty string, `*@()*` does not, and `*!(a)b` can
+match an empty string. The existing endpoint-set matcher treats stars uniformly,
+so adding only a replacement precheck with that matcher will not fix the gap.
+Preserve explicit stacks, bounded work, quoting, byte/locale behavior and selected
+replacement interpretation while correcting these semantics.
+
+Temporary audit inputs/results are `out/durable-pattern-audit.{json,log}` and
+`out/durable-match-audit.{json,log}`, with their generating Python/Node scripts.
+Exact Bash 5.2 reference routines were read from the GNU source archive into
+`out/durable-reference-52-{subst,sm_loop,gmisc}.c`; use them to understand behavior,
+not as code to copy into the MIT package. Earlier GitHub mirrors were older and
+should not be used as the version authority. Purge references and audit data when
+this follow-up is complete. Continue through at least **2026-12-28 04:51:24 UTC**.

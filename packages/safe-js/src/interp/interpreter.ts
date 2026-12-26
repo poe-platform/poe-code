@@ -3384,7 +3384,7 @@ async function evaluateMemberUpdateExpression(
   }
 
   return evaluateMemberAccess(node.argument, context, async member => {
-    if (member.kind === "nullish" || member.object === null || member.object === undefined) {
+    if (member.kind === "nullish" || (member.superReceiver === undefined && (member.object === null || member.object === undefined))) {
       throw new TypeError("Cannot update properties of null or undefined.");
     }
     const property = member.privateName === undefined ? await toPropertyKey(member.property, context.budget, createCoercionContext(context)) : undefined;
@@ -3410,7 +3410,7 @@ async function evaluateMemberExpression(
   context: EvaluationContext
 ): Promise<EvaluationResult> {
   return evaluateMemberAccess(node, context, async (member) => {
-    if (member.kind === "nullish" || member.object === null || member.object === undefined) {
+    if (member.kind === "nullish" || (member.superReceiver === undefined && (member.object === null || member.object === undefined))) {
       if (member.kind === "nullish") return { kind: "normal", hasValue: true, value: undefined, optionalChainShortCircuited: true };
       throw new TypeError("Cannot read properties of null or undefined.");
     }
@@ -3449,6 +3449,7 @@ function getPropertyValue(
   context: EvaluationContext,
   receiver: SandboxValue = target
 ): SandboxValue | Promise<SandboxValue> {
+  if (target === null || target === undefined) throw new TypeError("Cannot read properties of null or undefined.");
   if (isGuestHostObject(target)) {
     const key = typeof property === "symbol" ? property : String(property);
     const own = getHostObjectOwnMember(target, key);
@@ -3754,7 +3755,10 @@ async function evaluateMemberAccess(
   const superReceiver = restored?.kind === "member" && Object.hasOwn(restored, "superReceiver")
     ? { value: restored.superReceiver }
     : node.object.type === "Super" ? { value: context.scope.lookupThis() } : undefined;
-  const object = restored?.kind === "member" ? { kind: "normal" as const, value: restored.object }
+  // Computed super references capture this before the key, and the base afterward.
+  const deferredSuperBase = node.object.type === "Super" && node.computed;
+  const object = deferredSuperBase ? {kind: "normal" as const, value: undefined}
+    : restored?.kind === "member" ? { kind: "normal" as const, value: restored.object }
     : await evaluateNode(node.object, context);
   if (object.kind !== "normal") return object;
 
@@ -3767,20 +3771,26 @@ async function evaluateMemberAccess(
     return consume({ kind: "resolved", object: object.value, property: undefined,
       privateName: context.scope.resolvePrivateName(node.property.name) });
 
+  let base = object.value;
   let property: SandboxValue;
   if (node.computed && context.generatorYield !== undefined && node.nodeId !== undefined) {
     const state = { kind: "member" as const, object: object.value,
       ...(superReceiver === undefined ? {} : { superReceiver: superReceiver.value }) };
     context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]]) };
   }
-  const release = retainValues(context.budget, () => [object.value, property]);
+  const release = retainValues(context.budget, () => [base, property]);
   try {
     const result = node.computed
       ? await evaluateNode(node.property, context)
       : { kind: "normal" as const, value: getStaticPropertyName(node.property) };
     if (result.kind !== "normal") return result;
     property = result.value;
-    return await consume({ kind: "resolved", object: object.value, property,
+    if (deferredSuperBase) {
+      const evaluated = await evaluateNode(node.object, context);
+      if (evaluated.kind !== "normal") return evaluated;
+      base = evaluated.value;
+    }
+    return await consume({ kind: "resolved", object: base, property,
       ...(superReceiver === undefined ? {} : { superReceiver }) });
   } finally {
     release();
@@ -3841,7 +3851,7 @@ async function evaluateMemberCallExpression(
   }
 
   return evaluateMemberAccess(node.callee, context, async reference => {
-    if (reference.kind === "nullish" || reference.object === null || reference.object === undefined) {
+    if (reference.kind === "nullish" || (reference.superReceiver === undefined && (reference.object === null || reference.object === undefined))) {
       if (reference.kind === "nullish") {
         if (!node.continuesOptionalChain)
           return evaluateResolvedCallExpression(node, undefined, context);

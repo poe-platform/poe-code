@@ -106,7 +106,7 @@ function* formulaSteps(bytes: Uint8Array, context: Omit<BiffFormulaContext, Extr
     // NAME and self-SUPBOOK NameX select an object by index. Their optional
     // display sheet must not select a different lexical definition.
     const sheet = context.nameSheets === undefined ? fallbackSheet : context.nameSheets[index - 1];
-    if (sheet !== undefined) return "'" + sheet.split("'").join("''") + "'!" + name;
+    if (sheet !== undefined) return quoteFormulaString(sheet, "'", gnumericGrammar) + "!" + name;
     if (context.globalNameDefinition) return name;
     if (context.nameSheets !== undefined) for (let at = 0; at < context.names.length; at++) {
       const other = context.names[at]!;
@@ -345,7 +345,7 @@ function* formulaSteps(bytes: Uint8Array, context: Omit<BiffFormulaContext, Extr
       const ref = token === 0x3a ? reference(offset, relative) : area(offset, relative);
       offset += context.revision >= 8 ? token === 0x3a ? 4 : 8 : token === 0x3a ? 3 : 6;
       const endpoints = sheet === null ? [] : typeof sheet === "string" ? [sheet] : sheet;
-      const qualifier = endpoints.map(name => external ? quoteFormulaString(name, "'", gnumericGrammar) : "'" + name.split("'").join("''") + "'").join(":");
+      const qualifier = endpoints.map(name => quoteFormulaString(name, "'", gnumericGrammar)).join(":");
       push((external ? "[" + quoteFormulaString(external.workbook, "'", gnumericGrammar) + "]" : "") + (qualifier ? qualifier + "!" : "") + ref);
     } else if (token === 0x26 || token === 0x27 || token === 0x28) {
       const size = context.revision === 2 ? 4 : 6;

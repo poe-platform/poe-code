@@ -1,0 +1,14 @@
+{
+  "producers": {
+    "native-biff8.xls": "Gnumeric 1.12.61 / GOffice 0.10.61",
+    "native-biff7.xls": "Gnumeric 1.12.56 / GOffice 0.10.56, re-export of native-biff8.xls",
+    "native-dsf.xls": "Gnumeric 1.12.56 / GOffice 0.10.56, re-export of native-biff8.xls",
+    "native.gnumeric": "Gnumeric 1.12.56 canonical XML from native-biff8.xls, compressed with gzip"
+  },
+  "verification": "Gnumeric 1.12.56 recalculates all three fixtures to 10. Changing only O'Brien!A1 to 8 in its canonical XML produces 14.",
+  "command": "ssconvert -I Gnumeric_Excel:excel -T Gnumeric_stf:stf_csv --recalc input.xls output.csv",
+  "exitCode": 0,
+  "stderr": "",
+  "csv": "10\n",
+  "updatedSource": { "sheet": "O'Brien", "cell": "A1", "value": 8, "csv": "14\n" }
+}

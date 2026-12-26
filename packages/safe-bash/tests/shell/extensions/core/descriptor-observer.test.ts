@@ -61,7 +61,6 @@ for (const script of ["observefd >out", "observefd >>out", "observefd 3>out 1>&3
 }
 
 test("observer captures the retained descriptor across rename without pathname stat or reopen", async context => {
-  let metadataCalls = 0;
   const backing = createMemoryFuseFileSystem();
   let opens = 0;
   let stats = 0;
@@ -70,7 +69,7 @@ test("observer captures the retained descriptor across rename without pathname s
   const fs = override(core, {
     async create(...args) { opens++; return core.create!(...args); },
     async open(...args) { opens++; return core.open(...args); },
-    async fileInfo(...args) { if (metadataCalls++ === 0) return core.fileInfo!(...args); stats++; return core.fileInfo!(...args); },
+    async fileInfo(...args) { stats++; return core.fileInfo!(...args); },
     async release(...args) { closes++; await core.release(...args); },
     async lookup(...args) {
       assert.equal(opens, 0, "descriptor observation must not resolve a pathname");
@@ -177,7 +176,6 @@ for (const reason of [false, 0, "", null]) test(`observer forwards falsey local 
 });
 
 test("release cancels and joins admitted metadata observation but retains output admission", async context => {
-  let metadataCalls = 0;
   const backing = createMemoryFuseFileSystem();
   const entered = deferred(), releaseStat = deferred();
   let observer!: Observer;
@@ -195,7 +193,7 @@ test("release cancels and joins admitted metadata observation but retains output
     await Promise.all([rejected, releasing]);
     await invocation.stdout.write(Uint8Array.of(1));
     return 0;
-  }, override(backing, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fileInfo!(ino, handle, options); entered.resolve(); await releaseStat.promise; options?.signal?.throwIfAborted(); return backing.fileInfo!(ino, handle, options); },
+  }, override(backing, { async fileInfo(ino, handle, options) { entered.resolve(); await releaseStat.promise; options?.signal?.throwIfAborted(); return backing.fileInfo!(ino, handle, options); },
     async release(ino, handle) { closes++; await backing.release(ino, handle); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd >out");
@@ -204,7 +202,6 @@ test("release cancels and joins admitted metadata observation but retains output
 });
 
 for (const timeoutMs of [0, -1, NaN, Infinity, -Infinity]) test(`wait rejects invalid timeout ${String(timeoutMs)} before provider observation`, async context => {
-  let metadataCalls = 0;
   const backing = createMemoryFuseFileSystem();
   let stats = 0;
   const subject = setup(async invocation => {
@@ -213,7 +210,7 @@ for (const timeoutMs of [0, -1, NaN, Infinity, -Infinity]) test(`wait rejects in
     assert.equal(stats, 0);
     await observer.release();
     return 0;
-  }, override(backing, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fileInfo!(ino, handle, options); stats++; return backing.fileInfo!(ino, handle, options); } }));
+  }, override(backing, { async fileInfo(ino, handle, options) { stats++; return backing.fileInfo!(ino, handle, options); } }));
   context.after(() => subject.shell.dispose());
   const result = await subject.shell.exec("observefd >out");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -240,7 +237,6 @@ test("wait captures caller option getters once", async context => {
 });
 
 for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reason)} outranks late metadata failure and drains before close`, async context => {
-  let metadataCalls = 0;
   const backing = createMemoryFuseFileSystem();
   const entered = deferred(), releaseStat = deferred();
   const controller = new AbortController();
@@ -250,7 +246,7 @@ for (const reason of [false, 0, "", null]) test(`root cancellation ${String(reas
     const observer = observe(invocation.input, 1);
     await observer.probeRead();
     return 0;
-  }, override(backing, { async fileInfo(ino, handle, options) { if (metadataCalls++ === 0) return backing.fileInfo!(ino, handle, options); entered.resolve(); await releaseStat.promise; throw new Error("late metadata failure"); },
+  }, override(backing, { async fileInfo() { entered.resolve(); await releaseStat.promise; throw new Error("late metadata failure"); },
     async release(ino, handle) { closes++; await backing.release(ino, handle); } }));
   context.after(() => subject.shell.dispose());
   const execution = subject.shell.exec("observefd >out", { signal: controller.signal });

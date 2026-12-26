@@ -3059,14 +3059,13 @@ fn try_eval_jq_builtin(
             };
             return Ok(Some(vec![value]));
         }
-        "atan" | "cos" | "log2" | "sin" => {
+        "atan" | "cos" | "log2" => {
             let JVal::Number(n, _) = input else {
                 return Err(format!("{} number required", jq_generator::describe(input)).into());
             };
             let result = match s {
                 "atan" => n.atan(),
                 "cos" => n.cos(),
-                "sin" => n.sin(),
                 _ => n.log2(),
             };
             return Ok(Some(vec![JVal::Number(result, None)]));

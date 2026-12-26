@@ -11,7 +11,7 @@ test("published svgo supports formatting, data URIs and quiet file statistics", 
   t.after(() => shell.dispose());
   const version = await shell.exec("svgo --version --no-color");
   assert.equal(version.exitCode, 0, version.stderr);
-  assert.equal(version.stdout, "4.0.0\n");
+  assert.equal(version.stdout, "4.1.0\n");
   const formatted = await shell.exec("svgo -s 'data:image/svg+xml,%3Csvg%3E%3Ctext%3EHi%3C%2Ftext%3E%3C%2Fsvg%3E' --pretty --indent 20 --eol crlf --final-newline -p 20");
   assert.equal(formatted.exitCode, 0, formatted.stderr);
   assert.equal(formatted.stdout, '<svg>\r\n' + ' '.repeat(20) + '<text>Hi</text>\r\n</svg>\r\n');

@@ -3,17 +3,82 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
-import { createDfCommand } from "./index.js";
+import { createDfCommand, type DfCommandsOptions } from "./index.js";
 
-async function run(fs: CommandContext["fs"], maxVisitedEntries: number) {
+async function run(fs: CommandContext["fs"], maxVisitedEntries: number, args = ["--output=source,iused"], mounts?: DfCommandsOptions["mounts"]) {
   let stdout = "", stderr = "";
-  const result = await createDfCommand({ limits: { maxVisitedEntries } }).execute({
-    command: "df", args: createCommandArguments(["--output=source,iused"]).args,
-    cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+  const result = await createDfCommand({ mounts, limits: { maxVisitedEntries } }).execute({
+    command: "df", args: createCommandArguments(args).args,
+    cwd: "/", env: { LC_ALL: "C" }, fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   return { ...result, stdout, stderr };
+}
+
+const configuredMounts = [{ source: "custom", fstype: "vfs", target: "/", totalBytes: 8192,
+  usedBytes: 1024, totalInodes: 10, usedInodes: 2 }];
+
+for (const files of [0, 1000]) {
+  test(`df skips usage enumeration for static columns with ${files} unrelated files`, async (t) => {
+    const base = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(base, "/tmp");
+      for (let index = 0; index < files; index++) await writeFuseFile(base, `/file${index}`, new Uint8Array(1));
+      for (const [args, defaultOutput, configuredOutput] of [
+        [["--output=source", "/"], "Filesystem\nsandbox-vfs\n", "Filesystem\ncustom\n"],
+        [["--output=fstype", "/"], "Type\nvfs\n", "Type\nvfs\n"],
+        [["--output=size", "/"], "1K-blocks\n  1048576\n", "1K-blocks\n        8\n"],
+        [["--output=itotal", "/"], " Inodes\n1048576\n", "Inodes\n    10\n"],
+        [["--output=file,target", "/"], "File Mounted on\n/    /\n", "File Mounted on\n/    /\n"],
+        [["--total", "--output=size"], "1K-blocks\n  1048576\n   262144\n  1310720\n", "1K-blocks\n        8\n        8\n"],
+      ] as const) {
+        for (const mounts of [undefined, configuredMounts]) {
+          await t.test(`${args.join(" ")} (${mounts ? "configured" : "default"} mounts)`, async () => {
+            const observed = paged(base);
+            for (const cap of [4, Infinity]) {
+              assert.deepEqual(await run(observed.fs, cap, [...args], mounts), {
+                exitCode: 0, stdout: mounts ? configuredOutput : defaultOutput, stderr: "",
+              });
+            }
+            assert.deepEqual(observed.reads, []);
+            assert.deepEqual(observed.opened, []);
+            assert.deepEqual(observed.closed, []);
+          });
+        }
+      }
+    } finally { await base.destroy(); }
+  });
+}
+
+for (const args of [
+  [], ["--output"], ["-i"], ["-T"], ["-P"],
+  ...["used", "avail", "pcent", "iused", "iavail", "ipcent"].map(field => [`--output=source,${field}`, "/"]),
+]) {
+  test(`df retains traversal caps and directory cleanup for usage columns: ${args.join(" ")}`, async () => {
+    const base = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(base, "/tmp");
+      const empty = paged(base);
+      assert.equal((await run(empty.fs, 4, args)).exitCode, 0);
+      assert.ok(empty.reads.length > 0);
+      assert.deepEqual(empty.closed, empty.opened);
+      for (let index = 0; index < 1000; index++) await writeFuseFile(base, `/file${index}`, new Uint8Array(1));
+      const observed = paged(base);
+      assert.deepEqual(await run(observed.fs, 4, args), {
+        exitCode: 1, stdout: "", stderr: "df: visited entry budget exceeded\n",
+      });
+      assert.ok(observed.reads.length > 0);
+      assert.deepEqual(observed.closed, observed.opened);
+      const configured = paged(base);
+      const result = await run(configured.fs, 4, args, configuredMounts);
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.match(result.stdout, /custom/);
+      assert.deepEqual(configured.reads, []);
+      assert.deepEqual(configured.opened, []);
+    } finally { await base.destroy(); }
+  });
 }
 
 function paged(fs: CommandContext["fs"]) {

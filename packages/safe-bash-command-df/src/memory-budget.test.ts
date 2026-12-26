@@ -131,3 +131,36 @@ test("df releases table storage when cancelled during admission, before encoding
     run.assertReleased();
   } finally { await run.context.fs.destroy(); }
 });
+
+test("df static default columns retain memory admission, cancellation and output failures", async () => {
+  const command = createDfCommand({ limits: { maxVisitedEntries: 1 } });
+  const run = fixture(["--output=source", "/"]);
+  try {
+    assert.deepEqual(await command.execute(run.context), { exitCode: 0 });
+    assert.deepEqual(run.output, ["Filesystem\nsandbox-vfs\n"]);
+    assert.ok(run.reservations.length > 0);
+    run.assertReleased();
+    for (const outcome of ["memory", "cancellation", "output"] as const) {
+      const failure = fixture(["--output=source", "/"]);
+      const reason = { outcome };
+      try {
+        await assert.rejects(async () => command.execute({
+          ...failure.context,
+          memoryBudget: { reserve(bytes) {
+            if (outcome === "memory" && failure.reservations.length === 1) throw reason;
+            const release = failure.context.memoryBudget!.reserve(bytes);
+            if (outcome === "cancellation") failure.controller.abort(reason);
+            return release;
+          } },
+          stdout: { async write() {
+            assert.equal(outcome, "output", "admission refusal must precede output");
+            throw reason;
+          } },
+        }), error => error === reason);
+        assert.deepEqual(failure.output, []);
+        assert.ok(failure.reservations.length > 0);
+        failure.assertReleased();
+      } finally { await failure.context.fs.destroy(); }
+    }
+  } finally { await run.context.fs.destroy(); }
+});

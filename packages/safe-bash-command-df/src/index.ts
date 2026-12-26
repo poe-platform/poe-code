@@ -910,6 +910,19 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
       }
 
+      let activeFields: string[];
+      if (outputFields) {
+        activeFields = outputFields.length ? outputFields : [...DEFAULT_OUTPUT_FIELDS];
+      } else if (showInodes) {
+        activeFields = printType
+          ? ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "target"]
+          : ["source", "itotal", "iused", "iavail", "ipcent", "target"];
+      } else {
+        activeFields = printType
+          ? ["source", "fstype", "size", "used", "avail", "pcent", "target"]
+          : ["source", "size", "used", "avail", "pcent", "target"];
+      }
+
       const rootTotalBytes = options.totalBytes ?? 1024 * 1024 * 1024; // 1 GiB
       const rootTotalInodes = options.totalInodes ?? 1048576;
 
@@ -940,7 +953,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         },
       ];
 
-      if (!options.mounts) {
+      if (!options.mounts && activeFields.some(field => ["used", "avail", "pcent", "iused", "iavail", "ipcent"].includes(field))) {
         const budget = { remaining: limits.maxVisitedEntries };
         const mountTargets = defaultMounts.map(mount => mount.target);
         for (let index = 0; index < defaultMounts.length; index++) {
@@ -1047,19 +1060,6 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           if (scaleMode === "human-1000") return formatHuman(bytes, 1000, numeric);
           return formatBlocks(bytes, blockSize, numeric);
         };
-
-        let activeFields: string[];
-        if (outputFields) {
-          activeFields = outputFields.length ? outputFields : [...DEFAULT_OUTPUT_FIELDS];
-        } else if (showInodes) {
-          activeFields = printType
-            ? ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "target"]
-            : ["source", "itotal", "iused", "iavail", "ipcent", "target"];
-        } else {
-          activeFields = printType
-            ? ["source", "fstype", "size", "used", "avail", "pcent", "target"]
-            : ["source", "size", "used", "avail", "pcent", "target"];
-        }
 
         // Include locale grouping in numeric cells; names remain borrowed.
         // Include row arrays, cell slots and temporary numeric formatting strings.

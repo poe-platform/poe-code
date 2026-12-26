@@ -92,18 +92,19 @@ test("df checks each growing short-option cluster", async () => {
 
 for (const args of [[], ["-" + "h".repeat(64)], ["--output=source,target", "/"], ["--total", "-a"]]) {
   test(`df preserves successful output and stops at every budget refusal: ${JSON.stringify(args)}`, async () => {
-    const options = { mounts: [root, { ...root, source: "nested", target: "/nested" }] };
-    const expected = await execute(args, options);
-    let checks = 0;
-    assert.deepEqual(await execute(args, options, () => { checks++; }), expected);
-    assert.ok(checks > 1, "work must have checkpoints beyond command admission");
-    const reason = new Error("budget exhausted");
-    for (let refuseAt = 1; refuseAt <= checks; refuseAt++) {
-      let calls = 0;
-      await assert.rejects(execute(args, options, () => {
-        if (++calls === refuseAt) throw reason;
-      }), error => error === reason);
-      assert.equal(calls, refuseAt, "no checkpoints may run after refusal");
+    for (const options of [{}, { mounts: [root, { ...root, source: "nested", target: "/nested" }] }]) {
+      const expected = await execute(args, options);
+      let checks = 0;
+      assert.deepEqual(await execute(args, options, () => { checks++; }), expected);
+      assert.ok(checks > 1, "work must have checkpoints beyond command admission");
+      const reason = new Error("budget exhausted");
+      for (let refuseAt = 1; refuseAt <= checks; refuseAt++) {
+        let calls = 0;
+        await assert.rejects(execute(args, options, () => {
+          if (++calls === refuseAt) throw reason;
+        }), error => error === reason);
+        assert.equal(calls, refuseAt, "no checkpoints may run after refusal");
+      }
     }
   });
 }

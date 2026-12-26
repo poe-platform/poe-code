@@ -281,7 +281,19 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                     flush(current, blocks);
                 }
                 "ul" | "ol" => {
-                    let mut ordinal = 0;
+                    let mut ordinal = el
+                        .attrs
+                        .iter()
+                        .find(|(name, _)| name == "start")
+                        .and_then(|(_, value)| {
+                            // HTML integers accept ASCII whitespace, a sign and a decimal prefix.
+                            let value = value.trim_start_matches([' ', '\t', '\n', '\r', '\u{c}']);
+                            let sign = usize::from(value.starts_with(['+', '-']));
+                            let digits =
+                                value[sign..].bytes().take_while(u8::is_ascii_digit).count();
+                            value[..sign + digits].parse::<i64>().ok()
+                        })
+                        .unwrap_or(1);
                     for item in &el.children {
                         let HtmlNode::Element(li) = item else {
                             continue;
@@ -289,7 +301,6 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                         if li.tag != "li" {
                             continue;
                         }
-                        ordinal += 1;
                         let mut start = 0;
                         let mut marked = false;
                         for end in 0..=li.children.len() {
@@ -329,6 +340,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 start = end + 1;
                             }
                         }
+                        ordinal = ordinal.saturating_add(1);
                     }
                 }
                 "dl" => {

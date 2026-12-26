@@ -6,7 +6,7 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
 import { operationEffects, StoredOperationsWriter } from "../content/stored-operations.js";
-import { getBitmapCropRect, getRasterCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
+import { getBitmapCropRect, getRasterCropRect, getDisplayListCropBox, getRotatedRasterOrigin, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
 
 export interface PdfRetainedPixelOptions extends Omit<RenderToPngOptions, "hideAnnotations">, PdfRetainedPageEvaluationOptions {
   readonly tileSize?: number;
@@ -36,7 +36,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF pixel driver working byte limit exceeded");
   const attributes = await page.attributes(); signal?.throwIfAborted();
   const [x0, y0, x1, y1] = attributes.mediaBox;
-  const geometry = { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), origin: [Math.min(x0, x1), Math.min(y0, y1)] as const };
+  const geometry = { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), origin: [Math.min(x0, x1), Math.min(y0, y1)] as const, rotation: attributes.rotation };
   const userUnit = attributes.userUnit ?? 1;
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
   const scaleX = (options.dpiX !== undefined ? options.dpiX / 72 : baseScale) * userUnit, scaleY = (options.dpiY !== undefined ? options.dpiY / 72 : baseScale) * userUnit;
@@ -51,10 +51,12 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   if (![scaleX, scaleY].every(value => Number.isFinite(value) && value > 0)
     || ![width, height, width * height * 4].every(Number.isSafeInteger)) throw new RangeError("Invalid retained raster dimensions");
   let crop = { x: 0, y: 0, width, height };
+  let box: readonly [number, number, number, number] = [0, 0, geometry.width, geometry.height];
   if (options.useCropBox) {
-    const box = getDisplayListCropBox({ ...geometry, cropBox: [attributes.cropBox[0] - geometry.origin[0], attributes.cropBox[1] - geometry.origin[1], attributes.cropBox[2] - geometry.origin[0], attributes.cropBox[3] - geometry.origin[1]] });
+    box = getDisplayListCropBox({ ...geometry, cropBox: [attributes.cropBox[0] - geometry.origin[0], attributes.cropBox[1] - geometry.origin[1], attributes.cropBox[2] - geometry.origin[0], attributes.cropBox[3] - geometry.origin[1]] });
     crop = getBitmapCropRect(width, height, { x: box[0] * scaleX, y: (geometry.height - box[3]) * scaleY, width: extent(box[2] - box[0], scaleX, dpiX), height: extent(box[3] - box[1], scaleY, dpiY) });
   }
+  const rasterGeometry = { ...geometry, origin: getRotatedRasterOrigin(geometry, crop, scaleX, scaleY, box) };
   const rotation = attributes.rotation, quarter = rotation === 90 || rotation === 270;
   const rotated = { width: quarter ? crop.height : crop.width, height: quarter ? crop.width : crop.height };
   const output = options.cropRect ? getRasterCropRect(rotated.width, rotated.height, options.cropRect) : { x: 0, y: 0, ...rotated };
@@ -143,7 +145,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             signal?.throwIfAborted();
             const rx = Math.max(crop.x, tx), ry = Math.max(crop.y, ty);
             const rw = Math.min(crop.x + crop.width, tx + tw) - rx, rh = Math.min(crop.y + crop.height, ty + th) - ry;
-            const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
+            const tile = await renderOperationStreamWindow(rasterGeometry, stored ?? async function* () {
               for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
             }, { x: rx, y: ry, width: rw, height: rh }, { ...options, scale: scaleX, dpiX, dpiY: dpiY ?? scaleY * 72 }, samplerCache);
             if (direct) buffer = tile.data;

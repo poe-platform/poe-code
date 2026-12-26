@@ -302,6 +302,17 @@ export function getBitmapCropRect(width: number, height: number, rect: PdfCropRe
   return getRasterCropRect(width, height, { ...rect, x: Math.max(0, rect.x), y: Math.max(0, rect.y) });
 }
 
+/** Align reversed pixel axes with the continuous page edge before rotating the
+ * integer bitmap. Rounded extent surplus belongs at the far output edge. */
+export function getRotatedRasterOrigin(page: Pick<PdfDisplayList, "height" | "origin" | "rotation">,
+  crop: PdfCropRect, scaleX: number, scaleY: number, box: readonly [number, number, number, number]): readonly [number, number] {
+  const [x, y] = page.origin ?? [0, 0];
+  return [
+    x - (page.rotation === 180 || page.rotation === 270 ? (crop.x + crop.width) / scaleX - box[2] : 0),
+    y + (page.rotation === 90 || page.rotation === 180 ? (crop.y + crop.height) / scaleY - page.height + box[1] : 0),
+  ];
+}
+
 /** Raster page slices retain outside-page origins; bitmap extraction stays clipped. */
 export function getRasterCropRect(width: number, height: number, rect: PdfCropRect): PdfCropRect {
   const x0 = Math.min(width - 1, Math.round(rect.x));
@@ -2220,15 +2231,17 @@ export function *renderDisplayListToBitmapSteps(
   // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
   const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);
   const window = { x: 0, y: 0, width: Math.max(1, extent(displayList.width, scaleX, dpiX)), height: Math.max(1, extent(displayList.height, scaleY, dpiY)) };
-  let result = yield* renderDisplayListLayerSteps(displayList, options, scaleX, undefined, window, undefined, undefined, undefined, false, false, scaleY);
-
+  const box: readonly [number, number, number, number] = options.useCropBox ? getDisplayListCropBox(displayList) : [0, 0, displayList.width, displayList.height];
+  let crop = window;
   if (options.useCropBox) {
-    const box = getDisplayListCropBox(displayList);
-    result = (yield* cropRgbaBitmapSteps(result, {
+    crop = getBitmapCropRect(window.width, window.height, {
       x: box[0] * scaleX, y: (displayList.height - box[3]) * scaleY,
       width: extent(box[2] - box[0], scaleX, dpiX), height: extent(box[3] - box[1], scaleY, dpiY),
-    }));
+    });
   }
+  const origin = getRotatedRasterOrigin(displayList, crop, scaleX, scaleY, box);
+  let result = yield* renderDisplayListLayerSteps({ ...displayList, origin }, options, scaleX, undefined, window, undefined, undefined, undefined, false, false, scaleY);
+  if (options.useCropBox) result = yield* cropRgbaBitmapSteps(result, crop);
   result = (yield* rotateRgbaBitmapQuarterTurnsSteps(result, displayList.rotation ?? 0));
   if (options.cropRect && options.cropRect.x >= 0 && options.cropRect.y >= 0) {
     result = yield* cropRgbaBitmapSteps(result, options.cropRect);

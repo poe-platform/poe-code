@@ -15,7 +15,7 @@ import { registerIndexedClosureCaptures } from "./indexed-closure-captures.js";
 import { addPrivateElement, type PrivateName, type PrivateElement } from "./private-state.js";
 import { hoistVarDeclarations } from "./var-hoist.js";
 import { propertyFunctionName } from "./property-key.js";
-import { constructionStates, type ConstructionState } from "./construction-state.js";
+import { constructionFrames, constructionStates, finishClassConstruction, type ConstructionState } from "./construction-state.js";
 import type { GeneratorExpressionState } from "./generator-expression-state.js";
 import { createSandboxClosure, type SandboxCallContext, type SandboxClosure, type SandboxObject, type SandboxValue, isSandboxClosure } from "./values.js";
 
@@ -209,11 +209,15 @@ export function createClassConstructor(
           compilation: invocation?.compilation ?? context.compilation,
           callStack: [...(invocation?.stack ?? context.callStack)],
           functionEnvironment: {newTarget, homeObject: prototype, construction}
-        }, evaluateNode);
-        if (typeof result === "object" && result !== null) return result;
-        if (derived && result !== undefined) throw new TypeError("Derived constructors may only return an object or undefined.");
-        if (!state.initialized) throw new ReferenceError("Must call super constructor before returning from derived constructor.");
-        return state.thisValue;
+        }, evaluateNode, invocation?.executeSyncFrame === undefined ? invocation : {
+          ...invocation,
+          executeSyncFrame: async frame => {
+            constructionFrames.set(state, frame);
+            try {return await invocation.executeSyncFrame!(frame);}
+            finally {constructionFrames.delete(state);}
+          }
+        });
+        return finishClassConstruction(state, derived, result);
       } finally {
         state.activeCalls--;
       }

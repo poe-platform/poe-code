@@ -68,7 +68,7 @@ import { symbolRegistryOrigins } from "../interp/symbol-registry.js";
 import { serializePropertyDescriptors, type PropertyDescriptorData } from "./property-descriptors.js";
 import { serializeCollectionProperties } from "./collection-properties.js";
 import { classOrigins } from "../interp/classes.js";
-import { constructionStates } from "../interp/construction-state.js";
+import { constructionFrames, constructionStates } from "../interp/construction-state.js";
 import { privateElements, type PrivateName, type PrivateElement } from "../interp/private-state.js";
 import type { CompletionResult } from "../interp/exceptions.js";
 import type { GeneratorExpressionState } from "../interp/generator-expression-state.js";
@@ -330,7 +330,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   const construction = constructionStates.get(value);
   if (construction !== undefined) {
-    if (construction.activeCalls !== 0 || construction.thisScope === undefined)
+    if ((construction.activeCalls !== 0 && (construction.activeCalls !== 1 || constructionFrames.get(construction)?.state !== "suspended")) || construction.thisScope === undefined)
       throw new TypeError("Active class construction environments cannot yet be serialized.");
     return {kind: "construction-environment", constructor: encode(construction.constructor),
       newTarget: encode(construction.newTarget), prototype: encode(construction.prototype),

@@ -27,7 +27,8 @@ import { asyncGeneratorDrivers } from "./async-generator-driver.js";
 import { getClosureOrigin, getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
 import { retainValues, runResources } from "./resources.js";
 import { templateObject, templateRawArrays } from "./template-objects.js";
-import { evaluateClass } from "./classes.js";
+import { classOrigins, evaluateClass } from "./classes.js";
+import { constructionStates, finishClassConstruction } from "./construction-state.js";
 import { defineDataProperty, getOwnEnumerableProperties, reflectionProperties } from "./globals/object-array.js";
 import { objectToPrimitive, sandboxString } from "./string-coercion.js";
 import type {
@@ -41,6 +42,7 @@ import type {
   BlockStatement,
   BooleanLiteral,
   CallExpression,
+  ClassElement,
   ConditionalExpression,
   ContinueStatement,
   DoWhileStatement,
@@ -3561,7 +3563,6 @@ async function evaluateCallExpression(
 ): Promise<EvaluationResult> {
   const restored = context.generatorResume === undefined || node.nodeId === undefined
     ? undefined : context.restoredGeneratorExpressionStates?.get(node.nodeId);
-  if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
   if (restored?.kind === "array-call") {
     if (!Array.isArray(restored.target) || !isArrayMethodName(restored.method)) throw new TypeError("Invalid array call continuation.");
     return evaluateArrayMethodCall(node, restored.target, restored.method, context);
@@ -3570,10 +3571,12 @@ async function evaluateCallExpression(
     const construction = context.functionEnvironment?.construction;
     if (construction === undefined)
       throw new ReferenceError("Super constructor binding is unavailable.");
-    const args = await evaluateCallArguments(node.arguments, context);
+    const call = createCallContinuation(node, undefined, context);
+    const args = await evaluateCallArguments(node.arguments, call.context, call.state);
     if (!args.ok) return args.result;
     return { kind: "normal", hasValue: true, value: await construction.superCall(args.value) };
   }
+  if (restored?.kind === "call") return evaluateResolvedCallExpression(node, restored.callee, context, restored.thisValue);
   if (node.callee.type === "MemberExpression") {
     context.budget.visitNode();
     context.stats.nodeVisits += 1;
@@ -5027,8 +5030,10 @@ function createCallContinuation(
     ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []), [node.nodeId, state]])
   };
   const origin = isSandboxClosure(callee) ? getClosureOrigin(callee) : undefined;
+  const classOrigin = kind === "new" && isSandboxClosure(callee) ? classOrigins.get(callee) : undefined;
+  const functionNode = origin?.node ?? classOrigin?.node.body.body.find((element): element is Extract<ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor")?.value;
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      node.nodeId === undefined || origin === undefined || origin.node.async || ("generator" in origin.node && origin.node.generator)
+      node.nodeId === undefined || functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       state.frame = frame;
@@ -5046,6 +5051,12 @@ function createCallContinuation(
           frame.state = "running";
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
           if (result.done) {
+            if (classOrigin !== undefined) {
+              const construction = getGeneratorOrigin(frame)?.environment?.construction;
+              const state = construction === undefined ? undefined : constructionStates.get(construction);
+              if (state === undefined) throw new TypeError("Missing class construction state.");
+              return finishClassConstruction(state, construction!.derived, result.value as SandboxValue);
+            }
             if (kind === "new" && (typeof result.value !== "object" || result.value === null)) {
               const receiver = getGeneratorOrigin(frame)?.scope.lookup("this");
               if (receiver?.found !== true) throw new TypeError("Missing constructor receiver.");

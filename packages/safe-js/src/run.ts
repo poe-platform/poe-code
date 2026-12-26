@@ -3,7 +3,8 @@ import {restore as restoreExecution} from "./snapshot/restore.js";
 import type {SerializedSnapshot} from "./snapshot/serialize.js";
 import {getGeneratorOrigin} from "./interp/closure-origin.js";
 import {asyncFunctionResultOwners} from "./interp/async-function-driver.js";
-import { createExecutionRoot, createEntryPointAwait, createEntryPointArgName } from "./parse/execution-root.js";
+import { createExecutionRoot } from "./parse/execution-root.js";
+import {callEntryPoint} from "./entry-point.js";
 import {SourceModuleGraph, type SourceResolver, type SourceModuleGraphSnapshot} from "./modules/source-graph.js";
 import { createHostCallbackContext } from "#safe-js-platform";
 import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "./interp/jobs.js";
@@ -631,7 +632,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   compilation,
                   captureReplayState: random.generator.snapshot,
                   filename,
-                  module,
+                  span: module.span,
                   onYield: (yieldPoint) => {
                     snapshotIteration += 1;
                     safeAddEvent(yieldPoint.otelSpan ?? getActiveOtelSpan(), "snapshot.saved", {
@@ -806,51 +807,6 @@ async function throwIfUnhandledPromiseRejected(
   }
 }
 
-async function callEntryPoint(input: {
-  jobs: SandboxJobQueue;
-  compilation: CompileScope;
-  args: readonly SandboxValue[];
-  budget: Budget;
-  captureReplayState: () => number;
-  filename: string;
-  module: Module;
-  onYield: NonNullable<Parameters<typeof interpret>[1]>["onYield"];
-  scope: Scope;
-  signal?: AbortSignal;
-  snapshot?: RunSnapshot;
-}): Promise<InterpreterResult> {
-  const defaultExport = input.scope.lookup("default");
-
-  if (!defaultExport.found) {
-    throw new Error(`Script ${input.filename} does not export a default function.`);
-  }
-
-  if (!isSandboxClosure(defaultExport.value)) {
-    throw new TypeError(`Default export in ${input.filename} must be callable.`);
-  }
-
-  const argumentBindings = Object.fromEntries(
-    input.args.map((value, index) => [createEntryPointArgName(index), value])
-  ) as Record<string, SandboxValue>;
-  const entryScope = input.scope.child({
-    __agentScriptEntryPoint: defaultExport.value,
-    ...argumentBindings
-  });
-
-  return interpret(createEntryPointAwait(input.args.length, input.module.span), {
-    entryPointArgs: input.args.length,
-    jobs: input.jobs,
-    compilation: input.compilation,
-    signal: input.signal,
-    budget: input.budget,
-    captureReplayState: input.captureReplayState,
-    onYield: input.onYield,
-    scope: entryScope,
-    snapshot: input.snapshot,
-    surfaceUnhandledThrows: true,
-    useScopeDirectly: true
-  });
-}
 
 function createExecutableNode(module: Module): ParseResult {
   const executableStatements = module.body.filter(

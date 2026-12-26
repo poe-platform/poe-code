@@ -106,9 +106,39 @@ test("HTML URL scanning retains method receivers and character coercion order",(
   function run(render){
     const trace=[];
     const ch={charCodeAt(index){trace.push(["code",index,this===ch]);return {valueOf(){trace.push("numeric");return 104;}};},[Symbol.toPrimitive](hint){trace.push(["coerce",hint]);return "h";}};
-    const trimmed={length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
+    const trimmed={*[Symbol.iterator](){trace.push("iterate");try{yield ch;yield ":";}finally{trace.push("closed");}},length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
     const url={trim(){trace.push(["trim",this===url]);return trimmed;}};
     return [render({type:"image",url,alt:"alt"}),trace];
   }
   assert.deepEqual(run(native.renderHtml),run(reference));
+});
+
+
+test("HTML URL control checks close iterators on rejection and failure",()=>{
+  for(const fail of [false,true]){
+    const thrown={};
+    function run(render){
+      const trace=[];
+      const trimmed={*[Symbol.iterator](){try{yield fail?{charCodeAt(){throw thrown;}}:"\0";trace.push("unreachable");}finally{trace.push("closed");}},startsWith(){throw new Error("URL was checked after rejection");}};
+      const node={type:"link",url:{trim(){return trimmed;}},children:[text("link")]};
+      if(fail)assert.throws(()=>render(node),error=>error===thrown);
+      else assert.equal(render(node),"<a>link</a>");
+      return trace;
+    }
+    assert.deepEqual(run(native.renderHtml),run(reference));
+  }
+});
+
+test("HTML URL control checks reject noniterable trimmed values",()=>{
+  const url={trim(){return {length:0,startsWith(){return false;}};}};
+  const node={type:"image",url,alt:"image"};
+  assert.throws(()=>native.renderHtml(node),TypeError);
+  assert.throws(()=>reference(node),TypeError);
+});
+
+test("HTML URL controls remain rejected after a path or query prefix",()=>{
+  for(const url of ["https://example.com/a\tb","../a\0b","?query=a\nb","#a\rb"]){
+    assert.equal(native.renderHtml({type:"link",url,children:[text("link")]}),"<a>link</a>");
+    assert.equal(native.renderHtml({type:"image",url,alt:"image"}),'<img alt="image">');
+  }
 });

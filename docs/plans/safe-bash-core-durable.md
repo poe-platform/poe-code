@@ -7295,3 +7295,64 @@ consumer and delivery worktree were removed after verification. No broader
 repository CI success is claimed; root **51879793250** was still running at
 01:54 UTC. Next work includes those reported CI defects and further command/job
 recovery coverage. The standalone package remains disconnected from consumers.
+
+
+### Child exit and deferred signals (2026-12-26)
+
+Host-command follow-up reproduced **12 failures**: a caught signal deferred by a
+running command could execute after fatal child termination. It affected
+background jobs, pipeline stages, subshells, command substitutions and process
+substitutions. Three native Bash recordings terminated on TERM without running
+the queued USR1 handler. Five additional regressions showed the same reentry when
+a queued signal was restored at an already-completed child boundary. Signal
+selection now suppresses caught handlers while the child scope closes, retaining
+default termination at cleanup boundaries and preserving the parent's saved
+signals. Snapshot format stays **150**; the guard also covers already-saved
+cleanup frames. Caught/ignored signals still let live host commands finish.
+
+The exact-pin isolated build, lint, types and **4,753 tests** passed. **31 new
+recovery tests** cover cancellation, deferred handlers, ignored signals and late
+cleanup delivery. Fresh-process proof covered five child-scope types with
+**131 restarts** (20 subshell, 21 substitution, 32 pipeline, 28 background,
+30 process substitution).
+
+Local **8aab7e1f54** reached remote main as
+**56555d16653e9043a5e18f16c73a783b1da5ed35**; ancestry and package-tree equality
+were verified and the delivery worktree removed. Publisher **51881366577 passed**
+and released **0.0.211**. Its downloaded 65-member tarball matches that revision
+and SHA-512
+`YpDJV07exX0iWABclF+2ClOZqr7wse2sj1MrB4TEbDXOMtgx6fcuZpyUn/vBwEAsqIPQEjxbmXwpYliDAxWmpQ==`.
+**123 installed tests**, seven background-recovery scenarios, and another **131
+fresh-process restarts** passed. The installed consumer was removed. Root
+**51881366579** is still pending/running; Pages **51881366567 was cancelled**.
+
+Root **51879793250 failed** in toolcraft-design-rust Markdown parity; its workflow
+checks passed, so the actionlint download failure did not recur there. Root
+**51880434641** remained active at the last poll; Pages **51880434540 was
+cancelled**. The HTML subset reproduced **six failures** against current source
+in `out/durable-root-html-check`. A candidate URL-control correction passes the
+selected build closure, lint, **13 native HTML tests**, and **29 reference HTML
+tests**. It pins only that package's development reference to verified published
+`toolcraft-design@0.0.42` (source `fdb43f931e2971eac8e639dc6ea3b24019c4b968`);
+the root reference pin remains unchanged. Its broader maintained unit route is
+running; the correction is not yet committed or delivered. Lazy blockquote and
+setext parity remain follow-up work. The 96-hour durable-core goal stays active.
+
+
+**HTML correction delivered:** worktree commit **939632738c** reached remote
+main as **a17a93900d5bba8286963fb7849ccb4f32807646**; ancestry verified and checkout
+removed. The selected build closure, Rust/binding lint, type checks, **13 native
+HTML tests** and **29 HTML reference tests** passed. The updated native reference
+also exposed three test-loader import failures: inline helpers exported through a
+data URL could not resolve `entities`. Their existing AST-based import rewriting
+now resolves dependencies relative to the published reference; all **13 inline
+helper/scanner tests** passed. The root development reference pin was unchanged.
+No package publication is claimed for this repository correction.
+
+The broader maintained unit route passed **19 Rust tests** but stopped with
+**405/410 native cases passing** before the import fix. Three failures were those
+now-corrected loader failures; two were Markdown block-body comparisons that
+remain open. The root SDK suite also reports lazy blockquote continuation and
+setext heading parity gaps. Reproduce these in a fresh remote-main checkout,
+then fix each concrete behavior with the existing reference cases. Do not
+present the HTML-focused gates as a green full toolcraft-design-rust suite.

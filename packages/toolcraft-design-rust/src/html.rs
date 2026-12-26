@@ -454,8 +454,16 @@ pub fn run<H: Host>(
             let content = children(host, definition, *ctx, false)?;
             host.call("note", vec![id, content])
         }
+        ("urlControl", [ch]) => {
+            let code = host.call("code", vec![*ch])?;
+            let limit = host.number(32.)?;
+            host.call("lt", vec![code, limit])
+        }
         ("sanitizeUrl", [url]) => {
             let trimmed = host.call("trim", vec![*url])?;
+            if predicate(host, "hasControl", vec![trimmed])? {
+                return host.call("null", vec![]);
+            }
             let prefix = host.literal("//")?;
             let starts = host.call("startsWith", vec![trimmed, prefix])?;
             if predicate(host, "truthy", vec![starts])? {

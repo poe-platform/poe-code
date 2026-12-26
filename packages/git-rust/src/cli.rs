@@ -2507,6 +2507,7 @@ pub fn execute_git_cli_with_input(
         "stash" => {
             if sub_args.first() == Some(&"list") {
                 let mut format = None;
+                let mut date_mode = None;
                 let mut abbrev = false;
                 let mut count = usize::MAX;
                 let mut skip = 0;
@@ -2530,6 +2531,11 @@ pub fn execute_git_cli_with_input(
                         .or_else(|| arg.strip_prefix("--pretty="))
                     {
                         format = Some(value);
+                    } else if arg == "--date" || arg.starts_with("--date=") {
+                        let Some(value) = arg.strip_prefix("--date=").or_else(|| args.next()) else {
+                            return CliResult::err(129, "error: --date requires a value\n");
+                        };
+                        date_mode = Some(value);
                     } else if arg == "--oneline" {
                         format = Some("oneline");
                         abbrev = true;
@@ -2692,9 +2698,25 @@ pub fn execute_git_cli_with_input(
                         continue;
                     }
                     let message = entry.split_once('\t').map_or("", |(_, message)| message);
+                    let selector = if let Some(mode) = date_mode {
+                        // Selectors describe the reflog event, not the commit's author date.
+                        let metadata = entry.split_once('\t').map_or(entry.as_str(), |(metadata, _)| metadata);
+                        let author = crate::utils::parse_author(metadata.splitn(3, ' ').nth(2).unwrap_or(""));
+                        let date = match mode {
+                            "iso-strict" | "iso8601-strict" => crate::cli_history::iso_strict_date(&author),
+                            "iso" | "iso8601" => crate::cli_history::iso_date(&author),
+                            "raw" => format!("{} {}", author.timestamp, crate::utils::format_timezone_offset(author.timezone_offset)),
+                            "unix" => author.timestamp.to_string(),
+                            "short" => crate::cli_history::iso_date(&author)[..10].to_string(),
+                            _ => crate::cli_history::date(&author),
+                        };
+                        format!("stash@{{{date}}}")
+                    } else {
+                        format!("stash@{{{index}}}")
+                    };
                     if format == Some("oneline") {
                         let oid = &commit.as_ref().unwrap().oid;
-                        out.push_str(&format!("{} refs/stash@{{{index}}}: {message}\n", if abbrev { &oid[..7] } else { oid }));
+                        out.push_str(&format!("{} refs/{selector}: {message}\n", if abbrev { &oid[..7] } else { oid }));
                     } else if let Some(format) = format {
                         let terminate = !format.starts_with("format:");
                         let template = format.strip_prefix("format:")
@@ -2706,13 +2728,13 @@ pub fn execute_git_cli_with_input(
                         out.push_str(&format_commit(
                             commit.as_ref().unwrap(),
                             template,
-                            Some((&format!("stash@{{{index}}}"), message)),
+                            Some((&selector, message)),
                         ));
                         if terminate {
                             out.push('\n');
                         }
                     } else {
-                        out.push_str(&format!("stash@{{{index}}}: {message}\n"));
+                        out.push_str(&format!("{selector}: {message}\n"));
                     }
                     output_index += 1;
                 }

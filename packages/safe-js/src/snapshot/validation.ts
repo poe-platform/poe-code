@@ -579,7 +579,8 @@ export function validateInterpreterSnapshot(
       const id = requireNodeId(record.astNodeId, `$.heap${formatKey(key)}.astNodeId`, nodes);
       const node = nodes.get(id);
       try {
-        validateGuestFunctionAst(record, node, heap);
+        validateGuestFunctionAst(record, node, heap, callee =>
+          (callee.dynamicSource === undefined ? nodeById : dynamicSources.get((callee.dynamicSource as {id: number}).id)!.nodes).get(callee.astNodeId as number));
         if (record.kind === "guest-function") constructibility.set(key, isConstructibleGuestFunction(node as unknown as Record<string, unknown>, record));
       }
       catch (error) { fail("invalidValue", `$.heap${formatKey(key)}`, String(error)); }

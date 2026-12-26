@@ -23,7 +23,7 @@ function asyncResourceDeclaration(value: unknown): boolean {
 }
 
 // Schema validation precedes this source-ownership check in both restore paths.
-export function validateGuestFunctionAst(record: Record<string, unknown>, origin: unknown, heap: Record<string, unknown>): void {
+export function validateGuestFunctionAst(record: Record<string, unknown>, origin: unknown, heap: Record<string, unknown>, resolveOrigin: (record: Record<string, unknown>) => unknown): void {
   if (record.kind === "guest-class") {
     if (origin === null || typeof origin !== "object" || !["ClassDeclaration", "ClassExpression"].includes(String((origin as Record<string, unknown>).type)))
       throw new TypeError("Unknown class AST identity");
@@ -301,9 +301,27 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     if (expression.frame !== undefined) {
       const child = heap[String((expression.frame as {id: number}).id)] as Record<string, unknown>;
       const callee = heap[String((expression.callee as {id: number}).id)] as Record<string, unknown> | undefined;
+      const classNode = callee?.kind === "guest-class" ? resolveOrigin(callee) as import("../parse.js").ClassNode : undefined;
+      const constructor = classNode?.body.body.find((element): element is Extract<import("../parse.js").ClassElement, {type: "MethodDefinition"}> => element.type === "MethodDefinition" && element.kind === "constructor");
+      const calleeNodeId = classNode === undefined ? callee?.astNodeId : constructor?.value.nodeId;
+      if (classNode !== undefined) {
+        const constructionRef = (child.environment as {construction?: {id: number}} | undefined)?.construction;
+        const construction = constructionRef === undefined ? undefined : heap[String(constructionRef.id)] as {kind: string; constructor: {id: number}; thisScope: {id: number}};
+        if (construction?.kind !== "construction-environment" ||
+            construction.constructor.id !== (expression.callee as {id: number}).id)
+          throw new TypeError("Invalid class construction frame owner.");
+        const scopes = new Set<number>();
+        let scope = child.scope as {id?: number};
+        while (scope?.id !== undefined && !scopes.has(scope.id)) {
+          scopes.add(scope.id);
+          scope = (heap[String(scope.id)] as {parent: {id?: number}}).parent;
+        }
+        if (!scopes.has(construction.thisScope.id))
+          throw new TypeError("Invalid class construction frame scope.");
+      }
       if (Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
           (record.syncFrame === undefined && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
-          callee?.kind !== "guest-function" || child.astNodeId !== callee.astNodeId ||
+          (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || expected.kind !== "new")) || child.astNodeId !== calleeNodeId ||
           (child.closureScope as {id: number}).id !== (callee.scope as {id: number}).id ||
           (child.dynamicSource as {id: number} | undefined)?.id !== (callee.dynamicSource as {id: number} | undefined)?.id ||
           child.realm !== callee.realm)

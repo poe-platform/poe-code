@@ -1,0 +1,87 @@
+{
+  "source": "GNU tar 1.35: tar -c -M [-b 1 -L 2 | -b 20 -L 12] [--label=backup-label] with repeated -f volumeNN, data and after; gzip/base64 archives captured from native tar.",
+  "dataGzip": "H4sIAAAAAAAA/2NQ9cqfsvMes4Zv0fQ9D9m0A0pn7X/CqRdcMffQcx7DsOoFR1/xm0TWLT7xVsg8pnHZ6Q+iVvEtK899lrBNal9z8Zu0Q2rX+is/5Zwzejdd/6Polj1h663/Kp55k3fcZVL3KZy2+wGrln/JzH2POXSDyuccfMZtEFo1/8hLPuOI2kXH3wiaRTcsPfVexDKuecXZT+I2iW2rL3yVsk/pXHf5h6xTes/Ga78VXLP6t9z8p+yRO2n7HUY174Kpu+6zaPoVz9j7iF0nsGz2gadc+iGV8w6/4DUKr1l47LWAaVT9kpPvhC1im5af+ShmndC66vwXSbvkjrWXvss4pnVvuPpL3iWzb/ONv0ruORO33WYY9f+o/0f9P+r/Uf+P+v/hyPM/AKJeQngACAAA",
+  "files": {
+    "after": {
+      "size": 17,
+      "sha256": "ae3e0b4afe727c95f83ed0d5ea7d58c44c27e0c6c90cdddcf5d69cd0d6899ec8"
+    },
+    "data": {
+      "size": 2048,
+      "sha256": "867a14bd27d55ea8e39f309c2e9eceab605cc2d0bf23191bd86b45f48f7c3883"
+    }
+  },
+  "archives": [
+    {
+      "name": "boundary/block1/tape2/labelFalse",
+      "args": [
+        "-M",
+        "-b",
+        "1",
+        "-f",
+        "volume00",
+        "-f",
+        "volume01",
+        "-f",
+        "volume02"
+      ],
+      "volumes": {
+        "volume00": "H4sIAAAAAAACA0tJLElkoDEwAAIzMxMGAxMTU0NTJBoCTICYwdDU2NDY1NjcyNycwcDQEEQpGDDQAZQWlyQWKSgwZGflF6Rm41ZHSH6oAlWv/Ck77zFr+BZN3/OQTTugdNb+J5x6wRVzDz3nMQyrXnD0Fb9JZN3iE2+FzGMal53+IGoV37Ly3GcJ26T2NRe/STukdq2/8lPOOaN30/U/im7ZE7be+q/imTd5x10mdZ/CabsfsGr5l8zc95hDN6h8zsFn3AahVfOPvOQzjqhddPyNoFl0w9JT70Us45pXnP0kbpPYtvrCVyn7lM51l3/IOqX3bLz2W8E1q3/LzX/KHrmTtt9hVPMumLrrPoumX/GMvY/YdQLLZh94yqUfUjnv8Ateo/CahcdeC5hG1S85+U7YIrZp+ZmPYtYJravOf5G0S+5Ye+m7jGNa94arv+RdMvs23/ir5J4zcdvtUf+P+n/U/6P+H6n+BwDc3xT4AAgAAA==",
+        "volume01": "H4sIAAAAAAACA0tJLElkGCBgAAGGQIwmbmxiaMyg4MswDAHU08bonh4ooOqVP2XnPWYN36Lpex6yaQeUztr/hFMvuGLuoec8hmHVC46+4jeJrFt84q2QeUzjstMfRK3iW1ae+yxhm9S+5uI3aYfUrvVXfso5Z/Ruuv5H0S17wtZb/1U88ybvuMuk7lM4bfcDVi3/kpn7HnPoBpXPOfiM2yC0av6Rl3zGEbWLjr8RNItuWHrqvYhlXPOKs5/EbRLbVl/4KmWf0rnu8g9Zp/Sejdd+K7hm9W+5+U/ZI3fS9juMat4FU3fdZ9H0K56x9xG7TmDZ7ANPufRDKucdfsFrFF6z8NhrAdOo+iUn3wlbxDYtP/NRzDqhddX5L5J2yR1rL32XcUzr3nD1l7xLZt/mG3+V3HMmbrs90v2fmFaSWkSHJG9mZsJgYGJiamiKRMOAkSGDoamxobGpsbmRuTmDgaGhiZkZgwJdMkhpcUlikYICQ3ZWfkFqNm51hOSHKEjLz8nJL8/MS1fITc1NSi3iYhgFIwkAADbSzCEACAAA",
+        "volume02": "H4sIAAAAAAACA2NgGAWjYBSMVAAALq+17wAEAAA="
+      },
+      "listing": "data\nafter\n"
+    },
+    {
+      "name": "boundary/block1/tape2/labelTrue",
+      "args": [
+        "-M",
+        "-b",
+        "1",
+        "-f",
+        "volume00",
+        "-f",
+        "volume01",
+        "-f",
+        "volume02",
+        "-f",
+        "volume03"
+      ],
+      "volumes": {
+        "volume00": "H4sIAAAAAAACA0tKTM4uLdDNSUxKzVEIy88pzU1VMGSgPzA0NTY0NjU2NzI3ZzAwMDUxNmNQCGMYBbQGKYklibS2wwAIzMxMGAxMTEwNTZFoCDABYtT4NzQEUQoG9AiA0uKSxCIFBYbsrPyC1Gzc6gjJD1Wg6pU/Zec9Zg3foul7HrJpB5TO2v+EUy+4Yu6h5zyGYdULjr7iN4msW3zirZB5TOOy0x9EreJbVp77LGGb1L7m4jdph9Su9Vd+yjln9G66/kfRLXvC1lv/VTzzJu+4y6TuUzht9wNWLf+Smfsec+gGlc85+IzbILRq/pGXfMYRtYuOvxE0i25Yeuq9iGVc84qzn8RtEttWX/gqZZ/Sue7yD1mn9J6N134ruGb1b7n5T9kjd9L2O4xq3gVTd91n0fQrnrH3EbtOYNnsA0+59EMq5x1+wWsUXrPw2GsB06j6JSffCVvENi0/81HMOqF11fkvknbJHWsvfZdxTOvecPWXvEtm3+Ybf5XccyZuuz3q/1H/j2T/AwDnYn50AAgAAA==",
+        "volume01": "H4sIAAAAAAACA0tKTM4uLdDNSUxKzVEIy88pzU1VMGKgPzA0NTY0NjU2NzI3ZzAwMDUxNmdQCGMYBbQGKYkliQNltwEEGAExmrixiaExg4LvcAxwXJ4eKKDqlT9l5z1mDd+i6XsesmkHlM7a/4RTL7hi7qHnPIZh1QuOvuI3iaxbfOKtkHlM47LTH0St4ltWnvssYZvUvubiN2mH1K71V37KOWf0brr+R9Ete8LWW/9VPPMm77jLpO5TOG33A1Yt/5KZ+x5z6AaVzzn4jNsgtGr+kZd8xhG1i46/ETSLblh66r2IZVzzirOfxG0S21Zf+Cpln9K57vIPWaf0no3Xfiu4ZvVvuflP2SN30vY7jGreBVN33WfR9CuesfcRu05g2ewDT7n0QyrnHX7BaxRes/DYawHTqPolJ98JW8Q2LT/zUcw6oXXV+S+Sdskday99l3FM695w9Ze8S2bf5ht/ldxzJm67Per/Uf+PZP8DAMVJqokACAAA",
+        "volume02": "H4sIAAAAAAACA+2UzwrCMAzGc/Yp8gJCsv57Cq+7t9KJtrWjrvj64kGcgnhyotvvEkgCId9H4uw21H4drfMR2xxr8ihgelgJFkqYxhggUlISYAsLn8Z2gy9fmk03Gn7KC00N4OYfBac7c/H/uqvWEkhKxWoUR/4/3D+z1BpwEoHqabAFEcIh9z687ntX/1G6HGM+7487TD45X1bLS5wVF1EQ0ogACAAA",
+        "volume03": "H4sIAAAAAAACA0tKTM4uLdDNSUxKzVEIy88pzU1VMGGgPzA0NTY0NjU2NzI3ZzAwMDUxMWRQCGMYBaNgFIyCUUArAACfV0bAAAYAAA=="
+      },
+      "listing": "backup-label Volume 1\ndata\nafter\n"
+    },
+    {
+      "name": "boundary/block20/tape12/labelFalse",
+      "args": [
+        "-M",
+        "-b",
+        "20",
+        "-f",
+        "volume00"
+      ],
+      "volumes": {
+        "volume00": "H4sIAAAAAAACA0tJLElkoDEwAAIzMxMGAxMTU0NTJBoCTICYwdDU2NDY1NjcyNycwcDQEEQpGDDQAZQWlyQWKSgwZGflF6Rm41ZHSH6oAlWv/Ck77zFr+BZN3/OQTTugdNb+J5x6wRVzDz3nMQyrXnD0Fb9JZN3iE2+FzGMal53+IGoV37Ly3GcJ26T2NRe/STukdq2/8lPOOaN30/U/im7ZE7be+q/imTd5x10mdZ/CabsfsGr5l8zc95hDN6h8zsFn3AahVfOPvOQzjqhddPyNoFl0w9JT70Us45pXnP0kbpPYtvrCVyn7lM51l3/IOqX3bLz2W8E1q3/LzX/KHrmTtt9hVPMumLrrPoumX/GMvY/YdQLLZh94yqUfUjnv8Ateo/CahcdeC5hG1S85+U7YIrZp+ZmPYtYJravOf5G0S+5Ye+m7jGNa94arv+RdMvs23/ir5J4zcdvtUf+P+n/U/6P+H/X/qP9Hov8T00pSiwa2/WdgYGSI3v4zMTMbbf/RA6Tl5+Tkl2fmpSvkpuYmpRZxMYyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKhioAAPrIHfgAKAAA"
+      },
+      "listing": "data\nafter\n"
+    },
+    {
+      "name": "boundary/block20/tape12/labelTrue",
+      "args": [
+        "-M",
+        "-b",
+        "20",
+        "-f",
+        "volume00"
+      ],
+      "volumes": {
+        "volume00": "H4sIAAAAAAACA0tKTM4uLdDNSUxKzVEIy88pzU1VMGSgPzA0NTY0NjU2NzI3ZzAwMDUxNmNQCGMYBbQGKYklibS2wwAIzMxMGAxMTEwNTZFoCDABYtT4NzQEUQoG9AiA0uKSxCIFBYbsrPyC1Gzc6gjJD1Wg6pU/Zec9Zg3foul7HrJpB5TO2v+EUy+4Yu6h5zyGYdULjr7iN4msW3zirZB5TOOy0x9EreJbVp77LGGb1L7m4jdph9Su9Vd+yjln9G66/kfRLXvC1lv/VTzzJu+4y6TuUzht9wNWLf+Smfsec+gGlc85+IzbILRq/pGXfMYRtYuOvxE0i25Yeuq9iGVc84qzn8RtEttWX/gqZZ/Sue7yD1mn9J6N134ruGb1b7n5T9kjd9L2O4xq3gVTd91n0fQrnrH3EbtOYNnsA0+59EMq5x1+wWsUXrPw2GsB06j6JSffCVvENi0/81HMOqF11fkvknbJHWsvfZdxTOvecPWXvEtm3+Ybf5XccyZuuz3q/1H/j/p/1P+j/h/1/0j0f2JaSWrRwLb/DAyMDNHbfyZmZqPtP3qAtPycnPzyzLx0hdzU3KTUIq7RLtEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsGQBgDfCQOeACgAAA=="
+      },
+      "listing": "backup-label Volume 1\ndata\nafter\n"
+    }
+  ]
+}

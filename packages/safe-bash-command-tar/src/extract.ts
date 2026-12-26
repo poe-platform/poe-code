@@ -174,13 +174,13 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
 }
 
 function verbose(entry: ReadEntry, options: TarOptions, context: CommandContext, zone: TimeZone): string {
-  const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : "-";
+  const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : entry.type === "V" ? "V" : "-";
   let permissions = "";
   for (const bit of [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001]) permissions += entry.mode & bit ? (bit & 0o444 ? "r" : bit & 0o222 ? "w" : "x") : "-";
   for (const [offset, special, execute, lower, upper] of [[2, 0o4000, 0o100, "s", "S"], [5, 0o2000, 0o010, "s", "S"], [8, 0o1000, 0o001, "t", "T"]] as const) {
     if (entry.mode & special) permissions = permissions.slice(0, offset) + (entry.mode & execute ? lower : upper) + permissions.slice(offset + 1);
   }
-  const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : "";
+  const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "V" ? "--Volume Header--" : "";
   let timestamp = "-";
   if (entry.mtime !== undefined) {
     const fields = zone.fields(BigInt(Math.floor(entry.mtime)) * 1_000_000_000n);
@@ -355,6 +355,16 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       }
       const header = parseHeader(block);
       await budget.member();
+      if (header.type === "V") {
+        if (numberField(block, 124, 12) !== 0) fail("volume header has a nonzero payload size");
+        // Labels describe the volume, not the next file or its pending metadata.
+        if (options.mode === "t" || options.verbose) {
+          const label = applyPax(header, new Map(), new Map());
+          await budget.output(options.mode === "t" && options.verbose ? verbose(label, options, context, zone!)
+            : `${quoteName(label.name, options.quotingStyle, context.env)}\n`, options.mode !== "t" && options.toStdout);
+        }
+        continue;
+      }
       if (["x", "g", "L", "K"].includes(header.type)) {
         const size = numberField(block, 124, 12);
         if (size > budget.limits.maxPaxBytes) fail("extended header byte limit exceeded");

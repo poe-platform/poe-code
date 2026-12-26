@@ -68,6 +68,8 @@ export async function* readVolumes(context: CommandContext, options: TarOptions,
     const reader = new Reader(fileSource(context, vfsPath(context.cwd, name), budget.limits), context.signal);
     try {
       let first = true;
+      let continuation = volume > 0;
+      let nextMember: Uint8Array | undefined;
       while (true) {
         const prefix = await reader.take(1);
         if (!prefix) break;
@@ -75,16 +77,38 @@ export async function* readVolumes(context: CommandContext, options: TarOptions,
         block[0] = prefix[0]!; block.set(await reader.exact(511), 1);
         bytes += 512;
         if (bytes > budget.limits.maxArchiveBytes) fail("archive byte limit exceeded");
-        if (first && volume > 0 && member.remaining) {
-          member.check(block);
+        if (first && volume > 0 && block[156] === 86) {
+          // A later volume's label precedes its continuation header and must
+          // never become part of the unfinished member's payload.
+          parseHeader(block);
+          if (numberField(block, 124, 12) !== 0) fail("volume header has a nonzero payload size");
           await budget.member();
-        } else {
-          member.accept(block);
-          yield block;
+          first = false;
+          continue;
         }
         first = false;
+        if (continuation) {
+          continuation = false;
+          if (member.remaining) {
+            member.check(block);
+            await budget.member();
+            continue;
+          }
+          if (block[156] === 77) {
+            // GNU can introduce the next member with an offset-zero M header
+            // when the preceding volume ended exactly at a member boundary.
+            parseHeader(block);
+            nextMember = block;
+            await budget.member();
+            continue;
+          }
+        }
+        member.accept(block);
+        if (nextMember) { member.check(nextMember); nextMember = undefined; }
+        yield block;
       }
       if (first) fail("empty archive volume");
+      if (nextMember || (continuation && member.remaining)) fail("missing multivolume continuation header");
     } finally { await reader.close(); }
     if (member.zeros >= 2 && !options.ignoreZeros) return;
     volume++;

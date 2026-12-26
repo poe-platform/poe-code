@@ -56,6 +56,32 @@ fn stash_list_formats_requested_fields_in_reflog_order() {
 }
 
 #[test]
+fn stash_reflog_subject_is_distinct_from_commit_subject() {
+    let fs = repo();
+    fs.write_str("/repo/a", "saved\n");
+    git(&fs, &["stash", "push", "-m", "fifth beta"]);
+    let oid = git(&fs, &["rev-parse", "refs/stash"]);
+    let log = fs.read_str("/repo/.git/logs/refs/stash").unwrap();
+    let metadata = log.split_once('\t').unwrap().0;
+    fs.write_str("/repo/.git/logs/refs/stash", &format!("{metadata}\tAction note café\n"));
+
+    // Recorded native Git 2.56.1 results; only the commit ID is substituted.
+    for (format, expected) in [
+        ("%gs", "Action note café\n".to_string()),
+        ("%gd|%gs|%s", "stash@{0}|Action note café|On main: fifth beta\n".to_string()),
+        ("%H|%gs", format!("{}|Action note café\n", oid.trim())),
+        ("%%gs|%gs%n", "%gs|Action note café\n\n".to_string()),
+        ("format:%gs", "Action note café".to_string()),
+        ("tformat:%gs", "Action note café\n".to_string()),
+    ] {
+        assert_eq!(git(&fs, &["stash", "list", "--format", format]), expected, "{format}");
+    }
+    assert_eq!(git(&fs, &["stash", "list", "--format=%s"]), "On main: fifth beta\n");
+    assert_eq!(git(&fs, &["stash", "list", "--format=%gd"]), "stash@{0}\n");
+    assert_eq!(git(&fs, &["stash", "list", "--format=%H"]), oid);
+}
+
+#[test]
 fn stash_list_count_and_skip_match_native_git() {
     let fs = repo();
     for message in ["first", "second"] {

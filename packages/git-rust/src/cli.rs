@@ -2560,7 +2560,12 @@ pub fn execute_git_cli_with_input(
                         if output_index > 0 && !terminate {
                             out.push('\n');
                         }
-                        out.push_str(&format_commit(&commit, template, Some(&format!("stash@{{{index}}}"))));
+                        let message = entry.split_once('\t').map_or("", |(_, message)| message);
+                        out.push_str(&format_commit(
+                            &commit,
+                            template,
+                            Some((&format!("stash@{{{index}}}"), message)),
+                        ));
                         if terminate {
                             out.push('\n');
                         }
@@ -6063,7 +6068,7 @@ pub(crate) fn reset_repository(
 pub(crate) fn format_commit(
     c: &crate::commands::plumbing::ReadCommitResult,
     format: &str,
-    reflog: Option<&str>,
+    reflog: Option<(&str, &str)>,
 ) -> String {
     let mut out = String::new();
     let mut chars = format.chars();
@@ -6076,9 +6081,9 @@ pub(crate) fn format_commit(
             Some('%') => out.push('%'),
             Some('n') => out.push('\n'),
             Some('H') => out.push_str(&c.oid),
-            Some('g') if reflog.is_some() && chars.as_str().starts_with('d') => {
-                chars.next();
-                out.push_str(reflog.unwrap());
+            Some('g') if reflog.is_some() && chars.as_str().starts_with(['d', 's']) => {
+                let (selector, message) = reflog.unwrap();
+                out.push_str(if chars.next() == Some('d') { selector } else { message });
             }
             Some('h') => out.push_str(&c.oid[..7]),
             Some('s') => out.push_str(&crate::cli_history::subject(&c.commit.message)),

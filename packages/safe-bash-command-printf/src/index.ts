@@ -26,8 +26,24 @@ export interface PrintfCommandsOptions {
 const defaultLimits: PrintfLimits = {maxWidth: 1_000_000, maxPrecision: 1000};
 export const printfCommandLimits = new WeakMap<CommandDefinition['execute'], PrintfLimits>();
 
-export async function formatPrintf(context: CommandContext, shellStartedAt = (context as CommandContext & { shellStartedAt?: number }).shellStartedAt ?? Date.now(), assignCount?: (name: string, count: number) => Promise<void>, limits: PrintfLimits = defaultLimits): Promise<CommandResult> {
-  let count = 0;
+export interface PrintfState {
+  offset: number;
+  argument: number;
+  passStart: number;
+  count: number;
+  exitCode: number;
+  stopped: boolean;
+}
+
+export type PrintfStep = { kind: "continue" } | { kind: "count"; name: string; count: number } | { kind: "done"; exitCode: number };
+
+/** Advance one literal or directive. Persist the cursor after the returned output
+ * and count assignment have committed; arguments, environment, limits and shell
+ * start time belong to the caller and must be retained alongside the cursor. */
+export async function advancePrintf(context: CommandContext, state: PrintfState, shellStartedAt: number, limits: PrintfLimits = defaultLimits): Promise<PrintfStep> {
+  context.signal.throwIfAborted();
+  context.checkBudget?.();
+  if (state.stopped) return { kind: "done", exitCode: state.exitCode };
   const incoming = getCommandArguments(context);
   const arguments_ = incoming.args[0] === "--" ? incoming.slice(1) : incoming;
   const args = arguments_.args;
@@ -37,9 +53,6 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   if (format.startsWith("-") && format !== "-" && incoming.args[0] !== "--") throw new UsageError(`invalid option '${format}'`);
   const rawFormat = typeof arguments_.values[0] === "string" ? undefined : arguments_.bytes(0)!;
   const formatLength = rawFormat?.length ?? format.length;
-  let argument = 1;
-  let exitCode = 0;
-  let stopped = false;
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
   const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
   const codec = characterEncoding(locale);
@@ -54,6 +67,175 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
     }
     return quotedNumber(bytes, unicode.utf8);
   };
+  let { offset, argument, passStart, count, exitCode } = state;
+  let stopped: boolean = false;
+  const stdout = context.stdout;
+  context = { ...context, stdout: { async write(bytes) { await stdout.write(bytes); count += bytes.byteLength; } } };
+  try {
+    if (offset === formatLength) {
+      if (argument === passStart || argument >= args.length) {
+        stopped = true;
+        return { kind: "done", exitCode };
+      }
+      offset = 0; passStart = argument; count = 0;
+    }
+    if (rawFormat ? rawFormat[offset] !== 37 : format[offset] !== "%") {
+      const end = rawFormat ? rawFormat.indexOf(37, offset) : format.indexOf("%", offset);
+      const limit = end < 0 ? formatLength : end;
+      const literal = rawFormat ? rawFormat.subarray(offset, limit) : format.slice(offset, limit);
+      const escaped = escapeBytes(legacy ? await legacyEscapes(literal, codec, context.signal) : literal, false, false, unicode, true);
+      for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
+      await output(context, escaped.bytes);
+      stopped = escaped.stop;
+      offset += literal.length;
+      return { kind: "continue" };
+    }
+    if (rawFormat ? rawFormat[offset + 1] === 37 : format[offset + 1] === "%") { await output(context, "%"); offset += 2; return { kind: "continue" }; }
+    const directive = await parsePrintfDirective(rawFormat ?? format, offset, context.signal);
+    offset = directive.end;
+    let flags = directive.flags;
+    const dynamic = async (): Promise<number> => {
+      const index = argument++;
+      const token = args[index] ?? "0";
+      const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedOperand(index)) : token;
+      const parsed = printfInteger(numericOperand, false);
+      if (parsed.error) {
+        await writeDiagnostic(context.stderr, `printf: '${token}': ${parsed.error}\n`, context.signal);
+        exitCode = 1;
+      }
+      const number = Number(parsed.value);
+      if (!Number.isSafeInteger(number)) throw new UsageError(`invalid width or precision '${token}'`);
+      return number;
+    };
+    const suppliedWidth = directive.width === "*" ? await dynamic() : directive.width;
+    if (suppliedWidth < 0) flags += "-";
+    const width = Math.abs(suppliedWidth);
+    const suppliedPrecision = directive.precision === "*" ? await dynamic() : directive.precision;
+    const precision = suppliedPrecision !== undefined && suppliedPrecision < 0 ? undefined : suppliedPrecision;
+    if (directive.warning !== undefined) {
+      await writeDiagnostic(context.stderr, `printf: ${directive.warning}\n`, context.signal);
+      await output(context, "%");
+      return { kind: "continue" };
+    }
+    if (width > limits.maxWidth || (precision ?? 0) > limits.maxPrecision) throw new UsageError("format width or precision is too large");
+    const specifier = codec !== "ascii" && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
+      ? directive.specifier.toUpperCase() : directive.specifier;
+    if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
+    const suppliedIndex = argument++;
+    const supplied = args[suppliedIndex] ?? "";
+    if ("fFeEgGaA".includes(specifier)) {
+      const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
+      const result = formatFloat(operand, specifier, precision, flags, width, numeric);
+      if (result.error) {
+        const operand = result.error === "Numerical result out of range" ? supplied : `'${supplied}'`;
+        await writeDiagnostic(context.stderr, `printf: ${operand}: ${result.error}\n`, context.signal);
+        exitCode = 1;
+      }
+      await output(context, result.text);
+      return { kind: "continue" };
+    }
+    if (specifier === "n") {
+      if (supplied) {
+        return { kind: "count", name: supplied, count };
+      }
+      return { kind: "continue" };
+    }
+    if (specifier === "T") {
+      const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
+      const parsed = printfInteger(suppliedIndex < args.length ? operand : "-1", false);
+      if (parsed.error) {
+        if (parsed.error === "Numerical result out of range") {
+          await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
+        } else {
+          const location = context as CommandContext & { scriptName?: string; diagnosticLine?: number };
+          const prefix = location.scriptName === undefined && location.diagnosticLine === undefined
+            ? "" : `${location.scriptName ?? "shell"}: line ${location.diagnosticLine ?? 1}: `;
+          const kind = supplied.startsWith("0x") ? "hex "
+            : supplied[0] === "0" && supplied.charCodeAt(1) >= 48 && supplied.charCodeAt(1) <= 57 ? "octal " : "";
+          await writeDiagnostic(context.stderr, `${prefix}printf: ${supplied}: invalid ${kind}number\n`, context.signal);
+        }
+        exitCode = 1;
+      }
+      const seconds = parsed.value === -1n ? BigInt(Math.floor(Date.now() / 1000))
+        : parsed.value === -2n ? BigInt(Math.floor(shellStartedAt / 1000)) : parsed.value;
+      const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal);
+      const timeCodec = characterEncoding(context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C");
+      const bytes = (await encodeLocale(formatted, timeCodec, context.signal)).subarray(0, precision);
+      const padding = " ".repeat(Math.max(0, width - bytes.length));
+      if (!flags.includes("-")) await output(context, padding);
+      await output(context, bytes);
+      if (flags.includes("-")) await output(context, padding);
+      return { kind: "continue" };
+    }
+    if (specifier === "S" || specifier === "C") {
+      const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+      const wide = legacy ? await legacyWide(suppliedBytes, codec, specifier === "C", precision, context.signal)
+        : unicode.utf8 ? await widePrintf(suppliedBytes, specifier === "C", precision, context.signal)
+        : specifier === "C" ? { bytes: suppliedBytes.length ? suppliedBytes.subarray(0, 1) : Uint8Array.of(0), characters: 1 }
+        : { bytes: suppliedBytes.subarray(0, precision), characters: Math.min(suppliedBytes.length, precision ?? suppliedBytes.length) };
+      if (codec === "ascii" && wide.bytes.some(byte => byte >= 128)) {
+        await writeDiagnostic(context.stderr, "printf: Invalid or incomplete multibyte or wide character\n", context.signal);
+        exitCode = 1; stopped = true; return { kind: "done", exitCode };
+      }
+      const padding = " ".repeat(Math.max(0, width - wide.characters));
+      if (!flags.includes("-")) await output(context, padding);
+      await output(context, wide.bytes);
+      if (flags.includes("-")) await output(context, padding);
+      return { kind: "continue" };
+    }
+    if (specifier === "b" || specifier === "s") {
+      const suppliedValue = arguments_.values[suppliedIndex] ?? "";
+      const raw = specifier === "b" && typeof suppliedValue === "string" ? suppliedValue : arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+      const escaped = specifier === "b" ? escapeBytes(legacy ? await legacyEscapes(raw, codec, context.signal) : raw, true, true, unicode) : { bytes: raw as Uint8Array, stop: false };
+      for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
+      const bytes = escaped.bytes.subarray(0, precision);
+      const padding = " ".repeat(Math.max(0, width - bytes.length));
+      if (!flags.includes("-")) await output(context, padding);
+      await output(context, bytes);
+      if (flags.includes("-")) await output(context, padding);
+      stopped = escaped.stop;
+      return { kind: "continue" };
+    }
+    if (specifier === "c") {
+      const byte = arguments_.bytes(suppliedIndex)?.subarray(0, 1);
+      const padding = " ".repeat(Math.max(0, width - 1));
+      if (!flags.includes("-")) await output(context, padding);
+      await output(context, byte?.length ? byte : Uint8Array.of(0));
+      if (flags.includes("-")) await output(context, padding);
+      return { kind: "continue" };
+    }
+    if (specifier === "q" || specifier === "Q") {
+      const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+      const selected = specifier === "Q" ? suppliedBytes.subarray(0, precision) : suppliedBytes;
+      const quoted = legacy ? await legacyQuote(selected, codec, context.signal, flags.includes("#"))
+        : await quotePrintf(selected, unicode.utf8, context.signal, flags.includes("#"));
+      const bytes = specifier === "Q" ? quoted : quoted.subarray(0, precision);
+      const padding = " ".repeat(Math.max(0, width - bytes.length));
+      if (!flags.includes("-")) await output(context, padding);
+      await output(context, bytes);
+      if (flags.includes("-")) await output(context, padding);
+      return { kind: "continue" };
+    }
+    const unsigned = "uoxX".includes(specifier);
+    const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
+    const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
+    if (parsed.error) {
+      await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
+      exitCode = 1;
+    }
+    const text = formatInteger(parsed.value, specifier, precision, flags, width, numeric);
+    await output(context, text);
+    return { kind: "continue" };
+  } catch (error) {
+    stopped = true; exitCode = 1;
+    throw error;
+  } finally {
+    Object.assign(state, { offset, argument, passStart, count, exitCode, stopped });
+  }
+}
+
+export async function formatPrintf(context: CommandContext, shellStartedAt = (context as CommandContext & { shellStartedAt?: number }).shellStartedAt ?? Date.now(), assignCount?: (name: string, count: number) => Promise<void>, limits: PrintfLimits = defaultLimits): Promise<CommandResult> {
+  const state: PrintfState = { offset: 0, argument: 1, passStart: 1, count: 0, exitCode: 0, stopped: false };
   const original = context;
   const chunkSize = 16_384;
   const buffered = createBufferedOutput(original.stdout, original.signal, chunkSize);
@@ -87,7 +269,6 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         await buffered.write(bytes);
         pendingBytes = (pendingBytes + bytes.length) % chunkSize;
       }
-      count += bytes.byteLength;
     } },
     stderr: { async write(bytes) {
       await flush();
@@ -95,165 +276,16 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
     } },
   };
   try {
-    do {
-      count = 0;
-      const before = argument;
-      for (let offset = 0; offset < formatLength && !stopped;) {
-        context.signal.throwIfAborted();
-        context.checkBudget?.();
-        if (++work % 1024 === 0) await yieldTurn(context.signal);
-        if (rawFormat ? rawFormat[offset] !== 37 : format[offset] !== "%") {
-          const end = rawFormat ? rawFormat.indexOf(37, offset) : format.indexOf("%", offset);
-          const limit = end < 0 ? formatLength : end;
-          const literal = rawFormat ? rawFormat.subarray(offset, limit) : format.slice(offset, limit);
-          const escaped = escapeBytes(legacy ? await legacyEscapes(literal, codec, context.signal) : literal, false, false, unicode, true);
-          for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
-          await output(context, escaped.bytes);
-          stopped = escaped.stop;
-          offset += literal.length;
-          continue;
-        }
-        if (rawFormat ? rawFormat[offset + 1] === 37 : format[offset + 1] === "%") { await output(context, "%"); offset += 2; continue; }
-        const directive = await parsePrintfDirective(rawFormat ?? format, offset, context.signal);
-        offset = directive.end;
-        let flags = directive.flags;
-        const dynamic = async (): Promise<number> => {
-          const index = argument++;
-          const token = args[index] ?? "0";
-          const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedOperand(index)) : token;
-          const parsed = printfInteger(numericOperand, false);
-          if (parsed.error) {
-            await writeDiagnostic(context.stderr, `printf: '${token}': ${parsed.error}\n`, context.signal);
-            exitCode = 1;
-          }
-          const number = Number(parsed.value);
-          if (!Number.isSafeInteger(number)) throw new UsageError(`invalid width or precision '${token}'`);
-          return number;
-        };
-        const suppliedWidth = directive.width === "*" ? await dynamic() : directive.width;
-        if (suppliedWidth < 0) flags += "-";
-        const width = Math.abs(suppliedWidth);
-        const suppliedPrecision = directive.precision === "*" ? await dynamic() : directive.precision;
-        const precision = suppliedPrecision !== undefined && suppliedPrecision < 0 ? undefined : suppliedPrecision;
-        if (directive.warning !== undefined) {
-          await writeDiagnostic(context.stderr, `printf: ${directive.warning}\n`, context.signal);
-          await output(context, "%");
-          continue;
-        }
-        if (width > limits.maxWidth || (precision ?? 0) > limits.maxPrecision) throw new UsageError("format width or precision is too large");
-        const specifier = codec !== "ascii" && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
-          ? directive.specifier.toUpperCase() : directive.specifier;
-        if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
-        const suppliedIndex = argument++;
-        const supplied = args[suppliedIndex] ?? "";
-        if ("fFeEgGaA".includes(specifier)) {
-          const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
-          const result = formatFloat(operand, specifier, precision, flags, width, numeric);
-          if (result.error) {
-            const operand = result.error === "Numerical result out of range" ? supplied : `'${supplied}'`;
-            await writeDiagnostic(context.stderr, `printf: ${operand}: ${result.error}\n`, context.signal);
-            exitCode = 1;
-          }
-          await output(context, result.text);
-          continue;
-        }
-        if (specifier === "n") {
-          if (supplied) {
-            if (!assignCount) throw new UsageError("%n requires a shell variable assignment handler");
-            await flush();
-            await assignCount(supplied, count);
-          }
-          continue;
-        }
-        if (specifier === "T") {
-          const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
-          const parsed = printfInteger(suppliedIndex < args.length ? operand : "-1", false);
-          if (parsed.error) {
-            if (parsed.error === "Numerical result out of range") {
-              await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
-            } else {
-              const location = context as CommandContext & { scriptName?: string; diagnosticLine?: number };
-              const prefix = location.scriptName === undefined && location.diagnosticLine === undefined
-                ? "" : `${location.scriptName ?? "shell"}: line ${location.diagnosticLine ?? 1}: `;
-              const kind = supplied.startsWith("0x") ? "hex "
-                : supplied[0] === "0" && supplied.charCodeAt(1) >= 48 && supplied.charCodeAt(1) <= 57 ? "octal " : "";
-              await writeDiagnostic(context.stderr, `${prefix}printf: ${supplied}: invalid ${kind}number\n`, context.signal);
-            }
-            exitCode = 1;
-          }
-          const seconds = parsed.value === -1n ? BigInt(Math.floor(Date.now() / 1000))
-            : parsed.value === -2n ? BigInt(Math.floor(shellStartedAt / 1000)) : parsed.value;
-          const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal);
-          const timeCodec = characterEncoding(context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C");
-          const bytes = (await encodeLocale(formatted, timeCodec, context.signal)).subarray(0, precision);
-          const padding = " ".repeat(Math.max(0, width - bytes.length));
-          if (!flags.includes("-")) await output(context, padding);
-          await output(context, bytes);
-          if (flags.includes("-")) await output(context, padding);
-          continue;
-        }
-        if (specifier === "S" || specifier === "C") {
-          const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const wide = legacy ? await legacyWide(suppliedBytes, codec, specifier === "C", precision, context.signal)
-            : unicode.utf8 ? await widePrintf(suppliedBytes, specifier === "C", precision, context.signal)
-            : specifier === "C" ? { bytes: suppliedBytes.length ? suppliedBytes.subarray(0, 1) : Uint8Array.of(0), characters: 1 }
-            : { bytes: suppliedBytes.subarray(0, precision), characters: Math.min(suppliedBytes.length, precision ?? suppliedBytes.length) };
-          if (codec === "ascii" && wide.bytes.some(byte => byte >= 128)) {
-            await writeDiagnostic(context.stderr, "printf: Invalid or incomplete multibyte or wide character\n", context.signal);
-            return { exitCode: 1 };
-          }
-          const padding = " ".repeat(Math.max(0, width - wide.characters));
-          if (!flags.includes("-")) await output(context, padding);
-          await output(context, wide.bytes);
-          if (flags.includes("-")) await output(context, padding);
-          continue;
-        }
-        if (specifier === "b" || specifier === "s") {
-          const suppliedValue = arguments_.values[suppliedIndex] ?? "";
-          const raw = specifier === "b" && typeof suppliedValue === "string" ? suppliedValue : arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const escaped = specifier === "b" ? escapeBytes(legacy ? await legacyEscapes(raw, codec, context.signal) : raw, true, true, unicode) : { bytes: raw as Uint8Array, stop: false };
-          for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
-          const bytes = escaped.bytes.subarray(0, precision);
-          const padding = " ".repeat(Math.max(0, width - bytes.length));
-          if (!flags.includes("-")) await output(context, padding);
-          await output(context, bytes);
-          if (flags.includes("-")) await output(context, padding);
-          stopped = escaped.stop;
-          continue;
-        }
-        if (specifier === "c") {
-          const byte = arguments_.bytes(suppliedIndex)?.subarray(0, 1);
-          const padding = " ".repeat(Math.max(0, width - 1));
-          if (!flags.includes("-")) await output(context, padding);
-          await output(context, byte?.length ? byte : Uint8Array.of(0));
-          if (flags.includes("-")) await output(context, padding);
-          continue;
-        }
-        if (specifier === "q" || specifier === "Q") {
-          const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const selected = specifier === "Q" ? suppliedBytes.subarray(0, precision) : suppliedBytes;
-          const quoted = legacy ? await legacyQuote(selected, codec, context.signal, flags.includes("#"))
-            : await quotePrintf(selected, unicode.utf8, context.signal, flags.includes("#"));
-          const bytes = specifier === "Q" ? quoted : quoted.subarray(0, precision);
-          const padding = " ".repeat(Math.max(0, width - bytes.length));
-          if (!flags.includes("-")) await output(context, padding);
-          await output(context, bytes);
-          if (flags.includes("-")) await output(context, padding);
-          continue;
-        }
-        const unsigned = "uoxX".includes(specifier);
-        const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
-        const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
-        if (parsed.error) {
-          await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
-          exitCode = 1;
-        }
-        const text = formatInteger(parsed.value, specifier, precision, flags, width, numeric);
-        await output(context, text);
+    for (;;) {
+      if (++work % 1024 === 0) await yieldTurn(context.signal);
+      const event = await advancePrintf(context, state, shellStartedAt, limits);
+      if (event.kind === "done") return { exitCode: event.exitCode };
+      if (event.kind === "count") {
+        if (!assignCount) throw new UsageError("%n requires a shell variable assignment handler");
+        await flush();
+        await assignCount(event.name, event.count);
       }
-      if (argument === before) break;
-    } while (argument < args.length && !stopped);
-    return { exitCode };
+    }
   } finally {
     try { if (!context.signal.aborted) await flush(); }
     finally { releaseMemory?.(); }

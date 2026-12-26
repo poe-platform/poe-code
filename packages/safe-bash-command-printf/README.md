@@ -36,6 +36,8 @@ Width defaults to at most 1,000,000 characters; floating precision is capped at 
 
 Shell integrations can identify factory-owned formatters with `printfCommandLimits.get(command.execute)`. It returns the command's immutable configured limits, including after registration through `CommandRegistry` or the plugin; custom command handlers have no entry.
 
+For resumable shell execution, `advancePrintf(context, cursor, shellStartedAt, limits)` formats one literal or directive per call. Start with `{ offset: 0, argument: 1, passStart: 1, count: 0, exitCode: 0, stopped: false }`. It returns `continue`, `count` (a `%n` destination and byte count), or `done` (an exit code). The cursor is JSON-safe. Retain the original arguments, environment, shell start time and limits alongside it, and commit output and count assignments together with the cursor before resuming. The existing `formatPrintf` runs these same steps to completion with buffered output.
+
 `LC_ALL`, then `LC_NUMERIC`, then `LANG` select decimal separators and apostrophe (`'`) digit grouping from the runtime’s locale data. For example, `LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f\n" 1234567 1,5` prints `1.234.567 1,5`. C/POSIX and unsupported locales use a period without grouping. Group separators are not accepted in numeric operands.
 
 `LC_ALL`, then `LC_TIME`, then `LANG` select timestamp names, composite formats, eras (`%E`) and alternative digits (`%O`) from the shared glibc locale data. For example, `LC_TIME=fr_FR.UTF-8 printf '%(%A %B)T\n' 1704450030` prints `vendredi janvier` in UTC.

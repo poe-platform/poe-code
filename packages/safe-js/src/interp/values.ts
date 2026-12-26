@@ -2289,6 +2289,7 @@ function* copyToSandboxNode(
   }
 
   if (isRawJson(value)) {
+    if (state.structuredClone) throw new DOMException("Raw JSON values cannot be structured cloned.", "DataCloneError");
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
     const copy = createRawJson(value.rawJSON);

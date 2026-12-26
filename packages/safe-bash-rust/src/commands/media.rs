@@ -3545,7 +3545,25 @@ fn run_audio_info(
         let mm = ((info.duration / 60.0).floor() as u64) % 60;
         let ss = info.duration % 60.0;
         let duration = format!("{hh:02}:{mm:02}:{ss:05.2}");
-        let bitrate_str = format!("{}k", fmt_js_precision_3(info.bitrate / 1000.0));
+        let bitrate_str = if info.bitrate == 0.0 {
+            "0".to_string()
+        } else {
+            // SoX selects the SI unit after rounding to three significant figures.
+            let scale = 10f64.powi(info.bitrate.log10().floor() as i32 - 2);
+            let mut bitrate = (info.bitrate / scale).round_ties_even() * scale;
+            let units = ["", "k", "M", "G", "T", "P", "E", "Z", "Y"];
+            let mut unit = 0;
+            while bitrate >= 1000.0 && unit < units.len() - 1 {
+                bitrate /= 1000.0;
+                unit += 1;
+            }
+            let precision = if unit == 0 && bitrate.fract() == 0.0 {
+                0
+            } else {
+                (2 - bitrate.log10().floor() as i32).max(0) as usize
+            };
+            format!("{bitrate:.precision$}{}", units[unit])
+        };
         if let Some(fl) = flag {
             let v = match fl {
                 't' => info.format_name,

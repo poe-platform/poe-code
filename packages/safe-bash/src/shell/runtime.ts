@@ -6571,6 +6571,14 @@ export class Runtime {
               if (this.budget._hasExternalSignal || hasYieldCheckpoint(this.signal) || (loopTurn & 2047) === 0) await yieldTurn(this.signal);
               else runYieldCheckpoint(this.signal);
             }
+            if (state.xtrace || hasActiveExtensions(rawLoopState)) {
+              description ??= `for ${command.name} in ${command.words?.map(word => word.spelling ?? word.plain ?? "").join(" ") ?? '"$@"'}`;
+              if (state.xtrace) await this.trace(description, state, io);
+              if (hasActiveExtensions(rawLoopState)) {
+                if (!rawLoopState.extensions?.eventDepth) publishCommandSpelling(state, description);
+                if (await this.extensionEvent("command", state, io, state.status, description)) continue;
+              }
+            }
             if (io.assignmentDiagnosticContext) io.assignmentDiagnosticContext.name = undefined;
             if (state.variableAttributes?.get(command.name)?.includes("n")) {
               const target = shellValueText(value);
@@ -6580,14 +6588,6 @@ export class Runtime {
               publishVariable(rawLoopState, command.name, value);
               if (rawLoopState.allexport) state.exported.add(command.name);
             } else await this.assignVariable(state, command.name, value, io);
-            if (state.xtrace || hasActiveExtensions(rawLoopState)) {
-              description ??= `for ${command.name} in ${command.words?.map(word => word.spelling ?? word.plain ?? "").join(" ") ?? '"$@"'}`;
-              if (state.xtrace) await this.trace(description, state, io);
-              if (hasActiveExtensions(rawLoopState)) {
-                if (!rawLoopState.extensions?.eventDepth) publishCommandSpelling(state, description);
-                if (await this.extensionEvent("command", state, io, state.status, description)) continue;
-              }
-            }
             const result = await this.loopBody(command.body, state, io);
             status = result.status;
             if (result.stop) break;

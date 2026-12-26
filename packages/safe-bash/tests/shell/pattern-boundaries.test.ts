@@ -202,7 +202,7 @@ for (const [value, operation, expected] of [
   ["AbAb", "/#@(ab|z)/Q", "QAb"],
   ["É🙂tail", "/#é🙂/Q", "Qtail"],
   ["𐐀tail", "/#𐐨/Q", "Qtail"],
-  ["İtail", "/#i/Q", "İtail"],
+  ["İtail", "/#i/Q", "Qtail"],
   ["a", "/#ab/Q", "a"],
   ["", "/#a/Q", ""],
   ["", "/#/Q", "Q"],

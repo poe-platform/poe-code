@@ -330,7 +330,7 @@ export async function compgenBuiltin(runtime: Runtime, context: CommandContext &
         pattern += fragment;
       }
       const bytes = raw || byteLocale(state.variables);
-      const matcher = await compilePattern(raw ? pattern : await patternText(pattern, bytes, work), work, !!state.nocasematch, !!state.extglob);
+      const matcher = await compilePattern(raw ? pattern : await patternText(pattern, bytes, work), work, !!state.nocasematch, !!state.extglob, false, false, !bytes);
       let byteMatcher: Awaited<ReturnType<typeof compilePattern>> | undefined;
       const retained: ShellValue[] = [];
       for (const candidate of candidates) {

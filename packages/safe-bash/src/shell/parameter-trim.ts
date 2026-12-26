@@ -81,7 +81,7 @@ export async function prepareParameterTrim(parts: readonly { value: ShellValue; 
     const singleClass = pattern[0] === "[" && pattern.length > memberStart + 1
       && pattern.indexOf("]", pattern[memberStart] === "]" ? memberStart + 1 : memberStart) === pattern.length - 1
       && !pattern.includes("[", 1) && !pattern.includes("\\");
-    if (pattern === "?" || singleClass) suffixMatch = await compilePattern(pattern, work, false, extglob);
+    if (pattern === "?" || singleClass) suffixMatch = await compilePattern(pattern, work, false, extglob, false, false, !byteMode);
   }
   let fastOk = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
   let prefixStar = false;
@@ -208,7 +208,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
   if (["^", "^^", ",", ",,"].includes(operator)) {
     const pattern = (byteMode ? bytePattern : unicodePattern) || (parts.some(part => part.literal) ? "" : "?");
     // The default and unquoted '?' select every unit without a subject projection.
-    const match = pattern === "?" ? undefined : await compilePattern(pattern, work, false, extglob);
+    const match = pattern === "?" ? undefined : await compilePattern(pattern, work, false, extglob, false, false, !byteMode);
     // Four bytes contain the first UTF-8 unit; single-character operators never inspect the tail.
     const subject = match ? await projectParameterBytes(operator.length === 1 ? bytes.subarray(0, 4) : bytes, work) : undefined;
     let output: Uint8Array | undefined = undefined;
@@ -271,7 +271,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
   let cut: number | undefined;
   if (byteMode || !subject.invalid.at(-1)) {
     const text = byteMode ? subject.bytes : subject.text;
-    const boundaries = await compilePatternBoundaries(byteMode ? bytePattern : unicodePattern, work, false, extglob);
+    const boundaries = await compilePatternBoundaries(byteMode ? bytePattern : unicodePattern, work, false, extglob, !byteMode);
     const ends = await boundaries(text, !longest && prefix, !prefix);
     let boundary = longest === prefix ? text.length : 0;
     while (true) {
@@ -305,7 +305,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
         if (pending) await pending;
         validPrefix++;
       }
-      const unicodeBoundaries = await compilePatternBoundaries(unicodePattern, work, false, extglob);
+      const unicodeBoundaries = await compilePatternBoundaries(unicodePattern, work, false, extglob, true);
       unicodeEnds = await unicodeBoundaries(subject.text, !longest && prefix, !prefix,
         prefix ? end => end <= subject.offsets[validPrefix]! : undefined);
     }

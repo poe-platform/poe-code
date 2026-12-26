@@ -6463,7 +6463,8 @@ export class Runtime {
                   continue;
                 }
                 const pattern = (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
-                if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
+                if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob,
+                  { collate: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", ctype: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "" })) { matched = true; break; }
               }
               if (!matched) continue;
               status = clause.body.lists.length ? await this.script(clause.body, state, io) : 0;
@@ -6492,7 +6493,8 @@ export class Runtime {
                 continue;
               }
               const pattern = resumedPattern ?? (await this.word(word, state, { ...io, nameExpansionContext: "case" }, false, true))[0] ?? "";
-              if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob)) { matched = true; break; }
+              if (await matchesPattern(await patternText(pattern, byteLocale(state.variables), work), matchSubject, work, !!state.nocasematch, !!state.extglob,
+                { collate: state.variables.LC_ALL || state.variables.LC_COLLATE || state.variables.LANG || "C", ctype: state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG || "" })) { matched = true; break; }
             }
             if (!matched) continue;
             status = clause.body.lists.length ? await this.script(clause.body, state, io) : 0;
@@ -13818,8 +13820,8 @@ export class Runtime {
           prefixLength++;
         }
       }
-      if (prefixLength !== undefined) matches = await compilePattern(matchPattern, work, !!state.nocasematch, !!state.extglob);
-      else boundaries = await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob);
+      if (prefixLength !== undefined) matches = await compilePattern(matchPattern, work, !!state.nocasematch, !!state.extglob, false, false, !byteMode);
+      else boundaries = await compilePatternBoundaries(matchPattern, work, !!state.nocasematch, !!state.extglob, !byteMode);
       // Preserve the preprocessing charge in each member's work allowance.
       memberWorkLimit = work.remaining;
       work.allocation = scratch;
@@ -14707,7 +14709,7 @@ export class Runtime {
               scope.reserveBytes(64);
               literals.add(text);
             } else {
-              const matches = await compilePattern(text, matcherWork, nocaseglob, extglob, true);
+              const matches = await compilePattern(text, matcherWork, nocaseglob, extglob, true, false, !bytes);
               // Only a flat, case-sensitive *.extension can use the final dot
               // as an index. Keep every other pattern on the general path.
               let indexed = !nocaseglob && text.startsWith("*.") && text.length > 2;
@@ -14971,8 +14973,8 @@ export class Runtime {
         let matchDirectory: ((candidate: Candidate, listing: Awaited<ReturnType<typeof read>>) => Promise<void>) | undefined;
         if (match !== undefined && match !== "." && match !== ".." && (state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(match) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(match))) {
           const matchSegment = await patternText(match, byteLocale(state.variables), work);
-          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, false, !byteLocale(state.variables));
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true, !byteLocale(state.variables)) : undefined;
           matchDirectory = async (candidate, listing) => {
             if (matchesDot && state.globskipdots === false && !state.globIgnoreActive) {
               for (const name of [".", ".."]) if (await matchesDot(name)) add(make(candidate, name, name.length, true, candidate.depth));
@@ -15146,8 +15148,8 @@ export class Runtime {
         let failed = true;
         try {
           const matchSegment = await patternText(segment, byteLocale(state.variables), work);
-          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob);
-          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true) : undefined;
+          const matches = await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, false, !byteLocale(state.variables));
+          const matchesDot = !state.dotglob || state.globskipdots === false && !state.globIgnoreActive ? await compilePattern(matchSegment, work, !!state.nocaseglob, !!state.extglob, false, true, !byteLocale(state.variables)) : undefined;
           for (const { path: candidate, bytes } of candidates) {
             let entries;
             let cached = false;

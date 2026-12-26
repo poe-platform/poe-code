@@ -4294,17 +4294,21 @@ fn cmd_stat(
                         },
                         "bsdTarget" => {
                             if st.kind == VfsEntryKind::Symlink {
-                                read_link_operand(fs, budget, &p).unwrap_or_default()
+                                match read_link_operand(fs, budget, &p) {
+                                    Ok(target) => target,
+                                    Err(error) => break Some(copy_error(&error, "readlink", &p)),
+                                }
                             } else {
                                 String::new()
                             }
                         }
                         "n" => t.clone(),
                         "N" => {
-                            if st.kind == VfsEntryKind::Symlink
-                                && let Ok(lt) = read_link_operand(fs, budget, &p)
-                            {
-                                link_text = Some(quote_stat_name(&lt, quoting_style, unicode));
+                            if st.kind == VfsEntryKind::Symlink {
+                                match read_link_operand(fs, budget, &p) {
+                                    Ok(target) => link_text = Some(quote_stat_name(&target, quoting_style, unicode)),
+                                    Err(error) => break Some(copy_error(&error, "readlink", &p)),
+                                }
                             }
                             quote_stat_name(&t, quoting_style, unicode)
                         }

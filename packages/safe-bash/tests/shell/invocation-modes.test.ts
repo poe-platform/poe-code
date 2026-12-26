@@ -46,16 +46,23 @@ test("native-backed errexit invocation consumes source with exact output and no 
   }
 });
 
-test("unimplemented invocation flags reject explicitly before source consumption", async () => {
+test("invocation flags consume source only after option validation", async () => {
   const { shell } = setup();
   let reads = 0;
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("say bad"); } };
   for (const name of ["bash", "sh"]) for (const flag of ["-v", "+s", "-csv"]) {
+    const readsBefore = reads;
     const result = await shell.exec(`${name} ${quote(flag)}`, { stdin });
-    assert.equal(result.exitCode, 2, result.stderr);
-    assert.match(result.stderr, /unsupported option/u);
+    assert.equal(result.exitCode, flag === "-v" ? 0 : 2, result.stderr);
+    if (flag === "-v") {
+      assert.equal(result.stdout, "bad\n");
+      assert.equal(result.stderr, "say bad\n");
+    } else {
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, flag === "+s" ? /unsupported option/u : /option requires an argument/u);
+    }
+    assert.equal(reads, readsBefore + Number(flag === "-v"));
   }
-  assert.equal(reads, 0);
 });
 
 test("supported login and compatibility flags execute supplied source", async () => {

@@ -525,6 +525,11 @@ export function installArrayPrototype(budget: Budget, prototype: SandboxValue[],
   registerIntrinsicPrototype(budget, prototype as unknown as SandboxObject, constructor);
 }
 
+export function getArrayValuesIntrinsic(budget: Budget): SandboxValue | undefined {
+  const prototype = arrayPrototypes.get(budget);
+  return prototype === undefined ? undefined : initialArrayMethods.get(prototype)?.get("values");
+}
+
 export function isDefaultArrayMethod(value: SandboxValue[], key: string, budget: Budget): boolean {
   const prototype = arrayPrototypes.get(budget);
   return prototype !== undefined && getSandboxPrototype(value, budget) === prototype &&

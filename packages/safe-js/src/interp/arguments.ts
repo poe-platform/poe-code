@@ -1,5 +1,6 @@
 import { createTrackedProxy } from "../platform/types.js";
 import type { SandboxObject, SandboxValue } from "./values.js";
+import { getIntrinsicIdentity } from "./intrinsics.js";
 import { internalSymbols } from "./internal-symbols.js";
 import { hasOwnPropertyBrand } from "./object-model.js";
 import type { Scope } from "./scope.js";
@@ -14,9 +15,9 @@ export const mappedArgumentStates = new WeakMap<SandboxArguments, { scope: Scope
 export const unrestrictedArgumentObjects = new WeakSet<object>();
 
 export function createMappedSandboxArguments(
-  values: readonly SandboxValue[], names: readonly string[], scope: Scope, callee: SandboxValue
+  values: readonly SandboxValue[], names: readonly string[], scope: Scope, callee: SandboxValue, iterator?: SandboxValue
 ): SandboxArguments {
-  const target = createSandboxArguments(values, {callee});
+  const target = createSandboxArguments(values, {callee}, iterator);
   const parameters = new Map<string, string>();
   const seen = new Set<string>();
   for (let index = names.length - 1; index >= 0; index -= 1) {
@@ -64,7 +65,7 @@ export function createMappedSandboxArguments(
   return result;
 }
 
-export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}): SandboxArguments {
+export function createSandboxArguments(values: readonly SandboxValue[], unrestricted?: {callee: SandboxValue}, iterator?: SandboxValue): SandboxArguments {
   const result = (unrestricted === undefined ? (function () {
     return arguments;
   })() : Object.defineProperties({}, {
@@ -76,6 +77,7 @@ export function createSandboxArguments(values: readonly SandboxValue[], unrestri
     result[index] = values[index];
   }
   result.length = values.length;
+  if (iterator !== undefined) Object.defineProperty(result, Symbol.iterator, {value: iterator});
   Object.defineProperty(result, sandboxArgumentsBrand, { value: true });
   if (unrestricted !== undefined) unrestrictedArgumentObjects.add(result);
   return result as unknown as SandboxArguments;
@@ -126,10 +128,14 @@ export function* copySandboxArgumentPropertiesOperation<T>(
   if (iterator === undefined) {
     Reflect.deleteProperty(target, Symbol.iterator);
   } else {
-    if (iterator.value !== Array.prototype.values) {
+    if (iterator.value !== Array.prototype.values &&
+        (typeof iterator.value !== "object" || iterator.value === null ||
+          getIntrinsicIdentity(iterator.value) !== '["Array","prototype","values"]')) {
       throw new TypeError("Cannot copy a replaced arguments iterator.");
     }
-    Object.defineProperty(target, Symbol.iterator, iterator);
+    Object.defineProperty(target, Symbol.iterator, {
+      ...iterator, value: Object.getOwnPropertyDescriptor(target, Symbol.iterator)?.value ?? Array.prototype.values
+    });
   }
   if (!Object.isExtensible(source)) Object.preventExtensions(target);
   return undefined as T;

@@ -19,6 +19,7 @@ export type DeferredArgumentsData = {
   readonly capture: () => {
     readonly units: number;
     readonly iterator: symbol;
+    readonly iteratorValue: SandboxValue;
     readonly references: readonly InterpreterValue[];
   } | undefined;
 };

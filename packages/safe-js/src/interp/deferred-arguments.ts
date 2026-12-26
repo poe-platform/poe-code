@@ -21,9 +21,10 @@ export class DeferredArguments {
     length: number;
     units: number;
     iterator: symbol;
+    iteratorValue: SandboxValue;
   };
 
-  constructor(values: readonly SandboxValue[]) {
+  constructor(values: readonly SandboxValue[], iteratorValue?: SandboxValue) {
     const captured: SandboxValue[] = setPrototypeOf([], null);
     const references: SandboxValue[] = setPrototypeOf([], null);
     // Object unit and length property. Symbol properties use the fresh internal
@@ -46,7 +47,8 @@ export class DeferredArguments {
       references: freeze(references),
       length: values.length,
       units,
-      iterator
+      iterator,
+      iteratorValue
     });
     scopeDataRoots.set(this.root, {
       arguments: {
@@ -62,7 +64,7 @@ export class DeferredArguments {
     this.#resolving = true;
     try {
       const snapshot = this.#snapshot!;
-      const value = createSandboxArguments(snapshot.values);
+      const value = createSandboxArguments(snapshot.values, undefined, snapshot.iteratorValue);
       if (value.length !== snapshot.length) value.length = snapshot.length;
       this.#value = value;
       this.#snapshot = undefined;

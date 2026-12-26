@@ -336,6 +336,14 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   resumeNodeId: (restoredSnapshot as RunSnapshot).pendingAwaits?.[0]?.nodeId
                 }
               : undefined;
+          const builtinBindings = !durable ? createBuiltinBindings({
+            compileOwner: operation.owner,
+            budget,
+            hostCalls,
+            sink: options.sink,
+            random: random?.generator.next,
+            clock: options.clock
+          }) : {};
           const callerBindings = convertInitialInput(() =>
             options.bindings === undefined
               ? {}
@@ -348,14 +356,6 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                   lifecycle
                 })
           );
-          const builtinBindings = !durable ? createBuiltinBindings({
-            compileOwner: operation.owner,
-            budget,
-            hostCalls,
-            sink: options.sink,
-            random: random?.generator.next,
-            clock: options.clock
-          }) : {};
           const importMeta = convertInitialInput(
             () => deepCopyToSandbox(options.importMeta ?? {}, { compilation }) as Record<string, SandboxValue>
           );

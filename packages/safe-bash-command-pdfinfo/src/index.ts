@@ -1798,26 +1798,15 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     yield;
                 const annotDict = cos.resolveDict(item);
                 const apDict = annotDict ? cos.resolveDict(dictGet(annotDict, "AP")) : undefined;
-                if (!apDict)
+                if (!annotDict || !apDict)
                     continue;
-                for (const apKey of ["N", "R", "D"]) {
-                    if (++cooperativeWork % 64 === 0)
-                        yield;
-                    const apVal = cos.resolve(dictGet(apDict, apKey));
-                    if (apVal?.kind === "stream") {
-                        collectFontsFromResources(cos.resolveDict(dictGet(apVal.dict, "Resources")));
-                    }
-                    else if (apVal?.kind === "dict") {
-                        for (const sub of apVal.entries) {
-                            if (++cooperativeWork % 64 === 0)
-                                yield;
-                            const subStream = cos.resolve(sub.value);
-                            if (subStream?.kind === "stream") {
-                                collectFontsFromResources(cos.resolveDict(dictGet(subStream.dict, "Resources")));
-                            }
-                        }
-                    }
+                let apVal = cos.resolve(dictGet(apDict, "N"));
+                if (apVal?.kind === "dict") {
+                    const state = cos.resolve(dictGet(annotDict, "AS"));
+                    apVal = state?.kind === "name" ? cos.resolve(dictGet(apVal, state.decoded)) : undefined;
                 }
+                if (apVal?.kind === "stream")
+                    collectFontsFromResources(cos.resolveDict(dictGet(apVal.dict, "Resources")));
             }
         }
     }
@@ -2270,7 +2259,7 @@ export async function executePdffonts(context: CommandContext, options: PdfinfoC
     }
     await emit(fontTableHeader(plan).join("\n") + "\n");
     try {
-      for await (const font of doc.fonts({ firstPage: plan.firstPage, lastPage: endPage })) {
+      for await (const font of doc.fonts({ firstPage: plan.firstPage, lastPage: endPage, annotationAppearances: "normal" })) {
         await yieldTurn(signal);
         const row = formatPdfFont(font, plan);
         if (row !== undefined) await emit(row + "\n");

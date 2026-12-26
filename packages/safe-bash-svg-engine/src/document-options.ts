@@ -1,7 +1,46 @@
 import type { XmlElement } from "@poe-code/xml-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { attributes, inheritedStyle, svgStyles } from "./style.js";
-import type { SvgRenderOptions } from "./layout.js";
+import { svgLength, type SvgRenderOptions } from "./layout.js";
+import parse from "css-tree/parser";
+import generate from "css-tree/generator";
+
+/** CSS dimensions must become SVG user units before styles become attributes. */
+function transformUnits(source: string, fontSize: string | undefined, options: SvgRenderOptions): string {
+  const value = parse(source, { context: "value" });
+  if (value.type !== "Value") return source;
+  let changed = false;
+  for (const fn of value.children) {
+    if (fn.type !== "Function") continue;
+    const name = fn.name.toLowerCase();
+    const translation = ["translate", "translatex", "translatey"].includes(name);
+    if (!translation && !["rotate", "skewx", "skewy"].includes(name)) continue;
+    let index = 0;
+    fn.children.forEach((argument, item) => {
+      if (argument.type === "Operator") return;
+      if (argument.type === "Dimension") {
+        const unit = argument.unit.toLowerCase();
+        const dpi = (name === "translatey" || index === 1 ? options.dpiY : options.dpiX) ?? options.dpi ?? 96;
+        const angle: Record<string, number> = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+        const number = translation
+          ? svgLength(argument.value + unit, 0, dpi, undefined, svgLength(fontSize, 16, options.dpiY ?? options.dpi ?? 96))
+          : Number(argument.value) * (angle[unit] ?? NaN);
+        if (!Number.isFinite(number)) throw new SyntaxError(`Unsupported SVG angle ${generate(argument)}`);
+        // Retain the list structure and order; both renderers accept SVG numbers.
+        item.data = { type: "Number", value: String(number) };
+        changed = true;
+      }
+      index++;
+    });
+    if (name === "translatex" || name === "translatey") {
+      fn.name = "translate";
+      if (name === "translatex") fn.children.appendData({ type: "Number", value: "0" });
+      else fn.children.prependData({ type: "Number", value: "0" });
+      changed = true;
+    } else fn.name = name === "skewx" ? "skewX" : name === "skewy" ? "skewY" : name;
+  }
+  return changed ? generate(value) : source;
+}
 
 /** Resolve language and user styling once for both vector and raster renderers. */
 export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, signal: AbortSignal): Promise<XmlElement> {
@@ -50,6 +89,7 @@ export async function prepareSvg(root: XmlElement, options: SvgRenderOptions, si
   const prepare = async (node: XmlElement, inherited: Record<string, string>): Promise<XmlElement> => {
     await yieldTurn(signal);
     const computed = style(node, inherited);
+    if (computed.transform) computed.transform = transformUnits(computed.transform, computed["font-size"], options);
     const children: XmlElement[] = [];
     const content: XmlElement["content"][number][] = [];
     let switched = false;

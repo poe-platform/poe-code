@@ -1,5 +1,5 @@
 {
-  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs.",
+  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs.",
   "cases": [
     {
       "name": "breaks.html-cat",
@@ -79,7 +79,7 @@
       "stdout": "convert /breaks.html -> /converted/breaks.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/breaks.docx",
-      "sha256": "c47e2189e6e89d68f2e17035a26b99f7c34a7204e1d644b20ca2cf7cc14c6fb8"
+      "sha256": "1c540f6e7fcc0309fb302858db335b8c850007ed6c2716c97e6a2f05c2eee385"
     },
     {
       "name": "breaks.html-pdf",
@@ -210,7 +210,7 @@
       "stdout": "convert /paragraphs.htm -> /converted/paragraphs.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/paragraphs.docx",
-      "sha256": "43019803705d33e187c275422170eec623497976a457db0d09ccbac6b729d45d"
+      "sha256": "d34416968e57019868aff67659895ee7b2e212345ed593207533eff3507c5773"
     },
     {
       "name": "paragraphs.htm-pdf",

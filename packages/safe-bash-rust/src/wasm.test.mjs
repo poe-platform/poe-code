@@ -18193,7 +18193,7 @@ test("xq compiles jq functions and rejects unknown names before reading XML", as
 test("xq converts XML when jq requests the next source", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const jsFs = createMemoryFuseFileSystem(), js = new Shell({ fs: jsFs, cwd: "/" }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const fs of [jsFs, rs.fs]) {
       await writeFuseFile(fs, "/xml", Buffer.from("<r a='x'>🌱\uE080</r>"));

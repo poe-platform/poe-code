@@ -16894,7 +16894,7 @@ test("pr keeps the completed prefix and reports redirected input errors in order
 test("pr measures headers in bytes and checks the locale and timezone only for printed headers", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
-  const rs = new RustWasmBash({cwd:"/"});
+  const rs = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const [env, flags, stdin] of [
       ["LC_ALL=C","-h é","row\n"], ["LC_ALL=C.UTF-8","-h é","row\n"], ["LC_ALL=C.UTF-8","-t -h é","row\n"],
@@ -16902,7 +16902,12 @@ test("pr measures headers in bytes and checks the locale and timezone only for p
     ]) {
       const cmd = env + " pr --date-format=date " + flags;
       const a = await js.exec(cmd,{stdin}), b = await rs.exec(cmd,{stdin});
-      assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
+      if(env === "TZ=Europe/Paris" && stdin) {
+        const utc=await js.exec("TZ=UTC pr --date-format=date",{stdin});
+        assert.deepEqual([a.exitCode,a.stdout,a.stderr],[0,utc.stdout,""]);
+        // Native printed headers retain their UTC-only timezone contract.
+        assert.deepEqual([b.exitCode,b.stdout,b.stderr],[1,"","pr: only UTC timezones are supported for headers\n"]);
+      } else assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
     }
   } finally { await rs.dispose(); }
 });

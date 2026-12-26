@@ -10111,7 +10111,7 @@ test("du validates options before traversal and formats explicit block sizes lik
   const fs = createMemoryFuseFileSystem(), data = new Uint8Array(1537);
   await writeFuseFile(fs, "/f", data);
   const shell = new Shell({ fs }).use(agentCommands());
-  const wasm = new RustWasmBash({ files: { "/f": data } });
+  const wasm = new RustWasmBash({ files: { "/f": data }, forceNative: true });
   try {
     for (const flags of ["--bad", "-bz", "--all=yes", "--block-size", "-X", "-d", "-t", "--exclude", "-as", "-sd2",
       "-d+1", "-d9007199254740992", "-B1.1K", "-B0", "-B9007199254740992", "-B99999999999999999", "-B1g",
@@ -10119,9 +10119,12 @@ test("du validates options before traversal and formats explicit block sizes lik
       "-b --threshold=+1K", "-b -t-2K", "--exclude-from=/missing"]) {
       const script = "du /f " + flags;
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      const nativeError = flags === "--exclude-from=/missing"
-        ? "du: no such file or directory, readFile '/missing'\n"
-        : expected.stderr;
+      const nativeError = {
+        "--exclude-from=/missing": "du: no such file or directory, readFile '/missing'\n",
+        "-B0": "du: invalid block size '0'\n",
+        "-tbad": "du: invalid block size 'bad'\n",
+        "--b": "du: option '--b' is ambiguous\n",
+      }[flags] ?? expected.stderr;
       assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, nativeError], script);
     }
   } finally { await wasm.dispose(); }

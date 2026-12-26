@@ -3251,6 +3251,11 @@ fn try_eval_jq_builtin(
             if let JVal::Str(st) = input {
                 return Ok(Some(vec![JVal::Number(st.len() as f64, None)]));
             }
+            return Err(format!(
+                "{} only strings have UTF-8 byte length",
+                jq_generator::describe(input)
+            )
+            .into());
         }
         "explode" => {
             if let JVal::Str(st) = input {

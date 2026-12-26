@@ -1,6 +1,6 @@
 import type { CommandContext } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { escapeText } from "safe-bash-contracts/escaping";
+import { escapeText, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { CodecReader } from "safe-bash-compression-engine/codec";
 import { sourceBytes, type Operand } from "safe-bash-compression-engine/files";
@@ -22,6 +22,7 @@ export async function inspectZstd(context: CommandContext, plan: Operand): Promi
   if (plan.source === "-") throw new PublicDiagnostic("--list does not support reading from standard input");
   const reader = new CodecReader(sourceBytes(context, plan, context.signal), context.signal);
   const listing: ZstdListing = { frames: 0, skips: 0, compressed: 0, uncompressed: 0n, knownSize: true, checksummed: false };
+  let conflictingDictionaries = false;
   const header = new Uint8Array(8);
   const view = new DataView(header.buffer);
   const consume = async (length: number, target?: Uint8Array): Promise<void> => {
@@ -67,7 +68,9 @@ export async function inspectZstd(context: CommandContext, plan: Operand): Promi
       const dictionaryBytes = [0, 1, 2, 4][descriptor & 3]!;
       header.fill(0);
       await consume(dictionaryBytes, header);
-      listing.dictionary = view.getUint32(0, true);
+      const dictionary = view.getUint32(0, true);
+      conflictingDictionaries ||= listing.dictionary !== undefined && listing.dictionary !== dictionary;
+      listing.dictionary = dictionary;
       const sizeBytes = [singleSegment ? 1 : 0, 2, 4, 8][descriptor >>> 6]!;
       if (!sizeBytes) listing.knownSize = false;
       else {
@@ -92,6 +95,10 @@ export async function inspectZstd(context: CommandContext, plan: Operand): Promi
       if (checksum) { await consume(4, header); listing.checksum = view.getUint32(0, true); }
     }
     if (!listing.frames) throw new PublicDiagnostic("not compressed by zstd");
+    if (conflictingDictionaries) {
+      listing.dictionary = 0;
+      await writeDiagnostic(context.stderr, "WARNING: File contains multiple frames with different dictionary IDs. Showing dictID 0 instead", context.signal);
+    }
     return listing;
   } finally { await reader.close(); }
 }

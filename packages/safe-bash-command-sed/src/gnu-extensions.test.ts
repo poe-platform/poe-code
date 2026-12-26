@@ -102,7 +102,7 @@ for (const [script, input, shell, output, expected] of [
   ["e", "printf Y\n", "printf Y", "Y", "Y\n"],
   ["e", "printf Y\n", "printf Y", "Y\n\n", "Y\n\n"],
   ["e printf Y", "x\n", "printf Y", "Y", "Yx\n"],
-  ["e printf '%s' \\x", "x\n", "printf '%s' \\x", "x", "xx\n"],
+  ["e printf '%s' \\x", "x\n", "printf '%s' x", "x", "xx\n"],
   ["s/x/printf Y/e", "x\n", "printf Y", "Y", "Y\n"],
   ["s/x/printf Y/pe", "x\n", "printf Y", "Y", "printf Y\nY\n"],
   ["s/x/printf Y/ep", "x\n", "printf Y", "Y", "Y\nY\n"],
@@ -125,6 +125,59 @@ for (const [script, input, shell, output, expected] of [
   assert.equal(result.stdout, expected);
   assert.equal(result.stderr, "child diagnostic\n");
 });
+
+// GNU sed 4.9 explicit e text normalization, before sh interprets the command.
+for (const [source, decoded] of [
+  ["\\q", "q"], ["\\x41", "A"], ["\\x4", "\x04"],
+  ["\\o101", "A"], ["\\d65", "A"], ["\\cA", "\x01"],
+  ["\\n", "\n"], ["\\t", "\t"], ["\\a", "\x07"], ["\\b", "b"],
+  ["\\f", "\f"], ["\\r", "\r"], ["\\v", "\v"],
+  ["\\\\", "\\"], ["\\\\q", "\\q"], ["hello", "hello"], ["é😀", "é😀"],
+  ["\\x414", "A4"], ["\\o1011", "A1"], ["\\d0654", "A4"],
+  ["\\d321", "A"], ["\\o501", "A"], ["\\ca", "\x01"],
+  ["\\x", "x"], ["\\o", "o"], ["\\d", "d"],
+  ["\\x5cn", "\\n"], ["\\o134t", "\\t"], ["\\\\x41", "\\x41"],
+] as const) for (const route of ["inline", "file", "pattern"] as const) {
+  test(`sed e escapes ${route}: ${JSON.stringify(source)}`, async () => {
+    const command = `printf '<%s>' '${source}'`;
+    const script = route === "pattern" ? "e\np" : `e ${command}`;
+    const argument = route === "pattern" ? source : decoded;
+    let calls = 0;
+    const result = await run(route === "file" ? ["-n", "-f", "/program"] : ["-n", "-e", script],
+      route === "pattern" ? `${command}\n` : "row\n", {}, async (name, args, options) => {
+        calls++;
+        assert.equal(name, "sh");
+        assert.deepEqual(args, ["-c", `printf '<%s>' '${argument}'`]);
+        await options!.stdout!.write(new TextEncoder().encode(`<${argument}>`));
+        return { exitCode: 0 };
+      }, route === "file" ? { "/program": `${script}\n` } : {});
+    assert.equal(calls, 1);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, `<${argument}>${route === "pattern" ? "\n" : ""}`);
+    assert.equal(result.stderr, "");
+  });
+}
+
+for (const route of ["inline", "file"] as const) for (const backslashes of [1, 2, 3]) {
+  test(`sed e physical newline after ${backslashes} backslashes, ${route}`, async () => {
+    const script = `e printf '<%s>' '${"\\".repeat(backslashes)}\n'`;
+    let calls = 0;
+    const result = await run(route === "file" ? ["-n", "-f", "/program"] : ["-n", "-e", script], "row\n", {},
+      async (name, args, options) => {
+        calls++;
+        assert.equal(name, "sh");
+        const argument = backslashes === 1 ? "\n" : "\\\n";
+        assert.deepEqual(args, ["-c", `printf '<%s>' '${argument}'`]);
+        await options!.stdout!.write(new TextEncoder().encode(`<${argument}>`));
+        return { exitCode: 0 };
+      }, route === "file" ? { "/program": `${script}\n` } : {});
+    assert.equal(calls, backslashes === 2 ? 0 : 1);
+    assert.equal(result.exitCode, backslashes === 2 ? 1 : 0, result.stderr);
+    assert.equal(result.stdout, backslashes === 2 ? "" : backslashes === 1 ? "<\n>" : "<\\\n>");
+    if (backslashes === 2) assert.match(result.stderr, /unsupported sed command/);
+    else assert.equal(result.stderr, "");
+  });
+}
 
 test("sed does not evaluate an unmatched substitution", async () => {
   const result = await run(["s/x/printf Y/e"], "a\n", {}, async () => { assert.fail("unexpected child"); });

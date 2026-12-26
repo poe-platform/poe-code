@@ -65,13 +65,13 @@ interface CachedSedProgram {
 const sedProgramCache = new Map<string, CachedSedProgram>();
 const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
 
-function normalizeEscapes(source: string, replacement = false, posix = false): string {
+function normalizeEscapes(source: string, mode: "regex" | "replacement" | "text" = "regex", posix = false): string {
   let result = "";
   for (let index = 0; index < source.length; index++) {
     const character = source[index]!;
     if (character !== "\\" || index + 1 === source.length) { result += character; continue; }
     const escaped = source[++index]!;
-    if (posix && replacement && "LUluE".includes(escaped)) { result += escaped; continue; }
+    if (posix && mode === "replacement" && "LUluE".includes(escaped)) { result += escaped; continue; }
     let decoded: string;
     if (escaped === "c" && index + 1 < source.length) {
       let code = source.charCodeAt(++index);
@@ -83,12 +83,15 @@ function normalizeEscapes(source: string, replacement = false, posix = false): s
       let digits = "";
       while (digits.length < (radix === 16 ? 2 : 3) && index + 1 < source.length && alphabet.includes(source[index + 1]!.toLowerCase())) digits += source[++index];
       decoded = digits ? String.fromCharCode(parseInt(digits, radix) & 255) : escaped;
+    } else if (mode === "text") {
+      const control = "afnrtv".indexOf(escaped);
+      decoded = control < 0 ? escaped : "\x07\f\n\r\t\v"[control]!;
     } else {
       result += `\\${escaped}`;
       continue;
     }
     // Numeric replacement escapes produce literals, never backreferences or & expansions.
-    if (replacement && (decoded === "\\" || decoded === "&")) result += "\\";
+    if (mode === "replacement" && (decoded === "\\" || decoded === "&")) result += "\\";
     result += decoded;
   }
   return result;
@@ -298,7 +301,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       const delimiter = source[offset++];
       if (!delimiter || delimiter === "\\" || delimiter === "\n") throw new ProgramError("invalid substitution delimiter");
       const pattern = normalizeEscapes(delimited(delimiter, true));
-      instruction.replacement = normalizeEscapes(delimited(delimiter), true, posix);
+      instruction.replacement = normalizeEscapes(delimited(delimiter), "replacement", posix);
       instruction.replacementGroupCount = 0;
       for (let index = 0; index < instruction.replacement.length; index++) {
         if (instruction.replacement[index] !== "\\") continue;
@@ -363,10 +366,10 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       let text = "";
       while (offset < source.length && source[offset] !== "\n") {
         const character = source[offset++]!;
-        if (character === "\\" && source[offset] === "\n") { text += "\n"; offset++; }
-        else text += character;
+        text += character;
+        if (character === "\\" && offset < source.length) text += source[offset++];
       }
-      instruction.text = text;
+      instruction.text = normalizeEscapes(text, "text");
     } else if (kind === "a" || kind === "i" || kind === "c") instruction.text = textArgument(kind === "a" ? "\n" : separator);
     else if (kind === "b" || kind === "t" || kind === "T" || kind === ":") {
       instruction.text = label();

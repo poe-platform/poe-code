@@ -239,7 +239,7 @@ export type RestoredSnapshot = {
 
 type RestoreState = {
   assertActive?: () => void;
-  globals?: RestoreOptions["globals"];
+  globals?: RestoreOptions["globals"] & {hostCalls?: HostCallJournal};
   shouldCheckpoint?: () => boolean;
   onYield?: AsyncEvaluationContext["onYield"];
   onAwaitReady?: () => void;
@@ -329,7 +329,7 @@ export function restore(
     };
     const state: RestoreState = {
       assertActive: options.realm?.assertActive.bind(options.realm),
-      globals: options.globals,
+      globals: {...options.globals, hostCalls: options.realm === undefined ? options.hostCalls : undefined},
       onYield: options.onYield === undefined ? undefined : point => {
         if (point.kind === "await" || point.kind === "checkpoint") pendingYields.push(point);
         else options.onYield!(point);
@@ -1006,7 +1006,7 @@ function initializeIntrinsicRealm(state: RestoreState, realm = 0): Budget {
   const typedArrayPrototypes = float32?.kind !== "intrinsic" ||
     float32.state?.properties.properties.some(([key, descriptor]) => key === "prototype" && descriptor.kind === "data" &&
       !descriptor.writable && !descriptor.enumerable && !descriptor.configurable) === true;
-  createBuiltinBindings({ ...state.globals, hostCalls: state.hostCalls, budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
+  createBuiltinBindings({ ...state.globals, budget, compileOwner: state.compilation.owner, functionHasInstance, errorPrototypes, typedArrayPrototypes });
   return budget;
 }
 

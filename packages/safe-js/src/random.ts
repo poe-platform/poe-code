@@ -20,7 +20,7 @@ export function createReplayableRandom(
       typeof snapshot?.loopIterations === "object" &&
       snapshot.loopIterations !== null &&
       Object.keys(snapshot.loopIterations).length > 0;
-    const replaysFromStart = snapshot?.execution === undefined && (
+    const replaysFromStart = snapshot?.realm === undefined && snapshot?.execution === undefined && (
       snapshot?.replay !== undefined ||
       (Array.isArray(snapshot?.pendingAwaits) &&
         snapshot.pendingAwaits.length > 0 &&

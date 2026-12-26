@@ -11,27 +11,46 @@ struct Input<'a> {
     fail: bool,
     silent: bool,
     show_error: bool,
+    require_direct: bool,
 }
 
 fn parse(args: &[String]) -> Result<Input<'_>, &'static str> {
     let mut input = Input::default();
     let mut options = true;
-    for arg in args {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--" if options => options = false,
             "--fail" if options => input.fail = true,
             "--silent" if options => input.silent = true,
             "--show-error" if options => input.show_error = true,
+            _ if options && (arg == "--noproxy" || arg.starts_with("--noproxy=")) => {
+                let value = match arg.strip_prefix("--noproxy=") {
+                    Some(value) => value,
+                    None => args
+                        .next()
+                        .ok_or("--noproxy requires an argument")?
+                        .as_str(),
+                };
+                if value != "*" {
+                    return Err("this profile supports only --noproxy '*'");
+                }
+                input.require_direct = true;
+            }
             _ if options && arg.starts_with('-') => {
                 if arg.starts_with("--") || arg.len() == 1 {
-                    return Err("unsupported option (supported: -f, -s, -S)");
+                    return Err("unsupported option (supported: -f, -s, -S, --noproxy '*')");
                 }
                 for flag in arg[1..].chars() {
                     match flag {
                         'f' => input.fail = true,
                         's' => input.silent = true,
                         'S' => input.show_error = true,
-                        _ => return Err("unsupported option (supported: -f, -s, -S)"),
+                        _ => {
+                            return Err(
+                                "unsupported option (supported: -f, -s, -S, --noproxy '*')",
+                            );
+                        }
                     }
                 }
             }
@@ -67,7 +86,7 @@ pub fn create_curl_command(options: CurlOptions) -> RustCommand {
         let result = super::http::transfer(
             &options,
             input.url,
-            false,
+            input.require_direct,
             |status| {
                 (input.fail && status >= 400)
                     .then(|| (22, format!("The requested URL returned error: {status}")))

@@ -31,6 +31,7 @@ struct Observed {
 #[derive(Default)]
 struct Transport {
     state: Arc<Mutex<Observed>>,
+    direct: bool,
     status: u16,
     size: usize,
     chunk_size: usize,
@@ -53,6 +54,10 @@ impl Drop for PendingRequest {
 }
 
 impl HttpTransport for Transport {
+    fn is_direct(&self) -> bool {
+        self.direct
+    }
+
     fn get<'a>(&'a self, request: HttpRequest<'a>) -> FuseFuture<'a, HttpResponse> {
         let mut state = self.state.lock().unwrap();
         state.events.push(format!("get:{}", request.url));
@@ -186,44 +191,47 @@ fn native_only_binary_get_and_http_error_match_recorded_curl() {
         };
         String::from_utf16(s).unwrap()
     };
-    for case in cases {
-        let size = number(case.get("stdoutBytes").unwrap());
-        let (mut shell, state) = configured(
-            Transport {
-                size: size.max(10),
-                chunk_size: 16381,
-                status: number(case.get("responseStatus").unwrap()) as u16,
-                ..Default::default()
-            },
-            CurlLimits::default(),
-        );
-        let out = shell
-            .exec(&format!(
-                "curl -fsS http://127.0.0.1:8080{}",
-                text(case.get("path").unwrap())
-            ))
-            .unwrap();
-        assert_eq!(
-            out.exit_code as usize,
-            number(case.get("exitCode").unwrap())
-        );
-        assert_eq!(out.stderr, text(case.get("stderr").unwrap()));
-        let bytes = stream_string_to_bytes(&out.stdout);
-        assert_eq!(bytes.len(), size);
-        let hash = safe_bash_checksum_engine::sha256_bytes(&bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        assert_eq!(hash, text(case.get("stdoutSha256").unwrap()));
-        assert!(bytes.iter().enumerate().all(|(i, b)| *b == (i % 256) as u8));
-        assert!(!out.used_typescript_bridge);
-        let state = state.lock().unwrap();
-        assert!(state.events[0].starts_with("authorize:"));
-        assert!(state.events[1].starts_with("get:"));
-        assert!(state.closed && state.body_dropped);
-        assert!(state.signal.as_ref().unwrap().is_cancelled());
-        if out.exit_code == 22 {
-            assert!(!state.events.iter().any(|e| e == "read"));
+    for proxy in ["", "--noproxy '*'", "--noproxy='*'"] {
+        for case in cases {
+            let size = number(case.get("stdoutBytes").unwrap());
+            let (mut shell, state) = configured(
+                Transport {
+                    direct: true,
+                    size: size.max(10),
+                    chunk_size: 16381,
+                    status: number(case.get("responseStatus").unwrap()) as u16,
+                    ..Default::default()
+                },
+                CurlLimits::default(),
+            );
+            let out = shell
+                .exec(&format!(
+                    "curl {proxy} -fsS http://127.0.0.1:8080{}",
+                    text(case.get("path").unwrap())
+                ))
+                .unwrap();
+            assert_eq!(
+                out.exit_code as usize,
+                number(case.get("exitCode").unwrap())
+            );
+            assert_eq!(out.stderr, text(case.get("stderr").unwrap()));
+            let bytes = stream_string_to_bytes(&out.stdout);
+            assert_eq!(bytes.len(), size);
+            let hash = safe_bash_checksum_engine::sha256_bytes(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            assert_eq!(hash, text(case.get("stdoutSha256").unwrap()));
+            assert!(bytes.iter().enumerate().all(|(i, b)| *b == (i % 256) as u8));
+            assert!(!out.used_typescript_bridge);
+            let state = state.lock().unwrap();
+            assert!(state.events[0].starts_with("authorize:"));
+            assert!(state.events[1].starts_with("get:"));
+            assert!(state.closed && state.body_dropped);
+            assert!(state.signal.as_ref().unwrap().is_cancelled());
+            if out.exit_code == 22 {
+                assert!(!state.events.iter().any(|e| e == "read"));
+            }
         }
     }
 }
@@ -343,69 +351,77 @@ fn status_and_transport_errors_preserve_curl_exit_and_silent_behavior() {
 
 #[test]
 fn transfer_buffer_memory_and_output_limits_release_the_response() {
-    for (download, buffer, output, memory, oversized, expected) in [
-        (8, 4, 1024, 1024, false, "maxDownloadBytes"),
-        (10, 4, 1024, 1024, false, ""),
-        (10, 4, 1024, 1024, true, "maxBufferBytes"),
-        (10, 4, 9, 1024, false, "maxOutputBytes"),
-        (10, 4, 1024, 20, false, "Memory budget exceeded"),
-    ] {
-        let (mut shell, state) = configured(
-            Transport {
-                size: 10,
-                chunk_size: 4,
-                oversized_chunk: oversized,
+    for proxy in ["", "--noproxy '*'", "--noproxy='*'"] {
+        for (download, buffer, output, memory, oversized, expected) in [
+            (8, 4, 1024, 1024, false, "maxDownloadBytes"),
+            (10, 4, 1024, 1024, false, ""),
+            (10, 4, 1024, 1024, true, "maxBufferBytes"),
+            (10, 4, 9, 1024, false, "maxOutputBytes"),
+            (10, 4, 1024, 20, false, "Memory budget exceeded"),
+        ] {
+            let (mut shell, state) = configured(
+                Transport {
+                    direct: true,
+                    size: 10,
+                    chunk_size: 4,
+                    oversized_chunk: oversized,
+                    ..Default::default()
+                },
+                CurlLimits {
+                    max_download_bytes: download,
+                    max_buffer_bytes: buffer,
+                    ..Default::default()
+                },
+            );
+            shell.set_limits(ShellLimits {
+                max_output_bytes: output,
+                max_memory_bytes: memory,
                 ..Default::default()
-            },
-            CurlLimits {
-                max_download_bytes: download,
-                max_buffer_bytes: buffer,
-                ..Default::default()
-            },
-        );
-        shell.set_limits(ShellLimits {
-            max_output_bytes: output,
-            max_memory_bytes: memory,
-            ..Default::default()
-        });
-        let result = shell.exec("curl -sS http://127.0.0.1:8080/");
-        match result {
-            Ok(out) => {
-                assert!(out.stderr.contains(expected), "{}", out.stderr);
-                assert_eq!(out.exit_code, if expected.is_empty() { 0 } else { 63 });
+            });
+            let result = shell.exec(&format!("curl {proxy} -sS http://127.0.0.1:8080/"));
+            match result {
+                Ok(out) => {
+                    assert!(out.stderr.contains(expected), "{}", out.stderr);
+                    assert_eq!(out.exit_code, if expected.is_empty() { 0 } else { 63 });
+                }
+                Err(error) => assert!(error.contains(expected), "{error}"),
             }
-            Err(error) => assert!(error.contains(expected), "{error}"),
+            let state = state.lock().unwrap();
+            assert!(state.closed && state.body_dropped);
+            assert!(state.signal.as_ref().unwrap().is_cancelled());
         }
-        let state = state.lock().unwrap();
-        assert!(state.closed && state.body_dropped);
-        assert!(state.signal.as_ref().unwrap().is_cancelled());
     }
 }
 
 #[test]
 fn cancellation_at_headers_body_and_cleanup_retires_pending_owners() {
-    for stage in ["headers", "body", "close"] {
-        let (mut shell, state) = configured(
-            Transport {
-                pending_headers: stage == "headers",
-                cancel_headers: stage == "headers",
-                pending_body: stage == "body",
-                cancel_body: stage == "body",
-                pending_close: stage == "close",
-                cancel_close: stage == "close",
-                ..Default::default()
-            },
-            CurlLimits::default(),
-        );
-        let error = shell.exec("curl -fsS http://127.0.0.1:8080/").unwrap_err();
-        assert!(error.contains("cancelled"), "{error}");
-        let state = state.lock().unwrap();
-        assert!(if stage == "headers" {
-            state.request_dropped
-        } else {
-            state.body_dropped
-        });
-        assert!(state.signal.as_ref().unwrap().is_cancelled());
+    for proxy in ["", "--noproxy '*'", "--noproxy='*'"] {
+        for stage in ["headers", "body", "close"] {
+            let (mut shell, state) = configured(
+                Transport {
+                    direct: true,
+                    pending_headers: stage == "headers",
+                    cancel_headers: stage == "headers",
+                    pending_body: stage == "body",
+                    cancel_body: stage == "body",
+                    pending_close: stage == "close",
+                    cancel_close: stage == "close",
+                    ..Default::default()
+                },
+                CurlLimits::default(),
+            );
+            let error = shell
+                .exec(&format!("curl {proxy} -fsS http://127.0.0.1:8080/"))
+                .unwrap_err();
+            assert!(error.contains("cancelled"), "{error}");
+            let state = state.lock().unwrap();
+            assert!(if stage == "headers" {
+                state.request_dropped
+            } else {
+                state.body_dropped
+            });
+            assert!(state.signal.as_ref().unwrap().is_cancelled());
+        }
     }
 }
 
@@ -588,4 +604,126 @@ fn always_ready_body_polls_cannot_starve_the_transfer_deadline() {
     let out = shell.exec("curl -fsS http://127.0.0.1:8080/").unwrap();
     assert_eq!(out.exit_code, 28);
     assert!(state.lock().unwrap().body_dropped);
+}
+
+#[test]
+fn noproxy_refuses_unknown_and_proxy_required_routing_before_get() {
+    struct UnknownTransport;
+    impl HttpTransport for UnknownTransport {
+        fn get<'a>(&'a self, _: HttpRequest<'a>) -> FuseFuture<'a, HttpResponse> {
+            panic!("unknown routing must not reach the transport");
+        }
+    }
+
+    let proxy = Arc::new(Transport::default());
+    let transports: [Arc<dyn HttpTransport>; 2] = [Arc::new(UnknownTransport), proxy.clone()];
+    for transport in transports {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.register_command(
+            "curl",
+            create_curl_command(CurlOptions {
+                transport: Some(transport),
+                authorize: Some(Arc::new(|url| url == "http://127.0.0.1:8080/")),
+                ..Default::default()
+            }),
+        );
+        for option in ["--noproxy '*'", "--noproxy='*'"] {
+            for flags in ["-fsS", "-fs"] {
+                let out = shell
+                    .exec(&format!("curl {flags} {option} http://127.0.0.1:8080/"))
+                    .unwrap();
+                assert_eq!(out.exit_code, 7, "{}", out.stderr);
+                assert!(out.stdout.is_empty());
+                assert!(!out.used_typescript_bridge);
+                if flags == "-fsS" {
+                    assert!(out.stderr.contains("does not guarantee direct routing"));
+                } else {
+                    assert!(out.stderr.is_empty());
+                }
+            }
+        }
+    }
+    assert!(proxy.state.lock().unwrap().events.is_empty());
+}
+
+#[test]
+fn noproxy_still_requires_url_authorization() {
+    let (mut shell, state) = configured(
+        Transport {
+            direct: true,
+            ..Default::default()
+        },
+        CurlLimits::default(),
+    );
+    for option in ["--noproxy '*'", "--noproxy='*'"] {
+        let out = shell
+            .exec(&format!("curl -fsS {option} http://denied.test/"))
+            .unwrap();
+        assert_eq!(out.exit_code, 7);
+        assert!(out.stderr.contains("not authorized"));
+        assert!(out.stdout.is_empty());
+        assert!(!out.used_typescript_bridge);
+    }
+    assert_eq!(
+        state.lock().unwrap().events,
+        [
+            "authorize:http://denied.test/",
+            "authorize:http://denied.test/"
+        ]
+    );
+
+    let transport = Arc::new(Transport {
+        direct: true,
+        ..Default::default()
+    });
+    shell.register_command(
+        "curl",
+        create_curl_command(CurlOptions {
+            transport: Some(transport.clone()),
+            ..Default::default()
+        }),
+    );
+    let out = shell
+        .exec("curl -fsS --noproxy '*' http://127.0.0.1:8080/")
+        .unwrap();
+    assert_eq!(out.exit_code, 7);
+    assert!(out.stderr.contains("not authorized"));
+    assert!(out.stdout.is_empty());
+    assert!(transport.state.lock().unwrap().events.is_empty());
+}
+
+#[test]
+fn noproxy_missing_and_unsupported_operands_fail_before_transport() {
+    let (mut shell, state) = configured(
+        Transport {
+            direct: true,
+            ..Default::default()
+        },
+        CurlLimits::default(),
+    );
+    for (args, message) in [
+        ("http://127.0.0.1:8080/ --noproxy", "requires an argument"),
+        ("--noproxy= http://127.0.0.1:8080/", "only --noproxy '*'"),
+        ("--noproxy '' http://127.0.0.1:8080/", "only --noproxy '*'"),
+        (
+            "--noproxy localhost http://127.0.0.1:8080/",
+            "only --noproxy '*'",
+        ),
+        (
+            "--noproxy=localhost http://127.0.0.1:8080/",
+            "only --noproxy '*'",
+        ),
+        (
+            "--noproxy '*.test' http://127.0.0.1:8080/",
+            "only --noproxy '*'",
+        ),
+        ("-- http://127.0.0.1:8080/ --noproxy=*", "one HTTP(S) URL"),
+    ] {
+        let out = shell.exec(&format!("curl -fsS {args}")).unwrap();
+        assert_eq!(out.exit_code, 2);
+        assert!(out.stderr.contains(message), "{}", out.stderr);
+        assert!(out.stdout.is_empty());
+        assert!(!out.used_typescript_bridge);
+    }
+    assert!(state.lock().unwrap().events.is_empty());
 }

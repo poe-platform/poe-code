@@ -1,4 +1,5 @@
 import { utf8ByteLength, utf8Encoder, encodeBase64, decodeBase64 } from "safe-bash-query-engine/bytes";
+import type { YAMLSeq } from "yaml";
 import { decodeXml, xmlDefaults, type XmlPreferences } from "./xml.js";
 import { decodeDocuments, inspectNode, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { encodeNative } from "./native-encoder.js";
@@ -121,7 +122,7 @@ async function properties(text: string, work: NativeWork): Promise<Value> {
   return result;
 }
 
-async function table(text: string, delimiter: string, yaml: YamlModule, work: NativeWork): Promise<Value> {
+async function table(text: string, delimiter: string, yaml: YamlModule, work: NativeWork): Promise<YAMLSeq> {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false, closed = false;
   const cell = () => { if (utf8ByteLength(field) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes"); row.push(field); field = ""; closed = false; };
@@ -140,20 +141,19 @@ async function table(text: string, delimiter: string, yaml: YamlModule, work: Na
   if (quoted) throw new MikeError("unterminated quoted field");
   if (field || row.length || closed) { cell(); rows.push(row); }
   const headers = rows.shift() ?? [];
-  const result: Value[] = [];
+  const result = new yaml.YAMLSeq();
   for (const cells of rows) {
     { const t = work.tick(); if (t) await t; }
     if (cells.length !== headers.length) throw new MikeError("wrong number of fields");
-    const item: { [key: string]: Value } = Object.create(null);
+    const item = new yaml.YAMLMap();
     for (let index = 0; index < cells.length; index++) {
+      { const t = work.tick(); if (t) await t; }
       const parsed = yaml.parseDocument(cells[index]!, { schema: "core" });
-      if (parsed.contents === null && cells[index]!.trim() === "") {
-        item[headers[index]!] = null;
-        continue;
-      }
-      item[headers[index]!] = !parsed.errors.length && yaml.isScalar(parsed.contents) && typeof parsed.contents.value !== "string" ? parsed.contents.value as Value : cells[index]!;
+      const value = parsed.contents === null && cells[index]!.trim() === "" ? null
+        : !parsed.errors.length && yaml.isScalar(parsed.contents) && typeof parsed.contents.value !== "string" ? parsed.contents.value : cells[index]!;
+      item.items.push(new yaml.Pair(new yaml.Scalar(headers[index]!), new yaml.Scalar(value)));
     }
-    result.push(item);
+    result.items.push(item);
   }
   return result;
 }
@@ -170,7 +170,12 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
       work.document();
       document = { doc, filename, fileIndex, documentIndex: 0, format: "yaml" };
     }
-    else if (format === "csv" || format === "tsv") value = await table(text, format === "csv" ? "," : "\t", yaml, work);
+    else if (format === "csv" || format === "tsv") {
+      const doc = new yaml.Document(await table(text, format === "csv" ? "," : "\t", yaml, work));
+      await inspectNode(doc.contents!, yaml, work, true);
+      work.document();
+      document = { doc, filename, fileIndex, documentIndex: 0, format: "json" };
+    }
     else if (format === "base64") {
       const clean = text.split("\n").join("").split("\r").join("");
       let data: Uint8Array;
@@ -371,6 +376,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       };
       await write(value, [], 0);
     } else {
+      const escapeProperties = (text: string) => text.replaceAll("\\", "\\\\").replaceAll("\t", "\\t").replaceAll("\n", "\\n").replaceAll("\r", "\\r").replaceAll("\f", "\\f");
       await flatten(value, [], 0);
       for (const [key, item] of flattened) {
         if (format === "shell") {
@@ -397,7 +403,11 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
             }
             append("'\n");
           }
-        } else append(`${key} = ${primitive(item)}\n`);
+        } else {
+          const escapedKey = escapeProperties(key).replace(/[ =:]/g, "\\$&");
+          const escapedValue = escapeProperties(primitive(item)).replace(/^ /, "\\ ");
+          append(`${escapedKey} = ${escapedValue}\n`);
+        }
       }
     }
   }

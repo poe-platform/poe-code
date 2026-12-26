@@ -1,0 +1,114 @@
+[
+  {
+    "name": "csv-duplicate-mapping",
+    "format": "csv",
+    "input": "a,a\n1,2\n",
+    "expression": ".",
+    "stdout": "[{\"a\":1,\"a\":2}]\n"
+  },
+  {
+    "name": "csv-duplicate-iteration",
+    "format": "csv",
+    "input": "a,a\n1,2\n",
+    "expression": ".[0][]",
+    "stdout": "2\n"
+  },
+  {
+    "name": "csv-duplicate-keys",
+    "format": "csv",
+    "input": "a,a\n1,2\n",
+    "expression": ".[0] | keys",
+    "stdout": "[\"a\",\"a\"]\n"
+  },
+  {
+    "name": "csv-duplicate-length",
+    "format": "csv",
+    "input": "a,a\n1,2\n",
+    "expression": ".[0] | length",
+    "stdout": "2\n"
+  },
+  {
+    "name": "csv-duplicate-lookup",
+    "format": "csv",
+    "input": "a,a\n1,2\n",
+    "expression": ".[0].a",
+    "stdout": "2\n"
+  },
+  {
+    "name": "csv-unique-mapping",
+    "format": "csv",
+    "input": "a,b\n1,2\n",
+    "expression": ".",
+    "stdout": "[{\"a\":1,\"b\":2}]\n"
+  },
+  {
+    "name": "csv-unique-keys",
+    "format": "csv",
+    "input": "a,b\n1,2\n",
+    "expression": ".[0] | keys",
+    "stdout": "[\"a\",\"b\"]\n"
+  },
+  {
+    "name": "csv-interleaved-typed",
+    "format": "csv",
+    "input": "a,b,a\ntrue,text,\n",
+    "expression": ".",
+    "stdout": "[{\"a\":true,\"b\":\"text\",\"a\":null}]\n"
+  },
+  {
+    "name": "tsv-duplicate-mapping",
+    "format": "tsv",
+    "input": "a\ta\n1\t2\n",
+    "expression": ".",
+    "stdout": "[{\"a\":1,\"a\":2}]\n"
+  },
+  {
+    "name": "tsv-duplicate-iteration",
+    "format": "tsv",
+    "input": "a\ta\n1\t2\n",
+    "expression": ".[0][]",
+    "stdout": "2\n"
+  },
+  {
+    "name": "tsv-duplicate-keys",
+    "format": "tsv",
+    "input": "a\ta\n1\t2\n",
+    "expression": ".[0] | keys",
+    "stdout": "[\"a\",\"a\"]\n"
+  },
+  {
+    "name": "tsv-duplicate-length",
+    "format": "tsv",
+    "input": "a\ta\n1\t2\n",
+    "expression": ".[0] | length",
+    "stdout": "2\n"
+  },
+  {
+    "name": "tsv-duplicate-lookup",
+    "format": "tsv",
+    "input": "a\ta\n1\t2\n",
+    "expression": ".[0].a",
+    "stdout": "2\n"
+  },
+  {
+    "name": "tsv-unique-mapping",
+    "format": "tsv",
+    "input": "a\tb\n1\t2\n",
+    "expression": ".",
+    "stdout": "[{\"a\":1,\"b\":2}]\n"
+  },
+  {
+    "name": "tsv-unique-keys",
+    "format": "tsv",
+    "input": "a\tb\n1\t2\n",
+    "expression": ".[0] | keys",
+    "stdout": "[\"a\",\"b\"]\n"
+  },
+  {
+    "name": "tsv-interleaved-typed",
+    "format": "tsv",
+    "input": "a\tb\ta\ntrue\ttext\t\n",
+    "expression": ".",
+    "stdout": "[{\"a\":true,\"b\":\"text\",\"a\":null}]\n"
+  }
+]

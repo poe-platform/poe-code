@@ -284,7 +284,7 @@ function* readDeclaration(source: XmlSource, offset: number, end: number,
     if (!spacing) return undefined;
     const encoding = yield* field("encoding", 14);
     if (encoding === undefined || ![
-      "utf-8", "utf-16", "utf-16le", "utf-16be", "iso-8859-1", "latin1",
+      "utf-8", "utf-16", "utf-16le", "utf-16be", "utf-32be", "iso-8859-1", "latin1",
       "ascii", "us-ascii", "ansi_x3.4-1968", "iso-8859-2", "iso-8859-15",
       "windows-1252", "cp1252", "latin2", "shift_jis", "shift-jis", "sjis", "ms_kanji", "euc-jp"
     ].includes(encoding.toLowerCase())) return undefined;

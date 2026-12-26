@@ -185,3 +185,32 @@ test("XML rejects unsupported declared encodings", async () => {
   const budget = new XmlBudget(resolveXmlQueryLimits(), context.signal, runtime.yieldTurn);
   await assert.rejects(readXmlInput(context, undefined, budget, runtime));
 });
+
+// Recorded UTF-32BE XML, including U+1F600 as 00 01 f6 00.
+const utf32be = Buffer.from("0000003c0000003f000000780000006d0000006c0000002000000076000000650000007200000073000000690000006f0000006e0000003d00000022000000310000002e000000300000002200000020000000650000006e000000630000006f00000064000000690000006e000000670000003d000000220000005500000054000000460000002d00000033000000320000004200000045000000220000003f0000003e0000003c000000720000003e000000630000006100000066000000e9000000200000014100000020000020ac00000020000065e50000672c000000200001f6000000003c0000002f000000720000003e", "hex");
+for (const size of [1, 3, 7, utf32be.length]) test(`XML reads UTF-32BE in reused ${size}-byte chunks`, async () => {
+  const context = {
+    signal: new AbortController().signal,
+    stdin: (async function* () {
+      const reused = new Uint8Array(size);
+      for (let i = 0; i < utf32be.length; i += size) {
+        const part = utf32be.subarray(i, i + size);
+        reused.set(part);
+        yield reused.subarray(0, part.length);
+      }
+    })()
+  } as unknown as CommandContext;
+  const budget = new XmlBudget(resolveXmlQueryLimits(), context.signal, runtime.yieldTurn);
+  assert.equal(await readXmlInput(context, undefined, budget, runtime), '<?xml version="1.0" encoding="UTF-32BE"?><r>café Ł € 日本 😀</r>');
+  assert.equal(budget.inputEncoding, "UTF-32BE");
+  assert.equal(budget.inputBytes, utf32be.length);
+});
+
+for (const suffix of ["00", "0000", "000000", "0000d800", "00110000"]) {
+  test(`XML rejects invalid UTF-32BE scalar bytes ${suffix}`, async () => {
+    const context = { signal: new AbortController().signal,
+      stdin: toByteSource(Buffer.concat([utf32be, Buffer.from(suffix, "hex")])) } as CommandContext;
+    const budget = new XmlBudget(resolveXmlQueryLimits(), context.signal, runtime.yieldTurn);
+    await assert.rejects(readXmlInput(context, undefined, budget, runtime), /XML input must be valid UTF-32BE/);
+  });
+}

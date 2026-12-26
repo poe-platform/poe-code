@@ -55,6 +55,8 @@ describe.each([
   ["UTF-16", "utf-16be"],
   ["uTf-16", "uTf-16Be"],
   ["UTF-16LE", "utf-16le"],
+  ["UTF-32BE", "utf-32be"],
+  ["utf-32be", "UTF-32BE"],
   ["utf-16le", "uTf-16Le"],
   ["UTF-16BE", "utf-16be"],
   ["utf-16be", "uTf-16Be"],
@@ -77,6 +79,8 @@ describe.each([
 describe.each([
   ["UTF-16", "uTf-8"],
   ["UTF-16LE", "utf-8"],
+  ["UTF-32BE", "UTF-8"],
+  ["UTF-32BE", "UTF-32LE"],
   ["UTF-16BE", "utf-8"],
   ["UTF-8", "utf-16le"],
   ["UTF-8", "uTf-16Be"],

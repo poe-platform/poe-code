@@ -65,7 +65,7 @@ export async function parseXmlStream(
     const expectedEncoding = limits.expectedEncoding?.toUpperCase();
     if (value.version !== "1.0" || encoding !== undefined &&
       (![
-        "UTF-8", "UTF-16", "UTF-16LE", "UTF-16BE", "ISO-8859-1", "LATIN1",
+        "UTF-8", "UTF-16", "UTF-16LE", "UTF-16BE", "UTF-32BE", "ISO-8859-1", "LATIN1",
         "ASCII", "US-ASCII", "ANSI_X3.4-1968", "ISO-8859-2", "ISO-8859-15",
         "WINDOWS-1252", "CP1252", "LATIN2", "SHIFT_JIS", "SHIFT-JIS", "SJIS", "MS_KANJI", "EUC-JP"
       ].includes(encoding) ||

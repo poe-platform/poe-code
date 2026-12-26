@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXmllintCommand } from "./index.js";
 
-for (const encoding of ["UTF-16LE", "UTF-16BE", "UTF-16", "UTF-8"]) {
+for (const encoding of ["UTF-32BE", "UTF-16LE", "UTF-16BE", "UTF-16", "UTF-8"]) {
   for (const input of ["file", 1, 3] as const) for (const stored of [false, true]) {
     test(`xmllint reads back ${encoding} (input=${input}, stored=${stored})`, async () => {
       const fs = createMemoryFuseFileSystem();
@@ -27,7 +27,13 @@ for (const encoding of ["UTF-16LE", "UTF-16BE", "UTF-16", "UTF-8"]) {
       try {
         assert.equal((await run(["--encode", encoding, "--output", "/encoded.xml", "-"], toByteSource(xml))).length, 0);
         const bytes = await readFuseFile(fs, "/encoded.xml");
-        const expected = Buffer.from(`${encoding === "UTF-16" ? "\ufeff" : ""}<?xml version="1.0" encoding="${encoding}"?>\n${xml}\n`, encoding === "UTF-8" ? "utf8" : "utf16le");
+        let expected = Buffer.from(`${encoding === "UTF-16" ? "\ufeff" : ""}<?xml version="1.0" encoding="${encoding}"?>\n${xml}\n`, encoding === "UTF-8" ? "utf8" : "utf16le");
+        if (encoding === "UTF-32BE") {
+          const text = `<?xml version="1.0" encoding="${encoding}"?>\n${xml}\n`;
+          expected = Buffer.alloc([...text].length * 4);
+          let offset = 0;
+          for (const character of text) { expected.writeUInt32BE(character.codePointAt(0)!, offset); offset += 4; }
+        }
         if (encoding === "UTF-16BE") expected.swap16();
         assert.deepEqual(Buffer.from(bytes), expected);
         for (const args of [["--xpath", "string(/r)"], [], ["--encode", "UTF-8"]]) {

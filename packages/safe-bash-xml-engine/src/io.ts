@@ -1,3 +1,4 @@
+import { decode as decodeScalar } from "safe-bash-command-iconv/codec";
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import {
   readBytes,
@@ -38,9 +39,8 @@ export async function* readXmlChunks(
     });
   }
   budget.inputEncoding = "UTF-8";
-  let decoder: TextDecoder | undefined;
+  let decoder: ((bytes?: Uint8Array) => string) | undefined;
   let pending = "";
-  let latin1 = false;
   const decode = (bytes?: Uint8Array) => {
     try {
       let offset = 0;
@@ -48,14 +48,18 @@ export async function* readXmlChunks(
         while (offset < (bytes?.length ?? 0)) {
           pending += String.fromCharCode(bytes![offset++]!);
           if (pending.length === 1 && (pending.charCodeAt(0) === 0xff || pending.charCodeAt(0) === 0xfe)) continue;
-          // XML's four-byte signatures identify BOMless explicit-endian UTF-16.
-          if (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending))) continue;
+          // XML's four-byte signatures identify BOMless explicit-endian input.
+          if (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending) || "\0\0\0<".startsWith(pending))) continue;
           if (pending === "<\0?\0" || (pending.charCodeAt(0) === 0xff && pending.charCodeAt(1) === 0xfe)) {
             budget.inputEncoding = "UTF-16LE";
             break;
           }
           if (pending === "\0<\0?" || (pending.charCodeAt(0) === 0xfe && pending.charCodeAt(1) === 0xff)) {
             budget.inputEncoding = "UTF-16BE";
+            break;
+          }
+          if (pending === "\0\0\0<") {
+            budget.inputEncoding = "UTF-32BE";
             break;
           }
           if ("<?xml".startsWith(pending)) continue;
@@ -82,20 +86,37 @@ export async function* readXmlChunks(
         }
         if (bytes && offset === bytes.length &&
           ("<?xml".startsWith(pending) ||
-           (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending))) ||
+           (pending.length < 4 && ("<\0?\0".startsWith(pending) || "\0<\0?".startsWith(pending) || "\0\0\0<".startsWith(pending))) ||
            (pending.startsWith("<?xml") && " \t\r\n".includes(pending[5]!) && !pending.endsWith("?>")) ||
            (pending.length === 1 && (pending.charCodeAt(0) === 0xff || pending.charCodeAt(0) === 0xfe)))) return "";
-        decoder = new TextDecoder(budget.inputEncoding, { fatal: true });
-        // WHATWG maps Latin-1 to Windows-1252; XML needs the actual byte values.
-        latin1 = ["iso-8859-1", "latin1"].includes(budget.inputEncoding.toLowerCase());
-        const prefix = latin1 ? pending : decoder.decode(Uint8Array.from(pending, c => c.charCodeAt(0)), { stream: true });
+        if (budget.inputEncoding.toUpperCase() === "UTF-32BE") {
+          const scalar = new Uint8Array(4);
+          let used = 0;
+          decoder = bytes => {
+            let text = "";
+            if (!bytes && used) throw new Error("Incomplete UTF-32BE scalar");
+            for (const byte of bytes ?? []) {
+              scalar[used++] = byte;
+              if (used < 4) continue;
+              const decoded = decodeScalar(scalar, 0, "utf32be", false);
+              if ("error" in decoded) throw new Error("Invalid UTF-32BE scalar");
+              text += String.fromCodePoint(decoded.value!);
+              used = 0;
+            }
+            return text;
+          };
+        } else if (["iso-8859-1", "latin1"].includes(budget.inputEncoding.toLowerCase())) {
+          // WHATWG maps Latin-1 to Windows-1252; XML needs the actual byte values.
+          decoder = bytes => bytes ? String.fromCharCode(...bytes) : "";
+        } else {
+          const textDecoder = new TextDecoder(budget.inputEncoding, { fatal: true });
+          decoder = bytes => bytes ? textDecoder.decode(bytes, { stream: true }) : textDecoder.decode();
+        }
+        const prefix = decoder(Uint8Array.from(pending, c => c.charCodeAt(0)));
         pending = "";
-        const rest = bytes?.subarray(offset);
-        return prefix + (latin1 ? (rest ? String.fromCharCode(...rest) : "")
-          : rest ? decoder.decode(rest, { stream: true }) : decoder.decode());
+        return prefix + decoder(bytes?.subarray(offset));
       }
-      return latin1 ? (bytes ? String.fromCharCode(...bytes) : "")
-        : bytes ? decoder.decode(bytes, { stream: true }) : decoder.decode();
+      return decoder(bytes);
     } catch { throw new XmlQueryError(`XML input must be valid ${budget.inputEncoding}`, 1); }
   };
   let chunksSinceYield = 0;

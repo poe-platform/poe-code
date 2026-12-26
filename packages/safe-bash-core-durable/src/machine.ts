@@ -106,7 +106,7 @@ export type Frame = (
 
   | { kind: 'read-target' | 'descriptor-target' | 'wait-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
       reference: number; name: string; prefix: boolean; fd?: number | null; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
-  | { kind: 'arithmetic-reference' | 'indirect-reference' | 'binding-reference'; origin?: string; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'warning' | 'error' | 'finish';
+  | { kind: 'arithmetic-reference' | 'indirect-reference' | 'binding-reference'; local?: number; origin?: string; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'warning' | 'error' | 'finish';
       reference: number; name: string; subscript: Value; prefix: boolean; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; unreadable: boolean; evaluation: ArithmeticState | null }
   | { kind: 'unset'; script: number; list: number; command: number; phase: 'next' | 'subscript' | 'evaluate' | 'remove' | 'error' | 'finish';
       args: Value[]; index: number; mode: 'v' | 'f' | 'n' | null; options: boolean; target?: Value; assignments: Variables; status: number;
@@ -173,7 +173,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 157;
+  version: 158;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -416,7 +416,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 157, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 158, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1209,7 +1209,7 @@ export class DurableExecution {
             if (pending.kind !== 'node') throw new Error('Invalid arithmetic selection');
             if (frame.evaluation?.error) evaluation.error = frame.evaluation.error;
             else {
-              pending.selected = { ...(frame.origin ? { origin: frame.origin } : {}), name: frame.name, key: frame.key!, arrayKind: frame.arrayKind!, ...(frame.unreadable ? { unreadable: true as const } : {}) };
+              pending.selected = { ...(frame.origin ? { origin: frame.origin } : {}), ...(frame.local === undefined ? {} : { local: frame.local }), name: frame.name, key: frame.key!, arrayKind: frame.arrayKind!, ...(frame.unreadable ? { unreadable: true as const } : {}) };
               if (pending.phase === 'select') pending.phase = 'selected';
             }
             continue;
@@ -1218,7 +1218,8 @@ export class DurableExecution {
           const owner = this.#arithmeticOwner(frame);
           const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read' || owner.kind === 'let')
             ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
-          const variable = Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
+          const local = frame.local === undefined ? undefined : state.frames[frame.local];
+          const variable = local && 'locals' in local ? Object.hasOwn(state.globalWrites, frame.name) ? state.globalWrites[frame.name]!.value : local.locals[frame.name]!.value ?? undefined : Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
           if (frame.kind !== 'arithmetic-reference') frame.arrayKind ??= isArrayVariable(variable) && variable.kind === 'associative' ? 'associative' : 'indexed';
           const associative = frame.kind !== 'arithmetic-reference' ? frame.arrayKind === 'associative' : isArrayVariable(variable) && variable.kind === 'associative';
           let key: Value = frame.expression;
@@ -5918,17 +5919,18 @@ export class DurableExecution {
       prepare: (source, charge) => this.#prepareArithmetic(source, charge), work: amount => this.#arithmeticWork(amount),
       nounset: state.nounset, maxDepth, nameref: name => state.namerefs.includes(name) && !Object.hasOwn(assignments ?? {}, name),
       read: reference => {
+        let selected = variables;
         if (reference.local !== undefined) {
           const local = state.frames[reference.local];
           if (!local || !('locals' in local)) throw new Error('Invalid arithmetic local binding');
-          return readVariable({ [reference.name]: Object.hasOwn(state.globalWrites, reference.name) ? state.globalWrites[reference.name]!.value : local.locals[reference.name]!.value ?? { kind: 'unset' } }, reference.name, work);
+          selected = { [reference.name]: Object.hasOwn(state.globalWrites, reference.name) ? state.globalWrites[reference.name]!.value : local.locals[reference.name]!.value ?? { kind: 'unset' } };
         }
-        if (reference.origin === reference.name && state.namerefs.includes(reference.name)) return '';
-        if (!Object.hasOwn(variables, reference.name)) return undefined;
-        const variable = variables[reference.name]!;
+        else if (reference.origin === reference.name && state.namerefs.includes(reference.name)) return '';
+        if (!Object.hasOwn(selected, reference.name)) return undefined;
+        const variable = selected[reference.name]!;
         if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return undefined;
         if (reference.unreadable) return '';
-        if (reference.key === null) return readVariable(variables, reference.name, work) ?? '';
+        if (reference.key === null) return readVariable(selected, reference.name, work) ?? '';
         return (isArrayVariable(variable) ? readElement(variable, reference.key, work)
           : reference.key === '0' ? variable : undefined) ?? '';
       },
@@ -5937,7 +5939,8 @@ export class DurableExecution {
           const local = state.frames[reference.local];
           if (!local || !('locals' in local)) throw new Error('Invalid arithmetic local binding');
           const variables = { [reference.name]: Object.hasOwn(state.globalWrites, reference.name) ? state.globalWrites[reference.name]!.value : local.locals[reference.name]!.value ?? { kind: 'unset' as const } };
-          writeVariable(variables, reference.name, value, work); this.#writeGlobal(reference.name, variables[reference.name]!, state.allexport && !isArrayVariable(variables[reference.name]) ? true : undefined);
+          write(variables, reference, value);
+          if (diagnostic === undefined) this.#writeGlobal(reference.name, variables[reference.name]!, state.allexport && !isArrayVariable(variables[reference.name]) ? true : undefined);
           return;
         }
         if (reference.origin === reference.name && state.namerefs.includes(reference.name)) {
@@ -5959,8 +5962,8 @@ export class DurableExecution {
       if (event.subscript !== null && (typeof target !== 'string' || !identifier(target))) {
         evaluation.error = { message: joinValues(["((: `", target, "': not a valid identifier"]), name: null }; return { kind: 'error' };
       }
+      const local = origin && typeof target === 'string' && state.namerefs.includes(target) ? state.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, target) && !entry.locals[target]!.nameref) : -1;
       if (event.subscript === null && typeof target === 'string' && identifier(target)) {
-        const local = origin && state.namerefs.includes(target) ? state.frames.findIndex(entry => 'locals' in entry && Object.hasOwn(entry.locals, target) && !entry.locals[target]!.nameref) : -1;
         pending.selected = { name: target, key: null, ...(origin ? { origin } : {}), ...(local >= 0 ? { local } : {}) };
         if (pending.phase === 'select') pending.phase = 'selected';
         return event;
@@ -5978,7 +5981,7 @@ export class DurableExecution {
         evaluation.error = { message: `${event.name}: bad array subscript`, name: null }; return { kind: 'error' };
       }
       state.frames.push({ kind: 'arithmetic-reference', script: frame.script, list: frame.list, command: frame.command, phase: 'expand',
-        name: word.assignment, subscript: sliceValue(source, word.assignment.length + 1, -2), ...(origin ? { origin } : {}), reference, prefix, expression: '', key: null, arrayKind: null, unreadable: false, evaluation: null });
+        name: word.assignment, subscript: sliceValue(source, word.assignment.length + 1, -2), ...(origin ? { origin } : {}), ...(local >= 0 ? { local } : {}), reference, prefix, expression: '', key: null, arrayKind: null, unreadable: false, evaluation: null });
     }
     return event;
   }

@@ -35,6 +35,7 @@ type CommandBody = (
   | { kind: "group"; body: number }
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
+  | { kind: 'coproc'; words: Word[]; body: number }
   | { kind: "function"; name: string; body: number }
   | { kind: "for" | "select"; name: string; words: Word[] | null; body: number }
   | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
@@ -69,7 +70,7 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === 'arithmetic-for' ? command.expressions[index]
-    : command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
+    : command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional' || command.kind === 'coproc' ? command.words?.[index] : undefined;
   if (element !== undefined) word = word?.array?.words[element];
   if (variant !== undefined) {
     if (!word?.braces || !Number.isSafeInteger(variant) || variant < 0 || BigInt(variant) >= BigInt(word.braces.count)) return;
@@ -888,6 +889,23 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
       scripts[body]!.functionBody = scope;
       return { kind: "function", name: name!, body, offset, negate, redirects: [] };
+    }
+    if (keyword('coproc')) {
+      position += keyword('coproc'); whitespace();
+      while (source[position] === '\n') { newline(); whitespace(); }
+      if (position === source.length || keyword('!')) syntax('Expected coprocess command');
+      const words: Word[] = [];
+      const compound = (): boolean => source[position] === '(' || ['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword);
+      if (!compound()) {
+        const start = position, length = scripts.length, previous = printed;
+        printed = new Map(printed);
+        const name = word(depth + 1); whitespace();
+        if (compound()) words.push(name);
+        else { position = start; scripts.length = length; printed = previous; }
+      }
+      const child = command(depth + 1), body = scripts.length;
+      scripts.push({ lists: [{ commands: [child], operators: [] }] });
+      return { kind: 'coproc', words, body, offset, negate, redirects: [] };
     }
     if (keyword('[[')) {
       position += keyword('[[');

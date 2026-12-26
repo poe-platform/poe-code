@@ -92,7 +92,7 @@ import {
 import { parseRegex, type RegexPattern } from "./regex/parse.js";
 import { assertSandboxDataDepth } from "../graph-depth.js";
 import { sandboxErrorTypes } from "../error/shape.js";
-import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
+import { hasPropertyBrand, getGuestFunctionProperties, materializeFunctionProperties, getSandboxPropertyDescriptor, getSandboxPrototype, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasManagedDescriptors, hasNullObjectPrototype, intrinsicFunctionDataDescriptors, isIntrinsicFunction, isTrackedIntrinsicObject, registerGuestClosure, setSandboxPrototype, trackedPropertyDataDescriptors, trackedPropertyStringData, trackedPropertySymbols, trackedArrayElementData } from "./object-model.js";
 import type { FunctionSource } from "../parse/function-source.js";
 import { dynamicSourceRecords, dynamicValueSources, type DynamicSource } from "../parse/function-source.js";
 import {
@@ -1199,7 +1199,10 @@ function measureSandboxDataWithSeen(
             usage += units;
             pendingArguments ??= nativeDataArraySetPrototype([], null);
             nativeDataArrayAppend(pendingArguments, { state, units, depth });
-            if (includeIterator) visit(snapshot.iterator, depth + 1);
+            if (includeIterator) {
+              visit(snapshot.iterator, depth + 1);
+              visit(snapshot.iteratorValue, depth + 1);
+            }
             if (includeBrand) visit(sandboxArgumentsBrand, depth + 1);
             const references = snapshot.references;
             if (references.length === 0) break entry;
@@ -2663,7 +2666,12 @@ function* copyToSandboxNode(
   if (isSandboxArguments(value)) {
     const existing = state.seen.get(value);
     if (existing !== undefined) return existing;
-    const copy = createSandboxArguments([], unrestrictedArgumentObjects.has(value) ? {callee: undefined} : undefined);
+    const iterator = Object.getOwnPropertyDescriptor(value, Symbol.iterator)?.value;
+    const budget = state.compilation?.owner?.budget;
+    const originalIterator = typeof iterator === "object" && iterator !== null ? iterator : undefined;
+    const realmIterator = budget === undefined ? undefined : getArrayValuesIntrinsic(budget);
+    const copy = createSandboxArguments([], unrestrictedArgumentObjects.has(value) ? {callee: undefined} : undefined,
+      cloneSandboxCollections ? originalIterator ?? realmIterator : realmIterator ?? originalIterator);
     state.seen.set(value, copy);
     (yield copySandboxArgumentPropertiesOperation(value, copy, (entry, key) =>
       copyToSandboxNode(entry, state, joinPath(path, key), cloneSandboxCollections, depth + 1)

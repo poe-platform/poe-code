@@ -268,3 +268,13 @@ for (const entry of cases) test('nameref bindings survive every checkpoint: ' + 
     else assert.equal(diagnostic, '');
   } finally { await fs.destroy(); }
 });
+
+test('declaring a local self reference reports both declaration and resolution warnings', async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  try {
+    const execution = new DurableExecution('f(){ local -n x=x; }; f', { fs, commands });
+    await execution.run();
+    assert.equal(new TextDecoder().decode(execution.result.stderr),
+      'local: warning: x: circular name reference\nwarning: x: circular name reference\n');
+  } finally { await fs.destroy(); }
+});

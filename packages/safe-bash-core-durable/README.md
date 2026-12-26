@@ -40,6 +40,7 @@ here-document delimiter remains literal and never runs a command.
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, optional current-shell final stages (`lastpipe`), pipefail and per-stage `PIPESTATUS` |
+| Coprocesses | `coproc [name] command` uses two bounded streaming pipes; startup, descriptor-array updates, PID publication and cleanup can pause and resume |
 | Background jobs | `&`, `$!`, `jobs [-lnprs] [-x command] [jobspec…]`, `bg [jobspec…]`, `fg [jobspec]`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced input | `source file [args…]`, `. file [args…]` and `source <(producer)` retain input units, partial syntax, arguments and return targets across snapshots |
@@ -113,6 +114,43 @@ continue through the scheduler with backpressure. Command cleanup
 releases its handles while leaving the host's filesystem available. Fresh-process
 recovery still requires an explicit continuation for host command code; filesystem
 access does not make arbitrary JavaScript execution serializable.
+
+Coprocesses let a script exchange requests and responses with a concurrent shell
+command. They use the same bounded pipe scheduler as pipelines:
+
+```text
+parent -- name[1] --> child stdin
+parent <-- name[0] -- child stdout
+```
+
+```bash
+coproc worker { read -r request; printf 'reply:%s\n' "$request"; read -r finish; }
+pid=$worker_PID
+printf 'hello\n' >&"${worker[1]}"
+read -r response <&"${worker[0]}"
+printf '%s\n' "$response"
+printf 'done\n' >&"${worker[1]}"
+wait "$pid"
+```
+
+The final read keeps the coprocess available until the parent finishes the
+exchange. For output that must remain readable after the child exits, duplicate
+its read descriptor first (`exec 3<&"${worker[0]}"`). Bash closes the original
+slots and removes the array/PID binding when it observes completion; explicit
+duplicates remain open until you close them. Subshells and external commands
+inherit explicit duplicates. Command substitutions also retain the original
+slots for shell builtins.
+
+`before-coprocess` pauses before allocation and launch. `before-coprocess-array`
+covers array creation and each descriptor element; `before-coprocess-pid`
+precedes PID publication. `before-coprocess-cleanup` precedes automatic descriptor
+and variable removal. Snapshots preserve startup progress, both pipe buffers,
+child frames and cleanup ownership. Trapped signals wait until publication or
+cleanup finishes; termination signals can still unwind those frames. PID
+namerefs may expand command substitutions without changing the created child's
+virtual identity. A second coprocess follows Bash's warning
+and replacement behavior: the new coprocess takes over automatic cleanup, while
+the previous descriptors and variables remain available for explicit management.
 
 Process substitutions expose a descriptor filename to the consuming command.
 The producer and consumer run concurrently, including when pipe capacity is one
@@ -2538,7 +2576,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 156. Shell environments retain patsub_replacement; replacement frames preserve their selected literal or reference expansion mode. Shell environments and pathname frames retain selected GLOBIGNORE patterns independently of later variable changes. Shell environments, parsed source units, streaming-source readers and pathname walks retain their extglob selection. Lastpipe job receipts retain producer identities, statuses and signal observations independently of the final stage. It retains the selected lastpipe mode, current-shell final-stage progress, saved stdin, and detached producer ownership after return or exit. Bad-substitution frames retain source ownership for ordinary words as well as expanded references. Kill frames retain the operand, selected virtual targets and next delivery cursor. Fatal unwinds retain child-handler cleanup progress and the selected exit-status context. Signal frames retain a selected child-handler batch, its remaining count and the interrupted pipeline status. Each shell environment retains its pending child-completion count. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 157. Coprocess frames retain launch and publication phases; job receipts retain the active name, original descriptor slots and cleanup readiness. Shell environments retain patsub_replacement; replacement frames preserve their selected literal or reference expansion mode. Shell environments and pathname frames retain selected GLOBIGNORE patterns independently of later variable changes. Shell environments, parsed source units, streaming-source readers and pathname walks retain their extglob selection. Lastpipe job receipts retain producer identities, statuses and signal observations independently of the final stage. It retains the selected lastpipe mode, current-shell final-stage progress, saved stdin, and detached producer ownership after return or exit. Bad-substitution frames retain source ownership for ordinary words as well as expanded references. Kill frames retain the operand, selected virtual targets and next delivery cursor. Fatal unwinds retain child-handler cleanup progress and the selected exit-status context. Signal frames retain a selected child-handler batch, its remaining count and the interrupted pipeline status. Each shell environment retains its pending child-completion count. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

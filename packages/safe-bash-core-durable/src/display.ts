@@ -85,6 +85,10 @@ export function formatShell(target: { name: string | null; body: number } | { sc
       }
       case 'group': put('{ '); newline(nested); script(value.body, nested, job); newline(indent); put('}'); break;
       case 'subshell': put('( '); script(value.body, indent); put(' )'); break;
+      case 'coproc':
+        put('coproc ');
+        if (value.words.length) word(value.words[0]!); else put('COPROC');
+        put(' '); script(value.body, indent); break;
       case 'pipeline':
         value.stages.forEach((stage, index) => {
           if (index) {

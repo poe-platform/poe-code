@@ -6,7 +6,7 @@ export const builtinNames = new Set([':', '.', 'bg', 'fg', 'jobs', 'wait', 'kill
   'getopts', 'mapfile', 'readarray', 'read', 'declare', 'typeset', 'local', 'readonly', 'export', 'unset', 'cd', 'pushd', 'popd', 'dirs',
   'shopt', 'set', 'break', 'continue', 'exit', 'return', 'shift', 'exec', 'command', 'builtin', 'type']);
 export const keywordNames = new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'do', 'done',
-  'case', 'esac', 'in', 'function', '[[', ']]', '{', '}', '!']);
+  'case', 'esac', 'in', 'function', 'coproc', '[[', ']]', '{', '}', '!']);
 
 export interface LookupOptions {
   index: number;

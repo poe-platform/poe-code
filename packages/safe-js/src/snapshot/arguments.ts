@@ -1,3 +1,4 @@
+import { getIntrinsicIdentity } from "../interp/intrinsics.js";
 import type { SandboxObject, SandboxValue } from "../interp/values.js";
 import { runDataCopy, type DataCopyOperation } from "../interp/data-copy.js";
 
@@ -41,7 +42,9 @@ export function* serializeArgumentsOperation<TValue>(
     };
   }
   const iterator = Object.getOwnPropertyDescriptor(value, Symbol.iterator);
-  if (iterator !== undefined && iterator.value !== Array.prototype.values) {
+  if (iterator !== undefined && iterator.value !== Array.prototype.values &&
+      (typeof iterator.value !== "object" || iterator.value === null ||
+        getIntrinsicIdentity(iterator.value) !== '["Array","prototype","values"]')) {
     throw new TypeError("Cannot snapshot a replaced arguments iterator.");
   }
   const names = Object.getOwnPropertyNames(value);

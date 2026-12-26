@@ -16,7 +16,7 @@ import { wellKnownSymbols } from "../interp/symbols.js";
 import { symbolData, serializeSymbolPropertiesOperation, type SerializedSymbol, type SerializedSymbolProperty } from "./symbols.js";
 import { isSandboxCollectionIterator, restoreSandboxCollectionIterator, snapshotCollectionIterator, type CollectionIterationMethod } from "../interp/collection-iterator.js";
 import { isSandboxRegExpIterator, regexpIteratorState, restoreSandboxRegExpIterator } from "../interp/regexp-iterator.js";
-import { hasExplicitSandboxPrototype, hasGuestObjectState, hasNullObjectPrototype, hostFunctionPropertyTables, isGuestClosure, setSandboxPrototype } from "../interp/object-model.js";
+import { getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasGuestObjectState, hasNullObjectPrototype, hostFunctionPropertyTables, isGuestClosure, setSandboxPrototype } from "../interp/object-model.js";
 import { CompileScope } from "../interp/regex/compile-guard.js";
 import { typedArrayDataProperties, typedArrayStorage, isNumericTypedArray } from "../interp/typed-array.js";
 import { decodeTypedArrayStorage, encodeTypedArrayLayout, type TypedArrayData } from "./typed-array.js";
@@ -1051,7 +1051,8 @@ export function decodeReplayData(
         const data = record(own(node, "data"));
         validateArgumentsProperties(data, "arguments");
         if (data.kind !== "arguments") throw new TypeError("Invalid replay arguments.");
-        const args = createSandboxArguments([]);
+        const iterator = compilation.owner === undefined ? undefined : getArrayValuesIntrinsic(compilation.owner.budget);
+        const args = createSandboxArguments([], undefined, iterator);
         restored.set(id, args);
         initializeValues.push(() => {
           if (!data.lengthBeforeCallee) delete args.length;
@@ -1060,7 +1061,7 @@ export function decodeReplayData(
           else
             Object.defineProperty(args, Symbol.iterator, {
               ...record(data.iterator),
-              value: Array.prototype.values
+              value: iterator ?? Array.prototype.values
             });
           if (!data.extensible) Object.preventExtensions(args);
         });

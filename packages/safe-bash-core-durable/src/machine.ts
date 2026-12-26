@@ -1027,7 +1027,7 @@ export class DurableExecution {
             }
             if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
-          if (pending.kind === 'time' && !pending.suppressed && frame.action !== 'return') {
+          if (pending.kind === 'time' && !pending.suppressed && frame.action !== 'return' && (frame.interrupt === null || !Object.hasOwn(signalNumbers, frame.interrupt))) {
             if (pending.phase === 'body') {
               pending.elapsed = Math.max(0, Date.now() - pending.startedAt!); pending.status = frame.status; pending.phase = 'report';
               this.#eventSource = this.#source(pending.script);

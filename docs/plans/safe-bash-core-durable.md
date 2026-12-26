@@ -8823,3 +8823,20 @@ Parentheses **0.0.254** passed all **30 installed fresh-process scenarios / 744
 restarts**. Its consumer was removed. Timing’s final lint, both typechecks and
 build pass. The 39-scenario fresh-process timing run is underway, including a
 controlled clock, report-boundary signal and bounded report pipe.
+
+
+Timed pipelines local **d8cdb8a05446** reached remote main as
+**7d0c7c4bca433e40d63d1360921d870a8d2bf948**. Exact package/plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. Publisher
+**51952206688**, root CI **51952206771** and fresh-process checks are running.
+
+A subsequent signal audit recorded six native cases and reproduced **eight
+failing tests**: a fatal signal terminating the timed shell incorrectly emitted
+a timing report. Signal unwinds now skip that report; explicit exits from a trap
+still report, and handled signals that return still complete the timer. All
+**125 timing tests** pass; broader signal checks and lint are running. Format
+remains **183**. This follow-up has not yet been delivered.
+
+All **427 timing/signal tests**, lint and both typechecks pass for the fatal-signal
+report correction. Timing root CI **51952206771** passed; publication and the
+39-scenario fresh-process qualification are still running.

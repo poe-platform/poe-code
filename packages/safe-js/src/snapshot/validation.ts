@@ -337,7 +337,7 @@ function validateDumpReferences(
       role === "heap-node" && ((record.kind === "thenable-resolver" && key === "continuation") ||
         (record.kind === "pending-promise" && key === "thenable")),
       role === "heap-node" && ["guest-function", "guest-class", "guest-generator", "guest-array"].includes(String(record.kind)) && key === "dynamicSource",
-      role === "expression" && (record.kind === "call" || record.kind === "tagged") && key === "frame" ? "sync-frame"
+      role === "expression" && (record.kind === "call" || record.kind === "tagged" || record.kind === "new") && key === "frame" ? "sync-frame"
         : role === "resource-state" && key === "cleanup" ? "async-cleanup"
         : role === "heap-node" && record.kind === "scope-frame" && key === "resourceState" ? "resource-scope"
         : role === "heap-node" ? internalContinuationReferences[String(record.kind)]?.[key] : undefined);

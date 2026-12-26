@@ -16026,9 +16026,10 @@ test("rg rejects malformed regexes before searching and treats fixed patterns li
 });
 
 
-test("rg whole-word matching follows the matcher selected for each record batch", async () => {
+test("rg whole-word matching checks neighbors across matcher profiles", async (t) => {
+  t.mock.method(performance,"now",()=>0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const [data,options] of [
       ["x.\n.\n","-w '^'"], ["x.\n.\n","-aw '^'"], ["x.\n","-w '(?i:x.)'"],

@@ -7052,33 +7052,25 @@ fn cmd_rg(
     }
     rx.unicode_word_regexp = rx.word_regexp;
     rx.search = RxSearch::Rg {
-        word_assertions: true,
+        word_assertions: false,
         binary_text: binary == RgBinary::Text,
         empty_pattern: !line_regexp && patterns.len() == 1 && patterns[0].is_empty(),
     };
 
-    // The delegated matcher checks neighboring bytes for -w and anchors NUL-delimited
-    // records as a whole. The scalar matcher uses explicit word and line assertions.
+    // The delegated matcher anchors NUL-delimited records as a whole.
+    // The scalar matcher uses explicit line assertions.
     let record_anchors = null_data && multiline && rx.branches.iter().any(|p|
         p.ops.iter().any(|op| matches!(op, RxOp::Atom(t) if matches!(t.atom, RxAtom::LineBegin(_) | RxAtom::NewlineEnd { .. }))));
     let ascii_record_rx =
-        if !requires_vm && !(multiline && cross_line) && (rx.word_regexp || record_anchors) {
+        if !requires_vm && !(multiline && cross_line) && record_anchors {
             let mut record_rx = rx.clone();
-            if let RxSearch::Rg {
-                word_assertions, ..
-            } = &mut record_rx.search
-            {
-                *word_assertions = false;
-            }
-            if record_anchors {
-                for program in &mut record_rx.branches {
-                    for op in &mut program.ops {
-                        if let RxOp::Atom(token) = op {
-                            match token.atom {
-                                RxAtom::LineBegin(_) => token.atom = RxAtom::Begin,
-                                RxAtom::NewlineEnd { .. } => token.atom = RxAtom::End,
-                                _ => {}
-                            }
+            for program in &mut record_rx.branches {
+                for op in &mut program.ops {
+                    if let RxOp::Atom(token) = op {
+                        match token.atom {
+                            RxAtom::LineBegin(_) => token.atom = RxAtom::Begin,
+                            RxAtom::NewlineEnd { .. } => token.atom = RxAtom::End,
+                            _ => {}
                         }
                     }
                 }
@@ -7087,7 +7079,6 @@ fn cmd_rg(
         } else {
             None
         };
-
     if read_patterns_from_stdin {
         stdin.file = None;
     }

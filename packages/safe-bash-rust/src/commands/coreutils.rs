@@ -27432,13 +27432,24 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             after_double_dash = true;
             continue;
         }
-        if !after_double_dash && a == "--help" {
-            return ok_out(
-                "Usage: sleep NUMBER[smhd] ...\nSum nonnegative decimal or hexadecimal durations, including infinity; cancellation clears pending timers.\n",
-            );
-        }
-        if !after_double_dash && a == "--version" {
-            return ok_out("sleep (safe-bash virtual command)\n");
+        if !after_double_dash && a.starts_with("--") {
+            let name = a.split('=').next().unwrap();
+            if let Some(option) = ["--help", "--version"]
+                .into_iter()
+                .find(|option| name.len() > 2 && option.starts_with(name))
+            {
+                if a.contains('=') {
+                    return err_out(
+                        &format!("sleep: option '{option}' doesn't allow an argument\nTry 'sleep --help' for more information.\n"),
+                        1,
+                    );
+                }
+                return ok_out(if option == "--help" {
+                    "Usage: sleep NUMBER[smhd] ...\nSum nonnegative decimal or hexadecimal durations, including infinity; cancellation clears pending timers.\n"
+                } else {
+                    "sleep (safe-bash virtual command)\n"
+                });
+            }
         }
         if !after_double_dash && a.starts_with('-') && a != "-" {
             return err_out(&format!("sleep: invalid option: {a}\n"), 1);

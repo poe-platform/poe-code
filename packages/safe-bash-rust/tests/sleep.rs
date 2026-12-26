@@ -14,6 +14,103 @@ fn shell() -> Shell {
 }
 
 #[test]
+fn sleep_information_prefixes_match_recorded_reference() {
+    // Recorded GNU coreutils 9.7-3: ["bad", "--he"] and ["0", "--v"]
+    // succeed with informational stdout and empty stderr. Check admission and
+    // status while retaining this implementation's own help/version branding.
+    for (command, output_prefix) in [
+        ("sleep bad --he", "Usage: sleep "),
+        ("sleep 0 --v", "sleep (safe-bash virtual command)\n"),
+    ] {
+        let result = shell().exec(command).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+        assert!(
+            result.stdout.starts_with(output_prefix),
+            "{command}: {result:?}"
+        );
+        assert_eq!(result.stderr, "", "{command}");
+        assert!(!result.used_typescript_bridge, "{command}");
+    }
+}
+
+#[test]
+fn sleep_information_prefixes_skip_waiting_and_operand_validation() {
+    for (option, expected) in [
+        ("--help", "Usage: sleep "),
+        ("--version", "sleep (safe-bash virtual command)\n"),
+    ] {
+        for length in 3..=option.len() {
+            let prefix = &option[..length];
+            for operands in ["", "bad ", "2 ", "+Infinity "] {
+                let command = format!("sleep {operands}{prefix} bad");
+                let result = shell().exec(&command).unwrap();
+                assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+                assert!(result.stdout.starts_with(expected), "{command}: {result:?}");
+                assert_eq!(result.stderr, "", "{command}");
+                assert_eq!(
+                    safe_bash_rust::commands::virtual_clock_elapsed_ms(),
+                    0.0,
+                    "{command}"
+                );
+                assert!(!result.used_typescript_bridge, "{command}");
+            }
+            for value in ["", "value"] {
+                let command = format!("sleep bad {prefix}={value}");
+                let result = shell().exec(&command).unwrap();
+                assert_eq!(result.exit_code, 1, "{command}");
+                assert_eq!(result.stdout, "", "{command}");
+                assert_eq!(
+                    result.stderr,
+                    format!(
+                        "sleep: option '{option}' doesn't allow an argument\nTry 'sleep --help' for more information.\n"
+                    ),
+                    "{command}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sleep_information_prefixes_preserve_option_order_and_terminator() {
+    for (command, expected) in [
+        ("sleep --he --v", "Usage: sleep "),
+        ("sleep --v --he", "sleep (safe-bash virtual command)\n"),
+        ("sleep --he --unknown", "Usage: sleep "),
+    ] {
+        let result = shell().exec(command).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+        assert!(result.stdout.starts_with(expected), "{command}: {result:?}");
+        assert_eq!(result.stderr, "", "{command}");
+    }
+    for command in [
+        "sleep --unknown --he",
+        "sleep --helpx",
+        "sleep --versions",
+        "sleep -h",
+        "sleep --=value",
+    ] {
+        let result = shell().exec(command).unwrap();
+        assert_eq!(result.exit_code, 1, "{command}");
+        assert_eq!(result.stdout, "", "{command}");
+        assert!(!result.stderr.is_empty(), "{command}: {result:?}");
+    }
+    for operand in ["--he", "--v", "--he=value"] {
+        let command = format!("sleep -- {operand}");
+        let result = shell().exec(&command).unwrap();
+        assert_eq!(result.exit_code, 1, "{command}");
+        assert_eq!(result.stdout, "", "{command}");
+        assert_eq!(
+            result.stderr,
+            format!(
+                "sleep: invalid time interval '{operand}'\nTry 'sleep --help' for more information.\n"
+            ),
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn sleep_missing_operand_and_bare_terminator_match_recorded_reference() {
     // Recorded GNU coreutils 9.7-3 C-locale results for [] and ["--"].
     // No live native command in CI.

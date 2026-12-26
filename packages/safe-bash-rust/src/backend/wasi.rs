@@ -423,6 +423,36 @@ impl<'a> Host<'a> {
                     &filestat(resolved.entry.ino, &resolved.entry.stat),
                 )?;
             }
+            "fd_filestat_set_times" => {
+                let changes = timestamp_attributes(wide(1), wide(2), a(3))?;
+                let (ino, fh) = match self.descriptors.get(&a(0)) {
+                    Some(Descriptor::Directory { path, .. }) => (path.entry.ino, None),
+                    Some(Descriptor::File { file, .. }) => (file.path.entry.ino, Some(file.fh)),
+                    None => return Err("EBADF: descriptor".into()),
+                };
+                run_fuse_future(self.fs.setattr(
+                    ino,
+                    &changes,
+                    fh,
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: controls,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                ))?;
+            }
+            "path_filestat_set_times" => {
+                if a(1) & !1 != 0 {
+                    return Err("EINVAL: lookup flags".into());
+                }
+                let changes = timestamp_attributes(wide(4), wide(5), a(6))?;
+                let path = get(memory, a(2), a(3) as usize)?;
+                let mut options = self.resolution(a(0), path, a(1) & 1 != 0)?;
+                options.operation = controls;
+                run_fuse_future(setattr_fuse_path(self.fs, path, &changes, &options))?;
+            }
             "path_open" => {
                 let slot = (4..256)
                     .find(|fd| !self.descriptors.contains_key(fd))
@@ -942,6 +972,37 @@ fn filetype(kind: VfsEntryKind) -> u8 {
         VfsEntryKind::Character => 2,
         _ => 0,
     }
+}
+fn timestamp_attributes(atime: u64, mtime: u64, flags: u32) -> Result<FuseAttributes, String> {
+    // WASI fstflags: ATIM=1, ATIM_NOW=2, MTIM=4, MTIM_NOW=8.
+    if flags & !15 != 0 || flags & 3 == 3 || flags & 12 == 12 {
+        return Err("EINVAL: timestamp flags".into());
+    }
+    let now = if flags & 10 != 0 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as i128
+    } else {
+        0
+    };
+    Ok(FuseAttributes {
+        atime_ns: if flags & 1 != 0 {
+            Some(atime as i128)
+        } else if flags & 2 != 0 {
+            Some(now)
+        } else {
+            None
+        },
+        mtime_ns: if flags & 4 != 0 {
+            Some(mtime as i128)
+        } else if flags & 8 != 0 {
+            Some(now)
+        } else {
+            None
+        },
+        ..Default::default()
+    })
 }
 fn filestat(ino: FuseInode, stat: &FuseStat) -> [u8; 64] {
     let mut bytes = [0u8; 64];

@@ -1,6 +1,8 @@
 use super::*;
 use crate::{MemoryVfs, ShellLimits};
 
+mod times;
+
 fn stat(host: &mut Host<'_>, path: &[u8]) -> (u64, u64) {
     let mut memory = [0; 1024];
     memory[..path.len()].copy_from_slice(path);

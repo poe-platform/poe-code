@@ -1,3 +1,4 @@
+import { createMkdirCommand } from "./mkdir/index.js";
 import { createLsCommand } from "./ls/index.js";
 import { createMvCommand } from "./mv/index.js";
 import { createCpCommand } from "./cp/index.js";
@@ -6,9 +7,9 @@ import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
 import { BytePath } from "@poe-code/safe-fs/contracts";
-import { resolveFusePath, statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, statFusePath, realpathFusePath, removeFusePath, rmdirFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
-  basename, dirname, FsError, joinPath, normalizePath, relativePath,
+  basename, dirname, FsError, joinPath, relativePath,
   readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
 } from "../contracts/index.js";
 import { codeOf, define, diagnostic, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
@@ -21,13 +22,10 @@ import { admitFilesystemModes, filesystemCommandRequirements } from "./filesyste
 import { createDirectoryReader, type DirectoryReader } from "./directory-admission.js";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { canonicalizeReadlinkMissing } from "./readlink-missing.js";
-import { modeChange } from "./metadata/chmod.js";
-import { creationUmask } from "../fs/creation-mask.js";
 import { matchBackupMode, normalizeBackupSuffix, prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 
 // Operand directories start at depth zero; files inside the last admitted
 // directory do not consume another directory-recursion level.
-const MKDIR_LONG_OPTIONS = Object.freeze({ parents: "p", mode: "m", verbose: "v" } as const);
 const RM_LONG_OPTIONS = Object.freeze({
   recursive: "r", force: "f", dir: "d", verbose: "v",
   // Accept GNU spellings without disabling virtual-root protection.
@@ -59,49 +57,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
   }
   const readDirectory = createDirectoryReader(maxDirectoryEntries);
   const commands = [
-    define("mkdir", async context => {
-      const parsed = options(context.args, "pm:v", MKDIR_LONG_OPTIONS);
-      requireOperands(parsed.operands);
-      const mode = value(parsed, "m");
-      const mask: unknown = Reflect.get(context.fs, creationUmask);
-      const umask = typeof mask === "number" ? mask : 0o022;
-      const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 });
-      const createDirectory = async (operand: string, preflight: boolean): Promise<void> => {
-        const path = pathOf(context, operand);
-        const recursive = parsed.flags.has("p");
-        const stat = await maybeStat(context, path, recursive);
-        if (stat) {
-          if (!recursive || stat.type !== "directory") throw new FsError("EEXIST", { syscall: "mkdir", path });
-          if (!stat.implicitDirectory) return;
-        }
-        await admitFilesystemModes(context, "mkdir", [recursive ? "parents" : "directory"]);
-        if (!preflight) {
-          const created: string[] = [];
-          if (!stat && parsed.flags.has("v")) {
-            if (recursive) {
-              const seen = new Set<string>();
-              for (let index = 1; index < operand.length; index++) {
-                if (operand[index] !== "/" || operand[index - 1] === "/") continue;
-                const parent = operand.slice(0, index);
-                const parentPath = normalizePath(pathOf(context, parent));
-                if (parentPath === normalizePath(path) || seen.has(parentPath)) continue;
-                seen.add(parentPath);
-                if (!await maybeStat(context, parentPath)) created.push(parent);
-              }
-            }
-            created.push(operand);
-          }
-          if (recursive && !stat && (directoryMode !== undefined || (umask & 0o300) !== 0)) {
-            await mkdirFusePath(context.fs, dirname(path), { recursive: true, mode: (0o777 & ~umask) | 0o300, signal: context.signal });
-          }
-          const effectiveMode = directoryMode ?? (0o777 & ~umask);
-          await mkdirFusePath(context.fs, path, { recursive, ...(effectiveMode === undefined ? {} : { mode: effectiveMode }), signal: context.signal });
-          for (const directory of created) await output(context, `mkdir: created directory '${escapeText(directory, "display")}'\n`);
-        }
-      };
-      await preflightOperands(context, parsed.operands, operand => createDirectory(operand, true));
-      return eachOperand(context, parsed.operands, operand => createDirectory(operand, false));
-    }),
+    createMkdirCommand(),
     createTouchCommand(),
     createCpCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
     createMvCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),

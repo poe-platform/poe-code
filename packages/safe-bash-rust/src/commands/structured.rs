@@ -4526,6 +4526,7 @@ fn jq_strftime(val: &JVal, fmt: &str) -> Result<String, String> {
                 'Y' => out.push_str(&format!("{year:04}")),
                 'm' => out.push_str(&format!("{:02}", month_0 + 1)),
                 'd' => out.push_str(&format!("{mday:02}")),
+                'e' => out.push_str(&format!("{mday:2}")),
                 'H' => out.push_str(&format!("{hour:02}")),
                 'M' => out.push_str(&format!("{min:02}")),
                 'S' => out.push_str(&format!("{sec:02}")),

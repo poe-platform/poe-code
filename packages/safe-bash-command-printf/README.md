@@ -34,6 +34,8 @@ Shell variable assignment with `printf -v name` and `%n` is supported when runni
 
 Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Floating operands are scanned in bounded chunks, so leading zeroes and long significands do not impose an operand-length cutoff. Ordinary string precision counts bytes; wide formats count characters in the selected character encoding.
 
+Shell integrations can identify factory-owned formatters with `printfCommandLimits.get(command.execute)`. It returns the command's immutable configured limits, including after registration through `CommandRegistry` or the plugin; custom command handlers have no entry.
+
 `LC_ALL`, then `LC_NUMERIC`, then `LANG` select decimal separators and apostrophe (`'`) digit grouping from the runtime’s locale data. For example, `LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f\n" 1234567 1,5` prints `1.234.567 1,5`. C/POSIX and unsupported locales use a period without grouping. Group separators are not accepted in numeric operands.
 
 `LC_ALL`, then `LC_TIME`, then `LANG` select timestamp names, composite formats, eras (`%E`) and alternative digits (`%O`) from the shared glibc locale data. For example, `LC_TIME=fr_FR.UTF-8 printf '%(%A %B)T\n' 1704450030` prints `vendredi janvier` in UTC.

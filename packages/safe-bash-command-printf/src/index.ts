@@ -24,6 +24,7 @@ export interface PrintfCommandsOptions {
 }
 
 const defaultLimits: PrintfLimits = {maxWidth: 1_000_000, maxPrecision: 1000};
+export const printfCommandLimits = new WeakMap<CommandDefinition['execute'], PrintfLimits>();
 
 export async function formatPrintf(context: CommandContext, shellStartedAt = (context as CommandContext & { shellStartedAt?: number }).shellStartedAt ?? Date.now(), assignCount?: (name: string, count: number) => Promise<void>, limits: PrintfLimits = defaultLimits): Promise<CommandResult> {
   let count = 0;
@@ -260,14 +261,16 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
 }
 
 export function createPrintfCommand(options: PrintfCommandsOptions = {}): CommandDefinition {
-  const limits = {...defaultLimits, ...options.limits};
+  const limits = Object.freeze({...defaultLimits, ...options.limits});
   for (const name of ["maxWidth", "maxPrecision"] as const) {
     const value = limits[name];
     if (!Number.isSafeInteger(value) || value < 0 || value > defaultLimits[name]) {
       throw new RangeError(`${name} must be an integer between 0 and ${defaultLimits[name]}`);
     }
   }
-  return define("printf", context => formatPrintf(context, undefined, undefined, limits), 1, 1);
+  const command = define("printf", context => formatPrintf(context, undefined, undefined, limits), 1, 1);
+  printfCommandLimits.set(command.execute, limits);
+  return command;
 }
 
 export function createPrintfCommands(options: PrintfCommandsOptions = {}): readonly CommandDefinition[] {

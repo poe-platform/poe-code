@@ -420,15 +420,22 @@ pub fn execute_git_cli_with_input(
                             Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
                         };
                         let renamed_sources: std::collections::BTreeSet<_> = renames.values().collect();
-                        // A recreated source is untracked once its staged deletion is paired.
-                        for (path, head, workdir, stage) in &mut rows {
-                            if renamed_sources.contains(path) && *workdir != 0 {
-                                *head = 0;
-                                *workdir = 2;
-                                *stage = 0;
+                        // A staged deletion and its retained file are separate records,
+                        // even when the deletion is paired with a rename destination.
+                        let mut retained_files = Vec::new();
+                        rows.retain_mut(|(path, head, workdir, stage)| {
+                            if *head == 1 && *stage == 0 && !unmerged.contains_key(path) {
+                                if untracked && *workdir != 0 {
+                                    retained_files.push((path.clone(), 0, 2, 0));
+                                }
+                                *workdir = 0;
                             }
-                        }
-                        rows.sort_by_key(|(_, h, _, s)| *h == 0 && *s == 0);
+                            !renamed_sources.contains(path)
+                        });
+                        rows.extend(retained_files);
+                        rows.sort_by(|a, b| {
+                            (a.1 == 0 && a.3 == 0, &a.0).cmp(&(b.1 == 0 && b.3 == 0, &b.0))
+                        });
                         let mut out = String::new();
                         if branch {
                             let name = current_branch(fs, &gitdir, false, false).ok().flatten();
@@ -444,9 +451,6 @@ pub fn execute_git_cli_with_input(
                         for (path, head, workdir, stage) in rows {
                             if let Some(code) = unmerged.get(&path) {
                                 out.push_str(&format!("{code} {path}\n"));
-                                continue;
-                            }
-                            if renamed_sources.contains(&path) && (workdir == 0 || !untracked) {
                                 continue;
                             }
                             if head == 1 && workdir == 1 && stage == 1 {

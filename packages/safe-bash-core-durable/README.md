@@ -368,8 +368,10 @@ events include the function `name` and call-site `offset`. Saved calls retain
 their selected body even when a later definition replaces the function.
 
 `FUNCNAME` contains the active function names, with the current call first.
-Sourced scripts add a `source` entry. Child tasks inherit their call stack, and
-snapshots retain raw name bytes and any entries removed by the script. Ordinary
+Sourced scripts add a `source` entry. `BASH_SOURCE` retains the matching source
+filenames, including the path spelling used to load each file. Functions keep
+their definition's filename after the source call returns. Child tasks inherit
+their call stack, and snapshots retain raw name bytes and removed entries. Ordinary
 assignments leave this special array intact; unsetting the entire variable removes
 its special behavior. The next assignment then creates an ordinary variable.
 

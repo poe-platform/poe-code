@@ -8285,3 +8285,40 @@ eval adds its caller's source position. Existing remaining work also includes
 completed-job notification cleanup and process identity parameters (`$$` is
 currently rejected). The 96-hour goal remains active through at least
 **2026-12-28 04:51:24 UTC**.
+
+
+### Source filename stack (2026-12-26)
+
+Function stack local **acf8f406db4** reached remote main as
+**5b4ad303731733fbcce681b55d2d014b205f9e0e**. Publisher **51926727791** released
+**0.0.238**; root **51926727838** passed. The downloaded artifact matched its
+source and SHA-512, passing **211 installed tests**, seven background-recovery
+scenarios and **500 fresh-process restarts**. Its consumer was removed.
+
+`BASH_SOURCE` now retains definition filenames after sourced files return.
+Source records retain the selected path spelling, including relative PATH
+candidates and byte names. Compilation identity includes that filename, so two
+files containing identical text cannot reuse each other's origin. Eval, aliases,
+deferred input units and substitutions inherit the correct filename; streamed
+source records preserve it across reads. Snapshot format is **170**.
+
+Call-frame stack maintenance now updates both name and source arrays. The shared
+array marker preserves their special binding behavior without adding separate
+runtime environments. Direct source-stack unsets fail as recorded; indexed
+nameref removal retains Bash's distinct behavior. Snapshot validation checks
+source names, inherited origin labels, active array entries and owning frames.
+
+**174 recorded source-stack tests** and **31 source-origin tests** cover attributes,
+bindings, nested files, PATH lookup, same-text/different-file compilation, raw
+filenames, changed files after read, and malformed snapshots. The full **6,464-test**
+package suite, lint, both typechecks and build passed on Node **26.15.0**. Ten
+scenarios passed **545 fresh-process restarts**, including bounded source streams,
+changed source files and pending host output without repeated execution. Delivery
+and downloaded-artifact verification follow.
+
+Line probes in `out/durable-line-layout-native.json` confirm additional cases for
+the next slice: expansion line numbers stay at the outer command in multiline
+substitutions; call-site lines use completed argument lines but exclude here-doc
+bodies; eval offsets its lines from its caller; aliases retain insertion-line
+identity. LINENO, BASH_LINENO and caller remain in progress, as do job-notification
+cleanup and process identity parameters. The 96-hour goal remains active.

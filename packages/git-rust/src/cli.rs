@@ -3508,6 +3508,7 @@ pub fn execute_git_cli_with_input(
             let allow_lightweight = sub_args.contains(&"--tags");
             let always = sub_args.contains(&"--always");
             let exact_match = sub_args.contains(&"--exact-match");
+            let long = sub_args.contains(&"--long");
             let mut abbrev = 7usize;
             for &arg in sub_args {
                 if let Some(val) = arg.strip_prefix("--abbrev=")
@@ -3537,9 +3538,9 @@ pub fn execute_git_cli_with_input(
             }
             for (dist, c) in commits.iter().enumerate() {
                 if let Some(tag_name) = tag_map.get(&c.oid) {
-                    if dist == 0 {
+                    if dist == 0 && !long {
                         return CliResult::ok(format!("{tag_name}\n"));
-                    } else if !exact_match {
+                    } else if dist == 0 || !exact_match {
                         let short = &head_oid[..abbrev.min(head_oid.len())];
                         return CliResult::ok(format!("{tag_name}-{dist}-g{short}\n"));
                     }

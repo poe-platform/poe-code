@@ -18,6 +18,13 @@ const characterClasses: Readonly<Record<string, string>> = {
   space: " \\t\\r\\n\\v\\f", upper: "A-Z", word: "a-zA-Z0-9_", xdigit: "a-fA-F0-9",
 };
 
+// libc's single-character lowercase mapping differs from JavaScript's full
+// mapping for dotted I. Shell callers encode C/POSIX inputs as bytes before
+// matching, so this code point occurs only in character-oriented patterns.
+function lowerPatternCharacter(character: string): string {
+  return character === "İ" ? "i" : character.toLowerCase();
+}
+
 function findExtglobClose(characters: readonly string[], openParenIndex: number): { closeIndex: number; splits: number[] } | undefined {
   let depth = 1;
   let inBracket = false;
@@ -170,7 +177,15 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
           } else if (contents === "") {
             expression = negated ? /^[\s\S](?![\s\S])/u : /(?!)/u;
           } else {
-            try { expression = new RegExp(`^[${negated ? "^" : ""}${contents}](?![\\s\\S])`, ignoreCase ? "iu" : "u"); }
+            try {
+              if (ignoreCase) {
+                // JS Unicode regexp folding omits the libc İ/i equivalence.
+                // Extend the positive set before negation, including ranges.
+                const members = new RegExp(`^[${contents}]$`, "iu");
+                if (members.test("i") || members.test("İ")) contents += "\\u{69}\\u{130}";
+              }
+              expression = new RegExp(`^[${negated ? "^" : ""}${contents}](?![\\s\\S])`, ignoreCase ? "iu" : "u");
+            }
             catch { expression = /(?!)/u; }
           }
           if (valid && predicates.length) {
@@ -196,7 +211,7 @@ async function tokens(pattern: string, work: StringWork, ignoreCase = false, ext
 function acceptsSingleChar(token: Exclude<PatternToken, { kind: "star" | "extglob" }>, ch: string, ignoreCase: boolean, pathname = false): boolean {
   if (token.kind === "any") return !pathname || ch !== "/";
   if (token.kind === "literal") {
-    return token.value === ch || (ignoreCase && token.value.toLowerCase() === ch.toLowerCase());
+    return token.value === ch || (ignoreCase && lowerPatternCharacter(token.value) === lowerPatternCharacter(ch));
   }
   return token.expression.test(ch);
 }
@@ -343,9 +358,9 @@ function createExtglobEvaluator(value: string, work: StringWork, ignoreCase: boo
   };
 }
 
-export async function compilePattern(pattern: string, work: StringWork, ignoreCase = false, extglob = false, pathname = false, explicitPeriod = false): Promise<(value: string, start?: number, end?: number) => boolean | Promise<boolean>> {
+export async function compilePattern(pattern: string, work: StringWork, ignoreCase = false, extglob = false, pathname = false, explicitPeriod = false, unicode = false): Promise<(value: string, start?: number, end?: number) => boolean | Promise<boolean>> {
   work.signal.throwIfAborted();
-  const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob);
+  const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob, true, { unicode });
   if (hasExtglobTokens(patternTokens)) {
     return async (value, start = 0, end = value.length) => {
       const evaluator = createExtglobEvaluator(value, work, ignoreCase, pathname, explicitPeriod, start, end);
@@ -518,9 +533,9 @@ export async function matchesPattern(pattern: string, value: string, work: Strin
   finally { reservation?.release(); }
 }
 
-export async function compilePatternBoundaries(pattern: string, work: StringWork, ignoreCase = false, extglob = false): Promise<(value: string, shortest?: boolean, suffix?: boolean, acceptEnd?: (offset: number) => boolean) => Promise<Float64Array>> {
+export async function compilePatternBoundaries(pattern: string, work: StringWork, ignoreCase = false, extglob = false, unicode = false): Promise<(value: string, shortest?: boolean, suffix?: boolean, acceptEnd?: (offset: number) => boolean) => Promise<Float64Array>> {
   work.signal.throwIfAborted();
-  const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob);
+  const { patternTokens } = await tokens(pattern, work, ignoreCase, extglob, true, { unicode });
   if (hasExtglobTokens(patternTokens)) {
     return async (value, shortest = false, suffix = false, acceptEnd) => {
       const resultSize = value.length + 1;
@@ -608,7 +623,7 @@ export async function compilePatternBoundaries(pattern: string, work: StringWork
             const consume = point === undefined ? -1 : previous;
             row[index] = skip < 0 ? consume : consume < 0 ? skip : shortest ? Math.min(skip, consume) : Math.max(skip, consume);
           } else {
-            const accepts = point !== undefined && (token.kind === "any" || (token.kind === "literal" ? token.value.codePointAt(0) === point || ignoreCase && token.value.toLowerCase() === String.fromCodePoint(point).toLowerCase() : token.kind === "class" && token.expression.test(String.fromCodePoint(point))));
+            const accepts = point !== undefined && token.kind !== "extglob" && acceptsSingleChar(token, String.fromCodePoint(point), ignoreCase);
             row[index] = accepts ? diagonal : -1;
           }
           diagonal = previous;
@@ -639,7 +654,7 @@ function matchTokens(patternTokens: PatternToken[], value: string, work: StringW
     const token = patternTokens[tokenIndex];
     const point = value.codePointAt(position)!;
     if (token?.kind === "star") { star = tokenIndex++; retry = position; }
-    else if (token && (token.kind === "any" ? !pathname || point !== 47 : (token.kind === "literal" ? token.value.codePointAt(0) === point || ignoreCase && token.value.toLowerCase() === String.fromCodePoint(point).toLowerCase() : token.kind === "class" && token.expression.test(String.fromCodePoint(point))))) {
+    else if (token && token.kind !== "extglob" && acceptsSingleChar(token, String.fromCodePoint(point), ignoreCase, pathname)) {
       position += point > 0xffff ? 2 : 1;
       tokenIndex++;
     } else if (star !== -1 && (!pathname || star === patternTokens.length - 1 || value[retry] !== "/")) { tokenIndex = star + 1; retry = nextCodePointOffset(value, retry); position = retry; }
@@ -669,7 +684,7 @@ async function matchTokensAsync(
     const token = patternTokens[tokenIndex];
     const point = value.codePointAt(position)!;
     if (token?.kind === "star") { star = tokenIndex++; retry = position; }
-    else if (token && (token.kind === "any" ? !pathname || point !== 47 : (token.kind === "literal" ? token.value.codePointAt(0) === point || ignoreCase && token.value.toLowerCase() === String.fromCodePoint(point).toLowerCase() : token.kind === "class" && token.expression.test(String.fromCodePoint(point))))) {
+    else if (token && token.kind !== "extglob" && acceptsSingleChar(token, String.fromCodePoint(point), ignoreCase, pathname)) {
       position += point > 0xffff ? 2 : 1;
       tokenIndex++;
     } else if (star !== -1 && (!pathname || star === patternTokens.length - 1 || value[retry] !== "/")) { tokenIndex = star + 1; retry = nextCodePointOffset(value, retry); position = retry; }

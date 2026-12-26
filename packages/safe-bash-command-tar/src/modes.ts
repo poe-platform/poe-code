@@ -109,7 +109,14 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       bytes += part.length;
     };
     const backupSources: FuseEntry[] = [];
-    const times = new ArchiveMetadataMap<{ mtime: number | undefined; subsecond: boolean }>(scratch, signal);
+    // Seed only actual update candidates; null means absent from the archive.
+    // The manifest and timestamp map both spill when their bounded windows fill.
+    const update = options.mode === "u" ? await manifest(context, options, budget, backing) : undefined;
+    const times = new ArchiveMetadataMap<{ mtime: number | undefined; subsecond: boolean } | null>(scratch, signal);
+    if (update) for await (const source of update.entries) {
+      const name = source.entry.name.endsWith("/") ? source.entry.name.slice(0, -1) : source.entry.name;
+      await times.set(name, null);
+    }
     const scan = async (inputPath: string, deleting: boolean) => {
       const expected = await resolveFusePath(fs, inputPath, { signal });
       if (expected.attr.type !== "file" || !expected.attr.revision) fail("concatenation source must be a regular archive with retained revision");
@@ -157,7 +164,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             if (options.mode === "u") {
               const name = entry.name.endsWith("/") ? entry.name.slice(0, -1) : entry.name;
               const prior = await times.get(name);
-              if (!prior || entry.mtime === undefined || (prior.mtime !== undefined && entry.mtime > prior.mtime)) await times.set(name, { mtime: entry.mtime, subsecond: entry.subsecondMtime ?? false });
+              if (prior !== undefined && (prior === null || entry.mtime === undefined || (prior.mtime !== undefined && entry.mtime > prior.mtime))) await times.set(name, { mtime: entry.mtime, subsecond: entry.subsecondMtime ?? false });
             }
             await reader.discard(entry.size);
           },
@@ -174,13 +181,13 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         changed = true;
       }
     } else if (options.mode === "r" || options.mode === "u") {
-      const prepared = await manifest(context, options, budget, backing);
+      const prepared = update ?? await manifest(context, options, budget, backing);
       const entries = { async *[Symbol.asyncIterator]() {
         for await (const source of prepared.entries) {
           if (options.mode === "u") {
             const name = source.entry.name.endsWith("/") ? source.entry.name.slice(0, -1) : source.entry.name;
-            if (await times.has(name)) {
-              const archived = (await times.get(name))!;
+            const archived = await times.get(name);
+            if (archived) {
               if (archived.mtime === undefined) fail("archive lacks mtime required for update");
               const seconds = Number(source.stat.mtimeNs!) / 1e9;
               if ((archived.subsecond ? seconds : Math.floor(seconds)) <= archived.mtime) continue;

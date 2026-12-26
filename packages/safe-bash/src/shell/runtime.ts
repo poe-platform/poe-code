@@ -6959,6 +6959,8 @@ export class Runtime {
       }
       if (variable && next) {
         if (number > 255) throw new PublicDiagnostic("Too many open file descriptors");
+        const target = variableTarget(this.referenceName(state, variable))!;
+        if (state.readonlyVariables?.has(target.name)) throw new PublicDiagnostic(`${target.name}: readonly variable`);
         await this.assignVariable(state, variable, String(number), currentIO());
         await this.persistDescriptor(descriptorState, number, next);
         // This redirect already applied the revision; later temporary overrides win.
@@ -7047,8 +7049,11 @@ export class Runtime {
       if (redirect.operator.endsWith("&") && !bothOutput) {
         if (target === "-") {
           if (variable) {
-            // Resolve array-element namerefs, retaining ambiguous-redirect errors for unset values.
-            const value = shellValueText(await this.valuePart({ kind: "variable", name: variable, quoted: true, operator: "-", alternate: { offset: 0, parts: [] } }, state, currentIO()));
+            // Resolve indexed names and namerefs, retaining ambiguous-redirect errors for unset values.
+            const target = variableTarget(variable)!;
+            const parameter: Extract<WordPart, { kind: "variable" }> = { kind: "variable", name: target.name, quoted: true, operator: "-", alternate: { offset: 0, parts: [] } };
+            if (target.subscript !== undefined) setArraySelector(parameter, { kind: "element", index: this.parameterSubscript(parameter, target.subscript, state) });
+            const value = shellValueText(await this.valuePart(parameter, state, currentIO()));
             if (!/^\d+$/u.test(value) || Number(value) > 255) throw new PublicDiagnostic(`${variable}: ambiguous redirect`);
             number = Number(value);
           }

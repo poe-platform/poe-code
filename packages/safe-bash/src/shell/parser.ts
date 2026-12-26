@@ -1,4 +1,4 @@
-import { isShellIdentifier } from "./variable-target.js";
+import { isShellIdentifier, variableTarget } from "./variable-target.js";
 import { latin1Bytes } from "../byte-encoding.js";
 import { ShellSyntaxError } from "./types.js";
 import type { ShellParseOptions } from "./types.js";
@@ -2139,9 +2139,13 @@ class Parser {
       const next = this.peek();
       if (next.kind === "operator" && REDIRECT_FD_NEXT_SET.has(next.value) && this.current.end === next.offset) descriptor = Number(this.advance().value);
     }
-    if (this.current.kind === "word" && this.current.value.startsWith("{") && this.current.value.endsWith("}") && /^[a-zA-Z_][a-zA-Z0-9_]*$/u.test(this.current.value.slice(1, -1))) {
+    const name = this.current.value || this.current.word?.spelling || "";
+    if (this.current.kind === "word" && name.startsWith("{") && name.endsWith("}") && variableTarget(name.slice(1, -1))) {
       const next = this.peek();
-      if (next.kind === "operator" && REDIRECT_FD_NEXT_SET.has(next.value) && this.current.end === next.offset) descriptor = this.advance().value.slice(1, -1);
+      if (next.kind === "operator" && REDIRECT_FD_NEXT_SET.has(next.value) && this.current.end === next.offset) {
+        descriptor = name.slice(1, -1);
+        this.advance();
+      }
     }
     if (this.current.kind !== "operator" || !REDIRECT_OPS_SET.has(this.current.value)) return undefined;
     this.budget.admit();

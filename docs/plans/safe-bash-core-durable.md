@@ -9143,3 +9143,61 @@ than performing a compound assignment. Preserve that distinction.
 Format **189** final verification is complete: **9,950 source tests**, lint,
 both typechecks, build, and **92 fresh-process scenarios / 2,418 restarts**
 passed. The change is ready for atomic commit and remote delivery.
+
+
+Array-assignment format **189** committed locally as `84a7b4d072e0` and was
+verified on remote main at `9dd6a63c6c311e6eacb09da3f5b168316c55190e`.
+Publisher **51964578171** and Pages **51964578169** passed. Root run
+**51964578212** was cancelled while queued; successor **51965428777** at
+`2c314deb59cc370ea23e7f340d15758307d7719c` is pending and needs ancestry/CI
+verification. Downloaded **0.0.263** matched gitHead/SHA-512 and passed **182
+installed tests** plus seven background scenarios. Its 92 installed restart
+scenarios are running in `out/durable-array-assignment-installed-fresh-*.log`.
+Consumer remains at `out/durable-array-assignment-artifact` until qualification.
+
+Quoted-declaration format **190** is uncommitted. The original **54-test TDD
+run had 52 failures**. Quoted and expanded member operands now reuse the
+array-assignment AST frames with a compiled reference retained by their owning
+declaration. Source operands retain their earlier expansion behavior. The
+extended **112-test focused suite** passes, covering locals/global declarations,
+temporary prefixes, array conversions, append, nameref removal, readonly and
+integer attributes, warnings, nounset and arithmetic failures, `local -g`,
+signals and forged reference/value/operand snapshots. The prior full suite had
+**10,004 passing tests** before those extra cases; final full verification is
+pending. Lint exposed two narrowing issues, which are fixed but need rechecking.
+The new runner `out/durable-quoted-declaration-fresh.mjs` contains **110 direct/
+streamed fresh-process scenarios**, prepared but not yet run. The build remains
+format 189 until the next build completes.
+
+
+Array-assignment **0.0.263** completed all **92 installed fresh-process scenarios /
+2,418 restarts**; receipt updated and consumer removed. The successor root-CI
+revision `2c314deb59cc370ea23e7f340d15758307d7719c` is verified to contain the
+array-assignment delivery, but run **51965428777** remains queued.
+
+Quoted-declaration format **190** now passes **10,062 source tests**, lint,
+both typechecks and build. The full suite exposed an obsolete expectation of
+status 1 for `set -u; a[missing]=bad`; native Bash returns **127** for ordinary,
+unquoted-declaration and quoted-declaration forms. The existing test now records
+those native statuses. The **110 fresh-process scenarios** are running in
+`out/durable-quoted-declaration-fresh-{0,28,56,83}.log` against the format-190
+build. No format-190 commit or delivery yet.
+
+
+Format **190** is ready for delivery: **10,062 source tests**, final lint,
+both typechecks, build, and **110 fresh-process scenarios / 2,419 restarts**
+passed. Two scratch-runner expectations were accidentally altered by a label
+rename (`quoted compound array assignment`); the diagnostic text was corrected
+and the affected remaining ranges rerun. No runtime change was needed for that
+runner error. All 110 scenario names are unique in the final logs.
+
+Next native research for `${value@P}` is in `out/durable-prompt-stable-native.json`
+(28 cases), alongside the earlier prompt-transform evidence. No implementation
+or source tests yet. The aggregate runtime's existing prompt transform is only
+reference code: it treats `\t` as a tab, while native Bash emits clock time, so
+do not copy its semantics wholesale. Prompt failure recovery and promptvars
+must be retained in AST frames. Existing command packages resolve virtual user
+identity from supplied environment and virtual passwd data; do not reach into
+the host OS for prompt identity. Raw byte captures in the new native file use
+Python surrogateescape, so encode those expectations as bytes rather than
+comparing decoded replacement characters.

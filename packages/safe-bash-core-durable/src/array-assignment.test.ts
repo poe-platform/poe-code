@@ -63,12 +63,13 @@ test('array subscript failures unwind durably without dispatching later commands
   const fs = createMemoryFuseFileSystem(); let calls = 0;
   const commands = new CommandRegistry([{ name: 'record', execute: () => { calls++; return { exitCode: 0 }; } }]);
   try {
-    for (const source of ['a[1/0]=bad; record', 'set -u; a[missing]=bad; record', 'a=(one); a[-3]=bad; record']) {
+    // Recorded Bash statuses distinguish nounset from arithmetic/subscript errors.
+    for (const [source, status] of [['a[1/0]=bad; record', 1], ['set -u; a[missing]=bad; record', 127], ['a=(one); a[-3]=bad; record', 1]] as const) {
       let execution = new DurableExecution(source, { fs, commands });
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1, source);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, status, source);
     }
     assert.equal(calls, 0);
   } finally { await fs.destroy(); }

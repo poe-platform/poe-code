@@ -9028,3 +9028,72 @@ missing-offset cases are next.
 All **62 malformed-expansion fresh-process scenarios / 1228 restarts** pass,
 including the final missing-offset cases. Build, lint, both typechecks and
 **9,773 source tests** pass. Format **187** is ready for commit and delivery.
+
+Malformed expansion local **295e49791f08** reached remote main as
+**02cd65073ce25d2c8abe3511937527c35de8285d**. Root CI **51960870028** passed;
+publisher **51960870002** is running. Invalid-transform **0.0.260** completed
+**172 installed fresh-process scenarios / 4,684 restarts**. Its consumer was
+removed after revision/hash, 195 installed tests and seven background scenarios
+also passed.
+
+Next validated gap: unclosed array subscripts in parameter expansions currently
+throw during parsing, but Bash defers their error until expansion. Native
+quoted/unquoted probes show different ownership: a quoted malformed subscript
+suppresses earlier substitutions in the same quoted word, while an earlier
+argument still expands. A malformed subscript inside a command substitution
+fails that child after its earlier commands. Even an unselected default branch
+with such a malformed bracket fails during quote extraction. A valid associative
+key containing `}` must remain accepted. The new uncommitted
+`parameter-unclosed-subscript.test.ts` records these cases; implementation has
+not started. Raw native evidence is in `out/durable-unclosed-subscript-native.json`.
+
+The unclosed-subscript TDD gate has **44 cases: 38 failing and 6 passing**.
+Do not infer that its runtime failure can simply use the locale-error root-word
+unwind: native Bash still runs earlier commands inside an enclosing command
+substitution, while a malformed translated substitution has different quote
+extraction behavior. Recovery must preserve valid associative keys containing
+`}` and parser side tables for nested substitutions/aliases. No runtime or
+parser changes for this next gap have been made yet.
+
+Malformed-expansion **0.0.261** published and completed exact downloaded
+revision/SHA-512 validation, **257 installed tests**, seven background scenarios
+and **62 installed restart scenarios / 1,228 restarts**. Consumer removed.
+
+The unclosed-subscript implementation is now uncommitted at format **188**.
+Parser recovery retains the owning command-word depth, so malformed quoted
+subscripts suppress same-word effects without suppressing earlier commands in
+a nested substitution. Function listing, aliases and valid `}` array keys are
+covered. The initial parser implementation passed all **44 focused tests** and
+a **9,817-test source suite**. Expanded native tests uncovered input-unit
+discard semantics (including here-documents); the implementation now uses the
+existing discard unwind, preserving source/eval conditional suppression and
+EXIT status. Native here-document failures discard semicolon siblings too,
+so the provisional command-only unwind was removed. A forged-snapshot test
+reproduced conversion of a fatal transform to a discard; validation now requires
+a deferred bad-substitution node in the source or compiled reference.
+The current suite contains **82 behavior cases plus that forged-snapshot case**.
+Fresh runner: `out/durable-unclosed-subscript-fresh.mjs` (82 direct/streamed
+scenarios, format 188), prepared but not run. Final lint/build/full checks are
+being completed; do not treat earlier counts as the final verification.
+
+The final unclosed-subscript build and **9,856-test source suite** pass. The
+last lint/typecheck process is finishing. All **82 fresh-process scenarios**
+are now running against the built format-188 package in ranges 0:21, 21:42,
+42:63 and 63:82. The focused scope/validation run passed **246 tests**.
+No format-188 commit or remote delivery has been made yet.
+
+Further native-only audit evidence (not yet reproduced against the durable
+package): `printf before; a[]=x; printf after` must print `before`, then fail
+with `a[]: bad array subscript` and status 1. The same is true with an explicitly
+indexed or associative declaration. `a[0]=(value)` also parses successfully in
+Bash, then fails with `cannot assign list to array member` after earlier commands.
+Both forms are currently listed as parser rejections in `parse.test.ts`; validate
+the durable failure with TDD before changing them. Recorded evidence:
+`out/durable-array-assignment-syntax-native.json`. Prompt-transform (`@P`) native
+exploration is retained separately under `out/durable-prompt-transform-*.json`;
+no @P implementation has begun. Those captures preserve CR bytes (they were
+re-recorded without Python universal-newline decoding).
+
+All **82 unclosed-subscript fresh-process scenarios / 1968 restarts** pass
+against the final build. Lint, both typechecks and **9,856 source tests** pass.
+Format **188** is ready for atomic commit and remote delivery.

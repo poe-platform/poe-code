@@ -133,6 +133,10 @@ class TranslationParseError extends Error {
   constructor(readonly source: Value, diagnostic: string) { super(diagnostic); }
 }
 
+class SubscriptParseError extends Error {
+  constructor(readonly source: Value, readonly owner: number) { super('bad substitution: unclosed array subscript'); }
+}
+
 /** Parse a complete source or one top-level input unit with its retained locale. */
 export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
@@ -182,7 +186,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let extracting = false;
   let capturingTranslation = false;
   let requestedTranslation: Script['translation'];
-  let wordDepth = 0;
+  let wordDepth = 0, wordOwner = 1;
+  let capturingSubscript = false;
   function spelling(start: number, end: number, literal = false): (Value | { script: number; operator?: "<" | ">" })[] {
     const path: number[] = [];
     for (let index = start; index !== end;) {
@@ -802,8 +807,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (identifier(name) && source[position] === '[') {
             position++;
             if (source[position] === ']') { badParameter(dollar); continue; }
-            subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
-            if (source[position] !== ']') syntax('Unclosed array subscript');
+            const saved = { source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine }, count = scripts.length;
+            try {
+              subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
+              if (source[position] !== ']') syntax('Unclosed array subscript');
+            } catch (reason) {
+              if (!(reason instanceof SyntaxError)) throw reason;
+              ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
+              scripts.length = count;
+              badParameter(dollar);
+              if (!capturingSubscript && (quote !== undefined || parameterQuote === true)) throw new SubscriptParseError(joinValues(source.slice(dollar, position)), wordOwner);
+              continue;
+            }
             position = advance(position + 1);
           }
           const array: { subscript?: Word; length?: true; indices?: true } = subscript ? { subscript, ...(length ? { length: true as const } : {}),
@@ -963,13 +978,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     rawWords.set(result, parts);
     return result;
     } catch (reason) {
-      if (!(reason instanceof TranslationParseError) || wordDepth !== 1) throw reason;
-      const rendered = new Map(printed), capturing = capturingTranslation;
+      if (!(reason instanceof TranslationParseError || reason instanceof SubscriptParseError) || wordDepth !== (reason instanceof SubscriptParseError ? reason.owner : 1)) throw reason;
+      const rendered = new Map(printed), capturing = capturingTranslation, subscript = capturingSubscript;
       ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = original);
-      scripts.length = scriptCount; capturingTranslation = true;
+      scripts.length = scriptCount; capturingTranslation = true; capturingSubscript = true;
       let recovered: Word;
       try { recovered = word(depth, caseWord, parameterQuote, here, arithmetic, context, decodedContinuations, expandedReference, strip, operandEnd, quotedUnit); }
-      finally { capturingTranslation = capturing; scripts.length = scriptCount; printed = rendered; }
+      finally { capturingTranslation = capturing; capturingSubscript = subscript; scripts.length = scriptCount; printed = rendered; }
       // Descriptor moves inspect the literal tail before expanding the word.
       const tail = recovered.parts.at(-1);
       const result: Word = { assignment: recovered.assignment, plain: null, spelling: spelling(original.offsets[original.position]!, offsets[position]!, true), parts: [
@@ -1021,6 +1036,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function command(depth: number, timed = false): Command {
+    const previousOwner = wordOwner; wordOwner = wordDepth + 1;
+    try {
     whitespace();
     expandAlias(true);
     const offset = locations.get(offsets[position]!) ?? offsets[position]!;
@@ -1549,6 +1566,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       }
     }
     return { kind: "simple", words, offset, line: simpleLine, callLine: callLine + simpleLine - line, endLine: endLine(), negate, redirects };
+    } finally { wordOwner = previousOwner; }
   }
 
   function pipeline(depth: number): Command {

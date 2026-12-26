@@ -342,7 +342,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 187 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 188 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1129,7 +1129,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.interrupt === 'nameref' && (frame.action !== 'exit' || frame.status !== 1 || command.kind !== 'simple' || !command.words.some(word => word.assignment !== null))) return invalid();
       if (frame.interrupt === 'readonly' && (frame.action !== 'exit' || frame.status !== 1)) return invalid();
       if (frame.interrupt === 'declaration' && (command.kind !== 'simple' || !command.words.some(word => word.array) || frame.action !== 'exit')) return invalid();
-      if (frame.action === 'discard' && frame.interrupt !== 'failglob' || frame.interrupt === 'failglob' &&
+      if (frame.action === 'discard' && (frame.interrupt !== 'failglob' && frame.interrupt !== 'parameter' || frame.status !== 1) || frame.interrupt === 'failglob' &&
         (frame.action === 'discard' ? frame.status !== 1 : frame.action !== 'exit')) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
       if (frame.childExit !== undefined && (frame.childExit !== true || frame.action !== 'exit' || frame.interrupt === 'KILL')) return invalid();
@@ -1155,13 +1155,18 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (command.kind === "coproc" || command.kind === "simple" || command.kind === "for" || command.kind === "select" || command.kind === "case" || command.kind === 'conditional') words.push(...command.words ?? []);
         else if (command.kind === 'arithmetic-command') words.push(command.expression);
         else if (command.kind === 'arithmetic-for') words.push(...command.expressions);
+        if (integer(frame.reference)) {
+          const referenced = program[frame.reference]?.lists[0]?.commands[0];
+          if (referenced?.kind === 'simple') words.push(...referenced.words);
+        }
+        let discardFailure = false;
         let failure = frame.integerFailure === true || frame.reference !== undefined || (command.kind === 'arithmetic-command' || command.kind === 'arithmetic-for' || command.kind === 'conditional') && frame.interrupt === 'arithmetic';
         while (words.length) {
           const word = words.pop()!;
           if (frame.interrupt === 'readonly' && word.assignment !== null) failure = true;
           if (word.array) { if (frame.interrupt === 'arithmetic') failure = true; words.push(...word.array.words); }
           for (const part of word.parts) {
-          if (part.kind === 'bad-substitution' && frame.interrupt === 'parameter') failure = true;
+          if (part.kind === 'bad-substitution' && frame.interrupt === 'parameter') { failure = true; discardFailure = true; }
           if ((part.kind === "variable" || part.kind === "length") && frame.interrupt === "nounset" && !["?", "#", "@", "*", "-", "$"].includes(part.value)) failure = true;
           if (part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') { if (frame.interrupt === 'arithmetic') failure = true; words.push(part.word); }
           if (part.kind === "parameter") {
@@ -1176,7 +1181,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           }
         }
         }
-        if (!failure || frame.action !== "exit") return invalid();
+        if (!failure || frame.action !== "exit" && !(frame.interrupt === 'parameter' && frame.action === 'discard' && discardFailure)) return invalid();
       }
       if (frame.interrupt === null && parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();

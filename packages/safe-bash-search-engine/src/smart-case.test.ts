@@ -39,8 +39,9 @@ for (const [patterns, expected] of [
   [["foo", "[B]AR"], [[4, 7], [8, 11]]],
   [["foo", String.raw`\x{C9}`], [[4, 7], [16, 18]]],
   [["foo", String.raw`\p{Greek}`], [[0, 3], [4, 7]]],
+  [["foo", String.raw`\p{Lu}+`], [[0, 3], [4, 7], [8, 11], [12, 15], [16, 18], [19, 21]]],
   [["foo", String.raw`\x{E9}`], [[0, 3], [4, 7], [16, 18], [19, 21]]],
-  [["foo", "(?x) bar # UPPERCASE COMMENT"], [[0, 3], [4, 7], [8, 11], [12, 15]]],
+  [["foo", "(?x) bar # UPPERCASE COMMENT\n"], [[0, 3], [4, 7], [8, 11], [12, 15]]],
 ] as const) {
   test(`combined smart case preserves regex syntax: ${patterns.join(" | ")}`, () => {
     const prepared = prepareErgonomicRegex(patterns, config);

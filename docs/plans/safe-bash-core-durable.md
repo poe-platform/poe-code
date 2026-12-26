@@ -10255,3 +10255,46 @@ recovery sweep** now runs against format-216 dist; keep dist unchanged. Lint
 and both typechecks are still running.
 
 Export reference lint and both typechecks passed. Compound-export root CI passed.
+
+
+Export references are local commit `d325e12912d`; its 104-case format-216
+source sweep is still running. Keep dist unchanged until it finishes.
+
+Special-subscript audit reproduced **24 failures / 72 checks**: negative
+indexed assignments created invalid entries and could not restore; wildcard
+references entered arithmetic instead of reporting a recoverable subscript
+error. Explicit array flags must prepare export attributes before subscript
+evaluation, including failed element assignments. The expanded nounset case
+failed another 2/110 checks before fixing its suppressed diagnostic. Current
+**113 focused checks** cover 55 recordings, signal/tamper recovery, and a host
+command substitution that executes once across restores. Quoted/computed
+associative wildcard keys remain literal. Working format **217**. Full checks
+and fresh-process verification are pending.
+
+Declaration help **0.0.293** passed **17 installed cases / 3,914 restarts**; its
+consumer was removed. Special-subscript fresh runner contains 57 cases, including
+a signal after the rejected index and a host key command with an invocation count.
+
+
+Special-subscript fixes pass **15,679 full-suite tests**, lint and both
+typechecks. Build waits for the format-216 reference source sweep to finish.
+Compound-export **0.0.295** passed downloaded-artifact hash/source, installed
+tests and seven background scenarios; its 100-case installed sweep is running.
+Its publisher, root CI and Pages all succeeded.
+
+Export references passed **104 source cases / 3140 fresh-process restarts**;
+local `d325e12912d` delivery is running. Format-217 special-subscript build now
+runs. A separate native audit found 44/54 differences for readonly/declare
+reference subscripts, including invalid negative array writes; recordings and
+comparison are under `out/durable-declaration-reference-special-*`.
+
+
+Export references are verified on remote main as
+`6ee88e739603b27f476ddbbf7bd8125848ad1133`; publisher **52012787719**, root
+CI **52012787758**, Pages **52012787583** run. Special-subscript build passes;
+its **57-case source sweep** now runs against format-217 dist. Keep dist
+unchanged. Special-subscript source/tests/docs are ready for an atomic commit.
+
+The separate `declaration-reference-special.test.ts` now reproduces **88 failures
+/ 108 checks** for readonly/declare reference subscripts. Do not include it in
+the export special-subscript commit. No declaration-reference fix has begun.

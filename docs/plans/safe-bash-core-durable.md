@@ -8753,3 +8753,27 @@ validated a separate parser defect: adjacent opening parentheses can begin neste
 subshells when the first closing parenthesis is not followed by another closing
 parenthesis. That parser repair is the next atomic change; unset fixtures use
 explicitly spaced parentheses to keep their scope focused.
+
+
+Outer-local unset local **e7eb2733796e** reached remote main as
+**9b8287d58ba8a4882fb272d68b516b0908282199**. Exact package/plan trees and remote
+ancestry were verified. The delivery checkout and patch were removed. Its
+fresh-process run, CI and publication are still being verified.
+
+### Adjacent parenthesized commands (2026-12-26, implementing)
+
+Fifteen Bash recordings produced **24 failing tests**: commands beginning `((`
+were always interpreted as arithmetic, even when Bash selected nested subshells.
+The parser now restores speculative word/source state and parses the subshell
+form when the arithmetic closing token is absent. The expanded 27 recordings
+cover quotes, aliases, substitutions, arrays, pipelines and background commands.
+Three streamed-source tests checkpoint with a one-byte pipe, and raw-byte tests
+cover source bytes outside UTF-8. Syntax budgets still propagate. Format remains
+**182**. All **9,137 package tests**, lint and both typechecks passed before the
+two raw-byte additions. Final build and fresh-process checks remain in progress.
+
+All **35 local unset fresh-process scenarios / 1,961 restarts** passed. The
+runner’s recovered fake `false` command was corrected to retain status 1; its
+early-exit scenario then passed. Completed invocations were not repeated. Root CI
+**51950193716** passed; publisher **51950193645** is running. The final **59
+parentheses tests** and final lint/typechecks also pass.

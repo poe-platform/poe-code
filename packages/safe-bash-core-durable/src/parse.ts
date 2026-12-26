@@ -1134,11 +1134,24 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     }
     if (source[position] === "(") {
       if (token('((')) {
-        position += token('((');
-        const expression = word(depth + 1, false, undefined, false, 'expression');
-        if (!token('))')) syntax('Unclosed arithmetic command');
-        position += token('))'); whitespace();
-        return finish({ kind: 'arithmetic-command', expression, offset, negate });
+        const saved = { source, position, offsets, printed, documents, enclosingLine, enclosingCallLine, enclosingPhysicalLine, followAlias };
+        const count = scripts.length, pending = new Set(following);
+        printed = new Map(printed); documents = [...documents];
+        let expression: Word | undefined;
+        try {
+          position += token('((');
+          expression = word(depth + 1, false, undefined, false, 'expression');
+        } catch (reason) {
+          if (!(reason instanceof SyntaxError)) throw reason;
+        }
+        if (expression && token('))')) {
+          position += token('))'); whitespace();
+          return finish({ kind: 'arithmetic-command', expression, offset, negate });
+        }
+        // Without the arithmetic closing token, the two opening parentheses
+        // belong to nested subshell commands. Discard speculative expansions.
+        ({ source, position, offsets, printed, documents, enclosingLine, enclosingCallLine, enclosingPhysicalLine, followAlias } = saved);
+        scripts.length = count; following.clear(); for (const address of pending) following.add(address);
       }
       position++;
       const body = script(depth + 1, [")"]);

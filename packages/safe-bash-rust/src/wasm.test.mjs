@@ -18217,7 +18217,7 @@ test("xq converts XML when jq requests the next source", async () => {
 test("XML commands share strict parsing and preserve their own JSON mapping", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const xml of [
       '<r a="1" A="2"><?pi > text?>after<t/><t/></r>',

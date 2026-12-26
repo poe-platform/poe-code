@@ -295,7 +295,7 @@ class Walker {
       const size = await this.collect(child, [...ancestors, entry], depth + 1);
       const matched = this.args.matchdirs && this.args.include.some(pattern =>
         matches(pattern, child.name, this.budget, directory(child), this.args.ignoreCase));
-      if (this.args.prune && directory(child) && !child.children?.length && !matched && !child.error && !child.cycle && !child.limited) continue;
+      if (this.args.prune && directory(child) && !child.children?.length && !matched && !child.error && !child.limited) continue;
       retained.push(child);
       entry.size += size;
     }

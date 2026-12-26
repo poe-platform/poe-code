@@ -1268,7 +1268,12 @@ export function createPromiseAdoptionBridge(
     resolve: resolvers[0], reject: resolvers[1], rejectNative
   };
   promiseAdoptionBridges.set(token, bridge);
-  if (owner !== undefined) promiseAdoptions.set(owner, token);
+  if (owner !== undefined) {
+    promiseAdoptions.set(owner, token);
+    const continuation = promiseContinuations.get(owner);
+    if (continuation?.kind === "capability" && continuation.resolution?.status === "fulfilled")
+      continuation.resolution.value = source;
+  }
   const release = () => {
     if (owner !== undefined && promiseAdoptions.get(owner) === token) promiseAdoptions.delete(owner);
     promiseAdoptionBridges.delete(token);

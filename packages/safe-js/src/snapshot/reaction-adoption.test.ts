@@ -9,13 +9,13 @@ import {isSandboxClosure} from "../interp/values.js";
 import {serialize, type RuntimeSnapshotValue} from "./serialize.js";
 import {restore} from "./restore.js";
 
-it.each(["then","catch","async","async-await","thenable","subclass"].flatMap(kind=>[false,true].map(reject=>({kind,reject}))))(
+it.each(["then","catch","async","async-await","thenable","thenable-adoption","resolve-adoption","subclass"].flatMap(kind=>[false,true].map(reject=>({kind,reject}))))(
   "checkpoints a completed $kind callback while its returned value is pending (reject=$reject)", async ({kind,reject}) => {
     const receiver=kind === "catch" ? 'Promise.reject("initial")' : kind === "subclass" ? 'class Sub extends Promise {}' : '';
-    const returned=kind === "thenable" ? '{then(resolve,reject){c.promise.then(resolve,reject)}}' : kind === "async-await" ? 'await c.promise' : 'c.promise';
+    const returned=kind === "resolve-adoption" ? '{then(resolve){calls++;resolve(c.promise)}}' : kind === "thenable-adoption" ? '{then(resolve){resolve(c.promise)}}' : kind === "thenable" ? '{then(resolve,reject){c.promise.then(resolve,reject)}}' : kind === "async-await" ? 'await c.promise' : 'c.promise';
     const source=`let calls=0;const c=Promise.withResolvers();${kind === "subclass" ? receiver+';' : ''}
-      const result=${kind === "catch" ? receiver+'.catch' : kind === "subclass" ? 'Sub.resolve().then' : 'Promise.resolve().then'}(
-        ${(kind === "async" || kind === "async-await") ? 'async ' : ''}()=>{calls++;return ${returned};});`;
+      const result=${kind === "resolve-adoption" ? 'Promise.resolve' : kind === "catch" ? receiver+'.catch' : kind === "subclass" ? 'Sub.resolve().then' : 'Promise.resolve().then'}(
+        ${kind === "resolve-adoption" ? returned : ((kind === "async" || kind === "async-await") ? 'async ' : '')+'()=>{calls++;return '+returned+';}'});`;
     let snapshot;
     for(let cycle=0;cycle<2;cycle++) {
       const realm=createRealm({snapshot});

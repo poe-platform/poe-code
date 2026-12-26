@@ -14925,15 +14925,28 @@ impl<'a> EvalState<'a> {
         }
     }
 
-    fn forget_job(&mut self, pid: u32) {
+    fn remove_job_from_table(&mut self, pid: u32) {
         self.env.remove(&format!("\0job_active__{pid}"));
-        self.env.remove(&format!("\0job_status__{pid}"));
         self.env.remove(&format!("\0job_notified__{pid}"));
-        self.env.remove(&format!("\0job_saved__{pid}"));
-        self.env.remove(&format!("\0job_settled__{pid}"));
         self.env.remove(&format!("\0job_stopped__{pid}"));
         self.env.remove(&format!("\0job_id__{pid}"));
         self.env.remove(&format!("\0job_cmd__{pid}"));
+    }
+
+    fn forget_job(&mut self, pid: u32) {
+        self.remove_job_from_table(pid);
+        self.env.remove(&format!("\0job_status__{pid}"));
+        self.env.remove(&format!("\0job_saved__{pid}"));
+        self.env.remove(&format!("\0job_settled__{pid}"));
+    }
+
+    fn disown_job(&mut self, pid: u32) {
+        self.remove_job_from_table(pid);
+        // Bash keeps a completed child's status and treats a disowned live
+        // child as already waited for with status zero. Keep the task owned
+        // by background_jobs so output, cancellation, and final draining work.
+        self.env.entry(format!("\0job_status__{pid}")).or_insert_with(|| "0".into());
+        self.env.insert(format!("\0job_saved__{pid}"), "1".into());
     }
 
     fn parse_wait_pid(operand: &str, flexible: bool) -> Option<i64> {
@@ -15194,8 +15207,8 @@ impl<'a> EvalState<'a> {
         } else { operands.iter().filter_map(|op| self.resolve_job_operand_ex(op, next_mode)).collect() };
         let selected: Vec<u32> = selected.into_iter().filter(|pid| {
             !self.env.contains_key(&format!("\0job_stopped__{pid}"))
-                && (!next_mode || !self.env.contains_key(&format!("\0job_saved__{pid}"))
-                    && !self.env.contains_key(&format!("\0job_notified__{pid}")))
+                && !self.env.contains_key(&format!("\0job_saved__{pid}"))
+                && (!next_mode || !self.env.contains_key(&format!("\0job_notified__{pid}")))
         }).collect();
         if next_mode {
             while selected.iter().any(|pid| self.background_jobs.contains_key(pid))
@@ -15606,7 +15619,7 @@ impl<'a> EvalState<'a> {
                         if running_only && self.env.contains_key(&format!("\0job_stopped__{pid}")) {
                             continue;
                         }
-                        self.forget_job(pid);
+                        self.disown_job(pid);
                     }
                 }
                 return BuiltinOutcome {
@@ -15623,7 +15636,7 @@ impl<'a> EvalState<'a> {
                 };
             };
             if !nohup_only {
-                self.forget_job(*cur_pid);
+                self.disown_job(*cur_pid);
             }
             return BuiltinOutcome {
                 stdout: String::new(),
@@ -15640,14 +15653,14 @@ impl<'a> EvalState<'a> {
                 } else {
                     self.resolve_job_operand(&format!("%{op}"))
                 }
-            });
+            }).filter(|pid| self.env.contains_key(&format!("\0job_id__{pid}")));
             let Some(pid) = resolved else {
                 stderr.push_str(&format!("{prefix}disown: {op}: no such job\n"));
                 status = 1;
                 continue;
             };
             if !nohup_only {
-                self.forget_job(pid);
+                self.disown_job(pid);
             }
         }
         BuiltinOutcome {

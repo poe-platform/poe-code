@@ -1,0 +1,19 @@
+{
+  "reference": "GNU Bash 5.3.0(1), SHA256 e377747a91bd353a4d38bfc221f5217d56748cf12e2f2ec8bba7f133788f0ee7",
+  "cases": [
+    {
+      "name": "completed child retains its saved status after disown",
+      "script": "(exit 7) & p=$!; wait \"$p\"; disown \"$p\" 2>/dev/null; printf \"disown:%s:\" \"$?\"; wait \"$p\" 2>/dev/null; printf \"wait:%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "disown:0:wait:7\n",
+      "stderr": ""
+    },
+    {
+      "name": "known running child has a zero wait disposition after disown",
+      "script": "{ printf ready >ready; sleep 0.1; exit 7; } & p=$!; while [ ! -e ready ]; do :; done; disown \"$p\"; wait \"$p\" 2>/dev/null; printf \"%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -44,16 +44,8 @@
     if (op === "dirname") return JSON.stringify({ value: globalThis.__node.dirname(...args) });
     if (op === "moduleResolve")
       return JSON.stringify({ value: globalThis.__modules.resolve(args[1], args[0], "require") });
-    if (op === "read" || op === "decode") return native(op, payload, binary);
-    if (op === "fileWrite") {
-      const size = args[1],
-        chunks = [];
-      for (let offset = 0; offset < size; offset += 65536) {
-        const chunk = new Uint8Array(binary(offset));
-        for (let i = 0; i < chunk.length; i++) chunks[offset + i] = chunk[i];
-      }
-      args[1] = chunks;
-    } else if (binary !== undefined) args.push(Array.from(new Uint8Array(binary, 0, length)));
+    if (op === "read" || op === "decode" || op === "fileWrite") return native(op, payload, binary);
+    if (binary !== undefined) args.push(Array.from(new Uint8Array(binary, 0, length)));
     const result = host(op, args);
     if (op === "encode") {
       const value = JSON.parse(result);

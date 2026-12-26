@@ -13,6 +13,7 @@ include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 pub trait Host {
     fn read_file(&mut self, path: &Value) -> Result<Vec<u8>>;
+    fn write_file(&mut self, args: &[Value], bytes: &[u8]) -> Result<Value>;
     fn decode(&self, bytes: &[u8], encoding: &str) -> Result<String>;
     fn call(&mut self, operation: &str, args: &[Value]) -> Result<Value>;
     fn check(&self) -> Result<()>;
@@ -168,6 +169,64 @@ fn new_string<'a>(
     int(&mut store, "Q", &[ptr])?;
     result
 }
+
+fn write_file(
+    mut caller: wasmi::StoreContextMut<'_, State<'_>>,
+    ctx: i32,
+    argv: i32,
+    args: &[Value],
+) -> Result<Value> {
+    let size = args
+        .get(1)
+        .and_then(Value::as_u64)
+        .and_then(|size| usize::try_from(size).ok())
+        .ok_or("EINVAL: expected byte length")?;
+    let _memory = caller.data().host.working_memory(size)?;
+    let mut data = vec![0; size];
+    let callback = int(&mut caller, "Ia", &[argv, 2])?;
+    let undefined = int(&mut caller, "G", &[])?;
+    for offset in (0..size).step_by(65536) {
+        caller.data().host.check()?;
+        let index = invoke(
+            &mut caller,
+            "aa",
+            &[Val::I32(ctx), Val::F64((offset as f64).into())],
+        )?[0]
+            .i32()
+            .unwrap();
+        let params = bytes(&mut caller, &index.to_le_bytes())?;
+        let chunk = int(&mut caller, "qa", &[ctx, callback, undefined, 1, params]);
+        int(&mut caller, "Q", &[params])?;
+        int(&mut caller, "T", &[ctx, index])?;
+        let chunk = checked(&mut caller, ctx, chunk?)?;
+        let result = (|| {
+            let length = int(&mut caller, "fa", &[ctx, chunk])? as u32 as usize;
+            if length != (size - offset).min(65536) {
+                return Err("EINVAL: invalid file transfer length".into());
+            }
+            // QTS_GetArrayBuffer returns a copy in the metered Wasmi memory.
+            // Release both the copy and the guest handle before requesting more.
+            let ptr = int(&mut caller, "ea", &[ctx, chunk])?;
+            if ptr == 0 {
+                return Err("Node memory limit exceeded".into());
+            }
+            let memory = caller.data().memory.unwrap();
+            let result = memory
+                .read(
+                    &caller,
+                    ptr as u32 as usize,
+                    &mut data[offset..offset + length],
+                )
+                .map_err(|e| e.to_string());
+            int(&mut caller, "Q", &[ptr])?;
+            result
+        })();
+        int(&mut caller, "T", &[ctx, chunk])?;
+        result?;
+    }
+    caller.data_mut().host.write_file(args, &data)
+}
+
 fn import(
     mut caller: Caller<'_, State<'_>>,
     name: &str,
@@ -300,6 +359,9 @@ fn import(
                 // QTS_GetArrayBuffer returns a copy owned by the caller.
                 int(&mut caller, "Q", &[ptr])?;
                 result
+            } else if operation == "fileWrite" {
+                // Keep one host write even when the guest transfer spans chunks.
+                write_file(caller.as_context_mut(), ctx, argv, &values)
             } else if operation == "brotli" {
                 native_compression::run(caller.data_mut().host, &values)
             } else {
@@ -852,6 +914,9 @@ mod tests {
     impl Host for Output {
         fn read_file(&mut self, _: &Value) -> Result<Vec<u8>> {
             Err("ENOENT: no test file".into())
+        }
+        fn write_file(&mut self, _: &[Value], _: &[u8]) -> Result<Value> {
+            Err("EBADF: no test file".into())
         }
         fn decode(&self, bytes: &[u8], _: &str) -> Result<String> {
             Ok(String::from_utf8_lossy(bytes).into_owned())

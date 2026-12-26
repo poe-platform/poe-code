@@ -2,6 +2,12 @@ const fs = require("node:fs");
 const size = Number(process.argv[2]);
 const backing = fs.readFileSync("/input");
 const view = backing.subarray(7, size + 13);
+const stringify = JSON.stringify;
+JSON.stringify = function (value, ...rest) {
+  if (Array.isArray(value) && Array.isArray(value[1]))
+    throw new Error("file writes must not serialize numeric byte arrays");
+  return stringify.call(this, value, ...rest);
+};
 
 if (process.argv[3] === "/whole") {
   fs.writeFileSync("/whole", view.subarray(3, size + 3));

@@ -140,6 +140,38 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
             self.read(&self.path(path)?)
         }
     }
+    fn write_file(&mut self, args: &[Value], bytes: &[u8]) -> Result<Value, String> {
+        self.budget.check_cancelled()?;
+        self.budget.tick_fs_op()?;
+        let arg = |i| args.get(i).unwrap_or(&Value::Null);
+        let id = number(arg(0))?;
+        let file = self.files.get(&id).ok_or("EBADF: bad file descriptor")?;
+        if !file.writable {
+            return Err("EBADF: file is not writable".into());
+        }
+        let position = arg(2).as_u64().unwrap_or(file.position);
+        self.budget.add_output_bytes(bytes.len())?;
+        let options = FuseMutationOptions {
+            operation: self.operation(),
+            ..Default::default()
+        };
+        let (count, next) = if file.append {
+            let r = self.fs.append(file.ino, file.fh, bytes, &options)?;
+            (r.count, r.position.unwrap_or(position + r.count as u64))
+        } else {
+            let count = self
+                .fs
+                .write(file.ino, file.fh, position, bytes, &options)?;
+            (count, position + count as u64)
+        };
+        let file = self.files.get_mut(&id).unwrap();
+        file.bytes += count;
+        if arg(2).is_null() {
+            file.position = next;
+        }
+        Ok(json!(count))
+    }
+
     fn decode(&self, bytes: &[u8], encoding: &str) -> Result<String, String> {
         match encoding.to_ascii_lowercase().as_str() {
             "utf8" | "utf-8" | "" => Ok(String::from_utf8_lossy(bytes).into_owned()),
@@ -688,60 +720,36 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 );
                 Ok(json!(self.next_file))
             }
-            "fileRead" | "fileWrite" => {
+            "fileRead" => {
                 self.budget.tick_fs_op()?;
                 let id = number(arg(0))?;
                 let file = self.files.get(&id).ok_or("EBADF: bad file descriptor")?;
                 let position = arg(2).as_u64().unwrap_or(file.position);
-                let (value, count, next) = if op == "fileRead" {
-                    if !file.readable {
-                        return Err("EBADF: file is not readable".into());
-                    }
-                    let size = usize::try_from(number(arg(1))?).unwrap_or(usize::MAX).min(
-                        self.budget
-                            .limits
-                            .max_input_bytes
-                            .saturating_sub(file.bytes)
-                            .saturating_add(1),
-                    );
-                    let bytes =
-                        self.fs
-                            .read(file.ino, file.fh, position, size, &self.operation())?;
-                    if file.bytes.saturating_add(bytes.len()) > self.budget.limits.max_input_bytes {
-                        return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
-                            "maxInputBytes",
-                            self.budget.limits.max_input_bytes,
-                        )));
-                    }
-                    let count = bytes.len();
-                    (json!(bytes), count, position + count as u64)
-                } else {
-                    if !file.writable {
-                        return Err("EBADF: file is not writable".into());
-                    }
-                    let bytes = data(arg(1))?;
-                    self.budget.add_output_bytes(bytes.len())?;
-                    let options = FuseMutationOptions {
-                        operation: self.operation(),
-                        ..Default::default()
-                    };
-                    let (count, next) = if file.append {
-                        let r = self.fs.append(file.ino, file.fh, &bytes, &options)?;
-                        (r.count, r.position.unwrap_or(position + r.count as u64))
-                    } else {
-                        let count = self
-                            .fs
-                            .write(file.ino, file.fh, position, &bytes, &options)?;
-                        (count, position + count as u64)
-                    };
-                    (json!(count), count, next)
-                };
-                let file = self.files.get_mut(&id).unwrap();
-                file.bytes += count;
-                if arg(2).is_null() {
-                    file.position = next;
+                if !file.readable {
+                    return Err("EBADF: file is not readable".into());
                 }
-                Ok(value)
+                let size = usize::try_from(number(arg(1))?).unwrap_or(usize::MAX).min(
+                    self.budget
+                        .limits
+                        .max_input_bytes
+                        .saturating_sub(file.bytes)
+                        .saturating_add(1),
+                );
+                let bytes = self
+                    .fs
+                    .read(file.ino, file.fh, position, size, &self.operation())?;
+                if file.bytes.saturating_add(bytes.len()) > self.budget.limits.max_input_bytes {
+                    return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes",
+                        self.budget.limits.max_input_bytes,
+                    )));
+                }
+                let file = self.files.get_mut(&id).unwrap();
+                file.bytes += bytes.len();
+                if arg(2).is_null() {
+                    file.position = position + bytes.len() as u64;
+                }
+                Ok(json!(bytes))
             }
             "fileTruncate" => {
                 self.budget.tick_fs_op()?;

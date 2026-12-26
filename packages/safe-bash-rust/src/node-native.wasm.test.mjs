@@ -11,7 +11,7 @@ test("native WASM node writes across the QuickJS argument limit", async (t) => {
   await writeFuseFile(fs, "/write.cjs", source);
   const shell = new RustWasmBash({ fs, cwd: "/", forceNative: true });
   try {
-    for (const size of [65535, 65536, 65537, 131073]) {
+    for (const size of [0, 1, 65535, 65536, 65537, 131073]) {
       await t.test(`${size} bytes`, async () => {
         const bytes = Uint8Array.from({ length: size }, (_, i) => (i * 37 + 11) & 255);
         const input = new Uint8Array(size + 20).fill(0xee);
@@ -32,6 +32,47 @@ test("native WASM node writes across the QuickJS argument limit", async (t) => {
     }
   } finally {
     await shell.dispose();
+  }
+});
+
+test("native WASM binary writes submit once and preserve short counts and descriptor positions", async () => {
+  for (const append of [false, true]) {
+    const memory = createMemoryFuseFileSystem(), writes = [], reads = [];
+    await writeFuseFile(memory, "/output", Uint8Array.of(65, 66));
+    const fs = new Proxy(memory, { get(target, key) {
+      if (key === "write" || key === "append") return async (...args) => {
+        const dataIndex = key === "append" ? 2 : 3, data = args[dataIndex];
+        writes.push([key, data.length, key === "write" ? args[2] : null]);
+        if (data.length > 37) args[dataIndex] = data.subarray(0, 37);
+        return target[key](...args);
+      };
+      if (key === "read") return (...args) => {
+        reads.push(args[2]);
+        return target.read(...args);
+      };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    }});
+    const shell = new RustWasmBash({ fs, cwd: "/", forceNative: true });
+    try {
+      const result = await shell.exec(`node -e '
+        const fs=require("fs"), fd=fs.openSync("/output","${append ? "a+" : "r+"}");
+        const backing=Buffer.alloc(131080,97), view=new DataView(backing.buffer,3,131075);
+        console.log(fs.writeSync(fd,view,1,131073),fs.writeSync(fd,Buffer.from([90])),
+          fs.writeSync(fd,Buffer.from([91]),0,1,9));
+        fs.readSync(fd,Buffer.alloc(1),0,1,null);fs.closeSync(fd);
+      '`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "37 1 1\n", ""]);
+      assert.deepEqual(writes, append
+        ? [["append",131073,null],["append",1,null],["append",1,null]]
+        : [["write",131073,0n],["write",1,37n],["write",1,9n]]);
+      assert.equal(reads.at(-1), append ? 40n : 38n);
+      const expected = append ? new Uint8Array(41).fill(97) : new Uint8Array(38).fill(97);
+      if (append) { expected.set([65,66]); expected.set([90,91],39); }
+      else { expected[9]=91; expected[37]=90; }
+      assert.deepEqual(await readFuseFile(memory,"/output"),expected);
+      assert.equal(shell._companion,null);
+    } finally { await shell.dispose(); }
   }
 });
 

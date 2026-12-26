@@ -66,7 +66,7 @@ export function trapOptions(args: Value[]): { action: Value | null; start: numbe
   const first = args[start]!;
   if (typeof first === 'string') {
     try {
-      if (first.toUpperCase() !== 'ERR') signalName(first);
+      if (first.toUpperCase() !== 'ERR' && first.toUpperCase() !== 'RETURN') signalName(first);
       if (args.length - start === 1 || [...first].every(character => character >= '0' && character <= '9')) return { action: '-', start };
     } catch (reason) { if (!(reason instanceof SyntaxError)) throw reason; }
   }

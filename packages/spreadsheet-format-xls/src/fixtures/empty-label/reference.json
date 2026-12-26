@@ -1,0 +1,13 @@
+{
+  "reference": "Native Gnumeric 1.12.61 / GOffice 0.10.61",
+  "executableSha256": "a9a0a12e9359be1785c20c4a288b20d8d022ac01e8c09c28d02f82ab4b0cf7d6",
+  "input": "native-biff7.xls was exported by the reference from SpreadsheetML with an explicit empty A1 string and B1=Right.",
+  "controls": "Recorded reference results for empty-string and absent/blank A1 inputs in BIFF7, BIFF8 and dual-stream formats. Tests recreate the controls with the current writer; only native-biff7.xls is a retained native input.",
+  "command": "ssconvert -I Gnumeric_Excel:excel -T Gnumeric_stf:stf_csv --set 'C1==ISBLANK(A1)' --set 'D1==COUNTA(A1)' --recalc input.xls output.csv",
+  "exitCode": 0,
+  "stderr": "",
+  "csv": {
+    "empty": { "7": ",Right,TRUE,0\n", "8": ",Right,FALSE,1\n", "dsf": ",Right,FALSE,1\n" },
+    "blank": { "7": ",Right,TRUE,0\n", "8": ",Right,TRUE,0\n", "dsf": ",Right,TRUE,0\n" }
+  }
+}

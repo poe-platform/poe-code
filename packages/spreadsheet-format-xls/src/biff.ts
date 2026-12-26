@@ -691,7 +691,10 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
         const font = xfData ? await fontTable.get(xf!.revision >= 5 ? xfData.u16(0) : xfData.u8(0)) : undefined;
         const parts = await stringCursor(index, 8, font?.codepage ?? codepage); index = parts.next;
         const string = ver >= 8 ? await parts.cursor.unicode(length) : { text: await parts.cursor.legacy(length) };
-        await addCell(sheet, data, { kind: "string", value: accountText(string.text) }, string.richText ? { richText: string.richText } : {});
+        // Gnumeric treats a zero-length legacy LABEL as blank; keep its XF metadata.
+        const value: CellValue = ver < 8 && opcode !== 0xd6 && length === 0 ? { kind: "blank" } :
+          { kind: "string", value: accountText(string.text) };
+        await addCell(sheet, data, value, string.richText ? { richText: string.richText } : {});
         if (opcode === 0xd6) await retain(record, sheet.unsupportedRecords);
       }
       lastFormula = undefined; continue;

@@ -153,7 +153,7 @@ async function copy(
   const sameFile = () => new PublicDiagnostic(`${quoteShellOperand(displaySource)} and ${quoteShellOperand(displayTarget)} are the same file`);
   const comparison = await compareCopyIdentity(context.fs, sourceEntry, targetEntry, { signal: context.signal });
   // Force + backup permits a regular file to be copied onto its own name.
-  // Checked publication stages the retained source before displacing it.
+  // Publish an independent backup while retaining the working inode and its links.
   const sameFileBackup = flags.has("f") && backup !== undefined && !linkMode && !attributesOnly
     && link.type === "file" && sourceStat.type === "file" && targetStat?.type === "file"
     && physicalSource === physicalTarget;
@@ -227,7 +227,7 @@ async function copy(
   const prepareBackup = async (operation: "backup" | "backup-link" | "backup-symlink") => {
     if (!backup || !targetEntry) throw new FsError("EAGAIN", { path: target });
     await admitFilesystemModes(context, "cp", [operation]);
-    return prepareCopyBackup(context, target, targetEntry, backup, readDirectory, [linkEntry, sourceEntry]);
+    return prepareCopyBackup(context, target, targetEntry, backup, readDirectory, [linkEntry, sourceEntry], sameFileBackup);
   };
   const installLink = async (input: string, hardSource?: FuseEntry) => {
     if (!displacement) {
@@ -442,7 +442,7 @@ async function copy(
       copiedContents = true;
     }
   }
-  if (!preflight) await preserveCopyMetadata(context, preserve, metadata, target);
+  if (!preflight) await preserveCopyMetadata(context, preserve, metadata, sameFileBackup ? displacement!.path : target);
   context.signal.throwIfAborted();
   if ((links || !preflight && top && sourceStat.type !== "directory") && !previousSource) {
     // Retained lookup ownership includes its stat and canonical source path.

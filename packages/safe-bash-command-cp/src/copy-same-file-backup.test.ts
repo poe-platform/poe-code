@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { linkFusePath, readFuseFile, statFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createCpCommand } from "./index.js";
 
@@ -79,6 +79,39 @@ test("cp --force --backup=numbered creates independent sequential backups of the
     inodes.add((await statFusePath(f.backing, "/s")).ino!);
     assert.equal(inodes.size, 3);
     assert.deepEqual(f.counters(), { references: 0, handles: 0, readBytes: 2 * f.contents.length, publishedBytes: 2 * f.contents.length, publications: 2 });
+  } finally { await f.backing.destroy(); }
+});
+
+for (const mode of ["simple", "numbered"]) {
+  test(`same-file ${mode} backup preserves existing working hard links`, async () => {
+    const f = await fixture();
+    const backup = mode === "simple" ? "/s~" : "/s.~1~";
+    try {
+      await linkFusePath(f.backing, "/s", "/alias");
+      const result = await createCpCommand().execute({ ...f.context, args: ["--force", `--backup=${mode}`, "/s", "/s"] });
+      assert.equal(result.exitCode, 0, f.diagnostic());
+      assert.equal((await statFusePath(f.backing, "/s")).ino, f.original.ino);
+      assert.equal((await statFusePath(f.backing, "/alias")).ino, f.original.ino);
+      assert.notEqual((await statFusePath(f.backing, backup)).ino, f.original.ino);
+      await writeFuseFile(f.backing, "/alias", Uint8Array.of(7));
+      assert.deepEqual(await readFuseFile(f.backing, "/s"), Uint8Array.of(7));
+      assert.deepEqual(await readFuseFile(f.backing, backup), f.contents);
+      assert.deepEqual(f.counters(), { references: 0, handles: 0, readBytes: f.contents.length, publishedBytes: f.contents.length, publications: 1 });
+    } finally { await f.backing.destroy(); }
+  });
+}
+
+test("same-file backup applies requested metadata to the independent backup", async () => {
+  const f = await fixture();
+  try {
+    await setattrFusePath(f.backing, "/s", { mode: 0o640, atimeNs: 123000000n, mtimeNs: 456000000n });
+    const result = await createCpCommand().execute({ ...f.context, args: ["-fb", "--preserve=mode,timestamps", "/s", "/s"] });
+    assert.equal(result.exitCode, 0, f.diagnostic());
+    const backup = await statFusePath(f.backing, "/s~");
+    assert.equal(backup.mode! & 0o777, 0o640);
+    assert.equal(backup.atimeNs, 123000000n);
+    assert.equal(backup.mtimeNs, 456000000n);
+    assert.equal((await statFusePath(f.backing, "/s")).ino, f.original.ino);
   } finally { await f.backing.destroy(); }
 });
 

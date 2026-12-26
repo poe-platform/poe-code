@@ -24,7 +24,9 @@ for (const [name, source] of [
   ['asyncio without pending timers', 'import asyncio\nasync def main():\n print("started")\n await asyncio.Future()\nasyncio.run(main())'],
 ]) test(`default Python independently interrupts ${name} even when the outer timeout is two hours`, { timeout: 10_000 }, async t => {
   const f = await fixture(t, source!);
-  const delay = setTimeout;
+  const delay = setTimeout, cancel = clearTimeout;
+  let advance: ReturnType<typeof setTimeout> | undefined;
+  t.after(() => cancel(advance));
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(performance, 'now', () => 0);
   const write = f.context.stdout.write.bind(f.context.stdout);
@@ -32,7 +34,7 @@ for (const [name, source] of [
     await write(bytes);
     // Let the real worker leave stdout and enter its loop or wait before advancing
     // the independent host timer. No thirty-second sleep in this regression.
-    delay(() => t.mock.timers.tick(30_001), 20);
+    advance ??= delay(() => t.mock.timers.tick(30_001), 20);
   };
   const result = await f.run();
   assert.equal(result.exitCode, 1);
@@ -101,7 +103,9 @@ test('external cancellation during suspended filesystem I/O retires acquired han
 
 for (const failure of [false, true]) test(`active timer resumes after a ${failure ? 'failed' : 'successful'} read`, { timeout: 10_000 }, async t => {
   const f = await fixture(t, 'try:\n open("/data").read()\nexcept OSError: pass\nprint("resumed")\nwhile True: pass');
-  const delay = setTimeout;
+  const delay = setTimeout, cancel = clearTimeout;
+  let advance: ReturnType<typeof setTimeout> | undefined;
+  t.after(() => cancel(advance));
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 0;
   t.mock.method(performance, 'now', () => now);
@@ -114,7 +118,7 @@ for (const failure of [false, true]) test(`active timer resumes after a ${failur
   const write = f.context.stdout.write.bind(f.context.stdout);
   f.context.stdout.write = async bytes => {
     await write(bytes);
-    delay(() => t.mock.timers.tick(30_001), 20);
+    advance ??= delay(() => t.mock.timers.tick(30_001), 20);
   };
   const result = await f.run();
   assert.equal(result.exitCode, 1);

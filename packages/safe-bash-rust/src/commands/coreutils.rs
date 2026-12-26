@@ -13943,7 +13943,7 @@ fn cmd_hostname(
 
 fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome {
     let mut all_mode = false;
-    let mut ignore_n = 0usize;
+    let mut ignore_n = 0u64;
     let mut ended = false;
     let mut i = 0usize;
     while i < args.len() {
@@ -13980,7 +13980,7 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
                 return err_out(&format!("nproc: invalid number: '{val_str}'\n"), 1);
             }
-            let Ok(parsed) = digits.parse::<usize>() else {
+            let Ok(parsed) = digits.parse::<u64>() else {
                 return err_out(&format!("nproc: invalid number: '{val_str}'\n"), 1);
             };
             ignore_n = parsed;
@@ -13991,7 +13991,7 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             return err_out(&format!("nproc: extra operand '{a}'\n"), 1);
         }
     }
-    let parse_omp_pos = |raw: &str| -> Option<usize> {
+    let parse_omp_pos = |raw: &str| -> Option<u64> {
         let digits = raw
             .split(',')
             .next()?
@@ -13999,7 +13999,8 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
             return None;
         }
-        digits.parse::<usize>().ok().filter(|&n| n >= 1)
+        let count = digits.parse::<u64>().unwrap_or(u64::MAX);
+        (count > 0).then_some(count)
     };
     let base = env.get("NPROC").and_then(|s| parse_omp_pos(s)).unwrap_or(4);
     let mut cpus = if all_mode {

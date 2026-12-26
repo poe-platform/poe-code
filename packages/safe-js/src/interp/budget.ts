@@ -129,7 +129,6 @@ class BudgetAccounting {
   reconciliationHolds = 0;
   readonly deferredCompileDiscards = new Set<CompileTicket>();
 
-  realmViews?: Set<WeakRef<Budget>>;
 
   constructor(options: BudgetOptions = {}) {
     this.deadline = normalizeDeadline(options.deadline);
@@ -240,8 +239,6 @@ export class Budget {
     const view = new Budget();
     view.ownAccounting = this.accounting;
     view.realmView = true;
-    const views = this.accounting.realmViews ??= new Set([new WeakRef(this)]);
-    views.add(new WeakRef(view));
     return view;
   }
 
@@ -582,11 +579,6 @@ export class Budget {
   reset(): void {
     if (this.accounting.compileUses !== 0) throw new SandboxError("reentry");
     releaseTemplateObjects(this);
-    for (const reference of this.accounting.realmViews ?? []) {
-      const view = reference.deref();
-      if (view === undefined) this.accounting.realmViews!.delete(reference);
-      else if (view !== this) releaseTemplateObjects(view);
-    }
     this.accounting.compileGeneration += 1;
     this.accounting.defaultCompileOwner = undefined;
     this.accounting.provisionalScopes = 0;

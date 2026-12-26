@@ -12,8 +12,12 @@ export const templateRawArrays = new WeakMap<SandboxArray, SandboxArray>();
 export const templateCookedArrays = new WeakMap<SandboxArray, SandboxArray>();
 
 export function templateObject(node: TemplateLiteral, budget: Budget): SandboxArray {
-  const cached = templateRealms.get(budget.realm)?.get(node);
-  if (cached !== undefined) return cached;
+  const realm = templateRealms.get(budget.realm);
+  const cached = realm?.get(node);
+  if (cached !== undefined) {
+    budget.setRetainedValues(realm!, () => realm!.values());
+    return cached;
+  }
   budget.allocateArrayLength(node.quasis.length);
   const strings = node.quasis.map(quasi => quasi.value.cooked === undefined
     ? undefined : budget.allocateString(quasi.value.cooked)) as SandboxArray;

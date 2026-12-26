@@ -212,7 +212,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
   const detachExecutionFailure = promiseTracker.onFatalRejection((error) => jobs.interrupt(error));
   let completedSnapshot: RunSnapshot | undefined;
   const execute = async () => {
-    const budget = options.budget ?? new Budget();
+    const budget = options.budget?.forkRealm() ?? new Budget();
     const operation = budget.acquireCompileOwner(true);
     const compilation = new CompileScope(operation.owner);
     const releaseRejections = retainValues(budget, () => promiseTracker.snapshot());

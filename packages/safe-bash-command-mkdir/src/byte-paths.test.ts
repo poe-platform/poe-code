@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BytePath, createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
+import { creationUmask } from "safe-bash-contracts/runtime-control";
+import { createMkdirCommand, type MkdirCommandsOptions } from "./index.js";
+
+// Encode components losslessly over the memory backend's UTF-8 names.
+function fixture(): FuseFileSystem {
+  const memory = createMemoryFuseFileSystem();
+  const key = (name: Uint8Array) => Buffer.from(Buffer.from(name).toString("hex"));
+  const fs: FuseFileSystem = { ...memory,
+    lookup: (parent, name, options) => memory.lookup(parent, key(name), options),
+    mkdir: (parent, name, mode, options) => memory.mkdir!(parent, key(name), mode, options),
+    rmdir: (parent, name, options) => memory.rmdir!(parent, key(name), options),
+  };
+  delete fs.getpath;
+  delete fs.statChild;
+  delete fs.statChildren;
+  return fs;
+}
+
+async function run(fs: FuseFileSystem, args: readonly (string | Uint8Array)[], cwd = "/", options: MkdirCommandsOptions = {}) {
+  const values = createCommandArguments(args.map(arg => typeof arg === "string" ? arg : shellValueFromBytes(arg)));
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const result = await createMkdirCommand(options).execute({
+    command: "mkdir", args: values.args, argumentValues: values, fs, cwd, env: {},
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+    stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
+  });
+  return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
+}
+
+test("mkdir bounds original argument bytes before creating any operand", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  const name = Buffer.from([120, 255]);
+  const result = await run(fs, [name, "ascii"], "/", { limits: { maxArgumentBytes: 6 } });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /argument byte limit exceeded/u);
+  await assert.rejects(statFusePath(fs, new BytePath(name)), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/ascii"), { code: "ENOENT" });
+  assert.deepEqual(await run(fs, [name], "/", { limits: { maxArgumentBytes: 2 } }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await statFusePath(fs, new BytePath(name))).type, "directory");
+});
+
+test("mkdir retains textual options, creation masks and explicit directory modes", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  Object.defineProperty(fs, creationUmask, { value: 0o077 });
+  assert.deepEqual(await run(fs, ["ordinary"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await statFusePath(fs, "/ordinary")).mode! & 0o7777, 0o700);
+  assert.deepEqual(await run(fs, ["-p", "--mode=u+x", "parent/child"]), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await statFusePath(fs, "/parent/child")).mode! & 0o7777, 0o777);
+  assert.equal((await statFusePath(fs, "/parent")).mode! & 0o7777, 0o700);
+  assert.equal((await run(fs, ["-m", "invalid", "bad"])).exitCode, 2);
+  await assert.rejects(statFusePath(fs, "/bad"), { code: "ENOENT" });
+  assert.equal((await run(fs, [])).exitCode, 2);
+});
+
+// Recorded GNU coreutils expectations: create the exact name, retain its neighbor.
+for (const name of [Buffer.from([120, 255]), Buffer.from([120, 254]), Buffer.from("ascii"), Buffer.from("xé")]) {
+  for (const neighbor of [false, true]) test(`mkdir preserves ${name.toString("hex")} with neighbor=${neighbor}`, async t => {
+    const fs = fixture();
+    t.after(() => fs.destroy());
+    const path = new BytePath(Buffer.concat([Buffer.from("/"), name]));
+    if (neighbor) await mkdirFusePath(fs, "/x�", { mode: 0o711 });
+    // Independently prove this provider creates and resolves the requested bytes.
+    await mkdirFusePath(fs, path);
+    assert.equal((await statFusePath(fs, path)).type, "directory");
+    await rmdirFusePath(fs, path);
+    assert.deepEqual(await run(fs, ["--", name]), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, path)).type, "directory");
+    if (neighbor) assert.equal((await statFusePath(fs, "/x�")).mode! & 0o7777, 0o711);
+    else await assert.rejects(statFusePath(fs, "/x�"), { code: "ENOENT" });
+  });
+}
+
+test("mkdir keeps distinct operands with the same decoded text", async t => {
+  const fs = fixture();
+  t.after(() => fs.destroy());
+  const names = [Buffer.from([120, 255]), Buffer.from([120, 254])];
+  assert.deepEqual(await run(fs, names), { exitCode: 0, stdout: "", stderr: "" });
+  for (const name of names) assert.equal((await statFusePath(fs, new BytePath(name))).type, "directory");
+  await assert.rejects(statFusePath(fs, "/x�"), { code: "ENOENT" });
+});
+
+for (const flags of [["-pvm750"], ["--parents", "--mode=u=rwx,g=rx,o=", "--verbose"]]) {
+  test(`mkdir preserves byte parents, cwd and modes with ${flags.join(" ")}`, async t => {
+    const fs = fixture();
+    t.after(() => fs.destroy());
+    await mkdirFusePath(fs, "/work");
+    await mkdirFusePath(fs, "/work/-x�/�", { recursive: true, mode: 0o711 });
+    const operand = Buffer.from([45, 120, 255, 47, 254, 47]);
+    const parent = new BytePath(Buffer.from([47, 119, 111, 114, 107, 47, 45, 120, 255]));
+    const child = new BytePath(Buffer.concat([Buffer.from("/work/"), operand]));
+    const result = await run(fs, [...flags, "--", operand], "/work");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.split("\n").filter(Boolean).length, 2);
+    assert.equal((await statFusePath(fs, child)).mode! & 0o7777, 0o750);
+    assert.equal((await statFusePath(fs, parent)).mode! & 0o7777, 0o755);
+    assert.equal((await statFusePath(fs, "/work/-x�/�")).mode! & 0o7777, 0o711);
+    assert.deepEqual(await run(fs, ["-pv", "-m700", "--", operand], "/work"), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, child)).mode! & 0o7777, 0o750);
+    assert.equal((await run(fs, ["--", operand], "/work")).exitCode, 1);
+  });
+}

@@ -1,0 +1,33 @@
+name: CI safe-bash-command-mkdir
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-command-mkdir/**
+      - .github/workflows/ci-github-safe-bash-command-mkdir.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+  pull_request:
+    paths:
+      - packages/safe-bash-command-mkdir/**
+      - .github/workflows/ci-github-safe-bash-command-mkdir.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-command-mkdir-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-command-mkdir
+      publish: ${{ github.event_name != 'pull_request' }}

@@ -74,8 +74,22 @@ export function rewriteReferences(document: FormulaDocument, edit: ReferenceRewr
     }
     if (node.kind === "reference") {
       let unchanged = true;
+      let invalidCopy = false;
       const rewrite = (ref: ReferenceEndpoint): ReferenceEndpoint => {
         const next = endpoint(ref);
+        // Explicit copies invalidate out-of-grid targets before evaluation can
+        // apply the relative-coordinate wrapping used by native/BIFF formulas.
+        if (edit.translation === "copy" && next.workbook === undefined) {
+          const sheet = next.sheet === undefined ? target.sheet : sheetIds.get(foldSheetName(next.sheet));
+          const size = sheet === undefined ? undefined : document.sheetSizes?.[sheet];
+          if (size) for (const kind of ["row", "column"] as const) {
+            const axis = next[kind];
+            if (!axis) continue;
+            const coordinate = axis.value + (axis.relative ? target[kind] : 0);
+            if (!Number.isSafeInteger(coordinate) || coordinate < 0 || coordinate >= size[kind === "row" ? "rows" : "columns"])
+              invalidCopy = true;
+          }
+        }
         // A1 spells resolved coordinates; R1C1 spells offsets. Compare at the
         // original anchor so moving a formula alone does not change A1 spelling.
         let comparable = next;
@@ -102,9 +116,9 @@ export function rewriteReferences(document: FormulaDocument, edit: ReferenceRewr
       const label = node.label?.kind === "radical" ? { ...node.label,
         ...(node.label.preceding ? { preceding: node.label.preceding.map(ref => ({ ...ref, first: rewrite(ref.first) })) } : {}),
         data: node.label.data ? { ...node.label.data, first: rewrite(node.label.data.first), last: rewrite(node.label.data.last) } : null } : node.label;
-      if (!unchanged) {
+      if (invalidCopy || !unchanged) {
         const position = { ...target, sheet: document.sheetNames?.[target.sheet] ?? target.sheet };
-        changes.push({ start: node.start, end: node.end, text: label
+        changes.push({ start: node.start, end: node.end, text: invalidCopy ? document.grammar.bracketReferences && !label ? "[#REF!]" : "#REF!" : label
           ? serializeLabelReference({ ...node, first, ...(last ? { last } : {}), label }, document.grammar, position)
           : serializeReference(first, last, document.grammar, position) });
       }

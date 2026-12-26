@@ -1,4 +1,5 @@
 import { SsconvertError } from "../contracts.js";
+import { DEFAULT_SHEET_SIZE } from "@poe-code/spreadsheet-ast";
 import { gnumericGrammar, internalOdfGrammar } from "./conventions.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { isUnicodeAlphanumeric } from "../cli/unicode-alphanumeric.js";
@@ -674,7 +675,10 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       return [sheet.id, sheet.name];
     }))) : undefined;
     return { ok: true, document: { source, grammar, position: { ...position }, root,
-      ...(options.arrayStringLiterals ? { arrayStringLiterals: true } : {}), ...(sheetNames ? { sheetNames, sheetOrder: Object.freeze(options.workbook!.sheets.map(sheet => sheet.id)) } : {}) } };
+      ...(options.arrayStringLiterals ? { arrayStringLiterals: true } : {}), ...(sheetNames ? { sheetNames,
+        sheetOrder: Object.freeze(options.workbook!.sheets.map(sheet => sheet.id)),
+        sheetSizes: Object.freeze(Object.fromEntries(options.workbook!.sheets.map(sheet =>
+          [sheet.id, Object.freeze({ ...sheet.size ?? DEFAULT_SHEET_SIZE })]))) } : {}) } };
   } catch (error) {
     if (error !== syntax) throw error;
     return { ok: false, source, diagnostic };

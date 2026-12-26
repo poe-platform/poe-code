@@ -1,4 +1,4 @@
-import type { CellValue, FormulaSemantics, Workbook } from "@poe-code/spreadsheet-ast";
+import type { CellValue, FormulaSemantics, SheetSize, Workbook } from "@poe-code/spreadsheet-ast";
 
 export interface Span { readonly start: number; readonly end: number }
 export interface ParsePosition {
@@ -107,6 +107,7 @@ export interface FormulaDocument extends FormulaSemantics {
   readonly root: FormulaNode;
   readonly sheetNames?: Readonly<Record<string, string>>;
   readonly sheetOrder?: readonly string[];
+  readonly sheetSizes?: Readonly<Record<string, SheetSize>>;
 }
 export interface FormulaParseOptions extends FormulaSemantics {
   readonly grammar?: FormulaGrammar;

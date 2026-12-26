@@ -6,6 +6,7 @@ import { defaultPythonAsyncio } from './default-asyncio.js';
 export const defaultPythonWorkerSource = String.raw`
 const { parentPort, workerData: start } = require('node:worker_threads');
 const { readFileSync } = require('node:fs');
+const { posix } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 (async () => {
@@ -182,6 +183,10 @@ const { pathToFileURL } = require('node:url');
   }
 
   const env = { ...start.env, PWD: start.cwd, PYTHONIOENCODING: start.env.PYTHONIOENCODING ?? 'utf-8' };
+  // CPython resolves PYTHONPATH before the bootstrap can chdir. Resolve only a
+  // nonempty value here; an empty component means cwd, but an empty value is unset.
+  if (env.PYTHONPATH) env.PYTHONPATH = env.PYTHONPATH.split(':')
+    .map(path => path.startsWith('/') ? path : posix.resolve(start.cwd, path)).join(':');
   // WASI libc starts in /; use CPython itself to enter the invocation directory.
   // Keep native startup flags, then execute the original command/module/source.
   const native = [], args = [...start.args];
@@ -212,6 +217,8 @@ const { pathToFileURL } = require('node:url');
   }
   const bootstrap = [
     'import os, sys',
+    ...(env.PYTHONPATH !== start.env.PYTHONPATH
+      ? ['os.environ["PYTHONPATH"] = ' + JSON.stringify(start.env.PYTHONPATH)] : []),
     'exec(' + JSON.stringify(${JSON.stringify(defaultPythonAsyncio)}) + ', {})',
     'os.chdir(' + JSON.stringify(start.cwd) + ')',
     'sys.orig_argv = ' + JSON.stringify([start.command, ...start.args]),

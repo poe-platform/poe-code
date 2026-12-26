@@ -10352,3 +10352,27 @@ queue skips intermediate revisions.
 Input/option reference fixes pass **16,049 full-suite tests** and build. The
 **75-case source sweep** runs against format-219 dist; keep dist unchanged.
 Lint and both typechecks passed.
+
+
+Input/option assignments passed **75 source cases / 2,523 restarts**. Local
+`04e7dafdd71` is being delivered. Declaration-reference root CI and Pages passed;
+the active export-reference publisher remains in checkout, with no release yet.
+
+Select element references reproduced **14 failures / 30 initial checks**. Invalid
+negative indices entered the body and wrote invalid entries; raw wildcard
+references either aborted arithmetic or wrote literal associative keys. The
+fix retains the original destination, rejects unreadable bindings before writing,
+and exits the loop with status 1. Expanded recorded fixtures and signal/tamper/host
+recovery pass **105 focused checks**. Format **220**. Full checks, build and
+fresh-process verification are pending.
+
+Select build, lint and both typechecks passed after correcting the snapshot
+version literal type. **16,154 full-suite tests** passed. The **53-case source
+sweep** runs against format-220 dist; keep dist unchanged. Input/option changes
+are verified on remote main as `8a2c670f0783a6594a716be8048a5aa85e1227a7`.
+Its publisher **52015171587** is pending; older declaration-reference publisher
+**52014410969** was superseded.
+
+A separate coprocess PID reference audit reproduced **14 failures / 14 checks**
+for invalid negative indices and raw wildcard keys. Its regression file is
+uncommitted and must stay outside the select commit. No coprocess fix has begun.

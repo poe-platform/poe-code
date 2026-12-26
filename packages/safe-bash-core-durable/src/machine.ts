@@ -22,6 +22,7 @@ import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, s
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
+import { killOptions, killNumber, killListing } from './kill.js';
 import { signalName, signalNumbers, signalNames, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
 import { expandedElement, formatDeclaration, formatAssignmentTransform, formatArrayTransform } from './declaration.js';
@@ -110,6 +111,7 @@ export type Frame = (
       reference: number | null; name: string | null; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
   | { kind: 'export'; script: number; list: number; command: number; phase: 'apply' | 'listing' | 'finish';
       args: Value[]; index: number; remove: boolean; functions: boolean; names: string[] | null; assignments: Variables; status: number }
+  | { kind: 'kill'; script: number; list: number; command: number; phase: 'select' | 'deliver' | 'finish'; args: Value[]; index: number; selected: string[]; cursor: number; status: number }
   | { kind: 'signal-list'; script: number; list: number; command: number; phase: 'write' | 'finish'; args: Value[]; index: number; status: number }
   | { kind: 'trap-command'; script: number; list: number; command: number; phase: 'apply' | 'finish';
       args: Value[]; index: number; action: Value | null; names: (Signal | 'EXIT')[] | null; status: number }
@@ -169,7 +171,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 149;
+  version: 150;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -270,6 +272,8 @@ type FrameBoundary = (
   | { kind: 'before-declaration-list'; sequence: number; offset: number; name: string; argument: Value }
   | { kind: 'before-declaration'; sequence: number; offset: number; name: string; argument: Value }
   | { kind: 'before-trap-change'; sequence: number; offset: number; signal: Value; action: Value }
+  | { kind: 'before-kill'; sequence: number; offset: number; operand: Value }
+  | { kind: 'before-kill-delivery'; sequence: number; offset: number; operand: Value; signal: Signal | 'EXIT'; target: string }
   | { kind: 'before-signal-list'; sequence: number; offset: number; signal: Signal; number: number }
   | { kind: 'before-trap-list'; sequence: number; offset: number; signal: Value }
   | { kind: 'before-array-error'; sequence: number; offset: number; name: string; message: Value }
@@ -404,7 +408,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 149, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 150, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1366,6 +1370,85 @@ export class DurableExecution {
           }
           throw new Error('Invalid unset continuation');
         }
+        if (frame.kind === 'kill') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const options = killOptions(frame.args);
+          if ('error' in options) throw new Error('Invalid kill continuation');
+          const operand = frame.args[frame.index]!;
+          if (options.list) {
+            const output = killListing(operand);
+            if (output === null) { await this.#diagnostic(joinValues(['kill: ', operand, ': invalid signal specification\n'])); frame.status = 1; }
+            else if (output) {
+              this.#patternWork(output.length);
+              try { await this.#write(1, valueBytes(output)); }
+              catch (reason) {
+                if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+                await this.#diagnostic('kill: write error: bad file descriptor\n'); frame.status = 1;
+              }
+            }
+          } else {
+            if (frame.phase === 'select') {
+              this.#patternWork(operand.length + Object.keys(this.#state.tasks).length + 1);
+              if (indexValue(operand, '%') === 0) {
+                const { job, ambiguous } = this.#selectJob(operand, state);
+                if (!job || ambiguous) await this.#diagnostic(joinValues(['kill: ', operand, ambiguous ? ': ambiguous job spec\n' : ': no such job\n']));
+                else if (job.status !== null) await this.#diagnostic(joinValues(['kill: ', operand, ': no such process\n']));
+                else frame.selected = (job.controlled ? [...this.#jobGroup(job.id)] : [job.id]).flatMap(id => {
+                  const processes = this.#ownedJob(id)?.job.processes;
+                  return processes ? processes.filter(process => process.status === null).map(process => process.id) : [id];
+                });
+              } else {
+                const number = killNumber(operand);
+                if (number === null) await this.#diagnostic(joinValues(['kill: ', operand, ': arguments must be process or job IDs\n']));
+                else {
+                  if (number > 0) frame.selected = [String(number)];
+                  else {
+                    const task = this.#state.tasks[this.#taskId], scope = task?.frames[task.scope];
+                    let group = number === 0 ? scope && (scope.kind === 'background' || scope.kind === 'pipeline') ? scope.group : '0' : String(-number);
+                    // A job's public process-group ID is the first stage; its coordinator is internal.
+                    for (const id of Object.keys(this.#state.tasks)) {
+                      const job = this.#ownedJob(id)?.job;
+                      if (job?.controlled && job.processes?.[0]?.id === group) { group = id; break; }
+                    }
+                    frame.selected = number === -1 ? ['0', ...Object.keys(this.#state.tasks)].filter(id => id !== this.#taskId) : [...this.#jobGroup(group)].filter(id => {
+                      if (id === '0') return group === '0';
+                      const task = this.#state.tasks[id], scope = task?.frames[task.scope];
+                      return (scope?.kind === 'background' || scope?.kind === 'pipeline') && scope.group === group;
+                    });
+                    frame.selected = frame.selected.flatMap(id => {
+                      const job = this.#ownedJob(id)?.job;
+                      return job?.processes ? job.processes.filter(process => process.status === null).map(process => process.id) : [id];
+                    });
+                    frame.selected = [...new Set(frame.selected)];
+                  }
+                  frame.selected = frame.selected.filter(id => (id === '0' ? this.#state : this.#state.tasks[id])?.frames.length ||
+                    Object.keys(this.#state.tasks).some(owner => this.#ownedJob(owner)?.job.processes?.some(process => process.id === id && process.status === null)));
+                  if (!frame.selected.length) await this.#diagnostic(`kill: (${number}) - No such process\n`);
+                }
+              }
+              // Children receive their signal before an owner can unwind them; self comes last.
+              frame.selected = [...new Set(frame.selected)].filter(id => id !== this.#taskId).sort((left, right) => Number(right) - Number(left))
+                .concat(frame.selected.includes(this.#taskId) ? [this.#taskId] : []);
+              if (frame.selected.length) {
+                frame.phase = 'deliver';
+                return { kind: 'before-kill-delivery', sequence: ++this.#state.sequence, offset: command.offset, operand, signal: options.signal, target: frame.selected[0]! };
+              }
+            } else {
+              const id = frame.selected[frame.cursor]!, task = id === '0' ? this.#state : this.#state.tasks[id];
+              if (!task && Object.keys(this.#state.tasks).some(owner => this.#ownedJob(owner)?.job.processes?.some(process => process.id === id && process.status === null))) return;
+              if (task?.frames.length) {
+                if (options.signal !== 'EXIT') this.deliverSignal(options.signal, id);
+                frame.status = 0;
+              } else await this.#diagnostic(`kill: (${id}) - No such process\n`);
+              frame.cursor++;
+              if (frame.cursor < frame.selected.length) return { kind: 'before-kill-delivery', sequence: ++this.#state.sequence, offset: command.offset, operand, signal: options.signal, target: frame.selected[frame.cursor]! };
+            }
+          }
+          frame.index++; frame.selected = []; frame.cursor = 0; frame.phase = 'select';
+          if (frame.index < frame.args.length) return { kind: 'before-kill', sequence: ++this.#state.sequence, offset: command.offset, operand: frame.args[frame.index]! };
+          frame.phase = 'finish'; state.status = negate ? Number(frame.status === 0) : frame.status;
+          return this.#completed(frame);
+        }
         if (frame.kind === 'signal-list') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
           const signal = signalNames[frame.index]!;
@@ -1375,7 +1458,7 @@ export class DurableExecution {
           try { await this.#write(1, new TextEncoder().encode(output)); }
           catch (reason) {
             if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
-            await this.#diagnostic('trap: write error: bad file descriptor\n'); frame.status = 1;
+            await this.#diagnostic(frame.args[0] + ': write error: bad file descriptor\n'); frame.status = 1;
           }
           frame.index++;
           if (!frame.status && frame.index < signalNames.length) {
@@ -1403,7 +1486,7 @@ export class DurableExecution {
             const definition = (state.inheritedTraps ?? state.traps)[signal];
             if (definition) {
               this.#patternWork(definition.source.length + 1);
-              const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'EXIT' ? signal : 'SIG' + signal, '\n']);
+              const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'EXIT' || signal === '32' || signal === '33' ? signal : 'SIG' + signal, '\n']);
               try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
@@ -4748,6 +4831,26 @@ export class DurableExecution {
             state.frames[state.frames.length - 1] = { kind: 'wait', script: frame.script, list: frame.list, command: frame.command,
               phase: 'clear', args: options.operands, index: 0, selected: [], status: 0, next: options.next, force: options.force, all: !options.next && options.operands.length === 0, variable: options.variable, result: null };
             return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+        }
+        else if (frame.args[0] === 'kill') {
+          this.#patternWork(frame.args.reduce((size, argument) => size + argument.length + 1, 0));
+          const options = killOptions(frame.args);
+          if ('error' in options) {
+            if (options.help) {
+              try { await this.#write(1, valueBytes(options.error)); }
+              catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+            } else await this.#diagnostic(options.error);
+            exitCode = options.status;
+          } else if (options.list && options.start === frame.args.length) {
+            state.frames[state.frames.length - 1] = { kind: 'signal-list', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'write', args: frame.args, index: 0, status: 0 };
+            const signal = signalNames[0]!;
+            return { kind: 'before-signal-list', sequence: ++this.#state.sequence, offset: command.offset, signal, number: signalNumbers[signal] };
+          } else {
+            state.frames[state.frames.length - 1] = { kind: 'kill', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'select', args: frame.args, index: options.start, selected: [], cursor: 0, status: options.list ? 0 : 1 };
+            return { kind: 'before-kill', sequence: ++this.#state.sequence, offset: command.offset, operand: frame.args[options.start]! };
           }
         }
         else if (frame.args[0] === "trap") {

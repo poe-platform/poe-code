@@ -10,7 +10,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
-  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@P" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; label?: Value; length?: true; indices?: true; invalidTransform?: Value; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@P" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k" | "@invalid"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true; regex?: { value: Value; quoted: boolean }[] }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement" | "regex";
 export interface Word {
@@ -186,7 +186,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let extracting = false;
   let capturingTranslation = false;
   let requestedTranslation: Script['translation'];
-  let wordDepth = 0, wordOwner = 1;
+  let wordDepth = 0, wordOwner = 1, expandingPrompt = inputUnit?.prompt === true;
   let capturingSubscript = false;
   function spelling(start: number, end: number, literal = false): (Value | { script: number; operator?: "<" | ">" })[] {
     const path: number[] = [];
@@ -566,9 +566,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     function badParameter(begin: number): void {
       const quoted = here || quote !== undefined || parameterQuote === true;
       word(depth + 1, caseWord, quoted, false, false, quoted ? 'double' : undefined, decodedContinuations, expandedReference);
-      if (source[position] !== '}' && operandEnd === undefined && !(inputUnit?.prompt && depth === 0)) syntax('Unclosed parameter expansion');
+      if (source[position] !== '}' && operandEnd === undefined && !expandingPrompt) syntax('Unclosed parameter expansion');
       if (source[position] === '}') position++;
-      parts.push({ kind: 'bad-substitution', source: inputUnit?.prompt && depth === 0 ? input : joinValues(source.slice(begin, position)), quoted });
+      parts.push({ kind: 'bad-substitution', source: expandingPrompt ? input : joinValues(source.slice(begin, position)), quoted });
       if (quote === '"') quotedContent = true;
     }
     while (position < (operandEnd ?? source.length)) {
@@ -618,7 +618,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (character === "\\") {
         const next = source[position + 1];
         if (next === undefined) {
-          if (inputUnit?.prompt && depth === 0) { text('\\', true); position++; continue; }
+          if (expandingPrompt) { text('\\', true); position++; continue; }
           syntax("Trailing escape");
         }
         if (quote === '"' && typeof next === 'string' && !'$`"\\\n'.includes(next)) strip?.add(offsets[position]!);
@@ -648,7 +648,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           body.push(source[position++]!);
         }
         if (source[position] !== '`') {
-          if (inputUnit?.prompt && depth === 0) {
+          if (expandingPrompt) {
             parts.push({ kind: 'bad-substitution', source: input, quoted: true, diagnostic: joinValues(['bad substitution: no closing "`" in ', joinValues(source.slice(begin))]) });
             continue;
           }
@@ -739,13 +739,19 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const saved = { source, position, offsets };
             const scriptCount = scripts.length;
             position = advance(position + 1);
-            const expression = word(depth + 1, false, undefined, false, 'expression', undefined, new Set(), expandedReference);
+            let expression: Word;
+            try { expression = word(depth + 1, false, undefined, false, 'expression', undefined, new Set(), expandedReference); }
+            catch (reason) {
+              if (!expandingPrompt || !(reason instanceof SyntaxError)) throw reason;
+              source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount; text('', true); continue;
+            }
             if (source[position] === ')' && source[advance(position + 1)] === ')') {
               position = advance(advance(position + 1) + 1);
               parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
               if (quote === '"') quotedContent = true;
               continue;
             }
+            if (expandingPrompt) { source = saved.source; offsets = saved.offsets; position = source.length; scripts.length = scriptCount; text('', true); continue; }
             ({ source, position, offsets } = saved);
             scripts.length = scriptCount;
           }
@@ -762,7 +768,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
           } finally { documents = pending; aliases = captured.aliases; }
-          const unclosedPrompt = source[position] !== ')' && inputUnit?.prompt && depth === 0;
+          const unclosedPrompt = source[position] !== ')' && expandingPrompt;
           if (source[position] !== ')' && !unclosedPrompt) syntax('Unclosed command substitution');
           const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
@@ -790,7 +796,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         let name = "";
         let length = false;
         let indirect = false;
-        let subscript: Word | undefined;
+        let subscript: Word | undefined, subscriptLabel: Value | undefined;
         const braced = source[position] === "{";
         if (source[position] === "{") {
           position = advance(position + 1);
@@ -822,6 +828,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             try {
               subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
               if (source[position] !== ']') syntax('Unclosed array subscript');
+              subscriptLabel = joinValues([name, '[', joinValues(spelling(saved.offsets[saved.position]!, offsets[position]!).map(part => typeof part === 'object' && !Array.isArray(part)
+                ? joinValues([(part.operator ?? '$') + '(', formatShell({ name: null, body: part.script, substitution: true }, scripts, () => {}), ')']) : part)), ']']);
             } catch (reason) {
               if (!(reason instanceof SyntaxError)) throw reason;
               ({ source, offsets, position, documents, address, enclosingLine, enclosingCallLine, enclosingPhysicalLine } = saved);
@@ -832,7 +840,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             }
             position = advance(position + 1);
           }
-          const array: { subscript?: Word; length?: true; indices?: true } = subscript ? { subscript, ...(length ? { length: true as const } : {}),
+          const array: { subscript?: Word; label?: Value; length?: true; indices?: true } = subscript ? { subscript, label: subscriptLabel!, ...(length ? { length: true as const } : {}),
             ...(indirect && source[position] === '}' && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
           if (array.indices) indirect = false;
           if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
@@ -911,7 +919,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
             const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
               context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
-            if (source[position] !== "}") syntax("Unclosed parameter expansion");
+            if (source[position] !== '}') {
+              if (!expandingPrompt) syntax('Unclosed parameter expansion');
+              const pending = [fallback], warnings: Value[] = [];
+              while (pending.length) for (const part of pending.pop()!.parts) {
+                if (part.kind === 'substitution' && part.warning) warnings.push(part.warning, '\n');
+                if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') pending.push(part.word);
+              }
+              parts.push({ kind: 'bad-substitution', source: input, quoted: true,
+                ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : {}) });
+              position = source.length; continue;
+            }
             position++;
             parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
             if (quote === '"') quotedContent = true;
@@ -1608,6 +1626,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function script(depth: number, terminators: string[] = []): number {
+    const prompt = expandingPrompt; expandingPrompt = false;
+    try {
     let complete = false;
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
     const id = scripts.length;
@@ -1655,6 +1675,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       scripts[id]!.next = offsets[position]!;
     }
     return id;
+    } finally { expandingPrompt = prompt; }
   }
   try {
     if (inputUnit?.prompt) {

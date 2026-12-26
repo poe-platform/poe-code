@@ -106,7 +106,7 @@ test('array substring offsets select sparse indices while transforms retain sepa
   } finally { await fs.destroy(); }
 });
 
-test('nounset array lengths and references fail at durable boundaries before later commands', async () => {
+test('nounset array references fail while missing member lengths remain zero', async () => {
   const fs = createMemoryFuseFileSystem(); let calls = 0;
   const commands = new CommandRegistry([{ name: 'record', execute: () => { calls++; return { exitCode: 0 }; } }]);
   try {
@@ -116,9 +116,9 @@ test('nounset array lengths and references fail at durable boundaries before lat
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127, expression);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, expression === '${#a[0]}' ? 0 : 127, expression);
     }
-    assert.equal(calls, 0);
+    assert.equal(calls, 1);
   } finally { await fs.destroy(); }
 });
 

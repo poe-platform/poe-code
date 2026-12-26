@@ -9262,3 +9262,35 @@ tests**, **191 final focused review tests**, lint, both typechecks and build
 passed. **170 fresh-process scenarios / 4,900 restarts** passed.
 All scenario names are unique. The next native probes are saved separately;
 no follow-up implementation is included in this delivery.
+
+Format **191** was delivered from local `3afe587cb3886` as remote main
+`5850ab53b483c62e04d7dcafac7114bc83c5868d`. Publisher **51969844284**,
+root **51969844415** and Pages **51969844132** passed. Downloaded **0.0.265**
+matched its revision and SHA-512; **201 installed tests** and seven background
+recovery scenarios passed. Its 170-case installed fresh-process matrix is
+still running; retain the consumer until it finishes.
+
+Format **192** corrects malformed prompt operand recovery and array failure
+boundaries. Unclosed prompt operands preserve preceding substitutions and
+assignments. Subscript warnings pause before diagnostic output; invalid
+parameter-default writes remain fatal inside prompts. Array reference
+spelling survives restore. Native evidence corrected an older test:
+`${#a[0]}` is zero for an initialized array without that element, even under
+nounset; a declared-only array fails with status 1. Arithmetic nounset checks
+precede evaluating the missing array's index. Stable nested arithmetic prompt
+errors retain their recovery diagnostic. Native malformed nested expressions
+can also emit changing garbage bytes; those undefined bytes are not copied.
+
+The first complete format-192 gate passed **10,413 tests**. Review then added
+three nameref cases and corrected diagnostic slicing to use the original
+name length; **178 focused tests** pass. Lint, both typechecks and final build
+are running. Fresh-process fixtures now cover **176 direct/streamed cases**.
+No format-192 delivery yet.
+
+Final format-192 lint, both typechecks and build passed. The **176-case**
+source fresh-process matrix is running against the completed build. The
+format-191 artifact matrix remains in progress. Follow-up read-only probes
+found eight remaining malformed prompt failures among 22 cases (transforms,
+slices, replacements and unmatched double quotes), saved under
+`out/durable-prompt-malformed-next-native.json` and its probe result. These
+are separate from format 192 and need failing tests before implementation.

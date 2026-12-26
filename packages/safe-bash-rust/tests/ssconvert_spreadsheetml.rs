@@ -3,6 +3,50 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn spreadsheetml_sum_keeps_nested_aggregate_arguments_when_recalculating() {
+    for (formula, recalculated) in [
+        ("SUM(1,MAX(2,3))", "4\n"),
+        ("SUM(1,2,3)", "6\n"),
+        ("SUM(MAX(2,3),1)", "4\n"),
+        ("SUM(1,MAX(2,MIN(3,4)),5)", "9\n"),
+    ] {
+        let input = format!(
+            r#"<?xml version='1.0' encoding='utf-8'?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Audit"><Table><Row><Cell ss:Index="1" ss:Formula="={formula}"><Data ss:Type="Number">-777</Data></Cell></Row></Table></Worksheet></Workbook>"#
+        );
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            &*fs,
+            b"/input.xml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for (option, expected) in [("", "-777\n"), ("--recalc", recalculated)] {
+            let result = shell.exec(&format!("ssconvert {option} -I Gnumeric_Excel:excel_xml -T Gnumeric_stf:stf_csv /input.xml /output.csv")).unwrap();
+            assert!(!result.used_typescript_bridge, "{result:?}");
+            assert_eq!(result.exit_code, 0, "{formula} {option}: {result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "");
+            let output =
+                run_fuse_future(read_fuse_file(&*fs, b"/output.csv", &Default::default())).unwrap();
+            assert_eq!(output, expected.as_bytes(), "{formula} {option}");
+            let original =
+                run_fuse_future(read_fuse_file(&*fs, b"/input.xml", &Default::default())).unwrap();
+            assert_eq!(original, input.as_bytes());
+        }
+    }
+}
+
+#[test]
 fn spreadsheetml_if_omitted_false_and_short_circuiting_when_recalculating() {
     for (formula, recalculated) in [
         ("IF(0,7)", "FALSE\n"),

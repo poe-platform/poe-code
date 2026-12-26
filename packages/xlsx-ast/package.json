@@ -31,7 +31,7 @@
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.18",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.138.tgz",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.17",
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.118",
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.139",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.11"
   },
   "poeCode": {

@@ -10074,14 +10074,15 @@ test("chmod follows only operand symlinks, protects root, and defers restrictive
   ]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/", deviceView: "provided" }).use(agentCommands());
-    const wasm = new RustWasmBash({ cwd: "/", deviceView: "provided" });
+    const wasm = new RustWasmBash({ cwd: "/", deviceView: "provided", forceNative: true });
     try {
       for (const backend of [fs, wasm.fs]) {
         await mkdirFusePath(backend, "/tree");
-        await writeFuseFile(backend, "/tree/file", Uint8Array.of(1));
         await writeFuseFile(backend, "/outside", Uint8Array.of(2), { mode: 0o640 });
-        await symlinkFusePath(backend, "/outside", "/tree/escape");
+        // Match the native filesystem's lexical directory order.
         await symlinkFusePath(backend, "/tree", "/tree/cycle");
+        await symlinkFusePath(backend, "/outside", "/tree/escape");
+        await writeFuseFile(backend, "/tree/file", Uint8Array.of(1));
         await symlinkFusePath(backend, "/outside", "/link");
         await symlinkFusePath(backend, "/", "/rootlink");
         await symlinkFusePath(backend, "/absent", "/dangling");

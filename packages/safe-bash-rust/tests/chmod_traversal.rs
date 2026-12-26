@@ -201,3 +201,35 @@ fn chmod_dangling_links_are_only_errors_when_followed() {
         );
     }
 }
+
+#[test]
+fn chmod_verbose_reports_skipped_links_and_inaccessible_operands() {
+    let mut failures = Vec::new();
+    for (command, status, stdout, stderr) in [
+        (
+            "chmod -Rv 100 tree", 0,
+            "mode of 'tree/file' changed from 0666 (rw-rw-rw-) to 0100 (--x------)\nneither symbolic link 'tree/link' nor referent has been changed\nmode of 'tree' changed from 0777 (rwxrwxrwx) to 0100 (--x------)\n", "",
+        ),
+        (
+            "chmod -Rc 100 tree", 0,
+            "mode of 'tree/file' changed from 0666 (rw-rw-rw-) to 0100 (--x------)\nmode of 'tree' changed from 0777 (rwxrwxrwx) to 0100 (--x------)\n", "",
+        ),
+        ("chmod -v 700 dangling", 1, "'dangling' could not be accessed\n", "chmod: ENOENT: no such file or directory, stat '/dangling'\n"),
+        ("chmod -fv 700 dangling", 1, "'dangling' could not be accessed\n", ""),
+        ("chmod -c 700 dangling", 1, "", "chmod: ENOENT: no such file or directory, stat '/dangling'\n"),
+    ] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let mut shell = Shell::new(fs.clone(), ShellOptions {
+            cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+        });
+        let setup = shell.exec("mkdir tree; touch tree/file outside; chmod 777 tree; chmod 666 tree/file; chmod 640 outside; ln -s /outside tree/link; ln -s /absent dangling").unwrap();
+        assert_eq!(setup.exit_code, 0, "{setup:?}");
+        let result = shell.exec(command).unwrap();
+        assert!(!result.used_typescript_bridge);
+        if (result.exit_code, result.stdout.as_str(), result.stderr.as_str()) != (status, stdout, stderr) {
+            failures.push(format!("{command}: {result:?}"));
+        }
+        assert_eq!(stat_fuse_path(fs.as_ref(), b"/outside", &Default::default()).unwrap().metadata.mode & 0o7777, 0o640);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

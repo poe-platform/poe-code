@@ -3540,6 +3540,7 @@ fn cmd_chmod(
         match resolve_operand(fs, budget, &path, !no_dereference && (!recursive || traversal != 'P')) {
             Ok(entry) => pending.push(Step::Visit(entry, operand.clone())),
             Err(error) => {
+                if verbose { result.stdout.push_str(&format!("'{operand}' could not be accessed\n")); }
                 if !silent { result.stderr.push_str(&format!("chmod: {}\n", copy_error(&error, "stat", &path))); }
                 result.exit_code = 1;
                 continue;
@@ -3611,6 +3612,8 @@ fn cmd_chmod(
                                     // A link may leave this directory while remaining inside the filesystem.
                                     let followed = resolve_operand(fs, budget, &absolute_operand(cwd, &child), true)?;
                                     pending.push(Step::Visit(followed, child));
+                                } else if verbose {
+                                    result.stdout.push_str(&format!("neither symbolic link '{child}' nor referent has been changed\n"));
                                 }
                             } else { pending.push(Step::Visit(child_entry, child)); }
                         } else {

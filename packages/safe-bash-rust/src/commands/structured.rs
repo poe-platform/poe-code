@@ -2703,6 +2703,36 @@ fn try_eval_jq_builtin(
     vars: &JqScope<'_>,
 ) -> Result<Option<Vec<JVal>>, JqFault> {
     match s {
+        "debug" => {
+            use std::fmt::Write;
+            let mut inputs = vars.inputs.borrow_mut();
+            let mut text = std::mem::take(&mut inputs.warnings);
+            let start = text.len();
+            let mut sink = json_format::LimitedText {
+                text: &mut text,
+                remaining: &mut inputs.remaining_output,
+            };
+            let result = sink.write_str("[\"DEBUG:\",")
+                .and_then(|()| JsonFormat {
+                    indent: "",
+                    strings: JsonStrings::Jq,
+                    color: false,
+                    sort_keys: false,
+                }.write(input, 0, &mut sink))
+                .and_then(|()| sink.write_str("]\n"));
+            if result.is_err() {
+                text.truncate(start);
+                inputs.warnings = text;
+                return Err(JqFault::Halt(5, vars.budget.record_exceeded(
+                    crate::ShellLimits::limit_error("maxOutputBytes", vars.budget.limits.max_output_bytes),
+                )));
+            }
+            if !inputs.publish_staged(2, &mut text) {
+                return Err(JqFault::Halt(1, String::new()));
+            }
+            inputs.warnings = text;
+            return Ok(Some(vec![input.clone()]));
+        }
         "modulemeta" => {
             let JVal::Str(name) = input else {
                 return Err("modulemeta input module name must be a string".into());

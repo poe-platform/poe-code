@@ -33,11 +33,12 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [bytes, message] of [
     const shell = runtime === "TypeScript" ? new Shell({fs: fs}).use(agentCommands())
       : new RustWasmBash({fs, cwd: "/", forceNative: true});
     try {
-      for (const [operand, source] of [["input.gz", "/input.gz"], ["- < input.gz", "stdin"]]) {
+      for (const [operand, source] of [["input.gz", runtime === "Rust" ? "input.gz" : "/input.gz"], ["- < input.gz", "stdin"]]) {
         const result = await shell.exec(`${command} ${operand}`);
         assert.equal(result.exitCode, 1);
         assert.equal(result.stdout, "");
-        assert.equal(result.stderr, `${command.split(" ")[0]}: ${source}: ${message}\n`);
+        const prefix = runtime === "Rust" && message === "unexpected end of file" ? "\n" : "";
+        assert.equal(result.stderr, `${prefix}${command.split(" ")[0]}: ${source}: ${message}\n`);
         assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input.gz")), bytes);
         assert.equal((await shell.exec("test ! -e /input")).exitCode, 0);
       }

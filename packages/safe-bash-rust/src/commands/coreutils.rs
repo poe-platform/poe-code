@@ -12789,6 +12789,15 @@ fn cmd_getconf(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
 }
 
 fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome {
+    const LONG_OPTIONS: &[&str] = &[
+        "--all-locales",
+        "--charmaps",
+        "--category-name",
+        "--keyword-name",
+        "--verbose",
+        "--help",
+        "--version",
+    ];
     const SUPPORTED_LOCALES: &[&str] = &[
         "C",
         "C.utf8",
@@ -12885,6 +12894,33 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             ended = true;
             continue;
         }
+        let a = a.as_str();
+        let a = if a.starts_with("--") && !LONG_OPTIONS.contains(&a) {
+            let matches: Vec<_> = LONG_OPTIONS
+                .iter()
+                .copied()
+                .filter(|option| option.starts_with(a))
+                .collect();
+            match matches.as_slice() {
+                [] => return err_out(&format!("locale: unrecognized option '{a}'\n"), 64),
+                [option] => *option,
+                _ => {
+                    let choices = matches
+                        .iter()
+                        .map(|option| format!("'{option}'"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    return err_out(
+                        &format!(
+                            "locale: option '{a}' is ambiguous; possibilities: {choices}\nTry `locale --help' or `locale --usage' for more information.\n"
+                        ),
+                        64,
+                    );
+                }
+            }
+        } else {
+            a
+        };
         if a == "--help" || a == "-?" {
             return ok_out(
                 "Usage: locale [OPTION...] [NAME...]\nGet locale-specific information for the Sandbox VFS-ish/GNU environment.\n\n System information:\n  -a, --all-locales          Write names of available locales\n  -m, --charmaps             Write names of available charmaps\n\n Modify output format:\n  -c, --category-name        Write names of selected categories\n  -k, --keyword-name         Write names of selected keywords\n  -v, --verbose              Print more information\n  -?, --help                 Give this help list\n  -V, --version              Print program version\n",
@@ -12894,7 +12930,7 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             return ok_out("locale (Sandbox VFS-ish/GNU libc) 2.39\n");
         }
         if a.starts_with("--") && a.len() > 2 {
-            match a.as_str() {
+            match a {
                 "--all-locales" => all_locales = true,
                 "--charmaps" => all_charmaps = true,
                 "--category-name" => show_cat = true,
@@ -12917,7 +12953,7 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             }
             continue;
         }
-        operands.push(a.clone());
+        operands.push(a.to_owned());
     }
 
     let is_utf8 = |loc: &str| {

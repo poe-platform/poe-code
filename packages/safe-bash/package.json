@@ -3476,6 +3476,20 @@
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122"
           },
           "portable": true
+        },
+        "safe-bash-command-rm": {
+          "version": "0.0.0",
+          "dependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -4814,6 +4828,11 @@
       "types": "./dist/commands/mkdir/index.d.ts",
       "browser": "./dist/commands/mkdir/index.js",
       "import": "./dist/commands/mkdir/index.js"
+    },
+    "./commands/rm": {
+      "types": "./dist/commands/rm/index.d.ts",
+      "browser": "./dist/commands/rm/index.js",
+      "import": "./dist/commands/rm/index.js"
     }
   },
   "sideEffects": [
@@ -5109,7 +5128,8 @@
     "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.18",
     "safe-bash-command-sum": "npm:@poe-platform/safe-bash-command-sum@0.0.1",
     "safe-bash-command-mv": "npm:@poe-platform/safe-bash-command-mv@0.0.1",
-    "safe-bash-command-mkdir": "npm:@poe-platform/safe-bash-command-mkdir@0.0.0"
+    "safe-bash-command-mkdir": "npm:@poe-platform/safe-bash-command-mkdir@0.0.0",
+    "safe-bash-command-rm": "npm:@poe-platform/safe-bash-command-rm@0.0.0"
   },
   "main": "./dist/index.js",
   "imports": {

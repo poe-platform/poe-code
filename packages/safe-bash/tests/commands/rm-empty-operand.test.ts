@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { agentCommands } from "../../src/plugins/index.js";
+import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 import { fixture } from "./helpers.js";
+
+const commands = filesystemCommands().filter(command => command.name === "rm");
 
 // Recorded GNU coreutils 9.7: force ignores the empty name, never the cwd.
 for (const args of ["-f ''", "-rf ''", "-rfv ''", "--force ''", "-if ''", "-f missing", "-rf '' missing"]) {
   test(`rm ${args} silently preserves existing files`, async t => {
     const fs = await fixture({ sentinel: "KEEP", "dir/child": "KEEP" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs, cwd: "/work" }).register(commands[0]!);
     t.after(() => shell.dispose());
     const result = await shell.exec(`rm ${args}`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -32,7 +34,7 @@ for (const [args, stderr] of [
 ]) {
   test(`rm ${args} retains operand errors and existing files`, async t => {
     const fs = await fixture({ sentinel: "KEEP" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs, cwd: "/work" }).register(commands[0]!);
     t.after(() => shell.dispose());
     const result = await shell.exec(`rm ${args}`);
     assert.equal(result.exitCode, 1);
@@ -44,7 +46,7 @@ for (const [args, stderr] of [
 
 test("rm -f continues to remove named files around empty operands", async t => {
   const fs = await fixture({ sentinel: "KEEP", a: "REMOVE", b: "REMOVE" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).register(commands[0]!);
   t.after(() => shell.dispose());
   const result = await shell.exec("rm -f '' a '' b ''");
   assert.equal(result.exitCode, 0, result.stderr);

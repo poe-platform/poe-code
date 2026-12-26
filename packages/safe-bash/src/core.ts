@@ -214,6 +214,7 @@ export { stringsCommands, createStringsCommand, createStringsCommands, type Stri
 export { tacCommands, createTacCommand, createTacCommands, type TacCommandsOptions } from "./commands/tac/index.js";
 export { touchCommands, createTouchCommand, createTouchCommands, type TouchCommandsOptions } from "./commands/touch/index.js";
 export { mkdirCommands, createMkdirCommand, createMkdirCommands, type MkdirCommandsOptions, type MkdirLimits } from "./commands/mkdir/index.js";
+export { rmCommands, createRmCommand, createRmCommands, type RmCommandsOptions, type RmLimits } from "./commands/rm/index.js";
 export { unaliasCommands, createUnaliasCommand, createUnaliasCommands, type UnaliasCommandsOptions } from "./commands/unalias/index.js";
 export { unexpandCommands, createUnexpandCommand, createUnexpandCommands, type UnexpandCommandsOptions } from "./commands/unexpand/index.js";
 export { xqCommands, createXqCommand, createXqCommands, type XqCommandsOptions, type XqLimits } from "./commands/xq/index.js";

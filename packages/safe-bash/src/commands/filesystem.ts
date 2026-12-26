@@ -1,8 +1,9 @@
+import { createRmCommand } from "./rm/index.js";
 import { createMkdirCommand } from "./mkdir/index.js";
 import { createLsCommand } from "./ls/index.js";
 import { createMvCommand } from "./mv/index.js";
 import { createCpCommand } from "./cp/index.js";
-import { preflightOperands, maybeStat, needCapability, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
+import { maybeStat, needCapability, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
@@ -12,7 +13,7 @@ import {
   basename, dirname, FsError, joinPath, relativePath,
   readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
 } from "../contracts/index.js";
-import { codeOf, define, diagnostic, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
+import { codeOf, define, diagnostic, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
 import { getCommandArguments } from "../contracts/command.js";
 import { concatShellValues, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "../contracts/value.js";
 import { streamPath } from "./stream-input.js";
@@ -26,11 +27,6 @@ import { matchBackupMode, normalizeBackupSuffix, prepareCopyBackup } from "safe-
 
 // Operand directories start at depth zero; files inside the last admitted
 // directory do not consume another directory-recursion level.
-const RM_LONG_OPTIONS = Object.freeze({
-  recursive: "r", force: "f", dir: "d", verbose: "v",
-  // Accept GNU spellings without disabling virtual-root protection.
-  "preserve-root": false, "no-preserve-root": false,
-} as const);
 const RMDIR_LONG_OPTIONS = Object.freeze({ parents: "p", verbose: "v", "ignore-fail-on-non-empty": false } as const);
 
 async function admitEmptyDirectory(context: CommandContext, path: string | BytePath, _readDirectory: DirectoryReader): Promise<void> {
@@ -61,98 +57,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
     createTouchCommand(),
     createCpCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
     createMvCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
-    define("rm", async context => {
-      let interactive: "never" | "once" | "always" = "never";
-      let force = false;
-      let ended = false;
-      const args: string[] = [];
-      for (const argument of context.args) {
-        if (ended) { args.push(argument); continue; }
-        if (argument === "--") { ended = true; args.push(argument); continue; }
-        if (argument === "--interactive" || argument.startsWith("--interactive=")) {
-          const policy = argument === "--interactive" ? "always" : argument.slice("--interactive=".length);
-          const policies = { never: "never", no: "never", none: "never", once: "once", always: "always", yes: "always" } as const;
-          const matches = Object.keys(policies).filter(name => policy && name.startsWith(policy));
-          const modes = new Set(matches.map(name => policies[name as keyof typeof policies]));
-          if (modes.size !== 1) throw new UsageError(`${modes.size ? "ambiguous" : "invalid"} argument '${policy}' for 'interactive'`);
-          interactive = [...modes][0]!;
-          if (interactive === "always") force = false;
-          continue;
-        }
-        const flags = argument === "--force" ? "f" : argument.startsWith("-") && !argument.startsWith("--") ? argument.slice(1) : "";
-        for (const flag of flags) {
-          if (flag === "f") { force = true; interactive = "never"; }
-          else if (flag === "i") { interactive = "always"; force = false; }
-          else if (flag === "I") interactive = "once";
-        }
-        args.push(argument);
-      }
-      const parsed = options(args, "rRfdviI", RM_LONG_OPTIONS);
-      if (force) parsed.flags.add("f"); else parsed.flags.delete("f");
-      if (!parsed.flags.has("f")) requireOperands(parsed.operands);
-      const recursive = parsed.flags.has("r") || parsed.flags.has("R");
-      const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity);
-      let answers: AsyncGenerator<{ bytes: Uint8Array }> | undefined;
-      const confirm = async (question: string): Promise<boolean> => {
-        answers ??= lines(readBytes(context.stdin, context.signal));
-        await writeBytes(context.stderr, new TextEncoder().encode(`rm: ${question}? `), context.signal);
-        const answer = await answers.next();
-        const first = answer.done ? undefined : answer.value.bytes[0];
-        return first === 0x79 || first === 0x59;
-      };
-      try {
-        if (interactive === "once" && (recursive || parsed.operands.length > 3)
-          && !await confirm(`remove ${parsed.operands.length} argument${parsed.operands.length === 1 ? "" : "s"}${recursive ? " recursively" : ""}`)) return { exitCode: 0 };
-        const operands = force ? parsed.operands.filter(operand => operand !== "") : parsed.operands;
-        await preflightOperands(context, operands, async operand => {
-          const path = pathOf(context, operand);
-          const stat = await maybeStat(context, path, false, force);
-          if (!stat) return;
-          const mode = stat.type === "directory" ? parsed.flags.has("r") || parsed.flags.has("R") ? "recursive" : "directory" : "file";
-          if (mode === "directory") await admitEmptyDirectory(context, path, readDirectory);
-          else await admitFilesystemModes(context, "rm", [mode]);
-        });
-        const remove = async (operand: string, depth = 0): Promise<boolean> => {
-          const path = pathOf(context, operand);
-          if (path === "/" || [".", ".."].includes(operand.replace(/\/+$/u, "").split("/").at(-1)!)) throw new FsError("EBUSY", { path, message: "refusing to remove root, '.' or '..'" });
-
-          const stat = await maybeStat(context, path, false, force);
-          if (!stat) {
-            if (parsed.flags.has("f")) return true;
-            throw new FsError("ENOENT", { path });
-          }
-          if (stat.type === "directory" && !recursive && !parsed.flags.has("d")) throw new FsError("EISDIR", { path });
-          if (interactive === "always" || recursiveTraversal) {
-            const display = escapeText(operand, "display");
-            if (stat.type === "directory" && recursive) {
-              if (depth > maxRecursiveDirectoryDepth) throw new FsError("ELOOP", { path });
-              using entries = await readDirectory(context, path, true);
-              if (entries.length) {
-                if (interactive === "always" && !await confirm(`descend into directory '${display}'`)) return false;
-                let removed = true;
-                for (const entry of entries) if (!await remove(childOperand(operand, entry.name), depth + 1)) removed = false;
-                if (!removed) return false;
-              }
-            }
-            const type = stat.type === "file" ? stat.size === 0n ? "regular empty file" : "regular file" : stat.type === "symlink" ? "symbolic link" : "directory";
-            if (interactive === "always" && !await confirm(`remove ${type} '${display}'`)) return false;
-          }
-          if (stat.type === "directory" && (!recursive || recursiveTraversal)) {
-            try { await removeEmptyDirectory(context, path, readDirectory); }
-            catch (error) {
-              context.signal.throwIfAborted();
-              if (!parsed.flags.has("f") || codeOf(error) !== "ENOENT") throw error;
-              return true;
-            }
-          } else {
-            await removeFusePath(context.fs, path, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal });
-          }
-          if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);
-          return true;
-        };
-        return await eachOperand(context, operands, async operand => { await remove(operand); });
-      } finally { if (answers) await answers.return(undefined); }
-    }),
+    createRmCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
     define("rmdir", async context => {
       const args = getCommandArguments(context);
       const operands: ShellValue[] = [];

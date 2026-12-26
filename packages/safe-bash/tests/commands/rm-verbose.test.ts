@@ -3,15 +3,17 @@ import { mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath } from "@poe
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import { agentCommands } from "../../src/plugins/index.js";
+import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 import { fixture, run } from "./helpers.js";
 
+const commands = filesystemCommands().filter(command => command.name === "rm");
+
 test("rm -rv reports removed children before their directory", async context => {
-  const fs = await fixture();
-  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
+  const fs = await fixture({ "d/f": "" });
+  const shell = new Shell({ fs: fs, cwd: "/work" }).register(commands[0]!);
   context.after(() => shell.dispose());
-  const result = await shell.exec("mkdir d; touch d/f; rm -rv d");
+  const result = await shell.exec("rm -rv d");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "removed 'd/f'\nremoved directory 'd'\n");
@@ -22,7 +24,7 @@ for (const operand of ["d", "./d", "d/", "/work/d"]) {
   test(`rm --recursive --verbose preserves operand spelling ${operand}`, async () => {
     const fs = await fixture({ "d/nested/f": "contents", "keep/f": "retained" });
     await symlinkFusePath(fs, "../keep", "/work/d/link");
-    const result = await run("rm", ["--recursive", "--verbose", operand], { fs });
+    const result = await run("rm", ["--recursive", "--verbose", operand], { fs, commands });
     const prefix = operand.endsWith("/") ? operand : `${operand}/`;
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -42,10 +44,10 @@ for (const operand of ["d", "./d", "d/", "/work/d"]) {
 test("rm -dv labels empty directories and rm -fv does not report missing operands", async () => {
   const fs = await fixture({ file: "" });
   await mkdirFusePath(fs, "/work/empty");
-  const directory = await run("rm", ["-dv", "empty"], { fs });
+  const directory = await run("rm", ["-dv", "empty"], { fs, commands });
   assert.equal(directory.exitCode, 0, directory.stderr);
   assert.equal(directory.stdout, "removed directory 'empty'\n");
-  const files = await run("rm", ["-fv", "missing", "file"], { fs });
+  const files = await run("rm", ["-fv", "missing", "file"], { fs, commands });
   assert.equal(files.exitCode, 0, files.stderr);
   assert.equal(files.stderr, "");
   assert.equal(files.stdout, "removed 'file'\n");
@@ -58,7 +60,7 @@ test("rm -rv reports completed removals but not a failed file or its parent", as
     if (new TextDecoder().decode(name) === "f") throw new FsError("EACCES", { path: "/work/d/f" });
     return unlink(parent, name, options);
   };
-  const result = await run("rm", ["-rv", "first", "d"], { fs });
+  const result = await run("rm", ["-rv", "first", "d"], { fs, commands });
   assert.equal(result.exitCode, 1);
   assert.notEqual(result.stderr, "");
   assert.equal(result.stdout, "removed 'first'\n");
@@ -73,7 +75,7 @@ test("rm -rfv does not report a directory that disappears before removal", async
     await rmdir(...args);
     throw new FsError("ENOENT", { path: "/work/d" });
   };
-  const result = await run("rm", ["-rfv", "d"], { fs });
+  const result = await run("rm", ["-rfv", "d"], { fs, commands });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");

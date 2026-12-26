@@ -111,3 +111,38 @@ test("BSD ncal keeps clustered week flags without consuming following options", 
     assert.deepEqual(clustered, separate);
   }
 });
+
+// BSD ncal 12.1.8 labels the full displayed week, including a final
+// Sunday-only column whose Monday belongs to the following month.
+for (const { selection, weeks } of [
+  { selection: ["1", "2021"], weeks: ["53", "1", "2", "3", "4", "5"] },
+  { selection: ["2", "2021"], weeks: ["5", "6", "7", "8", "9", ""] },
+  { selection: ["10", "2021"], weeks: ["39", "40", "41", "42", "43", "44"] },
+  { selection: ["12", "2023"], weeks: ["48", "49", "50", "51", "52", "1"] },
+  { selection: ["-M", "1", "2021"], weeks: ["53", "1", "2", "3", "4", ""] },
+  { selection: ["2", "2024"], weeks: ["5", "6", "7", "8", "9", ""] },
+]) {
+  for (const ordinal of [false, true]) {
+    test(`ncal ${ordinal ? "-j " : ""}${selection.join(" ")} labels complete week columns`, async () => {
+      const flags = ["-h", ...(ordinal ? ["-j"] : [])];
+      const result = await run([...flags, "-w", ...selection], "ncal");
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stdout.split("\n")[8], "  " + weeks.map(week => " " + week.padStart(ordinal ? 3 : 2)).join(""));
+      const plain = await run([...flags, ...selection], "ncal");
+      assert.deepEqual(result.stdout.split("\n").slice(0, 8), plain.stdout.split("\n").slice(0, 8));
+    });
+  }
+}
+
+test("ncal whole-year output retains the final Sunday week labels", async () => {
+  const result = await run(["-h", "-w", "-y", "-c", "3", "2021"], "ncal");
+  assert.equal(result.exitCode, 0);
+  const rows = result.stdout.split("\n").filter(line => /^\s+\d+(?:\s+\d+)+\s*$/.test(line));
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[0]!.trim().split(/\s+/), [
+    "53", "1", "2", "3", "4", "5", "5", "6", "7", "8", "9", "9", "10", "11", "12", "13",
+  ]);
+  assert.deepEqual(rows[3]!.trim().split(/\s+/), [
+    "39", "40", "41", "42", "43", "44", "44", "45", "46", "47", "48", "48", "49", "50", "51", "52",
+  ]);
+});

@@ -181,16 +181,6 @@ function dayOfYear(year: number, month: number, day: number, reform: number): nu
   return lengths.slice(0, month - 1).reduce((sum, length) => sum + length, day);
 }
 
-function isoWeekNumber(year: number, month: number, day: number): number {
-  const d = new Date(Date.UTC(year, month - 1, day));
-  d.setUTCFullYear(year);
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  yearStart.setUTCFullYear(d.getUTCFullYear());
-  return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-}
-
 function firstWeekDay(year: number, reform: number, iso: boolean): number {
   const january = calendarDay(year, 1, iso ? 4 : 1, reform)!;
   return january - (january + (iso ? 0 : 1)) % 7;
@@ -315,7 +305,8 @@ function renderVerticalNcalMonth(
         weekLine += " ".repeat(cellWidth + 1);
       } else {
         const wn = options.ncalMode
-          ? isoWeekNumber(year, month, colDays[colDays.length - 1]!)
+          // Use the full column's last day, even when it is outside this month.
+          ? calWeekNumber(year, firstDay + 6, -Infinity, true)
           : calWeekNumber(year, calendarDay(year, month, colDays[0]!, options.reform)!, options.reform, options.firstWeekday === 1);
         const cell = String(wn).padStart(cellWidth, " ");
         weekLine += " " + (wn === options.selectedWeek ? `\u001b[7m${cell}\u001b[0m` : cell);

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "csv-quoted",
+    "format": "csv",
+    "input": "name,note\nalice,\"hello, world\"\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":\"hello, world\"}]\n"
+  },
+  {
+    "name": "csv-multiline",
+    "format": "csv",
+    "input": "name,note\nalice,\"line1\nline2\"\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":\"line1\\nline2\"}]\n"
+  },
+  {
+    "name": "csv-typed",
+    "format": "csv",
+    "input": "name,count,ok\nalice,2,true\n",
+    "stdout": "[{\"name\":\"alice\",\"count\":2,\"ok\":true}]\n"
+  },
+  {
+    "name": "csv-crlf",
+    "format": "csv",
+    "input": "name,note\r\nalice,café\r\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":\"café\"}]\n"
+  },
+  {
+    "name": "csv-blank-cell",
+    "format": "csv",
+    "input": "name,note\nalice,\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "csv-quoted-empty",
+    "format": "csv",
+    "input": "name,note\nalice,\"\"\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "csv-null-word",
+    "format": "csv",
+    "input": "name,note\nalice,null\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "csv-space-cell",
+    "format": "csv",
+    "input": "name,note\nalice, \n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "csv-quoted-spaces",
+    "format": "csv",
+    "input": "name,note\nalice,\"  \"\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "tsv-blank-cell",
+    "format": "tsv",
+    "input": "name\tnote\nalice\t\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "tsv-quoted-empty",
+    "format": "tsv",
+    "input": "name\tnote\nalice\t\"\"\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  },
+  {
+    "name": "tsv-null-word",
+    "format": "tsv",
+    "input": "name\tnote\nalice\tnull\n",
+    "stdout": "[{\"name\":\"alice\",\"note\":null}]\n"
+  }
+]

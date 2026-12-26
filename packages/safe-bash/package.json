@@ -1345,7 +1345,7 @@
           "portable": true
         },
         "safe-bash-io-engine": {
-          "version": "0.0.121",
+          "version": "0.0.122",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
@@ -2702,16 +2702,16 @@
           "portable": true
         },
         "safe-bash-command-cp": {
-          "version": "0.0.49",
+          "version": "0.0.51",
           "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.920.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.73",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122"
           },
           "portable": true
         },
@@ -4940,7 +4940,7 @@
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.44",
     "safe-bash-command-hostname": "npm:@poe-platform/safe-bash-command-hostname@0.0.52",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.89",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.121",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.122",
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.51",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.52",
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.46",
@@ -5018,7 +5018,7 @@
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.89",
     "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.46",
     "safe-bash-command-zstd": "npm:@poe-platform/safe-bash-command-zstd@0.0.40",
-    "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.49",
+    "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.51",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.47",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.58",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.166",

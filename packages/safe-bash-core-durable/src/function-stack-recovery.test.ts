@@ -73,7 +73,7 @@ test('snapshots reject forged function stack values and ownership', async () => 
       if (mutation === 'value') value.elements[0][1] = 'forged';
       if (mutation === 'index') value.elements[0][0] = '99';
       if (mutation === 'type') value.kind = 'associative';
-      if (mutation === 'marker') value.functionStack = false;
+      if (mutation === 'marker') value.callStack = false;
       if (mutation === 'name') state.variables.forged = value;
       if (mutation === 'unassigned') value.unassigned = true;
       if (mutation === 'owner') frame.stacked = false;

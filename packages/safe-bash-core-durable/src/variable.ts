@@ -4,7 +4,7 @@ export interface ArrayVariable {
   kind: 'indexed' | 'associative';
   elements: [Value, Value][];
   unassigned?: true;
-  functionStack?: true;
+  callStack?: true;
   nullElements?: Value[];
   buckets?: number;
 }
@@ -62,7 +62,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   const array = isArrayVariable(previous) ? previous : undefined;
-  if (array?.functionStack) return;
+  if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
   let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : [];
   let index = -1;
@@ -95,7 +95,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
 
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
-  if (isArrayVariable(previous) && previous.functionStack) return;
+  if (isArrayVariable(previous) && previous.callStack) return;
   if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work);
   else Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
 }

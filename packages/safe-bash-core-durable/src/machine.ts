@@ -6286,11 +6286,19 @@ export class DurableExecution {
             const option = frame.args[index]!;
             if (option === '--') { index++; break; }
             if (indexValue(option, '-') !== 0 || option === '-') break;
-            for (const letter of sliceValue(option, 1)) {
-              if (letter === 'f') functions = true;
-              else if (letter === 'n') remove = true;
-              else if (letter !== 'p') {
-                await this.#diagnostic(joinValues(['export: ', option, ': invalid option\n'])); exitCode = 2; break;
+            const bytes = valueBytes(option); this.#patternWork(bytes.length + 1);
+            if (option === '--help') {
+              try { await this.#write(1, valueBytes('export: export [-fn] [name[=value] ...] or export -p\nPass variables to commands through their environment. Assign values with name=value, use -n to remove the export attribute, -f to select functions, and -p to list exported declarations.\n')); }
+              catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+              exitCode = 2; break;
+            }
+            for (let offset = 1; offset < bytes.length; offset++) {
+              const letter = bytes[offset];
+              if (letter === 102) functions = true;
+              else if (letter === 110) remove = true;
+              else if (letter !== 112) {
+                await this.#diagnostic(joinValues(['export: -', valueFromBytes(bytes.subarray(offset, offset + 1)), ': invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n']));
+                exitCode = 2; break;
               }
             }
             if (exitCode) break;

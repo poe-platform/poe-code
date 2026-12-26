@@ -10151,3 +10151,45 @@ passed **159 installed cases / 2,850 restarts**; its consumer was removed.
 Declaration-help build passes. Its **17-case source sweep** now runs against
 format-214 dist, with full help bodies drained through two-byte pipes. Do not
 rebuild while that sweep uses dist. Help source/tests/docs are ready to commit.
+
+Declaration help is local commit `a0e66f656173a`; its 17-case source sweep is
+running against dist. Keep dist unchanged while those processes run. Mixed-array
+publisher **52008923638**, root CI **52008923697**, Pages **52008923558** run.
+
+Export options now pass **95 focused checks**, after the 28/32 failing baseline.
+Scanning retains the first invalid byte and usage; --help writes stdout and
+returns status 2, with closed-descriptor behavior and two-byte streaming recovery.
+Source changes, the export regression, and extended help tests remain uncommitted.
+Full checks and fresh-process qualification are pending. Format stays **214**.
+
+Export options pass **15,155 full-suite tests**, lint and both typechecks. Build
+and the 17-case fresh-process sweep wait for the declaration-help sweep to finish
+using dist. Source remains uncommitted.
+
+Next native audit reproduced **12 failures / 12 tests** for `export x=(...)`.
+Current parser excludes export from its declaration operand list and rejects the
+syntax. After parser admission, scope selection must use visible bindings for
+export, including functions; new array exports must not become automatic locals.
+The separate regression is `out/durable-export-compound.test.ts`; recorded native
+results are `out/durable-export-compound-native.json`. Do not include this failing
+file in the option/help commit.
+
+Mixed-array publisher **52008923638** completed successfully as **0.0.292**;
+downloaded-artifact verification is running against remote source
+`3c44a83d3c280c0c125c75bd99e56828e282c12a`. Pages **52008923558** is finishing
+and root CI **52008923697** is still pending. The export-compound native matrix
+has been expanded to 48 recordings in `out/durable-export-compound-recorded.json`
+and its saved test; parser admission and correct scope both need implementation
+after the export option fix.
+
+Declaration help passed **17 source cases / 3,914 fresh-process restarts**.
+Delivery of local `a0e66f656173a` is running. Export-options build now runs; its
+17-case source sweep can start once build passes.
+
+Declaration help is verified on remote main as
+`7fd1241f84dd3f65e622f79c978f42b582ec94a0`. Mixed arrays **0.0.292** passed
+downloaded-artifact source/hash validation, installed tests and seven background
+scenarios; its 163-case installed recovery sweep is running.
+Export-options build passes and its **17-case source sweep** is running against
+format-214 dist. Keep dist unchanged until those processes finish. The export
+option/help source, tests, README and plan are ready for their atomic commit.

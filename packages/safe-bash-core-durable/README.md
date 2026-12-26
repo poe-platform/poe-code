@@ -591,7 +591,7 @@ run once, and their selected index survives a pause. Values in those operands
 remain literal unless an integer attribute requires arithmetic evaluation.
 `declare`, `typeset` and `local` preserve local/global bindings, array types,
 attributes and append behavior across checkpoints, including `local -g`.
-`declare --help`, `typeset --help`, `local --help` and `readonly --help`
+`declare --help`, `typeset --help`, `local --help`, `readonly --help` and `export --help`
 print usage to stdout and return status 2, including through paused pipelines.
 
 Invalid array targets fail during execution, after earlier commands have run.

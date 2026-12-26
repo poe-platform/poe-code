@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createPrintfCommand } from 'safe-bash-command-printf';
 import { CommandRegistry, DurableExecution } from './index.js';
 
-for (const builtin of ['declare', 'typeset', 'local', 'readonly']) for (const suffix of ['', ' ignored', ' 2>&-', ' 1>&-']) {
+for (const builtin of ['declare', 'typeset', 'local', 'readonly', 'export']) for (const suffix of ['', ' ignored', ' 2>&-', ' 1>&-']) {
   for (const restore of [false, true]) test(`${builtin} help${suffix}, restore=${restore}`, async () => {
     const source = `${builtin} --help${suffix}`;
     const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
@@ -23,7 +23,7 @@ for (const builtin of ['declare', 'typeset', 'local', 'readonly']) for (const su
   });
 }
 
-for (const builtin of ['declare', 'typeset', 'local', 'readonly']) test(`${builtin} help streams through restored bounded pipes`, async () => {
+for (const builtin of ['declare', 'typeset', 'local', 'readonly', 'export']) test(`${builtin} help streams through restored bounded pipes`, async () => {
   const source = `set -o pipefail; f(){ ${builtin} -p --help; }; f | while IFS= read -r line; do printf '%s\n' "$line"; done`;
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
   let execution = new DurableExecution(source, { fs, commands, limits: { maxPipelineBytes: 2 } }), writes = 0;

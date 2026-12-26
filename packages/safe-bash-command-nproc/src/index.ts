@@ -83,12 +83,21 @@ async function writeOutput(context: CommandContext, sink: ByteSink, text: string
   }
 }
 
+// Call only after validating the full decimal token. Preserve overflow for the
+// caller to clamp or reject without constructing an arbitrarily large integer.
+function parseBoundedDecimal(value: string): bigint {
+  const start = value.search(/[1-9]/);
+  if (start === -1) return 0n;
+  if (value.length - start > 20) return ULONG_MAX + 1n;
+  return BigInt(value.slice(start));
+}
+
 function parseOmpPositiveInt(raw: string | undefined): bigint | undefined {
   if (!raw) return undefined;
   const comma = raw.indexOf(",");
   const first = (comma === -1 ? raw : raw.slice(0, comma)).trim();
   if (!/^\d+$/.test(first)) return undefined;
-  const val = BigInt(first);
+  const val = parseBoundedDecimal(first);
   if (val === 0n) return undefined;
   return val > ULONG_MAX ? ULONG_MAX : val;
 }
@@ -164,7 +173,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
             await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
-          const parsed = BigInt(valStr.trim());
+          const parsed = parseBoundedDecimal(valStr.trim());
           if (parsed > ULONG_MAX) {
             await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };

@@ -8,6 +8,13 @@ async function runNproc(args: string[], env: Record<string, string> = {}, option
   const fs = createMemoryFuseFileSystem();
   const stdoutPipe = createBytePipe();
   const stderrPipe = createBytePipe();
+  const readAll = async (src: typeof stdoutPipe.readable) => {
+    const chunks: Uint8Array[] = [];
+    for await (const c of src) chunks.push(c);
+    return Buffer.concat(chunks).toString("utf8");
+  };
+  const stdout = readAll(stdoutPipe.readable);
+  const stderr = readAll(stderrPipe.readable);
   const cmd = createNprocCommand(options);
   const result = await cmd.execute({
     command: "nproc",
@@ -22,15 +29,10 @@ async function runNproc(args: string[], env: Record<string, string> = {}, option
   });
   await stdoutPipe.close();
   await stderrPipe.close();
-  const readAll = async (src: typeof stdoutPipe.readable) => {
-    const chunks: Uint8Array[] = [];
-    for await (const c of src) chunks.push(c);
-    return Buffer.concat(chunks).toString("utf8");
-  };
   return {
     exitCode: result.exitCode,
-    stdout: await readAll(stdoutPipe.readable),
-    stderr: await readAll(stderrPipe.readable),
+    stdout: await stdout,
+    stderr: await stderr,
   };
 }
 
@@ -151,6 +153,58 @@ test("nproc requires OpenMP counts to start with a digit after whitespace", asyn
   assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: "8", OMP_THREAD_LIMIT: "+2" }), {
     exitCode: 0, stdout: "8\n", stderr: "",
   });
+});
+
+test("nproc bounds decimal BigInt conversions after validating the entire token", async (t) => {
+  const bigint = t.mock.method(globalThis, "BigInt");
+  const huge = "9".repeat(65_536);
+  const zeros = "0".repeat(65_536);
+  for (const name of ["NPROC", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT"]) {
+    for (const [value, stdout] of [
+      [huge, name === "OMP_THREAD_LIMIT" ? "4\n" : "18446744073709551615\n"],
+      [huge + "x", "4\n"],
+      [zeros + "2", "2\n"],
+      [zeros, "4\n"],
+    ] as const) {
+      bigint.mock.resetCalls();
+      assert.deepEqual(await runNproc([], { [name]: value }), {
+        exitCode: 0, stdout, stderr: "",
+      });
+      assert.ok(bigint.mock.calls.every(({ arguments: [value] }) =>
+        typeof value !== "string" || value.length <= 20), `${name} converted an oversized token`);
+    }
+  }
+  for (const value of [huge, huge + "x", zeros + "2", " +" + zeros + "2 ", zeros]) {
+    for (const args of [[`--ignore=${value}`], ["--ignore", value]]) {
+      bigint.mock.resetCalls();
+      assert.deepEqual(await runNproc(args), value.startsWith("9") ? {
+        exitCode: 1, stdout: "", stderr: `nproc: invalid number: '${value}'\n`,
+      } : { exitCode: 0, stdout: value === zeros ? "4\n" : "2\n", stderr: "" });
+      assert.ok(bigint.mock.calls.every(({ arguments: [value] }) =>
+        typeof value !== "string" || value.length <= 20), "--ignore converted an oversized token");
+    }
+  }
+});
+
+test("nproc preserves unsigned-long boundaries with leading zeroes", async () => {
+  for (const value of ["18446744073709551614", "18446744073709551615", "18446744073709551616"]) {
+    for (const prefix of ["", "000"]) {
+      for (const name of ["NPROC", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT"]) {
+        assert.deepEqual(await runNproc([], { NPROC: "18446744073709551615", [name]: prefix + value }), {
+          exitCode: 0,
+          stdout: `${value === "18446744073709551616" ? "18446744073709551615" : value}\n`,
+          stderr: "",
+        });
+      }
+      assert.deepEqual(await runNproc([`--ignore=+${prefix}${value}`], { NPROC: "18446744073709551615" }),
+        value === "18446744073709551616" ? {
+          exitCode: 1, stdout: "", stderr: `nproc: invalid number: '+${prefix}${value}'\n`,
+        } : { exitCode: 0, stdout: "1\n", stderr: "" });
+    }
+  }
+  assert.deepEqual(await runNproc(["--all"], {
+    OMP_NUM_THREADS: "9".repeat(65_536), OMP_THREAD_LIMIT: "9".repeat(65_536),
+  }), { exitCode: 0, stdout: "4\n", stderr: "" });
 });
 
 // GNU coreutils v9.7 src/nproc.c usage() and src/system.h

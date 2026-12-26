@@ -1160,6 +1160,11 @@ function runPromiseReaction(
           createSubsetErrorValue("TypeError", "Promise cannot resolve to itself.", [], budget)
         );
       } else if (requiresPromiseResolution(result, budget)) {
+        // The callback has returned. Its result now owns the remaining work;
+        // restoring it must continue assimilation without invoking the callback again.
+        if (self !== undefined && continuation !== undefined)
+          trackPromiseContinuation(self, {kind: "capability", state: {promise: self, settled: true},
+            resolution: {status: "fulfilled", value: result}});
         resolve(resolvePromiseResult(result, budget, self, context));
       } else {
         resolve(allocateProducedSandboxValue(result, budget));

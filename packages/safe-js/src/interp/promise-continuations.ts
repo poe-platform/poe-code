@@ -76,6 +76,8 @@ export function linkPromiseAggregateProducer(producer: SandboxPromise, aggregate
 }
 
 export function trackPromiseContinuation(promise: SandboxPromise, continuation: PromiseContinuation): void {
+  const previous = promiseContinuations.get(promise);
+  if (previous !== undefined) releasePromiseContinuation(promise, previous);
   promiseContinuations.set(promise, continuation);
   if (continuation.kind === "reaction") {
     let results = promiseReactionResults.get(continuation.source);
@@ -88,23 +90,27 @@ export function trackPromiseContinuation(promise: SandboxPromise, continuation: 
     }
   }
   const release = () => {
-    promiseContinuations.delete(promise);
-    if (continuation.kind === "capability") delete continuation.resolution;
-    else {
-      const results = promiseReactionResults.get(continuation.source);
-      results?.delete(promise);
-      if (results?.size === 0) promiseReactionResults.delete(continuation.source);
-      if (continuation.capability !== undefined) {
-        const producers = promiseProducers.get(continuation.capability.promise);
-        producers?.delete(promise);
-        if (producers?.size === 0) promiseProducers.delete(continuation.capability.promise);
-      }
-      if (continuation.aggregate !== undefined) {
-        const producers = promiseProducers.get(continuation.aggregate);
-        producers?.delete(promise);
-        if (producers?.size === 0) promiseProducers.delete(continuation.aggregate);
-      }
-    }
+    if (promiseContinuations.get(promise) === continuation) releasePromiseContinuation(promise, continuation);
   };
   promise.promise.then(release, release);
+}
+
+function releasePromiseContinuation(promise: SandboxPromise, continuation: PromiseContinuation): void {
+  promiseContinuations.delete(promise);
+  if (continuation.kind === "capability") delete continuation.resolution;
+  else {
+    const results = promiseReactionResults.get(continuation.source);
+    results?.delete(promise);
+    if (results?.size === 0) promiseReactionResults.delete(continuation.source);
+    if (continuation.capability !== undefined) {
+      const producers = promiseProducers.get(continuation.capability.promise);
+      producers?.delete(promise);
+      if (producers?.size === 0) promiseProducers.delete(continuation.capability.promise);
+    }
+    if (continuation.aggregate !== undefined) {
+      const producers = promiseProducers.get(continuation.aggregate);
+      producers?.delete(promise);
+      if (producers?.size === 0) promiseProducers.delete(continuation.aggregate);
+    }
+  }
 }

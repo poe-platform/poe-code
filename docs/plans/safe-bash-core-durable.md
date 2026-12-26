@@ -7721,54 +7721,119 @@ Fresh-cache installation passed **146 installed tests**, seven background-recove
 scenarios and another **152 Node restarts**. Root **51899861097** and Pages
 **51899860987 passed**. No consumer pin changed.
 
-### Coprocess implementation in progress (2026-12-26)
+### Coprocess implementation verified (2026-12-26)
 
-`coproc` was rejected by the current parser. Added two failing tests in
-`src/coprocess-recovery.test.ts`: a parent/child request/reply handshake with
-**two-byte** pipes, uninterrupted and restored after every event. Both failed with
-`Unsupported compound command coproc` before implementation. Native Bash records
-`<reply:hello>\nstatus:0\n`; the suite must also verify exactly five printf
-invocations and no surviving tasks, pipes or retained endpoints.
+The parser-only work is now a complete cooperative coprocess implementation.
+Local commit **6bb4dcda7d** reached remote main as
+**417c22dd0f825f0e43bc35d69809730da02321ec**, with scoped tree equality and remote
+ancestry verified. The delivery checkout was removed. Publisher **51903663745** passed and released
+**0.0.222**. Root CI **51903663664** and Pages **51903663693** passed. The downloaded
+65-member archive matched its source revision and SHA-512 integrity:
+`12p+am0s9Vnaw0gFQBOHy6gKVU5HpTmO9NZxfYoM+scSp0Xjm0YZstfaHf3Ilku9GzrG1Lk5jebQusBbHnGQ3A==`.
+Fresh-cache installation passed **150 installed tests**, seven additional
+background-recovery scenarios, and all seven coprocess scenarios across **601
+fresh-process restarts** with **209 continuation entries**. Its consumer was removed.
 
-The uncommitted parser now retains a coprocess body and optional name word, with
-name expansion deferred to execution. Default/simple commands, quoted/expanded
-names, negation and placement as one outer pipeline stage are covered by the new
-passing `coprocess-parse.test.ts`. `display.ts` renders the new AST. Runtime,
-snapshot validation and cleanup are **not implemented yet**; do not publish these
-partial changes or run the new runtime tests until a coprocess frame is handled.
-The last verified package suite above is the committed **0.0.221** revision.
+The earlier bracket-verification documentation commit **74d5103564** reached
+remote main as **a0ec445dba**. Root **51901141225** and Pages **51901141058** passed.
 
-Implementation requirements and recorded observations:
+The initial two-byte handshake tests failed before implementation. They now pass
+both uninterrupted and restored after every event, with exactly five printf
+invocations and no surviving tasks, pipes or retained endpoints. The standalone
+package has **52 coprocess tests** and **5,101 passing package tests** at this
+revision. Lint, production/test type checks and build passed. Seven fresh-process
+scenarios passed **601 Node restarts**, including **209 host invocation recovery
+entries**, without duplicate emitted effects. The snapshot format is **157**.
 
-- Use AST frames and the existing cooperative background task/pipe scheduler.
-  Keep the pipes streaming with bounded backpressure, and expose boundaries before
-  allocation, descriptor publication, variable updates and cleanup. Persist all
-  ownership/progress; increase the checkpoint version for the new state.
-- Names are shell words and can expand (`coproc "$name" { ...; }`). Validate the
-  expanded identifier before spawning; array references or names containing spaces
-  reject without a child. A bare `coproc worker printf hi` runs command `worker`
-  under the default COPROC name. `coproc ! :` is syntax-invalid.
-- Ordinary available descriptors are **63** (parent read) and **60** (parent write).
-  Investigate occupied-slot allocation rather than assuming adjacent numbers.
-- Child scopes lose original coprocess descriptor slots. Explicit duplicates at
-  other descriptor numbers survive. Duplicating back into the original slot still
-  does not make it inheritable. Rebinding an original slot to `/dev/null` also
-  closes it in child scopes and when the coprocess is cleaned up.
-- Completion removes the named array and PID variable even if their values were
-  overwritten. A readonly array survives and emits `cannot unset: readonly
-  variable`; a readonly PID variable is removed. Explicit duplicate descriptors
-  survive cleanup. Preserve native timing and scope ownership.
-- Nameref launch binds the referenced array. Local bindings restore on function
-  return. Existing binding/nameref, special-variable refresh and local-write logic
-  must apply. Array-readonly launch still creates the child and pipes but skips
-  PID assignment; PID-readonly launch creates the array and leaves the old PID
-  value until cleanup.
-- Further cases needed: simultaneous named coprocesses/warnings, early exit,
-  cancellation/signals, descriptor moves/close/reopen, pipelines and nested child
-  scopes, read-only/nameref failures, startup/cleanup tampering and cumulative
-  budgets. Do not approximate these with sequential buffers or detached promises.
+Implementation and verified behavior:
 
-Native evidence is temporarily in `out/durable-coproc-{first,ownership,binding,errors}-reference.json`.
-The parser/display changes are uncommitted; no runtime fields have changed yet.
-The package remains standalone. Continue implementing/testing through at least
-**2026-12-28 04:51:24 UTC**; the 96-hour goal remains active.
+- AST frames retain name expansion, allocation, empty-array creation, each
+  descriptor element, PID assignment and cleanup phases. The child runs through
+  the existing background scheduler over two bounded streaming pipes.
+- Boundaries precede allocation, descriptor-array changes, PID publication and
+  cleanup. Trapped signals wait for publication/cleanup to finish; termination
+  can unwind startup. The nested PID-binding substitution uses the correct saved
+  environment when validating its ancestor frame.
+- Descriptors normally use 63/60, use available high slots when occupied, and
+  retain newly allocated slots above 63 when all lower slots are occupied.
+  Explicit duplicates survive automatic cleanup. Original slot numbers close
+  even after rebinding. Subshells/external commands close original slots;
+  command substitutions preserve them for shell builtins.
+- A second coprocess warns and takes over automatic cleanup. The previous slots
+  become ordinary inherited descriptors and its variables remain. Replacement
+  inside command substitution changes only that substitution's ownership.
+- Names expand; invalid identifiers reject before spawning. A simple command
+  following `coproc worker` still invokes command `worker` under default COPROC.
+  A function cannot use bare `coproc` as its unbraced body, matching Bash.
+- Recorded cases cover named/default commands, nested pipelines, EOF, SIGPIPE,
+  termination, EXIT traps, readonly names/PIDs, nameref names and PIDs, local
+  restoration, rebound slots, declaration/keyword lookup, replacement and
+  nested ownership. Malformed startup records and endpoint counts reject.
+- PID nameref command substitutions retain the original virtual child identity.
+  Native Bash was observed to corrupt its published PID in this case, making
+  `wait "$!"` reject it as not a child. The durable core deliberately retains
+  stable, waitable task ownership; its regression verifies successful wait and
+  cleanup instead of reproducing that native bookkeeping bug.
+
+Fresh-process checks covered request/reply, a pipeline inside the child,
+duplicated output after completion, replacement inside substitution, wait after
+TERM, a PID-reference substitution and trapped replacement during publication.
+Every process starts with fresh commands/filesystem and restores JSON state;
+started command continuations are reconciled explicitly. Restoring with larger
+limits does not raise the original budgets.
+
+Temporary validation helpers are `out/durable-coprocess-fresh.mjs` and
+`out/durable-current-artifact.py`. The downloaded artifact passed the installed coprocess/nameref/process-substitution
+cases and all seven fresh-process scenarios above.
+No Safe Bash consumer pins changed.
+
+### Self-referencing local reads verified
+
+Further comparison exposed a pre-existing scope bug that can hide a published
+coprocess array: a self-referencing local nameref read the nearest outer local
+instead of the global binding. Six recorded regressions in
+`src/nameref-global-read.test.ts` failed first. The correction chooses
+the original global binding, including pending explicit global writes, and uses
+global nameref attributes for explicit global array declarations. Existing
+visible-array append behavior remains unchanged. **284 focused tests**, **5,107 package tests**, lint, both type checks and build
+passed. Six scenarios passed **289 fresh-process restarts**. Local commit
+**906343e5b5** reached remote main as **db6ced7687c7545a16793f47eccdcd84c5f67c82**,
+with scoped tree equality and ancestry verified; the delivery checkout was
+removed. Publisher **51904506421**, root **51904506416**, and Pages
+**51904506334** passed. Release **0.0.223** was downloaded, its 65-member archive
+and source revision verified, and its SHA-512 integrity matched:
+`aTMCia3g3h2vOcq8Y8I3x0gAiGnwUlS31d3w/xft0XX6OzyP0bXkOHiK2UAIl68mz6P1TdSsIRFIiS7lDV8HSw==`.
+Fresh-cache installation passed **91 installed tests** and seven additional
+background-recovery scenarios, plus six scenarios across **289 fresh-process
+restarts** against the downloaded artifact. Its temporary consumer was removed.
+Snapshot format remains **157**.
+
+### Follow-up in progress: self-referencing local writes
+
+The corresponding native comparison reproduced ten failures across scalar
+assignment/append, `read`, `for`, arithmetic, indexed assignment, array
+replacement, `read -a`, and `mapfile`. Unset already matched.
+`nameref-global-write.test.ts` now has **25 recorded cases**, including missing
+globals, pending explicit global writes, readonly/integer attributes, subshell
+and substitution isolation, automatic exports, and ordinary for-loop namerefs
+which retarget the reference rather than assigning through it. Each restores
+after every event and verifies output, status, diagnostic content and retired
+host invocations. Writes select the original global binding and preserve pending
+global metadata instead of overwriting an outer function's saved local.
+
+The broader suite exposed bulk-array side effects introduced during this fix;
+`read -a` and `mapfile` must retain the existing `OPTIND` scan and cached
+`GLOBIGNORE` patterns. Those regressions now pass. **5,132 package tests**, lint,
+both type checks and build passed. Seven scenarios passed **345 fresh-process
+restarts**, including isolated writes and pending global destinations.
+Snapshot format remains **157**.
+
+A further **288 native comparisons** reproduced separate remaining gaps in
+self-referencing subscript arithmetic, scalar assignments through `declare -g`
+onto existing arrays, and the missing host variable-assignment capability for
+external `printf -v`. The concrete sources and native results are temporarily
+in `out/durable-global-write-audit.json`; take these as the next validated tasks.
+Do not count these remaining cases as implemented.
+
+Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
+The 96-hour goal remains active; do not mark it complete.

@@ -5395,13 +5395,21 @@ fn compute_df_vfs_usage(
     mount_targets: &[&str],
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
-) -> (u64, u64) {
+) -> Result<(u64, u64), String> {
     let mut used_bytes: u64 = 4096;
     let mut used_inodes: u64 = 1;
+    if root_path == "/tmp" {
+        match operand_stat(fs, budget, root_path, true) {
+            // The synthetic mount exists even before its directory is created.
+            Err(error) if error.starts_with("ENOENT:") => return Ok((used_bytes, used_inodes)),
+            Err(error) => return Err(error),
+            Ok(_) => {}
+        }
+    }
     let mut queue = std::collections::VecDeque::new();
     queue.push_back(root_path.to_string());
     while let Some(cur) = queue.pop_front() {
-        let mut entries = directory_entries(fs, budget, &cur).unwrap_or_default();
+        let mut entries = directory_entries(fs, budget, &cur)?;
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         for entry in entries {
             let name = bytes_to_stream_string(&entry.name);
@@ -5413,19 +5421,17 @@ fn compute_df_vfs_usage(
             if mount_targets.contains(&child.as_str()) {
                 continue;
             }
+            let st = operand_stat(fs, budget, &child, false)?.metadata;
             used_inodes += 1;
-            if let Ok(entry) = operand_stat(fs, budget, &child, false) {
-                let st = entry.metadata;
-                if st.kind == VfsEntryKind::Directory {
-                    used_bytes += 4096;
-                    queue.push_back(child);
-                } else {
-                    used_bytes += st.size;
-                }
+            if st.kind == VfsEntryKind::Directory {
+                used_bytes += 4096;
+                queue.push_back(child);
+            } else {
+                used_bytes += st.size;
             }
         }
     }
-    (used_bytes, used_inodes)
+    Ok((used_bytes, used_inodes))
 }
 
 fn cmd_df(
@@ -5780,10 +5786,15 @@ fn cmd_df(
     let ((root_used_b, root_used_i), (tmp_used_b, tmp_used_i)) = if active_fields.iter().any(|field| {
         matches!(field.as_str(), "used" | "avail" | "pcent" | "iused" | "iavail" | "ipcent")
     }) {
-        (
-            compute_df_vfs_usage("/", &mount_targets, fs, budget),
-            compute_df_vfs_usage("/tmp", &mount_targets, fs, budget),
-        )
+        let root = match compute_df_vfs_usage("/", &mount_targets, fs, budget) {
+            Ok(usage) => usage,
+            Err(error) => return err_out(&format!("df: {error}\n"), 1),
+        };
+        let tmp = match compute_df_vfs_usage("/tmp", &mount_targets, fs, budget) {
+            Ok(usage) => usage,
+            Err(error) => return err_out(&format!("df: {error}\n"), 1),
+        };
+        (root, tmp)
     } else {
         // Static columns (including totals) never display these usage counters.
         ((0, 0), (0, 0))

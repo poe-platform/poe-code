@@ -743,7 +743,10 @@ An invalid signal operand produces a byte-preserving diagnostic and status one;
 valid operands in the same `trap` command are still applied. That failure follows
 ordinary errexit and EXIT handling, including when the command installs EXIT.
 
-Caught signals wait for a running host command to settle. Ignored signals and
+Caught signals wait for a running host command to settle. Once a child body has
+exited, pending caught signals cannot restart its handlers during resource
+cleanup, including after restore. Default termination still works at cleanup
+boundaries. Ignored signals and
 default termination can be processed at its invocation or I/O boundaries,
 including when a caught signal is already deferred. The
 `signal` event names its disposition: `trap`, `ignore`, or `exit`.

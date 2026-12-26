@@ -456,7 +456,6 @@ function indexHeapContainers(snapshot: DumpableSnapshot): Pick<DumpState, "heapI
       ownSerializableSymbolKeys(value).length > 0 ||
       isSandboxBox(value) ||
       isSandboxRegExpIterator(value) ||
-      (isSandboxRegex(value) && hasCustomRegexProperties(value)) ||
       isSandboxDate(value) ||
       isNumericTypedArray(value) ||
       isSandboxArrayBuffer(value) ||
@@ -490,6 +489,8 @@ function collectContainerStats(
     const { value, depth } = frame;
     if (frame.exiting) {
       ancestors.delete(value as object);
+      // A cycle may require heap storage after this object's children were queued.
+      if (stats.get(value as object)?.expanded === false) pending.push({ value, depth });
       continue;
     }
     if (typeof value === "symbol") { reached?.(value, depth); continue; }
@@ -510,7 +511,9 @@ function collectContainerStats(
       reached?.(value, depth);
     }
 
-    if (frame.forceHeap && !stat.forceHeap) {
+    if (!stat.forceHeap && (frame.forceHeap || (isSandboxRegex(value) &&
+        (hasCustomRegexProperties(value) || !Number.isSafeInteger(value.lastIndex) ||
+          (typeof value.lastIndex === "number" && value.lastIndex < 0) || Object.is(value.lastIndex, -0))))) {
       stat.forceHeap = true;
       stat.expanded = false;
     }

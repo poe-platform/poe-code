@@ -10,6 +10,8 @@ import { declareHostOperation } from "../interp/host-bridge.js";
 import { decodeReplayData, encodeReplayData } from "./replay-data.js";
 import { restore } from "./restore.js";
 import { serialize } from "./serialize.js";
+import { serializeSafeJSSnapshot } from "./dump-format.js";
+import { hashSource } from "../parse/hash.js";
 
 function roundTrip(graph: SandboxObject, format: "snapshot" | "replay" | "clone" | "host"): SandboxObject {
   if (format === "clone") return cloneSandboxValue(graph) as SandboxObject;
@@ -46,6 +48,44 @@ describe.each(["snapshot", "replay", "clone", "host"] as const)("RegExp cursor %
 });
 
 describe("RegExp cursor boundaries", () => {
+  it.each([false, true])("preserves cursor-cycle sibling data with regex first=%s", regexFirst => {
+    const source = "return 0;";
+    const regex = createSandboxRegex("a", "g");
+    const sibling = { missing: undefined, zero: -0 };
+    let graph = regexFirst ? { regex, sibling } : { sibling, regex };
+    regex.lastIndex = graph;
+    const expected = encodeReplayData(graph);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const wire = JSON.parse(serializeSafeJSSnapshot({
+        sourceHash: hashSource(source), currentAstNodeId: 1,
+        scopeChain: [{ id: "module", bindings: { graph } }],
+        callStack: [], pendingPromises: [], moduleBindings: {}
+      }));
+      const restored = restore(wire, { source }).currentScope.lookup("graph").value;
+      expect(encodeReplayData(restored)).toEqual(expected);
+      graph = restored as typeof graph;
+    }
+  });
+
+  it.each([undefined, null, "2", false, Number.NaN, Infinity, -Infinity, -0, 1.5, -1, { position: 2 }])(
+    "preserves an unaliased cursor %s in a public dump scope", cursor => {
+      const source = "return 0;";
+      let regex = createSandboxRegex("a", "g");
+      regex.lastIndex = cursor;
+      const expected = encodeReplayData(regex);
+      for (let cycle = 0; cycle < 2; cycle++) {
+        const wire = JSON.parse(serializeSafeJSSnapshot({
+          sourceHash: hashSource(source), currentAstNodeId: 1,
+          scopeChain: [{ id: "module", bindings: { regex } }],
+          callStack: [], pendingPromises: [], moduleBindings: {}
+        }));
+        const restored = restore(wire, { source }).currentScope.lookup("regex").value;
+        expect(encodeReplayData(restored)).toEqual(expected);
+        regex = restored as typeof regex;
+      }
+    }
+  );
+
   it.each([false, true])("guards standalone clone compilation with unowned scope=%s", async unowned => {
     const budget = new Budget({ maxSteps: 1 });
     const globals = createMiscGlobals({ budget });

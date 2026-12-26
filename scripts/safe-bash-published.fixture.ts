@@ -27,13 +27,13 @@ export function publishedEntry(name: string, route = ".", condition = "browser")
       if (!pattern.includes("*")) continue;
       const [prefix, suffix] = pattern.split("*");
       if (route.startsWith(prefix!) && route.endsWith(suffix!)) {
-        const selected = selectConditionalTarget(value, new Set([condition, "import", "default"]));
+        const selected = selectConditionalTarget(value, new Set([condition, ...(condition === "node" ? [] : ["browser"]), "import", "default"]));
         target = typeof selected === "string" ? selected.replace("*", route.slice(prefix!.length, route.length - suffix!.length)) : selected;
         break;
       }
     }
   }
-  const selected = selectConditionalTarget(target, new Set([condition, "import", "default"]));
+  const selected = selectConditionalTarget(target, new Set([condition, ...(condition === "node" ? [] : ["browser"]), "import", "default"]));
   if (typeof selected !== "string") throw new Error(`Unavailable ${condition} export: ${name} ${route}`);
   const filename = path.resolve(directory, selected);
   if (!existsSync(filename)) throw new Error(`Missing published export: ${filename}`);

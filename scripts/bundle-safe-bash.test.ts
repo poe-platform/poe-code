@@ -36,7 +36,7 @@ it("exposes the complete default shell under browser conditions without Node bui
 
 it("provides every declared browser and workerd output", () => {
   for (const condition of ["browser", "workerd"]) for (const [route, target] of Object.entries(manifest.exports)) {
-    const selected = selectConditionalTarget(target, new Set([condition, "import", "default"]));
+    const selected = selectConditionalTarget(target, new Set([condition, "browser", "import", "default"]));
     if (typeof selected === "string" && !route.includes("*")) expect(publishedEntry(manifest.name, route, condition)).toContain("/dist/");
   }
 });
@@ -159,7 +159,7 @@ let coreIdentity: boolean;
 
 it.each(commandFactories.map(([command, factory], index) => [command, factory, index] as const))("shares the public %s command factory across portable root and subpath entries", async (command, _factory, index) => {
   const manifest = JSON.parse(await readFile(path.join(root, "packages/safe-bash/package.json"), "utf8"));
-  expect(manifest.exports[`./commands/${command}`]?.browser).toBe(manifest.exports[`./commands/${command}`]?.workerd);
+  expect(publishedEntry(manifest.name, `./commands/${command}`, "workerd")).toBe(publishedEntry(manifest.name, `./commands/${command}`, "browser"));
   expect(publishedEntry(manifest.name, `./commands/${command}`)).toContain("/dist/");
   expect(factoryIdentity[index]).toBe(true);
 });

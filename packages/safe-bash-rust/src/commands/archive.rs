@@ -9267,7 +9267,15 @@ pub(super) fn cmd_zip(
                 } else {
                     "updating: "
                 });
-                super::fs::write_display_name(&mut progress, zip_public_text(name), false);
+                for character in crate::vfs::host_text(zip_public_text(name)).chars() {
+                    if character >= '\u{a0}' {
+                        progress.push(character);
+                    } else {
+                        super::fs::write_display_name(
+                            &mut progress, character.encode_utf8(&mut [0; 4]), false,
+                        );
+                    }
+                }
                 if store_failed {
                     progress.push_str(if verbose && size != 0 { " \n" } else { "\n" });
                     return false;

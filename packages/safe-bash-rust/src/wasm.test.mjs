@@ -3023,7 +3023,7 @@ test("zip -m keeps protected inputs after publication and removes writable sourc
 
 test("ZIP progress reports entry updates, encoded sizes and move warnings in order",async () => {
   const {Shell, archiveCommands} = await import("@poe-platform/safe-bash");
-  const reference = createMemoryFuseFileSystem(), js = new Shell({fs:reference,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/"});
+  const reference = createMemoryFuseFileSystem(), js = new Shell({fs:reference,cwd:"/"}).use(archiveCommands()), rust = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     const run = async (sh,fs) => {
       await mkdirFusePath(fs, "/keep"); await writeFuseFile(fs, "/keep/file",Uint8Array.of(1)); await setattrFusePath(fs, "/keep",{mode:0o500});

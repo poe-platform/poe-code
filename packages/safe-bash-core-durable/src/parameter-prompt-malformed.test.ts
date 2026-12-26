@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createPrintfCommand } from 'safe-bash-command-printf';
+import { DurableExecution, CommandRegistry } from './index.js';
+// Recorded Bash results omit invocation-specific diagnostic prefixes.
+const cases = [
+  {"source": "a=hello; x='${a@Q'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 64, 81, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a@Q: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:1'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 49, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:1: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:1:2'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 49, 58, 50, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:1:2: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a/x/y'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 47, 120, 47, 121, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a/x/y: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a//x/y'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 47, 47, 120, 47, 121, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a//x/y: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a#x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 35, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a#x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a##x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 35, 35, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a##x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a%x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 37, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a%x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a%%x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 37, 37, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a%%x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a^x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 94, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a^x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a,x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 44, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a,x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a[1]'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 91, 49, 93, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a[1]: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a[1]:-x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 91, 49, 93, 58, 45, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a[1]:-x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-\"x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 34, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:-\"x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-'\\''x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 39, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:-'x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-${b'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 36, 123, 98, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:-${b: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-$((1'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 36, 40, 40, 49, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:-$((1: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-`printf x'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 96, 112, 114, 105, 110, 116, 102, 32, 120, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:-`printf x: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${!a'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 33, 97, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${!a: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${#a'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 35, 97, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${#a: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='$(printf side >&2)${a@Q'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 36, 123, 97, 64, 81, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "side$(printf side >&2)${a@Q: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:=side}${b/x/y'; printf '<%s>:%s' \"${x@P}\" \"$a\"; printf after", "stdout": [60, 36, 123, 97, 58, 61, 115, 105, 100, 101, 125, 36, 123, 98, 47, 120, 47, 121, 62, 58, 104, 101, 108, 108, 111, 97, 102, 116, 101, 114], "stderr": "${a:=side}${b/x/y: bad substitution\n", "status": 0},
+
+  {"source": "a=hello; x='${a@Q$(printf side >&2)'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 97, 64, 81, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 62, 58, 97, 102, 116, 101, 114], "stderr": "${a@Q$(printf side >&2): bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:$(printf side >&2)'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 97, 58, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 62, 58, 97, 102, 116, 101, 114], "stderr": "${a:$(printf side >&2): bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a/x/$(printf side >&2)'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 97, 47, 120, 47, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 62, 58, 97, 102, 116, 101, 114], "stderr": "${a/x/$(printf side >&2): bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a:-\"$(printf side >&2)'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 97, 58, 45, 34, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 62, 58, 97, 102, 116, 101, 114], "stderr": "${a:-\"$(printf side >&2): bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${a/@(x/y}'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 104, 101, 108, 108, 111, 62, 58, 97, 102, 116, 101, 114], "stderr": "", "status": 0},
+  {"source": "a=hello; x='$(printf side >&2)${a:-\"unterminated'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 36, 123, 97, 58, 45, 34, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 62, 58, 97, 102, 116, 101, 114], "stderr": "side$(printf side >&2)${a:-\"unterminated: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='$(printf side >&2)${a/x/\"unterminated'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 40, 112, 114, 105, 110, 116, 102, 32, 115, 105, 100, 101, 32, 62, 38, 50, 41, 36, 123, 97, 47, 120, 47, 34, 117, 110, 116, 101, 114, 109, 105, 110, 97, 116, 101, 100, 62, 58, 97, 102, 116, 101, 114], "stderr": "side$(printf side >&2)${a/x/\"unterminated: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@Q'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 81, 62, 58, 99, 104, 97, 110, 103, 101, 100, 97, 102, 116, 101, 114], "stderr": "${b:=changed}${a@Q: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:1'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 49, 62, 58, 99, 104, 97, 110, 103, 101, 100, 97, 102, 116, 101, 114], "stderr": "${b:=changed}${a:1: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a/x/y'; printf '<%s>:%s' \"${x@P}\" \"$b\"; printf after", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 47, 120, 47, 121, 62, 58, 99, 104, 97, 110, 103, 101, 100, 97, 102, 116, 101, 114], "stderr": "${b:=changed}${a/x/y: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@P'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 80, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@P: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@A'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 65, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@A: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@a'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 97, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@a: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@K'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 75, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@K: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@k'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 107, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@k: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@E'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 69, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@E: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@U'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 85, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@U: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@u'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 117, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@u: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@L'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 76, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@L: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a@z'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 64, 122, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a@z: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:1'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 49, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:1: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:1:2'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 49, 58, 50, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:1:2: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a/e/X'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 47, 101, 47, 88, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a/e/X: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a//e/X'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 47, 47, 101, 47, 88, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a//e/X: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a/#h/X'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 47, 35, 104, 47, 88, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a/#h/X: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a/%o/X'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 47, 37, 111, 47, 88, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a/%o/X: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a-fallback'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 45, 102, 97, 108, 108, 98, 97, 99, 107, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a-fallback: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:-fallback'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 45, 102, 97, 108, 108, 98, 97, 99, 107, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:-fallback: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a=value'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 61, 118, 97, 108, 117, 101, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a=value: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:=value'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 61, 118, 97, 108, 117, 101, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:=value: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a?error'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 63, 101, 114, 114, 111, 114, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a?error: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:?error'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 63, 101, 114, 114, 111, 114, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:?error: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a+other'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 43, 111, 116, 104, 101, 114, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a+other: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a:+other'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 58, 43, 111, 116, 104, 101, 114, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a:+other: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a#h'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 35, 104, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a#h: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a##h'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 35, 35, 104, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a##h: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a%o'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 37, 111, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a%o: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a%%o'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 37, 37, 111, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a%%o: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a^h'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 94, 104, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a^h: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a^^h'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 94, 94, 104, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a^^h: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a,H'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 44, 72, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a,H: bad substitution\n", "status": 0},
+  {"source": "a=hello; x='${b:=changed}${a,,H'; printf '<%s>:%s' \"${x@P}\" \"$b\"", "stdout": [60, 36, 123, 98, 58, 61, 99, 104, 97, 110, 103, 101, 100, 125, 36, 123, 97, 44, 44, 72, 62, 58, 99, 104, 97, 110, 103, 101, 100], "stderr": "${b:=changed}${a,,H: bad substitution\n", "status": 0},
+];
+for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`malformed prompt operand ${index}, restore=${restore}`, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  try {
+    let execution = new DurableExecution(fixture.source, { fs, commands });
+    for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(Array.from(execution.result.stdout), fixture.stdout);
+    assert.equal(new TextDecoder().decode(execution.result.stderr), fixture.stderr);
+    assert.equal(execution.result.exitCode, fixture.status);
+  } finally { await fs.destroy(); }
+});
+
+const byteCases = [
+  {"source": "x=$'${a@Q\\xff'; printf '%s' \"${x@P}\"", "stdout": [36, 123, 97, 64, 81, 255], "stderr": [36, 123, 97, 64, 81, 255, 58, 32, 98, 97, 100, 32, 115, 117, 98, 115, 116, 105, 116, 117, 116, 105, 111, 110, 10], "status": 0},
+  {"source": "x=$'${a:1\\xff'; printf '%s' \"${x@P}\"", "stdout": [36, 123, 97, 58, 49, 255], "stderr": [36, 123, 97, 58, 49, 255, 58, 32, 98, 97, 100, 32, 115, 117, 98, 115, 116, 105, 116, 117, 116, 105, 111, 110, 10], "status": 0},
+  {"source": "x=$'${a/x/y\\xff'; printf '%s' \"${x@P}\"", "stdout": [36, 123, 97, 47, 120, 47, 121, 255], "stderr": [36, 123, 97, 47, 120, 47, 121, 255, 58, 32, 98, 97, 100, 32, 115, 117, 98, 115, 116, 105, 116, 117, 116, 105, 111, 110, 10], "status": 0},
+];
+for (const fixture of byteCases) test(`malformed prompt retains diagnostic bytes: ${fixture.source}`, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  try {
+    let execution = new DurableExecution(fixture.source, { fs, commands });
+    for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(Array.from(execution.result.stdout), fixture.stdout);
+    assert.deepEqual(Array.from(execution.result.stderr), fixture.stderr);
+    assert.equal(execution.result.exitCode, fixture.status);
+  } finally { await fs.destroy(); }
+});

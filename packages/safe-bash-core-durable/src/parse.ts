@@ -563,6 +563,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (last?.kind === "text" && last.quoted === quoted) last.value += value;
       else parts.push({ kind: "text", value, quoted });
     }
+    function unclosedParameter(message: string, operands: Word[]): void {
+      if (!expandingPrompt) syntax(message);
+      const pending = [...operands], warnings: Value[] = [];
+      while (pending.length) for (const part of pending.pop()!.parts) {
+        if (part.kind === 'substitution' && part.warning) warnings.push(part.warning, '\n');
+        if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') pending.push(part.word);
+      }
+      parts.push({ kind: 'bad-substitution', source: input, quoted: true,
+        ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : {}) });
+      position = source.length;
+    }
     function badParameter(begin: number): void {
       const quoted = here || quote !== undefined || parameterQuote === true;
       word(depth + 1, caseWord, quoted, false, false, quoted ? 'double' : undefined, decodedContinuations, expandedReference);
@@ -858,9 +869,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               const transform = source[position];
               if (indirect && !identifier(name) && transform === '}') { badParameter(dollar); continue; }
               const valid = (transform === 'P' || transform === 'Q' || transform === 'E' || transform === 'U' || transform === 'u' || transform === 'L' || transform === 'a' || transform === 'A' || transform === 'K' || transform === 'k') && source[advance(position + 1)] === '}';
+              const operand = valid ? null : word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
               if (valid) position = advance(position + 1);
-              else word(depth + 1, caseWord, here || quote !== undefined || parameterQuote === true, false, false, quote === '"' ? 'double' : undefined, decodedContinuations, expandedReference);
-              if (source[position] !== '}') syntax('Unclosed parameter transform');
+              if (source[position] !== '}') { unclosedParameter('Unclosed parameter transform', operand ? [operand] : []); continue; }
               position++;
               parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: valid ? `@${transform}` : '@invalid',
                 ...(!valid ? { invalidTransform: joinValues(source.slice(dollar, position)) } : {}), colon: false,
@@ -878,7 +889,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
                 position++;
                 indices.push({ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'length', undefined, new Set(), expandedReference) });
               }
-              if (source[position] !== '}') syntax('Unclosed substring expansion');
+              if (source[position] !== '}') { unclosedParameter('Unclosed substring expansion', [{ parts: indices, assignment: null, plain: null }]); continue; }
               position++;
               parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: indices, assignment: null, plain: null } });
@@ -898,7 +909,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
                 position++;
                 pattern.parts.push(...word(depth + 1, caseWord, false, false, false, context === 'here' ? 'here' : undefined, decodedContinuations, expandedReference).parts);
               }
-              if (source[position] !== '}') syntax('Unclosed parameter replacement');
+              if (source[position] !== '}') { unclosedParameter('Unclosed parameter replacement', [pattern]); continue; }
               position++;
               parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
@@ -919,17 +930,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
             const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
               context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations, expandedReference);
-            if (source[position] !== '}') {
-              if (!expandingPrompt) syntax('Unclosed parameter expansion');
-              const pending = [fallback], warnings: Value[] = [];
-              while (pending.length) for (const part of pending.pop()!.parts) {
-                if (part.kind === 'substitution' && part.warning) warnings.push(part.warning, '\n');
-                if (part.kind === 'parameter' || part.kind === 'arithmetic' || part.kind === 'arithmetic-subscript') pending.push(part.word);
-              }
-              parts.push({ kind: 'bad-substitution', source: input, quoted: true,
-                ...(warnings.length ? { diagnostic: joinValues([...warnings, input, ': bad substitution']) } : {}) });
-              position = source.length; continue;
-            }
+            if (source[position] !== '}') { unclosedParameter('Unclosed parameter expansion', [fallback]); continue; }
             position++;
             parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
             if (quote === '"') quotedContent = true;
@@ -989,7 +990,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
-    if (quote !== undefined && quotedUnit !== 'translation') syntax("Unclosed quote");
+    if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote");
     if (patternParentheses) syntax('Unclosed extended pattern');
     if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);

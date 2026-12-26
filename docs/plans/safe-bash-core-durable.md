@@ -9294,3 +9294,38 @@ found eight remaining malformed prompt failures among 22 cases (transforms,
 slices, replacements and unmatched double quotes), saved under
 `out/durable-prompt-malformed-next-native.json` and its probe result. These
 are separate from format 192 and need failing tests before implementation.
+
+Format-191 artifact qualification completed: **170 fresh-process scenarios /
+4,900 restarts** passed, alongside its 201 installed tests and seven background
+scenarios. The downloaded consumer has been removed. Format-192 source restart
+qualification exposed a scratch expectation retaining `/dev/stdin: command
+substitution: line 3:`; the recorded-prefix normalization was corrected, its
+15 completed cases retained, and the remaining partition restarted. Runtime
+code did not change for that correction. Local format-192 commit is
+`fde708d4efdd5`; remote delivery awaits the restart matrix.
+
+Format **193** is in progress for the remaining malformed prompt operands.
+Its unified unclosed-operand handling covers transforms, slices, replacement
+patterns/values and unmatched double quotes, retaining prior effects and
+skipping unevaluated malformed operands. The full suite passed **10,483 tests**;
+three further raw-byte fixtures passed in the focused **67-test** file.
+Do not rebuild dist yet: the format-192 restart matrix uses that completed
+runtime. Source is format 193, dist is format 192. Nested invalid shell command
+substitutions (`$(if)`) are separately captured in the next native probes;
+they are not fixed by this parser change.
+
+Format-193 review expanded the native operator matrix and byte diagnostics:
+**131 focused tests** pass. Its maintained build completed with a separate
+`--outDir` under `out/durable-prompt-malformed-runtime`, leaving format-192
+dist intact. The **134-case** source fresh-process matrix is running against
+that separate runtime; final lint/typechecks are running after the test-only
+additions. Format-192 source recovery continues independently.
+
+Format-193 final lint and both typechecks passed after the 131-test focused
+matrix. Its independent build passed; both version-specific fresh-process
+matrices continue. Additional read-only native probes for malformed shell
+commands inside prompt substitutions are in
+`out/durable-prompt-command-syntax-native.json`. Bash diagnoses the outer
+substitution parse and its deferred child separately; prior complete input
+lines inside the child can still execute. Preserve that distinction in the
+next implementation, including malformed quotes, raw bytes and nested scopes.

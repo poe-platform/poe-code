@@ -17,6 +17,8 @@ export interface PdfFontSelection {
   /** One-based inclusive page bounds. Fonts come from page and appearance resources. */
   readonly firstPage?: number;
   readonly lastPage?: number;
+  /** Inspect all appearance resources by default, or only the selected normal appearance. */
+  readonly annotationAppearances?: "all" | "normal";
 }
 
 export async function* walkRetainedFonts(document: PdfRetainedDocument, storage: PdfIndexStorage, options: PdfFontSelection & {
@@ -106,7 +108,16 @@ export async function* walkRetainedFonts(document: PdfRetainedDocument, storage:
       for (const node of annotations.items) {
         const annotation = await dictionary(node);
         const appearance = annotation ? await dictionary(dictGet(annotation, "AP")) : undefined;
-        if (!appearance) continue;
+        if (!annotation || !appearance) continue;
+        if (options.annotationAppearances === "normal") {
+          let ap = await document.lookup(dictGet(appearance, "N"));
+          if (ap?.value.kind === "dict" && !ap.stream) {
+            const state = (await document.lookup(dictGet(annotation, "AS")))?.value;
+            ap = state?.kind === "name" ? await document.lookup(dictGet(ap.value, state.decoded)) : undefined;
+          }
+          if (ap?.stream && ap.value.kind === "dict") yield* resources(await dictionary(dictGet(ap.value, "Resources"), "Resources"), 0);
+          continue;
+        }
         for (const key of ["N", "R", "D"]) {
           const ap = await document.lookup(dictGet(appearance, key));
           if (ap?.value.kind !== "dict") continue;

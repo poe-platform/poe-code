@@ -6,6 +6,21 @@ import { cosArray, cosDict, cosName, cosStream, cosRef, dictSet, dictDelete, dic
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
+import { readFile } from "node:fs/promises";
+
+it.each(["font-annot-states", "font-annot-rollover-down"])("preserves full inspection while selecting normal appearances for %s", async fixture => {
+  const bytes = await readFile(new URL(`../../../safe-bash-command-pdfinfo/src/fixtures/appearances/${fixture}.pdf`, import.meta.url));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64, cacheBytes: 128 });
+  const document = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128 });
+  try {
+    const all = []; for await (const font of document.fonts()) all.push(font.name);
+    expect(all).toEqual(fixture === "font-annot-states" ? ["Courier", "Times-Roman"] : ["Courier", "Times-Roman", "Helvetica"]);
+    const selected = []; for await (const font of document.fonts({ annotationAppearances: "normal" })) selected.push(font);
+    expect(selected).toMatchObject([{ name: "Courier", type: "Type 1", encoding: "WinAnsi", embedded: false, unicode: false, reference: { kind: "ref", objectNumber: 3, generationNumber: 0 } }]);
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
 
 async function fixture(count = 3, amend?: (document: PdfDocument) => void, backed = false) {
   const original = PdfDocument.create(); const page = original.addPage();

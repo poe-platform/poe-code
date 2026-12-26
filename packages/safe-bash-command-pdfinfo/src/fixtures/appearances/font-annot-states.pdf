@@ -1,0 +1,65 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [11 0 R]  >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 27 /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 3 0 R >> >> >>
+stream
+BT /F1 10 Tf (Normal) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Length 26 /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 4 0 R >> >> >>
+stream
+BT /F1 10 Tf (Other) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Length 25 /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 5 0 R >> >> >>
+stream
+BT /F1 10 Tf (Down) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /Rect [0 0 100 100] /F 4 /AS /On /AP << /N << /On 6 0 R /Off 7 0 R >> >> >>
+endobj
+10 0 obj
+<< /Length 0  >>
+stream
+
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 180] /Contents 10 0 R /Resources << >> /Annots [9 0 R] >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000090 00000 n 
+0000000149 00000 n 
+0000000244 00000 n 
+0000000343 00000 n 
+0000000440 00000 n 
+0000000606 00000 n 
+0000000771 00000 n 
+0000000935 00000 n 
+0000001068 00000 n 
+0000001119 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1241
+%%EOF

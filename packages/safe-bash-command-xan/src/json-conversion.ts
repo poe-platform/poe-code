@@ -1,6 +1,18 @@
 import type { Arguments } from './argv.js';
 import { Budget, XanError } from './budget.js';
 
+export function parseJson(text: string, budget: Budget): unknown {
+  return JSON.parse(text, (_key: string, value: unknown, context?: { source?: string }) => {
+    budget.work();
+    // Recover integer digits from the token, before Number rounding can lose them.
+    if (typeof value === 'number' && !Number.isSafeInteger(value) && context?.source !== undefined && /^-?\d+$/.test(context.source)) {
+      budget.work(context.source.length);
+      return BigInt(context.source);
+    }
+    return value;
+  });
+}
+
 export function sampleSize(args: Arguments, fallback: number): number {
   const value = args.options!.get('sample-size');
   if (value === undefined) return fallback;
@@ -73,12 +85,7 @@ export function jsonColumns(rows: readonly unknown[], args: Arguments, budget: B
     budget.bound('maxSelectorDepth', path.length);
     if (path.length > 128) throw new XanError('JSON nesting exceeds 128');
     if (value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)) {
-      let entries = Object.entries(value);
-      if (args.options!.has('sort-keys')) entries = entries.sort(([a, av], [b, bv]) => {
-        const nested = (v: unknown): number => Number(v !== null && typeof v === 'object' && !Array.isArray(v));
-        return nested(av) - nested(bv) || (a < b ? -1 : a > b ? 1 : 0);
-      });
-      for (const [key, child] of entries) visit(child, [...path, key], modeling);
+      for (const [key, child] of Object.entries(value)) visit(child, [...path, key], modeling);
     } else {
       if (modeling && typeof value !== 'string') throw new XanError('--model leaf nodes must be strings');
       const identity = JSON.stringify(path);
@@ -94,5 +101,16 @@ export function jsonColumns(rows: readonly unknown[], args: Arguments, budget: B
     const count = Math.min(rows.length, sampleSize(args, 64));
     for (let i = 0; i < count; i++) visit(rows[i], [], false);
   }
-  return [...columns.values()];
+  const result = [...columns.values()];
+  if (modelText === undefined && args.options!.has('sort-keys')) result.sort((a, b) => {
+    // Sort the complete schema, with leaves before nested groups at each level.
+    for (let i = 0; i < Math.min(a.path.length, b.path.length); i++) {
+      budget.work();
+      const aLeaf = i === a.path.length - 1, bLeaf = i === b.path.length - 1;
+      if (aLeaf !== bLeaf) return aLeaf ? -1 : 1;
+      if (a.path[i] !== b.path[i]) return a.path[i]! < b.path[i]! ? -1 : 1;
+    }
+    return a.path.length - b.path.length;
+  });
+  return result;
 }

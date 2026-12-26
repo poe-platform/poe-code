@@ -87,6 +87,64 @@ test('JSON root, nested model, sampling and map column names', async () => {
   await output(['to', 'json', '--strings', 'id'], 'id,n\n001,2\n', '[\n  {\n    "id": "001",\n    "n": 2\n  }\n]\n');
 });
 
+// Recorded from medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
+for (const [name, format, input, expected] of [
+  ['late keys', 'json', '[{"b":2},{"a":1}]', 'a,b\n,2\n1,\n'],
+  ['ordered keys', 'json', '[{"a":1},{"b":2}]', 'a,b\n1,\n,2\n'],
+  ['single record', 'json', '[{"b":2,"a":1}]', 'a,b\n1,2\n'],
+  ['nested keys', 'json', '[{"z":{"b":2}},{"z":{"a":1}}]', 'z.a,z.b\n,2\n1,\n'],
+  ['JSON Lines', 'jsonl', '{"b":2}\n{"a":1}\n', 'a,b\n,2\n1,\n'],
+] as const) test(`from --sort-keys sorts the complete schema: ${name}`, async () => {
+  await output(['from', '-f', format, '--sort-keys'], input, expected);
+});
+
+test('from --sort-keys keeps leaves before nested groups at each depth', async () => {
+  await output(['from', '-f', 'json', '--sort-keys'],
+    '[{"b":{"a":{"x":1}},"a":{"z":2}},{"z":3,"b":{"z":4},"a":{"b":5}}]',
+    'z,a.b,a.z,b.z,b.a.x\n,,2,,1\n3,5,,4,\n');
+});
+
+test('from --sort-keys respects the sampled schema', async () => {
+  const input = '[{"b":2},{"a":1}]';
+  await output(['from', '-f', 'json', '--sort-keys', '--sample-size', '1'], input, 'b\n2\n""\n');
+  await output(['from', '-f', 'json', '--sort-keys', '--sample-size', '-1'], input, 'a,b\n,2\n1,\n');
+  await output(['from', '-f', 'ndjson', '--sort-keys', '--sample-size', '-1'],
+    '{"z":{"b":2}}\n{"z":{"a":1}}\n', 'z.a,z.b\n,2\n1,\n');
+  const rows = [...Array<unknown>(64).fill({ b: 2 }), { a: 1 }];
+  await output(['from', '-f', 'json', '--sort-keys'], JSON.stringify(rows), 'b\n' + '2\n'.repeat(64) + '""\n');
+});
+
+test('from preserves discovery order without --sort-keys and explicit model order with it', async () => {
+  await output(['from', '-f', 'json'], '[{"b":2},{"a":1}]', 'b,a\n2,\n,1\n');
+  await output(['from', '-f', 'json'], '[{"z":{"b":2}},{"z":{"a":1}}]', 'z.b,z.a\n2,\n,1\n');
+  for (const flags of [[], ['--sort-keys']]) {
+    await output(['from', '-f', 'json', '--model', '{"z":{"b":"first","a":"second"},"a":"last"}', ...flags],
+      '[{"a":3,"z":{"a":1,"b":2}}]', 'first,second,last\n2,1,3\n');
+  }
+});
+
+// Integer bytes recorded against medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
+for (const format of ['json', 'jsonl', 'ndjson']) {
+  for (const [literal, expected] of [
+    ['9007199254740993', '9007199254740993'],
+    ['-9007199254740993', '-9007199254740993'],
+    ['9223372036854775807', '9223372036854775807'],
+    ['-9223372036854775808', '-9223372036854775808'],
+    ['9007199254740991', '9007199254740991'],
+    ['42', '42'],
+    ['1.25', '1.25'],
+    ['-1.25', '-1.25'],
+    ['1.25e2', '125'],
+    ['"9007199254740993"', '9007199254740993'],
+    ['"-9223372036854775808"', '-9223372036854775808'],
+  ]) test(`${format} import preserves ${literal} with and without root/model extraction`, async () => {
+    const row = `{"n":${literal}}`;
+    await output(['from', '-f', format], format === 'json' ? `[${row}]` : row + '\n', `n\n${expected}\n`);
+    const nested = format === 'json' ? `{"data":[${row}]}` : `{"data":${row}}\n`;
+    await output(['from', '-f', format, '--root', 'data', '--model', '{"n":"number"}'], nested, `number\n${expected}\n`);
+  });
+}
+
 test('TOML, Markdown and text inputs use their documented options', async () => {
   await output(['from', '-f', 'toml', '--root', 'people'], '[[people]]\nname="Ada"\nn=2\n', 'name,n\nAda,2\n');
   await output(['from', '-f', 'md', '--nth-table', '-1', '-D', ';'], '| old |\n| --- |\n| x |\n\n| name | n |\n| --- | --- |\n| Ada | 2 |\n', 'name;n\nAda;2\n');

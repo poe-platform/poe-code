@@ -208,3 +208,28 @@ for (const outcome of ["success", "failure", "cancellation"] as const) {
   assert.deepEqual(output, { stdout: [], stderr: "" });
  });
 }
+
+for (const raw of [false, true]) {
+ test(`env -S invokes its child with expanded bytes (${raw ? "byte" : "text"} source)`, async () => {
+  const parent = {};
+  const value = shellValueFromBytes(Uint8Array.of(0xff, 0x80));
+  setEnvironmentValue(parent, "RAW", value);
+  const source = 'child ${RAW} "${RAW}" pre${RAW}post';
+  const { context, output } = invocation(["-S", raw ? new TextEncoder().encode(source) : source], parent);
+  let calls = 0;
+  const result = await createEnvCommand().execute({ ...context, invoke: async (name, _args, options) => {
+   calls++;
+   assert.equal(name, "child");
+   assert.deepEqual(options!.argumentValues!.bytes(0), Uint8Array.of(0xff, 0x80));
+   assert.deepEqual(options!.argumentValues!.bytes(1), Uint8Array.of(0xff, 0x80));
+   assert.deepEqual(options!.argumentValues!.bytes(2), Uint8Array.of(112, 114, 101, 0xff, 0x80, 112, 111, 115, 116));
+   setEnvironmentValue(options!.env!, "RAW", "child change");
+   return { exitCode: 23 };
+  } });
+  assert.equal(result.exitCode, 23);
+  assert.equal(calls, 1);
+  assert.equal(getEnvironmentValue(parent, "RAW"), value);
+  assert.deepEqual(shellValueBytes(value), Uint8Array.of(0xff, 0x80));
+  assert.deepEqual(output, { stdout: [], stderr: "" });
+ });
+}

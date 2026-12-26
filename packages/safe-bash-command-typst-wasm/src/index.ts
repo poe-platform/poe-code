@@ -148,7 +148,12 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
             let entries = 0;
             while (queue.length) {
               operation();
-              const path = await realpathFusePath(context.fs, queue.pop()!, { signal });
+              let path: string;
+              try { path = await realpathFusePath(context.fs, queue.pop()!, { signal }); }
+              catch (error) {
+                if ((error as { code?: string }).code === 'ENOENT') continue;
+                throw error;
+              }
               if (visited.has(path)) continue;
               visited.add(path);
               const stat = await statFusePath(context.fs, path, { signal });

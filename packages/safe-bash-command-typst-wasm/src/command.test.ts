@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createTypstCommand, createTypstCommands, typstCommands, type TypstCommandsOptions } from '../dist/index.js';
 
@@ -353,6 +353,56 @@ test('propagates output and caller-budget failures and retires memory reservatio
     await assert.rejects(run(fs, ['compile', '-', '-'], 'hello', {}, {
       inputBudget: { maxBytes: 1, check() { throw reason; } },
     }), error => error === reason);
+  } finally { await fs.destroy(); }
+});
+
+for (const paths of [[], ['/absent'], ['/absent', '/fonts'], ['/fonts']]) {
+  test(`matches native optional font search locations: ${JSON.stringify(paths)}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    // Recorded with official Typst 0.14.2 and the same bundled fonts:
+    // compile /main.typ /out.pdf followed by these --font-path options.
+    // Release archive SHA-256: a6044cbad2a954deb921167e257e120ac0a16b20339ec01121194ff9d394996d.
+    const native = { exitCode: 0, stderr: '', files: ['fonts', 'main.typ', 'out.pdf'] };
+    const source = Buffer.from('#set page(width: 100pt, height: 60pt, margin: 4pt)\nAudit text');
+    try {
+      await mkdirFusePath(fs, '/fonts');
+      await writeFuseFile(fs, '/main.typ', source);
+      await writeFuseFile(fs, '/out.pdf', Buffer.from('sentinel'));
+      const result = await run(fs, ['compile', '/main.typ', '/out.pdf', ...paths.flatMap(path => ['--font-path', path])]);
+      assert.equal(result.exitCode, native.exitCode, result.stderr);
+      assert.equal(result.stderr, native.stderr);
+      assert.equal(result.stdout.length, 0);
+      const pdf = Buffer.from(await readFuseFile(fs, '/out.pdf'));
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      assert.match(pdf.toString('latin1'), /%%EOF\s*$/);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, '/main.typ')), source);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), native.files);
+    } finally { await fs.destroy(); }
+  });
+}
+
+test('embeds custom fonts through recursive, repeated and absent font directories', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/fonts');
+    await mkdirFusePath(fs, '/fonts/nested fonts');
+    // Rename a bundled TTF in memory so falling back to bundled fonts cannot pass.
+    let font = await readFile(new URL('../dist/runtime/DejaVuSansMono.ttf', import.meta.url));
+    for (const encoding of ['latin1', 'utf16le'] as const) {
+      const original = Buffer.from('DejaVu', encoding), replacement = Buffer.from('TestVu', encoding);
+      if (encoding === 'utf16le') { original.swap16(); replacement.swap16(); }
+      font = Buffer.from(font.toString('latin1').split(original.toString('latin1')).join(replacement.toString('latin1')), 'latin1');
+    }
+    await writeFuseFile(fs, '/fonts/nested fonts/custom.TTF', font);
+    await writeFuseFile(fs, '/fonts/nested fonts/invalid.ttf', Buffer.from('not a font'));
+    for (const paths of [['/fonts'], ['/fonts', '/absent', '/fonts']]) {
+      const result = await run(fs, ['compile', '-', '-', ...paths.flatMap(path => ['--font-path', path])],
+        '#set text(font: "TestVu Sans Mono")\nCustom font', { limits: { directoryEntries: 3 } });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      assert.match(result.stdout.toString('latin1'), /\/BaseFont \/[A-Z]+\+TestVuSansMono/);
+      assert.match(result.stdout.toString('latin1'), /\/FontFile2 \d+ 0 R/);
+    }
   } finally { await fs.destroy(); }
 });
 

@@ -1,6 +1,6 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { createCommandArguments, getCommandArguments, type CommandArguments } from "safe-bash-contracts/command";
-import { type ShellValue } from "safe-bash-contracts/value";
+import { concatShellValues, getEnvironmentValue, shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
 import { decoder, encoder, UsageError, type ParsedOptions } from "../internal.js";
 
 import { setEnvSignalOption, type EnvSignalOptions } from "./env-signals.js";
@@ -93,23 +93,23 @@ class SplitWork {
   }
 }
 
-async function splitString(source: string, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<string[]> {
+async function splitString(source: string, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<ShellValue[]> {
   work.expansion();
   await work.account(source);
-  const result: string[] = [];
-  let parts: string[] = [];
+  const result: ShellValue[] = [];
+  let parts: ShellValue[] = [];
   let active = false;
   let quote = "";
   const start = () => {
     if (!active) { work.argument(); active = true; }
   };
-  const append = async (text: string) => {
-    await work.account(text);
+  const append = async (text: ShellValue) => {
+    await work.account(typeof text === "string" ? text : shellValueBytes(text));
     start();
     parts.push(text);
   };
   const finish = () => {
-    if (active) result.push(parts.join(""));
+    if (active) result.push(concatShellValues(parts));
     parts = [];
     active = false;
   };
@@ -159,10 +159,10 @@ async function splitString(source: string, environment: Readonly<Record<string, 
       if (source[end] !== "}") throw new EnvSplitError(`only \${VARNAME} expansion is supported, error at: ${source.slice(index)}`);
       const name = source.slice(index + 2, end);
       if (Object.hasOwn(environment, name)) {
-        const text = environment[name]!;
+        const text = getEnvironmentValue(environment, name)!;
         await append(text);
-        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
-        if (work.tick(text.length)) await work.pause();
+        if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(typeof text === "string" ? text : shellValueBytes(text))}\n`);
+        if (work.tick(typeof text === "string" ? text.length : shellValueByteLength(text))) await work.pause();
       } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
       continue;
@@ -229,7 +229,8 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
       if (source[end] !== 125) throw new EnvSplitError(`only \${VARNAME} expansion is supported, error at: ${decoder.decode(source.subarray(index))}`);
       const name = decoder.decode(source.subarray(index + 2, end));
       if (Object.hasOwn(environment, name)) {
-        const text = environment[name]!;
+        const value = getEnvironmentValue(environment, name)!;
+        const text = typeof value === "string" ? value : shellValueBytes(value);
         await append(text);
         if (debug) await debug(`expanding ${"${"}${name}} into ${await work.quote(text)}\n`);
         if (work.tick(text.length)) await work.pause();
@@ -281,11 +282,12 @@ export async function parseEnvOptions(
       const trace = flags.has("v") ? debug : undefined;
       const input = typeof source === "string" ? source : incoming.withValues([source]).bytes(0)!;
       const expanded = typeof input === "string" ? await splitString(input, environment, work, trace) : await splitBytes(input, environment, work, trace);
+      const expandedArguments = incoming.withValues(expanded);
       if (trace && expanded.length) {
         await trace(`split -S:  ${await work.quote(input)}\n`);
-        for (let index = 0; index < expanded.length; index++) await trace(`${index === 0 ? " into:    " : "     &    "}${await work.quote(expanded[index]!)}\n`);
+        for (let index = 0; index < expanded.length; index++) await trace(`${index === 0 ? " into:    " : "     &    "}${await work.quote(expandedArguments.bytes(index)!)}\n`);
       }
-      frames.push({ arguments: incoming.withValues(expanded), offset: 0 });
+      frames.push({ arguments: expandedArguments, offset: 0 });
     } else {
       flags.add(key);
       if (content !== undefined) {

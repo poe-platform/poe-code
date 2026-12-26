@@ -549,7 +549,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (index % 128 === 0) await yieldTurn(context.signal);
           context.checkBudget?.();
           const comma = index < names.length - 1 ? "," : "";
-          if (line.length && width && cells + 1 + cellWidth(index, cells + 1) + comma.length > width) {
+          // GNU reserves a comma cell even for the final name.
+          if (line.length && width && cells + 1 + cellWidth(index, cells + 1) + 1 > width) {
             line.push(eol); await emit(line); line = []; cells = 0;
           }
           if (line.length) { line.push(" "); cells++; }

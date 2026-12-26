@@ -159,6 +159,23 @@ test("ls columns and commas measure Unicode display cells", async () => {
   assert.equal((await list(["界", "é", "zz", "aaa"], ["-m", "-w8"])).stdout.toString(), "aaa, é,\nzz, 界\n");
 });
 
+// Recorded GNU coreutils 9.4/9.10 outputs, including the final-item allowance.
+for (const [names, cases] of [
+  [["a", "bbb"], [[5, "a,\nbbb\n"], [6, "a,\nbbb\n"], [7, "a, bbb\n"], [8, "a, bbb\n"], [9, "a, bbb\n"], [0, "a, bbb\n"]]],
+  [["a", "bb", "c"], [[4, "a,\nbb,\nc\n"], [5, "a,\nbb,\nc\n"], [6, "a, bb,\nc\n"], [7, "a, bb,\nc\n"], [8, "a, bb,\nc\n"], [9, "a, bb, c\n"], [0, "a, bb, c\n"]]],
+  [["a", "界"], [[4, "a,\n界\n"], [5, "a,\n界\n"], [6, "a, 界\n"], [0, "a, 界\n"]]],
+  [["bbb"], [[1, "bbb\n"], [3, "bbb\n"]]],
+] as const) {
+  for (const [width, expected] of cases) {
+    test(`ls comma boundary ${names.join(",")} at width ${width}`, async () => {
+      const values = createCommandArguments(["-m", `-w${width}`]);
+      assert.deepEqual(await list([...names], [], {}, { args: values.args, argumentValues: values }), {
+        exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+      });
+    });
+  }
+}
+
 test("ls tab sizes control padding and literal tab widths", async () => {
   assert.equal((await list(["aaa", "b", "c"], ["-x", "-T4"])).stdout.toString(), "aaa\t b\tc\n");
   assert.equal((await list(["aaa", "b", "c"], ["-x", "--tabsize=0"])).stdout.toString(), "aaa  b  c\n");

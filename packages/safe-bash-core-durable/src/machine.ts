@@ -1,3 +1,4 @@
+import { callerContext } from './caller.js';
 import { invocationEnvironments } from './environment.js';
 import { selectValue, selectMenu } from './select.js';
 import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
@@ -185,7 +186,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 171;
+  version: 172;
   aliases: Alias[];
   expand_aliases: boolean;
   disabledBuiltins: string[];
@@ -439,7 +440,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 171, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 172, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extglob: false, lastpipe: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -5461,6 +5462,22 @@ export class DurableExecution {
             return { kind: 'before-getopts', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
+        }
+        else if (frame.args[0] === 'caller') {
+          const variables = { ...state.variables, ...frame.assignments };
+          for (const name of Object.keys(frame.assignments)) {
+            const value = state.variables[name];
+            if (isArrayVariable(value) && value.callStack) variables[name] = value;
+          }
+          const result = callerContext(frame.args, variables, state.namerefs.filter(name => !Object.hasOwn(frame.assignments, name)), amount => this.#patternWork(amount));
+          exitCode = result.status;
+          if (result.error !== undefined) await this.#diagnostic(result.error);
+          else if (result.output !== undefined) {
+            try { await this.#write(1, valueBytes(result.output)); }
+            catch (reason) {
+              if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+            }
+          }
         }
         else if (frame.args[0] === 'umask') {
           state.frames[state.frames.length - 1] = { kind: 'umask', script: frame.script, list: frame.list, command: frame.command, args: frame.args };

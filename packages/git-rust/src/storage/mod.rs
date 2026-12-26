@@ -10,7 +10,13 @@ use crate::models::{
     CommitObject, GitAnnotatedTag, GitCommit, GitObject, GitPackIndex, GitTree, TagObject,
     TreeEntry,
 };
-use crate::utils::{join, zlib_deflate, zlib_inflate};
+use crate::utils::{join, zlib_inflate};
+#[cfg(not(test))]
+use crate::utils::zlib_deflate;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+use tests::zlib_deflate;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParsedObject {
@@ -444,7 +450,7 @@ pub fn _write_object(
 ) -> Result<String, GitError> {
     let gitdir_buf = discover_gitdir(fs, raw_gitdir);
     let gitdir = gitdir_buf.as_str();
-    let (deflated_bytes, oid) = if format == "deflated" {
+    let (bytes, oid) = if format == "deflated" {
         let oid = match oid_override {
             Some(o) => o.to_string(),
             None => {
@@ -460,15 +466,18 @@ pub fn _write_object(
             GitObject::wrap(obj_type, object)
         };
         let computed_oid = crate::utils::to_hex(&crate::ObjectFormat::from_repo(fs, gitdir).checksum(&wrapped));
-        let compressed = zlib_deflate(&wrapped);
-        (compressed, computed_oid)
+        (wrapped, computed_oid)
     };
 
     if !dry_run {
         let source = format!("objects/{}/{}", &oid[0..2], &oid[2..]);
         let filepath = join(&[gitdir, &source]);
         if !fs.exists(&filepath) {
-            fs.write(&filepath, &deflated_bytes);
+            if format == "deflated" {
+                fs.write(&filepath, &bytes);
+            } else {
+                fs.write(&filepath, &zlib_deflate(&bytes));
+            }
         }
     }
     Ok(oid)

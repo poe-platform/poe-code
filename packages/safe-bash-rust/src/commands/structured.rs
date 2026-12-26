@@ -2028,33 +2028,41 @@ fn resolve_jq_path_values(
         return Ok(out);
     }
     if let Some(stages) = split_jq_top(s, '|') {
-        let mut paths = vec![if valid {
-            JqPath::Path(Vec::new())
-        } else {
-            JqPath::Computed(input.clone())
-        }];
-        for stage in stages {
-            let mut next_paths = Vec::new();
-            for path in paths {
-                let (prefix, current) = match path {
-                    JqPath::Path(path) => {
-                        let current = get_jq_jval_path(input, &path);
-                        (Some(path), current)
-                    }
-                    JqPath::Computed(value) => (None, value),
-                };
-                for result in resolve_jq_path_values(&stage, &current, vars, prefix.is_some())? {
-                    next_paths.push(match result {
-                        JqPath::Path(suffix) => {
-                            let mut path = prefix.clone().expect("valid path prefix");
-                            path.extend(suffix);
-                            JqPath::Path(path)
-                        }
-                        computed => computed,
-                    });
+        let (stage, tail) = stages.split_first().expect("nonempty pipeline");
+        let tail = tail.join(" | ");
+        let mut paths = Vec::new();
+        if let Some((expr, pattern)) = split_jq_binary_right(stage, " as ")
+            && pattern.trim().starts_with('$')
+        {
+            // A binding evaluates its source without moving the current path.
+            // Its scope covers the remainder of this pipeline.
+            let _ = jq_generator::visit_jq(&expr, input, vars, &mut |value| {
+                let mut bound = vars.clone();
+                jq_binding::bind(&pattern, &value, vars, &mut bound, &mut |bound| {
+                    paths.extend(resolve_jq_path_values(&tail, input, bound, valid)?);
+                    Ok(ControlFlow::Continue(()))
+                })
+            })?;
+            return Ok(paths);
+        }
+        for path in resolve_jq_path_values(stage, input, vars, valid)? {
+            let (prefix, current) = match path {
+                JqPath::Path(path) => {
+                    let current = get_jq_jval_path(input, &path);
+                    (Some(path), current)
                 }
+                JqPath::Computed(value) => (None, value),
+            };
+            for result in resolve_jq_path_values(&tail, &current, vars, prefix.is_some())? {
+                paths.push(match result {
+                    JqPath::Path(suffix) => {
+                        let mut path = prefix.clone().expect("valid path prefix");
+                        path.extend(suffix);
+                        JqPath::Path(path)
+                    }
+                    computed => computed,
+                });
             }
-            paths = next_paths;
         }
         return Ok(paths);
     }

@@ -1,0 +1,10 @@
+[
+  {"input":"{\"a\":null,\"b\":null}","filter":"(.a as $x | .b) = \"b\"","stdout":"{\"a\":null,\"b\":\"b\"}\n"},
+  {"input":"{\"a\":\"b\",\"b\":null}","filter":"(.a as $x | .[$x]) = \"b\"","stdout":"{\"a\":\"b\",\"b\":\"b\"}\n"},
+  {"input":"{\"outer\":{\"key\":\"b\",\"b\":1}}","filter":"(.outer | .key as $k | .[$k]) += 2","stdout":"{\"outer\":{\"key\":\"b\",\"b\":3}}\n"},
+  {"input":"{\"key\":\"a\",\"a\":{\"key\":\"b\",\"b\":1}}","filter":"(.key as $k | .[$k] | .key as $k | .[$k]) |= . + 1","stdout":"{\"key\":\"a\",\"a\":{\"key\":\"b\",\"b\":2}}\n"},
+  {"input":"{\"keys\":[\"a\",\"b\"],\"a\":1,\"b\":2}","filter":"(.keys[] as $k | .[$k]) |= . + 1","stdout":"{\"keys\":[\"a\",\"b\"],\"a\":2,\"b\":3}\n"},
+  {"input":"{\"a\":{\"b\":1}}","filter":"(.a | .b) = 2","stdout":"{\"a\":{\"b\":2}}\n"},
+  {"input":"{\"a\":1}","filter":"(empty as $k | .[$k]) = 2","stdout":"{\"a\":1}\n"},
+  {"input":"{\"a\":null,\"b\":null}","filter":"path(.a as $x | .b)","stdout":"[\"b\"]\n"}
+]

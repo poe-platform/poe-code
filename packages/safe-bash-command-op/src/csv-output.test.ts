@@ -32,7 +32,7 @@ test("selected fields retain CSV bytes across encodings and secret visibility", 
         ] };
         const render = () => renderOpOutput(result, {
           resource: "item", action: "get", args: ["target"],
-          flags: { fields: "username,password", encoding, reveal },
+          flags: { fields: "username,password", ...(encoding === undefined ? {} : { encoding }), reveal },
         });
         const secret = reveal ? csv : "(use 'op item get --reveal' to reveal)";
         let expected: Uint8Array;
@@ -44,7 +44,7 @@ test("selected fields retain CSV bytes across encodings and secret visibility", 
           continue;
         }
         assert.deepEqual(render(), expected, JSON.stringify({ value, encoding, reveal }));
-        assert.equal(result.fields[1].value, value);
+        assert.equal(result.fields[1]!.value, value);
       }
     }
   }

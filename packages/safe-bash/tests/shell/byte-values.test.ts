@@ -114,16 +114,21 @@ for (const [format, bytes] of [
   } finally { await shell.dispose(); }
 });
 
-test("plugin file commands receive admitted string paths for byte-valued arguments", async () => {
+test("plugin file commands reject invalid byte paths without retargeting replacement characters", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: fs }).use(standardCommands());
   const bytes = Uint8Array.of(0, 255, 65);
   await writeFuseFile(fs, "/�", bytes);
   try {
     const result = await shell.exec("cat $'\\377'");
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stderr, "");
-    assert.deepEqual(result.stdoutBytes, bytes);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOTSUP: operation not supported, lookup/u);
+    assert.equal(result.stdoutBytes.length, 0);
+    assert.deepEqual(await readFuseFile(fs, "/�"), bytes);
+    const valid = await shell.exec("cat '�'");
+    assert.equal(valid.exitCode, 0, valid.stderr);
+    assert.equal(valid.stderr, "");
+    assert.deepEqual(valid.stdoutBytes, bytes);
   } finally { await shell.dispose(); }
 });
 

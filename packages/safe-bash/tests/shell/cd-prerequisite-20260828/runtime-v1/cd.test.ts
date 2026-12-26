@@ -79,6 +79,7 @@ for (const code of ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENOTSUP", 
     assert.equal(result.exitCode, miss ? 0 : 1);
     assert.deepEqual(calls, [
       "lookup:/work", "lookup:/one", "lookup:/one/target",
+      ...(code === "ELOOP" ? ["lookup:/one", "lookup:/one/target"] : []),
       ...(miss ? [
         "lookup:/two", "lookup:/two/target", "access:1:/two/target",
       ] : []),
@@ -291,14 +292,13 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
     assert.equal(result.stderr, "");
     assert.ok(requests.every(request => request.startsWith("PROPFIND:0:")));
     if (adapter === "webdav") {
-      // Lookup refreshes parent access; the final traversal reuses child metadata.
+      // Lookup refreshes parent access; pwd uses the retained directory metadata.
       assert.deepEqual(requests, [
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/work",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/absent",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
         "PROPFIND:0:/dav/one/target",
-        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
       ]);
     }
   } finally { await fs.destroy(); }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
@@ -59,6 +60,26 @@ async function run(bytes: Uint8Array, args: string[] = ["-d"], limits: Partial<S
   const measured = { reads: [...reads], releases };
   assert.deepEqual(await readFuseFile(fs, "/input", { maxBytes: bytes.length }), bytes);
   return { result: { ...result, stdout, stderr }, ...measured };
+}
+
+// GNU objcopy/strings 2.42 recordings. Each object starts as binary input
+// ("ONLY_DEBUG_MARKER\0", or 18 zero bytes for nonprintable), converted with
+// -I binary -B i386[:x86-64] -O <target>. Debug objects additionally use
+// --rename-section .data=.debug_info,contents,readonly,debug.
+const emptySelectionFixtures: { target: string; kind: string; base64: string; data: string; all: string }[] = JSON.parse(
+  readFileSync(new URL("./fixtures/coff-empty-selection.json", import.meta.url), "utf8"),
+);
+for (const fixture of emptySelectionFixtures) {
+  test(`${fixture.target} ${fixture.kind} sections match recorded whole-file fallback behavior`, async () => {
+    for (const sequential of [false, true]) {
+      for (const args of [["-d"], ["-d", "-T", fixture.target], ["-a"], ["-d", "-T", "binary"]]) {
+        const { result, releases } = await run(new Uint8Array(Buffer.from(fixture.base64, "base64")), args, {}, sequential);
+        const wholeFile = args.includes("-a") || args.includes("binary");
+        assert.deepEqual(result, { exitCode: 0, stdout: wholeFile ? fixture.all : fixture.data, stderr: "" });
+        assert.equal(releases, 1);
+      }
+    }
+  });
 }
 
 for (const [target, expected] of [

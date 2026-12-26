@@ -77,5 +77,5 @@ export async function coffRegions(size: number, read: (offset: number, length: n
     if (!valid(offset, length)) return fallback();
     regions.push({ offset, length });
   }
-  return regions;
+  return regions.length ? regions : fallback();
 }

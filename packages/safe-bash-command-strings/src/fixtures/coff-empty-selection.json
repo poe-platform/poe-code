@@ -1,0 +1,44 @@
+[
+  {
+    "target": "pe-i386",
+    "kind": "debug",
+    "base64": "TAEBAAAAAABQAAAAAwAAAAAABQEvNAAAAAAAAAAAAAAAAAAAEgAAADwAAAAAAAAAAAAAAAAAAABAABBCT05MWV9ERUJVR19NQVJLRVIAAAAAAAAAEAAAAAAAAAABAAAAAgAAAAAAJAAAABIAAAABAAAAAgAAAAAANgAAABIAAAD//wAAAgBJAAAALmRlYnVnX2luZm8AX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n",
+    "all": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  },
+  {
+    "target": "pe-i386",
+    "kind": "nonprintable",
+    "base64": "TAEBAAAAAABQAAAAAwAAAAAABQEuZGF0YQAAAAAAAAAAAAAAEgAAADwAAAAAAAAAAAAAAAAAAABAABDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAABAAAAAgAAAAAAGAAAABIAAAABAAAAAgAAAAAAKgAAABIAAAD//wAAAgA9AAAAX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "",
+    "all": ".data\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  },
+  {
+    "target": "pe-x86-64",
+    "kind": "debug",
+    "base64": "ZIYBAAAAAABQAAAAAwAAAAAABQAvNAAAAAAAAAAAAAAAAAAAEgAAADwAAAAAAAAAAAAAAAAAAABAABBCT05MWV9ERUJVR19NQVJLRVIAAAAAAAAAEAAAAAAAAAABAAAAAgAAAAAAJAAAABIAAAABAAAAAgAAAAAANgAAABIAAAD//wAAAgBJAAAALmRlYnVnX2luZm8AX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n",
+    "all": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  },
+  {
+    "target": "pe-x86-64",
+    "kind": "nonprintable",
+    "base64": "ZIYBAAAAAABQAAAAAwAAAAAABQAuZGF0YQAAAAAAAAAAAAAAEgAAADwAAAAAAAAAAAAAAAAAAABAABDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAABAAAAAgAAAAAAGAAAABIAAAABAAAAAgAAAAAAKgAAABIAAAD//wAAAgA9AAAAX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "",
+    "all": ".data\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  },
+  {
+    "target": "pe-bigobj-x86-64",
+    "kind": "debug",
+    "base64": "AAD//wIAZIYAAAAAx6G60e66qUuvIPr2aqTcuAAAAAAAAAAAAAAAAAAAAAABAAAAdAAAAAMAAAAvNAAAAAAAAAAAAAAAAAAAEgAAAGAAAAAAAAAAAAAAAAAAAABAABBCT05MWV9ERUJVR19NQVJLRVIAAAAAAAAAEAAAAAAAAAABAAAAAAACAAAAAAAkAAAAEgAAAAEAAAAAAAIAAAAAADYAAAASAAAA/////wAAAgBJAAAALmRlYnVnX2luZm8AX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n",
+    "all": "BONLY_DEBUG_MARKER\n.debug_info\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  },
+  {
+    "target": "pe-bigobj-x86-64",
+    "kind": "nonprintable",
+    "base64": "AAD//wIAZIYAAAAAx6G60e66qUuvIPr2aqTcuAAAAAAAAAAAAAAAAAAAAAABAAAAdAAAAAMAAAAuZGF0YQAAAAAAAAAAAAAAEgAAAGAAAAAAAAAAAAAAAAAAAABAABDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAABAAAAAAACAAAAAAAYAAAAEgAAAAEAAAAAAAIAAAAAACoAAAASAAAA/////wAAAgA9AAAAX2JpbmFyeV9pbnB1dF9zdGFydABfYmluYXJ5X2lucHV0X2VuZABfYmluYXJ5X2lucHV0X3NpemUA",
+    "data": "",
+    "all": ".data\n_binary_input_start\n_binary_input_end\n_binary_input_size\n"
+  }
+]

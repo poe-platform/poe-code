@@ -6919,6 +6919,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     }
     if (b.kind === "table" && b.rows) {
       const widths = rtf ? b.columnWidths : undefined;
+      const border = b.htmlBorder;
+      const borders = border ? `<w:tcBorders>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:val="${border.style}" w:sz="${Math.max(2, Math.min(96, Math.round(border.width * 8)))}" w:color="${border.color}"/>`).join("")}</w:tcBorders>` : "";
       const trs = b.rows.map((row, rowIndex) => `<w:tr>${row.map((cell, column) => {
         const text = (value: string) => esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
         let content = "", offset = 0;
@@ -6936,7 +6938,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         }
         content += text(cell.slice(offset));
         const runs = styledRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
-        return `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p>${runs}</w:p></w:tc>`;
+        const properties = (widths?.[column] === undefined ? "" : `<w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/>`) + borders;
+        return `<w:tc>${properties ? `<w:tcPr>${properties}</w:tcPr>` : ""}<w:p>${runs}</w:p></w:tc>`;
       }).join("")}</w:tr>`).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
       bodyParts.push(`<w:tbl>${grid}${trs}</w:tbl>`);

@@ -33,9 +33,23 @@ export function cellText(bytes: Uint8Array, budget: Budget): string {
 
 /** Decimal CSV numbers, without JavaScript's radix prefixes or whitespace coercion. */
 export function decimalNumber(text: string, budget: Budget): number | undefined {
+  const value = decimalValue(text, budget);
+  return value === undefined ? undefined : Number(value);
+}
+
+export function decimalValue(text: string, budget: Budget): number | bigint | undefined {
   let offset = text[0] === '+' || text[0] === '-' ? 1 : 0;
+  let significant = offset;
   let digits = 0;
-  while (offset < text.length && text[offset]! >= '0' && text[offset]! <= '9') { offset++; digits++; budget.work(); }
+  while (offset < text.length && text[offset]! >= '0' && text[offset]! <= '9') {
+    if (offset === significant && text[offset] === '0') significant++;
+    offset++; digits++; budget.work();
+  }
+  // Only construct a bounded integer, even for cells containing many leading zeros.
+  if (digits && offset === text.length && offset - significant <= 19) {
+    const integer = BigInt(text.slice(significant) || '0') * (text[0] === '-' ? -1n : 1n);
+    if (integer >= -9223372036854775808n && integer <= 9223372036854775807n) return integer;
+  }
   if (text[offset] === '.') {
     offset++;
     while (offset < text.length && text[offset]! >= '0' && text[offset]! <= '9') { offset++; digits++; budget.work(); }
@@ -51,4 +65,20 @@ export function decimalNumber(text: string, budget: Budget): number | undefined 
   if (offset !== text.length) return undefined;
   const value = Number(text);
   return Number.isFinite(value) ? value : undefined;
+}
+
+export function numericResult(value: number | bigint): number | bigint {
+  if (typeof value === 'bigint') {
+    if (value < -9223372036854775808n || value > 9223372036854775807n) throw new XanError('integer arithmetic overflow');
+  } else if (!Number.isFinite(value)) throw new XanError('non-finite arithmetic result');
+  return value;
+}
+
+export function arithmetic(left: number | bigint, right: number | bigint, operator: string): number | bigint {
+  if (typeof left === 'bigint' && typeof right === 'bigint' && operator !== '/') {
+    if (operator === '%' && right === 0n) throw new XanError('non-finite arithmetic result');
+    return numericResult(operator === '+' ? left + right : operator === '-' ? left - right : operator === '*' ? left * right : left % right);
+  }
+  const a = Number(left), b = Number(right);
+  return numericResult(operator === '+' ? a + b : operator === '-' ? a - b : operator === '*' ? a * b : operator === '/' ? a / b : a % b);
 }

@@ -1,7 +1,7 @@
 import type { ByteSource } from "safe-bash-contracts/io";
 import type { Arguments } from "./argv.js";
 import { Budget, XanError } from "./budget.js";
-import { decimalNumber, textRow } from "./cells.js";
+import { arithmetic, decimalValue, numericResult, textRow } from "./cells.js";
 import type { RecordRow } from "./csv.js";
 import { expressions, truthy, type Evaluate, type Value } from "./expression.js";
 import type { InputScope } from "./io.js";
@@ -10,7 +10,7 @@ import { boundedSort } from "./sort.js";
 import type { Writer } from "./writer.js";
 
 interface State {
-  count: number; empty: number; sum: number; mean: number; m2: number; min: number; max: number;
+  count: number; empty: number; sum: number | bigint; mean: number; m2: number; min: number | bigint; max: number | bigint;
   first?: Value; last?: Value; values: number[]; frequencies: Map<string, number>; held: number;
 }
 
@@ -37,7 +37,7 @@ export async function* aggregateRows(args: Arguments, rows: AsyncGenerator<Recor
   if (options.has("along-cols") && projections.length !== 1) throw new XanError("--along-cols requires one aggregation expression");
   const create = (): State[] => {
     budget.hold(specs.length * 192);
-    return specs.map(() => ({ count: 0, empty: 0, sum: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity, values: [], frequencies: new Map(), held: 192 }));
+    return specs.map(() => ({ count: 0, empty: 0, sum: 0n, mean: 0, m2: 0, min: Infinity, max: -Infinity, values: [], frequencies: new Map(), held: 192 }));
   };
   const hold = (state: State, size: number): void => { budget.hold(size); state.held += size; };
   const release = (states: State[]): void => { for (const state of states) budget.release(state.held); };
@@ -51,7 +51,7 @@ export async function* aggregateRows(args: Arguments, rows: AsyncGenerator<Recor
         const spec = specs[i]!, state = states[i]!;
         const value = spec.input ? spec.input(row, column) : 1;
         if (value === "" || value === null) { state.empty++; continue; }
-        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") throw new XanError("aggregate requires a scalar value");
+        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint" && typeof value !== "boolean") throw new XanError("aggregate requires a scalar value");
         if (spec.name === "count" || spec.name === "count_empty") {
           if (truthy(value)) state.count++; else state.empty++;
           continue;
@@ -70,13 +70,16 @@ export async function* aggregateRows(args: Arguments, rows: AsyncGenerator<Recor
           if (!count) hold(state, key.length * 2 + 64);
           state.frequencies.set(key, count + 1);
         } else {
-          const number = typeof value === "number" ? value : typeof value === "string" ? decimalNumber(value, budget) : undefined;
+          const number = typeof value === "number" || typeof value === "bigint" ? value : typeof value === "string" ? decimalValue(value, budget) : undefined;
           if (number === undefined) throw new XanError(`${spec.name} requires numeric values`);
-          state.sum += number;
-          if (!Number.isFinite(state.sum)) throw new XanError("non-finite aggregate result");
-          state.min = Math.min(state.min, number); state.max = Math.max(state.max, number);
-          const delta = number - state.mean; state.mean += delta / state.count; state.m2 += delta * (number - state.mean);
-          if (spec.name === "median") { hold(state, 8); state.values.push(number); }
+          if (spec.name === "sum") state.sum = arithmetic(state.sum, number, '+');
+          else if (spec.name === "min") { if (number < state.min) state.min = number; }
+          else if (spec.name === "max") { if (number > state.max) state.max = number; }
+          else {
+            const floating = Number(number);
+            const delta = floating - state.mean; state.mean += delta / state.count; state.m2 += delta * (floating - state.mean);
+            if (spec.name === "median") { hold(state, 8); state.values.push(floating); }
+          }
         }
         const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
       }
@@ -88,10 +91,10 @@ export async function* aggregateRows(args: Arguments, rows: AsyncGenerator<Recor
       const name = specs[i]!.name, state = states[i]!;
       budget.work();
       let value: Value;
-      if (name === "count") value = state.count;
-      else if (name === "count_empty") value = state.empty;
+      if (name === "count") value = BigInt(state.count);
+      else if (name === "count_empty") value = BigInt(state.empty);
       else if (name === "sum") value = state.sum;
-      else if (name === "cardinality") value = state.frequencies.size;
+      else if (name === "cardinality") value = BigInt(state.frequencies.size);
       else if (!state.count) value = "";
       else if (name === "first" || name === "lex_first") value = state.first!;
       else if (name === "last" || name === "lex_last") value = state.last!;
@@ -107,7 +110,7 @@ export async function* aggregateRows(args: Arguments, rows: AsyncGenerator<Recor
       else if (name === "var" || name === "variance") value = Math.max(0, state.m2 / state.count);
       else if (name === "stddev") value = Math.sqrt(Math.max(0, state.m2 / state.count));
       else value = state.mean;
-      results.push(value);
+      results.push(typeof value === "number" ? numericResult(value) : value);
     }
     return projections.map(projection => String(projection.evaluate(header!)));
   };

@@ -1,8 +1,8 @@
 import { Budget, XanError } from "./budget.js";
-import { cellText, decimalNumber } from "./cells.js";
+import { arithmetic, cellText, decimalValue, numericResult } from "./cells.js";
 import type { RecordRow } from "./csv.js";
 
-export type Value = string | number | boolean | null | Date | Value[];
+export type Value = string | number | bigint | boolean | null | Date | Value[];
 export type Evaluate = (row: RecordRow, column?: number) => Value;
 export type FunctionResolver = (name: string, args: Evaluate[]) => Evaluate | undefined;
 export interface Expression { name: string; evaluate: Evaluate }
@@ -39,22 +39,22 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     }
     return text.slice(start, offset);
   };
-  const numeric = (value: Value): number => {
-    const number = value instanceof Date ? value.getTime() : typeof value === "number" ? value : typeof value === "string" ? decimalNumber(value, budget) : undefined;
-    if (number === undefined || !Number.isFinite(number)) throw new XanError("expression requires a finite number");
+  const numeric = (value: Value): number | bigint => {
+    const number = value instanceof Date ? value.getTime() : typeof value === "number" || typeof value === "bigint" ? value : typeof value === "string" ? decimalValue(value, budget) : undefined;
+    if (number === undefined || typeof number === "number" && !Number.isFinite(number)) throw new XanError("expression requires a finite number");
     return number;
   };
   const string = (value: Value): string => {
     if (value === null) return "";
     if (typeof value === "string") return value;
-    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") return String(value);
     throw new XanError("expression requires a scalar string");
   };
   const column = (name: Value, nth: Value = 0): number => {
     let position = -1;
-    if (typeof name === "number") position = name < 0 ? (header?.width ?? 0) + name : name;
+    if (typeof name === "number" || typeof name === "bigint") position = name < 0 ? (header?.width ?? 0) + Number(name) : Number(name);
     else if (typeof name === "string" && !noHeaders) {
-      let occurrence = numeric(nth);
+      let occurrence = Number(numeric(nth));
       if (!Number.isSafeInteger(occurrence) || occurrence < 0) throw new XanError("invalid column occurrence");
       for (let i = 0; i < (header?.width ?? 0); i++) {
         budget.work();
@@ -76,7 +76,7 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     return [...value];
   };
   const get = (value: Value, index: Value): Value => {
-    const items = sequence(value), position = numeric(index);
+    const items = sequence(value), position = Number(numeric(index));
     if (!Number.isSafeInteger(position)) throw new XanError("index must be an integer");
     return items.at(position) ?? null;
   };
@@ -107,14 +107,16 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     upper: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 6); return s.toUpperCase(); } },
     lower: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 6); return s.toLowerCase(); } },
     trim: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 2); return s.trim(); } },
-    len: { min: 1, max: 1, call: ([a]) => sequence(a!).length },
-    abs: { min: 1, max: 1, call: ([a]) => Math.abs(numeric(a!)) },
-    sqrt: { min: 1, max: 1, call: ([a]) => numeric(Math.sqrt(numeric(a!))) },
-    ceil: { min: 1, max: 1, call: ([a]) => Math.ceil(numeric(a!)) },
-    floor: { min: 1, max: 1, call: ([a]) => Math.floor(numeric(a!)) },
+    len: { min: 1, max: 1, call: ([a]) => BigInt(sequence(a!).length) },
+    abs: { min: 1, max: 1, call: ([a]) => { const n = numeric(a!); return numericResult(n < 0 ? -n : n); } },
+    sqrt: { min: 1, max: 1, call: ([a]) => numeric(Math.sqrt(Number(numeric(a!)))) },
+    ceil: { min: 1, max: 1, call: ([a]) => { const n = numeric(a!); return typeof n === "bigint" ? n : Math.ceil(n); } },
+    floor: { min: 1, max: 1, call: ([a]) => { const n = numeric(a!); return typeof n === "bigint" ? n : Math.floor(n); } },
     round: { min: 1, max: 2, call: ([a, places]) => {
-      const factor = 10 ** (places === undefined ? 0 : numeric(places));
-      return numeric(Math.round(numeric(a!) * factor) / factor);
+      const n = numeric(a!), precision = places === undefined ? 0 : Number(numeric(places));
+      if (typeof n === "bigint" && precision >= 0) return n;
+      const factor = 10 ** precision;
+      return numeric(Math.round(Number(n) * factor) / factor);
     } },
     not: { min: 1, max: 1, call: ([a]) => !truthy(a!) },
     contains: { min: 2, max: 2, call: ([a, b]) => contains(a!, b!) },
@@ -135,6 +137,7 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     budget.add("maxSelectorNodes", 1); budget.hold(64); space();
     let left: Evaluate;
     const char = text[offset];
+    const signedLiteral = (char === '+' || char === '-') && '0123456789.'.includes(text[offset + 1] ?? '\0');
     const argumentsUntil = (closing: string): Evaluate[] => {
       const args: Evaluate[] = []; space();
       if (text[offset] !== closing) for (;;) {
@@ -145,9 +148,13 @@ export async function expressions(text: string, header: RecordRow | undefined, n
       if (text[offset++] !== closing) throw new XanError(`expected closing ${closing}`);
       return args;
     };
-    if (char === "+" || char === "-" || char === '!') {
+    if (!signedLiteral && (char === "+" || char === "-" || char === '!')) {
       offset++; const inner = parse(5, depth + 1);
-      left = row => char === '!' ? !truthy(inner(row)) : (char === "-" ? -1 : 1) * numeric(inner(row));
+      left = row => {
+        if (char === '!') return !truthy(inner(row));
+        const n = numeric(inner(row));
+        return numericResult(char === '-' ? -n : n);
+      };
     } else if (char === "(") {
       offset++; left = parse(0, depth + 1); space();
       if (text[offset++] !== ")") throw new XanError("expected closing parenthesis");
@@ -169,13 +176,14 @@ export async function expressions(text: string, header: RecordRow | undefined, n
       }
       if (text[offset++] !== char) throw new XanError("unclosed expression string");
       left = () => value;
-    } else if (char !== undefined && (char >= "0" && char <= "9" || char === ".")) {
+    } else if (signedLiteral || char !== undefined && (char >= "0" && char <= "9" || char === ".")) {
       const start = offset;
+      if (signedLiteral) offset++;
       while (offset < text.length && "0123456789.eE".includes(text[offset]!)) {
         const previous = text[offset++]; budget.work();
         if ((previous === "e" || previous === "E") && (text[offset] === "+" || text[offset] === "-")) offset++;
       }
-      const value = decimalNumber(text.slice(start, offset), budget);
+      const value = decimalValue(text.slice(start, offset), budget);
       if (value === undefined) throw new XanError("invalid expression number");
       left = () => value;
     } else {
@@ -188,7 +196,7 @@ export async function expressions(text: string, header: RecordRow | undefined, n
         const args = argumentsUntil(')');
         const resolved = resolveFunction?.(name, args.map(withColumn));
         if (resolved) left = row => resolved(row, evaluationColumn);
-        else if (name === 'col_index' && args.length === 0) left = () => evaluationColumn ?? 0;
+        else if (name === 'col_index' && args.length === 0) left = () => BigInt(evaluationColumn ?? 0);
         else if (name === 'col') {
           if (args.length < 1 || args.length > 2) throw new XanError('col expects one or two arguments');
           left = row => read(row, column(args[0]!(row), args[1]?.(row) ?? 0));
@@ -250,15 +258,13 @@ export async function expressions(text: string, header: RecordRow | undefined, n
           return operator === 'lt' ? x < y : operator === 'le' ? x <= y : operator === 'gt' ? x > y : x >= y;
         }
         const x = numeric(a), y = numeric(b);
-        if (operator === '==') return x === y;
-        if (operator === '!=') return x !== y;
+        if (operator === '==') return x <= y && x >= y;
+        if (operator === '!=') return x < y || x > y;
         if (operator === '<') return x < y;
         if (operator === '<=') return x <= y;
         if (operator === '>') return x > y;
         if (operator === '>=') return x >= y;
-        const value = operator === "+" ? x + y : operator === "-" ? x - y : operator === "*" ? x * y : operator === "/" ? x / y : x % y;
-        if (!Number.isFinite(value)) throw new XanError("non-finite arithmetic result");
-        return value;
+        return arithmetic(x, y, operator);
       };
     }
     const evaluate = left;

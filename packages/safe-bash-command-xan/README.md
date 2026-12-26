@@ -44,6 +44,8 @@ Search supports literal, exact, regex, empty/non-empty, URL-prefix, and fuzzy ma
 
 Aggregations accept arithmetic and nested scalar calls, such as `sum(a+b)` and `round(mean(abs(score)), 2)`. Use `agg -R a,b 'sum(_) as total'` to append a total to each row, `agg -C a,b 'sum(_)'` for separate column totals, or `agg -M a,b 'sum(_)'` for a matrix total. `groupby` accepts the same aggregate expressions.
 
+Integer cells and literals retain signed 64-bit precision in expressions and `sum`, `min`, and `max`. Integer arithmetic outside that range returns an error. Fractional or exponential values, division, and statistical averages use floating-point arithmetic.
+
 `stats -q` adds quartiles and a distribution sparkline; `-c` adds cardinality and mode; `-A` enables both. Use `-g category` for grouped statistics and `-R --color never` for a readable report. `-a` estimates cardinality and quartiles with fixed memory using 1,024 cardinality registers and a 2,048-value numeric sample; estimates can differ from upstream's sketches. Exact quartiles and cardinality retain values within the configured memory limit.
 
 Map appends computed columns with `xan map 'n * 2 as double, upper(name) as label' [input]`. Aliases can be quoted; without an alias, the expression becomes the column name. The operand after the expression is always an input file, including names without extensions.

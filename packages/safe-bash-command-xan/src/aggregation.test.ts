@@ -20,6 +20,71 @@ async function run(args: string[], input: string, limits: Partial<XanLimits> = {
 
 // Documented cases and formulas from medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
 const input = "name,a,b\njohn,3,6\nlucy,10,7\n";
+// Recorded integer expectations from upstream 807eac7; decimals retain float arithmetic.
+for (const [values, expected] of [
+  ["9007199254740993\n2", "9007199254740995"],
+  ["-9007199254740993\n-2", "-9007199254740995"],
+  ["9007199254740993\n-9007199254740992\n7", "8"],
+  ["9007199254740991\n2", "9007199254740993"],
+  ["9223372036854775807\n-9223372036854775808", "-1"],
+  ["+0009007199254740993\n2", "9007199254740995"],
+  ["1.25\n2\n3e-1", "3.55"],
+] as const) test(`sum preserves numeric values: ${values.replaceAll("\n", ",")}`, async () => {
+  assert.deepEqual(await run(["agg", "sum(n)"], `n\n${values}\n`),
+    { exitCode: 0, stdout: `sum(n)\n${expected}\n`, stderr: "" });
+});
+
+test("integer extrema and aggregate expressions preserve adjacent values", async () => {
+  assert.deepEqual(await run(["agg", "min(n) as lo, max(n) as hi, sum(n+0) as total"], "n\n9007199254740993\n9007199254740992\n"),
+    { exitCode: 0, stdout: "lo,hi,total\n9007199254740992,9007199254740993,18014398509481985\n", stderr: "" });
+  assert.deepEqual(await run(["agg", "min(n) as lo, max(n) as hi"], "n\n-9007199254740992\n-9007199254740993\n"),
+    { exitCode: 0, stdout: "lo,hi\n-9007199254740993,-9007199254740992\n", stderr: "" });
+  assert.deepEqual(await run(["agg", "sum(n)+2 as total"], "n\n9007199254740993\n"),
+    { exitCode: 0, stdout: "total\n9007199254740995\n", stderr: "" });
+  assert.deepEqual(await run(["agg", "sum(n)+count() as total"], "n\n9007199254740993\n9007199254740992\n"),
+    { exitCode: 0, stdout: "total\n18014398509481987\n", stderr: "" });
+});
+
+test("integer expressions distinguish numeric equality and retain projection bytes", async () => {
+  const csv = "n\n9007199254740993\n9007199254740992\n";
+  for (const expression of ["n == 9007199254740993", "n eq '9007199254740993'"]) {
+    assert.deepEqual(await run(["filter", expression], csv),
+      { exitCode: 0, stdout: "n\n9007199254740993\n", stderr: "" });
+  }
+  assert.deepEqual(await run(["select", "-e", "n, n+0 as same, n-9007199254740992 as delta, n%2 as parity"], csv),
+    { exitCode: 0, stdout: "n,same,delta,parity\n9007199254740993,9007199254740993,1,1\n9007199254740992,9007199254740992,0,0\n", stderr: "" });
+  assert.deepEqual(await run(["agg", "sum(n - -9223372036854775808) as delta"], "n\n-9223372036854775807\n"),
+    { exitCode: 0, stdout: "delta\n1\n", stderr: "" });
+});
+
+test("integer reduction stays bounded and reports invalid arithmetic without a result", async () => {
+  for (const expression of ["sum(n/0)", "sum(n%0)"]) {
+    const result = await run(["agg", expression], "n\n9007199254740993\n");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, `${expression}\n`);
+    assert.match(result.stderr, /non-finite arithmetic result/);
+  }
+  const csv = "n\n" + "9007199254740993\n-9007199254740992\n".repeat(100);
+  assert.deepEqual(await run(["agg", "sum(n)"], csv, { maxRetainedBytes: 8000 }),
+    { exitCode: 0, stdout: "sum(n)\n100\n", stderr: "" });
+  assert.equal((await run(["agg", "sum(n)"], csv, { maxWork: 100 })).exitCode, 1);
+  for (const expression of ["sum(n)", "sum(n*n)"]) {
+    const result = await run(["agg", expression], "n\n9223372036854775807\n1\n");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, `${expression}\n`);
+    assert.match(result.stderr, /integer arithmetic overflow/);
+  }
+  assert.deepEqual(await run(["agg", "max(n)"], "n\n9223372036854775807\n9223372036854775807\n"),
+    { exitCode: 0, stdout: "max(n)\n9223372036854775807\n", stderr: "" });
+});
+
+test("grouped and row-wise sums keep integer reducer state", async () => {
+  assert.deepEqual(await run(["groupby", "group", "sum(n)"], "group,n\na,9007199254740993\nb,2\na,-9007199254740992\n"),
+    { exitCode: 0, stdout: "group,sum(n)\na,1\nb,2\n", stderr: "" });
+  assert.deepEqual(await run(["agg", "-R", "a,b", "sum(_) as total"], "a,b\n9007199254740993,2\n"),
+    { exitCode: 0, stdout: "a,b,total\n9007199254740993,2,9007199254740995\n", stderr: "" });
+});
+
 for (const [args, stdout] of [
   [["agg", "sum(a+b) as total, sum(a) as a, count() as n"], "total,a,n\n26,13,2\n"],
   [["agg", 'round(mean(abs(a-b)), 2) as gap, first(upper(name)) as "First Name"'], "gap,First Name\n3,JOHN\n"],

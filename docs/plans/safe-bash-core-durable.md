@@ -10193,3 +10193,33 @@ scenarios; its 163-case installed recovery sweep is running.
 Export-options build passes and its **17-case source sweep** is running against
 format-214 dist. Keep dist unchanged until those processes finish. The export
 option/help source, tests, README and plan are ready for their atomic commit.
+
+
+Export options passed **17 source cases / 641 fresh-process restarts** and local
+`726d1797f507a` is verified on remote main as
+`f55d5c72f38e61bb784fcefd89cb1540bb8ff5ba`. Its publisher **52010261237**
+is running; root CI **52010261258** passed. Declaration help published **0.0.293**
+and passed downloaded-artifact hash/source, installed tests and seven background
+recovery scenarios; its 17-case installed sweep is running. Both its root CI and
+Pages succeeded. Mixed-array **0.0.292** passed **163 installed cases / 3,707
+restarts**, and its consumer was removed. Its Pages passed; root CI was cancelled.
+
+Compound exports now parse, retain visible scope inside functions, and preserve
+array values through restore. The initial parser baseline failed 12/12 checks;
+the array-flag matrix failed 92/174 before implementation. Listing filters then
+failed 20/20 added checks and are fixed. Current 97 recorded scenarios plus
+four scope/tamper/signal checks pass **198 tests**. Native Bash 5.2 associative
+append inside functions emits varying heap bytes across identical executions;
+three fixtures explicitly preserve the associative type instead. Export `-a`
+and `-A` flags select scalar types, compound expansion types, and listing filters
+independently; saved flags are validated from argv. Working snapshot format **215**.
+Final full checks, build and fresh-process qualification are pending.
+
+
+Compound export final full suite passed **15,353 tests**; two additional pipeline
+and substitution fixtures passed focused checks (**202 total** including recovery).
+Build passed. The **100-case fresh-process source sweep** is running against
+format-215 dist. Keep dist unchanged while those runs are active. Final lint
+and both typechecks are still running. Export-options Pages passed.
+
+Compound export lint and both typechecks passed. Source recovery sweep is running.

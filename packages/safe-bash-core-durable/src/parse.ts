@@ -1594,7 +1594,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (!words.length) { functionStart = start; functionEnd = offsets[position]!; simpleLine = commandLines.get(offset)?.line ?? endLine() - (inputUnit?.backtick?.callOffset ?? 0); }
         words.push(value);
         if (assigning && value.assignment === null) {
-          assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly'].includes(value.plain ?? '') && !inputUnit?.disabledBuiltins?.includes(value.plain ?? '');
+          assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly', 'export'].includes(value.plain ?? '') && !inputUnit?.disabledBuiltins?.includes(value.plain ?? '');
         }
         whitespace();
       }

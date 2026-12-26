@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createPrintfCommand } from 'safe-bash-command-printf';
+import { DurableExecution, CommandRegistry } from './index.js';
+
+// Recorded Bash results; reference commands are not run by the test suite.
+const cases = [
+  {"source": "f(){ export x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=outer; f(){ export x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "f(){ local x=old; export x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "declare: x: not found\n", "status": 1},
+  {"source": "f(){ export x=([2]=value); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([2]=\"value\")\ndeclare -ax x=([2]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "f(){ export -n x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -a x=([0]=\"one\" [1]=\"two\")\ndeclare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "f(){ export --help x=(one two) 1>&-; declare -p x; }; f; declare -p x", "stdout": "declare -al x=([0]=\"one\" [1]=\"two\")\ndeclare -al x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": " f(){ export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": " f(){ export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": " f(){ export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\ndeclare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": " f(){ export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\ndeclare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "x=old;export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old; f(){ export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old;export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"old\" [1]=\"one\" [2]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old; f(){ export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"old\" [1]=\"one\" [2]=\"two\")\ndeclare -ax x=([0]=\"old\" [1]=\"one\" [2]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old;export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old; f(){ export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\ndeclare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=old;export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "x=old; f(){ export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\ndeclare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "x=(old tail);export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail); f(){ export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail);export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"old\" [1]=\"tail\" [2]=\"one\" [3]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail); f(){ export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"old\" [1]=\"tail\" [2]=\"one\" [3]=\"two\")\ndeclare -ax x=([0]=\"old\" [1]=\"tail\" [2]=\"one\" [3]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail);export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail); f(){ export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\ndeclare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail);export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "", "stderr": "x: cannot convert indexed to associative array\n", "status": 1},
+  {"source": "x=(old tail); f(){ export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "", "stderr": "f: x: cannot convert indexed to associative array\n", "status": 1},
+  {"source": "declare -A x=([key]=old);export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "declare -A x=([key]=old); f(){ export x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -Ax x=([one]=\"two\" )\ndeclare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0, "nativeFailure": "Bash 5.2 retypes associative arrays inside functions and exposes nondeterministic heap bytes on append; preserve the associative binding and apply the same assignment as at top level"},
+  {"source": "declare -A x=([key]=old);export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([key]=\"old\" [one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "declare -A x=([key]=old); f(){ export x+=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -Ax x=([key]=\"old\" [one]=\"two\" )\ndeclare -Ax x=([key]=\"old\" [one]=\"two\" )\n", "stderr": "", "status": 0, "nativeFailure": "Bash 5.2 retypes associative arrays inside functions and exposes nondeterministic heap bytes on append; preserve the associative binding and apply the same assignment as at top level"},
+  {"source": "declare -A x=([key]=old);export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -A x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "declare -A x=([key]=old); f(){ export -n x=(one two); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:0|declare -A x=([one]=\"two\" )\ndeclare -A x=([one]=\"two\" )\n", "stderr": "", "status": 0, "nativeFailure": "Bash 5.2 retypes associative arrays inside functions and exposes nondeterministic heap bytes on append; preserve the associative binding and apply the same assignment as at top level"},
+  {"source": "declare -A x=([key]=old);export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "declare -A x=([key]=old); f(){ export -Az x=([key]=value); printf \"status:%s|\" \"$?\"; declare -p x; }; f; declare -p x", "stdout": "status:2|declare -A x=([key]=\"value\" )\ndeclare -A x=([key]=\"value\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "f(){ local x=(old); export x+=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"old\" [1]=\"one\" [2]=\"two\")\n", "stderr": "declare: x: not found\n", "status": 1},
+  {"source": "x=outer; f(){ local x=(old); export x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"one\" [1]=\"two\")\ndeclare -- x=\"outer\"\n", "stderr": "", "status": 0},
+  {"source": "declare -n x=target; f(){ export x=(one two); declare -p x target; }; f; declare -p x target", "stdout": "declare -n x=\"target\"\ndeclare -ax target=([0]=\"one\" [1]=\"two\")\ndeclare -n x=\"target\"\ndeclare -ax target=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "declare -n x=target; f(){ local target=(old); export x=(one two); declare -p x target; }; f; declare -p x target", "stdout": "declare -n x=\"target\"\ndeclare -ax target=([0]=\"one\" [1]=\"two\")\ndeclare -n x=\"target\"\n", "stderr": "declare: target: not found\n", "status": 1},
+  {"source": "f(){ export __proto__=(one two) constructor=([2]=value); declare -p __proto__ constructor; }; f; declare -p __proto__ constructor", "stdout": "declare -ax __proto__=([0]=\"one\" [1]=\"two\")\ndeclare -ax constructor=([2]=\"value\")\ndeclare -ax __proto__=([0]=\"one\" [1]=\"two\")\ndeclare -ax constructor=([2]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "export x=(\"one two\" $(printf three)); declare -p x", "stdout": "declare -ax x=([0]=\"one two\" [1]=\"three\")\n", "stderr": "", "status": 0},
+  {"source": "x=temporary export x=(one two); declare -p x", "stdout": "declare -ax x=([0]=\"temporary\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "x=temporary export -n x=(one two); declare -p x", "stdout": "declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "f(){ x=temporary export x=(one two); declare -p x; }; f; declare -p x", "stdout": "declare -ax x=([0]=\"temporary\" [1]=\"two\")\ndeclare -ax x=([0]=\"temporary\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "readonly x=old; export x=(one two); printf \"status:%s\" \"$?\"", "stdout": "", "stderr": "x: readonly variable\n", "status": 1},
+  {"source": "export -a x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -x x\n", "stderr": "", "status": 0},
+  {"source": "export -a x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "export -a x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export -A x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -x x\n", "stderr": "", "status": 0},
+  {"source": "export -A x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([0]=\"value\" )\n", "stderr": "", "status": 0},
+  {"source": "export -A x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "export -aA x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -x x\n", "stderr": "", "status": 0},
+  {"source": "export -aA x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "export -aA x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "export -Aa x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -x x\n", "stderr": "", "status": 0},
+  {"source": "export -Aa x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -ax x=([0]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "export -Aa x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "export -az x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\ndeclare: x: not found\n", "status": 1},
+  {"source": "export -az x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\ndeclare: x: not found\n", "status": 1},
+  {"source": "export -az x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "export -Az x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\ndeclare: x: not found\n", "status": 1},
+  {"source": "export -Az x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\ndeclare: x: not found\n", "status": 1},
+  {"source": "export -Az x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:2|declare -A x=([one]=\"two\" )\n", "stderr": "export: -z: invalid option\nexport: usage: export [-fn] [name[=value] ...] or export -p\n", "status": 0},
+  {"source": "export -an x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|", "stderr": "declare: x: not found\n", "status": 1},
+  {"source": "export -an x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -a x=([0]=\"value\")\n", "stderr": "", "status": 0},
+  {"source": "export -an x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -a x=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export -An x; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|", "stderr": "declare: x: not found\n", "status": 1},
+  {"source": "export -An x=value; printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -A x=([0]=\"value\" )\n", "stderr": "", "status": 0},
+  {"source": "export -An x=(one two); printf \"status:%s|\" \"$?\"; declare -p x", "stdout": "status:0|declare -A x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "x=old; export -a x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -ax x=([0]=\"new\")\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "", "status": 0},
+  {"source": "x=old; export -A x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -Ax x=([0]=\"new\" )\ndeclare -Ax y=([0]=\"ok\" )\n", "stderr": "", "status": 0},
+  {"source": "x=old; export -aA x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -ax x=([0]=\"new\")\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail); export -a x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -ax x=([0]=\"new\" [1]=\"tail\")\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "", "status": 0},
+  {"source": "x=(old tail); export -A x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -ax x=([0]=\"old\" [1]=\"tail\")\ndeclare -Ax y=([0]=\"ok\" )\n", "stderr": "export: x: cannot convert indexed to associative array\n", "status": 0},
+  {"source": "x=(old tail); export -aA x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -ax x=([0]=\"new\" [1]=\"tail\")\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "", "status": 0},
+  {"source": "declare -A x=([key]=old); export -a x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -Ax x=([key]=\"old\" )\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "export: x: cannot convert associative to indexed array\n", "status": 0},
+  {"source": "declare -A x=([key]=old); export -A x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:0|declare -Ax x=([0]=\"new\" [key]=\"old\" )\ndeclare -Ax y=([0]=\"ok\" )\n", "stderr": "", "status": 0},
+  {"source": "declare -A x=([key]=old); export -aA x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -Ax x=([key]=\"old\" )\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "export: x: cannot convert associative to indexed array\n", "status": 0},
+  {"source": "readonly x=old; export -a x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -rx x=\"old\"\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "export: x: readonly variable\n", "status": 0},
+  {"source": "readonly x=old; export -A x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -rx x=\"old\"\ndeclare -Ax y=([0]=\"ok\" )\n", "stderr": "export: x: readonly variable\n", "status": 0},
+  {"source": "readonly x=old; export -aA x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y", "stdout": "status:1|declare -rx x=\"old\"\ndeclare -ax y=([0]=\"ok\")\n", "stderr": "export: x: readonly variable\n", "status": 0},
+  {"source": "declare -n x=target; target=old; export -a x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y; declare -p target", "stdout": "status:0|declare -n x=\"target\"\ndeclare -ax y=([0]=\"ok\")\ndeclare -ax target=([0]=\"new\")\n", "stderr": "", "status": 0},
+  {"source": "declare -n x=target; target=old; export -A x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y; declare -p target", "stdout": "status:0|declare -n x=\"target\"\ndeclare -Ax y=([0]=\"ok\" )\ndeclare -Ax target=([0]=\"new\" )\n", "stderr": "", "status": 0},
+  {"source": "declare -n x=target; target=old; export -aA x=new y=ok; printf \"status:%s|\" \"$?\"; declare -p x y; declare -p target", "stdout": "status:0|declare -n x=\"target\"\ndeclare -ax y=([0]=\"ok\")\ndeclare -ax target=([0]=\"new\")\n", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -a", "stdout": "declare -ax indexed=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -A", "stdout": "declare -Ax associative=([key]=\"value\" )\n", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -aA", "stdout": "", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -Aa", "stdout": "", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -an", "stdout": "declare -ax indexed=([0]=\"one\" [1]=\"two\")\n", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -An", "stdout": "declare -Ax associative=([key]=\"value\" )\n", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -af", "stdout": "", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -Af", "stdout": "", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -a -A", "stdout": "", "stderr": "", "status": 0},
+  {"source": "export scalar=value; export indexed=(one two); declare -Ax associative=([key]=value); f(){ :; }; export -f f; export -A -a", "stdout": "", "stderr": "", "status": 0},
+  {"source": "set -o pipefail; { export -A x=(one two); export -A; } | while IFS= read -r line; do printf \"%s\\n\" \"$line\"; done", "stdout": "declare -Ax x=([one]=\"two\" )\n", "stderr": "", "status": 0},
+  {"source": "export x=(\"$(printf first)\" \"$(printf second)\"); declare -p x", "stdout": "declare -ax x=([0]=\"first\" [1]=\"second\")\n", "stderr": "", "status": 0},
+];
+for (const [index, fixture] of cases.entries()) for (const restore of [false, true]) test(`export compound ${index}, restore=${restore}`, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  try {
+    let execution = new DurableExecution(fixture.source, { fs, commands, env: { LC_ALL: 'C' }, limits: { maxPipelineBytes: 2 } });
+    for (let count = 0; count < 2000 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(typeof fixture.stdout === 'string' ? new TextDecoder().decode(execution.result.stdout) : Array.from(execution.result.stdout), fixture.stdout, fixture.source);
+    assert.deepEqual(typeof fixture.stderr === 'string' ? new TextDecoder().decode(execution.result.stderr) : Array.from(execution.result.stderr), fixture.stderr, fixture.source);
+    assert.equal(execution.result.exitCode, fixture.status, fixture.source);
+  } finally { await fs.destroy(); }
+});

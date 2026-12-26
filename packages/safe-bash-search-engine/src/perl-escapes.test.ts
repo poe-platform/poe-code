@@ -40,3 +40,16 @@ for (const [pattern, input, expected] of [
     if (pattern.includes("\\A") || pattern.includes("\\z")) assert.equal(prepared.crossLine, true);
   });
 }
+
+for (const pattern of [String.raw`a\n`, String.raw`a\nb`, String.raw`a[\n]b`]) {
+  for (const multiline of [false, true]) test(`Perl newline escape ${pattern}, multiline=${multiline}`, () => {
+    const prepared = prepareErgonomicRegex([pattern], { ...config, perl: true, multiline });
+    if (prepared.mode !== "vm") assert.fail("expected VM matcher");
+    assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode("a"), true), []);
+    assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode("a\nb"), true), [{ start: 0, end: pattern === String.raw`a\n` ? 2 : 3 }]);
+    assert.equal(prepared.crossLine, multiline);
+  });
+  test(`rg retains explicit multiline admission for ${pattern}`, () => {
+    assert.throws(() => prepareErgonomicRegex([pattern], { ...config, kind: "rg", perl: true }), /without --multiline/u);
+  });
+}

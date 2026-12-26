@@ -203,26 +203,47 @@ pub(super) fn rtf_blocks(
 ) -> Result<Vec<Block>, String> {
     let rendered = crate::commands::structured::read_rtf_text(input, budget)?;
     let mut blocks = Vec::new();
+    let mut bold = rendered.bold.iter().peekable();
+    let mut paragraph = |line: &str, offset: usize, heading| {
+        let text = line.trim();
+        let start = offset + line.len() - line.trim_start().len();
+        let end = start + text.len();
+        let mut styles = Vec::new();
+        while let Some(range) = bold.peek() {
+            if range.start >= end {
+                break;
+            }
+            if range.end > start {
+                styles.push((
+                    range.start.max(start) - start..range.end.min(end) - start,
+                    InlineStyle {
+                        bold: true,
+                        ..Default::default()
+                    },
+                ));
+            }
+            if range.end > end {
+                break;
+            }
+            bold.next();
+        }
+        Block::Text(text.to_owned(), heading, styles)
+    };
     let mut start = 0;
     for (end, kind) in rendered.sections {
         // A section terminates the current paragraph, including an empty one
         // after an explicit \par. Keep its metadata separate from visible text.
+        let mut offset = start;
         for line in rendered.text[start..end].split('\n') {
-            blocks.push(Block::Text(
-                line.trim().to_owned(),
-                blocks.is_empty(),
-                Vec::new(),
-            ));
+            blocks.push(paragraph(line, offset, blocks.is_empty()));
+            offset += line.len() + 1;
         }
         blocks.push(Block::SectionBreak(kind));
         start = end;
     }
-    for line in rendered.text[start..].lines() {
-        blocks.push(Block::Text(
-            line.trim().to_owned(),
-            blocks.is_empty(),
-            Vec::new(),
-        ));
+    for line in rendered.text[start..].split_terminator('\n') {
+        blocks.push(paragraph(line, start, blocks.is_empty()));
+        start += line.len() + 1;
     }
     if matches!(blocks.last(), Some(Block::SectionBreak(_))) {
         blocks.push(Block::Text(String::new(), false, Vec::new()));

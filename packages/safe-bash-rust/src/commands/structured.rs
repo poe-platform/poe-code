@@ -9768,6 +9768,7 @@ fn gnu_latex_remap(code: u32) -> Option<&'static str> {
 pub(super) struct RenderedRtf {
     pub(super) text: String,
     pub(super) sections: Vec<(usize, &'static str)>,
+    pub(super) bold: Vec<std::ops::Range<usize>>,
 }
 
 fn render_rtf_events(
@@ -9931,6 +9932,7 @@ fn render_rtf_events(
         return Ok(RenderedRtf {
             text: out,
             sections: Vec::new(),
+            bold: Vec::new(),
         });
     }
 
@@ -9962,6 +9964,7 @@ fn render_rtf_events(
     let mut out = String::new();
     let mut has_event = false;
     let mut sections = Vec::new();
+    let mut bold: Vec<std::ops::Range<usize>> = Vec::new();
 
     let styled = |text: &str,
                   st: &Style,
@@ -10070,6 +10073,15 @@ fn render_rtf_events(
             }
             RtfEvent::Text { text, boundary } => {
                 if !html {
+                    if style.bold && !text.is_empty() {
+                        if let Some(last) = bold.last_mut()
+                            && last.end == out.len()
+                        {
+                            last.end += text.len();
+                        } else {
+                            bold.push(out.len()..out.len() + text.len());
+                        }
+                    }
                     out.push_str(text);
                     continue;
                 }
@@ -10290,6 +10302,7 @@ fn render_rtf_events(
     Ok(RenderedRtf {
         text: out,
         sections,
+        bold,
     })
 }
 

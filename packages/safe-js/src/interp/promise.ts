@@ -61,7 +61,8 @@ export function isPromiseResolvingFunction(value: unknown): value is SandboxClos
   return isSandboxClosure(value) && promiseResolvingFunctions.has(value);
 }
 
-export function createPendingPromiseCapability(budget: Budget, context?: SandboxCallContext, synchronousPrefix?: Promise<void>): {
+export function createPendingPromiseCapability(budget: Budget, context?: SandboxCallContext, synchronousPrefix?: Promise<void>,
+  hostCall?: Pick<SandboxPromise, "hostCall" | "hostCallJournal">): {
   promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure;
   fulfill: (value: SandboxValue | PromiseLike<SandboxValue>) => void; rejectNative: (reason: unknown) => void
 } {
@@ -70,7 +71,7 @@ export function createPendingPromiseCapability(budget: Budget, context?: Sandbox
   const promise = createSandboxPromise(new Promise<SandboxValue>((resolve, rejectPromise) => {
     fulfill = resolve;
     reject = rejectPromise;
-  }), {span: context?.span, synchronousPrefix});
+  }), {span: context?.span, synchronousPrefix, ...hostCall});
   const prototype = getSandboxPrototype(promise, budget);
   if (prototype !== null) setSandboxPrototype(promise, prototype, budget);
   pendingPromiseRejectors.set(promise, reject);

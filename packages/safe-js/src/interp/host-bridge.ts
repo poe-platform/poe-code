@@ -135,6 +135,8 @@ export type CallbackExports = {ids: number[]; index?: number};
 export type RealmBridge = {
   readonly owner: object;
   hostCalls?: HostCallJournal;
+  inputPromises?: WeakMap<object, SandboxValue>;
+  prepareInputPromise?(create: () => SandboxPromise, id: string): SandboxPromise | undefined;
   assertActive(): void;
   wrapCallback(closure: SandboxClosure, owned?: boolean, queued?: boolean, journal?: HostCallbacks, exports?: CallbackExports): (...args: readonly unknown[]) => Promise<unknown>;
   invoke(operation: CallerInjectedFunction, call: () => unknown): unknown;
@@ -179,6 +181,7 @@ export type HostCallbacks = {
 export type CallerInjectedBinding =
   | SandboxValue
   | CallerInjectedFunction
+  | PromiseLike<unknown>
   | readonly CallerInjectedBinding[]
   | {
       readonly [key: string]: CallerInjectedBinding;
@@ -1593,46 +1596,61 @@ function* copyHostValueNode(
   if (!options.errorData && isPromiseLike(value)) {
     if (options.proofFunctions !== undefined)
       throw new TypeError(`Unsupported proof value at ${path}: promise`);
-    const promiseIdentities = state.promiseIdentities ??= new WeakMap<object, SandboxValue>();
+    const promiseIdentities = state.promiseIdentities ??= options.registerCapabilities
+      ? options.realm?.inputPromises ?? new WeakMap<object, SandboxValue>() : new WeakMap<object, SandboxValue>();
     const existing = state.seen.get(value) ?? promiseIdentities.get(value);
     if (existing !== undefined) return existing;
-    const descriptors = types.isPromise(value) ? nativePromiseDataProperties(value) : [];
-    const observed = types.isPromise(value)
-      ? Reflect.apply(Promise.prototype.then, value, [(settled: unknown) => settled]) as Promise<unknown>
-      : Promise.resolve(value);
-    const promise = wrapHostPromiseWithSignal(observed, options.signal).then(
-      (resolved) => {
-        try {
-          return copyHostValueToSandbox(
-            resolved,
-            stackFrames,
-            options,
-            {
-              seen: new WeakMap(),
-              promiseIdentities
-            },
-            "<root>"
-          );
-        } catch (error) {
-          if (isFatalBridgeError(error)) {
-            return Promise.reject(error);
+    let imported: SandboxPromise | undefined;
+    let descriptors: ReturnType<typeof nativePromiseDataProperties> = [];
+    const create = () => {
+      descriptors = types.isPromise(value) ? nativePromiseDataProperties(value) : [];
+      const observed = types.isPromise(value)
+        ? Reflect.apply(Promise.prototype.then, value, [(settled: unknown) => settled]) as Promise<unknown>
+        : Promise.resolve(value);
+      const promise = wrapHostPromiseWithSignal(observed, options.signal).then(
+        (resolved) => {
+          try {
+            return copyHostValueToSandbox(
+              resolved,
+              stackFrames,
+              options,
+              {
+                seen: new WeakMap(),
+                promiseIdentities
+              },
+              "<root>"
+            );
+          } catch (error) {
+            if (isFatalBridgeError(error)) {
+              return Promise.reject(error);
+            }
+
+            return Promise.reject(createHostErrorValue(error, stackFrames, budget));
+          }
+        },
+        (reason) => {
+          if (isFatalBridgeError(reason)) {
+            return Promise.reject(reason);
           }
 
-          return Promise.reject(createHostErrorValue(error, stackFrames, budget));
+          return Promise.reject(createHostErrorValue(reason, stackFrames, budget));
         }
-      },
-      (reason) => {
-        if (isFatalBridgeError(reason)) {
-          return Promise.reject(reason);
-        }
-
-        return Promise.reject(createHostErrorValue(reason, stackFrames, budget));
-      }
-    );
-    const sandboxPromise = createSandboxPromise(promise, { importCompileOwner: options.compileOwner });
-    importedPromises.add(sandboxPromise);
+      );
+      imported = createSandboxPromise(promise, { importCompileOwner: options.compileOwner });
+      importedPromises.add(imported);
+      return imported;
+    };
+    let sandboxPromise: SandboxPromise | undefined;
+    if (options.registerCapabilities && options.realm?.prepareInputPromise !== undefined) {
+      const path = options.moduleId === undefined
+        ? ["bindings", ...(options.capabilityPath ?? [])]
+        : ["moduleNamespaces", options.moduleId, ...(options.capabilityPath ?? [])];
+      sandboxPromise = options.realm.prepareInputPromise(create, JSON.stringify(path));
+    } else sandboxPromise = create();
+    if (sandboxPromise === undefined) return undefined;
     state.seen.set(value, sandboxPromise);
     promiseIdentities.set(value, sandboxPromise);
+    if (imported === undefined) return sandboxPromise;
     if (types.isPromise(value)) {
       const properties = getPromiseProperties(sandboxPromise);
       const hasSymbols = descriptors.some(([key]) => typeof key === "symbol");
@@ -1648,7 +1666,7 @@ function* copyHostValueNode(
     }
     const span = getBoundOtelSpan(value);
     if (span !== undefined) {
-      bindOtelSpan(promise, span);
+      bindOtelSpan(imported.promise, span);
       bindOtelSpan(sandboxPromise, span);
     }
     return sandboxPromise;

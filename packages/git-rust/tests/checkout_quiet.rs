@@ -45,6 +45,7 @@ fn quiet_checkout_creates_and_switches_branches_with_their_files() {
             assert_eq!(git(&fs, &["branch", "--show-current"]), "main\n");
             assert_eq!(git(&fs, &["rev-parse", "HEAD"]), base);
             assert_eq!(fs.read_str("/repo/file").as_deref(), Some("main\n"));
+            quiet(&fs, &[command, flag, "main"]);
             quiet(&fs, &[command, "feature", flag]);
             assert_eq!(fs.read_str("/repo/file").as_deref(), Some("feature\n"));
             assert_eq!(git(&fs, &["status", "--porcelain"]), "");
@@ -93,14 +94,60 @@ fn quiet_checkout_restores_paths() {
 }
 
 #[test]
-fn checkout_without_quiet_still_reports_branch_changes() {
-    let fs = repo();
-    assert_eq!(
-        git(&fs, &["checkout", "-b", "feature"]),
-        "Switched to branch 'feature'\n"
-    );
-    assert_eq!(
-        git(&fs, &["checkout", "main"]),
-        "Switched to branch 'main'\n"
-    );
+fn checkout_reports_branch_transitions_on_stderr() {
+    for (command, create) in [("checkout", "-b"), ("switch", "-c")] {
+        let fs = repo();
+        let base = git(&fs, &["rev-parse", "HEAD"]);
+        // Recorded native Git results: exit 0, empty stdout, one stderr line.
+        for (args, expected, branch, contents) in [
+            (
+                vec![command, create, "feature"],
+                "Switched to a new branch 'feature'\n",
+                "feature",
+                "main\n",
+            ),
+            (
+                vec![command, "main"],
+                "Switched to branch 'main'\n",
+                "main",
+                "main\n",
+            ),
+            (
+                vec![command, "main"],
+                "Already on 'main'\n",
+                "main",
+                "main\n",
+            ),
+            (
+                vec![command, "feature"],
+                "Switched to branch 'feature'\n",
+                "feature",
+                "feature\n",
+            ),
+        ] {
+            let result = execute_git_cli(&fs, "/repo", &args);
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, "", expected),
+                "{args:?}"
+            );
+            assert_eq!(
+                git(&fs, &["branch", "--show-current"]),
+                format!("{branch}\n")
+            );
+            assert_eq!(fs.read_str("/repo/file").as_deref(), Some(contents));
+            assert_eq!(git(&fs, &["status", "--porcelain"]), "");
+            if args.contains(&create) {
+                assert_eq!(git(&fs, &["rev-parse", "HEAD"]), base);
+                fs.write_str("/repo/file", "feature\n");
+                git(&fs, &["commit", "-am", "feature"]);
+            } else if branch == "main" {
+                assert_eq!(git(&fs, &["rev-parse", "HEAD"]), base);
+            }
+        }
+    }
 }

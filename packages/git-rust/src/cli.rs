@@ -1959,11 +1959,18 @@ pub fn execute_git_cli_with_input(
                         &[&old_head_oid, &new_head_oid, "1"],
                         None,
                     );
-                    CliResult::ok(if quiet {
-                        String::new()
-                    } else {
-                        format!("Switched to branch '{ref_target}'\n")
-                    })
+                    CliResult {
+                        stderr: if quiet {
+                            String::new()
+                        } else if create_new {
+                            format!("Switched to a new branch '{ref_target}'\n")
+                        } else if old_head_name == ref_target {
+                            format!("Already on '{ref_target}'\n")
+                        } else {
+                            format!("Switched to branch '{ref_target}'\n")
+                        },
+                        ..CliResult::ok("")
+                    }
                 }
                 Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
             }

@@ -9737,3 +9737,18 @@ an unread imported binding remains absent from the command environment. The fina
 restarts**, one invocation each, and explicit in-flight recovery. Total local
 coverage is **108 cases / 2,677 restarts**. Remote delivery and publication remain
 to be verified.
+
+
+RANDOM local commit `e062ca091aeb1` is verified on remote main as
+`90de525fab6b2ccd33bed9abfefd8492ad0e4c0c`. Root CI **51992149179**
+succeeded; publisher **51992149268** and Pages **51992149123** are running.
+The downloaded artifact still needs verification after publication.
+
+A follow-up reproduced eight integer-attribute failures among twelve native
+cases. Reading a dynamic RANDOM binding restores its integer attribute; local
+inheritance and array conversion previously lost that restoration. The
+uncommitted eleven-line fix preserves it during local creation, declarations,
+read-array conversion, indexed assignments and printf destinations. All **245
+focused tests** and **12,341 full tests** pass, and build passes. Lint and both typechecks pass. The **12-case / 315-restart** fresh-process
+matrix passed with retained budgets and no final task/pipe resources. No new snapshot format
+is required; this corrects the existing format-204 transitions.

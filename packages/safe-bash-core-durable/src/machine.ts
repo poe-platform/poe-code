@@ -2263,6 +2263,7 @@ export class DurableExecution {
               readVariable(variables, name, amount => this.#patternWork(amount), [], state.random);
             }
             if (!frame.integer && builtin !== 'readonly' && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'subshell') current.value = String(current.level);
+            if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') this.#setInteger(name, true, frame.global);
             if (arrayKind && current !== undefined && typeof current === 'object' && !Array.isArray(current) && (current.kind === 'random' || current.kind === 'shell-name' || current.kind === 'command' || current.kind === 'line' || current.kind === 'subshell' || current.kind === 'pid')) variables[name] = current.kind === 'pid' ? current.pid : current.kind === 'subshell' ? String(current.level) : current.kind === 'command' ? current.value = current.current : current.value;
             if (isArrayVariable(current) && (current.kind === 'indexed' ? frame.indexedUnset : frame.associativeUnset)) {
               await this.#diagnostic(`${builtin}: ${name}: cannot destroy array variables in this way\n`);
@@ -2537,6 +2538,7 @@ export class DurableExecution {
             }
             if (parent.kind === 'declaration' && !parent.global && (parent.local || !Object.hasOwn(parent.assignments, name))) this.#declarationExport(parent, name);
             if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random') {
+              delete previous.integer; this.#setInteger(name, true, global);
               previous.value = nextRandom(state.random); previous.value = nextRandom(state.random);
             }
             if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'shell-name' || previous.kind === 'command' || previous.kind === 'line' || previous.kind === 'subshell' || previous.kind === 'pid')) previous = previous.kind === 'pid' ? previous.pid : previous.kind === 'subshell' ? String(previous.level) : previous.kind === 'command' ? previous.value = previous.current : previous.value;
@@ -6544,6 +6546,9 @@ export class DurableExecution {
       frame.kind === 'word' && frame.prefix && parent?.kind === 'simple' && parent.args.length > 0 ||
       'assignments' in frame && Object.hasOwn(frame.assignments, name) && !(frame.kind === 'printf' && frame.binding?.key !== null || frame.kind === 'printf' && frame.target && (indexValue(frame.target.name, '[') < 0 ? frame.target.name : sliceValue(frame.target.name, 0, indexValue(frame.target.name, '['))) === name) && !(frame.kind === 'declaration' && (frame.local || frame.global));
     const variable = (global ? this.#globalVariables() : this.#task.variables)[name];
+    if (!temporary && frame.binding?.key !== undefined && frame.binding.key !== null && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random') {
+      variable.value = nextRandom(this.#task.random); this.#setInteger(name, true, global);
+    }
     if (!temporary && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'shell-name') return value;
     if (!temporary && variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'subshell') return base === undefined ? value : joinValues([base, value]);
     const integer = temporary ? frame.kind === 'declaration' && frame.integerSet && !frame.integerUnset : this.#integerAttribute(name, global);
@@ -6717,6 +6722,11 @@ export class DurableExecution {
   #writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
     const active = this.#task.frames.at(-1);
     const local = active?.kind === 'declaration' && active.visible?.name === name ? active.visible.local : active?.binding?.name === name ? active.binding.local : active?.kind === 'simple' ? active.assignmentTargets?.findLast(target => target.name === name)?.local : undefined;
+    const previous = variables[name];
+    if (isArrayVariable(value) && previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random') {
+      previous.value = nextRandom(this.#task.random); previous.value = nextRandom(this.#task.random);
+      this.#setInteger(name, true, local !== undefined || active?.kind === 'declaration' && active.global || active?.kind === 'array-assignment' && active.scope === 'global');
+    }
     if (variables === this.#task.variables && local !== undefined) {
       const owner = this.#task.frames[local];
       if (!owner || !('locals' in owner) || !owner.locals[name]) throw new Error('Invalid local reference destination');
@@ -7909,6 +7919,7 @@ export class DurableExecution {
       const current = state.variables[name];
       if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'command') current.value = current.current;
       if (current !== undefined && typeof current === 'object' && !Array.isArray(current) && current.kind === 'random') {
+        delete current.integer;
         for (let count = 0; count < 4; count++) current.value = nextRandom(state.random);
       }
       this.#saveLocal(owner, name);

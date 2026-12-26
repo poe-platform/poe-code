@@ -11779,6 +11779,14 @@ export class Runtime {
           const provenance = readonlySyntax && (command === "readonly" && indexedReadonly || command === "local" && indexedLocal) ? `${command}: ` : "";
           await this.diagnostic(context, `${provenance}${name}: readonly variable`); status = 1; continue;
         }
+        if (disabled.has("r") && !shadowReadonly) {
+          const target = namerefDeclaration || disabled.has("n") && !removedReference || localDeclaration && !locals!.has(name)
+            ? name : this.referenceName(state, name);
+          const targetName = variableTarget(target)!.name;
+          if (state.readonlyVariables?.has(targetName)) {
+            await this.diagnostic(context, `${context.command}: ${targetName}: readonly variable`); status = 1; continue;
+          }
+        }
         if (command === "readonly" && readonlySyntax && (indexedReadonly || assignedText?.startsWith("("))) {
           const assigned = assignedText !== undefined ? assignedValue() : undefined;
           const associative = indexedReadonly ? associativeDeclaration : undefined;

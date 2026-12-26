@@ -129,7 +129,7 @@ export function formatShell(target: { name: Value | null; body: number; substitu
         newline(nested); script(value.body, nested, true); newline(indent); put('done'); break;
       case 'for': case 'select': case 'arithmetic-for':
         if (value.kind !== 'arithmetic-for') {
-          put(value.kind + ' ' + value.name);
+          put(joinValues([value.kind, ' ', value.name]));
           if (value.words) { put(value.words.length ? ' in' : ' in '); value.words.forEach(entry => { put(' '); word(entry); }); }
           else put(' in "$@"');
           put(';');

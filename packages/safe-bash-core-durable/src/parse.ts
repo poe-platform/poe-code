@@ -41,7 +41,7 @@ type CommandBody = (
   | { kind: "pipeline"; stages: number[] }
   | { kind: 'coproc'; words: Word[]; body: number }
   | { kind: "function"; name: Value; invalidName: boolean; body: number }
-  | { kind: "for" | "select"; name: string; words: Word[] | null; body: number }
+  | { kind: "for" | "select"; name: Value; words: Word[] | null; body: number }
   | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
@@ -1380,8 +1380,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position += keyword(closing); whitespace();
         return finish({ kind: 'arithmetic-for', expressions, body, offset, negate });
       }
-      const name = word(depth).plain;
-      if (name === null || !identifier(name)) syntax(`Invalid ${kind}-loop variable`);
+      const begin = offsets[position]!, variable = word(depth);
+      const name = variable.plain ?? joinValues(spelling(begin, offsets[position]!).map(part => typeof part === 'object' && !Array.isArray(part)
+        ? joinValues([(part.operator ?? '$') + '(', formatShell({ name: null, body: part.script, substitution: true }, scripts, () => {}), ')']) : part));
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
       let words: Word[] | null = null;

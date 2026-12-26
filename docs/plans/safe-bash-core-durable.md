@@ -9370,3 +9370,41 @@ Native loop-variable probes found that invalid `for`/`select` names are runtime
 failures: preceding commands run, list substitutions do not, and `set -e` does
 not exit for this failure. Evidence is saved in
 `out/durable-loop-variable-native.json`; no loop-variable implementation yet.
+
+Format **194** completed **80 fresh-process scenarios / 2,268 restarts**.
+Local `0690a2ff91598` was delivered as verified remote main
+`2b0f8e0fd3e6c1b057a5de13ea137f6b1e96aa80`. Root **51974046762** passed;
+publisher **51974046685** and Pages **51974046688** are running. Expected
+release **0.0.268** still needs metadata and downloaded-artifact qualification.
+
+Downloaded **0.0.266** matched its revision/SHA-512 and passed **369 installed
+tests** and seven background scenarios. Its 176-case installed restart matrix
+is running. Format-193 publisher **51973379488** and Pages **51973379377**
+passed; downloaded **0.0.267** qualification is starting.
+
+Format **195** is in progress for invalid `for`/`select` variable names. Parsed
+names retain raw bytes and source quoting; runtime rejection precedes list
+expansion and preserves preceding commands. The focused native matrix covers
+negation, skipped branches, nounset-independent runtime failure, function
+calls and prompt substitutions. Rendering no longer converts raw loop-name
+bytes to decimal strings. Two old tests incorrectly expected invalid names to
+fail parsing; their syntax-only lists were corrected, with runtime coverage
+in the new test file. Full lint/tests need final reruns after these changes.
+
+The loop audit independently reproduced missing `ERR` trap support: installing
+`trap 'printf err' ERR` currently reports an invalid signal. Its native fixture
+and failed test evidence remain in `out/durable-loop-variable-extra-native.json`
+and `out/durable-loop-variable-extra-green.log`. This case is excluded from the
+loop-name commit scope and must become the next separate runtime change;
+invalid loop-variable failures themselves do not invoke ERR traps in Bash.
+
+Format **195** passed **10,669 full tests**, lint, both typechecks and build;
+its **22 fresh-process cases / 251 restarts** include invalid names,
+skipped conditions, quoting and raw-byte definitions. The separate ERR-trap
+matrix is red and remains the next implementation scope.
+
+Downloaded **0.0.266** matched revision/SHA-512 and passed **369 installed tests**,
+seven background scenarios and **176 fresh cases / 4952 restarts**. Its consumer
+was removed. **0.0.267** and **0.0.268** publishers, root CI and Pages passed;
+both downloaded artifacts passed their initial installed tests and background
+checks, with fresh-process qualification still pending.

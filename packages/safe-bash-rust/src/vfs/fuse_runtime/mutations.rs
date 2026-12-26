@@ -258,38 +258,51 @@ pub async fn rename_fuse_path(
     no_replace: bool,
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
+    rename_fuse_path_between(fs, source, destination, no_replace, options, options).await
+}
+
+/// Resolve each operand under its own retained directory authority.
+pub(crate) async fn rename_fuse_path_between(
+    fs: &dyn FuseFileSystem,
+    source: &[u8],
+    destination: &[u8],
+    no_replace: bool,
+    source_options: &ResolveFusePathOptions<'_>,
+    destination_options: &ResolveFusePathOptions<'_>,
+) -> Result<(), String> {
     // Resolve the complete source first. A protected destination must not mask
     // an absent source or traversal through a non-directory.
-    let nofollow = ResolveFusePathOptions {
-        operation: options.operation.clone(),
+    let source_nofollow = ResolveFusePathOptions {
         follow_final: false,
-        max_symlinks: options.max_symlinks,
-        path_limits: options.path_limits,
-        root: options.root,
+        ..source_options.clone()
+    };
+    let destination_nofollow = ResolveFusePathOptions {
+        follow_final: false,
+        ..destination_options.clone()
     };
     let trim = |path: &[u8]| path.iter().rposition(|&b| b != b'/').map_or(path.len(), |last| last + 1);
     let source_end = trim(source);
     let destination_end = trim(destination);
-    let admit = |path: &[u8]| admit_path(
+    let admit = |path: &[u8], options: &ResolveFusePathOptions<'_>| admit_path(
         &[fs.path_limits(), options.path_limits],
         path.len(),
         path.split(|&b| b == b'/').filter(|part| !part.is_empty()).count(),
     );
-    admit(source)?;
-    let mut from = resolve_fuse_path(fs, &source[..source_end], &nofollow)?;
+    admit(source, source_options)?;
+    let mut from = resolve_fuse_path(fs, &source[..source_end], &source_nofollow)?;
     let result = async {
         let directory = from.entry.stat.metadata.kind == VfsEntryKind::Directory;
         if source_end < source.len() {
             if !directory { return Err("ENOTDIR: rename source requires a directory".into()); }
-            fs.access(from.entry.ino, 1, &FuseAccessOptions { operation: options.operation.clone(), ..Default::default() })?;
+            fs.access(from.entry.ino, 1, &FuseAccessOptions { operation: source_options.operation.clone(), ..Default::default() })?;
         }
-        admit(destination)?;
-        let mut to = resolve_fuse_publication_target(fs, &destination[..destination_end], &nofollow)?;
+        admit(destination, destination_options)?;
+        let mut to = resolve_fuse_publication_target(fs, &destination[..destination_end], &destination_nofollow)?;
         let result = async {
             if destination_end < destination.len() {
                 match &to.entry {
                     Some(entry) if entry.stat.metadata.kind == VfsEntryKind::Directory => {
-                        fs.access(entry.ino, 1, &FuseAccessOptions { operation: options.operation.clone(), ..Default::default() })?;
+                        fs.access(entry.ino, 1, &FuseAccessOptions { operation: destination_options.operation.clone(), ..Default::default() })?;
                     }
                     Some(_) => return Err("ENOTDIR: rename destination requires a directory".into()),
                     None if !directory => return Err("ENOENT: rename destination directory is missing".into()),
@@ -302,9 +315,10 @@ pub async fn rename_fuse_path(
             });
             if protected { return Err("EBUSY: resource busy or locked".into()); }
             let binding = from.ancestors.last().ok_or("EBUSY: rename source is the root")?;
+            destination_options.operation.check()?;
             fs.rename(binding.parent, &binding.name, to.parent, &to.name, &FuseRenameOptions {
                 mutation: FuseMutationOptions {
-                    operation: options.operation.clone(),
+                    operation: source_options.operation.clone(),
                     ..Default::default()
                 },
                 no_replace,
@@ -322,20 +336,29 @@ pub async fn link_fuse_path(
     follow_source: bool,
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
+    link_fuse_path_between(fs, source, destination, follow_source, options, options).await
+}
+
+pub(crate) async fn link_fuse_path_between(
+    fs: &dyn FuseFileSystem,
+    source: &[u8],
+    destination: &[u8],
+    follow_source: bool,
+    source_options: &ResolveFusePathOptions<'_>,
+    destination_options: &ResolveFusePathOptions<'_>,
+) -> Result<(), String> {
     let mut from = resolve_fuse_path(
         fs,
         source,
         &ResolveFusePathOptions {
-            operation: options.operation.clone(),
             follow_final: follow_source,
-            max_symlinks: options.max_symlinks,
-            path_limits: options.path_limits,
-            root: options.root,
+            ..source_options.clone()
         },
     )?;
     let result = (async {
-        let mut to = resolve_fuse_link_parent(fs, destination, options)?;
+        let mut to = resolve_fuse_link_parent(fs, destination, destination_options)?;
         let result = (async {
+            destination_options.operation.check()?;
             let entry = fs
                 .link(
                     from.entry.ino,
@@ -343,7 +366,7 @@ pub async fn link_fuse_path(
                     &to.name,
                     &FuseLinkOptions {
                         mutation: FuseMutationOptions {
-                            operation: options.operation.clone(),
+                            operation: source_options.operation.clone(),
                             ..Default::default()
                         },
                         ..Default::default()

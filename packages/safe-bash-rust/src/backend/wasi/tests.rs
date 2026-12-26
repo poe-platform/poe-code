@@ -2,6 +2,7 @@ use super::*;
 use crate::{MemoryVfs, ShellLimits};
 
 mod readdir;
+mod rename_link;
 mod times;
 
 fn stat(host: &mut Host<'_>, path: &[u8]) -> (u64, u64) {

@@ -230,6 +230,7 @@ impl<'a> Host<'a> {
                     "ENOTSUP" => 58,
                     "EROFS" => 69,
                     "ESPIPE" => 70,
+                    "EXDEV" => 75,
                     "ENOTCAPABLE" => 76,
                     _ => return Err(wasmi::Error::new(error)),
                 };
@@ -905,23 +906,28 @@ impl<'a> Host<'a> {
             "path_rename" | "path_link" => {
                 let link = name == "path_link";
                 let shift = usize::from(link);
-                if a(0) != a(3 + shift) {
-                    return Err("ENOTSUP: cross-directory descriptor operation".into());
-                }
                 let source = get(memory, a(1 + shift), a(2 + shift) as usize)?;
                 let dest = get(memory, a(4 + shift), a(5 + shift) as usize)?;
-                let options = self.resolution(a(0), source, false)?;
-                self.resolution(a(3 + shift), dest, false)?;
+                let source_options = self.resolution(a(0), source, false)?;
+                let dest_options = self.resolution(a(3 + shift), dest, false)?;
                 if link {
-                    run_fuse_future(link_fuse_path(
+                    run_fuse_future(link_fuse_path_between(
                         self.fs,
                         source,
                         dest,
                         a(1) & 1 != 0,
-                        &options,
+                        &source_options,
+                        &dest_options,
                     ))?;
                 } else {
-                    run_fuse_future(rename_fuse_path(self.fs, source, dest, false, &options))?;
+                    run_fuse_future(rename_fuse_path_between(
+                        self.fs,
+                        source,
+                        dest,
+                        false,
+                        &source_options,
+                        &dest_options,
+                    ))?;
                 }
             }
             // No sockets, process spawning, inherited host handles, or ambient filesystem.

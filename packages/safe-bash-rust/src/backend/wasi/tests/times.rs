@@ -39,7 +39,7 @@ fn fd_times(host: &mut Host<'_>, fd: u32, atime: u64, mtime: u64, flags: u32) ->
     .unwrap()
 }
 
-fn open(host: &mut Host<'_>, path: &[u8]) -> u32 {
+pub(super) fn open(host: &mut Host<'_>, path: &[u8]) -> u32 {
     let mut memory = [0; 1024];
     memory[..path.len()].copy_from_slice(path);
     host.syscall(

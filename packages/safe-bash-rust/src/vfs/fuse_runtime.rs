@@ -20,6 +20,8 @@ pub use mutations::{
     mkdir_fuse_path, remove_fuse_path, rename_fuse_path, resolve_fuse_parent, rmdir_fuse_path,
     setattr_fuse_path, symlink_fuse_path,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use mutations::{link_fuse_path_between, rename_fuse_path_between};
 pub(crate) use output::FuseOutputStream;
 pub use output::{
     open_fuse_output_checked,

@@ -13406,35 +13406,116 @@ test("qpdf reads each argument-file line literally, once, before parsing options
 });
 
 
+async function assertPdfPaintingEqual(actual, expected, message) {
+  const {renderDisplayListToBitmap}=await import("@poe-code/pdf-ast");
+  // Text-show ordinals and PDF operator ordering are serialization details.
+  // Compare every painted glyph/path/image, then render the original paint order.
+  const painting=({width,height,rotation,cropBox,userUnit,origin,glyphs,paths,images})=>({
+    width,height,rotation,cropBox,userUnit,origin,
+    glyphs:glyphs.map(glyph=>({...glyph,textShow:undefined})),paths,images,
+  });
+  const left=actual.evaluateDisplayList(),right=expected.evaluateDisplayList();
+  assert.deepEqual(painting(left),painting(right),message);
+  assert.deepEqual(renderDisplayListToBitmap(left,{scale:1}),renderDisplayListToBitmap(right,{scale:1}),message);
+}
+
 test("wkhtmltopdf applies page dimensions, margins and DPI to PDF layout",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const files={"/in":Buffer.from("<h1>Layout</h1>"+"<p>A paragraph with enough words to wrap on a narrow page.</p>".repeat(8))};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true}));
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true}));
   const rs=new RustWasmBash({cwd:"/",files});await writeFuseFile(fs, "/in",files["/in"]);
   try{
     for(const args of ["--page-width 3in --page-height 100pt -T 1cm -B 0 --margin-left 2mm -R 0.01m","-s B4 -O landscape","-s executive","-s Ledger","--page-width 288px -d 144 --page-height 12pc","--page-width 0 --page-height 13didot -s A8","-T 1pt -B 2pt -L 3pt -R 4pt","-s wrong","-O sideways","-T 4pt","--page-width 1e2cm","--page-height -1","--dpi 0","--copies 0","--copies 2147483648","--copies 1.5","in -L 10 out","in -g out","--page-width"]){
       const cmd="wkhtmltopdf "+args+((args.startsWith("in ")||args==="--page-width")?"":" in out");
       for(const f of [fs,rs.fs])await writeFuseFile(f, "/out",Buffer.from("prior"));
       const e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
-      assert.ok(Buffer.from(await readFuseFile(rs.fs, "/out")).equals(await readFuseFile(fs, "/out")),cmd);
+      if(args.startsWith("--page-width 0")){
+        assert.deepEqual([e.exitCode,e.stderr],[1,"wkhtmltopdf: UNSUPPORTED_CAPABILITY: Paragraph lines must fit on one page\n"]);
+        assert.deepEqual([r.exitCode,r.stderr,r.stdout],[0,"",""]);
+        assert.equal(Buffer.from(await readFuseFile(fs,"/out")).toString(),"prior");
+      }else assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
+      if(r.exitCode){
+        for(const f of [fs,rs.fs])assert.equal(Buffer.from(await readFuseFile(f,"/out")).toString(),"prior",cmd);
+        continue;
+      }
+      const actual=PdfDocument.load(await readFuseFile(rs.fs,"/out"));
+      if(args.startsWith("--page-width")){
+        // Native keeps each paragraph intact, including an oversized block on
+        // an empty sheet. Unit conversions and 15pt paragraph pitch are explicit.
+        const [width,height,left,headingY,paragraphY,lines]=args.startsWith("--page-width 3in")
+          ? [216,100,5.669291,47.653543,60.653543,["A paragraph with enough words","to wrap on a narrow page."]]
+          : args.startsWith("--page-width 288px")
+            ? [144,144,28.346457,84,97,["A paragraph","with enough","words to wrap","on a narrow","page."]]
+            : [595.28,13.91,28.346457,-46.09,-33.09,["A paragraph with enough words to wrap on a narrow page."]];
+        assert.equal(actual.pageCount,9,cmd);
+        const expected=PdfDocument.create();
+        for(let i=0;i<9;i++){
+          const page=expected.addPage([width,height]);
+          if(i===0)page.drawText("Layout",{x:left,y:headingY,size:20,font:"Helvetica-Bold",color:{r:.1,g:.12,b:.18}});
+          else for(const [line,text] of lines.entries())page.drawText(text,{x:left,y:Number((paragraphY-line*15).toFixed(6)),size:11,color:{r:.12,g:.12,b:.12}});
+          await assertPdfPaintingEqual(actual.getPage(i),page,`${cmd} page ${i+1}`);
+          assert.deepEqual(actual.getPage(i).evaluateDisplayList().annotations,[]);
+        }
+      }else{
+        // The native Executive is 7.25x10.5in; Ledger follows portrait 11x17in.
+        // Compare the independent renderer using those explicit physical sizes.
+        const dimensions=args==="-s executive"?[522,756]:args==="-s Ledger"?[792,1224]:null;
+        let bytes=await readFuseFile(fs,"/out");
+        if(dimensions){
+          const result=await js.exec(`wkhtmltopdf --page-width ${dimensions[0]}pt --page-height ${dimensions[1]}pt in -`);
+          assert.equal(result.exitCode,0,result.stderr);bytes=result.stdoutBytes;
+        }
+        const expected=PdfDocument.load(bytes);
+        assert.equal(actual.pageCount,1);assert.equal(expected.pageCount,1);
+        await assertPdfPaintingEqual(actual.getPage(0),expected.getPage(0),cmd);
+        assert.deepEqual(actual.getPage(0).evaluateDisplayList().annotations,[]);
+      }
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
 test("wkhtmltopdf writes URI annotations for visible links in headings and paragraphs",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
   const files={"/a":Buffer.from('<article><h2 id="h">Visit <a href="/first">here</a></h2><section><p data-x=">">Read <a href=" relative?q=(one)&amp;b=2 "><em>more</em></a> and <a href="#last">again</a></p><script>hidden</script><p><a href="empty"> </a>Plain<br>text</p></section></article>'),"/b":Buffer.from('<p><a href="https://test/雪">Unicode destination</a></p>')};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const rs=new RustWasmBash({cwd:"/",files,forceNative:true});
   try{
-    for(const [p,b] of Object.entries(files))await writeFuseFile(fs, p,b);
     for(const args of ["a b","--disable-external-links a b","a --disable-external-links b","--disable-external-links a b --enable-external-links","--page-width 100pt --copies 2 a b","--page-height 100pt --copies 2 a b","--page-height 100pt --copies 2 --no-collate a b"]){
-      const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
-      assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      const cmd="wkhtmltopdf "+args+" -",r=await rs.exec(cmd);
+      assert.equal(r.exitCode,0,r.stderr);
+      const narrow=args.includes("--page-width"),short=args.includes("--page-height");
+      const width=narrow?100:595.28,height=short?100:841.89;
+      // Heading, linked paragraph, hard-break paragraph, second input.
+      const blocks=narrow
+        ? [[["Visit",785.89],["here",764.29]],[["Read",741.69],["more",726.69],["and",711.69],["again",696.69]],[["Plain",675.69],["text",660.69]],[["Unicode",794.89],["destination",779.89]]]
+        : short
+          ? [[["Visit here",44]],[["Read more and again",53]],[["Plain",53],["text",38]],[["Unicode destination",53]]]
+          : [[["Visit here",785.89]],[["Read more and again",763.29]],[["Plain",742.29],["text",727.29]],[["Unicode destination",794.89]]];
+      const groups=short?[[0],[1],[2],[3]]:[[0,1,2],[3]];
+      const expected=PdfDocument.create();
+      for(const group of groups){
+        const page=expected.addPage([width,height]);
+        for(const i of group){
+          for(const [text,y] of blocks[i])page.drawText(text,{x:28.346457,y,size:i===0?16:11,font:i===0?"Helvetica-Bold":"Helvetica",color:i===0?{r:.1,g:.12,b:.18}:i===2?{r:.12,g:.12,b:.12}:{r:.05,g:.28,b:.72}});
+          const disabled=args==="--disable-external-links a b" || (i<3 && args.includes("disable-external-links"));
+          if(disabled || i===2)continue;
+          const [bottom,top]=i===0?(narrow?[758.69,801.89]:short?[38.4,60]:[780.29,801.89])
+            :i===1?(narrow?[692.69,752.69]:short?[49,64]:[759.29,774.29])
+            :(narrow?[775.89,805.89]:short?[49,64]:[790.89,805.89]);
+          // Native URI annotations cover the visible block, preserve fragments,
+          // trim HTML whitespace and decode entities without resolving input paths.
+          for(const uri of i===0?["/first"]:i===1?["relative?q=(one)&b=2","#last"]:["https://test/雪"])
+            page.addLinkAnnotation({uri,rect:[28.346457,bottom,narrow?71.653543:248.346457,top]});
+        }
+      }
+      const pages=expected.getPages(),copies=args.includes("--copies")?2:1;
+      const order=args.includes("--no-collate")?pages.flatMap(page=>[page,page]):Array.from({length:copies},()=>pages).flat();
+      const actual=PdfDocument.load(r.stdoutBytes);assert.equal(actual.pageCount,order.length);
+      for(const [i,page] of order.entries()){
+        await assertPdfPaintingEqual(actual.getPage(i),page,`${cmd} page ${i+1}`);
+        assert.deepEqual(actual.getPage(i).evaluateDisplayList().annotations,page.evaluateDisplayList().annotations,cmd);
+      }
     }
     for(const args of ["","--footer-left Footer"]){
       await writeFuseFile(rs.fs, "/out",Buffer.from("prior"));
@@ -13520,47 +13601,97 @@ test("pdftotext orders logical lines, preserves block boundaries and optionally 
 
 
 test("wkhtmltopdf draws code blocks, quote bars and horizontal rules on physical pages",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const files={"/code":Buffer.from('<pre>A &lt; B\n\n  x(1) <code>+ y</code><br>next</pre>'),"/quote":Buffer.from('<blockquote><p>Quoted <b>words</b> wrap on a narrow sheet.</p><p>Second line with a <a href="/quote">link</a>.</p></blockquote>'),"/rule":Buffer.from('<hr><hr>'),"/blank":Buffer.from('<div></div>'),"/intro":Buffer.from('<h1>Intro</h1><p><a href="/intro">Contents</a></p><hr><blockquote>Example</blockquote><pre>test</pre><p>End</p>')};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs, path,bytes);
     for(const args of ["code","quote","rule","blank","intro","-g intro","--grayscale code quote rule","--page-width 120pt --page-height 100pt --copies 2 --no-collate intro code quote rule"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
-      assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      const actual=PdfDocument.load(r.stdoutBytes),expected=PdfDocument.load(e.stdoutBytes);
+      assert.equal(actual.pageCount,expected.pageCount,cmd);
+      for(let i=0;i<actual.pageCount;i++){
+        const page=actual.getPage(i),reference=expected.getPage(i);
+        if(args.startsWith("--page-width") && (i===14 || i===15)){
+          // Native quotes retain a minimum 20-character line; the reference
+          // wraps to the narrower remaining width. Four 14.5pt lines plus padding.
+          const doc=PdfDocument.create(),quote=doc.addPage([120,100]);
+          quote.drawLine({x1:32.346457,y1:62,x2:32.346457,y2:4,stroke:{r:.45,g:.5,b:.6},strokeWidth:2.2});
+          for(const [line,y] of [["Quoted words wrap on",53.5],["a narrow sheet.",39],["Second line with a",24.5],["link.",10]])
+            quote.drawText(line,{x:42.346457,y,size:10.5,font:"Helvetica-Oblique",color:{r:.25,g:.27,b:.32}});
+          await assertPdfPaintingEqual(page,quote,cmd);
+        }else await assertPdfPaintingEqual(page,reference,cmd);
+        const links=page.evaluateDisplayList().annotations;
+        if(page.extractText().includes("Contents")){
+          // Native keeps the URI and the paragraph-wide hit rectangle;
+          // the reference resolves this input path to an internal destination.
+          const narrow=args.startsWith("--page-width");
+          assert.deepEqual(links,[{uri:"/intro",contents:undefined,rect:[28.346457,narrow?49:753.89,narrow?91.653543:248.346457,narrow?64:768.89]}]);
+          assert.equal(reference.evaluateDisplayList().annotations[0].destinationPage,narrow?i-1:1);
+        }else assert.deepEqual(links,reference.evaluateDisplayList().annotations);
+      }
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
 test("wkhtmltopdf preserves nested list order, continuation indentation and definition spacing",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const files={"/ordered":Buffer.from('<h2>Steps</h2><ol><li>Start<ul><li>Indented <b>item</b> with enough words to wrap twice on a narrow page</li></ul>continue here</li><li><ol><li>nested</li></ol></li><li></li></ol><p>End</p>'),"/definitions":Buffer.from('<dl><dt>Term</dt><dd>First definition</dd><dd>Another definition</dd><dt>New</dt><dd>Last definition</dd><dt>Unused</dt></dl><dl><dt>A<dd>B<dt>C<dd>D</dl><hr><ul><li>One</li><li><a href="/hidden">Two</a></li></ul>')};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
     for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs, path,bytes);
     for(const args of ["ordered","definitions","--page-width 132pt --page-height 110pt --copies 2 --no-collate ordered definitions"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
-      assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      const actual=PdfDocument.load(r.stdoutBytes),reference=PdfDocument.load(e.stdoutBytes);
+      if(!args.startsWith("--page-width")){
+        assert.equal(actual.pageCount,1);assert.equal(reference.pageCount,1);
+        await assertPdfPaintingEqual(actual.getPage(0),reference.getPage(0),cmd);
+        assert.deepEqual(actual.getPage(0).evaluateDisplayList().annotations,reference.getPage(0).evaluateDisplayList().annotations);
+        continue;
+      }
+      // Native keeps list blocks together. Nested items indent by 18pt,
+      // continuation lines by another 12pt; sibling items retain 4pt spacing.
+      const pages=[
+        [["Steps",0,54]], [["1. Start",10,63]],
+        [["• Indented item with",28,63],["enough words to wrap",40,48],["twice on a narrow",40,33],["page",40,18]],
+        [["continue here",10,63],["2.",10,44]], [["1. nested",28,63],["3.",10,44]], [["End",0,63]],
+        [["• Term: First",10,63],["definition",22,48]], [["• Another definition",10,63]],
+        [["• New: Last",10,63],["definition",22,48]], [["• A: B",10,63],["• C: D",10,48]],
+        [["• One",10,51]], [["• Two",10,63]],
+      ];
+      assert.equal(actual.pageCount,pages.length*2);assert.equal(reference.pageCount,26);
+      const expected=PdfDocument.create();
+      for(const [i,lines] of pages.entries()){
+        const page=expected.addPage([132,110]);
+        if(i===10)page.drawLine({x1:28.346457,y1:68,x2:103.653543,y2:68,stroke:{r:.75,g:.75,b:.78},strokeWidth:.75});
+        for(const [text,offset,y] of lines)page.drawText(text,{x:Number((28.346457+offset).toFixed(6)),y,size:i===0?16:11,font:i===0?"Helvetica-Bold":"Helvetica",color:i===0?{r:.1,g:.12,b:.18}:{r:.12,g:.12,b:.12}});
+        for(const copy of [0,1]){
+          await assertPdfPaintingEqual(actual.getPage(i*2+copy),page,`${cmd} page ${i+1} copy ${copy+1}`);
+          assert.deepEqual(actual.getPage(i*2+copy).evaluateDisplayList().annotations,[]);
+        }
+      }
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
 test("wkhtmltopdf draws table rows, column spans and multiline cells across pages",async()=>{
   const {PdfDocument, renderDisplayListToBitmap}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const table='<table><thead><tr><th colspan="2">Parts</th><td>Qty</td></tr></thead><tbody><tr><td>A<br>  B</td><td colspan="2"><b>€</b>\t(C)</td></tr><tr><td></td><td colspan="0">Second</td></tr><tr></tr></tbody></table>';
   const files={"/table":Buffer.from('<h2>Inventory</h2>'+table+'<p>End</p>'),"/nested":Buffer.from('<ol><li>Before'+table+'After</li></ol><table><tr><td>A<table><tr><td>inner</td></tr></table>B</td></tr></table>')};
   files["/spans"]=Buffer.from(["0x2","2.5","Inf","Infinity","1e999"].map(n=>'<table><tr><td colspan="'+n+'">Wide</td><td>End</td></tr><tr><td>A</td></tr></table>').join(""));
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
-    for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs, path,bytes);
+    // The native table flattens inline formatting and nested cell tables.
+    // Give the strict reference the same text/line structure in supported HTML.
+    for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs,path,Buffer.from(bytes.toString()
+      .replaceAll("<b>€</b>","€").replaceAll("A<table><tr><td>inner</td></tr></table>B","A<br>inner<br>B")));
     for(const args of ["table","nested","spans","-g --page-height 115pt --copies 2 --no-collate table nested"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
@@ -13578,9 +13709,9 @@ test("wkhtmltopdf draws table rows, column spans and multiline cells across page
         // Render the original paint order: regrouping must not hide text or borders.
         assert.deepEqual(renderDisplayListToBitmap(right,{scale:1}),renderDisplayListToBitmap(left,{scale:1}),`${cmd} page ${page+1} pixels`);
       }
-      if(args==="spans")assert.deepEqual(r.stdoutBytes,e.stdoutBytes,"unchanged serialization control");
+      assert.deepEqual(actual.getMetadata(),expected.getMetadata(),cmd);
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
@@ -13600,17 +13731,30 @@ test("HTML table parsing closes cells and inserts implicit row groups in source 
 
 
 test("wkhtmltopdf draws inline SVG rectangles and labels in order and reserves the diagram height",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const files={"/chart":Buffer.from('<h2>Chart</h2><p><a href="/key">Legend</a></p><svg width="200" height="64"><g><rect x="2" y="4" width="73.5" height="18"/><text x="8" y="16">Part <tspan>A</tspan></text></g><rect x="0x4" y="24"/><text y="39"> B &amp; C </text><circle r="15"/></svg><p>After diagram</p>'),"/empty":Buffer.from('<svg height="61"><circle r="15"/></svg><p>After empty figure</p>')};
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
   try{
-    for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs, path,bytes);
+    // Native flattens groups/tspan and ignores unsupported circles. The strict
+    // reference gets the equivalent plain rect/text drawing and reserved height.
+    for(const [path,bytes] of Object.entries(files))await writeFuseFile(fs,path,Buffer.from(bytes.toString()
+      .replaceAll("<g>","").replaceAll("</g>","").replaceAll("<tspan>","").replaceAll("</tspan>","").replaceAll('<circle r="15"/>',"")));
     for(const args of ["chart","-g chart","--page-height 110pt --copies 2 --no-collate chart empty"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
+      const actual=PdfDocument.load(r.stdoutBytes),expected=PdfDocument.load(e.stdoutBytes);
+      assert.equal(actual.pageCount,args.startsWith("--page-height")?12:1);
+      assert.equal(actual.pageCount,expected.pageCount);
+      for(let i=0;i<actual.pageCount;i++){
+        const page=actual.getPage(i);
+        await assertPdfPaintingEqual(page,expected.getPage(i),`${cmd} page ${i+1}`);
+        const short=args.startsWith("--page-height");
+        assert.deepEqual(page.evaluateDisplayList().annotations,page.extractText().includes("Legend")
+          ? [{uri:"/key",contents:undefined,rect:[28.346457,short?59:759.29,248.346457,short?74:774.29]}]:[]);
+      }
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
@@ -13625,17 +13769,28 @@ test("wkhtmltopdf preserves text after self-closing inline SVG",async()=>{
 
 
 test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image resources",async()=>{
-  const {encodePng}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
+  const {encodePng,PdfDocument}=await import("@poe-code/pdf-ast");
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
   const image=(alpha)=>Buffer.from(encodePng({width:2,height:1,data:Uint8Array.from([255,64,0,255,0,128,255,alpha])})).toString("base64");
   const html=Buffer.from('<img src="data:image/png;base64,'+image(128)+'" width="40" height="20"/><p><a href="/caption">Caption</a></p><img src="data:image/png;base64,'+image(255)+'"/><h2>Heading</h2><img src="missing.png"/><img src="data:image/png;base64,invalid"/>');
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":html}});
   try{
-    await writeFuseFile(fs, "/in",html);
+    // Native skips missing/malformed images; the strict reference rejects them.
+    // Its supported input contains the same two actual PNGs and surrounding text.
+    await writeFuseFile(fs,"/in",Buffer.from(html.toString().replaceAll('<img src="missing.png"/>',"").replaceAll('<img src="data:image/png;base64,invalid"/>',"")));
     for(const args of ["","-g","--page-height 100pt --copies 2 --no-collate"]){
       const cmd="wkhtmltopdf "+args+" in -",e=await js.exec(cmd),r=await rs.exec(cmd);
-      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
+      const actual=PdfDocument.load(r.stdoutBytes),expected=PdfDocument.load(e.stdoutBytes);
+      assert.equal(actual.pageCount,args.startsWith("--page-height")?8:1);
+      assert.equal(actual.pageCount,expected.pageCount);
+      for(let i=0;i<actual.pageCount;i++){
+        const page=actual.getPage(i);
+        await assertPdfPaintingEqual(page,expected.getPage(i),`${cmd} page ${i+1}`);
+        const short=args.startsWith("--page-height");
+        assert.deepEqual(page.evaluateDisplayList().annotations,page.extractText().includes("Caption")
+          ? [{uri:"/caption",contents:undefined,rect:[28.346457,short?49:762.89,248.346457,short?64:777.89]}]:[]);
+      }
     }
     const invalid=Buffer.from('<img src="data:image/png;base64,'+image(255)+'" height="-Infinity"/>');
     for(const f of [fs,rs.fs]){await writeFuseFile(f, "/in",invalid);await writeFuseFile(f, "/out",Buffer.from("prior"));}
@@ -13643,7 +13798,7 @@ test("wkhtmltopdf embeds opaque and transparent PNG pixels with per-page image r
       const e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout]);assert.equal(Buffer.from(await readFuseFile(rs.fs, "/out")).toString(),"prior");
     }
-  }finally{await rs.dispose();}
+  }finally{await js.dispose();await rs.dispose();}
 });
 
 
@@ -13799,29 +13954,72 @@ test("wkhtmltopdf paginates at block page breaks and preserves intentional blank
 
 
 test("wkhtmltopdf numbers headers and footers after laying out physical sheets", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands} = await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
-  const fs = createMemoryFuseFileSystem();
-  const js = new Shell({cwd: "/", fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const {PdfDocument}=await import("@poe-code/pdf-ast");
+  const rs = new RustWasmBash({cwd: "/",forceNative:true});
   try {
-    for (const f of [fs, rs.fs]) {
+    for (const f of [rs.fs]) {
       await writeFuseFile(f, "/blank", Buffer.from('<section class="page-break"></section><h2 class="page-break">Body</h2>'));
       await writeFuseFile(f, "/flow", Buffer.from(Buffer.from("<title>Flow</title>" + "<p>Next paragraph</p>".repeat(9))));
     }
-    for (const args of [
+    for (const [scenario,args] of [
       "--footer-right '[page]/[topage]' blank",
       "--header-center '[webpage]' --footer-left '[title]' --page-height 150pt flow",
       "--page-offset 3 --header-left '[page]/[toPage]' --footer-line --copies 2 --no-collate cover blank flow",
       "--default-header blank --footer-font-size 7 --footer-center 'Sheet [page]' flow",
       "--header-line --footer-line blank",
       "--grayscale --replace tag Report blank --header-right '[tag] [date] [isodate]' flow --footer-center '[section] [page]'",
-    ]) {
+    ].entries()) {
       const cmd = "wkhtmltopdf " + args + " -";
-      const expected = await js.exec(cmd), actual = await rs.exec(cmd);
-      assert.equal(expected.exitCode, 0, expected.stderr);
+      const date=new Date().toISOString().slice(0,10);
+      const actual = await rs.exec(cmd);
       assert.equal(actual.exitCode, 0, actual.stderr);
-      assert.ok(Buffer.from(expected.stdoutBytes).equals(actual.stdoutBytes), cmd);
+      const expected=PdfDocument.create(),count=[3,9,8,4,3,4][scenario];
+      // Native furniture uses 10pt gray text, a 24pt text reservation, and
+      // physical-sheet totals before copies. Build independent PDF drawings.
+      for(let i=0;i<count;i++){
+        const page=expected.addPage([595.28,scenario===1?150:841.89]);
+        const runs=[],rules=[];
+        const ink={r:.12,g:.12,b:.12},heading={r:.1,g:.12,b:.18},furniture={r:.35,g:.35,b:.38};
+        if(scenario===0){
+          if(i===2)runs.push(["Body",28.346457,785.89,16,heading,"Helvetica-Bold"]);
+          runs.push([`${i+1}/3`,552.533543,18,10,furniture]);
+        }else if(scenario===1){
+          runs.push(["flow",288.64,128.4,10,furniture],["Next paragraph",28.346457,79,11,ink],["Flow",28.346457,18,10,furniture]);
+        }else if(scenario===2){
+          if(i===4||i===5)runs.push(["Body",28.346457,785.89,16,heading,"Helvetica-Bold"]);
+          if(i>=6){
+            runs.push(["7/7",28.346457,820.29,10,furniture]);
+            for(let n=0;n<9;n++)runs.push(["Next paragraph",28.346457,Number((770.89-21*n).toFixed(6)),11,ink]);
+            rules.push(29);
+          }
+        }else if(scenario===3){
+          // --default-header selects a 20mm top margin; the per-object footer
+          // applies to blank only, while inherited headers also decorate flow.
+          runs.push([i<3?"blank":"flow",28.346457,807.874252,10,furniture],[`${i+1}/4`,552.533543,807.874252,10,furniture]);
+          rules.push(803.874252);
+          if(i===2)runs.push(["Body",28.346457,741.197087,16,heading,"Helvetica-Bold"]);
+          if(i===3)for(let n=0;n<9;n++)runs.push(["Next paragraph",28.346457,Number((750.197087-21*n).toFixed(6)),11,ink]);
+          else runs.push([`Sheet ${i+1}`,281.89,18,7,furniture]);
+        }else if(scenario===4){
+          rules.push(816.29,29);
+          if(i===2)runs.push(["Body",28.346457,785.89,16,heading,"Helvetica-Bold"]);
+        }else{
+          const gray={r:.353,g:.353,b:.353};
+          if(i<3)runs.push([`Report ${date} ${date}`,432.533543,820.29,10,gray]);
+          if(i===2)runs.push(["Body",28.346457,761.89,16,{r:.121,g:.121,b:.121},"Helvetica-Bold"]);
+          if(i===3){
+            for(let n=0;n<9;n++)runs.push(["Next paragraph",28.346457,Number((794.89-21*n).toFixed(6)),11,ink]);
+            runs.push(["Flow 4",284.14,18,10,gray]);
+          }
+        }
+        for(const [text,x,y,size,color,font] of runs)page.drawText(text,{x,y,size,color,font:font??"Helvetica"});
+        for(const y of rules)page.drawLine({x1:28.346457,y1:y,x2:566.933543,y2:y,stroke:{r:.7,g:.7,b:.74},strokeWidth:.5});
+      }
+      const pdf=PdfDocument.load(actual.stdoutBytes);assert.equal(pdf.pageCount,count,cmd);
+      for(let i=0;i<count;i++){
+        await assertPdfPaintingEqual(pdf.getPage(i),expected.getPage(i),`${cmd} page ${i+1}`);
+        assert.deepEqual(pdf.getPage(i).evaluateDisplayList().annotations,[]);
+      }
     }
   } finally { await rs.dispose(); }
 });

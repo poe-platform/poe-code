@@ -308,13 +308,18 @@ async function compileProgram(context: CommandContext, options: Options, source:
   }
   let sourceBytes = utf8ByteLength(source);
   const active = new Set<string>();
+  const sources = new Map<string, string>();
+  const completed = new Map<string, { ast: Ast; definitions: Map<string, Ast>; height: number }>();
   const home = context.env.HOME;
   // There is no host executable: system libraries and $ORIGIN use virtual paths.
   const directories = options.moduleDirectories.length ? options.moduleDirectories
     : [...(home ? [joinPath(home, ".jq")] : []), "/usr/lib/jq", "/usr/lib"];
   const read = async (path: string): Promise<string> => {
+    const cached = sources.get(path);
+    if (cached !== undefined) return cached;
     const contents = await readProgram(context, path, { ...budget.limits, maxSourceBytes: budget.limits.maxSourceBytes - sourceBytes });
     sourceBytes += utf8ByteLength(contents);
+    sources.set(path, contents);
     return contents;
   };
   const load = async (name: string, data: boolean, search: Json | undefined, origin: string, metadata = false): Promise<{ path: string; contents: string }> => {
@@ -347,12 +352,13 @@ async function compileProgram(context: CommandContext, options: Options, source:
     throw new JqError(`module not found: ${name}`, metadata ? 5 : 3);
   };
   budget.readModuleMetadata = async name => moduleMetadata((await load(name, false, undefined, context.cwd, true)).contents, budget);
-  const compile = async (text: string, depth: number, module: boolean, origin: string, definitions = new Map<string, Ast>()): Promise<{ ast: Ast; definitions: Map<string, Ast> }> => {
+  const compile = async (text: string, depth: number, module: boolean, origin: string, definitions = new Map<string, Ast>()): Promise<{ ast: Ast; definitions: Map<string, Ast>; height: number }> => {
     await budget.tick();
     if (sourceBytes > budget.limits.maxSourceBytes) throw new JqLimitError("maxSourceBytes");
     if (depth > budget.limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
     const program = moduleProgram(text, budget);
     const variables = new Map(options.variables);
+    let height = 1;
     for (const entry of program.imports) {
       const { path, contents } = await load(entry.name, entry.data === true, entry.metadata?.search, origin);
       if (entry.data) {
@@ -375,10 +381,17 @@ async function compileProgram(context: CommandContext, options: Options, source:
         continue;
       }
       if (active.has(path)) throw new JqError(`module dependency cycle: ${entry.name}`, 3);
-      active.add(path);
-      let loaded: { ast: Ast; definitions: Map<string, Ast> };
-      try { loaded = await compile(contents, depth + 1, true, dirname(path)); }
-      finally { active.delete(path); }
+      // Modules start with invocation variables and their own lexical imports;
+      // the caller's alias and definitions do not affect their compilation.
+      let loaded = completed.get(path);
+      if (loaded === undefined) {
+        active.add(path);
+        try { loaded = await compile(contents, depth + 1, true, dirname(path)); }
+        finally { active.delete(path); }
+        completed.set(path, loaded);
+      }
+      if (depth + loaded.height > budget.limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
+      height = Math.max(height, loaded.height + 1);
       for (const [name, body] of loaded.definitions) {
         definitions.set(entry.alias === undefined ? name : `${entry.alias}::${name}`, body);
         budget.collection(definitions.size);
@@ -387,7 +400,7 @@ async function compileProgram(context: CommandContext, options: Options, source:
     // Top-level data bindings belong to this invocation; module definitions
     // capture their own data as literals in the parser.
     if (!module) for (const [name, value] of variables) options.variables.set(name, value);
-    return { ast: parse(program.source, variables, budget, definitions, module), definitions };
+    return { ast: parse(program.source, variables, budget, definitions, module), definitions, height };
   };
   let definitions = new Map<string, Ast>();
   if (home) {

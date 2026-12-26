@@ -8145,3 +8145,31 @@ process substitution. Delivery and publication verification follow. Separate
 native investigation also confirmed a remaining function-name gap (`foo-bar`,
 `1x`, and `a.b` are legal Bash function names); implementation has not started.
 The 96-hour goal remains active.
+
+### Alias insertion locales (2026-12-26)
+
+Deferred input units local **b37d40c026** reached remote main as
+**3fa787b43fbfae482cf2e9090d95f4248ca770fa**, with scoped tree equality and
+ancestry verified; the delivery checkout was removed. Publisher **51918863002**
+passed, releasing **0.0.234**. Its downloaded artifact matched its source and
+SHA-512, passed **139 installed tests**, seven background-recovery scenarios and
+**73 fresh-process restarts**. Its temporary consumer was removed. The preceding
+alias artifact also completed all **357 installed-package restarts**, and root
+**51918188853** passed. Root **51918863167** remains running; its Pages run was
+superseded. The 5,803-test suite and all checks/restarts also passed on the pinned
+Node **26.15.0**, in addition to the earlier Node 24 development checks.
+
+Sixteen new failing comparisons showed that command/process substitutions used
+their original parsing locale for newly inserted alias text. Literal source must
+retain its original locale, while new alias text uses the current shell locale.
+Each parsed source now records both, and the source-cache identity includes the
+alias insertion locale. Substitutions introduced inside alias text inherit the
+locale of that insertion. Snapshot format is **166**.
+
+The expanded **23-test** regression suite covers both locale directions, retained
+literal escapes beside alias text, repeated calls with different prefix locales,
+nested command/process substitutions, restoration at every event and malformed
+saved locale settings. **5,826 package tests**, lint, both typechecks and build
+passed on pinned Node 26. Seven scenarios passed **353 fresh-process restarts**,
+including a streaming nested process substitution. Delivery and publication
+verification follow; the 96-hour task remains active.

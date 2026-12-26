@@ -123,7 +123,7 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -342,7 +342,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (escape === 'x') bytes.push(point);
             else {
               if (point > 0x7fffffff) bytes.push(0);
-              else if (inputUnit?.byteLocale && point >= 128) {
+              else if ((origin >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) && point >= 128) {
                 const marker = point <= 0xffff ? 'u' : 'U';
                 bytes.push(...valueBytes('\\' + marker + point.toString(16).toUpperCase().padStart(marker === 'u' ? 4 : 8, '0')));
               } else if (point < 128) bytes.push(point);
@@ -592,7 +592,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
           units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
-          depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
+          depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (begin >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
         };
         position++;
         printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
@@ -653,7 +653,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
-            depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
+            depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (offsets[dollar]! >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
           };
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });

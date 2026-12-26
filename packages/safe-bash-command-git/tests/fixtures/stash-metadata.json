@@ -1,0 +1,55 @@
+[
+  {
+    "id": "config-only",
+    "env": {
+      "GIT_AUTHOR_DATE": "2000-01-05T12:00:00+0000",
+      "GIT_COMMITTER_DATE": "2001-02-03T04:05:06+0000"
+    },
+    "expected": {
+      "identity": "Configured User <configured@example.invalid>",
+      "timestamp": "981173106",
+      "timezone": "+0000",
+      "message": "On main: sixth gamma",
+      "author": "author Configured User <configured@example.invalid> 947073600 +0000",
+      "committer": "committer Configured User <configured@example.invalid> 981173106 +0000"
+    }
+  },
+  {
+    "id": "explicit-committer",
+    "env": {
+      "GIT_AUTHOR_NAME": "Audit A",
+      "GIT_AUTHOR_EMAIL": "audit@example.invalid",
+      "GIT_COMMITTER_NAME": "Recorded Writer",
+      "GIT_COMMITTER_EMAIL": "writer@example.invalid",
+      "GIT_AUTHOR_DATE": "2000-01-05T12:00:00+0000",
+      "GIT_COMMITTER_DATE": "2002-03-04T05:06:07+0530"
+    },
+    "expected": {
+      "identity": "Recorded Writer <writer@example.invalid>",
+      "timestamp": "1015198567",
+      "timezone": "+0530",
+      "message": "On main: sixth gamma",
+      "author": "author Audit A <audit@example.invalid> 947073600 +0000",
+      "committer": "committer Recorded Writer <writer@example.invalid> 1015198567 +0530"
+    }
+  },
+  {
+    "id": "separate-author",
+    "env": {
+      "GIT_AUTHOR_NAME": "Different Author",
+      "GIT_AUTHOR_EMAIL": "author@example.invalid",
+      "GIT_COMMITTER_NAME": "Recorded Writer",
+      "GIT_COMMITTER_EMAIL": "writer@example.invalid",
+      "GIT_AUTHOR_DATE": "2000-01-05T12:00:00+0000",
+      "GIT_COMMITTER_DATE": "2003-04-05T06:07:08-0700"
+    },
+    "expected": {
+      "identity": "Recorded Writer <writer@example.invalid>",
+      "timestamp": "1049548028",
+      "timezone": "-0700",
+      "message": "On main: sixth gamma",
+      "author": "author Different Author <author@example.invalid> 947073600 +0000",
+      "committer": "committer Recorded Writer <writer@example.invalid> 1049548028 -0700"
+    }
+  }
+]

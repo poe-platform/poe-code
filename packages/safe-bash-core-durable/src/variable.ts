@@ -9,8 +9,12 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'srandom'; value?: Value; unassigned?: true; integer?: false } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
+export type Variable = Value | ArrayVariable | { kind: 'random'; value: string; unassigned?: true; integer?: false } | { kind: 'seconds'; value: string; unassigned?: true; integer?: false } | { kind: 'srandom'; value?: Value; unassigned?: true; integer?: false } | { kind: 'shell-name'; value: Value; unassigned?: true } | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string; unassigned?: true } | { kind: 'command'; value: Value; current: Value; unassigned?: true } | { kind: 'line'; value: string; unassigned?: true } | { kind: 'subshell'; value: string; level: number; unassigned?: true };
 export type Variables = Record<string, Variable>;
+export interface VariableState {
+  random: { seed: number; last: number };
+  seconds: { origin: number; initial: string };
+}
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
   return value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'indexed' || value.kind === 'associative');
@@ -34,13 +38,14 @@ function nextRandom(random: { seed: number; last: number }): string {
 }
 
 /** Sampling updates the cached binding before an execution boundary can be exposed. */
-export function sampleRandom(variable: Extract<Variable, { kind: 'random' | 'srandom' }>, random?: { seed: number; last: number }): string {
+export function sampleDynamic(variable: Extract<Variable, { kind: 'random' | 'srandom' | 'seconds' }>, environment?: VariableState): string {
   delete variable.integer;
-  return variable.value = variable.kind === 'random' ? nextRandom(random!) : String(crypto.getRandomValues(new Uint32Array(1))[0]!);
+  return variable.value = variable.kind === 'seconds' ? String(BigInt.asIntN(64, BigInt(environment!.seconds.initial) + BigInt(Math.floor(Date.now() / 1000) - environment!.seconds.origin)))
+    : variable.kind === 'random' ? nextRandom(environment!.random) : String(crypto.getRandomValues(new Uint32Array(1))[0]!);
 }
 
-export function orderedElements(value: Variable | undefined, work: (amount: number) => void, random?: { seed: number; last: number }): [Value, Value][] {
-  if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom')) { const sampled = sampleRandom(value, random); return value.unassigned ? [] : [['0', sampled]]; }
+export function orderedElements(value: Variable | undefined, work: (amount: number) => void, environment?: VariableState): [Value, Value][] {
+  if (value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? [] : [['0', sampled]]; }
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && (value.kind === 'unset' || value.unassigned)) return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
   if (value.kind === 'pid') return [['0', value.value = value.pid]];
@@ -72,7 +77,7 @@ export function readElement(array: ArrayVariable, key: Value, work: (amount: num
   return undefined;
 }
 
-export function readVariable(variables: Variables, name: string, work: (amount: number) => void, namerefs: readonly string[] = [], random?: { seed: number; last: number }): Value | undefined {
+export function readVariable(variables: Variables, name: string, work: (amount: number) => void, namerefs: readonly string[] = [], environment?: VariableState): Value | undefined {
   if (namerefs.includes(name)) {
     const visited = new Set<string>();
     while (namerefs.includes(name)) {
@@ -86,13 +91,13 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  if (typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom')) { const sampled = sampleRandom(value, random); return value.unassigned ? undefined : sampled; }
+  if (typeof value === 'object' && !Array.isArray(value) && (value.kind === 'random' || value.kind === 'srandom' || value.kind === 'seconds')) { const sampled = sampleDynamic(value, environment); return value.unassigned ? undefined : sampled; }
   return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' || value.unassigned ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'command' ? value.value = value.current : value.kind === 'shell-name' || value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
-export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void, random?: { seed: number; last: number }): void {
+export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void, environment?: VariableState): void {
   let previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
-  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom')) previous = sampleRandom(previous, random);
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'random' || previous.kind === 'srandom' || previous.kind === 'seconds')) previous = sampleDynamic(previous, environment);
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
@@ -125,26 +130,36 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   Object.defineProperty(variables, name, { value: { kind, elements, ...(nullElements?.length ? { nullElements } : {}), ...(kind === 'associative' && buckets !== 1024 ? { buckets } : {}) }, enumerable: true, writable: true, configurable: true });
 }
 
-export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void, random?: { seed: number; last: number }): void {
+function decimalInteger(value: Value, work: (amount: number) => void): bigint | null {
+  work(value.length + 1);
+  if (typeof value !== 'string') return null;
+  let start = 0, end = value.length, seed = 0n;
+  while (start < end && (value.charCodeAt(start) === 32 || value.charCodeAt(start) >= 9 && value.charCodeAt(start) <= 13)) start++;
+  while (end > start && (value.charCodeAt(end - 1) === 32 || value.charCodeAt(end - 1) === 9)) end--;
+  const negative = value[start] === '-';
+  if (negative || value[start] === '+') start++;
+  if (start === end) return null;
+  for (let index = start; index < end; index++) {
+    const digit = value.charCodeAt(index) - 48;
+    if (digit < 0 || digit > 9) return null;
+    seed = seed * 10n + BigInt(digit);
+    if (seed > (negative ? 9223372036854775808n : 9223372036854775807n)) return null;
+  }
+  if (negative) seed = -seed;
+  return seed;
+}
+
+export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void, environment?: VariableState): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'random' && (typeof value === 'string' || Array.isArray(value))) {
-    work(value.length + 1);
-    if (typeof value !== 'string') return;
-    let start = 0, end = value.length, seed = 0n;
-    while (start < end && (value.charCodeAt(start) === 32 || value.charCodeAt(start) >= 9 && value.charCodeAt(start) <= 13)) start++;
-    while (end > start && (value.charCodeAt(end - 1) === 32 || value.charCodeAt(end - 1) === 9)) end--;
-    const negative = value[start] === '-';
-    if (negative || value[start] === '+') start++;
-    if (start === end) return;
-    for (let index = start; index < end; index++) {
-      const digit = value.charCodeAt(index) - 48;
-      if (digit < 0 || digit > 9) return;
-      seed = seed * 10n + BigInt(digit);
-      if (seed > (negative ? 9223372036854775808n : 9223372036854775807n)) return;
-    }
-    if (negative) seed = -seed;
-    random!.seed = Number(BigInt.asUintN(32, seed)); random!.last = 0; previous.value = value; delete previous.unassigned;
+    const seed = decimalInteger(value, work);
+    if (seed === null || typeof value !== 'string') return;
+    environment!.random.seed = Number(BigInt.asUintN(32, seed)); environment!.random.last = 0; previous.value = value; delete previous.unassigned;
     return;
+  }
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'seconds' && (typeof value === 'string' || Array.isArray(value))) {
+    environment!.seconds = { origin: Math.floor(Date.now() / 1000), initial: String(decimalInteger(value, work) ?? 0n) };
+    previous.value = environment!.seconds.initial; delete previous.unassigned; return;
   }
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'srandom' && (typeof value === 'string' || Array.isArray(value))) {
     previous.value = value; delete previous.unassigned; return;
@@ -173,7 +188,7 @@ export function writeVariable(variables: Variables, name: string, value: Variabl
     }
     value = { kind: 'subshell', value: previous.value, level: Number(valid ? BigInt.asIntN(32, negative ? -parsed : parsed) : 0) };
   }
-  if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work, random);
+  if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work, environment);
   else Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
 }
 

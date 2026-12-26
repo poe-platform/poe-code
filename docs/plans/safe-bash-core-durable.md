@@ -9780,3 +9780,33 @@ raw-byte export and scalar/array/slice signal cases passed afterward; all **99
 SRANDOM tests** pass. Lint, both typechecks and build pass. The **61-case**
 fresh-process matrix is running. No Safe Bash consumer is connected. Continue through
 **2026-12-28 04:51:24 UTC**.
+
+
+SRANDOM source qualification passed **61 cases / 4,264 process restarts**, with
+all eight host commands invoked once and recovered explicitly. Local commit
+`a3e22d4fbe90a` is verified on remote main as
+`9cb857f0fb5f00004f4422f317a77ba5a965d0ce`. Root CI **51995486983** succeeded;
+publisher **51995486842** and Pages **51995486797** are running. Downloaded
+artifact verification is pending.
+
+The next reproduced gap is SECONDS. Format **206** now captures a per-environment
+wall-clock origin and assigned signed-64-bit offset. Time spent paused counts
+as elapsed wall time. Scalar/array/local binding transitions reuse dynamic
+lookup rules; imported SECONDS initializes the timer. Native probes distinguish
+direct assignment callbacks from declaration/arithmetic evaluation and cached
+append/export values. Child shells retain independent timer state, and a signal
+cannot replace an already sampled expansion operand. Parameter-default writes
+to invisible inherited SECONDS/RANDOM locals retain invisibility, unlike SRANDOM's
+ordinary assignment. The initial native suite had **50 failures / 78 tests**;
+current **453 focused tests** passed before additional timed child/export cases,
+and all **123 SECONDS tests** now pass. All **12,577 full-suite tests**, lint, both typechecks and build pass.
+The **68-case / 2,126-restart** fresh-process qualification passed,
+including one host invocation and its explicit in-flight recovery. Keep the goal active through
+**2026-12-28 04:51:24 UTC**.
+
+
+SRANDOM **0.0.282** publication and Pages succeeded. Its downloaded tarball
+matches source revision `9cb857f0fb5f00004f4422f317a77ba5a965d0ce` and SHA-512;
+**642 installed tests** and seven background recovery scenarios passed.
+The downloaded 61-case restart sweep is still running. Do not delete
+`out/durable-srandom-artifact` until its four partitions finish.

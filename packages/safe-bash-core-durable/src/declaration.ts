@@ -1,6 +1,6 @@
 import { transformParameter } from './transform.js';
 import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
-import { isArrayVariable, orderedElements, sampleRandom, type Variable } from './variable.js';
+import { isArrayVariable, orderedElements, sampleDynamic, type Variable, type VariableState } from './variable.js';
 import { joinValues, sliceValue, valueBytes, equalValues, type Value } from './value.js';
 
 function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key' | 'single', work: (amount: number) => void): Value {
@@ -19,20 +19,20 @@ function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key
   } finally { quoter.close(); }
 }
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, random?: { seed: number; last: number }): Value {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void, integer = false, readonly = false, nameref = false, traced = false, environment?: VariableState): Value {
   work(name.length + 1);
   if (typeof variable === 'object' && !Array.isArray(variable) && format === 'assignment' && (variable.kind === 'random' && variable.value === '' || variable.kind === 'srandom' && variable.value === undefined)) return '';
-  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom') && format === 'declaration') { integer = true; sampleRandom(variable, random); }
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') && format === 'declaration') { integer = true; sampleDynamic(variable, environment); }
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (traced ? 't' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
-    const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
+    const value = typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'random' || variable.kind === 'srandom' || variable.kind === 'seconds') ? variable.value ?? '' : typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'shell-name' || variable.kind === 'command' || variable.kind === 'line' || variable.kind === 'subshell' || variable.kind === 'pid') ? variable.kind === 'pid' ? variable.value = variable.pid : variable.kind === 'subshell' ? variable.value = String(variable.level) : variable.kind === 'command' ? variable.value = variable.current : variable.value : variable as Value;
     const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
     return joinValues([prefix, '=', output, '\n']);
   }
-  const elements = orderedElements(variable, work, random).map(([key, value]) =>
+  const elements = orderedElements(variable, work, environment).map(([key, value]) =>
     joinValues(['[', variable.kind === 'indexed' ? key : quoteDeclaration(key, unicode, 'key', work), ']=', variable.nullElements?.some(entry => { work(entry.length + key.length + 1); return equalValues(entry, key); }) ? '' : quoteDeclaration(value, unicode, 'double', work)]));
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);
 }

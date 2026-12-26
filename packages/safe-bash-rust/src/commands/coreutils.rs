@@ -13971,7 +13971,12 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
                 value
             } else {
                 if i + 1 >= args.len() {
-                    return err_out(&format!("nproc: option '{a}' requires an argument\n"), 1);
+                    return err_out(
+                        &format!(
+                            "nproc: option '{a}' requires an argument\nTry 'nproc --help' for more information.\n"
+                        ),
+                        1,
+                    );
                 }
                 i += 1;
                 args[i].as_str()
@@ -13987,7 +13992,12 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
             ignore_n = parsed;
             i += 1;
         } else if !ended && a.starts_with('-') {
-            return err_out(&format!("nproc: unrecognized option '{a}'\n"), 1);
+            return err_out(
+                &format!(
+                    "nproc: unrecognized option '{a}'\nTry 'nproc --help' for more information.\n"
+                ),
+                1,
+            );
         } else {
             first_operand.get_or_insert(a);
             if ended || env.contains_key("POSIXLY_CORRECT") {
@@ -13997,7 +14007,12 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
         }
     }
     if let Some(operand) = first_operand {
-        return err_out(&format!("nproc: extra operand '{operand}'\n"), 1);
+        return err_out(
+            &format!(
+                "nproc: extra operand '{operand}'\nTry 'nproc --help' for more information.\n"
+            ),
+            1,
+        );
     }
     let parse_omp_pos = |raw: &str| -> Option<u64> {
         let digits = raw

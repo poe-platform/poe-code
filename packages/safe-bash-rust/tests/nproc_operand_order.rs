@@ -4,7 +4,6 @@ use std::sync::Arc;
 #[test]
 fn operand_option_order_matches_recorded_gnu_profiles() {
     // Recorded GNU coreutils 9.7, C locale, one-CPU affinity, OMP_NUM_THREADS=7.
-    // Compare diagnostic selection; the separate try-help trailer is out of scope.
     for posix in [None, Some("1"), Some("")] {
         let mut env = [
             ("LC_ALL".into(), "C".into()),
@@ -26,9 +25,9 @@ fn operand_option_order_matches_recorded_gnu_profiles() {
         );
         let result = shell.exec("nproc operand --unknown").unwrap();
         let diagnostic = if posix.is_some() {
-            "nproc: extra operand 'operand'\n"
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n"
         } else {
-            "nproc: unrecognized option '--unknown'\n"
+            "nproc: unrecognized option '--unknown'\nTry 'nproc --help' for more information.\n"
         };
         assert_eq!(
             (
@@ -54,20 +53,38 @@ fn option_permutation_preserves_first_operand_and_terminator() {
         },
     );
     for (args, stderr) in [
-        ("operand second", "nproc: extra operand 'operand'\n"),
-        ("operand --all", "nproc: extra operand 'operand'\n"),
-        ("operand --ignore 2", "nproc: extra operand 'operand'\n"),
+        (
+            "operand second",
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "operand --all",
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "operand --ignore 2",
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n",
+        ),
         (
             "operand --ignore",
-            "nproc: option '--ignore' requires an argument\n",
+            "nproc: option '--ignore' requires an argument\nTry 'nproc --help' for more information.\n",
         ),
         ("operand --ignore=bad", "nproc: invalid number: 'bad'\n"),
-        ("operand -- --unknown", "nproc: extra operand 'operand'\n"),
-        ("-- operand --unknown", "nproc: extra operand 'operand'\n"),
-        ("-- --unknown", "nproc: extra operand '--unknown'\n"),
+        (
+            "operand -- --unknown",
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "-- operand --unknown",
+            "nproc: extra operand 'operand'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "-- --unknown",
+            "nproc: extra operand '--unknown'\nTry 'nproc --help' for more information.\n",
+        ),
         (
             "--unknown operand",
-            "nproc: unrecognized option '--unknown'\n",
+            "nproc: unrecognized option '--unknown'\nTry 'nproc --help' for more information.\n",
         ),
     ] {
         let result = shell.exec(&format!("nproc {args}")).unwrap();

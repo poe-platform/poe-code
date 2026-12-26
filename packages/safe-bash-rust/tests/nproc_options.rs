@@ -63,10 +63,13 @@ fn ignore_prefixes_preserve_option_and_operand_grammar() {
         }
     }
     for (args, stderr) in [
-        ("--i", "nproc: option '--i' requires an argument\n"),
+        (
+            "--i",
+            "nproc: option '--i' requires an argument\nTry 'nproc --help' for more information.\n",
+        ),
         (
             "--ignore",
-            "nproc: option '--ignore' requires an argument\n",
+            "nproc: option '--ignore' requires an argument\nTry 'nproc --help' for more information.\n",
         ),
         ("--i=", "nproc: invalid number: ''\n"),
         ("--i --", "nproc: invalid number: '--'\n"),
@@ -76,12 +79,30 @@ fn ignore_prefixes_preserve_option_and_operand_grammar() {
             "--i=18446744073709551616",
             "nproc: invalid number: '18446744073709551616'\n",
         ),
-        ("-- --i=2", "nproc: extra operand '--i=2'\n"),
-        ("--i=2 -- --ign", "nproc: extra operand '--ign'\n"),
-        ("--igx=2", "nproc: unrecognized option '--igx=2'\n"),
-        ("--ignorex=2", "nproc: unrecognized option '--ignorex=2'\n"),
-        ("--=2", "nproc: unrecognized option '--=2'\n"),
-        ("-i=2", "nproc: unrecognized option '-i=2'\n"),
+        (
+            "-- --i=2",
+            "nproc: extra operand '--i=2'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "--i=2 -- --ign",
+            "nproc: extra operand '--ign'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "--igx=2",
+            "nproc: unrecognized option '--igx=2'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "--ignorex=2",
+            "nproc: unrecognized option '--ignorex=2'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "--=2",
+            "nproc: unrecognized option '--=2'\nTry 'nproc --help' for more information.\n",
+        ),
+        (
+            "-i=2",
+            "nproc: unrecognized option '-i=2'\nTry 'nproc --help' for more information.\n",
+        ),
     ] {
         let result = shell.exec(&format!("nproc {args}")).unwrap();
         assert_eq!(

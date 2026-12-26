@@ -54,6 +54,35 @@ for (const records of [10_000, 100_000]) {
 }
 
 for (const size of [1_048_576, 8_388_608]) {
+  test(`tac stops snapshot reads after accepting output and closing the consumer in a ${size}-byte file`, async () => {
+    const input = "START\n" + "x".repeat(size - 11) + "\nEND\n";
+    const { fs, reads, releases } = await measuredFile(input);
+    const consumer = new AbortController(), invocation = new AbortController();
+    const writes: string[] = [];
+    let readsAfterClose = 0;
+    const read = fs.read.bind(fs);
+    fs.read = (...args) => {
+      if (consumer.signal.aborted) readsAfterClose++;
+      return read(...args);
+    };
+    const write = async (bytes: Uint8Array) => {
+      consumer.signal.throwIfAborted();
+      writes.push(new TextDecoder().decode(bytes));
+      consumer.abort(new FsError("EPIPE"));
+    };
+    const result = await run(fs, ["/input"], {}, {
+      signal: invocation.signal,
+      stdout: { write, ownedOutput: { write, consumerClosed: consumer.signal } },
+    });
+    assert.equal(result.exitCode, 141);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(writes, ["END\n"]);
+    assert.equal(invocation.signal.aborted, false);
+    assert.equal(releases(), 1);
+    assert.equal(readsAfterClose, 0);
+    assert.deepEqual(reads, [{ offset: BigInt(size - 65_536), requested: 65_536, size: 65_536 }]);
+  });
+
   test(`tac emits a completed final record before scanning a long preceding record in a ${size}-byte file`, async () => {
     const input = "START\n" + "x".repeat(size - 11) + "\nEND\n";
     const { fs, reads, releases } = await measuredFile(input);

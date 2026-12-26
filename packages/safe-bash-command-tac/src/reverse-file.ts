@@ -18,6 +18,7 @@ export async function reverseFile(session: Session, name: string, consume: (bloc
   let accepting = true;
   const check = () => {
     session.signal.throwIfAborted();
+    session.context.stdout.ownedOutput?.consumerClosed.throwIfAborted();
     if (!accepting) throw new FsError("EBADF");
   };
   const input = async <T>(operation: () => Promise<T>): Promise<T> => {

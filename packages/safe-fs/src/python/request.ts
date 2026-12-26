@@ -8,8 +8,8 @@ const argumentKinds = {
   directoryOpen: ["string"], directoryNext: ["number"], directoryRewind: ["number"], directoryLookup: ["number", "string"],
   stat: ["string"], lstat: ["string"], readdir: ["string"], realpath: ["string"], readlink: ["string"], rm: ["string"], rmdir: ["string"], rmtree: ["string"], rmtreeSupported: ["string"],
   rename: ["string", "string"], symlink: ["string", "string"], link: ["string", "string"], mkdir: ["string", "optionalObject"],
-  chmod: ["string", "number"], truncate: ["string", "number"], access: ["string", "number"], utimes: ["string", "nullableNumber", "nullableNumber"],
-  lutimes: ["string", "nullableNumber", "nullableNumber"],
+  chmod: ["string", "number"], truncate: ["string", "number"], access: ["string", "number"], utimes: ["string", "timestamp", "timestamp"],
+  lutimes: ["string", "timestamp", "timestamp"],
 } as const;
 
 export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): PythonFsRequest {
@@ -40,6 +40,7 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
     }
     if (kind === "optionalNumber" ? argument !== undefined && typeof argument !== "number"
       : kind === "nullableNumber" ? argument !== null && typeof argument !== "number"
+      : kind === "timestamp" ? argument !== null && typeof argument !== "number" && typeof argument !== "bigint"
       : kind === "optionalObject" ? argument !== undefined && (typeof argument !== "object" || argument === null || Array.isArray(argument))
       : kind === "object" ? typeof argument !== "object" || argument === null || Array.isArray(argument)
       : typeof argument !== kind) throw new FsError("EINVAL", { syscall: op });

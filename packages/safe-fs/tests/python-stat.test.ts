@@ -46,6 +46,22 @@ it("checks bigint fields at the guest numeric ABI boundary", async () => {
   } finally { await entry.forget(); }
 });
 
+it("serializes exact timestamp nanoseconds alongside numeric milliseconds", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const entry = await resolveFusePath(fs, "/");
+  try {
+    const translator = new PythonStatTranslator();
+    const value = translator.translate({ ...entry, attr: { ...entry.attr,
+      atimeNs: 1700000200123000000n, mtimeNs: 1700000300987654321n, ctimeNs: -123456789n,
+    } });
+    expect(JSON.parse(JSON.stringify(value))).toMatchObject({
+      atimeNs: "1700000200123000000", mtimeNs: "1700000300987654321", ctimeNs: "-123456789",
+      atimeMs: 1700000200123, ctimeMs: -123.456789,
+    });
+    expect(typeof value.mtimeMs).toBe("number");
+  } finally { await entry.forget(); await fs.destroy(); }
+});
+
 it("keeps device metadata stable across forgotten lookups and distinguishes backing devices", async () => {
   const memory = createMemoryFuseFileSystem(), fs = createDeviceFuseFileSystem(memory);
   await writeFuseFile(memory, "/file", new Uint8Array());

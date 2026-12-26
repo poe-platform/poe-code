@@ -8,6 +8,36 @@ import type { FuseEntry } from "../src/contracts/fuse.js";
 import { PythonFileSystem, PythonStatTranslator, translatePythonOpenFlags } from "../src/python/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+
+it.each(["utimes", "lutimes"])("stores exact bigint Python %s timestamps through directory-relative requests", async op => {
+  const fs = createMemoryFuseFileSystem();
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/work/file', bytes('content'));
+    await symlinkFusePath(fs, 'file', '/work/link');
+    const directory = await service.dispatch({ op: 'directoryOpen', args: ['/work'] });
+    const targetBefore = await statFusePath(fs, '/work/file');
+    await service.dispatch({ op, args: ['link', 1700000200123456789n, 1700000300987000000n], directory });
+    const selected = op === 'utimes' ? 'stat' : 'lstat';
+    expect(await service.dispatch({ op: selected, args: ['link'], directory })).toMatchObject({
+      attr: { atimeNs: 1700000200123456789n, mtimeNs: 1700000300987000000n },
+    });
+    await service.dispatch({ op, args: ['link', null, -123456789n], directory });
+    expect(await service.dispatch({ op: selected, args: ['link'], directory })).toMatchObject({
+      attr: { atimeNs: 1700000200123456789n, mtimeNs: -123456789n },
+    });
+    if (op === 'lutimes') expect(await statFusePath(fs, '/work/file')).toEqual(targetBefore);
+    await service.dispatch({ op, args: ['link', 1234.5, null], directory });
+    expect(await service.dispatch({ op: selected, args: ['link'], directory })).toMatchObject({
+      attr: { atimeNs: 1234500000n, mtimeNs: -123456789n },
+    });
+    for (const invalid of ['1700000200123456789', {}, true]) {
+      await expect(service.dispatch({ op, args: ['link', invalid, null], directory })).rejects.toMatchObject({ code: 'EINVAL' });
+    }
+  } finally { await service.close(); await fs.destroy(); }
+});
+
 it.each([
   [null, 1704164646000], [1234, null], [null, null], [1234, 5678],
   [null, -1001.25], [-2000.5, null], [-2000.5, -1001.25], [0, 0],

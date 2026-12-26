@@ -12,6 +12,10 @@ export interface PythonWireStat {
   readonly atimeMs?: number;
   readonly mtimeMs?: number;
   readonly ctimeMs?: number;
+  /** Decimal nanoseconds survive JSON replies without floating-point rounding. */
+  readonly atimeNs?: string;
+  readonly mtimeNs?: string;
+  readonly ctimeNs?: string;
   readonly dev: number;
   readonly ino: number;
   readonly rdev?: number;
@@ -70,9 +74,9 @@ export class PythonStatTranslator {
       ...(attr.gid === undefined ? {} : { gid: attr.gid }),
       ...(attr.allocatedBytes === undefined ? {} : { allocatedBytes: exact(attr.allocatedBytes) }),
       ...(attr.nlink === undefined ? {} : { nlink: exact(attr.nlink) }),
-      ...(attr.atimeNs === undefined ? {} : { atimeMs: exact(attr.atimeNs / 1000000n) + Number(attr.atimeNs % 1000000n) / 1e6 }),
-      ...(attr.mtimeNs === undefined ? {} : { mtimeMs: exact(attr.mtimeNs / 1000000n) + Number(attr.mtimeNs % 1000000n) / 1e6 }),
-      ...(attr.ctimeNs === undefined ? {} : { ctimeMs: exact(attr.ctimeNs / 1000000n) + Number(attr.ctimeNs % 1000000n) / 1e6 }),
+      ...(attr.atimeNs === undefined ? {} : { atimeNs: attr.atimeNs.toString(), atimeMs: exact(attr.atimeNs / 1000000n) + Number(attr.atimeNs % 1000000n) / 1e6 }),
+      ...(attr.mtimeNs === undefined ? {} : { mtimeNs: attr.mtimeNs.toString(), mtimeMs: exact(attr.mtimeNs / 1000000n) + Number(attr.mtimeNs % 1000000n) / 1e6 }),
+      ...(attr.ctimeNs === undefined ? {} : { ctimeNs: attr.ctimeNs.toString(), ctimeMs: exact(attr.ctimeNs / 1000000n) + Number(attr.ctimeNs % 1000000n) / 1e6 }),
     };
   }
 }

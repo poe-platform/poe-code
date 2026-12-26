@@ -1,7 +1,7 @@
 import { formatShell } from './display.js';
 import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
-import { readVariable, type Variables } from './variable.js';
+import { nextRandom, readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
@@ -1737,17 +1737,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "process" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
-  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: Value, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
+  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: Value, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = [], random?: { seed: number; last: number }): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
     let home: Value | undefined;
     if (digits && [...digits].every(character => character >= '0' && character <= '9')) {
       const index = part.value[0] === '-' ? directoryStack.length - Number(digits) : Number(digits);
-      if (index === 0) home = readVariable(variables, 'PWD', work, namerefs);
+      if (index === 0) home = readVariable(variables, 'PWD', work, namerefs, random);
       else if (index > 0 && index <= directoryStack.length) home = directoryStack[index - 1];
     } else {
       const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD' : part.value === '+' ? 'PWD' : undefined;
-      home = name !== undefined ? readVariable(variables, name, work, namerefs) : undefined;
+      home = name !== undefined ? readVariable(variables, name, work, namerefs, random) : undefined;
     }
     part = { kind: 'value', value: home ?? '~' + part.value, quoted: home !== undefined };
   }
@@ -1755,8 +1755,8 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "process
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement" || mode === "regex";
-  const ifs = readVariable(variables, 'IFS', work, namerefs) ?? " \t\n";
-  const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work, namerefs) || readVariable(variables, 'LC_CTYPE', work, namerefs) || readVariable(variables, 'LANG', work, namerefs)));
+  const ifs = readVariable(variables, 'IFS', work, namerefs, random) ?? " \t\n";
+  const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work, namerefs, random) || readVariable(variables, 'LC_CTYPE', work, namerefs, random) || readVariable(variables, 'LANG', work, namerefs, random)));
   const separators = valueCharacters(ifs, unicode);
   const separatorBytes = new Set(valueBytes(ifs));
   const join = separators[0] ?? "";
@@ -1769,7 +1769,11 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "process
     : part.kind === "text" || part.kind === "bytes" || part.kind === "value" ? [part.value]
       : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? Number(part.value) === 0 ? argv0 : positional[Number(part.value) - 1] ?? ""
-          : readVariable(variables, part.value, work) ?? ""];
+          : readVariable(variables, part.value, work, [], random) ?? ""];
+  if (part.kind === 'length') {
+    const variable = variables[part.value];
+    if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'random') variable.value = nextRandom(random!);
+  }
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
   let trailingSplit = false;
   if (vector && part.value === '@' && part.quoted && !assignment && unicode && (part.kind === 'vector' || part.kind === 'variable' && part.braced)) {

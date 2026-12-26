@@ -1140,6 +1140,16 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          // Excel's zero dimensions return #REF!, native OFFSET returns #VALUE!.
+          // Rename only dimensions known not to be zero; omitted sizes inherit
+          // the source range. Dynamic dimensions must retain Excel semantics.
+          if (node.name === "EXCEL.OFFSET" && args.length >= 3 && args.length <= 5 && args.slice(3).every(arg => {
+            if (arg.kind === "omitted") return true;
+            while (arg.kind === "parentheses" || arg.kind === "unary" && (arg.op === "+" || arg.op === "-")) {
+              xml.charge(); arg = arg.child;
+            }
+            return arg.kind === "literal" && arg.value.kind === "number" && arg.value.value !== 0;
+          })) return { ...node, name: "OFFSET", spelling: "OFFSET", args };
           if (["EXCEL.SIN", "EXCEL.COS", "EXCEL.TAN", "EXCEL.ASIN", "EXCEL.ACOS", "EXCEL.ATAN",
             "EXCEL.SINH", "EXCEL.COSH", "EXCEL.TANH"].includes(node.name) && args.length === 1) {
             const result = odfExcelTrig(node, args[0]!, context.environment.locale);

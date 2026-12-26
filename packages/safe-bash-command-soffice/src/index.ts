@@ -6938,7 +6938,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         }
         content += text(cell.slice(offset));
         const runs = styledRuns(cell, b.cellStyles?.[rowIndex]?.[column]) ?? `<w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:${textTag}></w:r>`;
-        const properties = (widths?.[column] === undefined ? "" : `<w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/>`) + borders;
+        const span = b.cellColSpans?.[rowIndex]?.[column] ?? 1;
+        const properties = (widths?.[column] === undefined ? "" : `<w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/>`)
+          + (span > 1 ? `<w:gridSpan w:val="${span}"/>` : "") + borders;
         return `<w:tc>${properties ? `<w:tcPr>${properties}</w:tcPr>` : ""}<w:p>${runs}</w:p></w:tc>`;
       }).join("")}</w:tr>`).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";

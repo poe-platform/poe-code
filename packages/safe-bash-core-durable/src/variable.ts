@@ -5,6 +5,7 @@ export interface ArrayVariable {
   elements: [Value, Value][];
   unassigned?: true;
   callStack?: true;
+  argumentStack?: { count: boolean; values: Value[] | null; read?: true };
   nullElements?: Value[];
   buckets?: number;
 }
@@ -29,6 +30,13 @@ export function orderedElements(value: Variable | undefined, work: (amount: numb
   if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
   if (value.kind === 'command') return [['0', value.value = value.current]];
   if (value.kind === 'line') return [['0', value.value]];
+  if (value.argumentStack?.values !== null && value.argumentStack && !value.argumentStack.read) {
+    const initial = value.argumentStack.values;
+    work(initial.reduce((size, value) => size + value.length + 1, 1));
+    const prefix = value.argumentStack.count ? [String(initial.length)] : initial.toReversed();
+    value.elements = [...prefix, ...value.elements.map(([, entry]) => entry)].map((entry, index) => [String(index), entry]);
+    value.argumentStack.read = true;
+  }
   work(value.elements.length);
   const elements = [...value.elements];
   if (value.kind === 'indexed') elements.sort(([left], [right]) => {
@@ -39,7 +47,7 @@ export function orderedElements(value: Variable | undefined, work: (amount: numb
 
 export function readElement(array: ArrayVariable, key: Value, work: (amount: number) => void): Value | undefined {
   if (array.nullElements?.some(entry => { work(entry.length + key.length + 1); return equalValues(entry, key); })) return undefined;
-  for (const [name, value] of array.elements) {
+  for (const [name, value] of array.argumentStack ? orderedElements(array, work) : array.elements) {
     work(name.length + key.length + 1);
     if (equalValues(name, key)) return value;
   }

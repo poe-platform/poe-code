@@ -9596,3 +9596,85 @@ fixture uses an eight-byte buffer; its four-byte write correctly blocks with a
 two-byte pipe. All other streaming fixtures retain their two-byte buffers.
 The same artifact matrix is still running in partitions 0:57 and 57:114. Its
 consumer must remain until both finish.
+
+Format **201** was committed locally as `9b0f17a6420ca` and verified on remote
+main as `5c872676a739c08de60f6b69cacb2e25bfbe17fd`. Root **51982841680** passed;
+publisher **51982841632** and Pages **51982841582** remain under observation.
+The source recovery matrix passed **89 cases / 2,141 restarts**, including
+last-read exported environments and raw command bytes. Downloaded 0.0.277 still
+needs qualification after publication.
+
+extdebug TDD is in uncommitted `src/extdebug.test.ts`. The first **30 native
+cases / 60 direct-restored tests** all fail on the current implementation; an
+additional **27 native cases** now cover conditional skips, redirection omission,
+function-entry skips, pipeline/lastpipe/background behavior, sourced return,
+eval/subshell boundaries, option changes inside DEBUG, and argument stacks.
+Native evidence is in `out/durable-extdebug-native.json`,
+`out/durable-extdebug-control-native.json`, and
+`out/durable-argument-stack-native.json`. Keep this red suite out of delivery
+until the implementation passes it.
+
+Implementation constraints from the native cases:
+- Enabling/disabling extdebug also sets/unsets errtrace and functrace. `local -`
+  restores those set options but does not restore extdebug itself.
+- A nonzero DEBUG result ordinarily skips the observed command with status zero.
+  At function entry it returns the handler status. Result two simulates return
+  inside functions or source; pipeline-parent handling needs the recorded cases.
+  Header skips differ: for skips the item, arithmetic-for skips just the selected
+  expression, case/select skip their compound command. Recheck extdebug after the
+  handler: enabling or disabling it inside DEBUG affects that same decision.
+- BASH_ARGC/BASH_ARGV require lazy initial argument capture even without extdebug.
+  The first variable read or declaration initializes both; name enumeration does
+  not. Reading first inside an untraced function yields empty arrays and does not
+  consume the later root initialization. With extdebug, entry pushes original
+  argument counts and reversed values; changing positionals does not alter them.
+  A call entered while enabled must pop its stack even if disabled in the body.
+  Enabling inside a function initializes from its current arguments without
+  inventing an entry/pop for that already-running call.
+- Function location output applies to named `declare -F` lookups, retaining the
+  definition line (not the body's opening line) and definition source. Ordinary
+  all-function and `-Fp` listings keep their existing output.
+
+Downloaded DEBUG **0.0.276** completed its **114-case / 5,732-restart** matrix,
+matching source. Receipt `out/durable-debug-trap-receipt.json` includes all checks;
+the consumer was removed. BASH_COMMAND **0.0.277** publication, root and Pages
+passed; downloaded revision/SHA-512, **413 installed tests** and seven background
+scenarios pass. The artifact's **89-case** fresh-process matrix is now running
+in partitions 0:45 and 45:89. Its consumer and the format-201 source runtime must
+remain until those finish. The expanded extdebug baseline is **114 failures**
+(57 native cases), with no extdebug implementation changes yet.
+
+BASH_COMMAND **0.0.277** is fully qualified: downloaded source revision and
+SHA-512 match; **413 installed tests**, seven background scenarios and **89 cases
+/ 2,141 fresh-process restarts** match source. Receipt:
+`out/durable-bash-command-receipt.json`. Its consumer and separate runtime were
+removed. Normal package dist remains format 200 and is no longer in use by a
+running matrix.
+
+Extdebug now uses snapshot format **202**. DEBUG handler results are applied
+after `trap-leave`: nonzero results skip unexpanded commands, and result 2
+unwinds function/source frames. Pipeline-stage skips release endpoints;
+cancellation now closes unstarted endpoints before waiting for producers. A
+two-byte-buffer regression reproduced a deadlock before that fix, and direct
+and every-boundary-restored streaming cases now pass with no leaked tasks,
+pipes, or retained endpoints.
+
+`BASH_ARGC`/`BASH_ARGV` retain lazy capture and call/source stack entries.
+Source without explicit arguments records its filename, even without extdebug.
+Native probes cover root/function first reads, raw bytes, nested option changes,
+shift/set, source returns, and initialization inside an untraced sourced call.
+Frame counts and lazy metadata are validated. A rebased source frame records
+Bash's changed pop count when enabling extdebug initializes arguments above an
+existing source entry. Named `declare -F` reports definition line/source.
+Diagnostic labels and functrace/errtrace restoration survive child scopes.
+
+Local checks: **12,014 full tests**, plus the two subsequently added live-pause
+and malformed-DEBUG-return tests. Lint, both typechecks, and build pass, with
+lint/typechecks repeated successfully after the final tests. Fresh-process source
+qualification covers **102 cases** in `out/durable-extdebug-fresh.mjs` and is
+running in three partitions. It checks source format 202, retained budgets,
+command invocation counts and final resource cleanup. README describes the
+implemented behavior. This is the local extdebug delivery candidate; source
+fresh-process qualification and publication are still pending. Keep the
+goal active through 2026-12-28 04:51:24 UTC; the package remains separate from
+Safe Bash.

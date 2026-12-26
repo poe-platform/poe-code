@@ -172,7 +172,7 @@ test("aggregate replacement, collision and eager limits retain atomic registrati
   const custom = commands.get("custom");
   const replacement = agentCommands({ replace: true });
   await replacement.setup(host);
-  assert.equal(commands.list().length, 205);
+  assert.equal(commands.list().length, 206);
   assert.equal(commands.get("custom"), custom);
   await replacement.dispose?.();
   assert.throws(() => replacement.setup(host), /disposed/u);

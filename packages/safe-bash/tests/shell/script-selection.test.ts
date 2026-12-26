@@ -110,7 +110,7 @@ test("bash releases rejected PATH candidates and reads the selected entry once",
   } });
   const shell = new Shell({ fs: counted });
   try {
-    const result = await shell.exec("PATH=/denied:/directory:/allowed bash run");
+    const result = await shell.exec("PATH=/denied:/directory:/allowed /bin/bash run");
     assert.equal(result.exitCode, 7, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(accesses, 2);

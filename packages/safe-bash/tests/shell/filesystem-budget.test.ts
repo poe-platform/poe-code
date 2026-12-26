@@ -9,6 +9,8 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 import { boundedShellLimits } from "../../src/shell/worker-limits.js";
 import {scopeFuseFileSystem, readFuseFileStream} from "@poe-code/safe-fs";
+import { basicCommands } from "../../src/commands/basic.js";
+import { predicateCommands } from "../../src/commands/predicates.js";
 
 const encoder = new TextEncoder();
 const operationLimit = (error: unknown): boolean => error instanceof ShellLimitError && error.limit === "maxFileSystemOperations";
@@ -330,6 +332,7 @@ for (const source of ["test -e /", "cd /", "printf x > /out", "echo /*"]) {
     const fs = createMemoryFuseFileSystem();
     const core=fs;
     const { shell } = fixture(context, 0, core);
+    for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
     const methods = ["getattr", "access", "lookup", "opendir", "create", "write"] as const;
     const spies = methods.map(name => context.mock.method(core, name, {}));
     await assert.rejects(shell.exec(source), operationLimit);

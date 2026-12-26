@@ -9043,6 +9043,11 @@ impl<'a> EvalState<'a> {
                     stdout.push_str(&format_entry(name, v));
                 }
             }
+            return BuiltinOutcome {
+                stdout,
+                stderr,
+                exit_code: 0,
+            };
         }
 
         let mut exit_code = 0;

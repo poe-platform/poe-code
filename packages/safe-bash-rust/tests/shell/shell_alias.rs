@@ -14,6 +14,70 @@ fn shell() -> Shell {
 }
 
 #[test]
+fn print_ignores_trailing_operands_and_preserves_aliases() {
+    // Recorded Bash 5.3 output: -p lists once and ignores assignments and lookups.
+    for (seed, script, stdout) in [
+        (
+            "alias a=old b=keep",
+            "alias -p a=new new=value missing",
+            "alias a='old'\nalias b='keep'\n",
+        ),
+        (":", "alias -p new=value", ""),
+        (
+            "set -o posix; alias a=old",
+            "alias -p new=value",
+            "alias a='old'\n",
+        ),
+        (
+            "alias a=old b=keep",
+            "alias -pp -p a",
+            "alias a='old'\nalias b='keep'\n",
+        ),
+        (
+            "alias 'a=$(printf unexpected)'",
+            "alias -p -- 'a=$(printf changed)' missing",
+            "alias a='$(printf unexpected)'\n",
+        ),
+    ] {
+        let mut shell = shell();
+        assert_eq!(shell.exec(seed).unwrap().exit_code, 0);
+        let aliases = |shell: &Shell| {
+            shell
+                .env()
+                .iter()
+                .filter(|(key, _)| key.starts_with("\0alias__"))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect::<Vec<_>>()
+        };
+        let before = aliases(&shell);
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.stdout, stdout, "{script}");
+        assert_eq!(result.stderr, "", "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(aliases(&shell), before, "{script}");
+    }
+}
+
+#[test]
+fn ordinary_alias_operands_still_mutate_and_query() {
+    let mut shell = shell();
+    assert_eq!(shell.exec("alias a=old b=keep").unwrap().exit_code, 0);
+    let result = shell.exec("alias a=new new=value a missing").unwrap();
+    assert_eq!(result.stdout, "alias a='new'\n");
+    assert_eq!(result.stderr, "alias: missing: not found\n");
+    assert_eq!(result.exit_code, 1);
+    assert!(!result.used_typescript_bridge);
+    let result = shell.exec("alias").unwrap();
+    assert_eq!(
+        result.stdout,
+        "alias a='new'\nalias b='keep'\nalias new='value'\n"
+    );
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.exit_code, 0);
+}
+
+#[test]
 fn leading_equals_is_a_literal_lookup_and_later_operands_still_run() {
     // Recorded Bash 5.3 output, with the reference script's diagnostic prefix removed.
     for (script, stdout, state) in [
@@ -109,27 +173,31 @@ fn alias_names_still_reject_blanks_newlines_and_metacharacters() {
 
 #[test]
 fn alias_operands_preserve_cancellation_and_command_admission() {
-    let mut shell = shell();
-    let script = "alias '' =value 'a\rb=value' 'a\rb'";
-    let token = CancellationToken::new();
-    token.cancel();
-    assert_eq!(
-        shell
-            .exec_cancellable(script, ExecOptions::default(), token)
-            .unwrap_err(),
-        "Execution aborted: cancelled"
-    );
-    shell.set_limits(ShellLimits {
-        max_commands: 0,
-        ..Default::default()
-    });
-    assert_eq!(
-        shell.exec(script).unwrap_err(),
-        ShellLimits::limit_error("maxCommands", 0)
-    );
-    shell.set_limits(ShellLimits::default());
-    let result = shell.exec("alias").unwrap();
-    assert_eq!(result.stdout, "");
-    assert_eq!(result.stderr, "");
-    assert_eq!(result.exit_code, 0);
+    for script in [
+        "alias '' =value 'a\rb=value' 'a\rb'",
+        "alias -p a=new new=value missing",
+    ] {
+        let mut shell = shell();
+        let token = CancellationToken::new();
+        token.cancel();
+        assert_eq!(
+            shell
+                .exec_cancellable(script, ExecOptions::default(), token)
+                .unwrap_err(),
+            "Execution aborted: cancelled"
+        );
+        shell.set_limits(ShellLimits {
+            max_commands: 0,
+            ..Default::default()
+        });
+        assert_eq!(
+            shell.exec(script).unwrap_err(),
+            ShellLimits::limit_error("maxCommands", 0)
+        );
+        shell.set_limits(ShellLimits::default());
+        let result = shell.exec("alias").unwrap();
+        assert_eq!(result.stdout, "");
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.exit_code, 0);
+    }
 }

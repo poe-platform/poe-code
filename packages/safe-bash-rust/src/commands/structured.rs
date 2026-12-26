@@ -23448,7 +23448,21 @@ fn deserialize_sql_db(
                                         SQL_NULL.to_string()
                                     }
                                 }
-                                Some(SqlBtreeVal::Int(n)) => n.to_string(),
+                                Some(SqlBtreeVal::Int(n)) => {
+                                    let column = &tbl.metadata[col_i];
+                                    let declared = column.declared_type.to_ascii_uppercase();
+                                    if column.affinity == SqlAffinity::Numeric
+                                        && !declared.contains("INT")
+                                        && ["REAL", "FLOA", "DOUB"]
+                                            .iter()
+                                            .any(|part| declared.contains(part))
+                                    {
+                                        // SQLite stores integral REALs as compact integers.
+                                        format!("{:.1}", *n as f64)
+                                    } else {
+                                        n.to_string()
+                                    }
+                                }
                                 Some(SqlBtreeVal::Float(f)) => {
                                     if f.fract() == 0.0 {
                                         format!("{f:.1}")

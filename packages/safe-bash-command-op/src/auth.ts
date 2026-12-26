@@ -103,8 +103,10 @@ export function inspectAuthentication(request: OpBackendRequest, context: OpBack
 
 export function beginAuthentication(request: OpBackendRequest, context: OpBackendContext, source: Map<string, OpObject[]>, policy: OpAuthenticationPolicy, clock: OpClock) {
   const { request: scopedRequest, session, command, local, admittedAt, account, terminalId, integration } = inspectAuthentication(request, context, source, policy, clock);
-  const original = structuredClone(source);
-  const resources = structuredClone(source);
+  // Operations replace stored objects; scopes and hooks own detached copies.
+  // Retain the admitted versions without copying unrelated payloads on reads.
+  const original = new Map(source);
+  const resources = new Map(source);
   let signedIn: { session: OpSession; nextId: () => string } | undefined;
   return {
     request: scopedRequest,

@@ -2509,6 +2509,8 @@ pub fn execute_git_cli_with_input(
                 let mut format = None;
                 let mut count = usize::MAX;
                 let mut skip = 0;
+                let mut since = None;
+                let mut until = None;
                 let mut author_filters = Vec::new();
                 let mut committer_filters = Vec::new();
                 let mut grep_filters = Vec::new();
@@ -2525,6 +2527,18 @@ pub fn execute_git_cli_with_input(
                         format = Some(value);
                     } else if let Some(value) = arg.strip_prefix("--format=") {
                         format = Some(value);
+                    } else if matches!(arg.split('=').next(), Some("--since" | "--until")) {
+                        let (name, value) = if let Some(pair) = arg.split_once('=') {
+                            pair
+                        } else {
+                            let Some(value) = args.next() else {
+                                return CliResult::err(129, format!("error: option '{arg}' requires a value\n"));
+                            };
+                            (arg, value)
+                        };
+                        let timestamp = crate::cli_date::parse(value);
+                        if name == "--since" { since = Some(timestamp); }
+                        else { until = Some(timestamp); }
                     } else if arg == "--grep" || arg.starts_with("--grep=") {
                         let Some(value) = arg.strip_prefix("--grep=").or_else(|| args.next()) else {
                             return CliResult::err(129, "error: --grep requires a value\n");
@@ -2630,6 +2644,17 @@ pub fn execute_git_cli_with_input(
                 for (index, entry) in entries.iter().enumerate() {
                     if output_index == count {
                         break;
+                    }
+                    if since.is_some() || until.is_some() {
+                        // Reflog walks filter the entry date, not the commit date.
+                        let timestamp = entry.split_once('\t').map_or(entry.as_str(), |(metadata, _)| metadata)
+                            .split_whitespace().rev().nth(1).and_then(|value| value.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        if since.is_some_and(|limit| timestamp < limit)
+                            || until.is_some_and(|limit| timestamp > limit)
+                        {
+                            continue;
+                        }
                     }
                     let commit = if format.is_some() || !authors.is_empty() || !committers.is_empty() || !greps.is_empty() {
                         let oid = entry.split_whitespace().nth(1).unwrap_or("");

@@ -9,7 +9,7 @@ pub(crate) fn parse(value: &str) -> i64 {
     };
     let now = now.to_zoned(zone);
     // Git's date-only revision limits preserve the current local time of day.
-    if let Ok(date) = value.parse::<jiff::civil::Date>() {
+    if value.len() == 10 && let Ok(date) = value.parse::<jiff::civil::Date>() {
         return date
             .to_datetime(now.time())
             .to_zoned(now.offset().to_time_zone())

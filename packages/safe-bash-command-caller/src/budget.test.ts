@@ -27,6 +27,7 @@ for (const { name, args, frames, checks } of [
   { name: "decimal digits", args: ["0".repeat(4095) + "1"], frames: [frame], checks: 8 },
   { name: "leading whitespace", args: [" ".repeat(4095) + "1"], frames: [frame], checks: 8 },
   { name: "trailing whitespace", args: ["1" + "\t".repeat(4095)], frames: [frame], checks: 8 },
+  { name: "trailing newlines", args: ["1" + "\n".repeat(4095)], frames: [frame], checks: 8 },
   { name: "frame file", args: [], frames: [{ ...frame, file: "é".repeat(4096) }], checks: 4 },
   { name: "frame name", args: ["0"], frames: [{ ...frame, name: "é".repeat(4096) }], checks: 9 },
 ]) {

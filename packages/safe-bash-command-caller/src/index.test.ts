@@ -106,17 +106,33 @@ test("caller admits diagnostics before writing", async () => {
   await assert.rejects(invoke(["bad"], 1), /output limit/);
 });
 
-// Recorded GNU Bash C-locale behavior: strtoimax accepts leading ASCII
-// whitespace, while legal_number permits only spaces and tabs after digits.
+test("caller accepts the recorded Bash 5.3 trailing-LF frame operand", async () => {
+  // GNU Bash 5.3.0(1)-release, LC_ALL=C: recorded nested.sh frame/output.
+  // Only the absolute script path is normalized; frames are injected, not inferred.
+  const command = createCallerCommand({ frames: [{ line: 12, name: "middle", file: "/nested.sh" }] });
+  let stdout = "";
+  let stderr = "";
+  const context = { args: ["0\n"], signal: new AbortController().signal,
+    stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+  } as unknown as CommandContext;
+  const { exitCode } = await command.execute(context);
+  assert.deepEqual({ stdout, stderr, exitCode }, { stdout: "12 middle /nested.sh\n", stderr: "", exitCode: 0 });
+  assert.deepEqual(await invoke(["0"]), { stdout: "12 outer /script\n", stderr: "", exitCode: 0 });
+  assert.deepEqual(await invoke(["\u00a00"]), { stdout: "", exitCode: 2,
+    stderr: "caller: \u00a00: invalid number\ncaller: usage: caller [expr]\n" });
+});
+
 test("caller rejects nonnumeric whitespace without looking up a frame", async () => {
-  for (const operand of ["0\n", "0\r", "0\v", "0\f", "0\u00a0", "\u00a00", "\u20030", "\ufeff0", " \t", "\n+\t"]) {
+  for (const operand of ["0\u00a0", "\u00a00", "\u20030", "\ufeff0", "0\u2003", "0\ufeff", " \t", "\n+\t", "0\n0"]) {
     assert.deepEqual(await invoke([operand]), { stdout: "", exitCode: 2,
       stderr: `caller: ${operand}: invalid number\ncaller: usage: caller [expr]\n` });
   }
 });
 
-test("caller accepts C-locale leading whitespace and trailing spaces and tabs", async () => {
-  for (const operand of ["\t0", "\n0", "\r0", "\v0", "\f0", "0\t", " \t\n\r\v\f+0 \t", "\t-0 "]) {
+test("caller accepts C-locale whitespace around decimal operands", async () => {
+  // Bash 5.3 valid_number uses strtoimax and trailing isspace in the C locale.
+  for (const operand of ["\t0", "\n0", "\r0", "\v0", "\f0", "0\t", "0\r", "0\v", "0\f", " \t\n\r\v\f+0 \t\n\r\v\f", "\t-0\n"]) {
     assert.deepEqual(await invoke([operand]), { stdout: "12 outer /script\n", stderr: "", exitCode: 0 });
   }
 });

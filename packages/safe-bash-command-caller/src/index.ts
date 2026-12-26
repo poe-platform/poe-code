@@ -95,13 +95,13 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
         finally { release?.(); }
       }
       let offset = 0;
-      // strtoimax skips C-locale whitespace; legal_number only allows trailing blanks.
+      // Bash 5.3 valid_number accepts C-locale whitespace before and after digits.
       while (offset < operand.length && " \t\n\r\v\f".includes(operand[offset]!)) {
         if (offset % 1024 === 0) checkBudget();
         offset++;
       }
       let end = operand.length;
-      while (end > offset && (operand[end - 1] === " " || operand[end - 1] === "\t")) {
+      while (end > offset && " \t\n\r\v\f".includes(operand[end - 1]!)) {
         if (end % 1024 === 0) checkBudget();
         end--;
       }

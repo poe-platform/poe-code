@@ -70,9 +70,26 @@ for (const middleware of [false, true]) {
     if (middleware) shell.use((_command, next) => next());
     context.after(() => shell.dispose());
 
-    const result = await shell.exec("cat first; cat second; hash -t cat; hash -d cat; hash; /bin/cat /dev/null; hash");
-    assert.equal(result.stdout, "script:first\nscript:second\n/cat\nhash: hash table empty\nhash: hash table empty\n");
+    const result = await shell.exec("cat first; cat second; hash -t cat; hash -d cat; hash; /bin/cat /dev/null; hash; set +h; cat third");
+    assert.equal(result.stdout, "script:first\nscript:second\n/cat\nhash: hash table empty\nhash: hash table empty\nscript:third\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
+  });
+
+  test(`custom commands stay direct until explicitly hashed, middleware=${middleware}`, async context => {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { PATH: "/missing" } }).use(standardCommands());
+    if (middleware) shell.use((_command, next) => next());
+    context.after(() => shell.dispose());
+    let calls = 0;
+    shell.register({ name: "probe", execute(invocation) {
+      assert.notEqual(Reflect.get(invocation, "externalInvocation"), true);
+      calls++;
+      return { exitCode: 7 };
+    } });
+    const direct = await shell.exec("probe", { limits: { maxPathComponents: 0, maxExpansionBytes: 5, maxFileSystemOperations: 0 } });
+    assert.deepEqual([direct.exitCode, direct.stdout, direct.stderr], [7, "", ""]);
+    const hashed = await shell.exec("hash -p /bin/echo probe; probe bound");
+    assert.deepEqual([hashed.exitCode, hashed.stdout, hashed.stderr], [0, "bound\n", ""]);
+    assert.equal(calls, 1);
   });
 }

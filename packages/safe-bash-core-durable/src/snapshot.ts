@@ -376,7 +376,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 212 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 213 || !integer(value.startedAt) || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1726,7 +1726,9 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
           if (frame.caseSet !== caseSet || frame.caseUnset !== caseUnset || frame.traceSet !== traceSet || frame.traceUnset !== traceUnset) return invalid();
-          if (frame.indexedUnset !== (indexedUnset ? true : undefined) || frame.associativeUnset !== (associativeUnset ? true : undefined) || frame.functionUnset !== functionUnset || frame.functionMode !== functionMode || frame.arrayKind !== arrayKind || functionMode && (frame.args[0] === 'local' || arrayKind && frame.args[0] !== 'readonly') ||
+          if (functionMode && !print && declarationName !== 'readonly' && start < frame.args.length && (namerefSet || integerSet || arrayKind) &&
+            (frame.phase !== 'finish' || frame.status !== 1 || frame.index !== frame.args.length || frame.names !== null)) return invalid();
+          if (frame.indexedUnset !== (indexedUnset ? true : undefined) || frame.associativeUnset !== (associativeUnset ? true : undefined) || frame.functionUnset !== functionUnset || frame.functionMode !== functionMode || frame.arrayKind !== arrayKind ||
             frame.namerefSet !== namerefSet || frame.namerefUnset !== namerefUnset || frame.readonlySet !== readonlySet || frame.readonlyUnset !== readonlyUnset || frame.integerSet !== integerSet || frame.integerUnset !== integerUnset || frame.exportSet !== exportSet || frame.exportUnset !== exportUnset || frame.global !== global || frame.inherit !== inherit || frame.local !== (!global && frame.args[0] !== 'set' && frame.args[0] !== 'readonly' && (frame.args[0] === 'local' || value.frames.slice(0, index).some(entry => entry.kind === 'call')))) return invalid();
           if (frame.names !== null) {
             if (!listings(frame.names)) return invalid();
@@ -1750,7 +1752,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               }
             }
           } else if (functionMode) {
-            if (print || !caseSet && !caseUnset && !traceSet && !traceUnset && !exportSet && !exportUnset && !integerSet && !integerUnset && !readonlySet && !readonlyUnset && !functionUnset || start === frame.args.length || frame.index < start || !['function', 'finish'].includes(String(frame.phase))) return invalid();
+            if (print || !caseSet && !caseUnset && !traceSet && !traceUnset && !exportSet && !exportUnset && !integerSet && !integerUnset && !readonlySet && !readonlyUnset && !namerefSet && !namerefUnset && !arrayKind && !indexedUnset && !associativeUnset && !functionUnset || start === frame.args.length || frame.index < start || !['function', 'finish'].includes(String(frame.phase))) return invalid();
           } else if (frame.phase === 'function') return invalid();
           const referenced = integer(frame.reference) ? program[frame.reference]?.lists[0]?.commands[0] : undefined;
           const word = frame.reference === undefined ? command.words[frame.word] : referenced?.kind === 'simple' ? referenced.words[0] : undefined;

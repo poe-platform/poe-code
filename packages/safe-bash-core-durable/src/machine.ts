@@ -193,7 +193,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: { name: Value; value: Value }[]; fds: Record<string, string> } } }) & { debugged?: true; integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 212;
+  version: 213;
   currentCommand: Value;
   diagnosticName: Value;
   processId: string;
@@ -483,7 +483,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 212, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 213, seconds: { origin: Math.floor(Date.now() / 1000), initial: '0' }, random: { seed: crypto.getRandomValues(new Uint32Array(1))[0]!, last: 0 }, currentCommand: '', diagnosticName: argv0, processId: '2', subshellLevel: 0, aliases: [], expand_aliases: false, disabledBuiltins: [], startedAt: Date.now(), rootLocale, namerefs: [], readonlyVariables: ['PPID'], tracedVariables: [], caseAttributes: {}, integers: ['OPTIND', 'BASHPID', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, functrace: false, errtrace: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, patsub_replacement: true, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, globignore: [], failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, extdebug: false, extglob: false, lastpipe: false, localvar_inherit: false, localvar_unset: false, promptvars: true, noexpand_translation: false, messageLanguage: typeof variables.LANGUAGE === 'string' ? variables.LANGUAGE : '', physical: false, allexport: false, inherit_errexit: false, monitor: false, notify: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}).filter(name => name !== 'FUNCNAME' && name !== 'BASH_SOURCE' && name !== 'BASH_LINENO'), cwd,
       globalWrites: {}, functions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2022,7 +2022,7 @@ export class DurableExecution {
             if (functions && builtin !== 'readonly' && frame.args.some(argument => equalValues(argument, name)) && indexValue(name, '=') >= 0) {
               await this.#diagnostic(`${builtin}: cannot use -f to make functions\n`); frame.status = 1;
             } else if (!found) {
-              if (!functions) await this.#diagnostic(joinValues([builtin, ': ', name, ': not found\n'])); frame.status = 1;
+              if (!functions || format === 'function-attributes' || format === 'function-declaration') await this.#diagnostic(joinValues([builtin, ': ', name, ': not found\n'])); frame.status = 1;
             } else {
               const localeVariables = builtin === 'set' ? { ...variables, ...frame.assignments } : variables;
               const locale = readVariable(localeVariables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs, this.#task) || readVariable(localeVariables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs, this.#task) || readVariable(localeVariables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs, this.#task);
@@ -2075,14 +2075,19 @@ export class DurableExecution {
                 else if (option === 'A') { frame.arrayKind = 'associative'; associative = true; }
                 else if (option === 'p' && builtin !== 'readonly') frame.listing = true;
                 else if (option === 'p') continue;
-                else if ((option === 'f' || option === 'F') && builtin !== 'local') { if (argument[0] === '+') frame.functionUnset = true; else frame.functionMode = option === 'F' || frame.functionMode === 'names' ? 'names' : 'body'; }
+                else if (option === 'f' || option === 'F') { if (argument[0] === '+') frame.functionUnset = true; else frame.functionMode = option === 'F' || frame.functionMode === 'names' ? 'names' : 'body'; }
                 else if (option === 'g') { if (argument[0] === '-') { frame.local = false; frame.global = true; } }
                 else throw new SyntaxError(`Unsupported ${builtin} attribute`);
               }
               frame.index++;
             }
-            if (frame.functionMode && frame.arrayKind && builtin !== 'readonly') throw new SyntaxError(`Unsupported ${builtin} function attribute`);
-            if (frame.functionMode && !frame.listing && (frame.caseSet || frame.caseUnset || frame.traceSet || frame.traceUnset || frame.exportSet || frame.exportUnset || frame.integerSet || frame.integerUnset || frame.readonlySet || frame.readonlyUnset || frame.functionUnset) && frame.index < frame.args.length) {
+            if (frame.functionMode && !frame.listing && builtin !== 'readonly' && frame.index < frame.args.length && (frame.namerefSet || frame.integerSet || frame.arrayKind)) {
+              const option = frame.namerefSet ? 'n' : frame.integerSet ? 'i' : associative ? 'A' : 'a';
+              await this.#diagnostic(`${builtin}: -${option}: invalid option\n`);
+              frame.status = 1; state.status = negate ? 0 : 1; frame.phase = 'finish'; frame.index = frame.args.length; frame.options = false;
+              return this.#completed(frame);
+            }
+            if (frame.functionMode && !frame.listing && (frame.caseSet || frame.caseUnset || frame.traceSet || frame.traceUnset || frame.exportSet || frame.exportUnset || frame.integerSet || frame.integerUnset || frame.readonlySet || frame.readonlyUnset || frame.namerefUnset || frame.indexedUnset || frame.associativeUnset || frame.functionUnset) && frame.index < frame.args.length) {
               frame.options = false; frame.phase = 'function';
               return { kind: 'before-declaration', sequence: ++this.#state.sequence, offset: command.offset, name: builtin, argument: frame.args[frame.index]! };
             }
@@ -2105,7 +2110,7 @@ export class DurableExecution {
                       (!frame.readonlySet && !frame.integerSet && !frame.exportSet && !frame.namerefSet && !frame.traceSet && !frame.caseSet || frame.traceSet && state.tracedVariables.includes(name) || frame.caseSet && (frame.caseSet & (this.#caseAttribute(name) === 'l' ? 1 : this.#caseAttribute(name) === 'u' ? 2 : this.#caseAttribute(name) === 'c' ? 4 : 0)) !== 0 || frame.namerefSet && state.namerefs.includes(name) || frame.readonlySet && state.readonlyVariables.includes(name) || frame.integerSet && this.#integerAttribute(name) || frame.exportSet && (state.exported.includes(name) || Object.hasOwn(frame.assignments, name)));
                 }).sort(sort).map(name => ({ name, format: bare ? 'assignment' : 'declaration' }));
                 if (optionBinding && !bare && !frame.functionMode && (builtin === 'local' || !frame.arrayKind && !frame.exportSet && !frame.integerSet && !frame.integerUnset && !frame.readonlySet && !frame.namerefSet && !frame.traceSet && !frame.caseSet)) frame.names.unshift({ name: '-', format: 'declaration' });
-                if (bare || frame.functionMode && (!frame.integerSet || frame.exportSet || frame.readonlySet)) for (const { name, exported, readonly, traced, caseAttribute } of [...state.functions].sort((a, b) => sort(a.name, b.name))) {
+                if (builtin !== 'local' && (bare || frame.functionMode && ((!frame.integerSet && !frame.arrayKind && !frame.namerefSet) || frame.exportSet || frame.readonlySet))) for (const { name, exported, readonly, traced, caseAttribute } of [...state.functions].sort((a, b) => sort(a.name, b.name))) {
                   this.#patternWork(name.length + 1);
                   if (frame.functionMode && (frame.caseSet || frame.traceSet || frame.exportSet || frame.readonlySet) && !(frame.caseSet && (frame.caseSet & (caseAttribute === 'l' ? 1 : caseAttribute === 'u' ? 2 : caseAttribute === 'c' ? 4 : 0)) !== 0 || frame.traceSet && traced || frame.exportSet && exported || frame.readonlySet && readonly)) continue;
                   frame.names.push({ name, format: bare ? 'function' : format });
@@ -6215,19 +6220,36 @@ export class DurableExecution {
           }
         }
         else if (frame.args[0] === 'readonly' || frame.args[0] === 'declare' || frame.args[0] === 'typeset' || frame.args[0] === 'local' || frame.args[0] === 'set' && frame.args.length === 1) {
-          if (frame.args[0] === 'readonly') {
-            let invalid: Value | null = null;
-            for (const argument of frame.args.slice(1)) {
-              if (argument === '--' || argument === '-' || indexValue(argument, '-') !== 0) break;
-              if (typeof argument !== 'string' || [...argument.slice(1)].some(option => !'aAfpn'.includes(option))) { invalid = argument; break; }
+          const builtin = valueString(frame.args[0]!);
+          if (builtin === 'local' && !state.frames.some(entry => entry.kind === 'call')) {
+            await this.#diagnostic('local: can only be used in a function\n');
+            state.status = negate ? 0 : 1; frame.phase = 'complete'; return this.#completed(frame, false, [1]);
+          }
+          let invalid: Value | null = null, help = false;
+          for (const argument of frame.args.slice(1)) {
+            if (argument === '--' || argument === '-' || argument === '+' || indexValue(argument, '-') !== 0 && (builtin === 'readonly' || indexValue(argument, '+') !== 0)) break;
+            const bytes = valueBytes(argument); this.#patternWork(bytes.length + 1);
+            for (let index = 1; index < bytes.length; index++) {
+              const option = valueFromBytes(bytes.subarray(index, index + 1));
+              if (typeof option !== 'string' || !(builtin === 'readonly' ? 'aAfpn' : 'aApgxfFirnItluc').includes(option)) {
+                invalid = joinValues([sliceValue(argument, 0, 1), option]); help = builtin === 'readonly' && argument === '--help'; break;
+              }
             }
-            if (invalid !== null) {
-              if (invalid === '--help') {
-                try { await this.#write(1, valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
-                catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
-              } else await this.#diagnostic(joinValues(['readonly: ', invalid, ': invalid option\n']));
-              state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame, false, [2]);
+            if (invalid !== null) break;
+          }
+          if (invalid !== null) {
+            if (help) {
+              try { await this.#write(1, valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
+              catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+            } else {
+              const usage = builtin === 'readonly' ? 'readonly [-aAf] [name[=value] ...] or readonly -p'
+                : builtin === 'local' ? 'local [option] name[=value] ...'
+                : builtin === 'typeset' ? 'typeset [-aAfFgiIlnrtux] name[=value] ... or typeset -p [-aAfFilnrtux] [name ...]'
+                : 'declare [-aAfFgiIlnrtux] [name[=value] ...] or declare -p [-aAfFilnrtux] [name ...]';
+              await this.#diagnostic(joinValues([builtin, ': ', invalid, ': invalid option\n']));
+              await this.#diagnostic(`${builtin}: usage: ${usage}\n`);
             }
+            state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame, false, [2]);
           }
           state.frames[state.frames.length - 1] = { kind: 'declaration', script: frame.script, list: frame.list, command: frame.command,
             phase: 'next', args: frame.args, arrays: frame.arrays ?? [], ...(frame.emptyArrays ? { emptyArrays: frame.emptyArrays } : {}), index: 1, word: 0, arrayKind: null,

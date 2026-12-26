@@ -10038,3 +10038,32 @@ artifact matches source/hash, passes installed tests and seven background
 scenarios; its 215-case installed sweep is running. Prefix retention is verified
 on remote main as `b6e5e18818847438d879e9379280920326a9458c`; root CI
 **52004995600**, publisher **52004995608**, Pages **52004995436** are running.
+
+
+Capitalization passed **72 cases / 1,313 fresh-process restarts** and is verified
+on remote main as `270d408307b0be8cf0de6df70824aa5aee34967f`. Root CI
+**52005743620** passed; publisher **52005743546** and Pages **52005743596** run.
+Case attributes **0.0.288** passed **215 installed cases / 4,241 restarts**; its
+consumer was removed. Prefix retention **0.0.289** completed CI/publication/Pages,
+and its downloaded artifact matches source/hash and passed installed tests and
+seven background scenarios. Its 100-case installed recovery sweep is running.
+
+Declaration options initially reproduced **72 failures / 100 tests**. Invalid
+options now retain their first invalid byte, usage and status; local scope errors
+take precedence. Closed stderr is ignored, function attribute conflicts return
+status 1, and local function listing/mutations follow the declaration frames.
+Format **213** validates rejected function attributes as completed failures.
+Focused native recordings cover pipes, traps, byte arguments, mixed flags,
+local/function modes and no-operand listings. Full checks/recovery remain pending.
+
+A separate native audit found `declare/local -aA` and `-Aa` must retain an
+associative declaration but reject conversion to indexed with status 1. The four
+recorded cases are kept in `out/durable-declaration-array-options.test.ts` for the
+next atomic fix; they are not part of the declaration-option change.
+
+Declaration options pass **14,739 full-suite tests** and build. The **159-case
+source sweep** is running against format-213 `dist`; do not rebuild until it
+finishes. Lint/typechecks are finishing after correcting the version literal.
+The native mixed-array audit also found Bash 5.2 crashes when both flags convert
+an existing scalar; preserve a deterministic safe outcome and explicitly mark
+those crash fixtures instead of treating native memory corruption as a spec.

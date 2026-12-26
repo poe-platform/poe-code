@@ -7183,3 +7183,67 @@ Stop-release Pages **51874703435 passed**, root **51874703385 failed**. Parser-f
 Pages **51875265507 passed**. Parser-fix root **51875265720** remains running and
 has an auth-store-rust failure. That implementation still uses a BOM-stripping
 TextDecoder for decrypted plaintext; investigation is continuing separately.
+
+### 2026-12-26 01:22 UTC: overlap artifact and remaining root CI
+
+Overlap local `fa00718b95` reached remote main as
+`73143ae9a8e4780b8246c0ff682d799fc3925341`; package equality and ancestry verified,
+checkout removed. Publisher **51876408428 passed**, publishing **0.0.209**.
+Exact revision, 63-file tarball contents and SHA-512 verified:
+`xkOvPyrdVkiqdqSorNlTP7L+BTXaevIz313/tuEwve6q/p6n2C8ioZ6IVe6IqcPn6upyte9y+Td05uh868HPEQ==`.
+Downloaded artifact passed **133 tests**, seven background recovery scenarios and
+all **282 fresh-process restarts**. Consumer removed. Pages **51876408459 passed**;
+root **51876408481** is still pending/running.
+
+The BOM defect reproduced as **four failures** against the built auth-store-rust
+wrapper. Preserving the BOM in decrypted plaintext (`ignoreBOM: true`, with strict
+UTF-8 retained) passed isolated build/lint/types, **109 reference tests**, **45 Node
+tests**, and **16 Rust tests**. Local worktree commit `a658dba8c4` reached remote
+main as `9c39b0435b7b65278c5ef3a3e379bdf78c390390`; ancestry verified and checkout
+removed. Root **51876552809** is still running. No package publication is claimed.
+
+Parser-fix root **51875265720 failed** in auth-store-rust and frontmatter-rust.
+The latter has now reproduced **six reference failures** plus a new Rust failing
+test: the YAML engine correctly rejects cyclic aliases, but the frontmatter API
+returns the engine's configuration-cloning message instead of `Cannot parse
+cyclic frontmatter.`. A focused mapping preserves the body and returns the
+contract's diagnostic without a syntax position. Its full selected checks are
+running in `out/durable-root-cycles-check`; this correction is not yet committed.
+The 96-hour durable-core goal remains active, with no consumer integration.
+
+**Cyclic diagnostic delivery:** selected build closure and lint passed, followed
+by the maintained unit route: **9 Rust**, **10 Node**, and **26 reference tests**
+passed. Local/delivered commit `c9a95554b8bde23244505c90b92d3e4d1ef9fe37` is verified
+on remote main; checkout removed. Root **51877111472** and Pages **51877111491**
+are pending/running. BOM Pages **51876552768 passed**; its root run remains active.
+Overlap root **51876408481 was cancelled**, so its publisher/artifact evidence
+must not be presented as a successful repository-wide run.
+
+### Next durable implementation: script-driven job signals
+
+The core currently lacks the shell `kill` builtin. Added
+`src/kill.test.ts` with **16 failing cases** before implementation: signal listing,
+option diagnostics, builtin/command resolution, TERM/KILL/USR1 delivery to virtual
+background jobs, and signal-zero probes, with restore at every boundary. This
+new file is uncommitted and intentionally red; no production kill implementation
+has been written yet. The already-published 0.0.209 still has its 4,666-test gate.
+
+Recorded Bash option behavior in `out/durable-kill-options-reference.json`.
+`-s` and `-n` accept names or numbers and attached operands; `-l`/`-L` share the
+existing catalog layout, while operands map names to numbers and numbers/statuses
+to names. Invalid list operands do not prevent subsequent operands. `kill -0`
+checks existence. No actual host processes should ever be signalled by the core:
+all targets are the execution's logical tasks/jobs. Group delivery needs its own
+saved cursor and a boundary before each target; completed deliveries must not
+repeat after restore.
+
+Additional reference `out/durable-kill-reserved-reference.json`: Bash accepts
+numeric trap signals 32 and 33, prints them without a SIG prefix, rejects SIG32,
+and omits these two entries from the signal catalog. `kill -l 32 33 160 161`
+succeeds without output. Current `signalName` does not support them. Account for
+this when implementing numeric signals rather than silently misclassifying them.
+The current snapshot format remains 149; new command frames will need validation
+and a format revision. Inspect `#selectJob`, `#jobGroup`, and job `processes`:
+a pipeline's coordinator is an implementation task, while the listed leader and
+`$!` use stage IDs. Group signalling must preserve stage handlers and avoid
+coordinator-induced duplicate/cancelled delivery. The 96-hour goal remains active.

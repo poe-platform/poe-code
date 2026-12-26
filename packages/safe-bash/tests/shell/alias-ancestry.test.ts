@@ -42,6 +42,9 @@ for (const [name, entries, source, expected] of [
   ["nested repetition", [["a", "b; b"], ["b", "echo ok"]], "a; a", Array.from({ length: 4 }, () => ["echo", "ok"])],
   ["trailing space after frames pop", [["a", "b "], ["b", "echo "], ["c", "expanded"]], "a c; a c", [["echo", "expanded"], ["echo", "expanded"]]],
   ["trailing space retains outer suppression", [["a", "b a"], ["b", "echo "]], "a; a", [["echo", "a"], ["echo", "a"]]],
+  ["quoted words after frames pop", [["a", "b "], ["b", "echo\t"], ["c", "expanded"]], "a 'c' \"\" c; a c", [["echo", "c", "", "expanded"], ["echo", "expanded"]]],
+  ["quoted word retains outer suppression", [["a", "b 'skip' a"], ["b", "echo "]], "a; a", [["echo", "skip", "a"], ["echo", "skip", "a"]]],
+  ["quoted continuation stops at separator", [["a", "echo "], ["c", "expanded"]], "a 'skip'; echo c", [["echo", "skip"], ["echo", "c"]]],
   ["lookahead retains cyclic ancestry after frames pop", [["a", "a # ("], ["b", "a"]], "b ignored", [["a"]]],
   ["lookahead resumes the outer alias", [["a", "echo '(literal)'; b"], ["b", "echo"]], "a", [["echo", "(literal)"], ["echo"]]],
 ] as const) {
@@ -49,3 +52,12 @@ for (const [name, entries, source, expected] of [
     assert.deepEqual(commands(source, new Map(entries)), expected);
   });
 }
+
+test("unquoted process substitution consumes trailing-blank alias continuation", () => {
+  const { script } = parseShellUnit("wrap <(:) word", 0, false, new ParseBudget(100000), undefined, undefined, false, undefined,
+    new Map([["wrap", "echo "], ["word", "expanded"]]));
+  const command = script.lists[0]!.pipelines[0]!.commands[0]!;
+  assert.equal(command.kind, "simple");
+  if (command.kind !== "simple") throw new Error("Expected simple command");
+  assert.equal(command.words.at(-1)!.plain, "word");
+});

@@ -2071,8 +2071,11 @@ class Parser {
       let hasNonAssignment = false;
       while (true) {
         if (this.aliases?.size && (this.aliasNextWords?.has(this.current) || allAssignmentsSoFar)) {
-          this.aliasNextWords?.delete(this.current);
-          this.expandAlias();
+          // Quoting skips this word without consuming trailing-blank continuation.
+          // Process substitutions are marked quoted only to prevent field splitting.
+          if (this.aliasNextWords?.delete(this.current) && this.current.word?.parts.some(part => part.quoted && part.kind !== "process-substitution")) {
+            this.aliasNextWords.add(this.peek());
+          } else this.expandAlias();
         }
         const wordLine = this.lexer.lineAt(Math.max(this.current.offset, this.current.end - 1));
         const redirect = this.redirect();

@@ -351,6 +351,7 @@ class RealmState {
       if (prototype !== undefined) nativeRetainedArrayAppend(roots, prototype);
     }
     if (this.execution !== undefined) nativeRetainedArrayAppend(roots, this.execution);
+    for (const promise of this.tracker.snapshot()) nativeRetainedArrayAppend(roots, promise);
     for (const closure of this.callbacks.values()) nativeRetainedArrayAppend(roots, closure);
     for (const pending of this.pendingCallbacks) nativeRetainedArrayAppend(roots, pending.closure);
     for (const reference of this.guestReferences.values()) nativeRetainedArrayAppend(roots, reference);
@@ -1018,6 +1019,7 @@ class RealmState {
         rootScope: snapshot.rootScope as SerializedSnapshot["rootScope"],
         scopeChain: [{id: "root", bindings: {
           ...(snapshot.execution === undefined ? {} : {execution: snapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+          ...(snapshot.unobservedPromises === undefined ? {} : {unobservedPromises: snapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: snapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
           ...(snapshot.moduleGraph === undefined ? {} : {moduleGraph: snapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue})
         }}], callStack: [], pendingPromises: [], moduleBindings: {},
@@ -1025,6 +1027,12 @@ class RealmState {
       }, {source: "", budget: this.budget, signal: this.controller.signal, jobs: this.queue, realm: this.bridge,
         modules: this.modules, globals: {sink: this.options.sink, random: this.random.next, clock: this.options.clock}
       }, this.lease.owner);
+      const unobserved = restored.currentScope.lookup("unobservedPromises");
+      if (unobserved.found) {
+        if (!Array.isArray(unobserved.value) || !unobserved.value.every(isSandboxPromise))
+          throw new TypeError("Invalid saved unobserved promises.");
+        this.tracker.restore(unobserved.value);
+      }
       if (restored.rootScope === undefined) throw new TypeError("Missing saved realm scope.");
       this.scope = restored.rootScope;
       for (const extension of this.extensions) {
@@ -1120,10 +1128,12 @@ class RealmState {
           const continuation = promiseContinuations.get(promise);
           return continuation?.kind === "reaction" && continuation.phase === "waiting";
         });
+        const unobservedPromises = this.tracker.snapshot();
         return serializeSafeJSSnapshot({sourceHash: hashSource(""), executionSemantics: EXECUTION_SEMANTICS,
           bindings: {}, rootScope: this.scope,
           ...(this.execution === undefined ? {} : {execution: this.execution}),
           ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
+          ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
           ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
           realm: {classicScripts: this.options.classicScripts ?? false,
             classicScriptErrors: this.options.classicScriptErrors ?? "fatal",

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "#safe-js-platform";
 import type { ErrorSourceSpan } from "../error/shape.js";
 import { SandboxError } from "./budget.js";
 import { getJobAttribution, withJobAttribution } from "./jobs.js";
+import { promiseStates } from "./promise-state.js";
 import type { SandboxPromise, SandboxValue } from "./values.js";
 
 type TrackedPromise = {
@@ -103,6 +104,23 @@ export class SandboxPromiseRejectionTracker {
       }
     );
     pending.catch(() => undefined);
+  }
+
+  snapshot(): SandboxPromise[] {
+    return [...this.records]
+      .filter(record => !record.observed && !observedSandboxPromises.has(record.promise) && (record.rejected || promiseStates.get(record.promise)?.status !== "fulfilled"))
+      .map(record => record.promise);
+  }
+
+  restore(promises: readonly SandboxPromise[]): void {
+    // Heap reconstruction can visit promises in a different order than their creation.
+    const current = [...this.records];
+    this.records.clear();
+    for (const promise of promises) {
+      const record = this.recordsByPromise.get(promise);
+      if (record !== undefined) this.records.add(record);
+    }
+    for (const record of current) this.records.add(record);
   }
 
   async findUnhandledRejection(owner?: object): Promise<

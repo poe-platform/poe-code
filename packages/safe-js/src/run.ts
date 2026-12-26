@@ -10,7 +10,7 @@ import { attachExecutionControl, SandboxJobQueue, type ExecutionControl } from "
 import { runWithExtensions, type RealmOptions } from "./realm.js";
 
 import { hashParsedAst, hashSource } from "./parse/hash.js";
-import { runResources, withRunResources } from "./interp/resources.js";
+import { retainValues, runResources, withRunResources } from "./interp/resources.js";
 import { createReplayableRandom } from "./random.js";
 import {
   attachErrorSpan,
@@ -241,6 +241,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
     const budget = options.budget ?? new Budget();
     const operation = budget.acquireCompileOwner(true);
     const compilation = new CompileScope(operation.owner);
+    const releaseRejections = retainValues(budget, () => promiseTracker.snapshot());
     let rootedResolver: Awaited<ReturnType<typeof import("./modules/source-files.js").createRootedSourceResolver>> | undefined;
     let failed = true;
     try {
@@ -480,8 +481,8 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             { functionBoundary: true }
           );
           executionScope.moduleEnvironment = moduleEnvironment;
-          const createRunSnapshot = (input: Parameters<typeof buildRunSnapshot>[0]) => buildRunSnapshot({
-            ...input, ...(sourceType === "module" ? {sourceType} : {}),
+          const createRunSnapshot = (input: Omit<Parameters<typeof buildRunSnapshot>[0], "promiseTracker">) => buildRunSnapshot({
+            ...input, promiseTracker, ...(sourceType === "module" ? {sourceType} : {}),
             ...(sourceGraph === undefined ? {} : {bindings: {}, moduleGraph: sourceGraph.snapshot()})
           });
           const activeSnapshotScheduler = createSnapshotScheduler<RunSnapshot>({
@@ -558,11 +559,18 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                 ...(restoredSnapshot.execution === undefined ? {} : {execution: restoredSnapshot.execution as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.moduleGraph === undefined ? {} : {moduleGraph: restoredSnapshot.moduleGraph as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.hostCalls === undefined ? {} : {hostCalls: restoredSnapshot.hostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue}),
+                ...(restoredSnapshot.unobservedPromises === undefined ? {} : {unobservedPromises: restoredSnapshot.unobservedPromises as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.queuedPromiseJobs === undefined ? {} : {queuedPromiseJobs: restoredSnapshot.queuedPromiseJobs as import("./snapshot/serialize.js").SerializedSnapshotValue}),
                 ...(restoredSnapshot.pendingHostCalls === undefined ? {} : {pendingHostCalls: restoredSnapshot.pendingHostCalls as import("./snapshot/serialize.js").SerializedSnapshotValue})}}],
               heap: (restoredSnapshot.heap ?? {}) as SerializedSnapshot["heap"], callStack: [], pendingPromises: [], moduleBindings: {}
             }, {source, importSpecifiers: options.importSpecifiers, budget, hostCalls, hostBindings: restoredSnapshot.hostBindings as import("./snapshot/serialize.js").SerializedSnapshotValue | undefined, modules: options.modules, signal: options.signal, jobs,
               globals: {sink: options.sink, random: random.generator.next, clock: options.clock}, shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue, onYield: onRestoredYield}, operation.owner);
+            const unobserved = restored.currentScope.lookup("unobservedPromises");
+            if (unobserved.found) {
+              if (!Array.isArray(unobserved.value) || !unobserved.value.every(isSandboxPromise))
+                throw new TypeError("Invalid saved unobserved promises.");
+              promiseTracker.restore(unobserved.value);
+            }
             const graphBinding = restored.currentScope.lookup("moduleGraph");
             if (sourceGraph !== undefined && graphBinding.found) {
               const graph = graphBinding.value as unknown as SourceModuleGraphSnapshot;
@@ -755,6 +763,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
       failed = !executionResult.ok;
       return executionResult;
     } finally {
+      releaseRejections();
       releaseObjectPrototype(budget);
       compilation.dispose();
       operation.release();
@@ -899,6 +908,7 @@ function buildRunSnapshot(input: {
   clock: RunClock | undefined;
   hostCalls: HostCallJournal;
   promiseReplay: PromiseReplay;
+  promiseTracker: SandboxPromiseRejectionTracker;
   initialInputs?: ReplayData;
   loopIterations?: Record<string, LoopIterationSnapshot>;
   pendingAwaits?: RunPendingAwaitSnapshot[];
@@ -932,6 +942,7 @@ function buildRunSnapshot(input: {
     const continuation = promiseContinuations.get(promise);
     return continuation?.kind === "reaction" && continuation.phase === "waiting";
   });
+  const unobservedPromises = input.promiseTracker.snapshot();
   const snapshot: RunSnapshot = {
     version: DUMP_FORMAT_VERSION,
     executionSemantics: input.executionSemantics,
@@ -943,6 +954,7 @@ function buildRunSnapshot(input: {
     ...(input.execution === undefined ? {} : {execution: input.execution}),
     ...(input.execution === undefined && input.moduleGraph === undefined || input.hostCalls.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...input.hostCalls.pendingPromises.values()]}),
     ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
+    ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
     ...(hostBindings.length === 0 ? {} : {hostBindings}),
     ...(input.completed ? {completed: true} : {}),
     clock: input.clock?.snapshot(),

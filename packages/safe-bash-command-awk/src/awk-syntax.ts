@@ -30,25 +30,44 @@ export class AwkInclude extends Error { constructor(readonly path: string) { sup
 
 export interface AwkProgram { readonly compatibility?: "posix" | "traditional"; readonly locations?: ReadonlyMap<Statement, number>; readonly globals?: ReadonlySet<string>; readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
-interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number; readonly line: number }
+interface Token { readonly kind: "name" | "number" | "string" | "operator" | "boundary" | "end"; readonly text: string; readonly offset: number; readonly line: number }
 
 class Lexer {
   private offset = 0;
   private line = 1;
+  private source: string;
+  // Reverse source order lets nested includes restore their caller first.
+  private readonly boundaries: { offset: number; namespace: string }[] = [];
   readonly messages = new Set<string>();
   regexSource = "";
-  constructor(private source: string, private readonly budget?: Budget, private readonly compatibility = false, private readonly extension: (name: string) => void = () => {}) {
-    budget?.check(source);
-    budget?.step(source.length);
+  constructor(source: string | readonly string[], private readonly budget?: Budget, private readonly compatibility = false, private readonly extension: (name: string) => void = () => {}) {
+    this.source = typeof source === "string" ? source : source.join("\n");
+    budget?.check(this.source);
+    budget?.step(this.source.length);
+    if (typeof source !== "string") {
+      let offset = 0;
+      for (let index = 0; index < source.length - 1; index++) {
+        offset += source[index]!.length + 1;
+        this.boundaries.push({ offset, namespace: "awk" });
+      }
+      this.boundaries.reverse();
+    }
   }
-  include(source: string): void {
+  include(source: string, namespace: string): void {
     this.budget?.step(source.length);
     if (source.length + 1 + this.source.length - this.offset > (this.budget?.maxBufferBytes ?? Infinity)) throw new ProgramError("text buffer limit exceeded");
+    for (const boundary of this.boundaries) {
+      this.budget?.step();
+      boundary.offset += source.length + 1 - this.offset;
+    }
+    this.boundaries.push({ offset: source.length + 1, namespace });
     this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0; this.line = 1;
   }
   next(): Token {
     this.budget?.step();
-    while (this.offset < this.source.length) {
+    while (true) {
+      if (this.boundaries.at(-1)?.offset === this.offset) return { kind: "boundary", text: this.boundaries.pop()!.namespace, offset: this.offset, line: this.line };
+      if (this.offset === this.source.length) break;
       this.budget?.step();
       const character = this.source[this.offset]!;
       if (/[ \t\r]/u.test(character)) { this.offset++; continue; }
@@ -182,7 +201,7 @@ export class AwkParser {
   private readonly calls: { expression: Extract<Expression, { kind: "call" }>; owner: string | undefined }[] = [];
   private instructions = 0;
   private readonly maxProgramInstructions: number;
-  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map(), private readonly budget?: Budget, private readonly options: SyntaxOptions = {}) {
+  constructor(source: string | readonly string[], private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map(), private readonly budget?: Budget, private readonly options: SyntaxOptions = {}) {
     this.maxProgramInstructions = budget?.options.maxProgramInstructions ?? Infinity;
     this.arities = { ...arities }; this.lexer = new Lexer(source, budget, options.compatibility !== undefined, name => this.extension(name)); this.token = this.lexer.next();
   }
@@ -211,7 +230,9 @@ export class AwkParser {
     const included = new Set<string>();
     this.separators();
     while (this.token.kind !== "end") {
-      if (this.accept("@")) {
+      if (this.token.kind === "boundary") {
+        this.namespace = this.advance().text;
+      } else if (this.accept("@")) {
         this.extension("directives");
         const directive = this.advance().text;
         if (this.token.kind !== "string") throw new ProgramError("directive requires a string literal");
@@ -219,7 +240,10 @@ export class AwkParser {
         if (directive === "include") {
           const source = this.includes.get(value);
           if (source === undefined) throw new AwkInclude(value);
-          if (!included.has(value)) { included.add(value); this.lexer.include(source); this.token = this.lexer.next(); }
+          if (!included.has(value)) {
+            included.add(value); this.lexer.include(source, this.namespace);
+            this.namespace = "awk"; this.token = this.lexer.next();
+          }
           else this.advance();
         } else if (directive === "namespace") { this.namespace = value; this.advance(); }
         else if (directive === "load") {

@@ -196,11 +196,10 @@ async function executeAwkSlow(
     const release = context.memoryBudget?.reserve(2 * sourceBytes);
     if (release) programReleases.push(release);
   }
-  const source = programs.length === 1 ? programs[0]! : programs.join("\n");
   const arities = ordchr ? ordchrArities : builtinArities;
   const includes = new Map<string, string>();
   const syntax = { ...(compatibility ? { compatibility } : {}), lint: lint === "all" || lint === "fatal", locations: debug !== undefined };
-  let parser = new AwkParser(source, arities, includes, budget, syntax);
+  let parser = new AwkParser(programs, arities, includes, budget, syntax);
   let program;
 
   while (true) {
@@ -211,7 +210,7 @@ async function executeAwkSlow(
       sourceBytes += included.length;
       if (sourceBytes > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
       includes.set(error.path, included);
-      parser = new AwkParser(source, arities, includes, budget, syntax);
+      parser = new AwkParser(programs, arities, includes, budget, syntax);
     }
   }
   ordchr ||= program.ordchr === true;
@@ -223,7 +222,7 @@ async function executeAwkSlow(
   let debuggerSession: AwkDebugger | undefined;
   if (debug !== undefined) {
     if (!hasProgramFile) throw new ProgramError("debugging requires a program supplied with -f");
-    debuggerSession = new AwkDebugger(context, budget, source, await loadFile(debug), program.locations!);
+    debuggerSession = new AwkDebugger(context, budget, programs.join("\n"), await loadFile(debug), program.locations!);
     if (!await debuggerSession.resume(new Map())) return 0;
   }
   if (pretty !== undefined) {

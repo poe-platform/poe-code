@@ -124,6 +124,32 @@ for (const flag of ["--bignum", "-M"]) test(`${flag} explicitly reports the buil
 });
 
 const libraries = { "/lib/math.awk": 'function twice(x) { return x*2 }', "/main.awk": 'BEGIN { print twice(4) }' };
+// Recorded GNU awk 5.2.1 outputs: each source starts in awk; includes restore
+// the namespace of their caller. No native reference tools run in CI.
+for (const [name, main, helper, stdout] of [
+  ["include starts in awk", '@namespace "app"\n@include "helper"\n@namespace "awk"\nBEGIN { print helper() }', 'function helper() { return 7 }', "7\n"],
+  ["include restores caller", '@namespace "app"\n@include "helper"\nfunction caller() { return 9 }\nBEGIN { print lib::helper(), app::caller() }', '@namespace "lib"\nfunction helper() { return 7 }', "7 9\n"],
+  ["explicit awk include control", '@namespace "app"\n@include "helper"\n@namespace "awk"\nBEGIN { print helper() }', '@namespace "awk"\nfunction helper() { return 7 }', "7\n"],
+  ["nested and repeated includes", '@namespace "app"\n@include "helper"\n@include "helper"\nfunction caller() { return 9 }\nBEGIN { print lib::helper(), app::caller() }', '@namespace "lib"\n@include "leaf"\nfunction helper() { return awk::leaf() }', "7 9\n"],
+] as const) test(`source namespace: ${name}`, async () => {
+  assert.deepEqual(await run(["-f", "/main.awk"], {
+    files: { "/main.awk": main, "/lib/helper.awk": helper, "/lib/leaf.awk": 'function leaf() { return 7 }' },
+    env: { AWKPATH: "/missing:/lib" },
+  }), { exitCode: 0, stdout, stderr: "", files: {} });
+});
+
+const namespaceFirst = '@namespace "app"\nfunction first() { return 7 }';
+const namespaceSecond = 'function second() { return 9 }\nBEGIN { print app::first(), awk::second() }';
+for (const args of [
+  ["-f", "/first.awk", "-f", "/second.awk"],
+  ["-e", namespaceFirst, "-e", namespaceSecond],
+  ["-i", "/first.awk", namespaceSecond],
+  ["-e", namespaceFirst, "-e", "", "-f", "/second.awk"],
+]) test(`separate sources reset namespace: ${args.join(" ")}`, async () => {
+  assert.deepEqual(await run(args, { files: { "/first.awk": namespaceFirst, "/second.awk": namespaceSecond } }),
+    { exitCode: 0, stdout: "7 9\n", stderr: "", files: {} });
+});
+
 for (const args of [
   ["-i", "math", "-f", "/main.awk"],
   ["-f", "math", "-e", 'BEGIN { print twice(4) }'],

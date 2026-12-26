@@ -853,8 +853,12 @@ Nested alternatives preserve quoting and use the same cumulative work budget.
 Collating symbols such as `[[.a.]]`, `[[.newline.]]` and `[[.hyphen.]]` match a
 single character, including in range endpoints (`[[.a.]-[.c.]]`). They follow the
 selected byte or Unicode mode and case-folding options. Malformed and unknown
-symbols retain Bash's matching behavior. Equivalence classes (`[[=a=]]`) remain
-unsupported; locale-dependent range ordering is still being implemented.
+symbols retain Bash's matching behavior. Equivalence classes such as `[[=a=]]`
+also support byte and Unicode matching. Their failed probes retain Bash's
+input-dependent bracket continuation, including inside extended groups.
+Replacement searches preserve the pattern's original fixed width even when
+that continuation changes its match. Locale-dependent range ordering and
+language-specific equivalence are still being implemented.
 
 Enable the option before the input unit containing extended syntax is parsed:
 

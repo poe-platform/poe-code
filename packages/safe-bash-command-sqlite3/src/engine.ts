@@ -549,7 +549,7 @@ const functionArgumentCounts: Record<string, number | readonly [number, number]>
 // --- Expression AST ---
 export type ExprNode =
   | { kind: "literal"; value: SqlValue; booleanLiteral?: true; integerLiteral?: string }
-  | { kind: "column"; table?: string | undefined; name: string; doubleQuoted?: boolean }
+  | { kind: "column"; table?: string | undefined; name: string; doubleQuoted?: boolean; token?: Token | undefined }
   | { kind: "star"; table?: string | undefined }
   | { kind: "param"; name: string; index: number }
   | { kind: "unary"; op: string; expr: ExprNode }
@@ -1236,12 +1236,12 @@ class ExprParser {
         if (this.matchValue(".")) {
           // schema.table.column
           const realColTok = this.tokens[this.pos++];
-          return { kind: "column", table: `${name}.${colTok?.value ?? ""}`, name: realColTok?.value ?? "" };
+          return { kind: "column", table: `${name}.${colTok?.value ?? ""}`, name: realColTok?.value ?? "", token: realColTok };
         }
-        return { kind: "column", table: name, name: colTok?.value ?? "" };
+        return { kind: "column", table: name, name: colTok?.value ?? "", token: colTok };
       }
 
-      return { kind: "column", name, doubleQuoted: tok.raw.startsWith('"') };
+      return { kind: "column", name, doubleQuoted: tok.raw.startsWith('"'), token: tok };
     }
 
     this.pos += 1;
@@ -2376,6 +2376,18 @@ export class SqliteDatabase {
   private preparing = false;
   private indirectSqlDepth = 0;
   private readonly preparingViews = new Set<string>();
+  private columnRename: {
+    table: TableDef;
+    column: string;
+    references: Set<Token>;
+    literals: Set<Token>;
+    views: Map<ViewDef, Token[]>;
+    scopes: WeakMap<Record<string, SqlValue>, {
+      sources: StepResult<ReturnType<SqliteDatabase["evaluateFromClause"]>>["schema"];
+      aliases?: Set<string>;
+      preferAliases?: boolean;
+    }>;
+  } | undefined;
   private txSnapshot: SnapshotState | null = null;
   private savepoints: {name: string; snapshot: SnapshotState}[] = [];
 
@@ -4018,6 +4030,56 @@ export class SqliteDatabase {
     this.schemaOrder = this.schemaOrder.filter(key => key === "table:sqlite_sequence" || key === `table:${schemaKey("sqlite_sequence", true)}` || remaining.has(key));
   }
 
+  private *renameColumnViews(table: TableDef, column: string, newName: string): SqlSteps<Map<string, ViewDef>> {
+    const views = this.views;
+    const columns = table.columns;
+    const rename = this.columnRename = {
+      table, column: column.toLowerCase(), references: new Set<Token>(), literals: new Set<Token>(),
+      views: new Map<ViewDef, Token[]>(), scopes: new WeakMap(),
+    };
+    for (const view of views.values()) rename.views.set(view, tokenizeSql(view.selectSql));
+    const validate = function* (this: SqliteDatabase): SqlSteps<void> {
+      for (const view of this.views.values()) {
+        try {
+          yield* this.viewColumns(view.name, view.temporary ? "temp" : "main");
+        } catch (error) {
+          throw new Error(`error in view ${view.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }.bind(this);
+    try {
+      // Preparation binds references without reading rows or evaluating functions.
+      yield* validate();
+      const updated = new Map(views);
+      const raw = `"${newName.replaceAll('"', '""')}"`;
+      for (const [key, view] of views) {
+        const tokens = rename.views.get(view)!;
+        if (!tokens.some(token => rename.references.has(token) || rename.literals.has(token))) continue;
+        const schemaTokens = tokenizeSql(view.sql);
+        const as = schemaTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "AS");
+        for (const [index, token] of tokens.entries()) {
+          if (!rename.references.has(token) && !rename.literals.has(token)) continue;
+          const replacement: Token = rename.literals.has(token)
+            ? {...token, type: "string", raw: `'${token.value.replaceAll("'", "''")}'`}
+            : {...token, type: "ident", value: newName, raw};
+          tokens[index] = replacement;
+          schemaTokens[as + 1 + index] = {...replacement, leading: schemaTokens[as + 1 + index]?.leading ?? " "};
+        }
+        updated.set(key, {...view, selectSql: reconstructTokensSql(tokens), sql: reconstructTokensSql(schemaTokens)});
+      }
+      // Validate the prospective schema before changing any stored rows or metadata.
+      rename.views.clear();
+      table.columns = columns.map(col => col.name.toLowerCase() === rename.column ? {...col, name: newName} : col);
+      this.views = updated;
+      yield* validate();
+      return updated;
+    } finally {
+      table.columns = columns;
+      this.views = views;
+      this.columnRename = undefined;
+    }
+  }
+
   private *executeAlter(tokens: Token[]): SqlSteps<void> {
     // ALTER TABLE name RENAME TO new_name | RENAME [COLUMN] old TO new | ADD [COLUMN] col_def | DROP [COLUMN] col
     let idx = 2;
@@ -4108,13 +4170,20 @@ export class SqliteDatabase {
       }
       const oldCol = tokens[idx]?.value ?? "";
       const newCol = tokens[idx + 2]?.value ?? "";
+      if (tokens[idx + 1]?.value.toUpperCase() !== "TO" || tokens.length !== idx + 3 || !newCol) {
+        throw new Error("in prepare, syntax error in ALTER TABLE RENAME COLUMN");
+      }
       const colObj = tbl.columns.find((c) => {
         return c.name.toLowerCase() === oldCol.toLowerCase();
       });
       if (!colObj) {
         throw new Error(`in prepare, no such column: "${oldCol}"`);
       }
+      if (tbl.columns.some(column => column !== colObj && column.name.toLowerCase() === newCol.toLowerCase())) {
+        throw new Error(`in prepare, duplicate column name: ${newCol}`);
+      }
       const realOld = colObj.name;
+      const views = yield* this.renameColumnViews(tbl, realOld, newCol);
       colObj.name = newCol;
       for (const columns of [tbl.primaryKeyCols, ...tbl.uniqueColSets, ...(tbl.implicitIndexes ?? []).map(index => index.columns)]) {
         for (let i = 0; i < columns.length; i++) {
@@ -4123,8 +4192,10 @@ export class SqliteDatabase {
       }
       for (const r of tbl.rows) {
         yield;
-        r.data[newCol] = r.data[realOld] ?? null;
-        delete r.data[realOld];
+        if (newCol !== realOld) {
+          r.data[newCol] = r.data[realOld] ?? null;
+          delete r.data[realOld];
+        }
       }
       const newColRaw = tokens[idx + 2]?.raw ?? newCol;
       const schemaTokens = tokenizeSql(tbl.sql);
@@ -4151,6 +4222,7 @@ export class SqliteDatabase {
         }
       }
       tbl.sql = reconstructTokensSql(schemaTokens);
+      this.views = views;
       return;
     }
 
@@ -6178,7 +6250,7 @@ export class SqliteDatabase {
     }
 
     // Expand SELECT targets
-    let selectTargets: { expr: ExprNode; alias: string }[];
+    let selectTargets: { expr: ExprNode; alias: string; explicitAlias?: boolean }[];
     if (staticTargets) {
       selectTargets = staticTargets;
     } else {
@@ -6251,6 +6323,7 @@ export class SqliteDatabase {
         bindings[`${source.tableAlias}.${column}`] = null;
       }
     }
+    this.columnRename?.scopes.set(bindings, {sources: sourceSchema});
     for (const target of selectTargets) {
       yield;
       yield* this.validateColumns(target.expr, bindings, positionalParams, cteScope);
@@ -6260,10 +6333,17 @@ export class SqliteDatabase {
       yield;
       aliasBindings[target.alias] = null;
     }
+    const renameScope = this.columnRename ? {
+      sources: sourceSchema,
+      aliases: new Set(selectTargets.filter(target => target.explicitAlias).map(target => target.alias.toLowerCase())),
+      preferAliases: false,
+    } : undefined;
+    if (renameScope) this.columnRename!.scopes.set(aliasBindings, renameScope);
     yield* this.validateColumns(whereExpr, aliasBindings, positionalParams, cteScope);
     for (const clause of [groupByTokens, havingTokens, orderByTokens]) {
       yield;
       if (clause) {
+        if (renameScope) renameScope.preferAliases = clause === orderByTokens;
         for (const expression of this.splitTopLevelComma(clause)) {
           yield;
           yield* this.validateColumns(
@@ -6938,6 +7018,7 @@ export class SqliteDatabase {
       yield;
       const item = items[itemIdx]!;
       const preparationScope: Record<string, SqlValue> = {};
+      this.columnRename?.scopes.set(preparationScope, {sources: schema});
       if (this.preparing || currentRows.length === 0) {
         for (const source of schema) {
           yield;
@@ -6991,6 +7072,7 @@ export class SqliteDatabase {
       const nextRows: Record<string, SqlValue>[] = [];
       const onExpr = item.onTokens ? new ExprParser(item.onTokens).parseExpression() : undefined;
       const joinBindings: Record<string, SqlValue> = {};
+      this.columnRename?.scopes.set(joinBindings, {sources: schema});
       for (const source of schema) {
         yield;
         for (const column of [...source.columns, "rowid", "_rowid_", "oid"]) {
@@ -7007,6 +7089,13 @@ export class SqliteDatabase {
         : item.usingCols;
 
       if (usingList) {
+        if (this.columnRename) {
+          for (const column of usingList) {
+            if (!prevCols.has(column.toLowerCase()) || !resolved.columns.some(name => name.toLowerCase() === column.toLowerCase())) {
+              throw new Error(`cannot join using column ${column} - column not present in both tables`);
+            }
+          }
+        }
         const shared = new Set(usingList.map((column) => column.toLowerCase()));
         for (const source of rightSchema) {
           source.hidden = new Set([...(source.hidden ?? []), ...shared]);
@@ -7692,7 +7781,7 @@ export class SqliteDatabase {
       const lookupSchema = this.lookupSchema;
       this.lookupSchema = view.temporary ? undefined : "main";
       try {
-        res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
+        res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map(), this.columnRename?.views.get(view))) ?? {columns: [], rows: []};
       } finally {
         this.lookupSchema = lookupSchema;
         this.indirectSqlDepth--;
@@ -7915,7 +8004,7 @@ export class SqliteDatabase {
     return items;
   }
 
-  private parseSelectTarget(itemToks: Token[], windows?: Map<string, WindowSpec>): { expr: ExprNode; alias: string } {
+  private parseSelectTarget(itemToks: Token[], windows?: Map<string, WindowSpec>): { expr: ExprNode; alias: string; explicitAlias: boolean } {
     const p = new ExprParser(itemToks, windows);
     const expr = p.parseExpression();
     let alias: string | undefined;
@@ -7927,6 +8016,7 @@ export class SqliteDatabase {
         alias = rem.value;
       }
     }
+    const explicitAlias = alias !== undefined;
     if (alias === undefined) {
       if (expr.kind === "column") {
         alias = expr.name;
@@ -7934,7 +8024,7 @@ export class SqliteDatabase {
         alias = reconstructTokensSql(itemToks);
       }
     }
-    return { expr, alias };
+    return { expr, alias, explicitAlias };
   }
 
   private containsAggregate(expr: ExprNode): boolean {
@@ -8417,6 +8507,32 @@ export class SqliteDatabase {
     return null;
   }
 
+  private bindRenamedColumn(column: Extract<ExprNode, {kind: "column"}>, row: Record<string, SqlValue>): void {
+    const rename = this.columnRename!;
+    const name = column.name.toLowerCase();
+    for (const scope of [row, ...this.outerRows.slice().reverse()]) {
+      const binding = rename.scopes.get(scope);
+      if (!binding) continue;
+      const alias = !column.table && binding.aliases?.has(name);
+      if (alias && binding.preferAliases) return;
+      const sources = binding.sources.filter(source => column.table
+        ? source.tableAlias.toLowerCase() === column.table.toLowerCase()
+        : !source.hidden?.has(name));
+      const matches = sources.filter(source => source.columns.some(col => col.toLowerCase() === name));
+      if (matches.length > 1) throw new Error(`ambiguous column name: ${column.table ? column.table + "." : ""}${column.name}`);
+      if (matches.length) {
+        if (matches[0]!.table === rename.table && name === rename.column && column.token) rename.references.add(column.token);
+        return;
+      }
+      if (alias) return;
+      // A local qualifier shadows the same qualifier in outer queries.
+      if (column.table && sources.length) break;
+    }
+    // Freeze SQLite's double-quoted string fallback before the new column name
+    // could turn the same token into a column reference.
+    if (column.doubleQuoted && !column.table && column.token) rename.literals.add(column.token);
+  }
+
   private *validateColumns(
     node: unknown,
     scope: Record<string, SqlValue>,
@@ -8443,6 +8559,7 @@ export class SqliteDatabase {
     }
     if ("kind" in node && node.kind === "column") {
       const column = node as Extract<ExprNode, { kind: "column" }>;
+      if (this.columnRename) this.bindRenamedColumn(column, scope);
       this.lookupColInRow(scope, column.table, column.name, column.doubleQuoted);
       return;
     }

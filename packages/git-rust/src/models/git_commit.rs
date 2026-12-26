@@ -43,7 +43,7 @@ impl GitCommit {
                 .join("\n");
             lines.push(format!("gpgsig{indented}"));
         }
-        let msg = if obj.message.ends_with('\n') {
+        let msg = if obj.message.is_empty() || obj.message.ends_with('\n') {
             obj.message.clone()
         } else {
             format!("{}\n", obj.message)

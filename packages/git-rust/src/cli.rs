@@ -707,6 +707,7 @@ pub fn execute_git_cli_with_input(
             let mut amend = false;
             let mut only = false;
             let mut allow_empty = false;
+            let mut allow_empty_message = false;
             let mut stage_all = false;
             let mut no_verify = false;
             let mut custom_author: Option<(String, String)> = None;
@@ -791,6 +792,11 @@ pub fn execute_git_cli_with_input(
                 }
                 if arg == "--allow-empty" {
                     allow_empty = true;
+                    i += 1;
+                    continue;
+                }
+                if arg == "--allow-empty-message" {
+                    allow_empty_message = true;
                     i += 1;
                     continue;
                 }
@@ -942,6 +948,14 @@ pub fn execute_git_cli_with_input(
                 if let Some(updated_m) = fs.read_str(&editmsg_path) {
                     joined_msg = Some(updated_m.trim_end_matches('\n').to_string());
                 }
+            }
+            if let Some(message) = joined_msg.as_mut()
+                && message.bytes().all(|byte| byte.is_ascii_whitespace())
+            {
+                if !allow_empty_message {
+                    return CliResult::err(1, "Aborting commit due to empty commit message.\n");
+                }
+                message.clear();
             }
             let prev_head_before_commit = resolve_ref(fs, &gitdir, "HEAD", None).ok();
             let merge_parents = if !amend

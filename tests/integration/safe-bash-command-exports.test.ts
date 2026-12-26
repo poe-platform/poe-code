@@ -18,7 +18,7 @@ const documentEngines: Record<string, { replace?: boolean; engine: { execute(): 
 );
 
 describe.each(commands)("$name public command contract", ({ name, api }) => {
-  const stem = name.slice("safe-bash-command-".length);
+  const stem = name.slice("safe-bash-command-".length).replace(/-wasm$/, "");
   const words = stem.split("-");
   const title = words.map(word => word[0]!.toUpperCase() + word.slice(1)).join("");
   const pluginName = title[0]!.toLowerCase() + title.slice(1);
@@ -51,14 +51,16 @@ describe.each(commands)("$name public command contract", ({ name, api }) => {
       }
       return;
     }
-    if (name === "safe-bash-command-python") {
-      const collection: readonly CommandDefinition[] = api.createPythonCommands();
-      const plugin: VirtualShellPlugin = api.pythonCommands();
-      expect(collection.map((command) => command.name)).toEqual(["python", "python3"]);
+    if (name === "safe-bash-command-python" || name === "safe-bash-command-fontconfig-wasm") {
+      const collection: readonly CommandDefinition[] = api[`create${title}Commands`]();
+      const plugin: VirtualShellPlugin = api[`${pluginName}Commands`]();
+      const names = stem === "python" ? ["python", "python3"] : ["fc-list", "fc-match", "fc-scan", "fc-query", "fc-cache", "fc-pattern"];
+      expect(collection.map((command) => command.name)).toEqual(names);
       const registry = new CommandRegistry();
       const register = vi.spyOn(registry, "register");
       await plugin.setup({ commands: registry, use: vi.fn(), registerFileSystem: vi.fn() });
-      expect(register.mock.calls.map(([command]) => command.name)).toEqual(["python", "python3"]);
+      expect(register.mock.calls.map(([command]) => command.name)).toEqual(names);
+      for (const [command] of register.mock.calls) expect(command.execute).toBeTypeOf("function");
       return;
     }
     if (name === "safe-bash-command-safejs") {

@@ -10753,7 +10753,8 @@ fn resolve_csv_col_indices_ext(
                 continue;
             }
             let start = if a.trim().is_empty() {
-                0usize
+                // csvkit defaults to literal column 1, even with --zero.
+                (1 - base) as usize
             } else if let Some(idx) = resolve_single(a.trim()) {
                 idx
             } else {

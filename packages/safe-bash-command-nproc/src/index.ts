@@ -168,11 +168,12 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
             await writeOutput(context, context.stderr, `nproc: option '${name}' requires an argument\nTry 'nproc --help' for more information.\n`);
             return { exitCode: 1 };
           }
-          if (!/^[+]?\d+$/.test(valStr.trim())) {
+          // Require the absolute end: `$` also accepts a final line break.
+          if (!/^[+]?\d+(?![\s\S])/.test(valStr.trimStart())) {
             await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
-          const parsed = parseBoundedDecimal(valStr.trim());
+          const parsed = parseBoundedDecimal(valStr);
           if (parsed > ULONG_MAX) {
             await writeOutput(context, context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };

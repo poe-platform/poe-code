@@ -8115,3 +8115,33 @@ expanded recovery verification are in progress. The package remains isolated
 from Safe Bash and root workspaces. The 96-hour goal remains active through at
 least **2026-12-28 04:51:24 UTC**; this is one completed compatibility slice, not a
 claim of complete Bash compatibility.
+
+### Deferred alias input units (2026-12-26)
+
+Aliases local **6b4a900547** reached remote main as
+**e7bd1b2ffdfe2800c92b0a9c74319d14dc343209**, with scoped tree equality and
+ancestry verified. The delivery checkout was removed. Publisher **51918188817**
+passed and released **0.0.233**. Root **51918188853** is running; Pages
+**51918188761** was superseded. The downloaded artifact matched its source and
+SHA-512, and passed **134 installed tests** and seven background-recovery
+scenarios. All eight local scenarios passed **357 fresh-process restarts**;
+those scenarios are also running against the installed artifact.
+
+Four new failures showed that multiline command and process substitutions
+introduced by alias text lost their input-unit boundaries. The parser now
+separates the current insertion addresses from locations inherited through a
+substitution. A definition on the first line therefore affects the next line.
+Pause events map those lexical addresses back to the original source, while
+snapshot validation still rejects forged internal cursors. Format is **165**.
+
+A concrete resource probe found 402,000 retained source-location entries for
+200 alias commands with substitutions, despite only 1,800 substitution offsets.
+Each deferred body now retains only its own locations: the same probe records
+1,800 entries. No source bytes or alias results change.
+
+The full **5,803-test** package suite, lint, both typechecks and build passed.
+The two multiline cases passed **73 fresh-process restarts**, including streaming
+process substitution. Delivery and publication verification follow. Separate
+native investigation also confirmed a remaining function-name gap (`foo-bar`,
+`1x`, and `a.b` are legal Bash function names); implementation has not started.
+The 96-hour goal remains active.

@@ -383,6 +383,18 @@ const cases = [
     "status": 0,
     "stdout": "oneone",
     "stderr": ""
+  },
+  {
+    "source": "shopt -s expand_aliases; alias x='printf \"$(alias z=\"printf inner\"\nz)\"'\nx",
+    "status": 0,
+    "stdout": "inner",
+    "stderr": ""
+  },
+  {
+    "source": "shopt -s expand_aliases; alias x='read value < <(alias z=\"printf inner\"\nz); printf %s \"$value\"'\nx",
+    "status": 0,
+    "stdout": "inner",
+    "stderr": ""
   }
 ];
 
@@ -526,5 +538,27 @@ for (const depth of [2, undefined]) test(`alias chains stop at the ${depth ?? 'd
       }
     }, /Syntax depth limit exceeded/);
     assert.equal(calls, 0);
+  } finally { await fs.destroy(); }
+});
+
+test('deferred alias input units map pause events to original text and reject forged cursors', async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  const source = "shopt -s expand_aliases; alias x='printf \"$(alias z=\"printf inner\"\nz)\"'\nx";
+  let execution = new DurableExecution(source, { fs, commands }), checked = false;
+  try {
+    for (let step = 0; step < 200 && execution.executionState !== 'finished'; step++) {
+      const event = await execution.step();
+      if ('offset' in event) assert.ok(event.offset <= event.source.length, JSON.stringify(event));
+      const snapshot = execution.snapshot(), state = JSON.parse(snapshot);
+      if (event.kind === 'before-dispatch' && event.args[0] === 'printf' && event.args[1] === 'inner') {
+        assert.ok(state.sources.at(-1).offset > source.length);
+        state.sources.at(-1).offset++;
+        assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i);
+        checked = true;
+      }
+      execution = DurableExecution.restore(source, snapshot, { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.ok(checked);
+    assert.equal(Buffer.from(execution.result.stdout).toString(), 'inner');
   } finally { await fs.destroy(); }
 });

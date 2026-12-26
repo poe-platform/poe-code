@@ -150,7 +150,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   const locations = new Map<number, number>(inputUnit?.backtick?.locations);
   const blocked = new Map<number, readonly Value[]>();
   const following = new Set<number>();
-  let address = offsets.reduce((maximum, offset) => Math.max(maximum, offset), input.length) + 1;
+  const aliasStart = offsets.reduce((maximum, offset) => Math.max(maximum, offset), input.length) + 1;
+  let address = aliasStart;
   let followAlias = false;
   let aliasBytes = 0;
   let aliases = inputUnit?.aliases ?? [];
@@ -574,7 +575,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position++;
         const substitution = scripts.length;
         if (maxSyntaxDepth !== undefined && depth + 1 > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
-        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: [...locations] } });
+        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: bodyOffsets.filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]) } });
         parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
@@ -591,7 +592,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
           units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
-          depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: [...locations],
+          depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
         };
         position++;
         printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
@@ -652,7 +653,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
-            depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: [...locations],
+            depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
           };
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
@@ -1357,7 +1358,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     expandAlias(true);
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? token(value) : keyword(value))) {
       if (source[position] === '\n') {
-        const original = !locations.has(offsets[position]!);
+        const original = offsets[position]! < aliasStart;
         newline(); whitespace();
         if (depth === 0 && inputUnit && !reference && original) { complete = true; break; }
         expandAlias(true); continue;
@@ -1381,10 +1382,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (source[position] === "&") list.background = true;
       if (source[position] === "\n") {
         newline();
-        if (depth === 0 && inputUnit && !reference && !locations.has(offsets[position - 1]!)) { complete = true; break; }
+        if (depth === 0 && inputUnit && !reference && offsets[position - 1]! < aliasStart) { complete = true; break; }
       } else position++;
       whitespace();
-      if (source[position] === '\n' && depth === 0 && inputUnit && !reference && !locations.has(offsets[position]!)) { newline(); complete = true; break; }
+      if (source[position] === '\n' && depth === 0 && inputUnit && !reference && offsets[position]! < aliasStart) { newline(); complete = true; break; }
       while (source[position] === "\n") { newline(); whitespace(); }
       expandAlias(true);
     }

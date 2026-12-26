@@ -42,7 +42,7 @@ test('shared dependencies deduplicate and conflicting library registrations fail
   const second = async () => ({ source: 'module.exports = 2', names: [] });
   assert.doesNotThrow(() => createNodeCommand({ libraries: [{ example: first }, { example: first }] }));
   assert.throws(() => createNodeCommand({ libraries: [{ example: first }, { example: second }] }), /Conflicting library/);
-  for (const name of ['fs', 'node:fs', './example', '/example', '#platform', 'stream', 'stream/promises', 'events', 'string_decoder', 'v8', 'node:v8']) {
+  for (const name of ['fs', 'node:fs', './example', '/example', '#platform', 'stream', 'stream/promises', 'stream/web', 'node:stream/web', 'events', 'string_decoder', 'v8', 'node:v8']) {
     assert.throws(() => createNodeCommand({ libraries: [{ [name]: first }] }), /Invalid library name/);
   }
 });

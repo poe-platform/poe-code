@@ -743,6 +743,14 @@ class BcParser {
       this.voidFunction = isVoid;
       try {
         const body = await this.parseStmt();
+        const statements = body.kind === "block" ? body.stmts : [body];
+        const autos = statements.flatMap(stmt => stmt.kind === "auto" ? stmt.names : []);
+        const scalars = new Set<string>(), arrays = new Set<string>();
+        for (const { name, array } of [...params, ...autos]) {
+          const names = array ? arrays : scalars;
+          if (names.has(name)) throw new SyntaxError("duplicate function binding");
+          names.add(name);
+        }
         return { kind: "define", name: nameTok.name ?? "", void: isVoid, params, body };
       } finally {
         this.voidFunction = previousVoid;

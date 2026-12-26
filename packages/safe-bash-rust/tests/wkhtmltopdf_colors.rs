@@ -146,13 +146,13 @@ fn inline_colors_preserve_recorded_red_and_blue_and_plain_neighbors() {
 }
 
 #[test]
-fn colored_output_keeps_limits_and_cancellation_before_publication() {
+fn styled_output_keeps_limits_and_cancellation_before_publication() {
     use safe_bash_rust::{
         ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
     };
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
-        &fs.fuse(), b"/input.html", br##"<p><span style="color:#ff0000">Red</span> <span style="color:#0000ff">Blue</span></p>"##,
+        &fs.fuse(), b"/input.html", br##"<p><span style="color:#ff0000;font-size:12px">Red</span> <span style="color:#0000ff;font-size:24px">Blue</span></p>"##,
         &Default::default(),
     )).unwrap();
     for cancelled in [false, true] {

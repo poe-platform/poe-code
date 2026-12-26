@@ -1,5 +1,7 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, defineExtension } from "./core.js";
+
+describe.each([false, true])("realm source accounting (classic=%s)", classicScripts => {
 
 it.each([
   "function retained() { return 1; }",
@@ -7,7 +9,7 @@ it.each([
   "(function* retained() { yield 1; })()"
 ])("accounts for source retained by %s and releases it when unreachable", async (expression) => {
   const budget = new Budget({ dataSize: 200_000, maxSteps: 1_000_000 });
-  const realm = createRealm({ classicScripts: true, budget });
+  const realm = createRealm({ classicScripts, budget });
   const padding = "x".repeat(20_000);
   try {
     expect(await realm.evaluate("0;")).toMatchObject({ ok: true });
@@ -27,7 +29,7 @@ it.each([
 
 it("does not permanently retain source without escaping values", async () => {
   const budget = new Budget({ dataSize: 200_000, maxSteps: 1_000_000 });
-  const realm = createRealm({ classicScripts: true, budget });
+  const realm = createRealm({ classicScripts, budget });
   const padding = "x".repeat(20_000);
   try {
     expect(await realm.evaluate("0;")).toMatchObject({ ok: true });
@@ -42,7 +44,7 @@ it("does not permanently retain source without escaping values", async () => {
 
 it("enforces data size across distinct retained Script sources", async () => {
   const budget = new Budget({ dataSize: 100_000, maxSteps: 1_000_000 });
-  const realm = createRealm({ classicScripts: true, budget });
+  const realm = createRealm({ classicScripts, budget });
   const padding = "x".repeat(20_000);
   let successfulSources = 0;
   let failure: unknown;
@@ -72,7 +74,7 @@ it("enforces data size across distinct retained Script sources", async () => {
 
 it("accounts for template-cache ownership until realm close", async () => {
   const budget = new Budget({ dataSize: 200_000, maxSteps: 1_000_000 });
-  const realm = createRealm({ classicScripts: true, budget });
+  const realm = createRealm({ classicScripts, budget });
   const padding = "x".repeat(20_000);
   try {
     expect(await realm.evaluate("0;")).toMatchObject({ ok: true });
@@ -94,7 +96,7 @@ it("accounts for template-cache ownership until realm close", async () => {
 it("rejects an oversized active source before host effects", async () => {
   const effect = vi.fn();
   const budget = new Budget({ dataSize: 20_000, maxSteps: 1_000_000 });
-  const realm = createRealm({ classicScripts: true, budget, bindings: { effect } });
+  const realm = createRealm({ classicScripts, budget, bindings: { effect } });
   try {
     await expect(realm.evaluate(`effect(); /*${"x".repeat(30_000)}*/`)).rejects.toMatchObject({
       code: "budgetExceeded",
@@ -132,7 +134,7 @@ it.each(["callback", "reference"] as const)(
       }
     });
     const realm = createRealm({
-      classicScripts: true,
+      classicScripts,
       budget,
       extensions: [extension],
       grants: ["guest:retain"]
@@ -154,3 +156,5 @@ it.each(["callback", "reference"] as const)(
     expect(budget.currentDataSize).toBe(0);
   }
 );
+
+});

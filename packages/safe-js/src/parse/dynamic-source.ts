@@ -1,7 +1,7 @@
 import { createExecutionRoot } from "./execution-root.js";
 import { compactDynamicNodes } from "./compact-module-ast.js";
 import { SandboxError, type CompileOwner } from "../interp/budget.js";
-import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type ParseResult } from "./parser.js";
+import { parseExecutableModule, parseSourceModule, parseDynamicFunction, parseEvalScript, type EvalParseContext, type DynamicFunctionKind, type ParseResult, type Module } from "./parser.js";
 
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource } from "./function-source.js";
 export type { DynamicSource, EvalSourceContext } from "./function-source.js";
@@ -12,9 +12,14 @@ export function createModuleSource(body: string, owner?: CompileOwner) {
     throw new SandboxError({ budget: "stringLength", current: body.length, limit });
   if (owner !== undefined) for (let index = 0; index < body.length; index++) owner.budget.visitNode();
   const node = parseExecutableModule(body, "<snapshot module>", owner);
+  return {node, source: registerModuleSource(node, body)};
+}
+
+export function registerModuleSource(node: Module, body: string): DynamicSource {
   const source: DynamicSource = { kind: "module", parameters: "", body, nodes: new Map() };
   registerDynamicSource(node, source);
-  return { node, source };
+  registerExecutionRoot(node, source);
+  return source;
 }
 
 export function createSourceModule(body: string, owner?: CompileOwner, filename = "<snapshot source module>",
@@ -25,9 +30,7 @@ export function createSourceModule(body: string, owner?: CompileOwner, filename 
     source.nodes = nodes;
     dynamicSourceRecords.add(source);
   } else registerDynamicSource(parsed.module, source);
-  const node = createExecutionRoot(parsed.module);
-  source.nodes.set(0, node);
-  dynamicNodeSources.set(node, source);
+  const node = registerExecutionRoot(parsed.module, source);
   return {...parsed, node, source};
 }
 
@@ -52,7 +55,15 @@ export function createEvalSource(body: string,
     source.nodes = nodes;
     dynamicSourceRecords.add(source);
   } else registerDynamicSource(parsed.node, source);
+  registerExecutionRoot(parsed.node, source);
   return {...parsed, source};
+}
+
+function registerExecutionRoot(module: Module, source: DynamicSource) {
+  const node = createExecutionRoot(module);
+  source.nodes.set(0, node);
+  dynamicNodeSources.set(node, source);
+  return node;
 }
 
 function registerDynamicSource(node: unknown, source: DynamicSource): void {

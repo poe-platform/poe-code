@@ -260,7 +260,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
+  role: "module-records" | "module-record" | "root" | "heap" | "heap-node" | "scope-chain" | "scope" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "property-map" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -283,7 +283,7 @@ function validateDumpReferences(
   if (Array.isArray(value)) {
     value.forEach((entry, index) =>
       validateDumpReferences(entry, `${path}[${index}]`, depth + 1, state, heapIds, heap,
-        role === "scope-cells" ? "scope-cell" : role === "scope-chain" ? "scope" : "data")
+        role === "module-records" ? "module-record" : role === "scope-cells" ? "scope-cell" : role === "scope-chain" ? "scope" : "data")
     );
     return;
   }
@@ -315,15 +315,17 @@ function validateDumpReferences(
       : role === "heap-node" && (record.kind === "guest-function" || record.kind === "guest-generator") && key === "environment" ? "function-environment"
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
+      : role === "heap-node" && record.kind === "source-module-graph" && key === "records" ? "module-records"
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
       : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
       : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expressions" ? "expression" : "data";
-    const scopeField = (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
+    const scopeField = (role === "module-record" && key === "scope") || (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||
       (record.kind === "for" && ["loopScope", "activeScope"].includes(key)) || (["class", "switch", "for-in", "for-of-array", "for-of-iterator"].includes(String(record.kind)) && key === "scope")
     )) || role === "heap-node" && (
       (record.kind === "scope-frame" && key === "parent") ||
+      (record.kind === "source-module-graph" && key === "scope") ||
       (record.kind === "construction-environment" && key === "thisScope") ||
       ((record.kind === "guest-function" || record.kind === "guest-class" || record.kind === "mapped-arguments") && key === "scope") ||
       (record.kind === "guest-generator" && ["scope", "closureScope", "suspendedScope"].includes(key))

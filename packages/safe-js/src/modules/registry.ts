@@ -10,7 +10,7 @@ import {
   type RealmBridge,
   type CallerInjectedBinding
 } from "../interp/host-bridge.js";
-import type { SandboxValue, SandboxClosure } from "../interp/values.js";
+import type { SandboxValue, SandboxClosure, SandboxPromise } from "../interp/values.js";
 import type { ModuleFunctionOrigin } from "../interp/module-function-origin.js";
 import type {
   ImportDeclaration,
@@ -295,19 +295,21 @@ function createBindingRecord<TValue extends SandboxValue>(
   return Object.assign(Object.create(null) as Record<string, TValue>, entries);
 }
 
-const sourceLoaders = new WeakMap<ModuleEnvironment, (specifier: string, referrer: string) => Promise<Record<string, SandboxValue>>>();
+export type SourceImportCapability = {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure};
+
+const sourceLoaders = new WeakMap<ModuleEnvironment, (specifier: string, referrer: string, capability?: SourceImportCapability) => Promise<Record<string, SandboxValue>>>();
 
 export function attachSourceLoader(environment: ModuleEnvironment,
-  loader: (specifier: string, referrer: string) => Promise<Record<string, SandboxValue>>,
+  loader: (specifier: string, referrer: string, capability?: SourceImportCapability) => Promise<Record<string, SandboxValue>>,
   options?: { preserveImmutableNamespaces?: true }): void {
   if (options?.preserveImmutableNamespaces !== true)
     revokeImmutableEmptyModuleEnvironment(environment);
   sourceLoaders.set(environment,loader);
 }
 
-export function importModuleNamespace(environment: ModuleEnvironment, specifier: string, referrer: string):
+export function importModuleNamespace(environment: ModuleEnvironment, specifier: string, referrer: string, capability?: SourceImportCapability):
   Record<string, SandboxValue> | Promise<Record<string, SandboxValue>> {
   const loader = sourceLoaders.get(environment);
   return loader === undefined || environment.available.includes(specifier)
-    ? resolveModuleNamespace(environment,specifier) : loader(specifier,referrer);
+    ? resolveModuleNamespace(environment,specifier) : loader(specifier,referrer,capability);
 }

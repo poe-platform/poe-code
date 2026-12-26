@@ -541,8 +541,36 @@ fn built_in_registry() -> Vec<(String, Value)> {
     .map(|keyword| format!(r#""{keyword}":{{"type":"integer","minimum":0}}"#))
     .collect::<Vec<_>>()
     .join(",");
-    [("https://json-schema.org/draft/2020-12/schema", "$defs"), ("http://json-schema.org/draft-07/schema", "definitions")].into_iter().map(|(uri, definitions)| {
-        let source = format!(r##"{{"$id":"{uri}","type":["object","boolean"],"properties":{{{property_types},{bounds},"{definitions}":{{"type":"object","additionalProperties":{{"$ref":"#"}}}}}}}}"##);
+    let mut modern = vec![
+        r##""$id":{"type":"string","pattern":"^[^#]*#?$"}"##.to_owned(),
+        r#""$anchor":{"type":"string","pattern":"^[A-Za-z_][-A-Za-z0-9._]*$"}"#.to_owned(),
+        r##""dependencies":{"type":"object","additionalProperties":{"anyOf":[{"$ref":"#"},{"type":"array","items":{"type":"string"},"uniqueItems":true}]}}"##.to_owned(),
+    ];
+    modern.extend(
+        MAPS.iter()
+            .filter(|keyword| **keyword != "dependencies")
+            .map(|keyword| {
+                format!(
+                    r##""{keyword}":{{"type":"object","additionalProperties":{{"$ref":"#"}}}}"##
+                )
+            }),
+    );
+    modern.extend(ARRAYS.iter().map(|keyword| {
+        format!(r##""{keyword}":{{"type":"array","items":{{"$ref":"#"}},"minItems":1}}"##)
+    }));
+    modern.extend(
+        SINGLE
+            .iter()
+            .copied()
+            .filter(|keyword| *keyword != "additionalItems")
+            .chain(std::iter::once("contentSchema"))
+            .map(|keyword| format!(r##""{keyword}":{{"$ref":"#"}}"##)),
+    );
+    [
+        ("https://json-schema.org/draft/2020-12/schema", modern.join(",")),
+        ("http://json-schema.org/draft-07/schema", r##""definitions":{"type":"object","additionalProperties":{"$ref":"#"}}"##.to_owned()),
+    ].into_iter().map(|(uri, children)| {
+        let source = format!(r#"{{"$id":"{uri}","type":["object","boolean"],"properties":{{{property_types},{bounds},{children}}}}}"#);
         (uri.into(), json::parse(source.as_bytes(), Limits::default()).expect("built-in meta schema"))
     }).collect()
 }

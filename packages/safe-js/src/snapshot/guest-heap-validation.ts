@@ -210,7 +210,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     createRawJson(node.text);
     return true;
   }
-  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
+  if (node.kind !== "guest-temporal-plain-year-month" && node.kind !== "guest-temporal-plain-month-day" && node.kind !== "guest-temporal-zoned-date-time" && node.kind !== "guest-temporal-plain-date" && node.kind !== "guest-temporal-plain-date-time" && node.kind !== "guest-temporal-plain-time" && node.kind !== "guest-temporal-duration" && node.kind !== "guest-temporal-instant" && node.kind !== "guest-proxy" && node.kind !== "guest-proxy-revoker" && !["source-module-graph", "guest-finalization-registry", "guest-weakref", "guest-weakcollection", "guest-durationformat", "guest-segmenter", "guest-segments", "host-function", "module-function", "async-generator-driver", "async-generator-handler", "async-function-driver", "async-function-handler", "thenable-state", "thenable-resolver", "construction-environment", "capability-executor", "promise-aggregate", "aggregate-entry", "aggregate-handler", "intrinsic", "bound-function", "promise-resolver", "pending-promise", "promise-reaction", "promise-adoption", "adoption-resolver", "guest-function", "guest-class", "guest-generator", "scope-frame", "guest-object", "guest-array", "guest-boxed", "guest-date", "guest-locale", "guest-listformat", "guest-pluralrules", "guest-displaynames", "guest-relativetimeformat", "guest-datetimeformat", "guest-numberformat", "guest-collator", "guest-regex", "guest-promise", "array-iterator", "string-iterator", "async-disposable-stack", "async-cleanup", "async-cleanup-handler", "disposable-stack", "iterator-wrapper", "iterator-helper", "guest-collection-iterator", "guest-regexp-iterator", "map", "set"].includes(String(node.kind))) return false;
   const reference = (value: unknown, kinds?: string[]) => {
     const ref = record(value);
     fields(ref, ["kind", "id"]);
@@ -241,6 +241,58 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     return target;
   };
+  if (node.kind === "source-module-graph") {
+    fields(node, ["kind", "scope", "records", "requests", "imports"], ["entry"]);
+    reference(node.scope, ["scope-frame"]);
+    const records = array(node.records).map(record);
+    const ids = new Set(records.map(entry => entry.id));
+    if (ids.size !== records.length || records.length > maxArrayLength ||
+      records.some(entry => typeof entry.id !== "string" || entry.id.length === 0))
+      throw new TypeError("Invalid module graph identities.");
+    if (node.entry !== undefined && !ids.has(node.entry)) throw new TypeError("Unknown module entry.");
+    for (const entry of records) {
+      fields(entry, ["id", "source", "scope", "dependencies", "waitingOn", "started", "linked", "async", "completed"],
+        ["namespace", "execution", "failure", "cycleRoot", "dfsIndex"]);
+      if (typeof entry.source !== "string" || ["started", "linked", "async", "completed"].some(key => typeof entry[key] !== "boolean") ||
+        entry.cycleRoot !== undefined && !ids.has(entry.cycleRoot)) throw new TypeError("Invalid module graph record.");
+      if (entry.dfsIndex !== undefined) integer(entry.dfsIndex);
+      if (entry.started === true && entry.dfsIndex === undefined) throw new TypeError("Missing module evaluation order.");
+      reference(entry.scope, ["scope-frame"]);
+      if (entry.namespace !== undefined) reference(entry.namespace, ["module-namespace"]);
+      if (entry.execution !== undefined) reference(entry.execution, ["pending-promise", "guest-promise"]);
+      if (array(entry.waitingOn).some(id => !ids.has(id))) throw new TypeError("Unknown module dependency.");
+      for (const raw of array(entry.dependencies)) {
+        const pair = array(raw);
+        if (pair.length !== 2 || typeof pair[0] !== "string") throw new TypeError("Invalid module dependency.");
+        const target = record(pair[1]);
+        if (target.id !== undefined) {
+          fields(target, ["id"]);
+          if (!ids.has(target.id)) throw new TypeError("Unknown module dependency.");
+        } else { fields(target, ["namespace"]); reference(target.namespace, ["module-namespace"]); }
+      }
+      if (entry.failure !== undefined) fields(record(entry.failure), ["reason"]);
+    }
+    for (const raw of array(node.imports)) {
+      const entry = record(raw);
+      fields(entry, ["specifier", "referrer", "capability"]);
+      if (typeof entry.specifier !== "string" || typeof entry.referrer !== "string") throw new TypeError("Invalid saved import.");
+      const capability = record(entry.capability);
+      fields(capability, ["promise", "resolve", "reject"]);
+      reference(capability.promise, ["pending-promise", "guest-promise", "promise-reaction"]);
+      reference(capability.resolve, ["promise-resolver"]);
+      reference(capability.reject, ["promise-resolver"]);
+    }
+    for (const raw of array(node.requests)) {
+      const pair = array(raw);
+      if (pair.length !== 2 || typeof pair[0] !== "string") throw new TypeError("Invalid module request.");
+      const target = record(pair[1]);
+      if (target.id !== undefined) {
+        fields(target, ["id"]);
+        if (!ids.has(target.id)) throw new TypeError("Unknown module request.");
+      } else fields(target, ["failure"]);
+    }
+    return true;
+  }
   const callable = (value: unknown) => {
     if (absent(value)) return;
     const target = reference(value, ["guest-proxy", "guest-proxy-revoker", "host-function", "module-function", "async-generator-handler", "async-function-handler", "async-cleanup-handler", "thenable-resolver", "aggregate-handler", "capability-executor", "intrinsic", "bound-function", "promise-resolver", "guest-function", "guest-class"]);

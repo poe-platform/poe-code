@@ -17,8 +17,8 @@ export function createModuleSource(body: string, owner?: CompileOwner) {
   return { node, source };
 }
 
-export function createSourceModule(body: string, owner?: CompileOwner, filename = "<snapshot source module>") {
-  const parsed = parseSourceModule(body, filename, owner, {sharedPositions: true, compactAst: true});
+export function createSourceModule(body: string, owner?: CompileOwner, filename = "<snapshot source module>",
+  parsed = parseSourceModule(body, filename, owner, {sharedPositions: true, compactAst: true})) {
   const source: DynamicSource = {kind: "source-module", parameters: "", body, nodes: new Map()};
   const nodes = compactDynamicNodes(parsed.module, source);
   if (nodes !== undefined) {

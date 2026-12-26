@@ -96,3 +96,27 @@ it("waits for owned disposal after an ordinary execution failure", async () => {
   release();
   expect(await execution).toMatchObject({message: "execution failed"});
 });
+
+it("uses the saved module grammar when restoring with a source root", async () => {
+  const {dump} = await import("./dump.js");
+  const {restore} = await import("./restore.js");
+  const {declareHostOperation} = await import("./interp/host-bridge.js");
+  await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode('export const value = 7;'));
+  const source = 'import {wait} from "host"; await wait(); const dep = await import("./dep.js"); export const value = dep.value;';
+  let ready!: () => void;
+  const started = new Promise<void>(resolve => {ready = resolve;});
+  let finish!: () => void;
+  const original = run(source, {sourceType: "module", sourceRoot: grant,
+    modules: {host: {wait: declareHostOperation(() => new Promise<void>(resolve => {finish = resolve; ready();}), "re-issue")}}});
+  let checkpoint: string;
+  try {await started; checkpoint = await dump(original);}
+  finally {finish?.(); expect(await original).toMatchObject({ok: true, returnValue: {value: 7}});}
+  // Each opened host filesystem is owned and closed by its source resolver.
+  core = createMemoryFuseFileSystem();
+  vi.mocked(platform.openHostSourceFileSystem).mockResolvedValue(core);
+  await mkdirFusePath(core, grant, {recursive: true});
+  await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode('export const value = 7;'));
+  expect(await run(source, {sourceRoot: grant, snapshot: restore(JSON.parse(checkpoint), {source}),
+    modules: {host: {wait: declareHostOperation(() => Promise.resolve(), "re-issue")}}}))
+    .toMatchObject({ok: true, returnValue: {value: 7}});
+});

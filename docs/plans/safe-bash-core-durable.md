@@ -9841,3 +9841,36 @@ package tests**, lint, both typechecks and build pass. Downloaded SECONDS
 **0.0.283** matches its source revision and SHA-512; **743 installed tests** and
 seven background recovery scenarios passed. Its 68-case restart sweep is still
 running; retain `out/durable-seconds-artifact` until all partitions finish.
+
+
+Epoch local commit `73b6ef87a748f` is verified on remote main as
+`9ecb3820c84476e31a417a53c0bb39cf74725909`. Root CI **51997887681**, publisher
+**51997887682** and Pages **51997887576** succeeded. Downloaded **0.0.284**
+matches its revision and SHA-512 and passed its installed tests and seven
+background recovery scenarios. Its 44-case downloaded restart sweep is running.
+SECONDS **0.0.283** completed all **68 cases / 2,126 restarts**; its consumer
+was removed.
+
+The next reproduced gap is invalid dynamic nameref expansion. A dynamic binding
+can retain `-n` while producing a numeric or decimal target. Previously the
+core treated numeric names as positional parameters and could not restore the
+selection. Format **208** retains the invalid-target decision, including a
+signal that rebinds the variable before diagnostic delivery. Plain expansion,
+indirection, length, nounset, array syntax and child scopes have separate Bash
+behaviors. The initial 60-case test run had **43 failures**; all **133 focused
+tests** now pass. Full tests, lint/typechecks, build and process restarts are
+being checked.
+
+The same audit also reproduced a separate existing gap for valid namerefs:
+indirect transforms/operators currently return the raw target without applying
+the transform (`x=value; declare -n r=x; printf %s "${!r@Q}"` should quote `x`).
+Handle that as the next atomic change after the dynamic-invalid fix is delivered.
+Declaration case attributes (`declare -l` / `-u`) remain unsupported and are
+another concrete follow-up. Keep the goal active through **2026-12-28 04:51:24 UTC**.
+
+
+Epoch **0.0.284** completed downloaded verification: **670 installed tests**,
+seven background recovery scenarios, and **44 cases / 855 fresh-process
+restarts**, with four invocations and four explicit recoveries. Its temporary
+consumer was removed. The invalid-nameref change passes **12,793 package tests**,
+lint, both typechecks and build. Its 66-case source restart matrix is running.

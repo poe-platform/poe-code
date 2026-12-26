@@ -12711,31 +12711,58 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
   for(let i=0;i<2;i++)s.addPage([110,115]).drawText("Layer "+i,{x:12,y:35});
   const files={"/bad":Buffer.from("broken PDF"),"/in":d.save(),"/src":s.save(),"/secret":s.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}})};
   const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative: true, fs,cwd:"/"}).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
+  const originals = [...(await qpdfDocumentGraph(files["/in"])).root.Pages.Kids,
+    ...(await qpdfDocumentGraph(files["/src"])).root.Pages.Kids];
   const stampGraph=async bytes=>{
     const graph=await qpdfDocumentGraph(bytes);
     for(const page of graph.root.Pages.Kids){
-      const aliases=new Map(),fonts=page.Resources.Font;
-      const alias=name=>{
+      const aliases=new Map(),canonicalFonts={};
+      const alias=(name,fonts)=>{
         assert.ok(Object.hasOwn(fonts,name),"content font must resolve: "+name);
-        if(!aliases.has(name))aliases.set(name,"Font"+aliases.size);
-        return aliases.get(name);
+        const key=JSON.stringify(fonts[name]);
+        if(!aliases.has(key)) {
+          const canonical="Font"+aliases.size;
+          aliases.set(key,canonical);canonicalFonts[canonical]=fonts[name];
+        }
+        return aliases.get(key);
       };
-      for(const stream of [page.Contents].flat()){
-        let text=Buffer.from(stream.data,"base64").toString("latin1");
-        // Stamp counters differ with destination traversal order. Rename only parsed
-        // font operands and their bound resources, retaining every other byte.
+      const rewrite=(data,fonts)=>{
+        let text=Buffer.from(data,"base64").toString("latin1");
         const replacements=[];
         for(const op of parseContentOperators(Buffer.from(text,"latin1"))){
           if(op.operator!=="Tf")continue;
-          const font=op.operands[0];
-          assert.equal(font.kind,"name");
-          replacements.push({span:font.span,name:alias(font.decoded)});
+          const font=op.operands[0];assert.equal(font.kind,"name");
+          replacements.push({span:font.span,name:alias(font.decoded,fonts)});
         }
         for(const {span,name} of replacements.reverse())text=text.slice(0,span.start)+"/"+name+text.slice(span.end);
+        for(const name of Object.keys(fonts).sort())alias(name,fonts);
+        return text;
+      };
+      const target=page.Resources.XObject?.QTgt;
+      let targetText;
+      if(target) {
+        const original=originals.find(candidate=>candidate.Contents.data===target.data);
+        assert.ok(original,"target form must retain an original page stream");
+        assert.deepEqual(target,{dict:{Type:"/XObject",Subtype:"/Form",BBox:original.MediaBox,Resources:original.Resources},data:original.Contents.data});
+        assert.deepEqual(Object.keys(target.dict.Resources),["Font"]);
+        assert.deepEqual(Object.keys(page.Resources.XObject),["QTgt"]);
+        targetText=rewrite(target.data,target.dict.Resources.Font);
+        delete page.Resources.XObject;
+      }
+      let calls=0;
+      for(const stream of [page.Contents].flat()){
+        let text=rewrite(stream.data,page.Resources.Font);
+        if(target) {
+          const call="1 0 0 1 0 0 cm\n/QTgt Do";
+          calls+=text.split(call).length-1;
+          text=text.replace(call,targetText);
+        }
         stream.data=Buffer.from(text,"latin1").toString("base64");
       }
-      for(const name of Object.keys(fonts).sort())alias(name);
-      page.Resources.Font=Object.fromEntries([...aliases].map(([name,canonical])=>[canonical,fonts[name]]));
+      if(target) assert.equal(calls,1,"isolated base page paints once");
+      // The isolated target removes font-name collisions. Merge only identical
+      // font dictionaries after checking every parsed binding in both scopes.
+      page.Resources.Font=canonicalFonts;
     }
     return graph;
   };
@@ -13135,6 +13162,17 @@ test("qpdf prunes unused resources and follows names in patterns, forms and anno
         assert.ok(clips>0&&copies>0,"overlay clips and copied annotations remain present");
       }
       const expectedGraph=await qpdfDocumentGraph(expected);
+      if(flags.includes("--overlay")) {
+        const page=expectedGraph.root.Pages.Kids[0],original=(await qpdfDocumentGraph(input)).root.Pages.Kids[0];
+        assert.deepEqual(page.Resources.Pattern.QStp7_P,page.Resources.Pattern.P);
+        assert.equal(Buffer.from(page.Contents.data,"base64").toString(),
+          "q\n/P scn % /K#65ep\n\nQ\nq\n1 0 0 1 0 0 cm\n0 0 612 792 re W n\n/QStp7_P scn % /K#65ep\n\nQ\n");
+        delete page.Resources.Pattern.QStp7_P;
+        // The isolated target owns the untouched source resources. The outer
+        // overlay resources are pruned separately and no longer need aliases.
+        page.Resources.XObject.QTgt={dict:{Type:"/XObject",Subtype:"/Form",BBox:original.MediaBox,Resources:original.Resources},data:original.Contents.data};
+        page.Contents.data=Buffer.from("q\n1 0 0 1 0 0 cm\n/QTgt Do\nQ\nq\n1 0 0 1 0 0 cm\n0 0 612 792 re W n\n/P scn % /K#65ep\n\nQ\n").toString("base64");
+      }
       if(flags.includes("--flatten-rotation")) {
         // Patterns retain their default user space inside a Form when rotation is flattened.
         const page=expectedGraph.root.Pages.Kids[0],original=(await qpdfDocumentGraph(input)).root.Pages.Kids[0];

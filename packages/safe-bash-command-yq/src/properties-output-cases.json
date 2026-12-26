@@ -33,5 +33,29 @@
     "name": "nested",
     "input": "{\"plain\":\"value\",\"section name\":{\"inner=key\":\" first\\nsecond \"},\"list\":[\"a\",\"b\"]}",
     "stdout": "plain = value\nsection\\ name.inner\\=key = \\ first\\nsecond \nlist.0 = a\nlist.1 = b\n"
+  },
+  {
+    "name": "null",
+    "input": "{\"name\": null, \"control\": \"ok\"}\n",
+    "stdout": "name = null\ncontrol = ok\n",
+    "readback": "{\"name\":\"null\",\"control\":\"ok\"}\n"
+  },
+  {
+    "name": "null-empty-literal",
+    "input": "{\"name\": null, \"empty\": \"\", \"literal\": \"null\"}\n",
+    "stdout": "name = null\nempty = \nliteral = null\n",
+    "readback": "{\"name\":\"null\",\"empty\":\"\",\"literal\":\"null\"}\n"
+  },
+  {
+    "name": "nested-null",
+    "input": "{\"control\": \"ok\", \"section\": {\"name\": null, \"empty\": \"\", \"literal\": \"null\"}}\n",
+    "stdout": "control = ok\nsection.name = null\nsection.empty = \nsection.literal = null\n",
+    "readback": "{\"control\":\"ok\",\"section\":{\"name\":\"null\",\"empty\":\"\",\"literal\":\"null\"}}\n"
+  },
+  {
+    "name": "null-array",
+    "input": "{\"values\": [null, \"\", \"null\"]}\n",
+    "stdout": "values.0 = null\nvalues.1 = \nvalues.2 = null\n",
+    "readback": "{\"values\":[\"null\",\"\",\"null\"]}\n"
   }
 ]

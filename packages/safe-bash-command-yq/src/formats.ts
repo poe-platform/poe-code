@@ -353,7 +353,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
       };
       const iniKey = (key: string) => /["=:]/.test(key) ? "`" + key + "`" : key.includes("`") ? '"""' + key + '"""' : key;
       const iniValue = (item: Value) => {
-        const text = primitive(item);
+        const text = item === null ? "null" : primitive(item);
         if (/[\n`]/.test(text)) return '"""' + text + '"""';
         if (/[#;]/.test(text)) return "`" + text + "`";
         // Go's strings.TrimSpace uses Unicode White_Space (unlike JS trim).
@@ -415,7 +415,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
           }
         } else {
           const escapedKey = escapeProperties(key).replace(/[ =:]/g, "\\$&");
-          const escapedValue = escapeProperties(primitive(item)).replace(/^ /, "\\ ");
+          const escapedValue = escapeProperties(item === null ? "null" : primitive(item)).replace(/^ /, "\\ ");
           append(`${escapedKey} = ${escapedValue}\n`);
         }
       }

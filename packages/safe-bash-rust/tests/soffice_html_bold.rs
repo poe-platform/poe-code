@@ -143,8 +143,8 @@ fn bold_nesting_whitespace_and_blocks_keep_their_scope() {
         &[
             &[("plain ", false), ("α & β γ ", true), ("end", false)],
             &[("A\nB", true), (" C", false)],
-            &[("• ", false), ("First", true), (" item", false)],
-            &[("• Second", false)],
+            &[("First", true), (" item", false)],
+            &[("Second", false)],
             &[("onetwothree", true), ("four", false)],
             &[("A       B", false)],
             &[("C", false)],

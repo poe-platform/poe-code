@@ -54,34 +54,49 @@ export class DdConverter {
     this.buffer = new Uint8Array(chunkSize);
   }
 
-  private async output(byte: number): Promise<void> {
-    this.buffer[this.used++] = byte;
+  private output(byte: number, count = 1): void | Promise<void> {
+    if (count === 0) return;
+    const size = Math.min(count, this.buffer.length - this.used);
+    if (size === 1) this.buffer[this.used] = byte;
+    else this.buffer.fill(byte, this.used, this.used + size);
+    this.used += size;
     if (this.used === this.buffer.length) {
-      await this.emit(this.buffer);
-      this.used = 0;
+      return this.emit(this.buffer).then(() => {
+        this.used = 0;
+        return this.output(byte, count - size);
+      });
     }
   }
 
-  private async record(byte: number): Promise<void> {
+  private record(byte: number): void | Promise<void> {
     const width = Number(this.plan.cbs);
     if (this.plan.convert.has("block")) {
       if (byte === this.newline) {
-        while (this.column < width) { await this.output(this.space); this.column++; }
+        const padding = Math.max(0, width - this.column);
         this.column = 0;
+        return this.output(this.space, padding);
       } else {
-        if (this.column < width) await this.output(byte);
-        else if (this.column === width) this.stats.truncated++;
+        const column = this.column;
         this.column = Math.min(width + 1, this.column + 1);
+        if (column < width) return this.output(byte);
+        if (column === width) this.stats.truncated++;
       }
     } else if (this.plan.convert.has("unblock")) {
-      if (this.column === width) { await this.output(this.newline); this.column = 0; this.spaces = 0; }
+      if (this.column === width) {
+        this.column = 0;
+        this.spaces = 0;
+        const pending = this.output(this.newline);
+        if (pending) return pending.then(() => this.record(byte));
+      }
       this.column++;
       if (byte === this.space) this.spaces++;
       else {
-        while (this.spaces > 0) { await this.output(this.space); this.spaces--; }
-        await this.output(byte);
+        const pending = this.output(this.space, this.spaces);
+        this.spaces = 0;
+        if (pending) return pending.then(() => this.output(byte));
+        return this.output(byte);
       }
-    } else await this.output(byte);
+    } else return this.output(byte);
   }
 
   async push(input: Uint8Array): Promise<void> {
@@ -99,8 +114,17 @@ export class DdConverter {
       const value = this.table[byte]!;
       if (this.plan.convert.has("swab")) {
         if (this.saved === undefined) this.saved = value;
-        else { await this.record(value); await this.record(this.saved); this.saved = undefined; }
-      } else await this.record(value);
+        else {
+          const first = this.record(value);
+          if (first) await first;
+          const second = this.record(this.saved);
+          if (second) await second;
+          this.saved = undefined;
+        }
+      } else {
+        const pending = this.record(value);
+        if (pending) await pending;
+      }
       // Truncated records and trailing spaces may never reach emit.
       if (++consumed === 65536) { await yieldTurn(this.signal); consumed = 0; }
     }
@@ -111,7 +135,8 @@ export class DdConverter {
     this.signal.throwIfAborted();
     if (this.saved !== undefined) { await this.record(this.saved); this.saved = undefined; }
     if (this.plan.convert.has("block") && this.column > 0) {
-      while (this.column < Number(this.plan.cbs)) { await this.output(this.space); this.column++; }
+      await this.output(this.space, Math.max(0, Number(this.plan.cbs) - this.column));
+      this.column = Math.max(this.column, Number(this.plan.cbs));
     }
     if (this.plan.convert.has("unblock") && this.column) await this.output(this.newline);
     if (this.used) { await this.emit(this.buffer.subarray(0, this.used)); this.used = 0; }

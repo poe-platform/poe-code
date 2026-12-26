@@ -22182,16 +22182,26 @@ test("TTML preserves production layout, stream language and escaped WebVTT text"
   await writeFuseFile(fs, "/input.vtt", new TextEncoder().encode(input));
   const production = new Shell({fs, cwd:"/"}).use(ffmpegCommands());
   const bash = new RustWasmBash({cwd:"/",forceNative:true,files:{"/input.vtt":input}});
+  // Each renderer has its own XML formatting; retain the native escaped attribute.
+  const nativeXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" xml:lang=\"LANGUAGE\" ttp:cellResolution=\"384 288\">\n<head><layout><region xml:id=\"Default\" tts:origin=\"3% 0%\" tts:extent=\"97% 97%\" tts:displayAlign=\"after\" tts:textAlign=\"center\" tts:fontSize=\"16c\" tts:fontFamily=\"Arial\" tts:overflow=\"visible\"/></layout></head>\n<body><div>\n<p begin=\"00:00:01.000\" end=\"00:00:02.500\"><span region=\"Default\">one &amp; two<br/>&lt;b&gt;literal&lt;/b&gt;</span></p>\n</div></body></tt>";
+  const publishedXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<tt\n  xmlns=\"http://www.w3.org/ns/ttml\"\n  xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"\n  xmlns:tts=\"http://www.w3.org/ns/ttml#styling\"\n  xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\"\n  ttp:cellResolution=\"384 288\"\n  xml:lang=\"LANGUAGE\">\n  <head>\n    <layout>\n      <region xml:id=\"Default\"\n        tts:origin=\"3% 0%\"\n        tts:extent=\"97% 97%\"\n        tts:displayAlign=\"after\"\n        tts:textAlign=\"center\"\n        tts:fontSize=\"16c\"\n        tts:fontFamily=\"Arial\"\n        tts:overflow=\"visible\" />\n    </layout>\n  </head>\n  <body>\n    <div>\n      <p\n        begin=\"00:00:01.000\"\n        end=\"00:00:02.500\"><span region=\"Default\">one &amp; two<br/>&lt;b&gt;literal&lt;/b&gt;</span></p>\n    </div>\n  </body>\n</tt>\n";
   try {
-    for (const metadata of ["", "-metadata:s:s:0 language=pl", "-metadata:s:s:0 language=und", "-metadata language=fr", "-metadata:s:s:0 'language=a&\"<b>'", "-metadata:s:s:0 language=", "-metadata:s:s:1 language=pl", "-metadata:s:a:0 language=pl"]) {
+    for (const [metadata, language] of [
+      ["", ""], ["-metadata:s:s:0 language=pl", "pl"], ["-metadata:s:s:0 language=und", "und"],
+      ["-metadata language=fr", ""], ["-metadata:s:s:0 'language=a&\"<b>'", 'a&"<b>'],
+      ["-metadata:s:s:0 language=", ""], ["-metadata:s:s:1 language=pl", ""], ["-metadata:s:a:0 language=pl", ""],
+    ]) {
       const command = `ffmpeg -v error -i /input.vtt ${metadata} -f ttml -`;
       const expected = await production.exec(command);
       assert.equal(expected.exitCode, 0, expected.stderr);
       const actual = await bash.exec(command);
       assert.equal(actual.exitCode, 0, actual.stderr);
-      assert.equal(actual.stdout, expected.stdout, metadata);
+      assert.equal(expected.stdout, publishedXml.replace("LANGUAGE", language), metadata);
+      const escaped = language.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      assert.equal(actual.stdout, nativeXml.replace("LANGUAGE", escaped), metadata);
+      assert.equal(actual.stderr, "", metadata);
     }
-  } finally { await bash.dispose(); }
+  } finally { await bash.dispose(); await production.dispose(); }
 });
 
 

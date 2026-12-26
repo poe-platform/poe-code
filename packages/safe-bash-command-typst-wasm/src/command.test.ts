@@ -110,6 +110,50 @@ test('treats --help after the operand separator as a filename', async () => {
   } finally { await fs.destroy(); }
 });
 
+// Default PDF names recorded with native Typst 0.14.2, release archive SHA-256:
+// a6044cbad2a954deb921167e257e120ac0a16b20339ec01121194ff9d394996d.
+// The same stems apply to --format svg and --format png.
+for (const [input, stem] of [
+  ['.one', '.one'], ['.two', '.two'], ['.pdf', '.pdf'],
+  ['.draft.typ', '.draft'], ['plain', 'plain'], ['plain.typ', 'plain'],
+]) for (const format of ['pdf', 'svg', 'png']) {
+  test(`preserves ${input} when selecting its default ${format} output`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const source = new TextEncoder().encode('#set page(width: 100pt, height: 60pt, margin: 4pt)\nAudit text');
+    try {
+      await writeFuseFile(fs, `/${input}`, source);
+      const output = `/${stem}.${format}`;
+      await writeFuseFile(fs, output, new TextEncoder().encode('replace existing output'));
+      const result = await run(fs, ['compile', `/${input}`, ...(format === 'pdf' ? [] : ['--format', format])]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.length, 0);
+      assert.equal(result.stderr, '');
+      assert.deepEqual(await readFuseFile(fs, `/${input}`), source, 'preserves original input bytes');
+      const bytes = Buffer.from(await readFuseFile(fs, output));
+      if (format === 'pdf') assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+      else if (format === 'svg') assert.match(bytes.toString(), /<svg\b/);
+      else assert.deepEqual(bytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const format of ['pdf', 'svg', 'png']) test(`honors an explicit ${format} output for a dotfile input`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const source = new TextEncoder().encode('#set page(width: 100pt, height: 60pt, margin: 4pt)\nAudit text');
+  try {
+    await writeFuseFile(fs, '/.pdf', source);
+    const sentinel = new TextEncoder().encode('keep default destination');
+    await writeFuseFile(fs, `/.pdf.${format}`, sentinel);
+    const result = await run(fs, ['compile', '/.pdf', 'chosen-output', '--format', format]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(await readFuseFile(fs, '/.pdf'), source);
+    assert.deepEqual(await readFuseFile(fs, `/.pdf.${format}`), sentinel);
+    assert.ok((await readFuseFile(fs, '/chosen-output')).length > 100);
+  } finally { await fs.destroy(); }
+});
+
 test('queries real document metadata with inputs and field selection', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

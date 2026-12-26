@@ -69,7 +69,7 @@ export function parseTypstArguments(args: readonly string[], cwd: string): Typst
     else {
       if (stdin) throw new Error('An output path or - is required when reading stdin');
       const dot = input.lastIndexOf('.');
-      output = (dot > input.lastIndexOf('/') ? input.slice(0, dot) : input) + '.' + format;
+      output = (dot > input.lastIndexOf('/') + 1 ? input.slice(0, dot) : input) + '.' + format;
     }
   }
   return { action, input, output, format, root: root ?? dirname(input), stdin, inputs, fontPaths, one,

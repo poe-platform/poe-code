@@ -138,15 +138,12 @@ const { pathToFileURL } = require('node:url');
         || (fstflags & defs.FSTFLAGS_ATIM) && (fstflags & defs.FSTFLAGS_ATIM_NOW)
         || (fstflags & defs.FSTFLAGS_MTIM) && (fstflags & defs.FSTFLAGS_MTIM_NOW)) return defs.ERRNO_INVAL;
       const absolute = this.pathAt(path), follow = flags & 1 /* LOOKUPFLAGS_SYMLINK_FOLLOW */;
-      if (!follow || !fstflags) {
-        const entry = request(follow ? 'stat' : 'lstat', absolute);
-        // The canonical utimes operation follows links; do not silently change
-        // the target when the caller requested the link's own timestamps.
-        if (!follow && entry.type === 'symlink' && fstflags) return defs.ERRNO_NOTSUP;
+      if (!fstflags) {
+        request(follow ? 'stat' : 'lstat', absolute);
+        return 0;
       }
-      if (!fstflags) return 0;
       const now = Date.now();
-      request('utimes', absolute,
+      request(follow ? 'utimes' : 'lutimes', absolute,
         fstflags & defs.FSTFLAGS_ATIM_NOW ? now : fstflags & defs.FSTFLAGS_ATIM ? Number(atim) / 1e6 : null,
         fstflags & defs.FSTFLAGS_MTIM_NOW ? now : fstflags & defs.FSTFLAGS_MTIM ? Number(mtim) / 1e6 : null);
       return 0;

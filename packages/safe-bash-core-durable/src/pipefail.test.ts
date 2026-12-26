@@ -93,7 +93,8 @@ test("pipefail combines with errexit, conditions and negation through EXIT clean
     assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 7);
     assert.deepEqual(rows, ['chosen', '7']);
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), '7');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), '');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'chosen7');
     assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });

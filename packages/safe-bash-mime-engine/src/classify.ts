@@ -571,6 +571,7 @@ function textFormat(text: string, options: ClassificationOptions): readonly [str
   text = text.slice(0, options.parameters?.regex);
   const source = sourceFormat(text);
   if (source) return source;
+  if (options.exclude?.has("encoding")) return undefined;
   const lower = text.toLowerCase();
   if (lower.startsWith("<?xml") && " \t\r\n".includes(lower[5] ?? "\0")) return ["XML document", "text/xml"];
   for (const marker of ["<!doctype html", "<html", "<head", "<title"]) {

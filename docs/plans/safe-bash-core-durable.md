@@ -10122,3 +10122,32 @@ Final mixed-array build passes and the **163-case source sweep** is running in
 three partitions against final format-214 dist. Keep that dist unchanged until
 the sweep ends. Source, tests, README and plan are ready for the atomic array
 commit; the separate declaration-help baseline remains outside its scope.
+
+
+Mixed-array changes are local commit `040ed650d81f3`; wait for the final 163-case
+source sweep before delivery. Declaration-help changes pass **15,114 full-suite
+tests** and **49 focused help checks**, including byte-for-byte equivalence of
+restored and uninterrupted help pipelines. Lint/typechecks are finishing. Keep
+dist unchanged while the mixed-array final sweep uses it. The help fresh runner
+has 17 cases, including bounded pipelines and compound side effects.
+
+Root CI **52006996005** was cancelled before allocating jobs; the declaration-
+option publisher and Pages succeeded. Its installed 159-case sweep is running.
+A native export-option audit is underway as the next separate fix: invalid
+combined flags currently print the whole argument and omit usage, and --help
+is treated as an error. Validate the new test before changing export handling.
+
+Declaration-help lint and both typechecks pass. Export options reproduced
+**28 failures / 32 tests**; the regression is saved as
+`out/durable-export-options.test.ts` for the next atomic change.
+
+Mixed array decisions passed the final **163 source cases / 3,707 fresh-process
+restarts**. Delivery of local `040ed650d81f3` is running. The declaration-help
+build now runs; its source sweep can start after build completion.
+
+Mixed array decisions are verified on remote main as
+`3c44a83d3c280c0c125c75bd99e56828e282c12a`. Declaration options **0.0.291**
+passed **159 installed cases / 2,850 restarts**; its consumer was removed.
+Declaration-help build passes. Its **17-case source sweep** now runs against
+format-214 dist, with full help bodies drained through two-byte pipes. Do not
+rebuild while that sweep uses dist. Help source/tests/docs are ready to commit.

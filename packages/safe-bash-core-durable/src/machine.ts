@@ -6241,7 +6241,7 @@ export class DurableExecution {
         }
         else if (frame.args[0] === 'readonly' || frame.args[0] === 'declare' || frame.args[0] === 'typeset' || frame.args[0] === 'local' || frame.args[0] === 'set' && frame.args.length === 1) {
           const builtin = valueString(frame.args[0]!);
-          if (builtin === 'local' && !state.frames.some(entry => entry.kind === 'call')) {
+          if (builtin === 'local' && frame.args[1] !== '--help' && !state.frames.some(entry => entry.kind === 'call')) {
             await this.#diagnostic('local: can only be used in a function\n');
             state.status = negate ? 0 : 1; frame.phase = 'complete'; return this.#completed(frame, false, [1]);
           }
@@ -6252,20 +6252,24 @@ export class DurableExecution {
             for (let index = 1; index < bytes.length; index++) {
               const option = valueFromBytes(bytes.subarray(index, index + 1));
               if (typeof option !== 'string' || !(builtin === 'readonly' ? 'aAfpn' : 'aApgxfFirnItluc').includes(option)) {
-                invalid = joinValues([sliceValue(argument, 0, 1), option]); help = builtin === 'readonly' && argument === '--help'; break;
+                invalid = joinValues([sliceValue(argument, 0, 1), option]); help = argument === '--help'; break;
               }
             }
             if (invalid !== null) break;
           }
           if (invalid !== null) {
+            const usage = builtin === 'readonly' ? 'readonly [-aAf] [name[=value] ...] or readonly -p'
+              : builtin === 'local' ? 'local [option] name[=value] ...'
+              : builtin === 'typeset' ? 'typeset [-aAfFgiIlnrtux] name[=value] ... or typeset -p [-aAfFilnrtux] [name ...]'
+              : 'declare [-aAfFgiIlnrtux] [name[=value] ...] or declare -p [-aAfFilnrtux] [name ...]';
             if (help) {
-              try { await this.#write(1, valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
+              const description = builtin === 'readonly'
+                ? 'Protect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.'
+                : (builtin === 'local' ? 'Create variables in the current function; their previous bindings return when the function ends. ' : 'Declare variables, assign values, and set or remove attributes. ')
+                  + 'Use -a/-A for indexed/associative arrays, -i for integers, -n for name references, -r for readonly, -x for export, -t for tracing, -l/-u/-c for case conversion, -I to inherit attributes, and -g for global bindings. Use -p to inspect declarations, -f/-F for functions, and + before a flag to remove an attribute.';
+              try { await this.#write(1, valueBytes(`${builtin}: ${usage}\n${description}\n`)); }
               catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             } else {
-              const usage = builtin === 'readonly' ? 'readonly [-aAf] [name[=value] ...] or readonly -p'
-                : builtin === 'local' ? 'local [option] name[=value] ...'
-                : builtin === 'typeset' ? 'typeset [-aAfFgiIlnrtux] name[=value] ... or typeset -p [-aAfFilnrtux] [name ...]'
-                : 'declare [-aAfFgiIlnrtux] [name[=value] ...] or declare -p [-aAfFilnrtux] [name ...]';
               await this.#diagnostic(joinValues([builtin, ': ', invalid, ': invalid option\n']));
               await this.#diagnostic(`${builtin}: usage: ${usage}\n`);
             }

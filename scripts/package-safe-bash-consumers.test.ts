@@ -19,7 +19,7 @@ it("typechecks command consumers using the built package and installed dependenc
   ]);
   const options = { module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022,
     strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipDefaultLibCheck: true,
-    types: [], customConditions: ["browser"] };
+    types: [], lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.esnext.disposable.d.ts"], customConditions: ["browser"] };
   const host = ts.createCompilerHost(options);
   const read = host.readFile;
   const exists = host.fileExists;

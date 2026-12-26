@@ -66,10 +66,10 @@ it.each([false,true])("retains reversal storage and releases it after completion
   if(!Array.isArray(values)||!isSandboxClosure(values[0]))throw new Error("Missing reverse method");
   const reverse=values[0];
   let retained=0;
-  const visit=budget.visitNode.bind(budget);
-  const spy=vi.spyOn(budget,"visitNode").mockImplementation(()=>{
+  const visit=Budget.prototype.visitNode;
+  const spy=vi.spyOn(Budget.prototype,"visitNode").mockImplementation(function(this:Budget,units){
     if(retained===0)retained=measureSandboxData(budget.retainedValues());
-    return visit();
+    return visit.call(this,units);
   });
   try{
     if(limited)expect(()=>reverse.call([],{stack:[],thisValue:values[1]})).toThrow(expect.objectContaining({code:"budgetExceeded",budget:"steps"}));

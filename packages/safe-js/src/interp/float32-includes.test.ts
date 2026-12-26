@@ -63,10 +63,10 @@ it.each([false,true])("budgets searches and releases storage (limited: %s)", asy
   if(!Array.isArray(values)||!isSandboxClosure(values[0]))throw new Error("Missing includes method");
   const includes=values[0];
   let retained=0;
-  const visit=budget.visitNode.bind(budget);
-  const spy=vi.spyOn(budget,"visitNode").mockImplementation(()=>{
+  const visit=Budget.prototype.visitNode;
+  const spy=vi.spyOn(Budget.prototype,"visitNode").mockImplementation(function(this:Budget,units){
     if(retained===0)retained=measureSandboxData(budget.retainedValues());
-    return visit();
+    return visit.call(this,units);
   });
   try{
     if(limited)await expect(includes.call([1],{stack:[],thisValue:values[1]})).rejects.toMatchObject({code:"budgetExceeded",budget:"steps"});

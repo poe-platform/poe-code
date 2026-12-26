@@ -1,9 +1,11 @@
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, run } from "../../core.js";
 import { dump } from "../../dump.js";
 import { createSandboxSet, isSandboxMap, type SandboxValue } from "../values.js";
 import { createCollectionGlobals } from "./collections.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Map iterable construction", () => {
   it.each([
@@ -149,10 +151,11 @@ describe("Map iterable construction", () => {
 
   it("does not reconcile all roots after every inserted object", async () => {
     const budget = new Budget({ dataSize: 1000000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     const entries = Array.from({ length: 1000 }, (_, index) => [index, { value: index }]);
     expect(await run("return new Map(entries).size", { budget, bindings: { entries } }))
       .toMatchObject({ ok: true, returnValue: 1000 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 });

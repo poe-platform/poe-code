@@ -27,10 +27,10 @@ it("retains backing storage during copying and validates direct receivers", asyn
   if(!Array.isArray(values)||!isSandboxClosure(values[0]))throw new Error("Missing toReversed method");
   const method=values[0];
   const receiver=values[1] as Float32Array;
-  const visit=budget.visitNode.bind(budget);
-  const spy=vi.spyOn(budget,"visitNode").mockImplementation(()=>{
+  const visit=Budget.prototype.visitNode;
+  const spy=vi.spyOn(Budget.prototype,"visitNode").mockImplementation(function(this:Budget,units){
     expect(measureSandboxData(budget.retainedValues())).toBeGreaterThan(12000);
-    visit();
+    visit.call(this,units);
   });
   try {
     const result=method.call([],{stack:[],thisValue:receiver}) as Float32Array;

@@ -1,7 +1,9 @@
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Budget, createRealm, run } from "../../core.js";
 import { dump } from "../../dump.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Array.from construction", () => {
   it.each([
@@ -105,20 +107,22 @@ describe("Array.from construction", () => {
 
   it("does not rescan the complete result for every primitive element", async () => {
     const budget = new Budget({ dataSize: 20000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     expect(await run("return Array.from({length:5000}).length", { budget }))
       .toMatchObject({ ok: true, returnValue: 5000 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 
   it.each(["unique", "shared", "array-like"])("does not rescan all roots for every %s object value", async (kind) => {
     const budget = new Budget({ dataSize: 1000000 });
-    const reconcile = vi.spyOn(budget, "reconcileCompileData");
+    const reconcile = vi.spyOn(Budget.prototype, "reconcileCompileData");
     const shared = { value: 7 };
     const values = Array.from({ length: 200 }, (_, index) => kind === "shared" ? shared : { value: index });
     const items = kind === "array-like" ? Object.assign({ length: values.length }, values) : values;
     expect(await run("return Array.from(items).length", { budget, bindings: { items } }))
       .toMatchObject({ ok: true, returnValue: 200 });
+    expect(reconcile).toHaveBeenCalled();
     expect(reconcile.mock.calls.length).toBeLessThan(100);
   });
 

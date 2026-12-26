@@ -110,7 +110,7 @@ function converted(text: string, toCase: string, separatedBy = ['caseChange', 'd
   for (const separator of separatedBy) if (separators[separator]) text = text.replaceAll(separators[separator]!, '\0');
   const words = text.split('\0').filter(Boolean);
   if (toCase === 'snakeCase' || toCase === 'kebabCase') return words.map(w => w.toLowerCase()).join(toCase === 'snakeCase' ? '_' : '-');
-  return words.map((word, i) => i === 0 && toCase === 'camelCase' ? word.toLowerCase() : capitalize(word.toLowerCase())).join('');
+  return words.map((word, i) => i === 0 && toCase === 'camelCase' ? word.toLowerCase() : capitalize(word)).join('');
 }
 export function transformations(match: Match, rule: SearchRule, maxBytes: number, lines: readonly string[], depth = 0, enclosing = match): Record<string, string> {
   if (depth > 64) throw new Error('rewrite nesting limit exceeded');

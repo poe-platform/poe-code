@@ -20,6 +20,7 @@ pub fn unit_size(source: &[u8]) -> Option<u64> {
             [prefix, b'i'] => (*prefix, 1024_u64),
             _ => return None,
         };
+        let prefix = if prefix == b'k' { b'K' } else { prefix };
         let exponent = b"KMGTPEZYRQ".iter().position(|&byte| byte == prefix)? + 1;
         value = value.checked_mul(base.checked_pow(exponent as u32)?)?;
     }

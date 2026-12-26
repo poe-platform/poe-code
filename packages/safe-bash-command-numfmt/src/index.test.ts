@@ -119,6 +119,31 @@ async function runNumfmt(args: string[], options: Parameters<typeof createNumfmt
   return { ...result, stdout: Buffer.concat(output).toString(), stderr: Buffer.concat(errors).toString() };
 }
 
+for (const [unit, scaled] of [
+  ["1k", "2000"], ["k", "2000"], ["2k", "4000"],
+  ["1ki", "2048"], ["ki", "2048"], ["2ki", "4096"],
+  ["1K", "2000"], ["1Ki", "2048"], ["1000", "2000"], ["1024", "2048"],
+] as const) {
+  test(`numfmt accepts explicit unit size ${unit} in both directions`, async () => {
+    assert.deepEqual(await runNumfmt([`--from-unit=${unit}`, "2"]), {
+      exitCode: 0, stdout: `${scaled}\n`, stderr: "",
+    });
+    assert.deepEqual(await runNumfmt([`--to-unit=${unit}`, scaled]), {
+      exitCode: 0, stdout: "2\n", stderr: "",
+    });
+  });
+}
+
+for (const unit of ["kB", "kiB", "KiB", "1kI", "1m", "1mi", "0k", "-1ki", "18446744073709551616", "18446744073709552k", "18014398509481984ki"]) {
+  test(`numfmt rejects invalid or overflowing explicit unit size ${unit}`, async () => {
+    for (const option of ["--from-unit", "--to-unit"]) {
+      assert.deepEqual(await runNumfmt([`${option}=${unit}`, "2"]), {
+        exitCode: 1, stdout: "", stderr: `numfmt: invalid unit size: '${unit}'\n`,
+      });
+    }
+  });
+}
+
 test("numfmt reports its implementation and GNU compatibility version", async () => {
   assert.deepEqual(await runNumfmt(["--version"], {}, [Buffer.from("invalid\n")]), {
     exitCode: 0,

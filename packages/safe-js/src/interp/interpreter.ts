@@ -5071,7 +5071,7 @@ function createCallContinuation(
   const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      node.nodeId === undefined || (!evalCall && (functionNode === undefined || functionNode.async || ("generator" in functionNode && functionNode.generator)))
+      node.nodeId === undefined || (!evalCall && (functionNode === undefined || (functionNode.async && !("generator" in functionNode && functionNode.generator))))
     ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       state.frame = frame;

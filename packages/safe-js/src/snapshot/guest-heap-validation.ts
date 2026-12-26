@@ -1375,7 +1375,11 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.syncFrame !== undefined) {
       const frame = record(node.syncFrame);
-      fields(frame, ["stack"], ["parameters"]);
+      fields(frame, ["stack"], ["parameters", "callee"]);
+      if (frame.callee !== undefined) {
+        reference(frame.callee, ["guest-function"]);
+        if (frame.parameters === undefined) throw new TypeError("Missing generator activation parameters.");
+      }
       if (frame.parameters !== undefined) {
         const parameters = record(frame.parameters);
         fields(parameters, ["args", "index"], ["rest"]);

@@ -18,7 +18,7 @@ const origins = new WeakMap<object, ClosureOrigin>();
 
 export type GeneratorOrigin = Omit<ClosureOrigin, "node"> & {
   node: ParseResult;
-  syncFrame?: {stack: string[]; parameters?: {args: readonly SandboxValue[]; index: number; rest?: SandboxValue[]}};
+  syncFrame?: {stack: string[]; callee?: SandboxClosure; parameters?: {args: readonly SandboxValue[]; index: number; rest?: SandboxValue[]}};
   executionRoot?: {checkpoint?: true; strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
   realmIdentity?: object;
   resultPrototype?: object | null;
@@ -57,7 +57,7 @@ export function registerGeneratorOrigin(generator: SandboxGenerator, node: Gener
   const prototype = getSandboxPrototype({}, context.budget);
   const origin = { node, scope, closureScope: context.scope, environment: context.functionEnvironment,
     realmIdentity: prototype === null ? undefined : getIntrinsicRealmIdentity(prototype),
-    ...("generator" in node && node.generator && node.async
+    ...(generator.async === true && "generator" in node && node.generator && node.async
       ? {resultPrototype: getSandboxPrototype({}, context.budget)} : {}) };
   generatorOrigins.set(generator, origin);
   if (context.sourceReference !== undefined) saveSourceReference(generator, context.sourceReference);

@@ -1747,9 +1747,10 @@ function measureSandboxDataWithSeen(
           visit(origin?.resultPrototype, depth + 1);
           if (origin !== undefined) {
             visit(origin.syncFrame?.stack, depth + 1);
+            visit(origin.syncFrame?.callee, depth + 1);
             visit(origin.syncFrame?.parameters?.args, depth + 1);
             visit(origin.syncFrame?.parameters?.rest, depth + 1);
-            for (const root of (origin.suspendedScope ?? origin.closureScope).retainedDataRoots()) visit(root, depth + 1);
+            for (const root of (origin.suspendedScope ?? origin.scope).retainedDataRoots()) visit(root, depth + 1);
             for (const scope of origin.blockScopes?.values() ?? [])
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
             if (value.state === "suspended") {

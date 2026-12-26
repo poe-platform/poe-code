@@ -52,7 +52,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   if (record.executionRoot === undefined && (record.syncFrame !== undefined
-      ? functionNode.async === true || functionNode.generator === true || record.async !== false
+      ? (functionNode.generator === true
+        ? (record.syncFrame as {callee?: unknown}).callee === undefined
+        : functionNode.async === true || (record.syncFrame as {callee?: unknown}).callee !== undefined) || record.async !== false
       : record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
       : functionNode.generator !== true || (functionNode.async === true) !== record.async))
@@ -329,6 +331,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         if (!scopes.has(construction.thisScope.id))
           throw new TypeError("Invalid class construction frame scope.");
       }
+      const activationCallee = (child.syncFrame as {callee?: {id: number}} | undefined)?.callee;
+      if (activationCallee !== undefined && activationCallee.id !== (expression.callee as {id: number}).id)
+        throw new TypeError("Invalid generator activation callee.");
       const parameters = (child.syncFrame as {parameters?: {args: {id: number}}} | undefined)?.parameters;
       if (parameters !== undefined) {
         const caller = expression.args as {id: number};

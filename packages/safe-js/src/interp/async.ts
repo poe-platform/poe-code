@@ -437,68 +437,16 @@ function createGeneratorClosure(
     ...(node.id === undefined ? { name: context.inferredName } : { name: node.id.name }),
     retainedValues: () => captureScopeDataRoots(context.scope, appendCapturedRoots),
     call: async (args, callContext) => {
-      let prototype: Extract<SandboxValue, object> | undefined;
-      // Parameter initializers may replace the prototype; retain the current value
-      // without selecting the generator instance's prototype before they finish.
-      const releasePrototype = prototypes === undefined ? undefined
-        : retainValues(context.budget, () => [prototype ?? getGuestFunctionProperty(closure, "prototype")]);
+      // Parameter initializers may replace the prototype before instance creation.
+      const release = prototypes === undefined ? undefined
+        : retainValues(context.budget, () => [getGuestFunctionProperty(closure, "prototype")]);
       try {
-        const closureContext = {
-          ...inheritExecution(context, callContext?.execution),
-          callee: closure,
-          strict: functionStrictness.get(node) ?? true,
+        return await executeClosure(node, args, callContext?.thisValue, {
+          ...inheritExecution(context, callContext?.execution), callee: closure,
           compilation: callContext?.execution !== undefined || callContext?.compilation?.owner?.budget === context.budget ? callContext?.compilation : context.compilation,
           callStack: [...(callContext?.stack ?? context.callStack)]
-        };
-        const scope = await createClosureScope(
-          node,
-          args,
-          callContext?.thisValue,
-          closureContext,
-          evaluateNode
-        );
-        const candidate = prototypes === undefined ? undefined : getGuestFunctionProperty(closure, "prototype");
-        prototype = typeof candidate === "object" && candidate !== null ? candidate : prototypes?.instancePrototype;
-        const channel = createGeneratorChannel((generatorYield) => {
-          const execute = async () => {
-            const result = await evaluateNode(node.body, {
-              ...closureContext,
-              asyncFunction: false,
-              functionBody: node.body,
-              asyncGenerator: node.async,
-              asyncGeneratorFrame: node.async ? generator : undefined,
-              onSuspend: undefined,
-              generatorBlockScopes: new Map(),
-              generatorExpressionStates: new Map(),
-              captureGeneratorScope: (suspendedScope, blocks, completions, expressions, statements) => {
-                origin.suspendedScope = suspendedScope;
-                origin.blockScopes = blocks;
-                origin.finallyCompletions = completions;
-                origin.expressionStates = expressions; origin.statementCompletions = statements;
-              },
-              generatorYield: (value, yieldNodeId, yieldedResult) => {
-                generator.state = "suspended";
-                return generatorYield(value, yieldNodeId, yieldedResult);
-              },
-              scope
-            });
-            if (result.kind === "error") {
-              throw result.error;
-            }
-            if (result.kind === "throw") {
-              throw result.value;
-            }
-            const value = result.hasValue ? result.value : undefined;
-            return value;
-          };
-          return execute();
-        });
-        const generator = createSandboxGenerator(channel, { async: node.async });
-        if (node.async) bindAsyncGeneratorSignal(generator, closureContext.signal, closureContext.budget);
-        if (prototype !== undefined) setSandboxPrototype(generator, prototype, closureContext.budget);
-        const origin = registerGeneratorOrigin(generator, node, scope, closureContext);
-        return generator;
-      } finally { releasePrototype?.(); }
+        }, evaluateNode, callContext);
+      } finally {release?.();}
     }
   });
   if (prototypes !== undefined) {
@@ -514,6 +462,47 @@ function createGeneratorClosure(
   });
   registerClosureOrigin(closure, node, context);
   return closure;
+}
+
+export function createGeneratorInstance(
+  node: FunctionDeclaration | FunctionExpression,
+  closure: SandboxClosure,
+  scope: Scope,
+  context: AsyncEvaluationContext,
+  evaluateNode: EvaluateAsyncNode
+): SandboxGenerator {
+  // Legacy functions may lack the native nonconfigurable prototype property.
+  const prototypes = Object.getOwnPropertyDescriptor(materializeFunctionProperties(closure), "prototype")?.configurable !== false
+    ? undefined : generatorPrototypes.get(context.budget.realm)?.get(node.async === true);
+  const candidate = prototypes === undefined ? undefined : getGuestFunctionProperty(closure, "prototype");
+  const prototype = typeof candidate === "object" && candidate !== null ? candidate : prototypes?.instancePrototype;
+  context = {...context, checkpointRoot: undefined, generatorResume: undefined,
+    restoredGeneratorBlockScopes: undefined, restoredGeneratorExpressionStates: undefined,
+    restoredFinallyCompletions: undefined, restoredStatementCompletions: undefined,
+    finallyCompletions: undefined, statementCompletions: undefined};
+  const channel = createGeneratorChannel(async generatorYield => {
+    const result = await evaluateNode(node.body, {
+      ...context, scope, asyncFunction: false, functionBody: node.body,
+      asyncGenerator: node.async, asyncGeneratorFrame: node.async ? generator : undefined,
+      onSuspend: undefined, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
+      captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
+        origin.suspendedScope = current; origin.blockScopes = blocks;
+        origin.finallyCompletions = completions; origin.expressionStates = expressions; origin.statementCompletions = statements;
+      },
+      generatorYield: (value, nodeId, yieldedResult) => {
+        generator.state = "suspended";
+        return generatorYield(value, nodeId, yieldedResult);
+      }
+    });
+    if (result.kind === "error") throw result.error;
+    if (result.kind === "throw") throw result.value;
+    return result.hasValue ? result.value : undefined;
+  });
+  const generator = createSandboxGenerator(channel, {async: node.async});
+  if (node.async) bindAsyncGeneratorSignal(generator, context.signal, context.budget);
+  if (prototype !== undefined) setSandboxPrototype(generator, prototype, context.budget);
+  const origin = registerGeneratorOrigin(generator, node, scope, context);
+  return generator;
 }
 
 function isConstructResult(value: SandboxValue): boolean {
@@ -627,7 +616,10 @@ export async function executeClosure(
   try {
     const execute = async (frameContext: AsyncEvaluationContext, origin?: GeneratorOrigin) => {
       const scope = await createClosureScope(node, args, thisValue, frameContext, evaluateNode, origin);
-      const result = await evaluateNode(node.body, {
+      const result: AsyncEvaluationResult = "generator" in node && node.generator
+        ? {kind: "normal", hasValue: true, value: createGeneratorInstance(node, context.callee!, scope,
+          {...frameContext, compilation: parent}, evaluateNode)}
+        : await evaluateNode(node.body, {
         ...frameContext,
         asyncGenerator: false,
         asyncFunction: false,
@@ -679,7 +671,7 @@ export async function executeClosure(
     }, origin));
     const generator = createSandboxGenerator(channel);
     const origin = registerGeneratorOrigin(generator, node, context.scope, context);
-    origin.syncFrame = {stack: [...context.callStack]};
+    origin.syncFrame = {stack: [...context.callStack], ...("generator" in node && node.generator ? {callee: context.callee} : {})};
     return await callContext.executeSyncFrame(generator);
   } finally {
     compilation.dispose();

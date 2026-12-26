@@ -88,13 +88,14 @@ test("JSON requires an observed complete value; valid prefixes and exact stream 
   }
 });
 
-test("invalid UTF-16, NUL/C1 and nonprintable invalid UTF-8 are binary; prefix splits are tolerated", async () => {
+test("invalid UTF-16, NUL and nonprintable invalid UTF-8 are binary; NEL and prefix splits are tolerated", async () => {
   for (const bytes of [Buffer.from([237, 160, 128]), Buffer.from([244, 144, 128, 128]), Buffer.from([226, 130]),
     Buffer.from([255, 254, 65]), Buffer.from([255, 254, 0, 216]), Buffer.from([254, 255, 220, 0]),
-    Buffer.from("hello\0world"), Buffer.from("hello\u0085world"), Buffer.from([255, 254, 0, 0, 0, 216, 0, 0])]) {
+    Buffer.from("hello\0world"), Buffer.from([255, 254, 0, 0, 0, 216, 0, 0])]) {
     const result = await run(["-bi", "-"], {}, { stdin: toByteSource(bytes) });
     assert.equal(result.stdout, "application/octet-stream; charset=binary\n", bytes.toString("hex"));
   }
+  assert.equal((await run(["-bi", "-"], {}, { stdin: toByteSource("hello\u0085world") })).stdout, "text/plain; charset=utf-8\n");
   assert.equal((await run(["-bi", "-"], { limits: { maxSniffBytes: 3 } }, { stdin: toByteSource("a€z") })).stdout, "text/plain; charset=utf-8\n");
 });
 

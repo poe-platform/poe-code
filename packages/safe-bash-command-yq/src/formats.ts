@@ -26,16 +26,59 @@ async function properties(text: string, work: NativeWork): Promise<Value> {
   const result: { [key: string]: Value } = Object.create(null);
   let offset = 0;
   while (offset < text.length) {
-    const newline = text.indexOf("\n", offset);
-    const end = newline < 0 ? text.length : newline;
-    const line = text.slice(offset, end).trim();
-    offset = end + 1;
-    { const t = work.tick(line.length + 1); if (t) await t; }
-    if (!line || line.startsWith("#") || line.startsWith(";") || line.startsWith("!")) continue;
-    let equal = line.indexOf("=");
-    if (equal < 0) equal = line.indexOf(":");
-    if (equal < 0) throw new MikeError("invalid props entry");
-    const key = line.slice(0, equal).trim();
+    { const t = work.tick(); if (t) await t; }
+    if (" \t\f\r\n".includes(text[offset]!)) { offset++; continue; }
+    if (text[offset] === "#" || text[offset] === "!") {
+      while (offset < text.length && text[offset] !== "\r" && text[offset] !== "\n") {
+        offset++;
+        { const t = work.tick(); if (t) await t; }
+      }
+      continue;
+    }
+    let key = "", value = "";
+    let state: "key" | "separator" | "value" = "key", separator = false;
+    while (offset < text.length) {
+      { const t = work.tick(); if (t) await t; }
+      let char = text[offset++]!;
+      if (char === "\r" || char === "\n") break;
+      if (state === "separator") {
+        if (" \t\f".includes(char)) continue;
+        if (!separator && (char === ":" || char === "=")) { separator = true; continue; }
+        state = "value";
+      }
+      if (state === "key" && " \t\f:=".includes(char)) {
+        state = "separator";
+        separator = char === ":" || char === "=";
+        continue;
+      }
+      if (char === "\\") {
+        if (offset === text.length) throw new MikeError("invalid props entry: premature EOF");
+        char = text[offset++]!;
+        { const t = work.tick(); if (t) await t; }
+        // Only values continue across physical lines; their indentation is ignored.
+        if (state === "value" && (char === "\r" || char === "\n")) {
+          while (offset < text.length && " \t\f".includes(text[offset]!)) {
+            offset++;
+            { const t = work.tick(); if (t) await t; }
+          }
+          continue;
+        }
+        if (char === "u") {
+          const hex = text.slice(offset, offset + 4);
+          if (!/^[\da-fA-F]{4}$/.test(hex)) throw new MikeError("invalid props entry: invalid unicode literal");
+          offset += 4;
+          { const t = work.tick(4); if (t) await t; }
+          const code = parseInt(hex, 16);
+          // Native properties escapes represent individual Unicode scalars.
+          char = code >= 0xd800 && code <= 0xdfff ? "\ufffd" : String.fromCodePoint(code);
+        } else if (char === "n") char = "\n";
+        else if (char === "r") char = "\r";
+        else if (char === "t") char = "\t";
+        else if (char === "f") char = "\f";
+      }
+      if (state === "key") key += char;
+      else value += char;
+    }
     // A path needs a root plus a key and value node for every component.
     // Check its minimum size before materializing any part of that path.
     let depth = 1;
@@ -55,7 +98,7 @@ async function properties(text: string, work: NativeWork): Promise<Value> {
       const component = key.slice(start, dot < 0 ? key.length : dot);
       if (dot < 0) {
         admit(Object.hasOwn(target, component) ? 1 : 2);
-        target[component] = line.slice(equal + 1).trim();
+        target[component] = value;
         break;
       }
       if (!mapping(target[component] ?? null)) {

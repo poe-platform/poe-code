@@ -1,0 +1,197 @@
+[
+  {
+    "name": "plain",
+    "input": "name=alice\ncount=2\nenabled=true\n",
+    "stdout": "{\"name\":\"alice\",\"count\":\"2\",\"enabled\":\"true\"}\n"
+  },
+  {
+    "name": "nested",
+    "input": "server.host=example.test\nserver.port=8080\n",
+    "stdout": "{\"server\":{\"host\":\"example.test\",\"port\":\"8080\"}}\n"
+  },
+  {
+    "name": "colon",
+    "input": "name: alice\ncount: 2\n",
+    "stdout": "{\"name\":\"alice\",\"count\":\"2\"}\n"
+  },
+  {
+    "name": "space",
+    "input": "name alice\ncount 2\n",
+    "stdout": "{\"name\":\"alice\",\"count\":\"2\"}\n"
+  },
+  {
+    "name": "escaped-key",
+    "input": "first\\ name=alice\nkey\\=part=value\n",
+    "stdout": "{\"first name\":\"alice\",\"key=part\":\"value\"}\n"
+  },
+  {
+    "name": "escaped-value",
+    "input": "message=hello\\nworld\\tend\n",
+    "stdout": "{\"message\":\"hello\\nworld\\tend\"}\n"
+  },
+  {
+    "name": "unicode",
+    "input": "name=caf\\u00e9\n",
+    "stdout": "{\"name\":\"café\"}\n"
+  },
+  {
+    "name": "continuation",
+    "input": "message=hello\\\n  world\n",
+    "stdout": "{\"message\":\"helloworld\"}\n"
+  },
+  {
+    "name": "comments",
+    "input": "# heading\n! comment\nname=alice\n",
+    "stdout": "{\"name\":\"alice\"}\n"
+  },
+  {
+    "name": "duplicates",
+    "input": "name=first\nname=last\n",
+    "stdout": "{\"name\":\"last\"}\n"
+  },
+  {
+    "name": "empty",
+    "input": "blank=\n",
+    "stdout": "{\"blank\":\"\"}\n"
+  },
+  {
+    "name": "crlf",
+    "input": "name=alice\r\ncount=2\r\n",
+    "stdout": "{\"name\":\"alice\",\"count\":\"2\"}\n"
+  },
+  {
+    "name": "root-numeric",
+    "input": "0=a\n1=b\n",
+    "stdout": "{\"0\":\"a\",\"1\":\"b\"}\n"
+  },
+  {
+    "name": "literal-dot",
+    "input": "a\\.b=c\n",
+    "stdout": "{\"a\":{\"b\":\"c\"}}\n"
+  },
+  {
+    "name": "space-separator",
+    "input": "name alice\n",
+    "stdout": "{\"name\":\"alice\"}\n"
+  },
+  {
+    "name": "bare-key",
+    "input": "empty\n",
+    "stdout": "{\"empty\":\"\"}\n"
+  },
+  {
+    "name": "leading-value",
+    "input": "a=\\ hello\n",
+    "stdout": "{\"a\":\" hello\"}\n"
+  },
+  {
+    "name": "trailing-value",
+    "input": "a=hello  \n",
+    "stdout": "{\"a\":\"hello  \"}\n"
+  },
+  {
+    "name": "escaped-backslash",
+    "input": "a=C:\\\\folder\\\\file\n",
+    "stdout": "{\"a\":\"C:\\\\folder\\\\file\"}\n"
+  },
+  {
+    "name": "escape-colon",
+    "input": "a\\:b=c\\:d\n",
+    "stdout": "{\"a:b\":\"c:d\"}\n"
+  },
+  {
+    "name": "odd-continuation",
+    "input": "a=first\\\n  second\n",
+    "stdout": "{\"a\":\"firstsecond\"}\n"
+  },
+  {
+    "name": "even-continuation",
+    "input": "a=first\\\\\nb=second\n",
+    "stdout": "{\"a\":\"first\\\\\",\"b\":\"second\"}\n"
+  },
+  {
+    "name": "mixed-separators",
+    "input": " a \t:  b  \ncolon:value=more\n",
+    "stdout": "{\"a\":\"b  \",\"colon\":\"value=more\"}\n"
+  },
+  {
+    "name": "form-feed-separator",
+    "input": "a\fb\n",
+    "stdout": "{\"a\":\"b\"}\n"
+  },
+  {
+    "name": "unknown-escape",
+    "input": "a=\\q\\v\\b\n",
+    "stdout": "{\"a\":\"qvb\"}\n"
+  },
+  {
+    "name": "control-escapes",
+    "input": "a=\\f\\r\\t\\n\n",
+    "stdout": "{\"a\":\"\\f\\r\\t\\n\"}\n"
+  },
+  {
+    "name": "unicode-key",
+    "input": "caf\\u00e9=value\n",
+    "stdout": "{\"café\":\"value\"}\n"
+  },
+  {
+    "name": "unicode-dot",
+    "input": "a\\u002eb=c\n",
+    "stdout": "{\"a\":{\"b\":\"c\"}}\n"
+  },
+  {
+    "name": "unicode-surrogates",
+    "input": "a=\\uD83D\\uDE00\n",
+    "stdout": "{\"a\":\"��\"}\n"
+  },
+  {
+    "name": "unicode-space",
+    "input": "a b=c \n",
+    "stdout": "{\"a b\":\"c \"}\n"
+  },
+  {
+    "name": "comment-continuation",
+    "input": "#ignored\\\n!ignored\\\na=b\\\n#literal\n",
+    "stdout": "{\"a\":\"b#literal\"}\n"
+  },
+  {
+    "name": "semicolon-key",
+    "input": ";key=value\n",
+    "stdout": "{\";key\":\"value\"}\n"
+  },
+  {
+    "name": "three-backslashes",
+    "input": "a=first\\\\\\\n  second\n",
+    "stdout": "{\"a\":\"first\\\\second\"}\n"
+  },
+  {
+    "name": "carriage-return",
+    "input": "a=b\rc=d\r",
+    "stdout": "{\"a\":\"b\",\"c\":\"d\"}\n"
+  },
+  {
+    "name": "crlf-continuation",
+    "input": "a=b\\\r\n  c\r\n",
+    "stdout": "{\"a\":\"b\",\"c\":\"\"}\n"
+  },
+  {
+    "name": "empty-continuation",
+    "input": "a=b\\\n\n  c=d\n",
+    "stdout": "{\"a\":\"b\",\"c\":\"d\"}\n"
+  },
+  {
+    "name": "continued-eof",
+    "input": "a=b\\\n",
+    "stdout": "{\"a\":\"b\"}\n"
+  },
+  {
+    "name": "unterminated-line",
+    "input": "a=b",
+    "stdout": "{\"a\":\"b\"}\n"
+  },
+  {
+    "name": "escaped-key-newline",
+    "input": "a\\\n b=c\n",
+    "stdout": "{\"a\\n\":\"b=c\"}\n"
+  }
+]

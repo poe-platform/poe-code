@@ -117,47 +117,90 @@ test("nproc releases admitted output if encoding fails", async t => {
   assert.equal(releases, 1);
 });
 
-for (const settlement of ["resolve", "reject"] as const) {
-  for (const abortDuringWrite of [false, true]) {
-    test(`nproc aborts promptly and retains borrowed output until sink ${settlement} (reentrant: ${abortDuringWrite})`, async () => {
-      const controller = new AbortController();
-      const reason = new Error("cancelled");
+// Recorded API result: both the ordinary count and --unknown diagnostic used to
+// wait for caller-owned sinks after abort, losing the original cancellation value.
+for (const [stream, args, output] of [
+  ["stdout", [], "4\n"],
+  ["stderr", ["--unknown"], "nproc: unrecognized option '--unknown'\nTry 'nproc --help' for more information.\n"],
+] as const) {
+  for (const settlement of ["resolve", "reject"] as const) {
+    test(`nproc preserves ${stream} backpressure until sink ${settlement}`, async () => {
+      const failure = new Error("sink failed");
       let settle!: () => void;
       const sinkPending = new Promise<void>((resolve, reject) => {
-        settle = settlement === "resolve" ? resolve : () => reject(new Error("late sink failure"));
+        settle = settlement === "resolve" ? resolve : () => reject(failure);
       });
-      let started!: () => void;
-      const writing = new Promise<void>(resolve => { started = resolve; });
-      let live = 0;
-      let releases = 0;
+      let settled = false;
+      let writes = 0;
       const pending = Promise.resolve(createNprocCommand().execute(context({
-        signal: controller.signal,
-        memoryBudget: { reserve(bytes) {
-          live += bytes;
-          return () => { releases++; live -= bytes; };
-        } },
-        stdout: { write(chunk) {
-          assert.equal(live, chunk.byteLength);
-          started();
-          if (abortDuringWrite) controller.abort(reason);
+        args: [...args],
+        [stream]: { write(chunk: Uint8Array) {
+          writes++;
+          assert.equal(new TextDecoder().decode(chunk), output);
           return sinkPending;
         } },
       })));
-      const rejected = assert.rejects(pending, error => error === reason);
-      await writing;
-      controller.abort(reason);
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      void pending.then(() => { settled = true; }, () => { settled = true; });
+      const checked = settlement === "reject"
+        ? assert.rejects(pending, error => error === failure)
+        : pending.then(result => { assert.equal(result.exitCode, stream === "stdout" ? 0 : 1); });
       try {
-        await Promise.race([rejected, new Promise<void>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("abort waited for sink settlement")), 500);
-        })]);
-        assert.equal(live, 2);
-        assert.equal(releases, 0);
-      } finally { clearTimeout(timer); settle(); }
-      await sinkPending.catch(() => {});
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(live, 0);
-      assert.equal(releases, 1);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(writes, 1);
+        assert.equal(settled, false);
+      } finally {
+        settle();
+        await checked;
+      }
     });
+
+    for (const abortDuringWrite of [false, true]) {
+      test(`nproc aborts ${stream} promptly and retains borrowed output until sink ${settlement} (reentrant: ${abortDuringWrite})`, async () => {
+        const controller = new AbortController();
+        const reason = { cancelled: true };
+        let settle!: () => void;
+        const sinkPending = new Promise<void>((resolve, reject) => {
+          settle = settlement === "resolve" ? resolve : () => reject(new Error("late sink failure"));
+        });
+        let started!: () => void;
+        const writing = new Promise<void>(resolve => { started = resolve; });
+        let live = 0;
+        let releases = 0;
+        const pending = Promise.resolve(createNprocCommand().execute(context({
+          args: [...args],
+          signal: controller.signal,
+          memoryBudget: { reserve(bytes) {
+            live += bytes;
+            return () => { releases++; live -= bytes; };
+          } },
+          [stream]: { write(chunk: Uint8Array) {
+            assert.equal(live, chunk.byteLength);
+            assert.equal(new TextDecoder().decode(chunk), output);
+            started();
+            if (abortDuringWrite) controller.abort(reason);
+            return sinkPending;
+          } },
+        })));
+        const rejected = assert.rejects(pending, error => error === reason);
+        await writing;
+        controller.abort(reason);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([rejected, new Promise<void>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("abort waited for sink settlement")), 500);
+          })]);
+          assert.equal(live, Buffer.byteLength(output));
+          assert.equal(releases, 0);
+        } finally {
+          clearTimeout(timer);
+          settle();
+          await sinkPending.catch(() => {});
+          await new Promise(resolve => setImmediate(resolve));
+        }
+        assert.equal(live, 0);
+        assert.equal(releases, 1);
+        await assert.rejects(pending, error => error === reason);
+      });
+    }
   }
 }

@@ -1,6 +1,7 @@
+import type { Alias } from './alias.js';
 import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
 import { readVariable, type Variables } from './variable.js';
-import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, sliceValue, quoteLiteral, type Value } from './value.js';
+import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
@@ -53,7 +54,7 @@ export interface AndOr {
   newline?: true;
   background?: true;
 }
-export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { units: Value[]; offsets: number[]; depth: number } }
+export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -122,7 +123,7 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; disabledBuiltins?: readonly string[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -141,19 +142,82 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     position = offsets.indexOf(inputUnit.offset);
     if (position < 0) throw new SyntaxError('Invalid source input offset');
   }
+  // Alias text has its own lexical addresses. Original source offsets remain
+  // available for events; spelling walks the inserted text without losing bytes.
+  const raw = new Map<number, { value: Value; next: number }>();
+  for (let index = 0; index < source.length; index++) raw.set(offsets[index]!, { value: source[index]!, next: offsets[index + 1]! });
+  const replacements = new Map<number, number>();
+  const locations = new Map<number, number>(inputUnit?.backtick?.locations);
+  const blocked = new Map<number, readonly Value[]>();
+  const following = new Set<number>();
+  let address = offsets.reduce((maximum, offset) => Math.max(maximum, offset), input.length) + 1;
+  let followAlias = false;
+  let aliasBytes = 0;
+  let aliases = inputUnit?.aliases ?? [];
   let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
   function spelling(start: number, end: number): (Value | { script: number; operator?: "<" | ">" })[] {
-    const parts: (Value | { script: number; operator?: "<" | ">" })[] = [];
-    let retained = start;
-    for (let index = start; index < end; index++) {
-      const replacement = printed.get(index);
-      if (!replacement || replacement.end > end) continue;
-      parts.push(sliceValue(input, retained, index), replacement.value);
-      retained = replacement.end; index = retained - 1;
+    const path: number[] = [];
+    for (let index = start; index !== end;) {
+      if (replacements.has(index)) { index = replacements.get(index)!; continue; }
+      const entry = raw.get(index);
+      if (!entry) break;
+      path.push(index); index = entry.next;
     }
-    parts.push(sliceValue(input, retained, end));
+    const positions = new Map(path.map((offset, index) => [offset, index]));
+    positions.set(end, path.length);
+    const parts: (Value | { script: number; operator?: "<" | ">" })[] = [];
+    let text: Value[] = [];
+    for (let index = 0; index < path.length; index++) {
+      const offset = path[index]!, replacement = printed.get(offset);
+      const target = replacement === undefined ? undefined : positions.get(replacement.end);
+      if (replacement && target !== undefined && target > index) {
+        if (text.length) { parts.push(joinValues(text)); text = []; }
+        parts.push(replacement.value); index = target - 1;
+      } else text.push(raw.get(offset)!.value);
+    }
+    if (text.length) parts.push(joinValues(text));
     return parts;
+  }
+  function expandAlias(command: boolean): void {
+    for (;;) {
+      whitespace();
+      if (following.delete(offsets[position]!)) followAlias = true;
+      if (!command && !followAlias || !aliases.length || reference) return;
+      followAlias = false;
+      // Reserved words win over aliases in command position.
+      if (command && ['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'select', 'function', 'coproc', '[[', '!', '{', '}'].some(keyword)) return;
+      let end = position;
+      const name: Value[] = [];
+      while (end < source.length) {
+        const unit = source[end]!;
+        if (typeof unit === 'string' && " \t\r\n;&|<>()".includes(unit)) break;
+        if (unit === '\\' && source[end + 1] === '\n') { end += 2; continue; }
+        if (typeof unit === 'string' && "'\"\\$`".includes(unit)) return;
+        name.push(unit); end++;
+      }
+      if (end === position) return;
+      const value = joinValues(name), origin = offsets[position]!;
+      const parents = blocked.get(origin) ?? [];
+      const alias = aliases.find(entry => equalValues(entry.name, value));
+      if (!alias || parents.some(name => equalValues(name, value))) return;
+      const inserted = units(alias.value);
+      aliasBytes += valueBytes(alias.value).length + 1;
+      if (aliasBytes > 1048576) throw new RangeError('Alias expansion byte limit exceeded');
+      if (parents.length >= (maxSyntaxDepth ?? 128)) throw new RangeError('Syntax depth limit exceeded');
+      const next = offsets[end]!, addresses = inserted.map(() => address++);
+      if (inserted.at(-1) === ' ' || inserted.at(-1) === '\t') following.add(next);
+      for (let index = 0; index < inserted.length; index++) {
+        const offset = addresses[index]!;
+        raw.set(offset, { value: inserted[index]!, next: addresses[index + 1] ?? next });
+        locations.set(offset, locations.get(origin) ?? origin);
+        blocked.set(offset, [...parents, value]);
+      }
+      replacements.set(origin, addresses[0] ?? next);
+      source = [...source.slice(0, position), ...inserted, ...source.slice(end)];
+      offsets = [...offsets.slice(0, position), ...addresses, ...offsets.slice(end)];
+      command = true;
+    }
   }
   function continuation(index: number): void {
     printed.set(offsets[index]!, { end: offsets[index + 2]!, value: '' });
@@ -169,6 +233,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
   function whitespace(): void {
     while (position < source.length) {
+      if (following.delete(offsets[position]!)) followAlias = true;
       if (source[position] === " " || source[position] === "\t" || source[position] === "\r") position++;
       else if (source[position] === "\\" && source[position + 1] === "\n") { continuation(position); position += 2; }
       else if (source[position] === "#") {
@@ -509,7 +574,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position++;
         const substitution = scripts.length;
         if (maxSyntaxDepth !== undefined && depth + 1 > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
-        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0) } });
+        scripts.push({ lists: [], backtick: { units: body, offsets: bodyOffsets, depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), locations: [...locations] } });
         parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
@@ -517,11 +582,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (!here && !arithmetic && quote === undefined && parameterQuote !== true && (token('<(') || token('>('))) {
         const begin = offsets[position]!, operator = character as '<' | '>';
         position += token(operator + '('); plain = false;
+        const captured = { source, offsets, position, aliases }; aliases = [];
         const pending = documents; documents = [];
         let body: number;
         try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
-        finally { documents = pending; }
+        finally { documents = pending; aliases = captured.aliases; }
         if (source[position] !== ')') syntax('Unclosed process substitution');
+        const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
+        if (closing >= 0) scripts[body]!.backtick = {
+          units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
+          depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: [...locations],
+        };
         position++;
         printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
         parts.push({ kind: 'process', script: body, mode: operator === '<' ? 'r' : 'w', quoted: false });
@@ -568,14 +639,21 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             ({ source, position, offsets } = saved);
             scripts.length = scriptCount;
           }
+          const captured = { source, offsets, position, aliases };
+          aliases = [];
           const pending = documents;
           documents = [];
           let body: number;
           try {
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
-          } finally { documents = pending; }
+          } finally { documents = pending; aliases = captured.aliases; }
           if (source[position] !== ")") syntax("Unclosed command substitution");
+          const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
+          if (closing >= 0) scripts[body]!.backtick = {
+            units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
+            depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: inputUnit?.byteLocale ?? false, locations: [...locations],
+          };
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
           parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true });
@@ -776,11 +854,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
   function command(depth: number): Command {
     whitespace();
-    const offset = offsets?.[position] ?? position;
+    expandAlias(true);
+    const offset = locations.get(offsets[position]!) ?? offsets[position]!;
     let negate = false;
     const redirects: Redirection[] = [];
     while (keyword('!')) {
-      negate = !negate; position += keyword('!'); whitespace();
+      negate = !negate; position += keyword('!'); whitespace(); expandAlias(true);
     }
     function redirect(): boolean {
       const combined = Boolean(token('&>'));
@@ -1121,6 +1200,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const words: Word[] = [];
     let assigning = true, declaration = false;
     while (position < source.length && (!(typeof source[position] === 'string' && ";\n&|()".includes(source[position] as string)) || token('&>'))) {
+      expandAlias(assigning);
+      if (position === source.length || typeof source[position] === 'string' && ";\n&|()".includes(source[position] as string) && !token('&>')) break;
       if (!redirect()) {
         if (assigning || declaration) {
           const start = position;
@@ -1273,7 +1354,14 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     scripts.push({ lists });
     whitespace();
     while (source[position] === "\n") { newline(); whitespace(); if (position === source.length) complete = true; }
+    expandAlias(true);
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? token(value) : keyword(value))) {
+      if (source[position] === '\n') {
+        const original = !locations.has(offsets[position]!);
+        newline(); whitespace();
+        if (depth === 0 && inputUnit && !reference && original) { complete = true; break; }
+        expandAlias(true); continue;
+      }
       const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (token('&&') || token('||')) {
         const operator = token('&&') ? '&&' : '||';
@@ -1293,11 +1381,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (source[position] === "&") list.background = true;
       if (source[position] === "\n") {
         newline();
-        if (depth === 0 && inputUnit && !reference) { complete = true; break; }
+        if (depth === 0 && inputUnit && !reference && !locations.has(offsets[position - 1]!)) { complete = true; break; }
       } else position++;
       whitespace();
-      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); complete = true; break; }
+      if (source[position] === '\n' && depth === 0 && inputUnit && !reference && !locations.has(offsets[position]!)) { newline(); complete = true; break; }
       while (source[position] === "\n") { newline(); whitespace(); }
+      expandAlias(true);
     }
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
     if (depth === 0 && inputUnit && !reference) {

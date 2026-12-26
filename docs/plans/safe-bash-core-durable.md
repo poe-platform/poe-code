@@ -8082,3 +8082,36 @@ The full **5,662-test** package suite passed, followed by two additional focused
 cases proving an empty operand can precede a retained assignment in the actual
 `declare` builtin. All **15 focused tests**, lint, both typechecks and build
 passed. Six scenarios passed **173 fresh-process restarts** with snapshot **163**.
+
+### Durable aliases and parse inventories (2026-12-26)
+
+The empty-declaration follow-up reached remote main as **9cc2323c55e688e732014327a4e74fdb17a72f68**.
+Publisher **51914898863** passed on its second attempt, reusing the existing
+revision. Root **51914898894** and Pages **51914898769** passed. Downloaded
+**0.0.232** matched its source and SHA-512, passed 151 installed tests, seven
+background-recovery scenarios and 173 fresh-process restarts.
+
+Failing native-comparison tests established missing aliases and expansion. Alias
+and unalias frames now stop before each mutation or selected listing row. Alias
+state and expand_aliases belong to each shell environment. Input units retain
+the exact alias inventory used by their parser, including incomplete streamed
+source; restore reconstructs the same AST without executing definitions again.
+Lexical insertion preserves original event locations and exact spelling bytes,
+including nested syntax, trailing-blank chaining, cycle suppression, multiline
+aliases and substitutions inside alias text. Expansion uses a bounded iterative
+loop. Type and command lookup respect alias precedence and expansion settings.
+
+Functions retain parse-time aliases, while command and process substitutions
+resolve aliases when they execute. Native comparisons confirmed both substitution
+forms. Their deferred sources preserve the original parsing locale. Tests cover
+literal function listings, alias changes between repeated evals, child-scope
+isolation, selected listing rows through signals, raw bytes, malformed snapshots,
+and bounded streaming pipes with both normal draining and early reader exit.
+Snapshot format is **164**.
+
+The full **5,796-test** package suite passed. Seven scenarios passed **303 fresh
+process restarts** before the process-substitution follow-up; final checks and
+expanded recovery verification are in progress. The package remains isolated
+from Safe Bash and root workspaces. The 96-hour goal remains active through at
+least **2026-12-28 04:51:24 UTC**; this is one completed compatibility slice, not a
+claim of complete Bash compatibility.

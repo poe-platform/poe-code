@@ -67,7 +67,7 @@ test('shopt filters supported option listings without changing values and reject
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const fixtures = [
     { source: 'shopt -s', output: 'globskipdots   \ton\npatsub_replacement\ton\n', status: 0 },
-    { source: 'shopt -pu', output: 'shopt -u dotglob\nshopt -u execfail\nshopt -u extglob\nshopt -u failglob\nshopt -u globstar\nshopt -u inherit_errexit\nshopt -u lastpipe\nshopt -u nocaseglob\nshopt -u nocasematch\nshopt -u nullglob\nshopt -u varredir_close\n', status: 0 },
+    { source: 'shopt -pu', output: 'shopt -u dotglob\nshopt -u execfail\nshopt -u expand_aliases\nshopt -u extglob\nshopt -u failglob\nshopt -u globstar\nshopt -u inherit_errexit\nshopt -u lastpipe\nshopt -u nocaseglob\nshopt -u nocasematch\nshopt -u nullglob\nshopt -u varredir_close\n', status: 0 },
     { source: 'shopt -s nocasematch; shopt -ps', output: 'shopt -s globskipdots\nshopt -s nocasematch\nshopt -s patsub_replacement\n', status: 0 },
     { source: 'shopt -q', output: '', status: 0 },
     { source: 'shopt -z', output: '', status: 2, diagnostic: 'invalid option' },

@@ -2787,7 +2787,7 @@ fn parse_rx_branches(
                         'B' if rg || yq => RxAtom::WordBoundary(true),
                         '<' => RxAtom::WordStart,
                         '>' => RxAtom::WordEnd,
-                        'n' if !allow_newline => {
+                        'n' if !allow_newline && !(grep && mode.pcre) => {
                             return Err(
                                 "unsupported ERE '\\n' escape without --multiline (-U)".into()
                             );
@@ -3046,7 +3046,7 @@ fn parse_rx_branches(
                     if yq && let Some(value) = yq_escape(esc, &chars, idx, true, re2)? {
                         return Ok(value);
                     }
-                    if esc == 'n' && !allow_newline {
+                    if esc == 'n' && !allow_newline && !(grep && mode.pcre) {
                         return Err("unsupported ERE '\\n' escape without --multiline (-U)".into());
                     }
                     Ok(match esc {

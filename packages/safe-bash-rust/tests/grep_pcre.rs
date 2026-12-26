@@ -82,7 +82,11 @@ fn native_pcre_selection_preserves_default_and_literal_modes() {
 
 #[test]
 fn native_pcre_matching_respects_work_limits() {
-    for command in ["grep -P", "rg -P"] {
+    for (command, pattern) in [
+        ("grep -P", "(?<=a)b"),
+        ("rg -P", "(?<=a)b"),
+        ("grep -P", r"ab\n?"),
+    ] {
         let mut shell = Shell::new(
             Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
@@ -95,7 +99,7 @@ fn native_pcre_matching_respects_work_limits() {
             ..Default::default()
         });
         let result = shell.exec_with_options(
-            &format!("{command} -o '(?<=a)b'"),
+            &format!("{command} -o '{pattern}'"),
             ExecOptions {
                 stdin: Some("ab ".repeat(100)),
                 ..Default::default()
@@ -110,5 +114,43 @@ fn native_pcre_matching_respects_work_limits() {
             }
         };
         assert!(error.contains("maxLoopIterations"), "{command}: {error}");
+    }
+}
+
+#[test]
+fn native_grep_pcre_newlines_match_within_records() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    // GNU grep accepts newline escapes but searches one record at a time.
+    for (flags, pattern, input, stdout, status) in [
+        ("", r"a\n", "a\nb\n", "", 1),
+        ("", r"a\nb", "a\nb\n", "", 1),
+        ("", r"a[\n]b", "a\nb\n", "", 1),
+        ("", r"a\n|b", "a\nb\n", "b\n", 0),
+        ("", r"a\n?", "a\nb\n", "a\n", 0),
+        ("", r"a\tb", "a\tb\n", "a\tb\n", 0),
+        ("-z", r"a\n", "a\nb\0", "a\nb\0", 0),
+        ("-zo", r"a\nb", "a\nb\0", "a\nb\0", 0),
+        ("-z", r"a[\n]b", "a\nb\0", "a\nb\0", 0),
+    ] {
+        let script = format!("grep -P {flags} '{pattern}'");
+        let result = shell
+            .exec_with_options(
+                &script,
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, status, "{script}: {result:?}");
+        assert_eq!(result.stdout.as_bytes(), stdout.as_bytes(), "{script}");
+        assert_eq!(result.stderr, "", "{script}");
+        assert!(!result.used_typescript_bridge, "{script}");
     }
 }

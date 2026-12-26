@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import reference from "./fixtures/backup-reference.json" with { type: "json" };
 import longVolumeReference from "./fixtures/long-volume-reference.json" with { type: "json" };
+import zeroOffsetVolumeReference from "./fixtures/zero-offset-volume-reference.json" with { type: "json" };
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { isFsError, linkFusePath, symlinkFusePath, mkdirFusePath, readFuseFile, removeFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, linkFusePath, symlinkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand, type TarLimits } from "./index.js";
 
@@ -160,6 +162,50 @@ test("multivolume archives continue a file across explicitly named volumes", asy
     assert.match(missing.stderr, /volume|truncated/);
   } finally { await fs.destroy(); }
 });
+
+for (const fixture of zeroOffsetVolumeReference.cases) for (const operation of ["t", "x"]) {
+  test(`recorded GNU volumes ${operation} a ${fixture.size}-byte file and its following member`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      for (const [index, volume] of fixture.volumes.entries()) await writeFuseFile(fs, `/v${index}`, gunzipSync(Buffer.from(volume, "base64")));
+      await mkdirFusePath(fs, "/dest");
+      const volumes = fixture.volumes.flatMap((_, index) => ["-f", `v${index}`]);
+      assert.deepEqual(await run(fs, [`-${operation}M`, "-b", "1", ...volumes, "-C", "dest"]),
+        { exitCode: 0, stdout: operation === "t" ? "data\nafter\n" : "", stderr: "" });
+      if (operation === "x") {
+        assert.deepEqual((await readFuseDirectory(fs, "/dest")).map(entry => Buffer.from(entry.name).toString()).sort(), ["after", "data"]);
+        for (const [name, expected] of Object.entries(fixture.files)) {
+          const bytes = await readFuseFile(fs, `/dest/${name}`);
+          assert.deepEqual({ size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }, expected);
+        }
+        const after = await statFusePath(fs, "/dest/after");
+        assert.equal(after.mode! & 0o7777, 0o664);
+        assert.equal(after.mtimeNs, 1798225700_000_000_000n);
+      }
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const invalid of ["offset", "checksum", "member limit"]) {
+  test(`zero-offset GNU volume markers retain ${invalid} validation`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const fixture = zeroOffsetVolumeReference.cases.find(fixture => fixture.size === 1536)!;
+      const volumes = fixture.volumes.map(volume => gunzipSync(Buffer.from(volume, "base64")));
+      const marker = volumes[1]!.subarray(0, 512);
+      if (invalid === "offset") {
+        marker[379] = 49;
+        marker.fill(32, 148, 156);
+        marker.set(Buffer.from(`${marker.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `), 148);
+      } else if (invalid === "checksum") marker[0] = 0;
+      for (const [index, volume] of volumes.entries()) await writeFuseFile(fs, `/v${index}`, volume);
+      const result = await run(fs, ["-tM", ...volumes.flatMap((_, index) => ["-f", `v${index}`])], invalid === "member limit" ? { maxMembers: 2 } : {});
+      assert.equal(result.exitCode, 2);
+      assert.match(result.stderr, invalid === "offset" ? /continuation does not match/ : invalid === "checksum" ? /checksum mismatch/ : /member\/header limit/);
+      assert.equal(result.stdout, "data\n");
+    } finally { await fs.destroy(); }
+  });
+}
 
 for (const length of [99, 100, 101, 121]) for (const size of [17, 4097]) {
   test(`multivolume ${length}-byte names with ${size}-byte payloads use GNU continuation names`, async () => {

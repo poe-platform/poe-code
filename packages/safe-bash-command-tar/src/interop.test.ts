@@ -104,7 +104,8 @@ for (const [label, fields, diagnostic] of [
 ] as const) test(`tar rejects sparse ${label} before replacing an existing file`, async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    const values = { "GNU.sparse.size": "12", "GNU.sparse.numblocks": "2", "GNU.sparse.map": "2,2,8,1", ...fields };
+    const values: Record<string, string> = { "GNU.sparse.size": "12", "GNU.sparse.numblocks": "2", "GNU.sparse.map": "2,2,8,1" };
+    Object.assign(values, fields);
     const metadata = Buffer.concat(Object.entries(values).map(([key, value]) => paxRecord(key, value)));
     const entry = { name: "sparse", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 };
     await writeFuseFile(fs, "/archive", Buffer.concat([

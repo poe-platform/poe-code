@@ -494,7 +494,8 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       const adoption = promiseAdoptions.get(value);
       const bridge = adoption === undefined ? undefined : promiseAdoptionBridges.get(adoption);
       if (continuation.state.settled && (bridge === undefined || bridge.settled || bridge.owner !== value ||
-          continuation.resolution?.status !== "fulfilled" || continuation.resolution.value !== bridge.source)) return undefined;
+          continuation.resolution?.status !== "fulfilled" || continuation.resolution.value !== bridge.source))
+        throw new SnapshotNotReadyError("Cannot snapshot promise resolution awaiting settlement.");
       return {kind: "pending-promise",
         ...(asyncFunctionResultOwners.has(value) ? {asyncOwner: encode(asyncFunctionResultOwners.get(value))} : {}),
         ...(continuation.state.settled ? {adoption: encode(adoption)} : {}),

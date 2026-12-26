@@ -910,6 +910,7 @@ function resolveSandboxValueNow(
   options: PromiseResolutionOptions
 ): Promise<SandboxValue> {
   if (isPromiseLike(value)) {
+    if (options.self !== undefined) unrepresentedPromiseContinuations.add(options.self);
     return Promise.resolve(value).then(
       (resolved) => resolveSandboxValueNow(resolved, options),
       (reason: SandboxValue) => Promise.reject(budgetIfNeeded(reason, options.budget))
@@ -1287,6 +1288,7 @@ function resolvePromiseResult(
   context?: SandboxCallContext
 ): Promise<SandboxValue> {
   if (isPromiseLike(result)) {
+    if (self !== undefined) unrepresentedPromiseContinuations.add(self);
     return Promise.resolve(result).then((resolved) => resolvePromiseResult(resolved, budget, self, context));
   }
   if (isSelfResolution(result, self)) {

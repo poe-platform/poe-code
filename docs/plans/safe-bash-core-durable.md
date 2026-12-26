@@ -10067,3 +10067,58 @@ finishes. Lint/typechecks are finishing after correcting the version literal.
 The native mixed-array audit also found Bash 5.2 crashes when both flags convert
 an existing scalar; preserve a deterministic safe outcome and explicitly mark
 those crash fixtures instead of treating native memory corruption as a spec.
+
+
+Declaration options pass lint, both typechecks and **159 source cases / 2,850
+fresh-process restarts**. Local commit `a7aad5e86d8be` is being delivered.
+Prefix retention **0.0.289** passed **100 installed cases / 1,955 restarts**; its
+consumer was removed. Capitalization **0.0.290** completed all CI/publication/Pages
+and its downloaded artifact matches source/hash and passes installed tests plus
+seven background recovery scenarios. Its 72-case installed sweep is running.
+
+Mixed array declarations reproduced failures before implementation. Format
+**214** retains the independent indexed flag and associative type selection.
+Normal defined native outcomes and explicit deterministic alternatives for native
+SIGSEGV cases pass **548 focused checks** with the option-error tests. Native
+nameref cases also crash when the corrupted target is inspected; the durable
+core retains its old value in a valid associative array and returns a diagnostic.
+Further scopes, signal recovery, snapshot validation and full checks are pending.
+
+Declaration options are verified on remote main as
+`4abfe74b6e55d7498f146a98ee923126a8a316c3`; publisher **52006995922**,
+root CI **52006996005**, Pages **52006995897** are running.
+Capitalization **0.0.290** passed **72 installed cases / 1,313 process restarts**;
+its consumer was removed.
+
+Mixed array declarations passed **15,057 full-suite tests**, then **1,051 focused
+checks** after correcting the readonly append diagnostic. Three additional
+snapshot/signal recovery tests pass. Lint, both typechecks and build pass. The
+**162-case fresh-process source sweep** is running against format-214 dist; do
+not rebuild until it finishes. Native readonly scalar declarations prefer indexed
+arrays when both flags are given; compound assignment expansion selects associative
+arrays and remains committed before the builtin runs. Snapshot selection retains
+both independent flags and rejects forged choices.
+
+
+Mixed array recovery review exposed a selected-error bug: a handler could change
+the variable type after `before-array-error`, changing the later diagnostic.
+A failing recovery test now retains the original conversion type in the array
+frame, including tamper checks. Final source passes **15,065 full-suite tests**,
+lint and both typechecks. The earlier 162-case sweep uses pre-fix dist; final
+build and a **163-case** sweep including this interruption are required.
+
+Declaration options **0.0.291** completed publisher and Pages. Its downloaded
+artifact matches source/hash and passes installed tests and seven background
+scenarios; the 159-case installed sweep is running. Root CI **52006996005** is
+still pending with no jobs allocated.
+
+Next: declaration help reproduced **27 failures / 40 tests**. `declare/typeset`
+and `local` should emit help on stdout and return 2; `local --help` bypasses the
+function-scope check only when it is the first argument. Later help is scanned
+only after earlier valid flags and before operands. The separate regression file
+is in `out/durable-declaration-help.test.ts` until the array fix is committed.
+
+Final mixed-array build passes and the **163-case source sweep** is running in
+three partitions against final format-214 dist. Keep that dist unchanged until
+the sweep ends. Source, tests, README and plan are ready for the atomic array
+commit; the separate declaration-help baseline remains outside its scope.

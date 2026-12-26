@@ -4717,8 +4717,59 @@ pub fn execute_git_cli_with_input(
             let mut max_count: Option<usize> = None;
             let mut sort_keys = Vec::new();
             let mut patterns: Vec<&str> = Vec::new();
+            let mut points_at = std::collections::HashSet::new();
+            let mut contains = std::collections::HashSet::new();
+            let mut no_contains = std::collections::HashSet::new();
+            let mut merged = std::collections::HashSet::new();
+            let mut no_merged = std::collections::HashSet::new();
             let mut i = 0;
             while i < sub_args.len() {
+                let arg = sub_args[i];
+                let (option, value) = arg.split_once('=').map_or((arg, None), |(name, value)| (name, Some(value)));
+                if matches!(option, "--points-at" | "--contains" | "--no-contains" | "--merged" | "--no-merged") {
+                    let rev = if let Some(value) = value {
+                        value
+                    } else if i + 1 < sub_args.len() && !sub_args[i + 1].starts_with('-') {
+                        i += 1;
+                        sub_args[i]
+                    } else if option == "--points-at" {
+                        return CliResult::err(129, "error: option `points-at' requires a value\n");
+                    } else {
+                        "HEAD"
+                    };
+                    if option == "--points-at" {
+                        match crate::cli_history::resolve(fs, &gitdir, rev) {
+                            Ok(oid) => { points_at.insert(oid); }
+                            Err(_) => return CliResult::err(129, format!("error: malformed object name '{rev}'\n")),
+                        }
+                    } else {
+                        let is_merged = matches!(option, "--merged" | "--no-merged");
+                        let oid = match crate::cli_history::resolve_commit(fs, &gitdir, rev) {
+                            Ok(oid) => oid,
+                            Err(_) => return if is_merged {
+                                CliResult::err(128, format!("fatal: malformed object name {rev}\n"))
+                            } else {
+                                CliResult::err(129, format!("error: malformed object name {rev}\n"))
+                            },
+                        };
+                        let selected = match option {
+                            "--contains" => &mut contains,
+                            "--no-contains" => &mut no_contains,
+                            "--merged" => &mut merged,
+                            _ => &mut no_merged,
+                        };
+                        if is_merged {
+                            match crate::commands::plumbing::log(fs, &gitdir, Some(&oid), None, None, None, false, false) {
+                                Ok(history) => selected.extend(history.into_iter().map(|commit| commit.oid)),
+                                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                            }
+                        } else {
+                            selected.insert(oid);
+                        }
+                    }
+                    i += 1;
+                    continue;
+                }
                 if let Some(f) = sub_args[i].strip_prefix("--format=") {
                     fmt_str = Some(f);
                     i += 1;
@@ -4766,6 +4817,8 @@ pub fn execute_git_cli_with_input(
             }
             let mut out = Vec::new();
             let mut emitted = 0usize;
+            let ancestry_filter = !contains.is_empty() || !no_contains.is_empty() || !merged.is_empty() || !no_merged.is_empty();
+            let mut contains_matches = std::collections::HashMap::new();
             for full_ref in all_refs {
                 if !patterns.is_empty() && !patterns.iter().any(|p| full_ref == *p || full_ref.starts_with(&format!("{p}/")) || glob::Pattern::new(p).is_ok_and(|pattern| pattern.matches_with(&full_ref, glob::MatchOptions { require_literal_separator: true, ..Default::default() }))) {
                     continue;
@@ -4773,6 +4826,34 @@ pub fn execute_git_cli_with_input(
                 let Ok(oid) = resolve_ref(fs, &gitdir, &full_ref, None) else {
                     continue;
                 };
+                if !points_at.is_empty() && !points_at.contains(&oid)
+                    && !crate::read_tag(fs, &gitdir, &oid).is_ok_and(|tag| points_at.contains(&tag.tag.object))
+                {
+                    continue;
+                }
+                if ancestry_filter {
+                    let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, &oid) else {
+                        continue;
+                    };
+                    if (!merged.is_empty() && !merged.contains(&commit_oid)) || no_merged.contains(&commit_oid) {
+                        continue;
+                    }
+                    if !contains.is_empty() || !no_contains.is_empty() {
+                        let matches = if let Some(&matches) = contains_matches.get(&commit_oid) {
+                            matches
+                        } else {
+                            let history = match crate::commands::plumbing::log(fs, &gitdir, Some(&commit_oid), None, None, None, false, false) {
+                                Ok(history) => history,
+                                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                            };
+                            let matches = (contains.is_empty() || history.iter().any(|c| contains.contains(&c.oid)))
+                                && !history.iter().any(|c| no_contains.contains(&c.oid));
+                            contains_matches.insert(commit_oid, matches);
+                            matches
+                        };
+                        if !matches { continue; }
+                    }
+                }
                 if let Some(parts) = &format {
                     if let Err(e) = crate::cli_refs::format_ref(fs, &gitdir, &full_ref, &oid, parts, &mut out) {
                         return CliResult::err(128, format!("fatal: {}\n", e.message));
@@ -4783,7 +4864,7 @@ pub fn execute_git_cli_with_input(
                 }
                 emitted += 1;
                 if let Some(limit) = max_count
-                    && emitted >= limit
+                    && limit > 0 && emitted >= limit
                 {
                     break;
                 }

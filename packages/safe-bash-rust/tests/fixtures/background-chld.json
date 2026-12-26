@@ -1,0 +1,26 @@
+{
+  "reference": "GNU Bash 5.3.0(1), SHA256 e377747a91bd353a4d38bfc221f5217d56748cf12e2f2ec8bba7f133788f0ee7",
+  "cases": [
+    {
+      "name": "one completed child",
+      "script": "n=0; trap 'n=$((n+1))' CHLD; ( sleep 0.02; exit 0 ) & p=$!; wait \"$p\"; trap - CHLD; printf \"%s\\n\" \"$n\"",
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "handler status and saved wait status",
+      "script": "trap 'printf \"trap:%s:\" \"$?\"' CHLD; (sleep 0.02; exit 7) & p=$!; wait \"$p\"; printf \"wait:%s\\n\" \"$?\"",
+      "exitCode": 0,
+      "stdout": "trap:0:wait:7\n",
+      "stderr": ""
+    },
+    {
+      "name": "two completed children",
+      "script": "n=0; trap 'n=$((n+1))' CHLD; (sleep 0.01; exit 0) & a=$!; (sleep 0.04; exit 0) & b=$!; wait \"$a\"; wait \"$b\"; trap - CHLD; printf \"%s\\n\" \"$n\"",
+      "exitCode": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    }
+  ]
+}

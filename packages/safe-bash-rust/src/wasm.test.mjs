@@ -56,6 +56,7 @@ import "./date-local-time.wasm.test.mjs";
 import "./audio-compat.wasm.test.mjs";
 import "./video-memory.wasm.test.mjs";
 import "./background-execution.wasm.test.mjs";
+import "./background-chld.wasm.test.mjs";
 import "./disown-wait.wasm.test.mjs";
 import "./conditional-profiles.wasm.test.mjs";
 import "./apply-patch-offsets.wasm.test.mjs";

@@ -1055,6 +1055,7 @@ impl Drop for BackgroundJob {
 
 pub struct EvalState<'a> {
     background_jobs: BTreeMap<u32, BackgroundJob>,
+    pending_chld: usize,
     background_stdout: Option<Rc<RefCell<String>>>,
     background_stderr: Option<Rc<RefCell<String>>>,
     background_inputs: Vec<InputCursor>,
@@ -1302,6 +1303,7 @@ impl<'a> EvalState<'a> {
             forwarded_output: Rc::default(),
             pending_forwarded: (0, 0),
             background_jobs: BTreeMap::new(),
+            pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
             background_inputs: Vec::new(),
@@ -1475,6 +1477,7 @@ impl<'a> EvalState<'a> {
             forwarded_output: self.forwarded_output.clone(),
             pending_forwarded: (0, 0),
             background_jobs: BTreeMap::new(),
+            pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
             background_inputs: Vec::new(),
@@ -2154,6 +2157,7 @@ impl<'a> EvalState<'a> {
             for pid in self.background_jobs.keys().copied().collect::<Vec<_>>() {
                 self.collect_background(pid, false)?;
             }
+            self.fire_chld_traps()?;
             let (pending_out, pending_err) = self.take_pending_output()?;
             stdout.push_str(&pending_out);
             stderr.push_str(&pending_err);
@@ -7171,6 +7175,7 @@ impl<'a> EvalState<'a> {
                     forwarded_output: self.forwarded_output.clone(),
                     pending_forwarded: (0, 0),
                     background_jobs: BTreeMap::new(),
+                    pending_chld: 0,
             background_stdout: None,
             background_stderr: None,
             background_inputs: Vec::new(),
@@ -14871,6 +14876,32 @@ impl<'a> EvalState<'a> {
             }
             Err(error) => return Err(error),
         }
+        self.pending_chld += 1;
+        self.fire_chld_traps()
+    }
+
+    fn fire_chld_traps(&mut self) -> Result<(), EvalError> {
+        if self.in_trap {
+            return Ok(());
+        }
+        while self.pending_chld > 0 {
+            self.pending_chld -= 1;
+            let Some(handler) = self.traps.get("SIGCHLD").filter(|handler| !handler.is_empty()).cloned() else {
+                continue;
+            };
+            // A handler may collect another child. Queue that notification until
+            // this action returns, preserving the interrupted command's status.
+            let saved_exit = self.last_exit;
+            self.in_trap = true;
+            let result = self.eval_script_units(&handler, &mut String::new());
+            self.in_trap = false;
+            self.last_exit = saved_exit;
+            let out = result?;
+            self.pending_forwarded.0 += stream_byte_len(&out.stdout);
+            self.pending_forwarded.1 += stream_byte_len(&out.stderr);
+            self.pending_stdout.push_str(&out.stdout);
+            self.pending_stderr.push_str(&out.stderr);
+        }
         Ok(())
     }
 
@@ -14878,6 +14909,7 @@ impl<'a> EvalState<'a> {
         for pid in self.background_jobs.keys().copied().collect::<Vec<_>>() {
             self.collect_background(pid, true)?;
         }
+        self.fire_chld_traps()?;
         if let Some(cursor) = self.fd_table.get(&0).and_then(FdTarget::cursor)
             && self.background_inputs.iter().any(|input| Rc::ptr_eq(input, cursor)) {
             stdin.clone_from(&cursor.borrow());

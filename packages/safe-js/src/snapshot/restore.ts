@@ -80,7 +80,7 @@ import { SnapshotMismatchError } from "../restore.js";
 import { createCoercionContext, evaluateNode, Scope, setSandboxProperty } from "../interp/interpreter.js";
 import { getGuestFunctionProperties, getGuestFunctionProperty, getSandboxDataProperty, materializeFunctionProperties, registerGuestClosure, releaseObjectPrototype, setSandboxPrototype } from "../interp/object-model.js";
 import { functionSources } from "../parse/function-source.js";
-import { wrapCallerInjectedBindings, type CallerInjectedBinding } from "../interp/host-bridge.js";
+import { wrapCallerInjectedBindings, type CallerInjectedBinding, type RealmBridge } from "../interp/host-bridge.js";
 import { restoreSandboxCollectionIterator } from "../interp/collection-iterator.js";
 import { restoreSandboxArrayIterator } from "../interp/array-iterator.js";
 import { restoreSandboxStringIterator } from "../interp/string-iterator.js";
@@ -196,6 +196,7 @@ import type {
 type SnapshotId = RuntimeScopeFrame["id"];
 
 export type RestoreOptions = {
+  realm?: RealmBridge;
   hostBindings?: SerializedSnapshotValue;
   jobs?: SandboxJobQueue;
   globals?: Pick<Parameters<typeof createBuiltinBindings>[0], "sink" | "random" | "clock">;
@@ -335,7 +336,7 @@ export function restore(
       resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],
-      moduleFunctions: createModuleEnvironment(options.modules, {budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls}),
+      moduleFunctions: createModuleEnvironment(options.modules, {budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm}),
       promiseReactionRecords: new Map(),
       constructionEnvironments: new Map(),
       thenableBridges: new Map(),
@@ -356,7 +357,8 @@ export function restore(
       moduleBindings: restoreModuleBindings(snapshot.moduleBindings, options.modules, {
         budget,
         compileOwner: operation.owner,
-        signal: options.signal
+        signal: options.signal,
+        realm: options.realm
       }),
       nodeById,
       dynamicSources,
@@ -376,7 +378,7 @@ export function restore(
     for (const scope of state.guestScopes.values()) {
       if (scope.moduleEnvironment !== undefined) {
         scope.moduleEnvironment = createModuleEnvironment(options.modules,{
-          budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls
+          budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls,realm:options.realm
         },scope.moduleEnvironment);
       }
     }
@@ -2471,7 +2473,7 @@ function restorePromiseValue(
 function restoreModuleBindings(
   moduleBindings: SerializedSnapshot["moduleBindings"],
   modules: ModuleRegistry | undefined,
-  options: { budget: Budget; compileOwner?: CompileOwner; signal?: AbortSignal }
+  options: { budget: Budget; compileOwner?: CompileOwner; signal?: AbortSignal; realm?: RealmBridge }
 ): Record<string, SandboxValue> {
   const bindings = Object.create(null) as Record<string, SandboxValue>;
   const registry = normalizeModuleRegistry(modules);

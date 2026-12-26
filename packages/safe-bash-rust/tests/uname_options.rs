@@ -55,6 +55,14 @@ fn unknown_ambiguous_and_literal_arguments_keep_their_diagnostics() {
         ("--missing=", "unrecognized option '--missing='"),
         ("--=x", "unrecognized option '--=x'"),
         (
+            "--ker",
+            "option '--ker' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'",
+        ),
+        (
+            "--h",
+            "option '--h' is ambiguous; possibilities: '--hardware-platform' '--help'",
+        ),
+        (
             "--ker=x",
             "option '--ker=x' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'",
         ),
@@ -104,6 +112,12 @@ fn unique_prefixes_preserve_virtual_identity_and_information_options() {
         ("--o", "os\n"),
         ("--s", "Kernel\n"),
         ("--r", "release\n"),
+        ("--sysname", "Kernel\n"),
+        ("--release", "release\n"),
+        (
+            "-a",
+            "Kernel node release version machine processor hardware os\n",
+        ),
         (
             "-snrvmpio",
             "Kernel node release version machine processor hardware os\n",
@@ -127,6 +141,109 @@ fn unique_prefixes_preserve_virtual_identity_and_information_options() {
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout, expected.stdout);
         assert_eq!(result.stderr, "");
+    }
+}
+
+#[test]
+fn all_omits_exactly_unknown_processor_and_hardware_even_when_explicit() {
+    // Compact GNU coreutils 9.7 expectations with a supplied virtual identity.
+    let profile = "UNAME_S=Kernel UNAME_N=node UNAME_R=release UNAME_V='version text' UNAME_M=machine UNAME_O=os";
+    for (processor, hardware, expected) in [
+        (
+            "unknown",
+            "unknown",
+            "Kernel node release version text machine os\n",
+        ),
+        (
+            "processor",
+            "unknown",
+            "Kernel node release version text machine processor os\n",
+        ),
+        (
+            "unknown",
+            "hardware",
+            "Kernel node release version text machine hardware os\n",
+        ),
+        (
+            "processor",
+            "hardware",
+            "Kernel node release version text machine processor hardware os\n",
+        ),
+        (
+            "Unknown",
+            "unknown ",
+            "Kernel node release version text machine Unknown unknown  os\n",
+        ),
+        ("", "", "Kernel node release version text machine   os\n"),
+    ] {
+        for options in [
+            "-a",
+            "-ap",
+            "-ai",
+            "-api",
+            "-aip",
+            "-pai",
+            "-pia",
+            "-iap",
+            "-ipa",
+            "-p -a -i",
+            "-i -a -p",
+            "-pi -a",
+            "-a -pi",
+            "--all --processor --hardware-platform",
+            "--hardware-platform --processor --all",
+            "--processor --all --hardware-platform",
+        ] {
+            let command =
+                format!("{profile} UNAME_P='{processor}' UNAME_I='{hardware}' uname {options}");
+            let result = shell().exec(&command).unwrap();
+            assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+            assert_eq!(result.stdout, expected, "{command}");
+            assert_eq!(result.stderr, "", "{command}");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
+fn explicit_fields_without_all_preserve_unknown_and_canonical_order() {
+    let profile = "UNAME_S=Kernel UNAME_P=unknown UNAME_I=unknown UNAME_O=os";
+    for (options, expected) in [
+        ("-p", "unknown\n"),
+        ("-i", "unknown\n"),
+        ("-pi", "unknown unknown\n"),
+        ("-ip", "unknown unknown\n"),
+        ("--hardware-platform --processor", "unknown unknown\n"),
+        ("-oips", "Kernel unknown unknown os\n"),
+    ] {
+        let result = shell().exec(&format!("{profile} uname {options}")).unwrap();
+        assert_eq!(result.exit_code, 0, "{options}: {result:?}");
+        assert_eq!(result.stdout, expected, "{options}");
+        assert_eq!(result.stderr, "", "{options}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn all_with_explicit_fields_obeys_output_budget_after_omission() {
+    let command = "UNAME_S=K UNAME_N=N UNAME_R=R UNAME_V=V UNAME_M=M UNAME_P=unknown UNAME_I=unknown UNAME_O=O uname -api";
+    let expected = "K N R V M O\n";
+    for max_output_bytes in [expected.len(), expected.len() - 1] {
+        let mut shell = shell();
+        shell.set_limits(ShellLimits {
+            max_output_bytes,
+            ..Default::default()
+        });
+        let result = shell.exec(command);
+        if max_output_bytes == expected.len() {
+            let result = result.unwrap();
+            assert_eq!(result.exit_code, 0);
+            assert_eq!(result.stdout, expected);
+            assert_eq!(result.stderr, "");
+            assert!(!result.used_typescript_bridge);
+        } else {
+            assert!(result.unwrap_err().contains("maxOutputBytes"));
+        }
     }
 }
 

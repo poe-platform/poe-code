@@ -14195,10 +14195,10 @@ fn cmd_uname(
     if show_all || show_m {
         parts.push(machine);
     }
-    if show_p || (show_all && processor != "unknown") {
+    if (show_all || show_p) && (!show_all || processor != "unknown") {
         parts.push(processor);
     }
-    if show_i || (show_all && hw_platform != "unknown") {
+    if (show_all || show_i) && (!show_all || hw_platform != "unknown") {
         parts.push(hw_platform);
     }
     if show_all || show_o {

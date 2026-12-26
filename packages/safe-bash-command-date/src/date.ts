@@ -1,7 +1,7 @@
 import { parseFormattedDate } from "./input-format.js";
 import { adjustDate, isEpochSeconds, type DateAdjustment, parseAdjustment } from "./adjustments.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { FsError, statFusePath } from "safe-bash-contracts";
+import { FsError, getCommandArguments, shellValueByteLength, shellValueByteSlice, statFusePath } from "safe-bash-contracts";
 import { input as fileInput, lines, pathOf } from "safe-bash-io-engine/internal";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { TimeZone, boundedInstant, millisecondsInstant, parseDate } from "safe-bash-calendar-engine/time-env/calendar";
@@ -19,6 +19,7 @@ interface DateArguments {
   readonly epochReference?: boolean;
   readonly adjustments?: readonly DateAdjustment[];
   readonly format: string | undefined;
+  readonly formatIndex?: number;
   readonly rfcEmail?: boolean;
   readonly informational?: "help" | "version";
 }
@@ -33,7 +34,8 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean, checkB
   let input: string | undefined, reference: string | undefined, format: string | undefined, style: string | undefined;
   let utc = false, ended = false, rfcEmail = false, noSet = false, debug = false, resolution = false;
   let shortFile: string | undefined, hasLongFile = false;
-  const operands: string[] = [];
+  const operands: number[] = [];
+  let formatIndex: number | undefined;
   let file: string | undefined;
   let epochReference = false;
   const adjustments: DateAdjustment[] = [];
@@ -114,21 +116,24 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean, checkB
       }
     } else {
       if (posixlyCorrect) ended = true;
-      operands.push(argument);
+      operands.push(index);
     }
   }
   const inputFormat = noSet ? shortFile : undefined;
   if (inputFormat !== undefined) {
     if (input !== undefined || reference !== undefined || hasLongFile) throw new CommandFailure("BSD input format, --date, --reference and --file are mutually exclusive");
     file = undefined;
-    input = operands.shift();
+    const inputIndex = operands.shift();
+    input = inputIndex === undefined ? undefined : args[inputIndex];
     if (input === undefined) throw new CommandFailure("BSD -j -f requires an input operand");
   }
-  for (const operand of operands) {
+  for (const index of operands) {
+    const operand = args[index]!;
     checkBudget?.();
     if (format !== undefined) throw new CommandFailure(`extra operand ${quoteShellOperand(operand)}\nTry 'date --help' for more information.`);
     if (!operand.startsWith("+")) throw new CommandFailure("expected +FORMAT; clock-setting operands are unsupported");
     format = operand.slice(1);
+    formatIndex = index;
   }
   if (input !== undefined && reference !== undefined) throw new CommandFailure("--date and --reference are mutually exclusive");
   if (file !== undefined && (input !== undefined || reference !== undefined)) throw new CommandFailure("--file, --date and --reference are mutually exclusive");
@@ -137,6 +142,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean, checkB
     throw new CommandFailure("--resolution, --date, --reference and --file are mutually exclusive");
   }
   return { utc, debug, resolution, epochReference, adjustments, rfcEmail, format: format ?? style ?? (resolution ? "%s.%N" : undefined),
+    ...(formatIndex === undefined ? {} : { formatIndex }),
     ...(inputFormat === undefined ? {} : { inputFormat }),
     ...(input === undefined ? {} : { input }), ...(reference === undefined ? {} : { reference }),
     ...(file === undefined ? {} : { file }) };
@@ -150,6 +156,16 @@ export function createDateWithSettings(configuration: Settings) {
       await emit(context, parsed.informational === "version" ? "date (safe-bash virtual command)\n"
         : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS] | -v[+|-]NAME] [+FORMAT]\nBSD input: date -j -f INPUT_FORMAT INPUT [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin; -j makes short -f an input format.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\n--resolution prints virtual clock precision; --debug explains parsing on stderr.\nLong options accept unambiguous abbreviations.\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
       return 0;
+    }
+    using formatMemory = new DateFormatMemory(context.memoryBudget);
+    let format: string | Uint8Array | undefined = parsed.format;
+    if (parsed.formatIndex !== undefined) {
+      const value = getCommandArguments(context).values[parsed.formatIndex]!;
+      if (typeof value !== "string") {
+        const length = shellValueByteLength(value);
+        formatMemory.reserve(length - 1);
+        format = shellValueByteSlice(value, 1, length);
+      }
     }
     const locale = parsed.rfcEmail ? "C" : ownEnvironment(context, "LC_ALL") || ownEnvironment(context, "LC_TIME") || ownEnvironment(context, "LANG") || "C";
     const zoneName = parsed.utc ? "UTC" : ownEnvironment(context, "TZ") ?? configuration.defaultTimeZone;
@@ -175,8 +191,8 @@ export function createDateWithSettings(configuration: Settings) {
         await diagnostic(`output format: ${JSON.stringify(parsed.format ?? "%a %b %e %H:%M:%S %Z %Y")}`);
       }
       using memory = new DateFormatMemory(context.memoryBudget);
-      const value = formatDate(parsed.format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds, context.checkBudget, memory);
-      outputBytes += utf8ByteLength(value);
+      const value = formatDate(format, instant, zone, configuration.limits, locale, configuration.clockResolutionNanoseconds, context.checkBudget, memory);
+      outputBytes += typeof value === "string" ? utf8ByteLength(value) : value.length;
       checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
       await emit(context, value, configuration.limits);
     };

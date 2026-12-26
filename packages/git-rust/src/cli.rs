@@ -2489,7 +2489,9 @@ pub fn execute_git_cli_with_input(
             }
             let op = match sub_args.first().copied() {
                 None | Some("push") => Some("push"),
+                Some("pop") if sub_args.contains(&"--index") => Some("pop-index"),
                 Some("pop") => Some("pop"),
+                Some("apply") if sub_args.contains(&"--index") => Some("apply-index"),
                 Some("apply") => Some("apply"),
                 Some("drop") => Some("drop"),
                 Some("list") => Some("list"),

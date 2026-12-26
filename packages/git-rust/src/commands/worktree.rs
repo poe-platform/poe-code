@@ -2023,8 +2023,19 @@ pub fn stash(
                     }
             }
             let workdir_tree = write_directory_tree_recursive(fs, &gdir, &workdir_entries, "", false)?;
+            let index_tree = GitIndexManager::acquire(fs, &gdir, |index| {
+                construct_index_tree(fs, &gdir, index, false)
+            })?;
+            let index_commit_oid = write_commit(fs, &gdir, &CommitObject {
+                message: format!("index on {branch}: {}\n", &head_oid[0..7]),
+                tree: index_tree.clone(),
+                parent: vec![head_oid.clone()],
+                author: author.clone(),
+                committer: author.clone(),
+                gpgsig: None,
+            })?;
             let stash_tree = if staged_only {
-                GitIndexManager::acquire(fs, &gdir, |index| construct_index_tree(fs, &gdir, index, false))?
+                index_tree
             } else {
                 workdir_tree.clone()
             };
@@ -2041,7 +2052,7 @@ pub fn stash(
             let stash_commit_obj = CommitObject {
                 message: format!("{stash_msg}\n"),
                 tree: stash_tree.clone(),
-                parent: vec![head_oid.clone()],
+                parent: vec![head_oid.clone(), index_commit_oid],
                 author: author.clone(),
                 committer: author,
                 gpgsig: None,
@@ -2114,7 +2125,7 @@ pub fn stash(
             let entries = stash_mgr.read_stash_reflogs(fs, true);
             Ok(Some(entries.join("\n")))
         }
-        "apply" => {
+        "apply" | "apply-index" => {
             let entries = stash_mgr.read_stash_reflogs(fs, false);
             if ref_idx >= entries.len() {
                 return Err(GitError::invalid_ref_name(&format!("stash@{{{ref_idx}}}"), "stash@{0}"));
@@ -2128,6 +2139,25 @@ pub fn stash(
                     }
                     Ok((construct_index_tree(fs, &gdir, index, false)?, index.entries()))
                 })?;
+                // Merge the saved index into objects first. An index conflict must
+                // leave both the current index and working tree untouched.
+                let restored_index = if operation == "apply-index" {
+                    let index_parent = saved.commit.parent.get(1)
+                        .ok_or_else(|| GitError::internal("stash has no saved index"))?;
+                    let (tree, conflicts) = merge_trees_3way(
+                        fs, None, &gdir, &our_tree,
+                        saved.commit.parent.first().map(String::as_str), index_parent,
+                        "Index", "Stash base", "Stashed index", true, false,
+                    )?;
+                    if !conflicts.is_empty() {
+                        return Err(GitError::merge_conflict(
+                            conflicts, Vec::new(), Vec::new(), Vec::new(),
+                        ));
+                    }
+                    Some(tree)
+                } else {
+                    None
+                };
                 let (_, conflicts) = merge_trees_3way(
                     fs,
                     Some(dir),
@@ -2145,6 +2175,23 @@ pub fn stash(
                     return Err(GitError::merge_conflict(
                         conflicts, Vec::new(), Vec::new(), Vec::new(),
                     ));
+                }
+                if let Some(tree) = restored_index {
+                    let mut restored = BTreeMap::new();
+                    collect_tree_map(fs, &gdir, &tree, "", &mut restored)?;
+                    let changed_paths = GitIndexManager::acquire(fs, &gdir, |index| {
+                        let current = index.entries_map();
+                        let paths: BTreeSet<_> = current.keys().chain(restored.keys()).collect();
+                        Ok(paths.into_iter().filter(|path| {
+                            let old = current.get(*path).map(|e| (&e.oid, format!("{:06o}", e.mode)));
+                            let new = restored.get(*path).map(|e| (&e.oid, e.mode.clone()));
+                            old != new
+                        }).cloned().collect::<Vec<_>>())
+                    })?;
+                    for path in changed_paths {
+                        reset_index(fs, Some(dir), &gdir, &path, Some(&tree))?;
+                    }
+                    return Ok(None);
                 }
                 // A successful apply leaves tracked edits unstaged, retaining the
                 // original index and staging only newly restored paths.
@@ -2179,8 +2226,9 @@ pub fn stash(
             }
             Ok(None)
         }
-        "pop" => {
-            stash(fs, dir, Some(&gdir), Some("apply"), None, ref_idx, None)?;
+        "pop" | "pop-index" => {
+            let apply = if operation == "pop-index" { "apply-index" } else { "apply" };
+            stash(fs, dir, Some(&gdir), Some(apply), None, ref_idx, None)?;
             stash(fs, dir, Some(&gdir), Some("drop"), None, ref_idx, None)?;
             Ok(None)
         }

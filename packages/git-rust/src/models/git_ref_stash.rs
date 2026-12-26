@@ -5,12 +5,12 @@ pub struct GitRefStash;
 impl GitRefStash {
     pub fn create_stash_reflog_entry(
         author: &Author,
+        previous: &str,
         stash_commit: &str,
         message: &str,
     ) -> String {
-        let zero = "0".repeat(stash_commit.len());
         format!(
-            "{zero} {stash_commit} {}\t{}\n",
+            "{previous} {stash_commit} {}\t{}\n",
             format_author(author),
             message.trim()
         )
@@ -19,6 +19,7 @@ impl GitRefStash {
     pub fn parse_stash_reflog(content: &str, parsed: bool) -> Vec<String> {
         let lines: Vec<&str> = content
             .lines()
+            .rev()
             .map(|l| l.trim())
             .filter(|l| !l.is_empty())
             .collect();

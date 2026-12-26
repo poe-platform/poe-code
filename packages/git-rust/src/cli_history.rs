@@ -64,11 +64,8 @@ pub(crate) fn resolve(fs: &MemoryFs, gitdir: &str, revision: &str) -> Result<Str
             };
             let log_path = format!("{gitdir}/{log_rel}");
             if let Some(text) = fs.read_str(&log_path) {
-                let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-                if rname != "stash" {
-                    lines.reverse();
-                }
-                let line = lines.get(nth).ok_or_else(|| GitError::not_found(revision))?;
+                let line = text.lines().rev().filter(|l| !l.trim().is_empty())
+                    .nth(nth).ok_or_else(|| GitError::not_found(revision))?;
                 let (meta, _) = line.split_once('\t').unwrap_or((line, ""));
                 meta.split_whitespace().nth(1).ok_or_else(|| GitError::not_found(revision))?.to_string()
             } else {

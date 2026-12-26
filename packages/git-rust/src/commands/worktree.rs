@@ -2059,8 +2059,8 @@ pub fn stash(
             };
             let stash_commit_oid = write_commit(fs, &gdir, &stash_commit_obj)?;
             if operation != "create" {
-                stash_mgr.write_stash_ref(fs, &stash_commit_oid)?;
                 stash_mgr.write_stash_reflog_entry(fs, &stash_commit_oid, &stash_msg)?;
+                stash_mgr.write_stash_ref(fs, &stash_commit_oid)?;
                 if staged_only {
                     // Remove the index delta from the working tree, retaining later edits.
                     // Compute the whole result before touching files so conflicts cannot lose work.
@@ -2236,9 +2236,20 @@ pub fn stash(
                 let _ = fs.rm(&join(&[&gdir, "refs/stash"]));
             } else {
                 let next_sha = entries[0].split_whitespace().nth(1).unwrap_or("").to_string();
+                entries.reverse();
+                // Like native stash drop's reflog --rewrite, reconnect the chain
+                // after removing a record, including the oldest entry's zero OID.
+                let mut previous = "0".repeat(next_sha.len());
+                for entry in &mut entries {
+                    if let Some((_, rest)) = entry.split_once(' ') {
+                        let oid = rest.split_whitespace().next().unwrap_or("").to_string();
+                        *entry = format!("{previous} {rest}");
+                        previous = oid;
+                    }
+                }
                 fs.write_str(&reflog_path, &format!("{}\n", entries.join("\n")));
                 if !next_sha.is_empty() {
-                    let _ = stash_mgr.write_stash_ref(fs, &next_sha);
+                    stash_mgr.write_stash_ref(fs, &next_sha)?;
                 }
             }
             Ok(None)

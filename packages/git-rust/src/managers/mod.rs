@@ -915,10 +915,12 @@ impl GitStashManager {
         message: &str,
     ) -> Result<(), GitError> {
         let author = self.get_author(fs)?;
-        let entry = GitRefStash::create_stash_reflog_entry(&author, stash_commit, message);
+        let previous = GitRefManager::resolve(fs, &self.gitdir, Self::ref_stash(), None)
+            .unwrap_or_else(|_| "0".repeat(stash_commit.len()));
+        let entry = GitRefStash::create_stash_reflog_entry(&author, &previous, stash_commit, message);
         let filepath = self.ref_logs_stash_path();
         let existing = fs.read_str(&filepath).unwrap_or_default();
-        fs.write_str(&filepath, &format!("{entry}{existing}"));
+        fs.write_str(&filepath, &format!("{existing}{entry}"));
         Ok(())
     }
 

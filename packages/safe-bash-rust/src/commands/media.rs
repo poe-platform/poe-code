@@ -3500,7 +3500,7 @@ fn run_audio_info(
                     };
                     break;
                 }
-                if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'a') {
+                if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'p' | 'a') {
                     return err_out(&format!("{prefix}: Unsupported info option {arg}\n"), 1);
                 }
                 flag = Some(selector);
@@ -3561,6 +3561,13 @@ fn run_audio_info(
                 return Ok(());
             }
             let info = probe_wav_info(&data, true)?;
+            // SoX signal precision counts the floating-point significand and
+            // sign bit, independently of the sample's encoded storage width.
+            let precision = match (info.codec.as_str(), info.bits_per_sample) {
+                ("pcm_float", 32) => 25,
+                ("pcm_float", 64) => 54,
+                (_, bits) => bits,
+            };
             // SoX's WAV reader does not expose LIST/INFO tags as annotations.
             // Validate the input, but emit no annotation record or trailing newline.
             if flag == Some('a') {
@@ -3598,6 +3605,7 @@ fn run_audio_info(
                     'd' => duration,
                     'D' => format!("{:.6}", info.duration),
                     'b' => info.bits_per_sample.to_string(),
+                    'p' => precision.to_string(),
                     'B' => bitrate_str,
                     _ => String::new(),
                 };
@@ -3625,7 +3633,7 @@ fn run_audio_info(
                 let file_size = if unit == 0 { data.len().to_string() } else { fmt_js_precision_3(size) };
                 text.push_str(&format!(
                     "\nInput File     : '{file}'\nChannels       : {}\nSample Rate    : {}\nPrecision      : {}-bit\nDuration       : {duration} = {} samples {relation} {sectors} CDDA sectors\nFile Size      : {file_size}{}\nBit Rate       : {bitrate_str}\nSample Encoding: {}-bit {encoding}\n\n",
-                    info.channels, info.sample_rate, info.bits_per_sample, info.samples, units[unit], info.bits_per_sample
+                    info.channels, info.sample_rate, precision, info.samples, units[unit], info.bits_per_sample
                 ));
             }
             Ok(())
@@ -18385,7 +18393,7 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
 
 fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() || args.iter().any(|a| a == "--help" || a == "-h") {
-        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
+        return ok_out("Usage: soxi [-V[level]] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-a] FILE...\n");
     }
     run_audio_info("soxi", args, stdin, cwd, fs, budget)
 }

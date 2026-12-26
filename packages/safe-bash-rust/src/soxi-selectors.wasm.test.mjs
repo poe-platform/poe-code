@@ -9,6 +9,64 @@ import { createRustWasmBash } from "./index.js";
 const fixture = JSON.parse(readFileSync(new URL("../tests/fixtures/soxi-selectors.json", import.meta.url), "utf8"));
 const input = Buffer.from(fixture.input, "base64");
 
+// Recorded SoX 14.4.2 precision values also retained in
+// safe-bash-command-sox/src/info-reference.json and report.test.ts.
+// Float precision includes the sign bit; it is not the WAV storage width.
+for (const [name, format, bits, channels, precision, extensible] of [
+  ["pcm8", 1, 8, 1, 8, false],
+  ["pcm16-mono", 1, 16, 1, 16, false],
+  ["pcm16-stereo", 1, 16, 2, 16, false],
+  ["pcm24", 1, 24, 1, 24, false],
+  ["pcm32", 1, 32, 1, 32, false],
+  ["float32", 3, 32, 1, 25, false],
+  ["float64", 3, 64, 1, 54, false],
+  ["extensible-pcm32", 1, 32, 1, 32, true],
+  ["extensible-float32", 3, 32, 1, 25, true],
+]) {
+  test(`soxi signal precision and storage width match recorded SoX: ${name}`, async () => {
+    const headerSize = extensible ? 68 : 44;
+    const align = channels * bits / 8;
+    const wav = Buffer.alloc(headerSize + 8 * align);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(extensible ? 40 : 16, 16);
+    wav.writeUInt16LE(extensible ? 0xfffe : format, 20);
+    wav.writeUInt16LE(channels, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(8000 * align, 28);
+    wav.writeUInt16LE(align, 32);
+    wav.writeUInt16LE(bits, 34);
+    if (extensible) {
+      wav.writeUInt16LE(22, 36);
+      wav.writeUInt16LE(bits, 38);
+      wav.set([format, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113], 44);
+    }
+    wav.write("data", headerSize - 8);
+    wav.writeUInt32LE(wav.length - headerSize, headerSize - 4);
+    const shell = await createRustWasmBash({ cwd: "/", forceNative: true, files: { "/in.wav": wav } });
+    try {
+      for (const command of ["soxi", "sox --i"]) {
+        for (const [options, expected] of [["-p", precision], ["-b", bits], ["-bp", precision], ["-pb", bits]]) {
+          for (const operand of ["in.wav", "- < in.wav", "in.wav in.wav"]) {
+            const line = `${command} ${options} ${operand}`;
+            const result = await shell.exec(line);
+            const stdout = `${expected}\n`.repeat(operand === "in.wav in.wav" ? 2 : 1);
+            assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""], line);
+          }
+        }
+        const report = await shell.exec(`${command} in.wav`);
+        assert.deepEqual([report.exitCode, report.stderr], [0, ""]);
+        assert.ok(report.stdout.includes(`\nPrecision      : ${precision}-bit\n`), report.stdout);
+        assert.ok(report.stdout.includes(`\nSample Encoding: ${bits}-bit `), report.stdout);
+      }
+      assert.equal(shell._companion, null);
+    } finally {
+      await shell.dispose();
+    }
+  });
+}
+
 // Recorded native SoX 14.4.2+git20190427-4build4 emits 128\n and exits 1
 // for either operand order. Diagnostic wording is runtime-specific.
 for (const operands of ["in.wav missing.wav", "missing.wav in.wav"]) {

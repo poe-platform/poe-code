@@ -4691,13 +4691,26 @@ pub fn execute_git_cli_with_input(
                 let mut matched_label = "undefined".to_string();
                 for b in &branches {
                     if let Ok(b_oid) = resolve_ref(fs, &gitdir, &format!("refs/heads/{b}"), None) {
-                        if b_oid == target_oid {
-                            matched_label = b.clone();
-                            break;
+                        let mut pending = vec![(b_oid, b.clone(), 0usize)];
+                        let mut seen = std::collections::HashSet::new();
+                        while let Some((oid, base, distance)) = pending.pop() {
+                            if !seen.insert(oid.clone()) { continue; }
+                            let label = if distance == 0 { base.clone() } else { format!("{base}~{distance}") };
+                            if oid == target_oid {
+                                matched_label = label;
+                                break;
+                            }
+                            let Ok(commit) = crate::read_commit(fs, &gitdir, &oid) else { continue; };
+                            // ~N follows only first parents; other edges need their actual parent number.
+                            for (index, parent) in commit.commit.parent.into_iter().enumerate().rev() {
+                                if index == 0 {
+                                    pending.push((parent, base.clone(), distance + 1));
+                                } else {
+                                    pending.push((parent, format!("{label}^{}", index + 1), 0));
+                                }
+                            }
                         }
-                        let commits = crate::commands::plumbing::log(fs, &gitdir, Some(&b_oid), None, None, None, false, false).unwrap_or_default();
-                        if let Some(dist) = commits.iter().position(|c| c.oid == target_oid) {
-                            matched_label = format!("{b}~{dist}");
+                        if matched_label != "undefined" {
                             break;
                         }
                     }

@@ -24,7 +24,7 @@ export function curlRequestTarget(text: string, pathAsIs = false): string {
   const target = text.slice(start, fragment < 0 ? undefined : fragment);
   const queryIndex = target.indexOf("?");
   const path = queryIndex < 0 ? target : target.slice(0, queryIndex);
-  const query = queryIndex < 0 ? "" : target.slice(queryIndex);
+  const query = queryIndex < 0 || queryIndex === target.length - 1 ? "" : target.slice(queryIndex);
   if (pathAsIs) return (path || "/") + query;
   const segments: string[] = [];
   for (const segment of (path || "/").split("/")) {

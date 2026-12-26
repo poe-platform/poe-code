@@ -1,0 +1,11 @@
+{
+  "reference": "GNU tar 1.35: tar -cg snapshot -f full tree; replace tree/sub with a file (new file) or symlink (anchor); tar -cg snapshot -f delta tree. Native full/delta restores exit 0 with both -xG and -x -g snapshot.",
+  "full": {
+    "empty": "H4sIAAAAAAACA+3VTQrCMBBA4TlKb9AknaQX6CVcVimIBSv9ub8RFEtBXSUKvm+TQLIJ4THz2HWlpGWiuvZiVL31+lwfbBDrK1t5td45MXEXnBSNZLBMczsWhfSn4dL1r+99Ot9aP2i9/zG79nw4DqM007IX/J351n/8+/Kb/Ru76V8r9fQPZOn/PgNS9h+Cvul/O/+1drF/Q//JJf56AAAAAAAAAAAAAEAmV2cj9Y0AKAAA",
+    "nonempty": "H4sIAAAAAAACA+3XSwqDMBCA4TlKbmASM3qBXqLLPgT7oBar928KLRWhlC5iX/+3MaAbGX5Gu7aqMknLRmWpYkNQp+F+vXGFOM1drsGp92LjqfBiZjKB/tQtWmNkt22O1e7xc8/ujw1faHj+MPPFYVU3rcxO/VLwd7pL/3H22Tv7t+P+Q670P03/zX5NBX/e/3UHpOy/KMIr/ZdexVj6Ty7x6PEt+z/hHnjav3Oj/vXyS0D/E4hjN6t6w0cAAAAAAAAAAADAjzgD3wJKwwAoAAA="
+  },
+  "delta": {
+    "file": "H4sIAAAAAAACA+3TMQ6CMBSA4XeU3sC2tOUCzu6OaGpUDJgC4frCYCQk6oTR+H9LX/K6NM3fphhXsiw9yHMv2jlvvHucdyaI8ZnJvDPeWtHDFKyotXxA17RFUkrKc32N5fN77/Zz0wdN5y+zKar9sU6ybbqd4O+0Y/8L//2YeAjuRf961r+zWS5K0//iqtirw+kSKQEAAAAAAAAAAAAAAOA33QB3iNvbACgAAA==",
+    "symlink": "H4sIAAAAAAACA+3TQQrCMBBA0TlKbmCSZpoLuHbvskpALFhJ2/tbqWIpFlcVwf82GUg2IfldTmkj67KDGFVsCOo0vNYnV4rTwhUanHovdphKL2YrX9C3XZWNkfrcXFO9fO7T/tz0QtP5x+yqy/HUZNm3/UHwd7p7/yu//dh/XO7f2ln/GoIV4x9/k/4BAAAAAAAAAAAAAACA924l3oWlACgAAA=="
+  }
+}

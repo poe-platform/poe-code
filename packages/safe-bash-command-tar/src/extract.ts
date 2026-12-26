@@ -455,13 +455,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (options.toStdout) continue;
         fail(`filesystem does not support extracting ${entry.type === "6" ? "FIFO" : "device"} entries: ${display(entry.name)}`);
       }
-      let dumpNames: Set<string> | undefined;
+      let dumpNames: Map<string, string> | undefined;
       if (entry.type === "D") {
         if (options.incremental && !options.toStdout) {
           if (entry.size > budget.limits.maxPaxBytes) fail("incremental directory byte limit exceeded");
           const payload = text(await reader.exact(entry.size));
           if (!payload.endsWith("\0") || (payload.length > 1 && !payload.endsWith("\0\0"))) fail("invalid incremental directory terminator");
-          dumpNames = new Set();
+          dumpNames = new Map();
           const records = payload.slice(0, -1).split("\0");
           if (records.at(-1) === "") records.pop();
           for (const record of records) {
@@ -469,7 +469,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
             const child = record.slice(1);
             if (child === "." || child === ".." || child.includes("/")) fail("unsafe incremental directory child");
             checkPath(child, budget.limits);
-            dumpNames.add(child);
+            dumpNames.set(child, record[0]!);
             if (dumpNames.size > budget.limits.maxMembers) fail("incremental directory member limit exceeded");
           }
         } else await reader.discard(entry.size);
@@ -575,23 +575,26 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         retainedDirectories.set(path, existingNode!.ino);
         directories.set(path, { ancestors, entry });
         if (dumpNames) {
-          const purge = async (directory: string, bindings: FuseAncestorBinding[], keep: Set<string>, depth: number): Promise<boolean> => {
+          const purge = async (directory: string, bindings: FuseAncestorBinding[], keep: Map<string, string>, depth: number): Promise<boolean> => {
             if (depth > budget.limits.maxDepth) fail("incremental removal depth limit exceeded");
             let retained = false;
             for await (const child of iterateFuseDirectory(context.fs, directory, { signal: context.signal })) {
               await budget.member();
               const childName = text(child.name);
               if (!childName || childName === "." || childName === ".." || childName.includes("/")) fail("unsafe incremental removal child");
-              if (keep.has(childName)) { retained = true; continue; }
+              const marker = keep.get(childName);
+              if (marker === "N" || marker === "D") { retained = true; continue; }
               const childPath = resolvePath(directory, childName);
               const member = childPath.slice(root === "/" ? 1 : root.length + 1);
               if (exclusions.matches(member)) { retained = true; continue; }
               const parent = bindings.at(-1)?.ino ?? context.fs.root;
               const node = await context.fs.lookup(parent, child.name, { signal: context.signal });
+              // Y replaces a non-directory member; clear an old directory first.
+              if (marker === "Y" && node.attr.type !== "directory") { retained = true; continue; }
               if (archiveInputs.has(childPath) || [...archiveInputs.values()].some(input => input.ino === node.ino)) fail("incremental restore would delete its input archive");
               if (node.attr.type === "directory") {
                 const chain = [...bindings, { parent, name: child.name, ino: node.ino }];
-                if (await purge(childPath, chain, new Set(), depth + 1)) { retained = true; continue; }
+                if (await purge(childPath, chain, new Map(), depth + 1)) { retained = true; continue; }
                 const stat = await context.fs.getattr(node.ino, undefined, { signal: context.signal });
                 await removeExisting(context, childPath, stat, bindings);
               } else await removeExisting(context, childPath, node.attr, bindings);

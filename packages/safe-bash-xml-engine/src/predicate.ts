@@ -17,6 +17,7 @@ export type Instruction =
   | { kind: "path"; source: string; query?: Query }
   | { kind: "negate" }
   | { kind: "literal"; value: string | number }
+  | { kind: "branch"; value: boolean; target: number }
   | { kind: "operator"; name: Operator }
   | { kind: "function"; name: FunctionName; count: number };
 const precedence: Record<Operator, number> = { "*": 6, div: 6, mod: 6, "+": 5, "-": 5, or: 1, and: 2, "=": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4 };
@@ -55,7 +56,7 @@ export function filterGroups(source: string): Map<number, number> {
 export function parsePredicate(source: string, budget: XmlBudget): readonly Instruction[] {
   const output: Instruction[] = [];
   const groups = filterGroups(source);
-  const stack: ({ kind: "negate" } | { kind: "operator"; name: Operator } | { kind: "group"; name?: FunctionName; commas: number })[] = [];
+  const stack: ({ kind: "negate" } | { kind: "operator"; name: Operator; branch?: Extract<Instruction, { kind: "branch" }> } | { kind: "group"; name?: FunctionName; commas: number })[] = [];
   let at = 0, expecting = true, depth = 0;
   const fail = (): never => { throw new XmlQueryError(`unsupported XPath predicate at offset ${at}`, 10); };
   const space = (): void => { while (whitespace(source[at] ?? "")) at++; };
@@ -65,8 +66,16 @@ export function parsePredicate(source: string, budget: XmlBudget): readonly Inst
     while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
     return source.slice(start, at);
   };
+  const emit = (): void => {
+    const instruction = stack.pop()!;
+    if (instruction.kind === "group") return fail();
+    if (instruction.kind === "operator") {
+      output.push({ kind: "operator", name: instruction.name });
+      if (instruction.branch) instruction.branch.target = output.length;
+    } else output.push(instruction);
+  };
   const flush = (): void => {
-    while (stack.at(-1)?.kind === "operator" || stack.at(-1)?.kind === "negate") output.push(stack.pop()! as Instruction);
+    while (stack.at(-1)?.kind === "operator" || stack.at(-1)?.kind === "negate") emit();
   };
   while (true) {
     space();
@@ -102,12 +111,18 @@ export function parsePredicate(source: string, budget: XmlBudget): readonly Inst
       if (!Object.hasOwn(precedence, operator)) fail();
       const selected = operator as Operator;
       while (stack.at(-1)?.kind === "operator" || stack.at(-1)?.kind === "negate") {
-        if (stack.at(-1)?.kind === "negate") { output.push(stack.pop()! as Instruction); continue; }
+        if (stack.at(-1)?.kind === "negate") { emit(); continue; }
         const top = stack.at(-1)! as { kind: "operator"; name: Operator };
         if (precedence[top.name] < precedence[selected]) break;
-        output.push(stack.pop()! as Instruction);
+        emit();
       }
-      stack.push({ kind: "operator", name: selected }); expecting = true; continue;
+      if (selected === "and" || selected === "or") {
+        // Parse the complete right operand, but jump over its program when unused.
+        const branch = { kind: "branch" as const, value: selected === "or", target: 0 };
+        output.push(branch);
+        stack.push({ kind: "operator", name: selected, branch });
+      } else stack.push({ kind: "operator", name: selected });
+      expecting = true; continue;
     }
     if (c === "-") { stack.push({ kind: "negate" }); at++; continue; }
     let probe = at;
@@ -280,10 +295,17 @@ export async function evaluateExpression(program: readonly Instruction[], node: 
   const text = (value: Value): Promise<TextValue> => expressionText(value, budget, storage);
   const numeric = (value: Value): Promise<number> => number(value, budget, storage);
   const values: Value[] = [];
-  for (const instruction of program) {
+  for (let at = 0; at < program.length; at++) {
+    const instruction = program[at]!;
     const p = budget.tick(); if (p) await p;
     if (instruction.kind === "literal") values.push(instruction.value);
-    else if (instruction.kind === "path") {
+    else if (instruction.kind === "branch") {
+      const left = boolean(values.at(-1)!);
+      if (left === instruction.value) {
+        values[values.length - 1] = left;
+        at = instruction.target - 1;
+      }
+    } else if (instruction.kind === "path") {
       if (!select) throw new XmlQueryError("absolute paths are unavailable in this context", 10);
       const selected = await select(instruction.query!, instruction.source.startsWith("/"));
       values.push(Array.isArray(selected) ? { size: selected.length, nodes: () => selected } : selected);

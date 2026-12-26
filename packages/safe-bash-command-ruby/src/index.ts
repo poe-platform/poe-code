@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { MessageChannel, Worker } from 'node:worker_threads';
-import { FsError, PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
+import { FsError, PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry, type FuseFileHandle } from '@poe-code/safe-fs/core';
 import { setattrFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
@@ -61,6 +61,16 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
     let rejectRun: ((error: unknown) => void) | undefined;
     const control = new Int32Array(new SharedArrayBuffer(8));
     const pending = new Set<Promise<void>>();
+    // A separate retained handle gives each open Ruby file its own lock owner.
+    // SafeFS coordinates aliases and shared backing stores, not path strings.
+    const locks = new Map<number, { ino: FuseEntry['ino']; fh: FuseFileHandle; writable: boolean }>();
+    const releaseLock = async (handle: number) => {
+      const lock = locks.get(handle);
+      if (!lock) return;
+      locks.delete(handle);
+      try { await context.fs.releaseLocks!(lock.ino, lock.fh, lock); }
+      finally { await context.fs.release(lock.ino, lock.fh); }
+    };
     const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
     let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0;
     const close = (): Promise<void> => closing ??= (async () => {
@@ -70,6 +80,7 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
       const termination = worker?.terminate();
       ports?.port1.close(); ports?.port2.close();
       const results = await Promise.allSettled([termination, service?.close(), ...pending, output?.close(), diagnostic?.close()]);
+      results.push(...await Promise.allSettled([...locks.keys()].map(releaseLock)));
       await input.return?.(undefined);
       for (const result of results) if (result.status === 'rejected') throw result.reason;
     })();
@@ -138,6 +149,24 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           directories[index === 1 && (op === 'rename' || op === 'link') ? 'targetDirectory' : 'directory'] = value.directory;
           return value.path;
         });
+        if (op === 'flock') {
+          const [handle, operation] = args as [number, number];
+          if (!context.fs.setlk || !context.fs.releaseLocks) throw new FsError('ENOTSUP');
+          if (operation === 8) return releaseLock(handle);
+          let lock = locks.get(handle);
+          if (lock && operation === 2 && !lock.writable) { await releaseLock(handle); lock = undefined; }
+          if (!lock) {
+            const { ino } = await service!.dispatch({ op: 'fstat', args: [handle] }) as FuseEntry;
+            const fh = await context.fs.open(ino, { access: operation === 2 ? 'readwrite' : 'read', signal });
+            lock = { ino, fh, writable: operation === 2 };
+            locks.set(handle, lock);
+          }
+          return context.fs.setlk(lock.ino, lock.fh, lock, { type: operation === 2 ? 'write' : 'read', start: 0n, end: null }, { signal });
+        }
+        if (op === 'close') {
+          try { return await service!.dispatch({ op, args }); }
+          finally { await releaseLock(args[0] as number); }
+        }
         if (op === 'stdin') {
           const length = args[0] as number;
           if (!Number.isSafeInteger(length) || length < 0 || length > 65536) throw new TypeError('Invalid Ruby input request');

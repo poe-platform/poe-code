@@ -191,6 +191,14 @@ export function createRubyWasi(options: {
     if (!(value instanceof HostDirectory)) throw Object.assign(new Error('Unsupported filesystem operation'), { code: 'ENOTSUP' });
     return value;
   };
+  runtime.wasiImport.safe_bash_flock = (fd, operation) => {
+    const file = runtime.fds[fd];
+    if (!file) return wasi.ERRNO_BADF;
+    if (!(file instanceof HostFile)) return wasi.ERRNO_NOTSUP;
+    if (![1, 2, 8].includes(operation & ~4)) return wasi.ERRNO_INVAL;
+    call('flock', file.handle, operation & ~4);
+    return 0;
+  };
   runtime.wasiImport.args_sizes_get = (argc, size) => {
     view().setUint32(argc, options.args.length, true);
     view().setUint32(size, options.args.reduce((total, arg) => total + new TextEncoder().encode(arg).length + 1, 0), true);

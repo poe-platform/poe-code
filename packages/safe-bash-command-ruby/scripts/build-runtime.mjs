@@ -9,6 +9,7 @@ const target = new URL('../dist/runtime/', import.meta.url);
 const digest = '6c24914c201019e8b39ee132d02dd96ff79e50a515621a6927b44cbcde5d9766';
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const revision = createHash('sha256').update(digest).update(manifest.devDependencies.binaryen).update('O2')
+  .update(await readFile(new URL(import.meta.url)))
   .update(await readFile(new URL('../dist/wasm.js', import.meta.url))).digest('hex');
 let current;
 try { current = await readFile(new URL('sha256', target), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -35,6 +36,22 @@ if (current !== revision) {
   const { default: binaryen } = await import('binaryen');
   const module = binaryen.readBinary(stripped);
   try {
+    // wasi-libc's flock is an EINVAL stub. Keep Ruby's flushing, retries and
+    // exceptions, replacing only that stub with our errno-returning host call.
+    const flock = binaryen.getFunctionInfo(module.getFunction('flock'));
+    const body = binaryen.getExpressionInfo(flock.body);
+    const store = binaryen.getExpressionInfo(body.children?.[0]);
+    if (body.id !== binaryen.BlockId || store.id !== binaryen.StoreId || store.bytes !== 4
+      || binaryen.getExpressionInfo(store.value).value !== 28) throw new Error('Unexpected Ruby flock stub');
+    module.addFunctionImport('safe_bash_flock', 'wasi_snapshot_preview1', 'safe_bash_flock', flock.params, binaryen.i32);
+    module.removeFunction('flock');
+    module.addFunction('flock', flock.params, binaryen.i32, [binaryen.i32], module.block(null, [
+      module.local.set(2, module.call('safe_bash_flock', [module.local.get(0, binaryen.i32), module.local.get(1, binaryen.i32)], binaryen.i32)),
+      module.if(module.local.get(2, binaryen.i32), module.block(null, [
+        module.i32.store(store.offset, store.align, store.ptr, module.local.get(2, binaryen.i32)),
+        module.i32.const(-1),
+      ]), module.i32.const(0)),
+    ]));
     binaryen.setOptimizeLevel(2);
     binaryen.setShrinkLevel(0);
     module.optimize();

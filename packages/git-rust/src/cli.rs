@@ -4708,49 +4708,53 @@ pub fn execute_git_cli_with_input(
         }
         "name-rev" => {
             let name_only = sub_args.contains(&"--name-only");
+            let tags_only = sub_args.contains(&"--tags");
             let mut out = String::new();
-            let branches = list_branches(fs, &gitdir, None);
+            let branches = if tags_only { Vec::new() } else { list_branches(fs, &gitdir, None) };
             let tags = list_tags(fs, &gitdir);
             for &rev in &positionals {
                 let Ok(target_oid) = crate::cli_history::resolve(fs, &gitdir, rev) else {
                     continue;
                 };
                 let mut matched_label = "undefined".to_string();
-                for b in &branches {
-                    if let Ok(b_oid) = resolve_ref(fs, &gitdir, &format!("refs/heads/{b}"), None) {
-                        let mut pending = vec![(b_oid, b.clone(), 0usize)];
-                        let mut seen = std::collections::HashSet::new();
-                        while let Some((oid, base, distance)) = pending.pop() {
-                            if !seen.insert(oid.clone()) { continue; }
-                            let label = if distance == 0 { base.clone() } else { format!("{base}~{distance}") };
-                            if oid == target_oid {
-                                matched_label = label;
-                                break;
-                            }
-                            let Ok(commit) = crate::read_commit(fs, &gitdir, &oid) else { continue; };
-                            // ~N follows only first parents; other edges need their actual parent number.
-                            for (index, parent) in commit.commit.parent.into_iter().enumerate().rev() {
-                                if index == 0 {
-                                    pending.push((parent, base.clone(), distance + 1));
-                                } else {
-                                    pending.push((parent, format!("{label}^{}", index + 1), 0));
-                                }
-                            }
-                        }
-                        if matched_label != "undefined" {
-                            break;
+                let mut best_cost = usize::MAX;
+                for (name, is_tag) in branches.iter().map(|b| (b, false)).chain(tags.iter().map(|t| (t, true))) {
+                    let namespace = if is_tag { "tags" } else { "heads" };
+                    let full_ref = format!("refs/{namespace}/{name}");
+                    let Ok(mut oid) = resolve_ref(fs, &gitdir, &full_ref, None) else { continue; };
+                    let mut label = if is_tag && !(tags_only && name_only) { format!("tags/{name}") } else { name.clone() };
+                    if is_tag && oid != target_oid {
+                        let Ok(peeled) = crate::cli_history::resolve_commit(fs, &gitdir, &oid) else { continue; };
+                        if peeled != oid {
+                            label.push_str("^0");
+                            oid = peeled;
                         }
                     }
-                }
-                if matched_label == "undefined" {
-                    for t in &tags {
-                        if let Ok(t_oid) = resolve_ref(fs, &gitdir, &format!("refs/tags/{t}"), None)
-                            && t_oid == target_oid
-                        {
-                            matched_label = format!("tags/{t}");
+                    let mut pending = vec![(oid, label, 0usize, 0usize)];
+                    let mut seen = std::collections::HashSet::new();
+                    while let Some((oid, base, distance, cost)) = pending.pop() {
+                        if cost >= best_cost || !seen.insert(oid.clone()) { continue; }
+                        let label = if distance == 0 { base.clone() } else { format!("{base}~{distance}") };
+                        if oid == target_oid {
+                            matched_label = label;
+                            best_cost = cost;
                             break;
                         }
+                        let Ok(commit) = crate::read_commit(fs, &gitdir, &oid) else { continue; };
+                        // ^0 peels the tag only at its tip; ancestry operators already peel it.
+                        let base = base.strip_suffix("^0").unwrap_or(&base);
+                        let label = label.strip_suffix("^0").unwrap_or(&label);
+                        // ~N follows only first parents; other edges need their actual parent number.
+                        for (index, parent) in commit.commit.parent.into_iter().enumerate().rev() {
+                            if index == 0 {
+                                pending.push((parent, base.to_string(), distance + 1, cost + 1));
+                            } else {
+                                pending.push((parent, format!("{label}^{}", index + 1), 0, cost + 65535));
+                            }
+                        }
                     }
+                    // Preserve branch selection in unrestricted mode; prefer nearer tag names.
+                    if best_cost == 0 || (!is_tag && matched_label != "undefined") { break; }
                 }
                 if name_only {
                     out.push_str(&format!("{matched_label}\n"));

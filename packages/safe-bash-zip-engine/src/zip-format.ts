@@ -791,7 +791,22 @@ export function updateZipExtras(entry: ZipEntry, previous: ZipEntry | undefined,
         const next = offset + 4 + view.getUint16(offset + 2, true);
         // Sizes, timestamps, ownership and Unicode names/comments are rebuilt for the new entry.
         if (identifier !== 1 && identifier !== 0x9901 && identifier !== 0x5455 && identifier !== 0x7875 && identifier !== 0x7075 && identifier !== 0x6375) {
-          fields.push(original.subarray(offset, next));
+          let field = original.subarray(offset, next);
+          if (identifier === 0x000a) {
+            field = new Uint8Array(field);
+            const ntfs = new DataView(field.buffer);
+            for (let cursor = 8; cursor < field.length; cursor += 4 + ntfs.getUint16(cursor + 2, true)) {
+              if (ntfs.getUint16(cursor, true) !== 1) continue;
+              // Refresh mtime/atime, retaining creation time and unrelated attributes.
+              // A zero FILETIME marks an unspecified access time.
+              for (const [index, date] of [entry.modified, entry.accessed].entries()) {
+                const value = date === undefined ? 0n : (BigInt(date.getTime()) + 11644473600000n) * 10000n;
+                if (value < 0n || value > 0xffffffffffffffffn) fail("ZIP unrepresentable NTFS timestamp");
+                ntfs.setBigUint64(cursor + 4 + index * 8, value, true);
+              }
+            }
+          }
+          fields.push(field);
           length += next - offset;
         }
         offset = next;

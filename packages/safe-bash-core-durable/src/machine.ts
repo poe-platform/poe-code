@@ -139,7 +139,7 @@ export type Frame = (
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; callback?: true }
   | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null })
-  | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
+  | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null; children?: { remaining: number; pipelineStatus: Variable | null } }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
   | ({ kind: "parameter"; path: number[]; phase: "subscript" | "index" | "index-error" | "enter" | "reference" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "transform" | "slice" | "removed" | "unbound"; key?: Value; arrayMode?: 'scalar' | '@' | '*'; arrayIndices?: string[]; indexEvaluation?: ArithmeticState | null; target?: Value | null; nameref?: Value | null; namerefLocal?: Variable; indirect?: { reference: number; key: Value | null; unreadable: boolean; pass: 1 | 2; kind: 'indexed' | 'associative' | null }; unicode?: boolean; operands?: Value[]; arrayTransform?: { kind: 'indexed' | 'associative'; keys: Value[] }; declaration?: { attributes: string; vector: boolean; keys?: Value[] }; start?: number; search?: Value } & WordFrame)
@@ -169,7 +169,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 147;
+  version: 148;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -404,7 +404,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 147, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 148, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], childSignals: 0, exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -708,7 +708,9 @@ export class DurableExecution {
         const signalIndex = kill >= 0 ? kill : deferHandler
           ? state.signals.findIndex(signal => !state.traps[signal]?.source) : 0;
         if ((state.signals.length && signalIndex >= 0 || childSignal) && (kill >= 0 || !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal"))) {
-          const signal = childSignal && kill < 0 ? (state.childSignals--, 'CHLD' as const) : state.signals.splice(signalIndex, 1)[0]!;
+          const children = childSignal && kill < 0 ? { remaining: state.childSignals, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) } : undefined;
+          if (children) state.childSignals = 0;
+          const signal = children ? 'CHLD' : state.signals.splice(signalIndex, 1)[0]!;
           const handler = signal === 'KILL' ? null : state.traps[signal] ?? null;
           if (!handler && (signal === 'CHLD' || signal === 'URG' || signal === 'WINCH')) {
             this.#eventSource = this.#source(active?.script ?? 0);
@@ -723,13 +725,22 @@ export class DurableExecution {
           }
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
           state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,
-            signal, phase: "dispatch", handler, status: state.status });
+            signal, phase: "dispatch", handler, status: state.status, ...(children && handler?.source ? { children } : {}) });
           this.#eventSource = this.#source(origin.script);
           return { kind: "signal", sequence: ++this.#state.sequence, signal, action: handler ? handler.source ? "trap" : "ignore" : "exit" };
         }
         const frame = state.frames.at(-1)!;
         this.#eventSource = this.#source(frame.script);
         if (frame.kind === "signal") {
+          if (frame.phase === 'finish' && frame.children) {
+            if (--frame.children.remaining) frame.phase = 'dispatch';
+            else {
+              state.status = frame.status;
+              const previous = frame.children.pipelineStatus, current = state.variables.PIPESTATUS;
+              if (previous !== null && isArrayVariable(previous) && previous.kind === 'indexed' && !previous.unassigned &&
+                (current === undefined || isArrayVariable(current) && current.kind === 'indexed' && !current.unassigned)) state.variables.PIPESTATUS = previous;
+            }
+          }
           if (frame.phase === "finish" || frame.handler?.source === "") { state.frames.pop(); continue; }
           if (!frame.handler) {
             state.status = 128 + signalNumbers[frame.signal];
@@ -739,11 +750,15 @@ export class DurableExecution {
             continue;
           }
           frame.phase = "finish";
-          state.frames.push({ ...frame.handler, kind: "trap", signal: frame.signal, phase: "enter", body: null, status: frame.status, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) });
+          state.frames.push({ ...frame.handler, kind: "trap", signal: frame.signal, phase: "enter", body: null, status: frame.children ? state.status : frame.status, pipelineStatus: structuredClone(state.variables.PIPESTATUS ?? null) });
           const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
           return { kind: "trap-enter", sequence: ++this.#state.sequence, offset: command.offset, signal: frame.signal };
         }
         if (frame.kind === "unwind") {
+          if (frame.action === 'exit' && frame.interrupt !== 'KILL') {
+            const batch = state.frames.slice(signalScope + 1, -1).findLast(entry => entry.kind === 'signal' && entry.children);
+            if (batch?.kind === 'signal') state.status = frame.status = batch.status;
+          }
           if (frame.reference === undefined && (frame.interrupt === 'arithmetic' || frame.interrupt === 'parameter' || frame.interrupt === 'nounset')) {
             const origin = state.frames.slice(0, -1).findLast(entry => 'reference' in entry && typeof entry.reference === 'number');
             if (origin && 'reference' in origin && typeof origin.reference === 'number') frame.reference = origin.reference;
@@ -2194,10 +2209,13 @@ export class DurableExecution {
             frame.phase = "finish";
             return { kind: "trap-leave", sequence: ++this.#state.sequence, offset: command.offset, signal: frame.signal };
           }
-          state.status = frame.status;
-          const current = state.variables.PIPESTATUS;
-          if (frame.pipelineStatus !== null && isArrayVariable(frame.pipelineStatus) && frame.pipelineStatus.kind === 'indexed' && !frame.pipelineStatus.unassigned &&
-            (current === undefined || isArrayVariable(current) && current.kind === 'indexed' && !current.unassigned)) state.variables.PIPESTATUS = frame.pipelineStatus;
+          const batch = state.frames.at(-2);
+          if (!(batch?.kind === 'signal' && batch.children)) {
+            state.status = frame.status;
+            const current = state.variables.PIPESTATUS;
+            if (frame.pipelineStatus !== null && isArrayVariable(frame.pipelineStatus) && frame.pipelineStatus.kind === 'indexed' && !frame.pipelineStatus.unassigned &&
+              (current === undefined || isArrayVariable(current) && current.kind === 'indexed' && !current.unassigned)) state.variables.PIPESTATUS = frame.pipelineStatus;
+          }
           state.frames.pop();
           const pending = state.frames.at(-1);
           if (frame.signal === "EXIT" && pending?.kind === "unwind") pending.status = frame.status;

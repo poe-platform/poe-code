@@ -14,6 +14,82 @@ async function run(fs: FuseFileSystem, source: string, options?: NodeCommandsOpt
   return { ...result, stdout, stderr };
 }
 
+test('callback and promise readlink preserve target text, buffers and filesystem errors', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(fs, `
+      import {readlink} from 'node:fs';
+      import {readlink as readlinkPromise} from 'node:fs/promises';
+      const fs=require('fs'),a=require('assert/strict');
+      a.equal(readlink,fs.readlink);a.equal(readlinkPromise,fs.promises.readlink);
+      fs.writeFileSync('café.txt','data');fs.symlinkSync('café.txt','link');
+      fs.symlinkSync('absent','dangling');
+      const callbackReadlink=(...args)=>new Promise((resolve,reject)=>readlink(...args,(error,target)=>error?reject(error):resolve(target)));
+      for(const read of [fs.readlinkSync,callbackReadlink,readlinkPromise]){
+        console.log(await read('link'));
+        const target=await read(Buffer.from('link'),{encoding:'buffer'});
+        console.log(Buffer.isBuffer(target),target.toString('hex'));
+        console.log(await read('link','hex'),await read('dangling'));
+        for(const path of ['missing','café.txt']){
+          try{await read(path);a.fail('invalid link accepted');}catch(error){console.log(error.code);}
+        }
+      }
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    // Recorded with native Node 26.15.0.
+    assert.equal(result.stdout, 'café.txt\ntrue 636166c3a92e747874\n636166c3a92e747874 absent\nENOENT\nEINVAL\n'.repeat(3));
+    assert.equal(result.stderr, '');
+  } finally { await fs.destroy(); }
+});
+
+test('readlink callbacks capture arguments, validate synchronously and complete once asynchronously', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const result = await run(fs, `
+      const fs=require('fs'),a=require('assert/strict');
+      fs.symlinkSync('café.txt','link');fs.writeFileSync('file','data');
+      let synchronous=true,calls=0;
+      const path=Buffer.from('link'),options={encoding:'buffer'};
+      const done=new Promise(resolve=>{
+        a.equal(fs.readlink(path,options,(...args)=>{
+          calls++;a.equal(synchronous,false);a.equal(args.length,2);a.equal(args[0],null);
+          a.equal(Buffer.isBuffer(args[1]),true);a.equal(args[1].toString(),'café.txt');resolve();
+        }),undefined);
+      });
+      path.fill(120);options.encoding='bogus';synchronous=false;await done;
+      for(const [path,code] of [['missing','ENOENT'],['file','EINVAL']]){
+        synchronous=true;
+        const done=new Promise(resolve=>fs.readlink(path,(...args)=>{
+          calls++;a.equal(synchronous,false);a.equal(args.length,1);a.equal(args[0].code,code);resolve();
+        }));
+        synchronous=false;await done;
+      }
+      a.throws(()=>fs.readlink('link',null),{name:'TypeError'});
+      for(const [path,options] of [[42,undefined],['bad\\0path',undefined],['link','bogus']]){
+        a.throws(()=>fs.readlink(path,options,()=>a.fail('invalid call scheduled')),{name:'TypeError'});
+        await a.rejects(fs.promises.readlink(path,options),{name:'TypeError'});
+      }
+      a.equal(calls,3);console.log('passed');
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'passed\n');
+    assert.equal(result.stderr, '');
+  } finally { await fs.destroy(); }
+});
+
+test('readlink callback exceptions and rejections fail without invoking the callback twice', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await symlinkFusePath(fs, 'target', '/link');
+    for (const path of ['link', 'missing']) for (const callback of [`()=>{console.log('called');throw new Error('callback failed')}`, `async()=>{console.log('called');throw new Error('callback failed')}`]) {
+      const result = await run(fs, `require('fs').readlink('${path}',${callback})`);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, 'called\n');
+      assert.match(result.stderr, /callback failed/);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test('readlinkSync preserves relative and dangling targets and physical parent traversal', async () => {
   const fs = createMemoryFuseFileSystem();
   try {

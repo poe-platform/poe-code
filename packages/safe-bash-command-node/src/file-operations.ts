@@ -1,5 +1,17 @@
 /** Ordinary file APIs use the invocation's bounded, retained descriptors. */
 export const fileOperationsSource = String.raw`
+fs.readlink = (path, options, callback) => {
+  if (typeof options === 'function') { callback = options; options = undefined; }
+  if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+  const enc = fileEncoding(options, true);
+  path = filePath(path);
+  setImmediate(() => {
+    let target;
+    try { target = fs.readlinkSync(path, enc); } catch (error) { return callback(error); }
+    return callback(null, target);
+  });
+};
+fs.promises.readlink = async (path, options) => fs.readlinkSync(path, options);
 const removalOptions = (options = {}) => {
   if (options === null || typeof options !== 'object') throw Object.assign(new TypeError('Expected rm options'), {code:'ERR_INVALID_ARG_TYPE'});
   const {recursive = false, force = false} = options;

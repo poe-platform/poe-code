@@ -3641,7 +3641,7 @@ async function evaluateGuestEval(source: string, context: EvaluationContext, dir
   const scope = parent.child({}, {functionBoundary: parsed.strict});
   if (!direct) scope.declare("this", "const", getRealmGlobalObject(context.budget));
   const evaluationContext: EvaluationContext = {
-    ...context, scope, strict: parsed.strict, functionBody: undefined, evalCompletion: true,
+    ...context, scope, checkpointRoot: undefined, strict: parsed.strict, functionBody: undefined, evalCompletion: true,
     sourceReference: context.sourceReference ?? (direct || context.scope.lookupModuleEnvironment() === undefined
       ? undefined : Object.freeze({referrer: context.scope.lookupModuleId()})),
     functionEnvironment: direct ? context.functionEnvironment : undefined

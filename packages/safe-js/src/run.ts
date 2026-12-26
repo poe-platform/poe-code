@@ -509,6 +509,12 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             }).catch(error => dumpController.fail(error)); };
             if (retry) requestCapture();
           };
+          const captureExecution = (frame: SandboxPromise) => {
+            executionFrame = frame;
+            capturePausedSnapshot = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
+              bindings: executionScope.snapshot().bindings, execution: frame, clock: options.clock,
+              hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random, sourceHash});
+          };
           let snapshotIteration = 0;
           let restoredEntryPoint = false;
           let moduleEntryId = filename;
@@ -589,6 +595,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           if (sourceGraph !== undefined) publishCheckpoint(() => createRunSnapshot({executionSemantics,
             bindings: {}, clock: options.clock, hostCalls, initialInputs: initialInputs.snapshot, promiseReplay, random, sourceHash}));
           const topLevelResult: InterpreterResult = sourceGraph === undefined ? await interpret(createExecutableNode(module), {
+            onExecution: captureExecution,
             shouldCheckpoint: () => activeSnapshotScheduler.checkpointDue,
             jobs,
             compilation,
@@ -633,6 +640,7 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
             restoredEntryPoint || entryPointArgs === undefined || !topLevelResult.ok
               ? topLevelResult
               : await callEntryPoint({
+                  onExecution: captureExecution,
                   jobs,
                   args: entryPointArgs,
                   budget,

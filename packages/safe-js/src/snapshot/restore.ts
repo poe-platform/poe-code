@@ -1,3 +1,4 @@
+import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import {enqueueThenableInvocation} from "../interp/promise.js";
 import {parseSourceModule} from "../parse/source-module.js";
 import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
@@ -1072,6 +1073,25 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.heapValueById.set(id, value);
     restoreDateProperties(value, serialized, entry => deserializeValue(entry, state));
     return value;
+  }
+  if (serialized.kind === "source-module-graph") {
+    const graph = {} as SourceModuleGraphSnapshot;
+    state.heapValueById.set(id, graph as unknown as RuntimeSnapshotValue);
+    sourceModuleGraphSnapshots.add(graph);
+    graph.entry = serialized.entry;
+    graph.scope = state.guestScopes.get((serialized.scope as SerializedReferenceValue).id)!;
+    graph.records = serialized.records.map(record => ({...record, scope: state.guestScopes.get((record.scope as SerializedReferenceValue).id)!,
+      ...(record.namespace === undefined ? {} : {namespace: deserializeValue(record.namespace, state)}),
+      ...(record.execution === undefined ? {} : {execution: deserializeValue(record.execution, state)}),
+      ...(record.failure === undefined ? {} : {failure: {reason: deserializeValue(record.failure.reason, state)}}),
+      dependencies: record.dependencies.map(([request, dependency]) => [request,
+        "id" in dependency ? dependency : {namespace: deserializeValue(dependency.namespace, state)}])}));
+    graph.imports = serialized.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+      capability: {promise: deserializeValue(entry.capability.promise, state), resolve: deserializeValue(entry.capability.resolve, state),
+        reject: deserializeValue(entry.capability.reject, state)}}));
+    graph.requests = serialized.requests.map(([key, result]) => [key,
+      "id" in result ? result : {failure: deserializeValue(result.failure, state)}]);
+    return graph as unknown as RuntimeSnapshotValue;
   }
   if (serialized.kind === "module-namespace") {
     const links = new Map<string, {scope: Scope; name: string}>();

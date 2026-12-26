@@ -6,11 +6,16 @@ import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
 import {createModuleNamespace, moduleNamespaceBindings} from "../interp/module-namespace.js";
 import {setSandboxPrototype} from "../interp/object-model.js";
-import type {SandboxObject, SandboxValue} from "../interp/values.js";
+import type {SandboxObject, SandboxValue, SandboxPromise} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
 import {SandboxJobQueue} from "../interp/jobs.js";
-import {SandboxError} from "../interp/budget.js";
-import {attachSourceLoader, resolveModuleNamespace, type ModuleEnvironment} from "./registry.js";
+import {SnapshotNotReadyError} from "../snapshot/not-ready.js";
+import {invokeBuiltinClosure} from "../interp/builtin-call.js";
+import {coerceThrownValue} from "../interp/exceptions.js";
+import {pendingPromiseRejectors} from "../interp/promise.js";
+import {HostCallResumabilityError} from "../interp/host-call.js";
+import {isFatalSandboxError, SandboxError} from "../interp/budget.js";
+import {attachSourceLoader, resolveModuleNamespace, type SourceImportCapability, type ModuleEnvironment} from "./registry.js";
 
 export type SourceModule = {id: string; source: string};
 export type SourceResolver = (specifier: string, referrer: string, context: {signal?: AbortSignal}) =>
@@ -28,6 +33,8 @@ type RecordEntry = {
   namespace?: SandboxObject;
   linked?: Promise<void>;
   evaluation?: Promise<void>;
+  execution?: SandboxPromise;
+  waitingOn?: RecordEntry[];
   traversal?: Promise<void>;
   async?: boolean;
   completed?: boolean;
@@ -36,6 +43,19 @@ type RecordEntry = {
   dfsAncestor?: number;
   onStack?: boolean;
   cycleRoot?: RecordEntry;
+};
+export const sourceModuleGraphSnapshots = new WeakSet<object>();
+export type SourceModuleGraphSnapshot<T = unknown> = {
+  entry?: string;
+  scope: T;
+  records: Array<{
+    id: string; source: string; scope: T; namespace?: T;
+    dependencies: Array<[string, {id: string} | {namespace: T}]>;
+    execution?: T; waitingOn: string[]; started: boolean; linked: boolean;
+    async: boolean; completed: boolean; failure?: {reason: T}; cycleRoot?: string; dfsIndex?: number;
+  }>;
+  requests: Array<[string, {id: string} | {failure: T}]>;
+  imports: Array<{specifier: string; referrer: string; capability: {promise: T; resolve: T; reject: T}}> ;
 };
 type Binding = {record: RecordEntry; name: string} | {namespace: SandboxObject; name: string; whole?: true};
 const ambiguous = Symbol("ambiguous module export");
@@ -54,9 +74,15 @@ export class SourceModuleGraph {
   readonly stats = {nodeVisits:0};
   private readonly records = new Map<string, RecordEntry>();
   private readonly requests = new Map<string, Promise<RecordEntry | SandboxObject>>();
+  private readonly requestResults = new Map<string, {id: string} | {failure: unknown}>();
+  private traversing = 0;
+  private linking = 0;
+  private restored = false;
+  private entry?: string;
   private requestDataSize = 0;
   private lookupDataSize = 0;
   private readonly pendingImports = new Set<Promise<SandboxObject>>();
+  private readonly importContinuations = new Set<{specifier: string; referrer: string; capability: SourceImportCapability}>();
   private fulfilledImports = 0;
   private rejectedImports = 0;
   private readonly importGroup = new AsyncLocalStorage<Set<Promise<SandboxObject>>>();
@@ -69,6 +95,7 @@ export class SourceModuleGraph {
     resolver: SourceResolver;
     modules: ModuleEnvironment;
     serializePreparation?: boolean;
+    onCheckpointReady?: () => void;
     importDeadline?: {timeoutMs: number; abort(reason: unknown): void};
   }) {
     this.jobs = options.jobs ?? new SandboxJobQueue();
@@ -85,6 +112,9 @@ export class SourceModuleGraph {
         const record = records[index]!;
         roots[roots.length] = record.id;
         roots[roots.length] = record.source;
+        roots[roots.length] = record.execution;
+        roots[roots.length] = record.namespace;
+        if (record.failure !== undefined) roots[roots.length] = record.failure.reason as SandboxValue;
         const requests = record.parsed.requests;
         for (let request = 0; request < requests.length; request++)
           roots[roots.length] = requests[request]!;
@@ -92,8 +122,128 @@ export class SourceModuleGraph {
         // ordered result before measurement visits any retained callbacks.
         for (const root of record.scope.retainedDataRoots()) roots[roots.length] = root;
       }
+      for (const entry of this.importContinuations) {
+        roots[roots.length] = entry.capability.promise;
+        roots[roots.length] = entry.capability.resolve;
+        roots[roots.length] = entry.capability.reject;
+      }
       return setRetainedArrayPrototype(roots, retainedArrayPrototype);
     });
+  }
+
+  snapshot(): SourceModuleGraphSnapshot {
+    if (this.traversing !== 0 || this.linking !== 0)
+      throw new SnapshotNotReadyError("Cannot snapshot module preparation.");
+    const snapshot: SourceModuleGraphSnapshot = {
+      ...(this.entry === undefined ? {} : {entry: this.entry}),
+      scope: this.options.scope,
+      records: [...this.records.values()].map(record => ({
+        id: record.id, source: record.source, scope: record.scope,
+        ...(record.namespace === undefined ? {} : {namespace: record.namespace}),
+        dependencies: [...record.dependencies].map(([request, dependency]) => [request,
+          isRecord(dependency) ? {id: dependency.id} : {namespace: dependency}]),
+        ...(record.execution === undefined ? {} : {execution: record.execution}),
+        waitingOn: (record.waitingOn ?? []).map(dependency => dependency.id),
+        started: record.traversal !== undefined, linked: record.linked !== undefined, async: record.async === true, completed: record.completed === true,
+        ...(record.failure === undefined ? {} : {failure: record.failure}),
+        ...(record.cycleRoot === undefined ? {} : {cycleRoot: record.cycleRoot.id}),
+        ...(record.dfsIndex === undefined ? {} : {dfsIndex: record.dfsIndex})
+      })),
+      requests: [...this.requestResults],
+      imports: [...this.importContinuations]
+    };
+    sourceModuleGraphSnapshots.add(snapshot);
+    return snapshot;
+  }
+
+  restore(snapshot: SourceModuleGraphSnapshot): void {
+    if (!(snapshot.scope instanceof Scope) || !Array.isArray(snapshot.records) || !Array.isArray(snapshot.requests))
+      throw new TypeError("Invalid saved module graph.");
+    this.options.scope = snapshot.scope;
+    this.entry = snapshot.entry;
+    for (const saved of snapshot.records) {
+      const record = this.register({id: saved.id, source: saved.source});
+      record.scope = saved.scope as Scope;
+      record.namespace = saved.namespace as SandboxObject | undefined;
+      record.execution = saved.execution as SandboxPromise | undefined;
+      record.async = saved.async;
+      record.completed = saved.completed;
+      record.failure = saved.failure;
+      record.dfsIndex = saved.dfsIndex;
+      if (saved.dfsIndex !== undefined) this.evaluationIndex = Math.max(this.evaluationIndex, saved.dfsIndex + 1);
+      if (saved.linked) record.linked = Promise.resolve();
+      if (record.scope.moduleEnvironment !== undefined)
+        attachSourceLoader(record.scope.moduleEnvironment, this.import.bind(this), {preserveImmutableNamespaces: true});
+    }
+    const environment = (snapshot.records[0]?.scope as Scope | undefined)?.moduleEnvironment;
+    if (environment !== undefined) this.options.modules = environment;
+    const required = (id: string) => {
+      const record = this.records.get(id);
+      if (record === undefined) throw new TypeError(`Unknown saved module '${id}'.`);
+      return record;
+    };
+    for (const saved of snapshot.records) {
+      const record = required(saved.id);
+      record.dependencies = new Map(saved.dependencies.map(([request, dependency]) =>
+        [request, "id" in dependency ? required(dependency.id) : dependency.namespace as SandboxObject]));
+      record.waitingOn = saved.waitingOn.map(required);
+      record.cycleRoot = saved.cycleRoot === undefined ? undefined : required(saved.cycleRoot);
+      if (saved.started) record.traversal = Promise.resolve();
+    }
+    for (const [key, result] of snapshot.requests) {
+      const request = "id" in result ? Promise.resolve(required(result.id)) : Promise.reject(result.failure);
+      void request.catch(() => undefined);
+      this.requests.set(key, request);
+      this.requestResults.set(key, result);
+    }
+    for (const entry of snapshot.imports) this.importContinuations.add(entry as {specifier: string; referrer: string; capability: SourceImportCapability});
+    this.restored = true;
+  }
+
+  private resume(): void {
+    if (!this.restored) return;
+    this.restored = false;
+    const settlements = new Map<RecordEntry, {resolve(): void; reject(reason: unknown): void}>();
+    const ordered = [...this.records.values()].filter(record => record.traversal !== undefined)
+      .sort((left, right) => left.dfsIndex! - right.dfsIndex!);
+    for (const record of ordered) {
+      record.evaluation = new Promise<void>((resolve, reject) => settlements.set(record, {resolve, reject}));
+      void record.evaluation.catch(() => undefined);
+    }
+    for (const [record, settlement] of settlements) {
+      if (record.completed) {
+        if (record.failure === undefined) settlement.resolve();
+        else settlement.reject(record.failure.reason);
+      } else {
+        void Promise.all((record.waitingOn ?? []).map(dependency => dependency.evaluation)).then(() =>
+          this.jobs.run(() => this.execute(record, "evaluate"))).then(() => {
+          record.completed = true;
+          record.execution = undefined;
+          settlement.resolve();
+        }, reason => {
+          record.completed = true;
+          record.execution = undefined;
+          record.failure = {reason};
+          settlement.reject(reason);
+        });
+      }
+    }
+    const imports = [...this.importContinuations];
+    this.importContinuations.clear();
+    for (const entry of imports) {
+      const {capability} = entry;
+      void this.import(entry.specifier, entry.referrer, capability).then(
+        namespace => this.jobs.run(() => invokeBuiltinClosure(capability.resolve, [namespace], this.options.budget!, undefined, undefined)),
+        reason => {
+          if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
+          return this.jobs.run(() => invokeBuiltinClosure(capability.reject,
+            [coerceThrownValue(reason, this.options.budget!, [], undefined, true)], this.options.budget!, undefined, undefined));
+        }
+      ).catch(reason => {
+        pendingPromiseRejectors.get(capability.promise)?.(reason);
+        if (isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) this.jobs.interrupt(reason);
+      });
+    }
   }
 
   close(): void {
@@ -109,6 +259,8 @@ export class SourceModuleGraph {
     this.requestDataSize = 0;
     this.records.clear();
     this.requests.clear();
+    this.requestResults.clear();
+    this.importContinuations.clear();
   }
 
   sourceModuleStatus() {
@@ -120,7 +272,9 @@ export class SourceModuleGraph {
     });
   }
 
-  import(specifier: string, referrer: string): Promise<SandboxObject> {
+  import(specifier: string, referrer: string, capability?: SourceImportCapability): Promise<SandboxObject> {
+    const continuation = capability === undefined ? undefined : {specifier, referrer, capability};
+    if (continuation !== undefined) this.importContinuations.add(continuation);
     const group = this.importGroup.getStore();
     const cancelDeadline = this.startImportDeadline();
     const pending=(async () => {
@@ -138,6 +292,7 @@ export class SourceModuleGraph {
     const release = () => {
       cancelDeadline();
       this.pendingImports.delete(pending);
+      if (continuation !== undefined) this.importContinuations.delete(continuation);
       group?.delete(pending);
     };
     void pending.then(
@@ -197,9 +352,12 @@ export class SourceModuleGraph {
   }
 
   async evaluateSource(source: SourceModule, beforeEvaluation?: (module: Module) => void): Promise<SandboxObject> {
+    if (this.restored && this.entry !== undefined) source = {id: this.entry, source: source.source};
+    this.entry = source.id;
+    this.resume();
     const entry = this.options.serializePreparation
       ? await this.jobs.run(() => this.register(source)) : this.register(source);
-    await this.loadGraph(entry);
+    if (entry.linked === undefined) await this.loadGraph(entry);
     if (this.options.serializePreparation) await this.jobs.run(() => this.link(entry));
     else await this.link(entry);
     beforeEvaluation?.(entry.parsed.module);
@@ -208,7 +366,7 @@ export class SourceModuleGraph {
     return this.namespace(entry);
   }
 
-  private register(source: SourceModule): RecordEntry {
+  register(source: SourceModule, prepared?: import("../parse/source-module.js").ParsedSourceModule): RecordEntry {
       this.options.assertActive?.();
       this.options.signal?.throwIfAborted();
       const known = this.records.get(source.id);
@@ -217,7 +375,7 @@ export class SourceModuleGraph {
         return known;
       }
       this.options.budget?.chargeDataUsage(source.source.length + source.id.length + 1);
-      const parsed = createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id);
+      const parsed = createSourceModule(source.source, this.options.compilation?.owner ?? this.options.compileOwner, source.id, prepared);
       const explicitExports = new Map<string, SourceExport>();
       const localImports = new Map<string, SourceImport>();
       const starExports: SourceExport[] = [];
@@ -275,8 +433,13 @@ export class SourceModuleGraph {
         throw new TypeError("Source resolver must supply a nonempty identity and source text.");
       return this.options.serializePreparation
         ? this.jobs.run(() => this.register(source)) : this.register(source);
-    })();
+    })().catch(reason => {
+      if (this.options.budget === undefined || this.options.signal?.aborted || isFatalSandboxError(reason) || reason instanceof HostCallResumabilityError) throw reason;
+      throw coerceThrownValue(reason, this.options.budget, [], undefined, true);
+    });
     this.requests.set(key,request);
+    void request.then(record => {this.requestResults.set(key, {id: (record as RecordEntry).id});},
+      failure => {this.requestResults.set(key, {failure});});
     return request;
   }
 
@@ -314,6 +477,8 @@ export class SourceModuleGraph {
   }
 
   private async link(root: RecordEntry): Promise<void> {
+    this.linking++;
+    try {
     const pending = [root];
     const visited = new Set<RecordEntry>();
     while (pending.length > 0) {
@@ -347,6 +512,10 @@ export class SourceModuleGraph {
         if ("record" in binding) record.scope.declareImport(entry.local,binding.record.scope,binding.name);
         else record.scope.declare(entry.local,"const",binding.whole ? binding.namespace : binding.namespace[binding.name]);
       }
+    }
+    } finally {
+      this.linking--;
+      if (this.linking === 0) this.options.onCheckpointReady?.();
     }
   }
 
@@ -470,15 +639,17 @@ export class SourceModuleGraph {
     let rejected!: (reason: unknown) => void;
     record.evaluation = new Promise<void>((resolve,reject) => {fulfilled=resolve;rejected=reject;});
     void record.evaluation.catch(() => undefined);
-    const complete = () => {record.completed=true;fulfilled();};
-    const fail = (reason: unknown) => {record.completed=true;record.failure={reason};rejected(reason);};
+    const complete = () => {record.completed=true;record.execution=undefined;fulfilled();};
+    const fail = (reason: unknown) => {record.completed=true;record.execution=undefined;record.failure={reason};rejected(reason);};
     const next = new Set(ancestors).add(record);
+    this.traversing++;
     record.traversal = (async () => {
       record.dfsIndex=this.evaluationIndex++;
       record.dfsAncestor=record.dfsIndex;
       record.onStack=true;
       this.evaluationStack.push(record);
       const dependencies: Promise<void>[] = [];
+      record.waitingOn = [];
       // Host resolution completion order must not change evaluation order.
       for (const request of record.parsed.requests) {
         const dependency = record.dependencies.get(request)!;
@@ -487,7 +658,10 @@ export class SourceModuleGraph {
         if (dependency.onStack) record.dfsAncestor=Math.min(record.dfsAncestor,dependency.dfsAncestor!);
         const required=dependency.onStack ? dependency : dependency.cycleRoot ?? dependency;
         if (required.failure !== undefined) throw required.failure.reason;
-        if (required.async && !required.completed) dependencies.push(required.evaluation!);
+        if (required.async && !required.completed) {
+          dependencies.push(required.evaluation!);
+          record.waitingOn.push(required);
+        }
       }
       record.async = record.parsed.hasTLA || dependencies.length > 0;
       if (dependencies.length > 0) {
@@ -509,13 +683,15 @@ export class SourceModuleGraph {
           if (member===record) break;
         }
       }
-    })().catch(error => {fail(error);throw error;});
+    })().catch(error => {fail(error);throw error;}).finally(() => {this.traversing--; if (this.traversing === 0) this.options.onCheckpointReady?.();});
     return record.traversal;
   }
 
   private async execute(record: RecordEntry, modulePhase: "link" | "evaluate", onSuspend?: () => void): Promise<void> {
     const result = await interpret(record.parsed.node,
-      {...this.options, scope:record.scope, useScopeDirectly:true, captureSnapshot:false, jobs:this.jobs, nested:true,modulePhase,onSuspend});
+      {...this.options, scope:record.scope, useScopeDirectly:true, captureSnapshot:false, jobs:this.jobs, nested:true,modulePhase,onSuspend,
+        ...(record.execution === undefined ? {} : {snapshot: {bindings: {}, execution: record.execution}}),
+        onExecution: execution => {record.execution = execution;}});
     this.stats.nodeVisits += result.stats.nodeVisits;
     if (!result.ok) throw new Error(result.error.message);
   }

@@ -1,3 +1,4 @@
+import {sourceModuleGraphSnapshots, type SourceModuleGraphSnapshot} from "../modules/source-graph.js";
 import { getClosureOrigin, getGeneratorOrigin, getGeneratorSourceReference } from "../interp/closure-origin.js";
 import { hasPromiseCancellation } from "../interp/cancel.js";
 import { atomicWaitStates } from "../interp/atomic-wait-state.js";
@@ -93,6 +94,7 @@ export type PrivateElementData<T> = { name: T } & (
 );
 
 export type GuestHeapNode<T> =
+  | ({kind: "source-module-graph"} & SourceModuleGraphSnapshot<T>)
   | {kind: "guest-proxy"; target: T; handler: T; callable: boolean; constructible: boolean; privateElements?: PrivateElementData<T>[]}
   | {kind: "guest-proxy-revoker"; proxy: T; state: GuestObjectState<T>}
   | {kind: "guest-source"; functionKind: Exclude<DynamicSource["kind"], "eval">; parameters: string; body: string}
@@ -210,6 +212,20 @@ export type GuestHeapNode<T> =
 // function, so self-referential properties and captured environments can cycle.
 export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) => T, weakEntries: ReadonlyArray<readonly [unknown, unknown]> = [], weakTarget?: object | symbol,
   finalizationTargets: ReadonlyArray<{target?:object | symbol;token?:object | symbol}> = []): GuestHeapNode<T> | undefined {
+  if (sourceModuleGraphSnapshots.has(value)) {
+    const graph = value as SourceModuleGraphSnapshot;
+    return {kind: "source-module-graph", ...(graph.entry === undefined ? {} : {entry: graph.entry}), scope: encode(graph.scope),
+      records: graph.records.map(({scope, namespace, execution, failure, dependencies, ...record}) => ({...record, scope: encode(scope),
+        ...(namespace === undefined ? {} : {namespace: encode(namespace)}),
+        ...(execution === undefined ? {} : {execution: encode(execution)}),
+        ...(failure === undefined ? {} : {failure: {reason: encode(failure.reason)}}),
+        dependencies: dependencies.map(([request, dependency]) => [request,
+          "id" in dependency ? dependency : {namespace: encode(dependency.namespace)}])})),
+      requests: graph.requests.map(([key, result]) => [key, "id" in result ? result : {failure: encode(result.failure)}]),
+      imports: graph.imports.map(entry => ({specifier: entry.specifier, referrer: entry.referrer,
+        capability: {promise: encode(entry.capability.promise), resolve: encode(entry.capability.resolve), reject: encode(entry.capability.reject)}}))};
+  }
+
   const finalization = finalizationRegistryStates.get(value);
   if (finalization !== undefined) return {
     kind:"guest-finalization-registry", callback:encode(finalization.callback),

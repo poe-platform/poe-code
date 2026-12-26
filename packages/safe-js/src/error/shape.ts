@@ -56,7 +56,7 @@ export function attachErrorSpan(error: object, span: ErrorSourceSpan | undefined
 
   Object.defineProperty(error, "span", {
     configurable: true,
-    value: span
+    value: {start: {...span.start}, end: {...span.end}}
   });
 }
 

@@ -153,7 +153,7 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
 
 function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
   const state: DumpState = {
-    trustedRunReplay: inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined,
+    trustedRunReplay: inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined && snapshot.moduleGraph === undefined,
     float32Buffers: new WeakMap(),
     heap: {},
     ...indexHeapContainers(snapshot),
@@ -426,7 +426,7 @@ function indexHeapContainers(snapshot: DumpableSnapshot): Pick<DumpState, "heapI
   const stats = new Map<object, ContainerStat>();
   const ancestors = new WeakSet<object>();
   const guestValues = new Set<object>();
-  const trusted = inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined;
+  const trusted = inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined && snapshot.moduleGraph === undefined;
   const weakGraph = createWeakSnapshotGraph(value => stats.has(value), value => { stats.get(value)!.forceHeap = true; },
     (value, depth, reached) => collectContainerStats(value, stats, ancestors, guestValues, trusted, depth, reached));
 

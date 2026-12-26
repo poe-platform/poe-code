@@ -279,6 +279,7 @@ export type InterpretOptions = {
   bindings?: Record<string, InterpreterValue>;
   budget?: Budget;
   onYield?: (yieldPoint: InterpreterYieldPoint) => void;
+  onExecution?: (execution: import("./values.js").SandboxPromise) => void;
   scope?: Scope;
   signal?: AbortSignal;
   surfaceUnhandledThrows?: boolean;
@@ -401,7 +402,7 @@ const dispatchTable: DispatchTable = {
       }
       const environment = context.scope.lookupModuleEnvironment();
       if (environment === undefined) throw new Error(`Unknown module '${specifier}'. No modules are registered.`);
-      const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId());
+      const namespace = importModuleNamespace(environment,specifier,context.sourceReference?.referrer ?? context.scope.lookupModuleId(),capability);
       if (namespace instanceof Promise) {
         void namespace.then(
           value => invokeBuiltinClosure(capability.resolve,[value],context.budget,callContext,undefined),
@@ -589,6 +590,7 @@ export async function interpret(
         if (!checkpoint) options.onSuspend?.();
         context.onAwaitReady?.();
       }, false);
+      options.onExecution?.(execution);
       observeSandboxPromise(execution, true);
       await execution.synchronousPrefix;
       return await (asyncFunctionResultOwners.get(execution)?.phase === "waiting"
@@ -1701,7 +1703,7 @@ async function evaluateExportDefaultDeclaration(
   }
 
   if (node.declaration.type === "ClassDeclaration") {
-    context.scope.declareAlias("default", node.declaration.id.name);
+    if (!context.scope.hasOwnBinding("default")) context.scope.declareAlias("default", node.declaration.id.name);
   } else {
     context.scope.declare("default", "const", declaration.value);
   }
@@ -2016,8 +2018,14 @@ function predeclareStatementListBindings(
     const statement = entry.type === "ExportDefaultDeclaration" &&
       (entry.declaration.type === "ClassDeclaration" || entry.declaration.type === "FunctionDeclaration")
       ? entry.declaration : entry;
+    if (entry.type === "ExportDefaultDeclaration" && entry.declaration.type !== "ClassDeclaration" && !exportedFunction) {
+      scope.predeclare("default", "const");
+      names.add("default");
+      continue;
+    }
     if (statement.type === "ClassDeclaration") {
       scope.predeclare(statement.id.name, "let");
+      if (entry.type === "ExportDefaultDeclaration") scope.declareAlias("default", statement.id.name);
       names.add(statement.id.name);
       continue;
     }

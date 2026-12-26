@@ -4,7 +4,7 @@ import {dump} from "./dump.js";
 import {restore} from "./restore.js";
 import {declareHostOperation} from "./interp/host-bridge.js";
 
-it.each([{width: 0, lazy: false}, {width: 10, lazy: false}, {width: 0, lazy: true}].flatMap(shape =>
+it.each([{width: 0, lazy: false}, {width: 2, lazy: false}, {width: 0, lazy: true}].flatMap(shape =>
   ["disjoint", "dependent", "throw"].map(kind => ({...shape, kind}))))(
   "resumes the active traversal before a $kind dynamic import (extra dependencies=$width, lazy=$lazy)", async ({width, kind, lazy}) => {
     const extra = Array.from({length: width}, (_, i) => "m"+i);

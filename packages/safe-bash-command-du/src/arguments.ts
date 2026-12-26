@@ -176,7 +176,7 @@ export function parse(budget: Budget): Arguments | { readonly information: strin
     budget.step(timeStyle.length + 1);
     if (timeStyle[0] === 43) timeFormat = timeStyle.subarray(1);
     else {
-      const style = new TextDecoder().decode(timeStyle);
+      const style = new TextDecoder("utf-8", { ignoreBOM: true }).decode(timeStyle);
       const styles = { "full-iso": "%Y-%m-%d %H:%M:%S.%N %z", "long-iso": "%Y-%m-%d %H:%M", iso: "%Y-%m-%d" };
       const matches = Object.keys(styles).filter(name => name.startsWith(style));
       if (matches.length !== 1) throw new UsageError(`invalid argument '${style}' for '--time-style'`);

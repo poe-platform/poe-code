@@ -13,6 +13,13 @@ const fixtures = [
   ["4125735a", "3509413934363638343830305a09642f617363696900"],
 ] as const;
 
+test("du does not strip a leading BOM from a named time style", async () => {
+  const result = await run(["--time", "--time-style=\ufeffiso"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /invalid argument '.*iso' for '--time-style'/u);
+});
+
 for (const locale of ["C", "C.UTF-8"]) {
   test(`du preserves recorded time format bytes in ${locale}`, async t => {
     const backing = createMemoryFuseFileSystem();

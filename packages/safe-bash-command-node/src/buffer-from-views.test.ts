@@ -5,14 +5,14 @@ import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core
 import { createNodeCommand } from './index.js';
 
 for (const profile of ['quickjs', 'safejs']) {
-  test(`Buffer.from copies numeric typed-array elements in ${profile}`, async () => {
+  for (const fixture of ['buffer-from-views', 'buffer-from-arraylike']) test(`Buffer.from: ${fixture} in ${profile}`, async () => {
     let command = createNodeCommand();
     if (profile === 'safejs') {
       const { Budget, run, declareHostOperation, makeFsModule } = await import('@poe-code/safe-js');
       const { createNodeCommand } = await import('./commands/node/index.js');
       command = createNodeCommand({ runtime: { run, declareHostOperation, makeFsModule, createBudget: (options: ConstructorParameters<typeof Budget>[0]) => new Budget(options) } });
     }
-    const source = await readFile(new URL('./fixtures/buffer-from-views.cjs', import.meta.url), 'utf8');
+    const source = await readFile(new URL(`./fixtures/${fixture}.cjs`, import.meta.url), 'utf8');
     const fs = createMemoryFuseFileSystem();
     let stdout = '', stderr = '';
     try {

@@ -120,6 +120,7 @@ export type AsyncEvaluationContext = {
     peakDataSize: number;
   };
   checkpointRoot?: ParseResult;
+  activeExpressionRoot?: ParseResult;
   shouldCheckpoint?: () => boolean;
   generatorYield?: (value?: SandboxValue, yieldNodeId?: number, yieldedResult?: SandboxValue) => Promise<GeneratorCompletion>;
   asyncGenerator?: boolean;
@@ -234,7 +235,7 @@ export function createInterpretedClosure(
   // Calls install their own callee. Keeping the creating invocation's callee
   // would retain its properties outside this closure's lexical captures.
   if (context.callee !== undefined || context.evalCompletion || context.checkpointRoot !== undefined)
-    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined};
+    context = {...context, callee: undefined, evalCompletion: undefined, checkpointRoot: undefined, activeExpressionRoot: undefined};
   if (node.type !== "ArrowFunctionExpression") {
     context = { ...context, functionEnvironment: { homeObject } };
     ownsCaptureContext = true;
@@ -622,7 +623,7 @@ export async function executeClosure(
   const parent = context.compilation;
   const operation = context.budget.acquireCompileOwner(false, parent?.owner);
   const compilation = new CompileScope(operation.owner, parent);
-  context = { ...context, checkpointRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true };
+  context = { ...context, checkpointRoot: undefined, activeExpressionRoot: undefined, compilation, strict: functionStrictness.get(node) ?? true };
   try {
     const execute = async (frameContext: AsyncEvaluationContext, origin?: GeneratorOrigin) => {
       const scope = await createClosureScope(node, args, thisValue, frameContext, evaluateNode, origin);

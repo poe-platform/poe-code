@@ -728,7 +728,7 @@ export async function evaluateNode(
     if (completion.type === "return") return {kind: "return", hasValue: true, value: completion.value as SandboxValue};
   }
   const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
-    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint);
+    ? undefined : SandboxJobQueue.checkpoint(!canCheckpoint || context.activeExpressionRoot === checkpointRoot);
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -751,6 +751,12 @@ export async function evaluateNode(
       error: createError("UNSUPPORTED_NODE", node, `Unsupported AST node type '${node.type}'.`)
     };
   }
+
+  // Parameter initialization can still reach the body-entry checkpoint. Once an
+  // expression root starts, its children need native pauses between effects.
+  if (node === checkpointRoot && !node.type.endsWith("Statement") &&
+      node.type !== "VariableDeclaration" && node.type !== "ClassDeclaration")
+    context = {...context, activeExpressionRoot: node};
 
   // Primitive literals never compile source or regexes. Keep their await and
   // data checkpoint, but avoid an empty scope and a copied context.

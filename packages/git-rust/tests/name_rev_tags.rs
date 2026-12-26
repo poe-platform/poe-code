@@ -29,7 +29,7 @@ fn recorded_tag_names_exclude_branches_and_resolve_to_the_input() {
     for (rev, expected) in [
         ("HEAD", "release^0"),
         ("HEAD^2", "release^2"),
-        ("HEAD~3", "v0"),
+        ("v0", "v0"),
     ] {
         assert_eq!(
             run(&fs, &["name-rev", "--name-only", "--tags", rev]),

@@ -8346,9 +8346,9 @@ Array assignment, readonly, nameref removal, child inheritance and ordinary
 listings retain the existing special-array behavior.
 
 The **384 focused checks** and full **6,848-test** package suite pass. Lint,
-both typechecks and build pass on Node **26.15.0**. Twenty fresh-process scenarios
-are being verified against the completed build before delivery, including bounded
-source streams and pending host output without repeated command execution.
+both typechecks and build pass on Node **26.15.0**. Twenty scenarios passed **1,010 fresh-process restarts** against the completed
+build, including bounded source streams and pending host output without repeated
+command execution.
 
 Next: `caller` and dynamic LINENO. Caller argument and mutable-array behavior is
 recorded in `out/durable-caller-options-native.json`. A line-layout probe also
@@ -8356,3 +8356,30 @@ validated an arithmetic diagnostic mismatch: `$((f; f))` reports “unexpected
 token” instead of Bash's “invalid arithmetic operator”; fix it as a separate
 atomic change. Job-notification cleanup and process identity parameters remain.
 The 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.
+
+
+### Caller reporting (2026-12-26)
+
+Call-site line local **06a54ddf27f** reached remote main as
+**4466cfcd1dda6f322c28dfc71299954cd5d04be7**. Publisher **51930407214** released
+**0.0.240**; root **51930407253** passed. The downloaded artifact matched its
+revision and SHA-512 and passed **415 installed tests** and seven background
+recovery scenarios. Its 1,010-restart installed-artifact sweep is still running.
+
+`caller` reports the retained call line and source, and indexed calls include the
+calling function name. It follows mutable indexed arrays, scalar/associative
+replacement, namerefs, temporary assignments and disabled-builtin lookup. Numeric
+arguments preserve Bash's decimal parsing, signed range, whitespace, help and byte
+diagnostics. Closed stdout preserves Bash's return status. Output through bounded
+pipes resumes without reselecting a caller after signals remove stack entries.
+Snapshot format is **172**.
+
+**205 focused checks**, the full **7,053-test** package suite, lint, both typechecks
+and build pass on Node **26.15.0**. Twenty-one fresh-process scenarios are running
+before delivery. They cover sourced files, pending host output, mutable stacks,
+queued caller output with child signals, and raw option diagnostics.
+
+Next: the validated arithmetic diagnostics, then dynamic LINENO. Native binding
+cases for LINENO are recorded in `out/durable-lineno-bindings-native.json`; local
+shadowing and array conversion remove its dynamic behavior, while ordinary scalar
+writes do not. No LINENO implementation has started. The 96-hour goal stays active.

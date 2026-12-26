@@ -378,6 +378,10 @@ leave these special arrays intact. Unsetting `FUNCNAME` removes its special beha
 the next assignment creates an ordinary variable. Direct unsets of `BASH_SOURCE`
 and `BASH_LINENO` fail, as they do in Bash.
 
+Use `caller` to print the current call-site line and source filename, or `caller 0`
+to include the calling function's name. Higher indices walk outward through the
+retained stack. Its output resumes through bounded pipes without repeating rows.
+
 ```text
 outer → inner → snapshot → restore → inner returns → outer
         [inner, outer]              [outer]

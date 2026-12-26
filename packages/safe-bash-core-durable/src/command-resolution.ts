@@ -2,7 +2,7 @@ import { indexValue, joinValues, type Value } from './value.js';
 
 // These implementations are borrowed from the host's command registry.
 export const hostedBuiltinNames = new Set(['[', 'echo', 'false', 'printf', 'pwd', 'test', 'true']);
-export const builtinNames = new Set([':', '.', 'bg', 'fg', 'jobs', 'wait', 'kill', 'trap', 'eval', 'source', 'let', 'umask',
+export const builtinNames = new Set([':', '.', 'caller', 'bg', 'fg', 'jobs', 'wait', 'kill', 'trap', 'eval', 'source', 'let', 'umask',
   'alias', 'unalias', 'enable', 'getopts', 'mapfile', 'readarray', 'read', 'declare', 'typeset', 'local', 'readonly', 'export', 'unset', 'cd', 'pushd', 'popd', 'dirs',
   'shopt', 'set', 'break', 'continue', 'exit', 'return', 'shift', 'exec', 'command', 'builtin', 'type']);
 export const keywordNames = new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'do', 'done',

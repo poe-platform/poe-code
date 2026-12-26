@@ -12965,7 +12965,10 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         let lang = env.get("LANG").map(|s| s.as_str()).unwrap_or("");
         let mut out = format!("LANG={lang}\n");
         for &cat in LC_CATEGORIES {
-            let (val, implied) = effective_for_cat(cat);
+            let (val, implied) = match (env.get("LC_ALL").filter(|s| !s.is_empty()), env.get(cat)) {
+                (None, Some(explicit)) => (explicit.clone(), false),
+                _ => effective_for_cat(cat),
+            };
             if implied {
                 out.push_str(&format!("{cat}=\"{val}\"\n"));
             } else {

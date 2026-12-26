@@ -13,7 +13,7 @@ struct MoveNode {
     destination: Option<FuseEntry>,
 }
 
-fn symlink_aliases_target(
+pub(super) fn symlink_aliases_target(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     path: &str,

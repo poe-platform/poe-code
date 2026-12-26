@@ -568,6 +568,15 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               const sourceEntry = joinPath(await canonicalizeReadlinkMissing(context, dirname(pathOf(context, operand))), basename(operand));
               const targetEntry = joinPath(await realpathFusePath(context.fs, dirname(destinationText), { signal: context.signal }), basename(destinationText));
               if (sourceEntry === targetEntry) throw new FsError("EEXIST", { path: destinationText, message: "source and destination are the same file" });
+              if (backupMode === "none" && existing.type !== "symlink") {
+                let referent: string | undefined;
+                try { referent = await realpathFusePath(context.fs, source, { signal: context.signal }); }
+                catch (error) {
+                  context.signal.throwIfAborted();
+                  if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(codeOf(error) ?? "")) throw error;
+                }
+                if (referent === targetEntry) throw new FsError("EEXIST", { path: destinationText, message: "source and destination are the same file" });
+              }
             }
             if (interactive) {
               const displayTarget = directory ? childOperand(shellValueText(targetOperand), basename(operand)) : shellValueText(targetOperand);

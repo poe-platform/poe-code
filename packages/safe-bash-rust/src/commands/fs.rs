@@ -2608,6 +2608,12 @@ fn cmd_ln(
                             format!("EEXIST: file already exists, symlink '{destination}'")
                         } else { format!("EEXIST: file already exists, link '{operand}' -> '{destination}'") }); }
                         if old.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("EISDIR: illegal operation on a directory '{destination}'")); }
+                        if symbolic && backup_mode == BackupMode::None
+                            && let Some(src) = source_entry
+                            && mv::symlink_aliases_target(fs, budget, &operand, src, target)?
+                        {
+                            return Err(format!("EEXIST: source and destination are the same file '{destination}'"));
+                        }
                         if interactive {
                             stderr.push_str(&format!("ln: replace {}? ", display_operand(&display)));
                             if !answers.yes(false)? { declined = true; return Ok(()); }

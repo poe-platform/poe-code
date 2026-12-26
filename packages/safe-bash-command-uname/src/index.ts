@@ -1,5 +1,7 @@
 import {
   commandRuntimeIdentity,
+  getCommandArguments,
+  shellValueByteLength,
   writeText,
   type CommandContext,
   type CommandDefinition,
@@ -90,8 +92,8 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
       let argBytes = 0;
-      for (const arg of context.args) {
-        argBytes += new TextEncoder().encode(arg).byteLength;
+      for (const arg of getCommandArguments(context).values) {
+        argBytes += shellValueByteLength(arg);
         if (argBytes > limits.maxArgumentBytes) {
           await writeText(context.stderr, "uname: argument budget exceeded\n");
           return { exitCode: 1 };

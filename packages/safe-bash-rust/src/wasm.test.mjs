@@ -15894,7 +15894,7 @@ test("grep publishes context before the next pull and closes stdin on output fai
 
 
 test("grep publishes literal matches before the next stdin pull and stops on write failure or binary input", {skip: !WebAssembly.Suspending}, async () => {
-  const bash = new RustWasmBash();
+  const bash = new RustWasmBash({forceNative: true});
   try {
     const seen = [];
     const stdin = {async *[Symbol.asyncIterator]() {
@@ -15905,8 +15905,8 @@ test("grep publishes literal matches before the next stdin pull and stops on wri
     }};
     const r = await bash.exec("grep '^a' - >/matches", {stdin});
     assert.deepEqual(seen, ["", "a\n", "a\n", "a\naé\r\n"]);
-    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "", ""]);
-    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/matches")).toString(), "a\naé\r\na\n");
+    assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, "", "grep: (standard input): binary file matches\n"]);
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/matches")).toString(), "a\naé\r\n");
     let pulls = 0;
     await assert.rejects(bash.exec("grep a", {limits: {maxOutputBytes: 6}, stdin: {async *[Symbol.asyncIterator]() {
       for (let i = 0; i < 5; ++i) { pulls++; yield Buffer.from("abc\n"); }
@@ -15937,19 +15937,19 @@ test("grep admits a named read and rejects oversized input before reading bytes"
 
 
 test("grep with an option after the pattern stops binary batches at stdin chunk boundaries", {skip: !WebAssembly.Suspending}, async () => {
-  const sh = new RustWasmBash();
+  const sh = new RustWasmBash({forceNative: true});
   try {
     for (const [args, chunks, output, pulls] of [
       ["a -n", ["a\na\0\n","a\n"], "", 1],
       ["a -n", ["a\npart","ial\0\n","a\n"], "1:a\n", 2],
       ["a -n", ["a\n","a\0"], "1:a\n", 2],
-      ["a -n", ["a\n",Buffer.from([255,10]),"a\n"], "1:a\n", 2],
+      ["a -n", ["a\n",Buffer.from([255,10]),"a\n"], "1:a\n", 3],
     ]) {
       let pulled = 0;
       const r = await sh.exec("grep " + args, {stdin: {async *[Symbol.asyncIterator]() {
         for (const chunk of chunks) { pulled++; yield Buffer.from(chunk); }
       }}});
-      assert.deepEqual([r.exitCode,r.stdout,r.stderr,pulled], [output ? 0 : 1,output,"",pulls], args);
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr,pulled], [0,output,"grep: (standard input): binary file matches\n",pulls], args);
     }
   } finally { await sh.dispose(); }
 });
@@ -15957,19 +15957,26 @@ test("grep with an option after the pattern stops binary batches at stdin chunk 
 
 test("grep stops binary inputs and preserves output from completed record batches", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const invalid of [0,255]) {
       const data=Uint8Array.of(97,195,169,10,97,invalid,10,97,10);
       await writeFuseFile(fs, "/blob",data); await writeFuseFile(rs.fs, "/blob",data);
-      for (const [cmd,code,expected] of [
-        ["grep a /blob",0,data.slice(0,4)], ["cat /blob | grep '^a'",0,data.slice(0,4)],
-        ["grep -E a /blob",1,new Uint8Array()], ["grep -a a /blob",0,data],
-        ["grep -- a /blob",1,new Uint8Array()], ["cat /blob | grep a -ai",0,data],
+      // Published-command results: NULs classify the chunk; invalid UTF-8
+      // classifies its record, retaining output from preceding valid records.
+      const prefix = invalid === 0 ? new Uint8Array() : data.slice(0,4);
+      for (const [cmd,code,expected,diagnostic] of [
+        ["grep a /blob",0,prefix,"grep: /blob: binary file matches\n"],
+        ["cat /blob | grep '^a'",0,prefix,"grep: (standard input): binary file matches\n"],
+        ["grep -E a /blob",0,prefix,"grep: /blob: binary file matches\n"],
+        ["grep -a a /blob",0,data,""],
+        ["grep -- a /blob",0,prefix,"grep: /blob: binary file matches\n"],
+        ["cat /blob | grep a -ai",0,data,""],
+        ["grep missing /blob",1,new Uint8Array(),""],
       ]) {
         for (const sh of [js,rs]) {
           const r=await sh.exec(cmd);
-          assert.deepEqual([r.exitCode,r.stderr,r.stdoutBytes],[code,"",expected],cmd);
+          assert.deepEqual([r.exitCode,r.stderr,r.stdoutBytes],[code,diagnostic,expected],cmd);
         }
       }
     }

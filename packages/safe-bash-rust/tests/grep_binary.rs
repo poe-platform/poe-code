@@ -139,3 +139,45 @@ fn grep_binary_matching_preserves_resource_limits() {
         assert_eq!(budget.alloc_guard.current_bytes(), 0, "{failure}");
     }
 }
+
+#[test]
+fn invalid_utf8_preserves_completed_records_and_valid_selected_bytes() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    run_fuse_future(write_fuse_file(fs.as_ref(), b"/bad", b"a\n\xffa\n", &Default::default())).unwrap();
+    let mut shell = Shell::new(fs, ShellOptions { mode: BackendMode::NativeOnly, ..Default::default() });
+    // These cases agree with GNU grep and the published command. Invalid UTF-8
+    // affects the current record; -o checks the bytes selected for publication.
+    for (command, output, diagnostic) in [
+        ("grep -n . bad", "1:a\n", "grep: bad: binary file matches\n"),
+        ("grep -Eo 'a|z' bad", "a\na\n", ""),
+        ("grep -Fo a bad", "a\na\n", ""),
+        ("grep -Eo a bad", "a\na\n", ""),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, output, diagnostic), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+    // The published command stops at an invalid selected -o span; -I suppresses
+    // its diagnostic while retaining bytes already printed from earlier rows.
+    for (command, output, diagnostic) in [
+        ("grep -ob . bad", "0:a\n", "grep: bad: binary file matches\n"),
+        ("grep -Io . bad", "a\n", ""),
+        ("grep -I . bad", "a\n", ""),
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, output, diagnostic), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn nul_without_match_is_checked_before_quiet_and_filename_selection() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    run_fuse_future(write_fuse_file(fs.as_ref(), b"/nul", b"a\n\0\n", &Default::default())).unwrap();
+    let mut shell = Shell::new(fs, ShellOptions { mode: BackendMode::NativeOnly, ..Default::default() });
+    for (command, output) in [("grep -Iq . nul", ""), ("grep -IL . nul", "nul\n"), ("grep -Il . nul", "")] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (1, output, ""), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

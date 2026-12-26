@@ -1032,6 +1032,7 @@ pub struct ZeroRegex {
     ignore_case: bool,
     word_regexp: bool,
     unicode_word_regexp: bool,
+    match_invalid_utf8: bool,
     anchored: bool,
     search: RxSearch,
 }
@@ -1442,6 +1443,7 @@ impl ZeroRegex {
             ignore_case,
             word_regexp,
             unicode_word_regexp: false,
+            match_invalid_utf8: false,
             anchored,
             search: RxSearch::Longest,
         }
@@ -1705,7 +1707,7 @@ impl ZeroRegex {
                 hay.extend(chunk.valid().char_indices().map(|(i, c)| (offset + i, c)));
                 offset += chunk.valid().len();
                 for _ in chunk.invalid() {
-                    if !matches!(
+                    if !self.match_invalid_utf8 && !matches!(
                         self.search,
                         RxSearch::Rg {
                             binary_text: true,
@@ -5913,6 +5915,9 @@ fn cmd_grep(
         line_regexp,
         bytewise_fixed || !use_vm && word_regexp && bounded_ere,
     );
+    // The grep provider matches decoded replacement characters, then checks
+    // the original bytes before publishing records or selected -o spans.
+    rx.match_invalid_utf8 = !byte_locale;
     if matcher == Some('P') {
         rx.budget = Some(budget.clone());
     }
@@ -13494,18 +13499,20 @@ mod tests {
     #[test]
     fn grep_presence_handles_binary_and_split_records_in_order() {
         let (mut shell, _) = crate::shell::Shell::with_memory_fs();
-        for (bytes, hit, hit_before_binary) in [
-            (&b"skip\n\xffne\0edle\nmiss\n"[..], false, false),
-            (&b"\xff\0skip\nneedle\n"[..], true, false),
-            (&b"skip\nneedle\n\0later\n"[..], true, true),
-            (&b"skip\nnee\ndle"[..], false, false),
-            (&b"skip\n\xffneedle"[..], true, false),
+        // Recorded published-command results for every split: -I checks NULs
+        // in each complete input chunk before selecting a matching record.
+        for (bytes, hit, selected_splits) in [
+            (&b"skip\n\xffne\0edle\nmiss\n"[..], false, &[][..]),
+            (&b"\xff\0skip\nneedle\n"[..], true, &[][..]),
+            (&b"skip\nneedle\n\0later\n"[..], true, &[12][..]),
+            (&b"skip\nnee\ndle"[..], false, &[][..]),
+            (&b"skip\n\xffneedle"[..], true, &[][..]),
         ] {
             for split in 1..bytes.len() {
                 for (cmd, expected) in [
                     ("grep -aq needle", hit),
                     ("grep -q needle", hit),
-                    ("grep -Iq needle", hit_before_binary),
+                    ("grep -Iq needle", selected_splits.contains(&split)),
                 ] {
                     let r = shell
                         .exec_with_stream(

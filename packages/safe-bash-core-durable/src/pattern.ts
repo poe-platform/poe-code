@@ -16,7 +16,7 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
 };
 
 /** Replace leftmost-longest matches; pattern work also bounds search and output allocation. */
-export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false, insensitive = false, extended = false): Value {
+export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false, insensitive = false, extended = false, references = true): Value {
   work(value.length);
   if (pattern === '' && (operator === '/' || operator === '//')) return value;
   const multibyte = unicode && validCharacters(pattern), result: Value[] = [];
@@ -84,12 +84,15 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
     const match = joinValues(characters.slice(selected.start, selected.end));
     result.push(joinValues(characters.slice(cursor, selected.start)));
     work(replacement.length);
-    const replacements = valueCharacters(replacement);
-    for (let index = 0; index < replacements.length; index++) {
-      const character = replacements[index]!;
-      if (character === '&') { work(match.length); result.push(match); }
-      else if (character === '\\' && (replacements[index + 1] === '&' || replacements[index + 1] === '\\')) result.push(replacements[++index]!);
-      else result.push(character);
+    if (!references) result.push(replacement);
+    else {
+      const replacements = valueCharacters(replacement);
+      for (let index = 0; index < replacements.length; index++) {
+        const character = replacements[index]!;
+        if (character === '&') { work(match.length); result.push(match); }
+        else if (character === '\\' && (replacements[index + 1] === '&' || replacements[index + 1] === '\\')) result.push(replacements[++index]!);
+        else result.push(character);
+      }
     }
     cursor = selected.end;
     if (operator !== '//' || cursor === characters.length) break;

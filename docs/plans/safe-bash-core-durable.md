@@ -7867,8 +7867,7 @@ Twelve arithmetic regressions are now recorded in the uncommitted
 Declaration commit **3a5d13d77b** reached remote main as
 **fc4a858dfd24e3f37b8f9b2241c50e1a12b4e786**, with package tree equality and
 ancestry verified; its delivery checkout was removed. Publisher **51906016159**
-released **0.0.225**, and Pages **51906016178 passed**. Root **51906016233**
-remains under observation. The 65-member downloaded archive matched its source
+released **0.0.225**, and Pages **51906016178 passed**. Root **51906016233 passed**. The 65-member downloaded archive matched its source
 and SHA-512:
 `ARisAkP55x9/o6rcUIeOuLrlcaw5sHGgVauHE/+dA/wJnzQby9p0hWr7OVSB6Lv6nBAgfEOZD+ookBGCZ0BWNA==`.
 It passed **44 installed tests**, seven background-recovery scenarios and
@@ -7892,6 +7891,32 @@ for a side-effecting subscript. Snapshot format is now **158**, documented in
 the package README. The native write audit now passes **273 of 288** cases;
 the fifteen remaining cases require shell `printf -v` support. The separate
 visible non-self nameref declaration cases remain pending as recorded above.
+
+### Arithmetic delivery verified (2026-12-26)
+
+Local **4686483df7** reached remote main as
+**9b0403003a2bfb23b84614cd9fd7311401b7f0f3**, with scoped tree equality and
+remote ancestry verified; the delivery checkout was removed. Publisher
+**51906662728 succeeded**, releasing **0.0.226**. The downloaded 65-member archive
+matched its source and SHA-512:
+`RUQma92U8bTGh9QSSEMwGbW/l/w4zTPteG/hWAsryiMGA9Rd/7nG+J3MwHKkTjB4FT06d2x4ttzXixI2sq/gJA==`.
+An empty consumer with its own fresh npm cache passed **74 installed tests**,
+seven background-recovery scenarios, and seven arithmetic scenarios across
+**382 fresh-process restarts**. The temporary consumer was removed. Root
+**51906662818** is being watched; Pages **51906662692 was cancelled**, not passed.
+No consumer pins changed.
+
+Next validated work:
+- The non-self visible nameref cases in
+  `out/durable-global-array-declaration-reference.json` still need declaration
+  continuation handling. Preserve the independently selected global attribute
+  destination and visible array-write destination across subscript effects.
+- `printf -v` and `%n` require shell-owned assignment continuations. The hosted
+  printf package deliberately rejects `-v` and accepts a callback for `%n`;
+  it does not expose a resumable formatting continuation. Twelve native cases
+  are recorded in `out/durable-printf-assignment-reference.json` for the next
+  TDD slice. Keep function/registry command ownership and command modifiers
+  intact; do not silently replace a user-provided printf implementation.
 
 Continue implementing/testing through at least **2026-12-28 04:51:24 UTC**.
 The 96-hour goal remains active; do not mark it complete.

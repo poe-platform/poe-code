@@ -12999,10 +12999,13 @@ test("qpdf generates missing form appearances and respects existing or forced ap
         assert.deepEqual(page.Annots.slice(2),overlay.root.Pages.Kids[0].Annots,args);
         assert.deepEqual(page.Annots.slice(0,2),graph.root.AcroForm.Fields,args);
         const content=Buffer.from(page.Contents.data,"base64").toString();
-        assert.equal(content.split("(base) Tj").length-1,2,args);
+        const original = source.root.Pages.Kids[0];
+        assert.deepEqual(page.Resources.XObject.QTgt,{dict:{Type:"/XObject",Subtype:"/Form",BBox:original.MediaBox,Resources:original.Resources},data:original.Contents.data},args);
+        assert.equal(content.split("/QTgt Do").length-1,1,args);
+        assert.equal(content.split("(base) Tj").length-1,1,args);
         assert.ok(content.includes("1 0 0 1 0 0 cm\n0 0 612 792 re W n\n"),args);
-        assert.ok(content.includes("/QStp1_F1 12 Tf"),args);
-        assert.deepEqual(page.Resources.Font.QStp1_F1,source.root.Pages.Kids[0].Resources.Font.F1,args);
+        assert.ok(content.includes("/F1 12 Tf"),args);
+        assert.deepEqual(page.Resources.Font.F1,source.root.Pages.Kids[0].Resources.Font.F1,args);
       } else {
         assert.deepEqual(page.Contents,source.root.Pages.Kids[0].Contents,args);
         assert.deepEqual(page.Resources,source.root.Pages.Kids[0].Resources,args);
@@ -25798,7 +25801,8 @@ test("qpdf pairs overlay pages once unless an explicit repeat range is supplied"
   const base=PdfDocument.create(),stamp=PdfDocument.create();
   for(let i=0;i<4;i++)base.addPage().drawText("Base"+(i+1),{x:10,y:20});
   for(let i=0;i<2;i++)stamp.addPage().drawText("Stamp"+(i+1),{x:10,y:60});
-  const bash=new RustWasmBash({cwd:"/",files:{"/in":base.save(),"/stamp":stamp.save()}});
+  const bash=new RustWasmBash({forceNative:true,cwd:"/",files:{"/in":base.save(),"/stamp":stamp.save()}});
+  const originals = (await qpdfDocumentGraph(await readFuseFile(bash.fs,"/in"))).root.Pages.Kids;
   try {
     // Selections independently checked with native qpdf 12.4.2.
     for(const [flags,pages] of [
@@ -25810,11 +25814,18 @@ test("qpdf pairs overlay pages once unless an explicit repeat range is supplied"
     ]) for(const mode of ["overlay","underlay"]) {
       const cmd="qpdf in --"+mode+" stamp "+flags+" -- out";
       const result=await bash.exec(cmd);assert.equal(result.exitCode,0,result.stderr);
-      const actual=PdfDocument.load(await readFuseFile(bash.fs, "/out"));
+      const bytes=await readFuseFile(bash.fs,"/out"),actual=PdfDocument.load(bytes);
+      const graph=await qpdfDocumentGraph(bytes);
       assert.equal(actual.pageCount,4);
       for(const [index,selected] of pages.entries()) {
         const content=Buffer.from(actual.getPage(index).getRawContentStream()).toString();
-        assert.equal(content.split("(Base"+(index+1)+")").length-1,1,cmd);
+        if(selected.length) {
+          const original=originals[index];
+          assert.deepEqual(graph.root.Pages.Kids[index].Resources.XObject.QTgt,
+            {dict:{Type:"/XObject",Subtype:"/Form",BBox:original.MediaBox,Resources:original.Resources},data:original.Contents.data},cmd);
+          assert.equal(content.split("/QTgt Do").length-1,1,cmd);
+        } else assert.equal(content.split("(Base"+(index+1)+")").length-1,1,cmd);
+        assert.equal(actual.getPage(index).extractText().split("Base"+(index+1)).length-1,1,cmd);
         for(const source of [1,2]) assert.equal(content.split("(Stamp"+source+")").length-1,selected.filter(n=>n===source).length,cmd+" page "+(index+1));
       }
     }

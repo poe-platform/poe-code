@@ -213,14 +213,20 @@ it("restores disposal of a single top-level await using declaration", async () =
   const bindings = wrapCallerInjectedBindings({
     wait: declareHostOperation(() => new Promise<void>(resolve => { finish = resolve; }), "re-issue")
   }, { budget, hostCalls: journal });
+  let activeCaptures = 0;
   const original = interpret(parseModule(source).body[0]!, {
-    budget, bindings: {...createBuiltinBindings({budget}), ...bindings}, onYield: point => { if (point.kind === "await") yielded(point.snapshot()); }
+    budget, bindings: {...createBuiltinBindings({budget}), ...bindings},
+    onExecution: frame => {
+      expect(() => serialize({source, currentAstNodeId: 1, scopeChain: [{id: "module", bindings: {frame}}],
+        callStack: [], pendingPromises: [], moduleBindings: {}})).toThrow(SnapshotNotReadyError);
+      activeCaptures++;
+    },
+    onYield: point => { if (point.kind === "await") yielded(point.snapshot()); }
   });
   const frame = (await Promise.race([suspended, original.then(() => { throw new Error("Execution did not suspend"); })])).execution;
   const capture = () => serialize({source, currentAstNodeId: 1, scopeChain: [{id: "module", bindings: {frame}}],
     callStack: [], pendingPromises: [], moduleBindings: {}});
-  expect(capture).toThrow(SnapshotNotReadyError);
-  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(activeCaptures).toBe(1);
   const wire = capture();
   const records = journal.snapshot(), replay = journal.snapshotReplay();
   finish();

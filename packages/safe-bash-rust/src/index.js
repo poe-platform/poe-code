@@ -269,7 +269,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
           let sourceFs = inherited?.fs ?? fs, handles = inherited?.handles;
           if (!inherited && viewScope !== 0n) sourceFs = privateFs = nativeFuseView(shell, false, domains, undefined, viewScope);
           if (admittedFd !== 0xffffffff) {
-            privateReader = await createZipDescriptor(sourceFs, admittedFd, job.descriptorPosition, signal, shell.maxDescriptorReadBytes, shell.maxDescriptorOperations);
+            privateReader = await createZipDescriptor(sourceFs, admittedFd, job.descriptorPosition, signal, shell.maxDescriptorReadBytes, shell.maxDescriptorOperations, shell.maxAdmittedHandles);
             handles = privateReader.handles;
             sourceFs = descriptorFs = wrapDescriptors(sourceFs, handles);
           }
@@ -745,7 +745,7 @@ class WasmShell {
     }
     for (const [k, v] of entries) {
       if (v !== undefined && k !== "maxCpuMs") {
-        if (k === "maxWallClockMs" || k === "maxDescriptorReadBytes" || k === "maxDescriptorOperations") {
+        if (k === "maxWallClockMs" || k === "maxDescriptorReadBytes" || k === "maxDescriptorOperations" || k === "maxAdmittedHandles") {
           this[k] = v;
           continue;
         }
@@ -1066,6 +1066,7 @@ export class RustWasmBash extends WasmShell {
     const shell = new WasmShell(this.exports, id, this.state.cwd, this.state.env, this.ShellLimitError);
     shell.maxDescriptorReadBytes = this.maxDescriptorReadBytes;
     shell.maxDescriptorOperations = this.maxDescriptorOperations;
+    shell.maxAdmittedHandles = this.maxAdmittedHandles;
     return shell;
   }
 

@@ -5,6 +5,39 @@ import { mkdirFusePath, writeFuseFile, renameFusePath, setattrFusePath } from "@
 import { createZipDescriptor } from "./zip-descriptor.js";
 import { createAdmittedFuseSource } from "safe-bash-contracts/command";
 
+test("private ZIP handle admissions stay charged until close drains pending reads", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  await mkdirFusePath(fs,"/dev/fd",{recursive:true});
+  await writeFuseFile(fs,"/dev/fd/7",Uint8Array.of(1,2));
+  const reader = await createZipDescriptor(fs,7,0n,signal,4,1,1);
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+  const read = fs.read.bind(fs);
+  fs.read = async (...args) => { entered.resolve(); await resume.promise; return read(...args); };
+  try {
+    const admissions = await Promise.allSettled([
+      reader.handles.acquire(7,["read"],signal), reader.handles.acquire(7,["read"],signal),
+    ]);
+    assert.equal(admissions[0].status,"fulfilled");
+    assert.equal(admissions[1].status,"rejected");
+    assert.equal(admissions[1].reason.code,"EMFILE");
+    const lease = admissions[0].value;
+    const pending = lease.read(1,signal);
+    await entered.promise;
+    const closing = lease.close();
+    assert.equal(lease.close(),closing);
+    await assert.rejects(reader.handles.acquire(7,["read"],signal),{code:"EMFILE"});
+    const rejected = assert.rejects(pending,{code:"EBADF"});
+    resume.resolve();
+    await rejected;
+    await closing;
+    const replacement = await reader.handles.acquire(7,["read"],signal);
+    assert.deepEqual((await replacement.read(1,signal)).value,Uint8Array.of(1));
+    await reader.close();
+    await assert.rejects(replacement.read(1,signal),{code:"EBADF"});
+    await assert.rejects(reader.handles.acquire(7,["read"],signal),{code:"EBADF"});
+  } finally { resume.resolve(); await reader.close(); await fs.destroy(); }
+});
+
 test("private ZIP pending operation limits are per lease and recover after settlement", async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   await mkdirFusePath(fs,"/dev/fd",{recursive:true});

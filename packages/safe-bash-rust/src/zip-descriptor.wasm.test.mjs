@@ -7,6 +7,104 @@ const options = {skip:!WebAssembly.Suspending};
 
 for (const scope of ["constructor", "exec"]) {
   for (const maximum of [undefined, 1000, 1, 0]) {
+    test(`ZIP checker admitted handle ceiling ${maximum} from ${scope}`, options, async () => {
+      const limits = {maxAdmittedHandles:maximum, maxDescriptorOperations:1, maxDescriptorReadBytes:4};
+      const shell = await createRustWasmBash({
+        forceNative:true, cwd:"/workspace", files:{"/workspace/input":"data"},
+        ...(scope === "constructor" ? {limits} : {}),
+      });
+      let lease, failure;
+      const reads = [];
+      shell.register({name:"checker", async execute(ctx) {
+        try {
+          const fd = Number(ctx.args[0].split("/").at(-1));
+          lease = await ctx.admittedHandles.acquire(fd,["read"],ctx.signal);
+          reads.push(await lease.read(4,ctx.signal));
+          return {exitCode:0};
+        } catch (error) {
+          failure = error;
+          return {exitCode:42};
+        } finally { await lease?.close(); }
+      }});
+      try {
+        const result = await shell.exec("zip -q -T -TT 'checker {}' archive.zip input", {
+          signal:AbortSignal.timeout(5000), ...(scope === "exec" ? {limits} : {}),
+        });
+        if (maximum === 0) {
+          assert.ok(failure instanceof FsError);
+          assert.equal(failure.code,"EMFILE");
+          assert.equal(failure.message,"EMFILE: too many open files");
+          assert.equal(lease,undefined);
+          assert.deepEqual(reads,[]);
+          assert.notEqual(result.exitCode,0);
+          assert.equal((await shell.exec("test -e archive.zip")).exitCode,1);
+        } else {
+          assert.equal(failure,undefined);
+          assert.equal(result.exitCode,0,result.stderr+result.stdout);
+          assert.deepEqual(reads,[{done:false,value:Uint8Array.of(80,75,3,4)}]);
+          await assert.rejects(lease.read(1,new AbortController().signal),{code:"EBADF"});
+          assert.equal((await shell.exec("unzip -p archive.zip input")).stdout,"data");
+        }
+        assert.equal(shell._companion,null);
+        if (scope === "exec") {
+          failure = undefined;
+          assert.equal((await shell.exec("zip -q -T -TT 'checker {}' recovery.zip input")).exitCode,0);
+          assert.equal(failure,undefined,"execution limits must not leak to the next execution");
+        }
+      } finally { await shell.dispose(); }
+    });
+  }
+}
+
+test("ZIP checker handle overrides preserve session limits, nested admissions and failed archive updates", options, async () => {
+  const shell = await createRustWasmBash({forceNative:true,cwd:"/",files:{"/input":"original"}});
+  shell.setLimits({maxAdmittedHandles:0});
+  let escaped, failure;
+  shell.register({name:"read-stage", async execute(ctx) {
+    try {
+      const lease = await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+      await lease.read(1,ctx.signal);
+      // Invocation cleanup releases this admission before the parent resumes.
+      return {exitCode:0};
+    } catch (error) { failure = error; return {exitCode:42}; }
+  }});
+  shell.register({name:"checker", async execute(ctx) {
+    try {
+      escaped = await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+      const nested = await ctx.invoke("read-stage",[]);
+      if (nested.exitCode !== 0) return nested;
+      const replacement = await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+      await escaped.close();
+      escaped = replacement;
+      await escaped.read(1,ctx.signal);
+      return {exitCode:0};
+    } catch (error) { failure = error; return {exitCode:42}; }
+  }});
+  try {
+    const command = "zip -q -T -TT checker archive.zip input";
+    const created = await shell.exec(command,{limits:{maxAdmittedHandles:2}});
+    assert.equal(created.exitCode,0,created.stderr+created.stdout);
+    await assert.rejects(escaped.read(1,new AbortController().signal),{code:"EBADF"});
+    const original = await readFuseFile(shell.fs,"/archive.zip");
+    await writeFuseFile(shell.fs,"/input",new TextEncoder().encode("changed content"));
+    const saturated = await shell.exec(command,{limits:{maxAdmittedHandles:1},signal:AbortSignal.timeout(5000)});
+    assert.notEqual(saturated.exitCode,0);
+    assert.ok(failure instanceof FsError);
+    assert.equal(failure.code,"EMFILE");
+    await assert.rejects(escaped.read(1,new AbortController().signal),{code:"EBADF"});
+    assert.deepEqual(await readFuseFile(shell.fs,"/archive.zip"),original);
+    failure = undefined;
+    const rejected = await shell.exec(command,{signal:AbortSignal.timeout(5000)});
+    assert.notEqual(rejected.exitCode,0);
+    assert.ok(failure instanceof FsError);
+    assert.equal(failure.code,"EMFILE");
+    assert.deepEqual(await readFuseFile(shell.fs,"/archive.zip"),original);
+    assert.equal(shell._companion,null);
+  } finally { await shell.dispose(); }
+});
+
+for (const scope of ["constructor", "exec"]) {
+  for (const maximum of [undefined, 1000, 1, 0]) {
     test(`ZIP checker pending operation ceiling ${maximum} from ${scope}`, options, async () => {
       const limits = {maxDescriptorOperations:maximum, maxAdmittedHandles:1, maxDescriptorReadBytes:4};
       const shell = await createRustWasmBash({

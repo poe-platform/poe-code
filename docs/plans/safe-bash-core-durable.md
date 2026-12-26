@@ -7096,3 +7096,34 @@ It deliberately bypasses the pinned public dependency to exercise current source
 A correct fix needs the intended published parser/pin or a maintained test resolver;
 blindly replacing it with a self-mock or deleting coverage would not establish
 that the consumer uses the fixed parser. No markdown-reader change was made.
+
+### 2026-12-26 01:02 UTC: stopped-child notifications
+
+Fatal cleanup local `b9ff56d3e8` reached remote main as
+`7cb24031f1bf689711e419d9f2804b6f13d5a0fb`; tested package equality and remote
+ancestry verified, delivery checkout removed. Publisher **51873736470 passed**,
+publishing **0.0.207**. The actual 63-file tarball's source and SHA-512 matched:
+`ZpEZibn4Nf3y2dAFTQWGfahuDDvkh+nDjGnpKiColQVr5Vlvp1+Xh79goB26ZaCK9odFFucvzdF4w882i5kCmw==`.
+Downloaded artifact passed **112 tests**, seven background recovery scenarios
+and all **450 fresh-process restarts**. Consumer removed. Pages **51873736374
+was cancelled**. Root **51873736440** has failed jobs; log access was rejected by
+GitHub's API rate limit, so no new root-failure cause is claimed.
+
+Native Bash comparisons establish that child stops notify CHLD only while the
+owning shell has job control enabled. Each pipeline stage notifies independently;
+CONT does not notify. Changing monitor mode before the stop changes admission.
+Eight new cases failed before implementation. The existing job-stop update now
+queues a notification for an actual child transition, excluding the pipeline
+coordinator. It uses the original owner's environment and the child's originating
+frames, preserving nested-shell ownership and recursive-handler suppression.
+The existing serialized count is sufficient; format remains **149**.
+
+All **127 focused tests** passed, including STOP/TSTP/TTIN/TTOU, enabled/disabled
+monitor mode, stages, saved parent scopes, waits, caught/ignored stops, KILL,
+recursive CHLD suppression, and live pause with retained limits. Full isolated
+build/lint/types and **4,660 tests passed**. All **346 fresh-process restarts**
+passed: plain 26, monitored 36, pipeline 45, monitored pipeline 57, killed 27,
+monitored killed 38, killed pipeline 51, monitored killed pipeline 66. Every stop
+crossed a process boundary before CONT/KILL; commands ran once or zero times on
+termination, and original quotas survived. This change is ready for delivery;
+its publication is not yet claimed. The 96-hour goal remains active.

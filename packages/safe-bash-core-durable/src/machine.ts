@@ -1226,7 +1226,7 @@ export class DurableExecution {
               const body = state.frames.pop(); redirect.phase = 'body'; state.status = negate ? 0 : 1;
               const child = state.frames.at(-2);
               if (body?.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
-              if (body?.kind === 'simple' && this.#externalCommand(body)) this.#childCompleted(state, state.frames.length - 1);
+              if (body?.kind === 'simple' && this.#externalCommand(body)) this.#childChanged(state, state.frames.length - 1);
               return this.#completed(frame, true);
             }
             if (frame.fd === null) continue;
@@ -2923,7 +2923,7 @@ export class DurableExecution {
                 state.frames.pop();
                 state.status = negate ? 0 : 1;
                 wrapper.phase = "body";
-                if (parent.kind === 'simple' && this.#externalCommand(parent)) this.#childCompleted(state, state.frames.length - 1);
+                if (parent.kind === 'simple' && this.#externalCommand(parent)) this.#childChanged(state, state.frames.length - 1);
                 return this.#completed(frame, true);
               }
               wrapper.target = frame.fields.length === 1 ? frame.fields[0]! : '-';
@@ -3117,7 +3117,7 @@ export class DurableExecution {
           parent.part++;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
           state.frames.pop();
-          this.#childCompleted(state, state.frames.length - 1);
+          this.#childChanged(state, state.frames.length - 1);
           this.#notifyCompletedJobs();
           continue;
         }
@@ -3280,7 +3280,7 @@ export class DurableExecution {
             state.status = negate ? 0 : 1;
             const child = state.frames.at(-2);
             if (frame.kind === 'subshell-body' && child?.kind === 'subshell') { child.redirectFailure = true; continue; }
-            if (frame.kind === 'simple' && this.#externalCommand(frame)) this.#childCompleted(state, state.frames.length - 1);
+            if (frame.kind === 'simple' && this.#externalCommand(frame)) this.#childChanged(state, state.frames.length - 1);
             return this.#completed(frame, true);
           }
           delete wrapper.selected; delete frame.binding;
@@ -3796,7 +3796,7 @@ export class DurableExecution {
             if (job) {
               delete job.stopped; job.status = status; job.completed = this.#state.sequence; job.notified = job.substitution !== undefined;
               for (const process of job.processes ?? []) { delete process.stopped; if (process.status === null) process.status = status; }
-              if (!job.processes) this.#childCompleted(owned!.owner, owned!.scope, task.frames.slice(0, task.scope));
+              if (!job.processes) this.#childChanged(owned!.owner, owned!.scope, task.frames.slice(0, task.scope));
             }
           } else {
           const parent = task.parent === '0' ? this.#state : this.#state.tasks[task.parent]!;
@@ -3805,7 +3805,7 @@ export class DurableExecution {
           join.stages[frame.index]!.status = state.status & 255;
           const owned = this.#ownedJob(task.parent), job = owned?.job, process = job?.processes?.find(process => process.id === this.#taskId);
           if (process) { process.status = state.status & 255; job!.notified = false; this.#updateJobStopped(this.#taskId); }
-          this.#childCompleted(process ? owned!.owner : parent, process ? owned!.scope : task.scope,
+          this.#childChanged(process ? owned!.owner : parent, process ? owned!.scope : task.scope,
             process ? parent.frames.slice(0, this.#state.tasks[task.parent]!.scope) : task.frames.slice(0, task.scope));
           }
           delete this.#state.tasks[this.#taskId]; this.#notify(); return;
@@ -3887,7 +3887,7 @@ export class DurableExecution {
           state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit; state.monitor = frame.saved!.monitor; state.jobControl = frame.saved!.jobControl;
           state.signals = frame.saved!.signals; state.childSignals = frame.saved!.childSignals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.currentJob = frame.saved!.currentJob; state.previousJob = frame.saved!.previousJob; state.lastBackground = frame.saved!.lastBackground;
           state.frames.pop();
-          this.#childCompleted(state, state.frames.length - 1);
+          this.#childChanged(state, state.frames.length - 1);
           this.#notifyCompletedJobs();
           state.status &= 255;
           const owner = state.frames.at(-1);
@@ -4961,7 +4961,7 @@ export class DurableExecution {
           if (!definition) {
             if (frame.exec || typeof name !== 'string' || !hostedBuiltinNames.has(name)) this.#cleanupJobs();
             await this.#diagnostic(joinValues([name, ': command not found\n']));
-            if (!frame.exec) this.#childCompleted(state, state.frames.length - 1);
+            if (!frame.exec) this.#childChanged(state, state.frames.length - 1);
             exitCode = 127;
             const target = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') && (entry.phase === 'body' || entry.phase === 'finish') || (entry.kind === 'pipeline' || entry.kind === 'background'));
             if (frame.exec && (!state.execfail || target >= 0)) {
@@ -5773,8 +5773,8 @@ export class DurableExecution {
     return false;
   }
 
-  #childCompleted(owner: TaskState, scope: number, origin = owner.frames.slice(0, scope + 1)): void {
-    // A task can be executing a nested shell while its parent's child exits.
+  #childChanged(owner: TaskState, scope: number, origin = owner.frames.slice(0, scope + 1)): void {
+    // A task can be executing a nested shell while its parent's child changes state.
     // Select the environment containing the original owner frame, not the active one.
     let start = 0, end = owner.frames.length;
     let environment: Environment = owner;
@@ -5807,6 +5807,10 @@ export class DurableExecution {
     if (!owned) return;
     const { job, environment } = owned;
     const process = job.processes?.find(process => process.id === id);
+    if (task.stopped && environment.jobControl && (process ? !process.stopped && process.status === null : !job.processes && !job.stopped)) {
+      const origin = process ? this.#state.tasks[task.parent]! : task;
+      this.#childChanged(owned.owner, owned.scope, origin.frames.slice(0, origin.scope));
+    }
     if (process && process.stopped !== task.stopped) {
       if (task.stopped && process.status === null) process.stopped = task.stopped;
       else delete process.stopped;
@@ -6737,7 +6741,7 @@ export class DurableExecution {
       if (replacement && continues) {
         this.#task.traps = replacement.traps; this.#task.exitTrapFired = replacement.exitTrapFired;
       }
-      if (!replacement && !hostedBuiltinNames.has(valueString(frame.args[0]!))) this.#childCompleted(this.#task, this.#task.frames.length - 1);
+      if (!replacement && !hostedBuiltinNames.has(valueString(frame.args[0]!))) this.#childChanged(this.#task, this.#task.frames.length - 1);
       this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding);
       frame.phase = 'complete'; delete frame.invocation; delete frame.exec;
       if (replacement && !continues) this.#task.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,

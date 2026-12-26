@@ -784,7 +784,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
           const next = advance(position + 1), afterNext = advance(next + 1);
           const nextUnit = source[next];
-          if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "+=%".includes(nextUnit)) unsupported("parameter length operand");
+          if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "+=%".includes(nextUnit)) { badParameter(dollar); continue; }
           if (!indirect && source[position] === "#" && (nextUnit !== '@' || source[afterNext] === '}') && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("!@*0123456789".includes(nextUnit) ||
             "#?-$".includes(nextUnit) && source[afterNext] === "}"))) {
             length = true;
@@ -797,12 +797,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["!", "?", "#", "@", "*", "-", "$"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) {
-            if (!expandedReference) unsupported('parameter expansion');
             badParameter(dollar); continue;
           }
           if (identifier(name) && source[position] === '[') {
             position++;
-            if (source[position] === ']') syntax('Empty array subscript');
+            if (source[position] === ']') { badParameter(dollar); continue; }
             subscript = word(depth + 1, true, undefined, false, false, 'subscript', decodedContinuations, expandedReference);
             if (source[position] !== ']') syntax('Unclosed array subscript');
             position = advance(position + 1);
@@ -819,7 +818,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             continue;
           }
           if (source[position] !== "}") {
-            if (length) unsupported("parameter length operator");
+            if (length) { badParameter(dollar); continue; }
             if (source[position] === '@') {
               position = advance(position + 1);
               const transform = source[position];
@@ -840,7 +839,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (colon) position = advance(position + 1);
             const first = source[position];
             if (colon && !['-', '+', '=', '?'].some(operator => operator === first)) {
-              if (first === '}') syntax('Missing substring offset');
+              if (first === '}') { badParameter(dollar); continue; }
               const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset', undefined, new Set(), expandedReference) }];
               if (source[position] === ':') {
                 position++;
@@ -875,7 +874,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             }
             if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
               colon && (first === "#" || first === "%" || first === "^" || first === ",")) {
-              if (!expandedReference) unsupported('parameter expansion');
               badParameter(dollar); continue;
             }
             if (!indirect && name === '-' && (first === '^' || first === ',')) {

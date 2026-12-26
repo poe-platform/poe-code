@@ -2522,7 +2522,9 @@ pub fn execute_git_cli_with_input(
                 let mut pattern_type = "basic";
                 let mut args = sub_args[1..].iter().copied();
                 while let Some(arg) = args.next() {
-                    if arg == "--format" {
+                    if arg == "--reverse" {
+                        return CliResult::err(128, "fatal: options '--reverse' and '--walk-reflogs' cannot be used together\n");
+                    } else if arg == "--format" {
                         let Some(value) = args.next() else {
                             return CliResult::err(129, "error: --format requires a value\n");
                         };

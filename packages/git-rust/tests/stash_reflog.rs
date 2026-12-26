@@ -80,6 +80,47 @@ fn native_stashes_list_and_resolve_newest_first() {
 }
 
 #[test]
+fn stash_list_rejects_reverse_without_changing_files() {
+    let fs = repository();
+    let paths = fs.list_paths_under("/repo");
+    let before: Vec<_> = paths.iter().map(|path| fs.read(path)).collect();
+    // Recorded Git 2.56.1 diagnostic: stash list always walks the reflog.
+    for options in [
+        vec!["--reverse"],
+        vec!["--reverse", "--format=%gd"],
+        vec!["--format=%gd", "--reverse"],
+        vec!["--reverse", "--max-count=0"],
+        vec!["--skip=99", "--reverse"],
+    ] {
+        let mut args = vec!["stash", "list"];
+        args.extend(options);
+        let result = execute_git_cli(&fs, "/repo", &args);
+        assert_eq!(
+            (result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+            (128, "", "fatal: options '--reverse' and '--walk-reflogs' cannot be used together\n"),
+            "{args:?}"
+        );
+        assert_eq!(fs.list_paths_under("/repo"), paths);
+        assert_eq!(paths.iter().map(|path| fs.read(path)).collect::<Vec<_>>(), before);
+    }
+    check_stashes(&fs, &MESSAGES);
+    assert_eq!(git(&fs, &["stash", "list", "--format=%gd", "-2"]), "stash@{0}\nstash@{1}\n");
+    // An option value with this spelling is not a traversal flag.
+    assert_eq!(git(&fs, &["stash", "list", "--format", "--reverse", "-1"]), "--reverse\n");
+}
+
+#[test]
+fn log_reverse_preserves_history_traversal() {
+    let fs = MemoryFs::new();
+    git(&fs, &["init", "-b", "main"]);
+    for message in ["first", "second"] {
+        git(&fs, &["commit", "--allow-empty", "-m", message]);
+    }
+    assert_eq!(git(&fs, &["log", "--format=%s"]), "second\nfirst\n");
+    assert_eq!(git(&fs, &["log", "--reverse", "--format=%s"]), "first\nsecond\n");
+}
+
+#[test]
 fn stash_pretty_and_oneline_match_native_output() {
     let fs = repository();
     let original_log = fs.read_str(LOG).unwrap();

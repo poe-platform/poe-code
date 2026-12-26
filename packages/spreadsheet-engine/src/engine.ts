@@ -132,7 +132,8 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
 
   async function session<T>(
     operation: Operation,
-    work: (context: CapabilityContext) => Promise<T>
+    work: (context: CapabilityContext) => Promise<T>,
+    preserveFormulaCaches = false
   ): Promise<T> {
     if (disposed) throw new SsconvertError("invalid-request", "ssconvert engine is disposed");
     operation.signal.throwIfAborted();
@@ -170,6 +171,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     operation.signal.addEventListener("abort", abort, { once: true });
     let context: RuntimeFunctionContext = {
       [runtimeFunctionScope]: {},
+      ...(preserveFormulaCaches ? { preserveFormulaCaches: true } : {}),
       ...(storage ? { createWorkingStorage: () => createWorkingStorage(storage, () => check(context), context.own),
         createCellIndex: (cells: readonly import("@poe-code/spreadsheet-ast").Cell[]) =>
         createCellIndex(cells, storage, () => check(context), context.own) } : {}),
@@ -822,7 +824,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
           ? await materializeSourceAxes(imported.source, context.limits, () => check(context)) : imported.source;
         return write(source?.metadata ?? imported.book, request.destination, request.exportType,
           request.exportOptions, context, imported.bytes, undefined, config.limits.outputBytes, undefined, source);
-      });
+      }, true);
     },
     async convert(suppliedRequest, operation) {
       if (disposed) throw new SsconvertError("invalid-request", "ssconvert engine is disposed");

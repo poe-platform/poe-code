@@ -33,7 +33,7 @@ it('preserves cached formula values instead of running load recalculation',async
  const book:Workbook={sheets:[{id:'s',name:'Data',cells:[{row:0,column:0,formula:'=1+1',formulaDirty:true,value:{kind:'number',value:7},cachedResult:{kind:'number',value:7}}]}]};
  const engine=createEngine({formulas:{async recalculate(){throw new Error('unexpected recalculation');}},codecs:[{
   id:'fixture',description:'fixture',extensions:[],async readSource(){return book;},
-  async *writeStream(actual){expect(actual.sheets[0]!.cells[0]).toEqual(book.sheets[0]!.cells[0]);yield Uint8Array.of(7);}
+  async *writeStream(actual,_options,context){expect(context).toHaveProperty('preserveFormulaCaches',true);expect(actual.sheets[0]!.cells[0]).toEqual(book.sheets[0]!.cells[0]);yield Uint8Array.of(7);}
  }]});
  try{await engine.transcode({input,destination:{kind:'stream',sink:{async write(bytes){expect([...bytes]).toEqual([7]);}}},importType:'fixture',exportType:'fixture'},operation());}
  finally{await engine.dispose();}

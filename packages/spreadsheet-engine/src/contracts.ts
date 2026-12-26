@@ -141,6 +141,8 @@ export interface WorkingStorage {
   close(): Promise<void>;
 }
 export interface CapabilityContext {
+  /** Transcode writers must preserve formula caches, including absent caches. */
+  readonly preserveFormulaCaches?: boolean;
   /** Each store has isolated addresses and shares the session's page budget. */
   readonly createWorkingStorage?: () => WorkingStorage;
   /** Bounded caller-backed coordinate index over borrowed immutable cells. */

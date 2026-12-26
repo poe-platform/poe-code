@@ -737,6 +737,10 @@ normal EXIT handlers finish before the redirected files are released.
 enter child → expand/apply redirects → body → EXIT → close → restore parent
 ```
 
+Adjacent opening parentheses can also start nested subshells: `((command); command)`
+runs two commands inside the outer subshell. A matching arithmetic close, as in
+`((count += 1))`, selects an arithmetic command. Both forms survive pause and restore.
+
 Unlike command substitution, a subshell sends stdout directly to its inherited
 destination, preserving arbitrary bytes. Both forms share filesystem effects
 and open-file positions. Child redirections restore the inherited descriptor

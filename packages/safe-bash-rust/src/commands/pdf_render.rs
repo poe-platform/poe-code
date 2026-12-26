@@ -7,7 +7,7 @@ use crate::commands::{
     codecs::zlib_compress,
     structured::{HtmlNode, bounded_html_dom},
 };
-use std::{fmt::Write as _, io::Write};
+use std::{fmt::Write as _, io::Write, ops::Range};
 
 #[derive(Default)]
 enum BlockKind {
@@ -51,7 +51,41 @@ struct TableRow {
 struct Block {
     kind: BlockKind,
     text: String,
+    // Explicitly colored byte ranges; other text keeps the block's default ink.
+    colors: Vec<(Range<usize>, [f64; 3])>,
     links: Vec<String>,
+}
+
+fn text_color(
+    el: &crate::commands::structured::HtmlElement,
+    inherited: Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    let mut color = inherited;
+    for (_, style) in el.attrs.iter().filter(|(name, _)| name == "style") {
+        for declaration in style.split(';') {
+            let Some((name, value)) = declaration.split_once(':') else {
+                continue;
+            };
+            if !name.trim().eq_ignore_ascii_case("color") {
+                continue;
+            }
+            let value = value.trim().to_ascii_lowercase();
+            if matches!(value.as_str(), "inherit" | "unset" | "currentcolor") {
+                color = inherited;
+            } else if let Some([r, g, b, _]) = terminal_png_rust::color::css_named_color(&value)
+                .or_else(|| {
+                    let hex = value.strip_prefix('#')?;
+                    if !matches!(hex.len(), 3 | 6) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return None;
+                    }
+                    terminal_png_rust::color::parse_color(&value).ok()
+                })
+            {
+                color = Some([r, g, b].map(|v| f64::from(v) / 255.));
+            }
+        }
+    }
+    color
 }
 
 fn html_blocks(html: &str) -> Option<Vec<Block>> {
@@ -125,19 +159,32 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
     fn visit(
         nodes: &[HtmlNode],
         depth: usize,
+        inherited: Option<[f64; 3]>,
         current: &mut Block,
         blocks: &mut Vec<Block>,
     ) -> Option<()> {
         for node in nodes {
             let HtmlNode::Element(el) = node else {
                 if let HtmlNode::Text(text) = node {
+                    let start = current.text.len();
                     current.text.extend(
                         text.chars()
                             .map(|c| if c.is_whitespace() { ' ' } else { c }),
                     );
+                    if let Some(color) = inherited {
+                        if let Some((range, previous)) = current.colors.last_mut()
+                            && range.end == start
+                            && *previous == color
+                        {
+                            range.end = current.text.len();
+                        } else {
+                            current.colors.push((start..current.text.len(), color));
+                        }
+                    }
                 }
                 continue;
             };
+            let color = text_color(el, inherited);
             let mut after = false;
             if block_tag(&el.tag) {
                 flush(current, blocks);
@@ -220,12 +267,19 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 blocks.push(Block {
                                     kind: BlockKind::ListItem { depth, last: true },
                                     text,
+                                    colors: Vec::new(),
                                     links: Vec::new(),
                                 });
                                 marked = true;
                             }
                             if let Some(nested) = nested {
-                                visit(std::slice::from_ref(nested), depth + 1, current, blocks)?;
+                                visit(
+                                    std::slice::from_ref(nested),
+                                    depth + 1,
+                                    color,
+                                    current,
+                                    blocks,
+                                )?;
                                 start = end + 1;
                             }
                         }
@@ -253,6 +307,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                                 blocks.push(Block {
                                     kind: BlockKind::ListItem { depth, last: false },
                                     text,
+                                    colors: Vec::new(),
                                     links: Vec::new(),
                                 });
                                 term.clear();
@@ -373,12 +428,12 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                         .strip_prefix('h')
                         .and_then(|n| n.parse().ok())
                         .map_or(BlockKind::Paragraph, BlockKind::Heading);
-                    visit(&el.children, depth, current, blocks)?;
+                    visit(&el.children, depth, color, current, blocks)?;
                     flush(current, blocks);
                 }
                 "a" => {
                     let start = current.text.len();
-                    visit(&el.children, depth, current, blocks)?;
+                    visit(&el.children, depth, color, current, blocks)?;
                     if current
                         .text
                         .get(start..)
@@ -394,7 +449,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
                     }
                 }
                 _ => {
-                    visit(&el.children, depth, current, blocks)?;
+                    visit(&el.children, depth, color, current, blocks)?;
                     if block_tag(&el.tag) {
                         flush(current, blocks);
                     }
@@ -411,7 +466,7 @@ fn html_blocks(html: &str) -> Option<Vec<Block>> {
     }
     let mut blocks = Vec::new();
     let mut current = Block::default();
-    visit(&bounded_html_dom(html)?, 0, &mut current, &mut blocks)?;
+    visit(&bounded_html_dom(html)?, 0, None, &mut current, &mut blocks)?;
     flush(&mut current, &mut blocks);
     Some(blocks)
 }
@@ -493,13 +548,12 @@ fn draw_rect(
     (stream.len() <= limit).then_some(()).ok_or(OUTPUT_LIMIT)
 }
 
-fn draw_text(
+fn draw_text<S: AsRef<str>, C: AsRef<str>>(
     stream: &mut Vec<u8>,
-    text: &str,
+    runs: impl IntoIterator<Item = (S, C)>,
     [x, y]: [f64; 2],
     font: usize,
     size: f64,
-    color: &str,
     limit: usize,
 ) -> Result<(), &'static str> {
     if !stream.is_empty() {
@@ -507,13 +561,20 @@ fn draw_text(
     }
     write!(
         stream,
-        "q\n{color} rg\nBT\n/F{font} {size} Tf\n1 0 0 1 {} {} Tm\n",
+        "q\nBT\n/F{font} {size} Tf\n1 0 0 1 {} {} Tm\n",
         coordinate(x),
         coordinate(y)
     )
     .unwrap();
-    literal(&win_ansi(text), stream);
-    stream.extend_from_slice(b" Tj\nET\nQ");
+    for (text, color) in runs {
+        writeln!(stream, "{} rg", color.as_ref()).unwrap();
+        literal(&win_ansi(text.as_ref()), stream);
+        stream.extend_from_slice(b" Tj\n");
+        if stream.len() > limit {
+            return Err(OUTPUT_LIMIT);
+        }
+    }
+    stream.extend_from_slice(b"ET\nQ");
     (stream.len() <= limit).then_some(()).ok_or(OUTPUT_LIMIT)
 }
 
@@ -629,6 +690,7 @@ pub(in super::super) fn render_html(
         for Block {
             kind,
             text: block,
+            colors,
             links,
         } in blocks
         {
@@ -711,11 +773,10 @@ pub(in super::super) fn render_html(
                                 let font = page_font("Helvetica", &mut fonts, &mut objects);
                                 draw_text(
                                     &mut stream,
-                                    &text,
+                                    [(&text, &ink)],
                                     [left + x, y - dy],
                                     font,
                                     10.,
-                                    &ink,
                                     limit,
                                 )?;
                             }
@@ -777,11 +838,10 @@ pub(in super::super) fn render_html(
                             for (i, line) in lines.iter().enumerate() {
                                 draw_text(
                                     &mut stream,
-                                    line,
+                                    [(line, &ink)],
                                     [cell_x + 5., row_bottom + row_height - 14. - i as f64 * 13.],
                                     font,
                                     9.5,
-                                    &ink,
                                     limit,
                                 )?;
                             }
@@ -841,25 +901,28 @@ pub(in super::super) fn render_html(
                 BlockKind::Heading(_) => (content_width / (size * 0.55)).floor().max(1.),
                 _ => (content_width / (11. * 0.52)).floor().max(1.),
             } as usize;
-            let mut lines: Vec<String> = vec![];
+            // Borrow source slices so wrapping retains the inline color offsets.
+            let mut lines: Vec<&str> = vec![];
             if matches!(kind, BlockKind::Code) {
-                lines.extend(block.trim().split('\n').map(str::to_owned));
+                lines.extend(block.trim().split('\n'));
             } else if !block.is_empty() {
                 // Only explicit br elements introduce newlines in flowing text.
                 // Keep empty hard lines so leading and consecutive breaks take space.
                 for hard_line in block.split('\n') {
                     let mut words = hard_line.split_whitespace();
-                    let mut line = words.next().unwrap_or("").to_owned();
+                    let mut line = words.next().unwrap_or(&hard_line[..0]);
                     let mut len = line.encode_utf16().count();
                     for word in words {
                         let n = word.encode_utf16().count();
                         if len + 1 + n <= max_chars {
-                            line.push(' ');
-                            line.push_str(word);
+                            let start = line.as_ptr() as usize - hard_line.as_ptr() as usize;
+                            let end =
+                                word.as_ptr() as usize - hard_line.as_ptr() as usize + word.len();
+                            line = &hard_line[start..end];
                             len += 1 + n;
                         } else {
                             lines.push(line);
-                            line = word.into();
+                            line = word;
                             len = n;
                         }
                     }
@@ -930,20 +993,46 @@ pub(in super::super) fn render_html(
             let block_top = y;
             let font = page_font(family, &mut fonts, &mut objects);
             let mut text_x = left + offset;
-            let color = rgb(color);
             for (i, line) in lines.into_iter().enumerate() {
                 if i == 1 && matches!(kind, BlockKind::ListItem { .. }) {
                     text_x += 12.;
                 }
-                draw_text(
-                    &mut stream,
-                    &line,
-                    [text_x, y - size],
-                    font,
-                    size,
-                    &color,
-                    limit,
-                )?;
+                let mut runs = Vec::new();
+                let mut whitespace = false;
+                let mut start = line.as_ptr() as usize - block.as_ptr() as usize;
+                let end = start + line.len();
+                let mut span = colors.partition_point(|(range, _)| range.end <= start);
+                while start < end {
+                    let (stop, ink) = match colors.get(span) {
+                        Some((range, ink)) if range.start <= start => {
+                            span += 1;
+                            (range.end.min(end), *ink)
+                        }
+                        Some((range, _)) => (range.start.min(end), color),
+                        None => (end, color),
+                    };
+                    let text: String = block[start..stop]
+                        .chars()
+                        .filter_map(|c| {
+                            if matches!(kind, BlockKind::Code) {
+                                return Some(c);
+                            }
+                            if c.is_whitespace() {
+                                let previous = whitespace;
+                                whitespace = true;
+                                (!previous).then_some(' ')
+                            } else {
+                                whitespace = false;
+                                Some(c)
+                            }
+                        })
+                        .collect();
+                    if !text.is_empty() {
+                        runs.push((text, rgb(ink)));
+                    }
+                    start = stop;
+                }
+                draw_text(&mut stream, runs, [text_x, y - size], font, size, limit)?;
                 y -= pitch;
             }
             if external_links {
@@ -1016,11 +1105,10 @@ pub(in super::super) fn render_html(
                     };
                     draw_text(
                         &mut stream,
-                        &text,
+                        [(&text, rgb([0.35, 0.35, 0.38]))],
                         [x, y],
                         font,
                         f64::from(item.size.unwrap_or(10).min(10)),
-                        &rgb([0.35, 0.35, 0.38]),
                         limit,
                     )?;
                 }

@@ -1159,7 +1159,7 @@ async function executeRg(input: OwnedRequest, selected: SearchDescriptor, fold: 
       ledger.charge("allocationUnits", count * (16 + captureSlots), signal);
     },
     checkpoint(): void | Promise<void> { return ledger.checkpoint(signal); },
-    get maxBufferBytes(): number { return ledger.limits.allocationUnits - ledger.usage.allocationUnits; },
+    get maxBufferBytes(): number { return ledger.remainingAllocationUnits; },
   };
   const programs: Pattern[] = [];
   for (const source of selected.patterns) {

@@ -73,6 +73,10 @@ export class EreLedger {
     return new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity }, undefined, limits);
   }
 
+  get remainingAllocationUnits(): number {
+    return this.limits.allocationUnits - this.uAllocationUnits;
+  }
+
   get usage(): EreUsage {
     return Object.freeze({
       patternBytes: this.uPatternBytes,

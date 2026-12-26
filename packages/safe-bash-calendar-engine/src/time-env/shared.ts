@@ -1,7 +1,7 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { FsError, isFsError, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { FsError, getCommandArguments, isFsError, shellValueByteLength, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 
 export interface SleepScheduler {
   now(): number;
@@ -129,9 +129,9 @@ export function command(name: string, configuration: Settings,
     }
     checkSize(context.args.length, configuration.limits.maxArguments, "argument count");
     let size = 0;
-    for (const argument of context.args) {
+    for (const argument of getCommandArguments(context).values) {
       context.checkBudget?.();
-      size += utf8ByteLength(argument);
+      size += shellValueByteLength(argument);
       checkSize(size, configuration.limits.maxArgumentBytes, "argument");
     }
     try {

@@ -4,7 +4,7 @@ import { utf8ByteLength } from "safe-bash-byte-engine";
 import { checkSize, CommandFailure, type TimeEnvLimits } from "./shared.js";
 import { floorDivide, monthNames, nanosecondsPerSecond, TimeZone, utcMilliseconds, weekdayNames } from "./calendar.js";
 
-/** Keeps returned date strings admitted until their consumer has finished. */
+/** Keeps returned date output admitted until its consumer has finished. */
 export class DateFormatMemory {
   private readonly releases = new Set<() => void>();
 
@@ -38,7 +38,10 @@ function offsetText(offset: number, colons: number, unknownZone: boolean): { val
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000, checkBudget?: () => void, memory?: DateFormatMemory): string {
+export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): string;
+export function formatDate(format: Uint8Array, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): Uint8Array;
+export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName?: string, clockResolutionNanoseconds?: number, checkBudget?: () => void, memory?: DateFormatMemory): string | Uint8Array;
+export function formatDate(format: string | Uint8Array | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000, checkBudget?: () => void, memory?: DateFormatMemory): string | Uint8Array {
   checkBudget?.();
   using temporary = memory?.budget ? new DateFormatMemory(memory.budget) : undefined;
   // UTF-16 workspace for bounded numeric fields, nano/time strings, and locale lookup.
@@ -47,6 +50,9 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
   const unknownZone = fields.offset === 0 && fields.zone.startsWith("-");
   const locale = dateLocale(localeName);
   format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
+  // Only directive syntax is text. Never decode literal or unknown-conversion bytes.
+  const at = (offset: number): string => typeof format === "string" ? format[offset] ?? ""
+    : offset < format.length ? String.fromCharCode(format[offset]!) : "";
   if (temporary) {
     for (const entry of locale?.era ?? []) temporary.reserve(entry.length * 6);
   }
@@ -92,7 +98,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
   const getHour12 = (): number => hour12 ??= fields.hour % 12 || 12;
   let meridian: string | undefined;
   const getMeridian = (): string => meridian ??= locale?.am_pm[fields.hour < 12 ? 0 : 1] ?? (fields.hour < 12 ? "AM" : "PM");
-  const pieces: string[] = [];
+  const pieces: (string | Uint8Array)[] = [];
   let size = 0, units = 0;
   const append = (value: string): void => {
     size += utf8ByteLength(value);
@@ -104,23 +110,23 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
   const literal = (start: number, end: number): void => {
     if (start === end) return;
     // Admit the substring and its retained array slot before slicing.
-    temporary?.reserve((end - start) * 2 + 8);
-    const value = format.slice(start, end);
-    size += utf8ByteLength(value);
+    temporary?.reserve((typeof format === "string" ? (end - start) * 2 : 0) + 8);
+    const value = typeof format === "string" ? format.slice(start, end) : format.subarray(start, end);
+    size += typeof value === "string" ? utf8ByteLength(value) : value.length;
     checkSize(size + 1, limits.maxOutputBytes, "output");
     units += value.length;
     pieces.push(value);
   };
   for (let offset = 0; offset < format.length;) {
     checkBudget?.();
-    const next = format.indexOf("%", offset);
+    const next = typeof format === "string" ? format.indexOf("%", offset) : format.indexOf(37, offset);
     if (next < 0) { literal(offset, format.length); break; }
     literal(offset, next);
     offset = next + 1;
     let padding: string | undefined, plus = false, upper = false, swap = false;
-    while (offset < format.length && "-_0+^#".includes(format[offset]!)) {
+    while (offset < format.length && "-_0+^#".includes(at(offset))) {
       checkBudget?.();
-      const flag = format[offset++]!;
+      const flag = at(offset++);
       if (flag === "^") upper = true;
       else if (flag === "#") swap = true;
       else {
@@ -129,15 +135,15 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       }
     }
     let width: number | undefined;
-    while (offset < format.length && format.charCodeAt(offset) >= 48 && format.charCodeAt(offset) <= 57) {
+    while (offset < format.length && at(offset) >= "0" && at(offset) <= "9") {
       checkBudget?.();
-      width = (width ?? 0) * 10 + format.charCodeAt(offset++) - 48;
+      width = (width ?? 0) * 10 + at(offset++).charCodeAt(0) - 48;
     }
     if (width !== undefined) checkSize(width, limits.maxFormatWidth, "format width");
     let colons = 0;
-    while (format[offset] === ":") { checkBudget?.(); colons++; offset++; }
-    const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++] : undefined;
-    const code = format[offset++];
+    while (at(offset) === ":") { checkBudget?.(); colons++; offset++; }
+    const modifier = at(offset) === "E" || at(offset) === "O" ? at(offset++) : undefined;
+    const code = at(offset++);
     if (!code) { literal(next, format.length); break; }
     if (colons > 3 || (colons && code !== "z")) { literal(next, offset); continue; }
     if (code !== "%" && modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
@@ -147,7 +153,8 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     token?.reserve(2 * 4 * (tokenUnits * 3 + offset - next));
     let value: string, defaultWidth = 0, defaultPadding = "0";
     switch (code) {
-      case "%": value = offset === next + 2 ? "%" : format.slice(next, offset); break;
+      case "%": value = offset === next + 2 ? "%" : typeof format === "string" ? format.slice(next, offset)
+        : new TextDecoder().decode(format.subarray(next, offset)); break;
       case "a": value = (locale?.abday[getWeekday()] ?? weekdayNames[getWeekday()]!.slice(0, 3)); break;
       case "A": value = locale?.day[getWeekday()] ?? weekdayNames[getWeekday()]!; break;
       case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
@@ -182,7 +189,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "n": value = "\n"; break;
       case "N": {
         // GNU date rewrites only this exact token using clock resolution.
-        if (format.slice(next, offset) === "%-N") {
+        if (offset === next + 3 && at(next + 1) === "-") {
           // A whole-second resolution rewrites to %0N, whose default is nine digits.
           const precision = 9 - Math.floor(Math.log10(clockResolutionNanoseconds));
           append(getNano().slice(0, precision || 9)); continue;
@@ -241,7 +248,18 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
   }
   temporary?.reserve(2 + 8);
   pieces.push("\n");
-  const releaseResult = memory?.reserve((units + 1) * 2);
-  try { return pieces.join(""); }
+  const releaseResult = memory?.reserve(typeof format === "string" ? (units + 1) * 2 : size + 1);
+  try {
+    if (typeof format === "string") return pieces.join("");
+    const output = new Uint8Array(size + 1);
+    const encoder = new TextEncoder();
+    let offset = 0;
+    for (const piece of pieces) {
+      checkBudget?.();
+      if (typeof piece === "string") offset += encoder.encodeInto(piece, output.subarray(offset)).written;
+      else { output.set(piece, offset); offset += piece.length; }
+    }
+    return output;
+  }
   catch (error) { releaseResult?.(); throw error; }
 }

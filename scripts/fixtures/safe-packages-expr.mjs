@@ -1,7 +1,7 @@
 import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, createExprCommand as rootCommand, createExprCommands as rootCommands, exprCommands as rootPlugin } from "@poe-platform/safe-bash";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { createCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
+import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { createExprCommand, createExprCommands, exprCommands } from "@poe-platform/safe-bash/commands/expr";
@@ -40,8 +40,15 @@ export const verification = (async () => {
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write() {} } };
   check((await createExprCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "expr canonical value identity");
   let identity;
-  try { await createExprCommand().execute({ ...context, args: [...carrier.args] }); } catch (error) { identity = error; }
+  const mismatched = { ...context, args: [...carrier.args] };
+  try { getCommandArguments(mismatched); } catch (error) { identity = error; }
   check(identity instanceof CommandArgumentIdentityError, "expr canonical argument error identity");
+  let diagnostic = "";
+  output = [];
+  const invalid = await createExprCommand().execute({ ...mismatched,
+    stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
+  });
+  check(invalid.exitCode === 3 && output.length === 0 && diagnostic === "expr: execution or output failure\n", "expr rejects mismatched arguments without exposing internal diagnostics");
   const reason = new FsError("EIO", "/output", "packed sink failure");
   let failure;
   try { await createExprCommand().execute({ ...context, stdout: { async write() { throw reason; } } }); } catch (error) { failure = error; }

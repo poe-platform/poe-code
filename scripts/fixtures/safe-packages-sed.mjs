@@ -61,7 +61,7 @@ export async function verifySed() {
     stdin: (async function* () { yield Uint8Array.of(120, 10); })(), signal: new AbortController().signal,
     stdout: { async write(chunk) { chunks.push(...chunk); } }, stderr: { async write() { throw new Error('unexpected sed diagnostic'); } },
   };
-  assert((await definition.execute(context)).exitCode === 0 && chunks.join() === '239,191,189,10', 'sed owned byte value');
+  assert((await definition.execute(context)).exitCode === 0 && chunks.join() === '254,10', 'sed owned byte value');
   assert(carrier.bytes(0)[4] === 254, 'sed must retain the original owned argument');
   const cancelled = new AbortController();
   const reason = new Error('sed cancelled');

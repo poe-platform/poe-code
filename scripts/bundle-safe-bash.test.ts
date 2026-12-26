@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
 import { packageRoot, manifest, publishedEntry, publishedOptions } from "./safe-bash-published.fixture.js";
 
+import { browserMedia } from "./fixtures/safe-packages-browser-media.js";
 import { selectConditionalTarget } from "./package-export-target.mjs";
 
 
@@ -36,7 +37,7 @@ it("exposes the complete default shell under browser conditions without Node bui
 
 it("provides every declared browser and workerd output", () => {
   for (const condition of ["browser", "workerd"]) for (const [route, target] of Object.entries(manifest.exports)) {
-    const selected = selectConditionalTarget(target, new Set([condition, "import", "default"]));
+    const selected = selectConditionalTarget(target, new Set([condition, "browser", "import", "default"]));
     if (typeof selected === "string" && !route.includes("*")) expect(publishedEntry(manifest.name, route, condition)).toContain("/dist/");
   }
 });
@@ -118,6 +119,7 @@ function createConsumerContext(globals: Record<string, unknown>) {
 beforeAll(async () => {
   const options = publishedOptions("workerd");
   consumerBuild = await context({ ...options, format: "cjs", minifyWhitespace: true,
+    define: { "import.meta.url": JSON.stringify("https://portable.invalid/bundle.js") },
     entryPoints: ["public-consumer"],
     plugins: [{ name: "consumer-vm", setup(builder) {
       builder.onLoad({ filter: /\.wasm$/ }, async args => {
@@ -159,7 +161,7 @@ let coreIdentity: boolean;
 
 it.each(commandFactories.map(([command, factory], index) => [command, factory, index] as const))("shares the public %s command factory across portable root and subpath entries", async (command, _factory, index) => {
   const manifest = JSON.parse(await readFile(path.join(root, "packages/safe-bash/package.json"), "utf8"));
-  expect(manifest.exports[`./commands/${command}`]?.browser).toBe(manifest.exports[`./commands/${command}`]?.workerd);
+  expect(publishedEntry(manifest.name, `./commands/${command}`, "workerd")).toBe(publishedEntry(manifest.name, `./commands/${command}`, "browser"));
   expect(publishedEntry(manifest.name, `./commands/${command}`)).toContain("/dist/");
   expect(factoryIdentity[index]).toBe(true);
 });
@@ -394,7 +396,7 @@ beforeAll(async () => {
 
 beforeAll(() => {
   const sandbox = createContext({
-    TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream, DecompressionStream,
+    ...browserMedia, TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream, DecompressionStream,
     AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, crypto: globalThis.crypto, performance,
     URL, FormData, Blob, Response, btoa, atob, structuredClone, wasmModules: wasmAssets.map(asset => asset.module),
   });
@@ -416,7 +418,7 @@ beforeAll(async () => {
 beforeAll(async () => {
   const consumer = await bundlePublicConsumer(await readFile(path.join(root, "scripts/fixtures/safe-packages-mixed-entry-runtime.mjs"), "utf8"));
   const sandbox = createConsumerContext({
-    TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
+    ...browserMedia, TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
     AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, crypto: globalThis.crypto, performance,
   });
   mixedConsumer = runInContext(`(function(){ const module = { exports: {} }; ${consumer}; return module.exports; })()`, sandbox);
@@ -478,7 +480,7 @@ it("enforces the loop budget in the portable runtime", async () => {
 });
 
 it("enforces structural parse admission in the portable runtime", async () => {
-  expect(browser.cloudflareWorkerLimits.maxParseUnits).toBe(65_536);
+  expect(browser.boundedShellLimits.maxParseUnits).toBe(65_536);
   expect(() => browser.parseShell(":", 0, { maxParseUnits: 0 })).toThrow(browser.ShellLimitError);
   expect(browser.parseShell(":", 0)).toEqual(browser.parseShell(":"));
   const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem(), limits: { maxParseUnits: 32 } });
@@ -544,10 +546,34 @@ it("samples large ranges and matches Unicode in the browser without Node globals
   } finally { await shell.dispose(); }
 });
 
+it("runs the rg/jq byte pipeline through registry and subpaths in a browser worker", async () => {
+  // The published jq engine requires browser Workers and shared memory.
+  const sandbox = createContext({ ...browserMedia,
+    TextEncoder, TextDecoder, Error, TypeError, Uint8Array, ArrayBuffer, TransformStream,
+    ReadableStream, WritableStream, AbortController, AbortSignal, setTimeout, clearTimeout,
+    queueMicrotask, crypto: globalThis.crypto, performance, structuredClone,
+    wasmModules: wasmAssets.map(asset => asset.module),
+  });
+  expect(runInContext("typeof Buffer + ':' + typeof process + ':' + typeof require", sandbox)).toBe("undefined:undefined:undefined");
+  const browser = runInContext(`(function(){ const module = { exports: {} }; ${byteOperationsSource}; return module.exports; })()`, sandbox);
+  for (const entry of ["registry", "subpaths"]) {
+    const fs = browser.canonical.createMemoryFuseFileSystem();
+    await browser.canonical.writeFuseFile(fs, "/in.txt", new TextEncoder().encode("hello world\n"));
+    const shell = new browser.Shell({ fs }).use(browser.baseAgentCommands());
+    try {
+      if (entry === "subpaths") {
+        await shell.exec(":");
+        shell.commands.register(browser.leaf_jq(), { replace: true });
+      }
+      expect(await shell.exec(`rg --json hello /in.txt | jq -r 'select(.type == "match") | .data.lines.text'`), entry)
+        .toMatchObject({ exitCode: 0, stdout: "hello world\n\n", stderr: "" });
+    } finally { await shell.dispose(); }
+  }
+});
+
 it("runs shell byte operations and command exports in workerd without nodejs_compat", async () => {
   const cases = [
     ["printf 'é🦊é🦊\\n' | rg -o 'é🦊'", "é🦊\né🦊\n"],
-    ["rg --json hello /in.txt | jq -r 'select(.type == \"match\") | .data.lines.text'", "hello world\n\n"],
     ["mapfile -t arr <<< \"héllo\"; echo \"${arr[0]}\"", "héllo\n"],
     ["diff -u --label before --label after /in.txt /other.txt", "--- before\n+++ after\n@@ -1 +1 @@\n-hello world\n+goodbye world\n", 1],
     ["PORTABLE=héllo printenv PORTABLE", "héllo\n"],
@@ -564,6 +590,7 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
       const browser = (() => { const module = { exports: {} }; ${byteOperationsSource}; return module.exports; })();
       const canonical = browser.canonical;
       export default { async fetch() {
+        if (typeof Worker !== "undefined") throw new Error("Recheck workerd media capabilities");
         const results = [];
         for (const entry of ["registry", "subpaths"]) {
           const fs = canonical.createMemoryFuseFileSystem();

@@ -3,7 +3,7 @@ import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
 
 import { packageRoot, publishedOptions } from "./safe-bash-published.fixture.js";
-
+import { browserMedia } from "./fixtures/safe-packages-browser-media.js";
 
 const programs = new Map<string, Script>();
 
@@ -13,6 +13,7 @@ for (const condition of ["browser", "workerd"]) {
       ...publishedOptions(condition),
       loader: { ".wasm": "binary" },
       conditions: [condition], format: "cjs",
+      define: { "import.meta.url": JSON.stringify("https://portable.invalid/bundle.js") },
       stdin: { resolveDir: packageRoot, contents: `
         import { Shell, structuredCommands } from "@poe-platform/safe-bash";
         import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
@@ -38,7 +39,7 @@ for (const condition of ["browser", "workerd"]) {
 }
 
 it.each(["browser", "workerd"])("runs public optional YQ staged writes without Node globals under %s", async condition => {
-  const sandbox = createContext({ TextEncoder, TextDecoder, TypeError, Uint8Array, ArrayBuffer, TransformStream,
+  const sandbox = createContext({ ...browserMedia, TextEncoder, TextDecoder, TypeError, Uint8Array, ArrayBuffer, TransformStream,
     ReadableStream, WritableStream, AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask,
     crypto: globalThis.crypto, structuredClone, performance, URL, FormData, Blob, Response, Request, btoa, atob });
   expect(runInContext("typeof Buffer", sandbox)).toBe("undefined");

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { selectConditionalTarget } from "./package-export-target.mjs";
 import { publishedOptions } from "./safe-bash-published.fixture.js";
 
 const root = process.cwd();
@@ -13,7 +14,7 @@ const subpaths = ["search", ...[
 it.each(subpaths)("publishes a portable bundle for %s", route => {
   const entry = manifest.exports[`./${route}`];
   const target = entry.import.slice(0, -3) + ".browser.js";
-  expect(entry.workerd).toBe(target);
+  expect(selectConditionalTarget(entry, new Set(["workerd", "browser", "import", "default"]))).toBe(target);
   expect(entry.browser).toBe(target);
   expect(entry.types).toBe(entry.import.slice(0, -3) + ".d.ts");
   expect(existsSync(path.join(root, "packages/safe-bash", target))).toBe(true);
@@ -22,16 +23,16 @@ it.each(subpaths)("publishes a portable bundle for %s", route => {
 it("retains portable contract types and rejects Node-only runtimes", () => {
   for (const route of ["contracts", "contracts/index", "contracts/path"]) {
     const entry = manifest.exports[`./${route}`];
-    expect(entry.workerd).toBe(entry.browser);
-    expect(entry.types.workerd).toBe(entry.types.browser);
-    expect(entry.types.workerd).not.toContain("node");
+    expect(selectConditionalTarget(entry, new Set(["workerd", "browser", "import", "default"]))).toBe(entry.browser);
+    expect(selectConditionalTarget(entry.types, new Set(["workerd", "browser", "default"]))).toBe(entry.types.browser);
+    expect(entry.types.browser).not.toContain("node");
   }
   for (const route of ["commands/docx", "commands/python", "commands/python/worker"]) {
-    expect(manifest.exports[`./${route}`].workerd).toBe(manifest.exports[`./${route}`].browser);
+    expect(selectConditionalTarget(manifest.exports[`./${route}`], new Set(["workerd", "browser", "import", "default"]))).toBe(manifest.exports[`./${route}`].browser);
   }
   for (const route of ["node", "commands/python/node", "commands/python/docker"]) {
-    expect(manifest.exports[`./${route}`].workerd).toBeNull();
-    expect(manifest.exports[`./${route}`].types.workerd).toBe("./dist/node-unavailable.d.ts");
+    expect(selectConditionalTarget(manifest.exports[`./${route}`], new Set(["workerd", "browser", "import", "default"]))).toBeNull();
+    expect(selectConditionalTarget(manifest.exports[`./${route}`].types, new Set(["workerd", "browser", "default"]))).toBe("./dist/node-unavailable.d.ts");
     expect(manifest.exports[`./${route}`].types.browser).toBe("./dist/node-unavailable.d.ts");
   }
 });
@@ -80,9 +81,9 @@ it("resolves portable and Node declarations using TypeScript package conditions"
   for (const condition of ["workerd", "browser", "node"]) {
     for (const route of [...subpaths, "contracts", "contracts/index", "contracts/path", "node", "commands/python/node", "commands/python/docker"]) {
       const types = manifest.exports[`./${route}`].types;
-      const expected = typeof types === "string" ? types : types[condition] ?? types.default;
+      const expected = typeof types === "string" ? types : selectConditionalTarget(types, new Set([condition, ...(condition === "node" ? [] : ["browser"]), "default"]));
       const result = ts.resolveModuleName(`@poe-platform/safe-bash/${route}`, "/consumer/index.mts", {
-        moduleResolution: ts.ModuleResolutionKind.Bundler, customConditions: [condition],
+        moduleResolution: ts.ModuleResolutionKind.Bundler, customConditions: [condition, ...(condition === "node" ? [] : ["browser"])],
       }, host);
       expect(result.resolvedModule?.resolvedFileName, `${condition}: ${route}`).toBe(path.posix.join(directory, expected));
     }

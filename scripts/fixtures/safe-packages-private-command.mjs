@@ -89,8 +89,8 @@ export async function verifyPrivateCommand() {
     const sdk = await grepShell.exec("sdk-csvgrep");
     assert(cli.exitCode === 0 && cli.stdout === "x,y\na,b\n" && cli.stderr === "", "Packed csvgrep failed");
     assert(JSON.stringify(cli) === JSON.stringify(sdk), "Packed csvgrep CLI/SDK differ");
-    const unsupported = await grepShell.exec("csvgrep -c x -r '(?i)[A-z]' /input.csv");
-    assert(unsupported.exitCode === 1 && unsupported.stdout === "" && unsupported.stderr.includes("same-case ASCII letter endpoints"), "Packed csvgrep admitted an inaccurate ignore-case range");
+    const range = await grepShell.exec("csvgrep -c x -r '(?i)[A-z]' /input.csv");
+    assert(range.exitCode === 0 && range.stdout === "x,y\na,b\nb,a\n" && range.stderr === "", "Packed csvgrep ignore-case range differs");
     const missing = await grepShell.exec("csvgrep -c x -m a /missing.csv");
     assert(missing.exitCode === 1 && missing.stdout === "", "csvgrep lost canonical FsError");
   } finally { await grepShell.dispose(); }
@@ -134,7 +134,13 @@ export const csvcutWiringVerification = (async () => {
     const result = await shell.exec("csvcut -c2 /csvcut-input");
     assert(result.exitCode === 0 && result.stdout === "b\ny\n" && result.stderr === "", "packed csvcut CLI differs");
     const badField = await shell.exec("csvcut --maxfieldsize=no");
-    assert(badField.exitCode === 2 && badField.stdout === "" && badField.stderr === "csvcut: Expected an ASCII integer\n", "packed csvcut field-size grammar differs");
+    assert(badField.exitCode === 2 && badField.stdout === "" && badField.stderr === `usage: csvcut [-h] [-d DELIMITER] [-t] [-q QUOTECHAR] [-u {0,1,2,3,4,5}] [-b]
+              [-p ESCAPECHAR] [-z FIELD_SIZE_LIMIT] [-e ENCODING] [-S] [-H]
+              [-K SKIP_LINES] [-v] [-l] [--add-bom] [--zero] [-V] [-n]
+              [-c COLUMNS] [-C NOT_COLUMNS] [-x]
+              [FILE]
+csvcut: error: argument -z/--maxfieldsize: invalid int value: 'no'
+`, "packed csvcut field-size grammar differs");
     const invalid = await shell.exec("csvcut $'\\xff'");
     assert(invalid.exitCode === 2 && invalid.stderr === "csvcut: Arguments must be valid UTF-8\n", "packed csvcut lost byte argument identity");
     const carrier = contracts.createCommandArguments([]);

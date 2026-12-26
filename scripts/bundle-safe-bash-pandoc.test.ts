@@ -1,5 +1,4 @@
 import path from "node:path";
-import {readFile} from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build, type BuildResult } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -11,12 +10,11 @@ let published: BuildResult;
 const root = fileURLToPath(new URL("../", import.meta.url));
 beforeAll(async () => {
   const packageRoot = path.join(root, "packages/safe-bash");
-  const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
   published = await build({
     stdin: {resolveDir: packageRoot, contents: [
-      `export * from "${manifest.exports["./commands/pandoc"].workerd}";`,
-      `export {createSipsCommand} from "${manifest.exports["./commands/sips"].workerd}";`,
-      `export {createShufCommand} from "${manifest.exports["./commands/shuf"].workerd}";`,
+      `export * from "${publishedEntry("@poe-platform/safe-bash", "./commands/pandoc", "workerd")}";`,
+      `export {createSipsCommand} from "${publishedEntry("@poe-platform/safe-bash", "./commands/sips", "workerd")}";`,
+      `export {createShufCommand} from "${publishedEntry("@poe-platform/safe-bash", "./commands/shuf", "workerd")}";`,
     ].join("\n")},
     bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true,
     logLevel: "silent", loader: {".wasm": "copy"},

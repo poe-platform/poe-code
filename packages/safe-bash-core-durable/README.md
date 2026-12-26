@@ -656,6 +656,18 @@ pipelines. Named standard and real-time signals can be supplied to `deliverSigna
 untrapped `CHLD`, `URG`, and `WINCH` are ignored. `RTMIN+n` trap operands resolve
 to the catalog's canonical signal name.
 
+`trap action CHLD` runs when a child completes. Background jobs, each pipeline
+stage, subshells, command/process substitutions and external commands notify
+their owning shell. A counted queue preserves separate completions through
+checkpoints, including while the parent is in a nested shell. `CHLD` preserves
+`wait` results. Children created inside a `CHLD` handler do not recursively
+trigger that handler. Hosted builtins and shell functions do not create children.
+
+```text
+child finishes → owning shell's saved queue → signal → trap-enter → handler
+                      snapshot / restore             pause / resume
+```
+
 Bare `trap` and `trap -p` print reusable handler definitions in signal-number
 order. `trap -p signal…` preserves the requested order and duplicates; signals
 without a handler produce no output. Actions retain their literal quotes,
@@ -666,9 +678,8 @@ trap change. This display state never activates those handlers. It survives
 subshells, command substitutions, pipelines and restoration separately from the
 handlers that can run. Ignored signals retain their ordinary inherited behavior.
 
-`deliverSignal(name)` queues a host event for the current shell scope. Supported
-names are `HUP`, `INT`, `QUIT`, `KILL`, `USR1`, `USR2`, `PIPE`, `ALRM`, `TERM`,
-`CONT`, `STOP`, `TSTP`, `TTIN`, and `TTOU`.
+`deliverSignal(name)` queues a host event for the current shell scope. It accepts
+the names and numbers in `trap -l`.
 `KILL` takes priority over queued signals, bypasses stored handlers and ignored
 dispositions, and skips EXIT traps. It cancels in-flight invocations and owned
 foreground pipeline stages, including a pipeline already running termination
@@ -688,12 +699,11 @@ An already-running host command can finish independently, but the interpreter
 keeps its result and I/O pending while stopped. This API controls interpreter
 tasks; external process suspension belongs to the host command implementation.
 `trap action signal…` can install or remove several handlers at once, accepting
-these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 9, 10, 12, 13,
-14, 15, 18, 19, 20, 21, and 22 respectively. This API operates on the interpreter; it does not
+catalog names, their `SIG` prefixes, or their fixed numbers. This API operates on the interpreter; it does not
 register listeners on the host process.
 `before-trap-change` pauses before each installation or removal. A lone signal
 operand resets that signal; an initial valid numeric signal resets all supplied
-signals. Completed operands survive restore. `trap -l` is not implemented yet.
+signals. Completed operands survive restore.
 An invalid signal operand produces a byte-preserving diagnostic and status one;
 valid operands in the same `trap` command are still applied. That failure follows
 ordinary errexit and EXIT handling, including when the command installs EXIT.
@@ -2381,7 +2391,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 146. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 147. Each shell environment retains its pending child-completion count. Signal-list frames retain the next catalog entry across queued writes. Command pipe handles retain independent endpoint ownership, open/close receipts and explicit recovery access. Shell pipe paths can be reopened for reading, writing, or both, including after the original direction closes. Duplicated descriptors retain those directions across pipeline stages, function returns, and restore; EOF and broken-pipe behavior follow the remaining endpoint owners. Virtual descriptor metadata retains creation time and creator identity, shared by both ends of a pipe. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

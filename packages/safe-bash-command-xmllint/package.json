@@ -11,8 +11,8 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-    "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.54",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.952.tgz",
+    "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.55",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.32",
     "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-123.0.0.tgz",
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.48"
@@ -37,7 +37,7 @@
   "dependencies": {},
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.952.tgz"
   },
   "imports": {
     "#validation-wasm": {

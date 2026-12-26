@@ -468,14 +468,25 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               sourceHash
             });
           capturePausedSnapshot = createFailureSnapshot;
+          const fallbackFailureSnapshot = createFailureSnapshot;
+          let executionFrame: import("./interp/values.js").SandboxPromise | undefined;
           let checkpointGeneration = 0;
-          const publishCheckpoint = (capture: () => RunSnapshot, frame?: SandboxPromise) => {
-            capturePausedSnapshot = capture;
+          const publishCheckpoint = (capture: (frame?: SandboxPromise) => RunSnapshot, frame?: SandboxPromise) => {
+            if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "done") frame = executionFrame;
+            else if (frame !== undefined) executionFrame = frame;
+            capturePausedSnapshot = () => capture(frame);
             const generation = ++checkpointGeneration;
             let retry = false;
             const captureStable = () => {
-              try { return JSON.parse(serializeSafeJSSnapshot(capture())) as RunSnapshot; }
+              try { return JSON.parse(serializeSafeJSSnapshot(capture(frame))) as RunSnapshot; }
               catch (error) { if (error instanceof SnapshotNotReadyError) retry = true; throw error; }
+            };
+            createFailureSnapshot = () => {
+              if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "waiting") {
+                try { return captureStable(); }
+                catch (error) { if (!(error instanceof SnapshotNotReadyError)) throw error; }
+              }
+              return fallbackFailureSnapshot();
             };
             if (frame !== undefined && asyncFunctionResultOwners.get(frame)?.phase === "waiting") {
               activeSnapshotScheduler.onYield(captureStable);
@@ -490,7 +501,6 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
           };
           let snapshotIteration = 0;
           let restoredEntryPoint = false;
-          let executionFrame: import("./interp/values.js").SandboxPromise | undefined;
           const onRestoredYield: NonNullable<import("./interp/async.js").AsyncEvaluationContext["onYield"]> = point => {
             const capture = () => createRunSnapshot({executionSemantics, migration: restoredSnapshot?.migration,
               bindings: executionScope.snapshot().bindings, execution: executionFrame,
@@ -542,13 +552,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
               safeAddEvent(yieldPoint.otelSpan ?? getActiveOtelSpan(), "snapshot.saved", {
                 iteration: snapshotIteration
               });
-              const createSnapshot = () => {
+              const createSnapshot = (frame?: SandboxPromise) => {
                 const interpreterSnapshot = yieldPoint.snapshot();
                 return createRunSnapshot({
                   executionSemantics,
                   migration: restoredSnapshot?.migration,
                   bindings: interpreterSnapshot.bindings,
-                  execution: interpreterSnapshot.execution,
+                  execution: frame ?? interpreterSnapshot.execution,
                   clock: options.clock,
                   hostCalls,
                   loopIterations: interpreterSnapshot.loopIterations,
@@ -586,13 +596,13 @@ export function run(source: string, options: RunOptions = {}): RunPromise {
                     safeAddEvent(yieldPoint.otelSpan ?? getActiveOtelSpan(), "snapshot.saved", {
                       iteration: snapshotIteration
                     });
-                    const createSnapshot = () => {
+                    const createSnapshot = (frame?: SandboxPromise) => {
                       const interpreterSnapshot = yieldPoint.snapshot();
                       return createRunSnapshot({
                         executionSemantics,
                         migration: restoredSnapshot?.migration,
                         bindings: interpreterSnapshot.bindings,
-                        execution: interpreterSnapshot.execution,
+                        execution: frame ?? interpreterSnapshot.execution,
                         clock: options.clock,
                         hostCalls,
                         loopIterations: interpreterSnapshot.loopIterations,

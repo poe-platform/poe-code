@@ -5031,7 +5031,7 @@
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.137",
     "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.61",
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.64",
-    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.64",
+    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.66",
     "@poe-code/spreadsheet-format-xls": "npm:@poe-platform/spreadsheet-format-xls@0.0.47",
     "@poe-code/spreadsheet-format-spreadsheetml": "npm:@poe-platform/spreadsheet-format-spreadsheetml@0.0.42",
     "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.45",

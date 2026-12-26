@@ -20205,6 +20205,14 @@ fn sql_text_bytes(value: &str) -> Vec<u8> {
     }
 }
 
+fn sql_encoded_text_bytes(value: &str, encoding: u32) -> Vec<u8> {
+    let bytes = sql_text_bytes(value);
+    match encoding {
+        2 | 3 => sqlite_utf16_bytes(&String::from_utf8_lossy(&bytes), encoding).collect(),
+        _ => bytes,
+    }
+}
+
 fn sql_concat_operator(left: &str, right: &str) -> String {
     if left == SQL_NULL || right == SQL_NULL {
         return SQL_NULL.to_string();
@@ -33911,7 +33919,13 @@ fn eval_sql_row_value(
             return Ok(sql_text_value(hex));
         }
         let mut hex = String::new();
-        for b in sql_text_bytes(&inner) {
+        // HEX formats numbers as UTF-8, but TEXT uses the database encoding.
+        let encoding = if is_sql_numeric_text(&inner) {
+            1
+        } else {
+            tables.encoding
+        };
+        for b in sql_encoded_text_bytes(&inner, encoding) {
             hex.push_str(&format!("{b:02X}"));
         }
         return Ok(sql_text_value(&hex));
@@ -34375,7 +34389,7 @@ fn eval_sql_row_value(
                 return Ok(if val.starts_with(SQL_BLOB_PREFIX) {
                     val
                 } else {
-                    sql_blob_value(&sql_text_bytes(&val))
+                    sql_blob_value(&sql_encoded_text_bytes(&val, tables.encoding))
                 });
             }
             let val = sql_value_text(&val).to_string();

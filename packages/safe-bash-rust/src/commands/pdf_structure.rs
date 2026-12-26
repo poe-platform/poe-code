@@ -126,6 +126,14 @@ impl<'a> PageSource<'a> {
                         }
                     }
                 }
+                if let Some(revision) = node
+                    .get(b"R")
+                    .and_then(|v| self.objects.lookup_value(v))
+                    .and_then(|(_, v)| v.number())
+                    .filter(|v| v.is_finite() && *v > 0. && v.fract() == 0.)
+                {
+                    write!(line, " r{revision}").ok()?;
+                }
                 line.push_str(category);
                 let header = line.len();
                 line.push('\n');

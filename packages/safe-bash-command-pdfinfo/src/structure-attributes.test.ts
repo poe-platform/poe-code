@@ -18,6 +18,7 @@ for (const flag of ["-struct", "-struct-text"]) {
           S: cosName("P"),
           ID: indirect ? doc.cos.allocateObject(cosString("para-1")) : cosString("para-1"),
           T: indirect ? doc.cos.allocateObject(cosString("Intro")) : cosString("Intro"),
+          R: indirect ? doc.cos.allocateObject(cosNumber(2)) : cosNumber(2),
           A: indirect ? doc.cos.allocateObject(cosArray([
             doc.cos.allocateObject(layout), cosNumber(0),
             cosDict({ O: cosName("Layout"), BBox: cosArray([0, 10, 20, 30].map(value => cosNumber(value))) }),
@@ -34,7 +35,7 @@ for (const flag of ["-struct", "-struct-text"]) {
         const bytes = doc.save(), args = [flag, "in.pdf"];
         const expected = {
           exitCode: 0, stderr: "",
-          stdout: 'Document\n  P <para-1> "Intro" (block):\n' +
+          stdout: 'Document\n  P <para-1> "Intro" r2 (block):\n' +
             '     /Placement /Block\n     /SpaceBefore 0.24\n     /TextAlign /Center\n' +
             (indirect ? '     /BBox [0 10 20 30]\n' : '') +
             (flag === "-struct-text" ? '    "Body text"\n' : '') +

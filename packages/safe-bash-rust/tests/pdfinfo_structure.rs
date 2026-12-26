@@ -3,6 +3,8 @@ use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_f
 use safe_bash_rust::{ExecutionBudget, MemoryVfs, ShellLimits};
 
 const INPUT: &[u8] = include_bytes!("fixtures/pdfinfo-structure.pdf");
+const REVISION_INPUT: &[u8] =
+    include_bytes!("../../safe-bash-command-pdfinfo/src/fixtures/structure-role-attributes.pdf");
 
 fn report(input: &[u8], flags: &[&str], limit: usize) -> (i32, String, String) {
     let fs = MemoryVfs::new();
@@ -11,6 +13,13 @@ fn report(input: &[u8], flags: &[&str], limit: usize) -> (i32, String, String) {
         &fuse,
         b"/in.pdf",
         input,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fuse,
+        b"/sentinel",
+        b"KEEP",
         &Default::default(),
     ))
     .unwrap();
@@ -41,7 +50,32 @@ fn report(input: &[u8], flags: &[&str], limit: usize) -> (i32, String, String) {
         run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
         input
     );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fuse, b"/sentinel", &Default::default())).unwrap(),
+        b"KEEP"
+    );
     (result.exit_code, result.stdout, result.stderr)
+}
+
+#[test]
+fn structure_revision_matches_recorded_poppler_report() {
+    // Positive report recorded from Poppler 26.12. Equal-length edits retain xref offsets.
+    for (revision, suffix) in [("/R 2", " r2"), ("/R 0", ""), ("    ", "")] {
+        let input = std::str::from_utf8(REVISION_INPUT)
+            .unwrap()
+            .replace("/R 2", revision);
+        let expected = format!(
+            "Document\n  P{suffix} (block):\n     /Placement /Block\n     /WritingMode /LrTb\n     /SpaceBefore 3\n"
+        );
+        assert_eq!(
+            report(input.as_bytes(), &["-struct"], expected.len()),
+            (0, expected.clone(), String::new())
+        );
+        let limited = report(input.as_bytes(), &["-struct"], expected.len() - 1);
+        assert_ne!(limited.0, 0);
+        assert!(limited.1.is_empty());
+        assert!(!limited.2.is_empty());
+    }
 }
 
 #[test]
@@ -183,19 +217,20 @@ fn untagged_reports_are_empty_and_cyclic_structure_is_bounded() {
 fn structure_details_preserve_dictionary_array_and_text_order() {
     let input = tree_pdf(
         "/StructTreeRoot 5 0 R",
-        "<< /S /Document /ID (ID.0002) /Pg 3 0 R /K << /S /Table /ID 10 0 R /T 9 0 R /A 7 0 R /K [<< /S /THead /T () /K << /S /TR /A << /O /Layout /Placement /Block >> /K << /S /TH /A << /O /Table /Scope /Column >> /K 0 >> >> >> << /Type /OBJR /Obj 3 0 R >>] >> >>",
+        "<< /S /Document /ID (ID.0002) /R 1 /Pg 3 0 R /K << /S /Table /ID 10 0 R /T 9 0 R /R 11 0 R /A 7 0 R /K [<< /S /THead /T () /K << /S /TR /A << /O /Layout /Placement /Block >> /K << /S /TH /A << /O /Table /Scope /Column >> /K 0 >> >> >> << /Type /OBJR /Obj 3 0 R >>] >> >>",
         &[
             "[8 0 R 0 << /O /Table /Summary (Table summary) >>]",
             "<< /O /Layout /BBox [56.700000 668.650000 555.300000 735.300000] /Placement /Block >>",
             "<FEFF005400610062006C0065002003A9>",
             "(table-1)",
+            "2",
         ],
     );
     // Layout follows recorded Poppler 24 table reports; Unicode titles are decoded
     // as PDF text strings, matching the public formatter rather than raw BOM bytes.
     let prefix = concat!(
-        "Document <ID.0002>\n",
-        "  Table <table-1> \"Table Ω\" (block):\n",
+        "Document <ID.0002> r1\n",
+        "  Table <table-1> \"Table Ω\" r2 (block):\n",
         "     /BBox [56.7 668.65 555.3 735.3]\n",
         "     /Placement /Block\n",
         "     /Summary (Table summary)\n",

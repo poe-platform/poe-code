@@ -713,8 +713,10 @@ function formatStructureAttribute(value: PdfCosNode): string {
 function* formatStructureElement(dictionary: PdfCosDict, role: string, mappedRole: string | undefined, pad: string): Generator<PdfCosNode | undefined, string, PdfCosNode | undefined> {
   const id = yield dictGet(dictionary, "ID");
   const title = yield dictGet(dictionary, "T");
+  const revision = yield dictGet(dictionary, "R");
   const details = (id?.kind === "string" ? ` <${decodePdfString(id)}>` : "") +
-    (title?.kind === "string" ? ` "${decodePdfString(title)}"` : "");
+    (title?.kind === "string" ? ` "${decodePdfString(title)}"` : "") +
+    (revision?.kind === "number" && Number.isInteger(revision.value) && revision.value > 0 ? ` r${revision.value}` : "");
   const attributes = yield dictGet(dictionary, "A");
   let lines = "";
   for (const node of attributes?.kind === "array" ? attributes.items : [attributes]) {

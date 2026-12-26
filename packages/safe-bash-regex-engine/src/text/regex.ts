@@ -52,7 +52,7 @@ type Instruction = { kind: "character"; literal?: string; foldedLiteral?: string
   | { kind: "jump"; target: number }
   | { kind: "split"; first: number; second: number };
 
-function instructionCounts(root: Node): Map<Node, number> {
+function instructionCounts(root: Node, rustRegex = false): Map<Node, number> {
   const counts = new Map<Node, number>();
   const pending: { node: Node; visited: boolean }[] = [{ node: root, visited: false }];
   while (pending.length) {
@@ -80,7 +80,9 @@ function instructionCounts(root: Node): Map<Node, number> {
       if (node.type === "sequence") node.nodes = node.nodes.filter(child => counts.get(child)! > 0);
     } else if (node.type === "repeat") {
       const child = counts.get(node.node)!;
-      size = node.maximum === 0 ? 0 : node.maximum === Infinity ? child * (node.minimum + 1) + 2
+      size = node.maximum === 0 ? 0 : node.maximum === Infinity ? rustRegex
+        ? child * Math.max(1, node.minimum) + (node.minimum === 0 ? 2 : 1)
+        : child * (node.minimum + 1) + 2
         : child * node.maximum + node.maximum - node.minimum;
     } else size = 1;
     // Preserve an overflow marker until enclosing zero repetitions discard it.
@@ -89,7 +91,7 @@ function instructionCounts(root: Node): Map<Node, number> {
   return counts;
 }
 
-function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: boolean, retainNestedCaptures: boolean): Generator<void, Instruction[]> {
+function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: boolean, retainNestedCaptures: boolean, rustRegex: boolean): Generator<void, Instruction[]> {
   const code: Instruction[] = [];
   const emit = (instruction: Instruction): number => code.push(instruction) - 1;
   interface Frame { node: Node; index: number; start?: number | undefined; awaiting?: boolean; jumps?: number[]; jump?: number }
@@ -157,6 +159,29 @@ function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: bool
         pending.push({ node: node.nodes[frame.index++]!, index: 0 });
       }
     } else if (node.type === "repeat") {
+      if (rustRegex && node.maximum === Infinity) {
+        // Compile x* as (x+)? so an empty first iteration can reach the exit
+        // before lower-priority alternatives. Reuse the last required copy
+        // for x+ and x{n,}, retaining its captures when an empty loop is pruned.
+        if (frame.index === 0 && node.minimum === 0)
+          frame.jump = emit({ kind: "split", first: code.length + 1, second: 0 });
+        const copies = counts.get(node.node) === 0 ? 1 : Math.max(1, node.minimum);
+        if (frame.index < copies) {
+          frame.index++;
+          frame.start = code.length;
+          pending.push({ node: node.node, index: 0 });
+        } else {
+          const exit = code.length + 1;
+          emit({ kind: "split", first: node.lazy ? exit : frame.start!, second: node.lazy ? frame.start! : exit });
+          if (frame.jump !== undefined) {
+            const split = code[frame.jump] as Extract<Instruction, { kind: "split" }>;
+            split.second = exit;
+            if (node.lazy) [split.first, split.second] = [split.second, split.first];
+          }
+          pending.pop();
+        }
+        continue;
+      }
       if (frame.start !== undefined) {
         if (node.maximum === Infinity) emit({ kind: "jump", target: frame.start });
         const split = code[frame.start] as Extract<Instruction, { kind: "split" }>;
@@ -494,7 +519,7 @@ export class Pattern {
     if ([maximumInstructions, limits.maxPatternSource ?? Infinity, limits.maxPatternDepth ?? Infinity].some(value => value !== Infinity && (!Number.isSafeInteger(value) || value < 1))) throw new ProgramError("limits must be positive safe integers");
     if (source.length > (limits.maxPatternSource ?? Infinity)) throw new ProgramError(`${prefix}regular expression source limit exceeded`);
     if (dialect === "rust" || dialect === "yq") {
-      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth, rustRegex ? "rust-regex" : dialect), counts = instructionCounts(parsed.root);
+      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth, rustRegex ? "rust-regex" : dialect), counts = instructionCounts(parsed.root, rustRegex);
       if (!Number.isSafeInteger(counts.get(parsed.root)! + 1) || counts.get(parsed.root)! + 1 > maximumInstructions) throw new ProgramError(`${prefix}regular expression program limit exceeded`);
       this.patternDepth = parsed.depth;
       this.instructionCount = counts.get(parsed.root)! + 1;
@@ -894,7 +919,7 @@ export class Pattern {
     if (!this.parsed) return;
     const { root, counts } = this.parsed;
     this.compiledSteps = counts.get(root)! + 1;
-    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex);
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex, this.rustRegex);
     let result = compilation.next();
     while (!result.done) result = compilation.next();
     this.finalizeCompiledCode(result.value, root);
@@ -916,7 +941,7 @@ export class Pattern {
     await (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
     // Each preparation owns its program until every branch is patched and the
     // final checkpoint succeeds. Cancellation leaves the parsed tree reusable.
-    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex);
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk" || this.rustRegex, this.rustRegex);
     let result = compilation.next();
     let work = 0;
     while (!result.done) {
@@ -1049,7 +1074,9 @@ export class Pattern {
         budget.step();
         const state = pending.pop()!;
         if (options.end !== undefined && state.position > options.end) continue;
-        const key = `${state.pc}:${state.position}:${state.captures.join(",")}`;
+        // Rust regex has no capture-dependent matching: the first path to an
+        // instruction and position wins, including through empty repetitions.
+        const key = this.rustRegex ? `${state.pc}:${state.position}` : `${state.pc}:${state.position}:${state.captures.join(",")}`;
         if (visited.has(key)) continue;
         storage += key.length * 2 + 64;
         if (storage > budget.maxBufferBytes) throw new ProgramError("regular expression state buffer limit exceeded");

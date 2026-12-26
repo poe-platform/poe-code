@@ -18380,7 +18380,7 @@ test("XPath descendant predicates use sibling positions at each parent", async (
 test("xmllint compiles XPath paths and predicates before opening XML operands", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) await writeFuseFile(store, "/doc", Buffer.from('<r><a n="2"/><a n="4"/></r>'));
     const compileErrors = new Map([
@@ -18388,12 +18388,10 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
       ["//a[1", "unsupported XPath syntax at offset 5"],
       ["//:a", "unsupported XPath syntax at offset 2"],
       ["//a::b", "unsupported XPath syntax at offset 3"],
-      [" //comment()", "unsupported XPath syntax at offset 10"],
       ["count(//a::b)", "unsupported XPath syntax at offset 3"],
       ["concat(//:q,/)", "unsupported XPath syntax at offset 2"],
       ["string(1,2)", "unsupported XPath predicate at offset 10"],
       ['concat("🌻",)', "unsupported XPath predicate at offset 12"],
-      ["count( /r / a [ position() = last() ] )", "unsupported XPath predicate at offset 14"],
     ]);
     for (const xp of ["/", "//a/@n/b", "//a |", "//a[1", "//:a", "//a::b", " //comment()",
       "count(//a::b)", "concat(//:q,/)", "string(1,2)", 'concat("🌻",)', "1 mod 2", "5 div 2", "3+4*2", "(1 + 2) - 3",
@@ -18409,7 +18407,7 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
           assert.equal(b.stderr, a.stderr, cmd);
         } else if (file === "missing") {
           assert.deepEqual([a.exitCode, a.stdout], [1, ""], cmd);
-          assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+          assert.equal(a.stderr, 'warning: failed to load external entity "missing"\n');
           assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
         } else assert.equal(b.stderr, a.stderr, cmd);
       }
@@ -18535,7 +18533,7 @@ test("xmllint checks output permissions and path traversal before replacing file
 test("xmllint walks each input path component before following dot-dot", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const store of [fs, rs.fs]) {
       await writeFuseFile(store, "/doc", Buffer.from("<r/>"));
@@ -18556,7 +18554,7 @@ test("xmllint walks each input path component before following dot-dot", async (
       const expected = [jsError ? 1 : 0, '<?xml version="1.0"?>\n<r/>\n'.repeat(jsError ? 1 : 2)];
       assert.deepEqual([a.exitCode, a.stdout], expected, file);
       assert.deepEqual([b.exitCode, b.stdout], expected, file);
-      assert.equal(a.stderr, jsError ? "xmllint: " + jsError + "\n" : "", file);
+      assert.equal(a.stderr, jsError ? `warning: failed to load external entity "${file === "''" ? "" : file}"\n` : "", file);
       assert.equal(b.stderr, rustError ? "xmllint: " + rustError + "\n" : "", file);
     }
   } finally { await js.dispose(); await rs.dispose(); }

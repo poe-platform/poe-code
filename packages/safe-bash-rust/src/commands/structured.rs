@@ -20130,6 +20130,9 @@ async fn eval_xpath_path_ctx(
                             AxisTest::Text => {
                                 matches!(item, XPathItem::Text(_) | XPathItem::Cdata(_))
                             }
+                            AxisTest::Comment => {
+                                matches!(item, XPathItem::Markup(markup) if markup.starts_with("<!--"))
+                            }
                             _ => {
                                 if !matches!(
                                     (&step.test, item),

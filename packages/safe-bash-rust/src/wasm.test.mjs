@@ -1687,14 +1687,14 @@ test("fold reports operand errors before wrapping later input", async () => {
 });
 
 
-test("nl validates the last option values in production order, independently of Wasm word size", async () => {
+test("nl validates options in argument order, independently of Wasm word size", async () => {
   const bash = new RustWasmBash();
   try {
     for (const [args, input, stdout, stderr] of [
-      ["-wbad --number-width=2 -vbad -v1 -ba -l0","\n"," 1\t\n",""],
-      ["-vbad -bQ","","","nl: invalid numbering style: 'Q'\n"],
+      ["-wbad --number-width=2 -vbad -v1 -ba -l0","\n","","nl: invalid number 'bad'\n"],
+      ["-vbad -bQ","","","nl: invalid line number: 'bad'\n"],
       ["-v9223372036854775808","","","nl: line number out of range: '9223372036854775808'\n"],
-      ["-w' 2'","","","nl: invalid number ' 2'\n"],
+      ["-w' 2'","","",""],
       ["-w4294967296","\\:\n","\n",""],
       ["-w9007199254740991","","","nl: EFBIG: stream-format number field limit exceeded\n"],
       ["--no-renumber=no","","","nl: option '--no-renumber' does not take an argument\n"],

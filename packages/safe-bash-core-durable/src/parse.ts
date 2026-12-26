@@ -60,7 +60,8 @@ export interface AndOr {
   newline?: true;
   background?: true;
 }
-export interface Script { lists: AndOr[]; functionBody?: Command; next?: number; error?: string; backtick?: { lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
+export interface Translation { literal: boolean; values: { message: Value; value: Value | null }[] }
+export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: string; backtick?: { translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -129,7 +130,7 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { lineOffset?: number; offset: number; byteLocale: boolean; aliasLocale?: boolean; disabledBuiltins?: readonly string[]; aliases?: readonly Alias[]; extglob?: boolean; partial?: true; end?: number; translation?: Translation; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -175,6 +176,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let aliases = inputUnit?.aliases ?? [];
   let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
+  let capturingTranslation = false;
+  let requestedTranslation: Script['translation'];
   function spelling(start: number, end: number, literal = false): (Value | { script: number; operator?: "<" | ">" })[] {
     const path: number[] = [];
     for (let index = start; index !== end;) {
@@ -403,10 +406,35 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value, offsets: decodedOffsets };
   }
 
-  function delimiter(): { value: Value; quoted: boolean } {
+  function localeQuote(depth: number): { begin: number; value: Value; literal: boolean } {
+    const begin = offsets[position]!, body = continued(position + 1) + 1;
+    position = body - 1;
+    const saved = { source, offsets, printed, documents, capturingTranslation, enclosingLine, enclosingCallLine, enclosingPhysicalLine, address }, count = scripts.length;
+    let end: number, message: Value;
+    capturingTranslation = true; printed = new Map(printed); documents = [...documents]; position++;
+    try {
+      word(depth + 1, false, undefined, false, false, undefined, new Set(), false, undefined, undefined, 'capture');
+      end = saved.offsets.indexOf(offsets[position]!, body);
+      if (end < body) syntax('Invalid locale quote extent');
+      const content = saved.source.slice(body, end - 1).filter((part, index, parts) => !(part === '\\' && parts[index + 1] === '\n' || part === '\n' && parts[index - 1] === '\\'));
+      message = joinValues(content);
+    } finally {
+      ({ source, offsets, printed, documents, capturingTranslation, enclosingLine, enclosingCallLine, enclosingPhysicalLine, address } = saved);
+      scripts.length = count;
+    }
+    position = end!;
+    const selected = begin < aliasStart ? inputUnit?.backtick?.translation ?? inputUnit?.translation : inputUnit?.translation;
+    const receipt = selected?.values.find(entry => equalValues(entry.message, message!));
+    if (!capturingTranslation && !receipt) {
+      requestedTranslation ??= { message: message!, offset: locations.get(begin) ?? begin };
+    }
+    return { begin, value: receipt?.value ?? message!, literal: !capturingTranslation && selected?.literal === true };
+  }
+
+  function delimiter(translated = false): { value: Value; quoted: boolean } {
     const pieces: Value[] = [];
     let quoted = false;
-    let quote: "'" | '"' | undefined;
+    let quote: "'" | '"' | undefined = translated ? '"' : undefined;
     const start = position;
     while (position < source.length) {
       const character = source[position]!;
@@ -443,6 +471,18 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           else if (next === "{") closings.push("}");
         }
         if (closings.length) syntax("Unclosed delimiter substitution");
+      } else if (quote === undefined && token('$"')) {
+        const { begin, value, literal } = localeQuote(0);
+        if (requestedTranslation) throw requestedTranslation;
+        if (literal) pieces.push(value);
+        else {
+          const saved = { source, offsets, position };
+          source = [...units(value), '"']; offsets = source.map(() => begin); offsets.push(begin); position = 0;
+          try { pieces.push(delimiter(true).value); }
+          finally { ({ source, offsets, position } = saved); }
+        }
+        quoted = true;
+        printed.set(begin, { end: offsets[position]!, value: literal ? quoteLiteral(value) : joinValues(['"', value, '"']) });
       } else if (quote === undefined && token("$'")) {
         const begin = offsets[position]!;
         position = continued(position + 1);
@@ -450,17 +490,16 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         pieces.push(value); quoted = true;
         printed.set(begin, { end: offsets[position]!, value: quoteLiteral(value) });
       } else {
-        if (quote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
-        if (quote === undefined && token('$"')) unsupported("locale quoting");
+        if (!translated && quote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
         pieces.push(character); position++;
       }
     }
-    if (quote !== undefined) syntax("Unclosed delimiter quote");
+    if (!translated && quote !== undefined) syntax("Unclosed delimiter quote");
     if (position === start) syntax("Expected here-document delimiter");
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>(), expandedReference = false, strip?: Set<number>, operandEnd?: number, quotedUnit?: 'capture' | 'translation'): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (expandedReference && parameterQuote === true && context === 'double' && !extracting && operandEnd === undefined) {
       // First locate the operand using its original quoting. Only quotes in
@@ -486,7 +525,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     if (here) context = 'here';
     const start = position;
     const parts: WordPart[] = [];
-    let quote: "'" | '"' | undefined;
+    let quote: "'" | '"' | undefined = quotedUnit ? '"' : undefined;
     let quotedContent = false;
     let plain = true;
     let parentheses = 0;
@@ -552,7 +591,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         strip?.add(offsets[position]!);
         position++;
         plain = false;
-        if (quote === '"') { if (!quotedContent) text("", true); quote = undefined; }
+        if (quote === '"') { if (!quotedContent) text("", true); quote = undefined; if (quotedUnit === 'capture') break; }
         else { quote = '"'; quotedContent = false; }
         continue;
       }
@@ -613,6 +652,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (source[position] !== ')') syntax('Unclosed process substitution');
         const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
         if (closing >= 0) scripts[body]!.backtick = {
+          ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
           units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
           depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (begin >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
         };
@@ -627,6 +667,28 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position = advance(position + 1);
         if (expandedReference && quote === undefined && (source[position] === "'" || source[position] === '"')) {
           text('$', parameterQuote === true); continue;
+        }
+        if (context !== 'here' && quote === undefined && source[position] === '"') {
+          position = dollar;
+          const { begin, value: translated, literal } = localeQuote(depth);
+          if (literal) text(translated, true);
+          else {
+            const original = { source, offsets, position };
+            const inserted = [...units(translated), '"'];
+            const addresses = inserted.map(() => address++);
+            const endAddress = address++;
+            for (let index = 0; index < inserted.length; index++) {
+              raw.set(addresses[index]!, { value: inserted[index]!, next: addresses[index + 1] ?? endAddress });
+              locations.set(addresses[index]!, locations.get(begin) ?? begin);
+            }
+            source = inserted; offsets = [...addresses, endAddress]; position = 0;
+            try {
+              const expanded = word(depth + 1, false, undefined, false, false, undefined, new Set(), false, undefined, inserted.length, 'translation');
+              parts.push(...expanded.parts);
+            } finally { ({ source, offsets, position } = original); }
+          }
+          printed.set(begin, { end: offsets[position]!, value: literal ? quoteLiteral(translated) : joinValues(['"', translated, '"']) });
+          continue;
         }
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
           const decoded = ansiQuote(context === 'double');
@@ -678,6 +740,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (source[position] !== ")") syntax("Unclosed command substitution");
           const closing = captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
+          ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
             depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (offsets[dollar]! >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
           };
@@ -865,12 +928,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
         }
         if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
-        if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
+        if (parameterQuote === undefined && quotedUnit !== 'translation' && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
-    if (quote !== undefined) syntax("Unclosed quote");
+    if (quote !== undefined && quotedUnit !== 'translation') syntax("Unclosed quote");
     if (patternParentheses) syntax('Unclosed extended pattern');
     if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
@@ -1536,9 +1599,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   try { script(0); if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) {
     scripts.length = start;
-    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
+    if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: reason.message }); }
     else throw reason;
   }
+  if (requestedTranslation) { scripts.length = start; scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
   // Process substitutions start at the completed enclosing command's line.
   for (let index = start; index < scripts.length; index++) for (const list of scripts[index]!.lists) for (const command of list.commands) {
     const words = lineWords(command);

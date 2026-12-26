@@ -1983,7 +1983,8 @@ pub fn stash(
     match operation {
         "push" | "push-staged" | "push-untracked" | "create" => {
             let staged_only = operation == "push-staged";
-            let author = stash_mgr.get_author(fs)?;
+            let author = crate::environment::configured_identity(fs, &gdir, "AUTHOR")?;
+            let committer = crate::environment::configured_identity(fs, &gdir, "COMMITTER")?;
             let branch = crate::current_branch(fs, &gdir, false, false)?
                 .unwrap_or_else(|| "HEAD".to_string());
             let head_oid = GitRefManager::resolve(fs, &gdir, "HEAD", None)?;
@@ -2031,7 +2032,7 @@ pub fn stash(
                 tree: index_tree.clone(),
                 parent: vec![head_oid.clone()],
                 author: author.clone(),
-                committer: author.clone(),
+                committer: committer.clone(),
                 gpgsig: None,
             })?;
             let stash_tree = if staged_only {
@@ -2053,13 +2054,13 @@ pub fn stash(
                 message: format!("{stash_msg}\n"),
                 tree: stash_tree.clone(),
                 parent: vec![head_oid.clone(), index_commit_oid],
-                author: author.clone(),
-                committer: author,
+                author,
+                committer: committer.clone(),
                 gpgsig: None,
             };
             let stash_commit_oid = write_commit(fs, &gdir, &stash_commit_obj)?;
             if operation != "create" {
-                stash_mgr.write_stash_reflog_entry(fs, &stash_commit_oid, &stash_msg)?;
+                stash_mgr.write_stash_reflog_entry(fs, &stash_commit_oid, &stash_msg, &committer)?;
                 stash_mgr.write_stash_ref(fs, &stash_commit_oid)?;
                 if staged_only {
                     // Remove the index delta from the working tree, retaining later edits.

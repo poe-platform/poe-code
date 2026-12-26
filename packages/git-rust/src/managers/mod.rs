@@ -883,27 +883,6 @@ impl GitStashManager {
         join(&[&self.gitdir, "logs", "refs", "stash"])
     }
 
-    pub fn get_author(&self, fs: &MemoryFs) -> Result<Author, GitError> {
-        let config = GitConfigManager::get(fs, &self.gitdir);
-        let name = config
-            .get("user.name")
-            .map(|v| v.as_str().to_string())
-            .unwrap_or_default();
-        let email = config
-            .get("user.email")
-            .map(|v| v.as_str().to_string())
-            .unwrap_or_default();
-        if name.is_empty() {
-            return Err(GitError::missing_name("author"));
-        }
-        Ok(Author {
-            name,
-            email,
-            timestamp: 1502484200,
-            timezone_offset: 0.0,
-        })
-    }
-
     pub fn write_stash_ref(&self, fs: &MemoryFs, stash_commit: &str) -> Result<(), GitError> {
         GitRefManager::write_ref(fs, &self.gitdir, Self::ref_stash(), stash_commit)
     }
@@ -913,11 +892,11 @@ impl GitStashManager {
         fs: &MemoryFs,
         stash_commit: &str,
         message: &str,
+        committer: &Author,
     ) -> Result<(), GitError> {
-        let author = self.get_author(fs)?;
         let previous = GitRefManager::resolve(fs, &self.gitdir, Self::ref_stash(), None)
             .unwrap_or_else(|_| "0".repeat(stash_commit.len()));
-        let entry = GitRefStash::create_stash_reflog_entry(&author, &previous, stash_commit, message);
+        let entry = GitRefStash::create_stash_reflog_entry(committer, &previous, stash_commit, message);
         let filepath = self.ref_logs_stash_path();
         let existing = fs.read_str(&filepath).unwrap_or_default();
         fs.write_str(&filepath, &format!("{existing}{entry}"));

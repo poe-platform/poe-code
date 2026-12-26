@@ -27,6 +27,79 @@ fn manifest(shell: &mut Shell, name: &str, text: &str) {
 }
 
 #[test]
+fn malformed_warning_summaries_match_recorded_gnu_results() {
+    let (mut shell, fs) = fixture();
+    // Recorded GNU coreutils 9.4 results, LC_ALL=C and TZ=UTC.
+    // The original tools are not invoked by maintained tests.
+    for (lines, summary) in [
+        ("", ""),
+        ("bad\n", "md5sum: WARNING: 1 line is improperly formatted\n"),
+        (
+            "bad\nbad\n",
+            "md5sum: WARNING: 2 lines are improperly formatted\n",
+        ),
+    ] {
+        manifest(&mut shell, "checks", &format!("{lines}{MD5}  f\n"));
+        let before = fs.export_entries().unwrap();
+        for (flags, code, stdout, stderr) in [
+            ("", 0, "f: OK\n", summary),
+            ("--quiet", 0, "", summary),
+            ("--status", 0, "", ""),
+            ("--strict", i32::from(!lines.is_empty()), "f: OK\n", summary),
+            ("--strict --status", i32::from(!lines.is_empty()), "", ""),
+        ] {
+            let command = format!("md5sum -c {flags} checks");
+            let result = shell.exec(&command).unwrap();
+            assert!(!result.used_typescript_bridge, "{command}");
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (code, stdout, stderr),
+                "{command}: {lines:?}"
+            );
+            assert_eq!(fs.export_entries().unwrap(), before, "{command}");
+        }
+    }
+}
+
+#[test]
+fn singular_mismatch_summaries_match_recorded_gnu_results() {
+    let (mut shell, fs) = fixture();
+    // Recorded GNU coreutils 9.4 mismatches for alpha\n and all-zero digests.
+    for (command, width) in [
+        ("md5sum", 32),
+        ("sha1sum", 40),
+        ("sha256sum", 64),
+        ("sha512sum", 128),
+    ] {
+        manifest(&mut shell, "checks", &format!("{}  f\n", "0".repeat(width)));
+        let before = fs.export_entries().unwrap();
+        let warning = format!("{command}: WARNING: 1 computed checksum did NOT match\n");
+        for (flag, stdout, stderr) in [
+            ("", "f: FAILED\n", warning.as_str()),
+            ("--quiet", "f: FAILED\n", warning.as_str()),
+            ("--status", "", ""),
+        ] {
+            let result = shell.exec(&format!("{command} -c {flag} checks")).unwrap();
+            assert!(!result.used_typescript_bridge, "{command} {flag}");
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (1, stdout, stderr),
+                "{command} {flag}"
+            );
+            assert_eq!(fs.export_entries().unwrap(), before, "{command} {flag}");
+        }
+    }
+}
+
+#[test]
 fn stdin_manifest_matches_recorded_gnu_diagnostics() {
     let (mut shell, fs) = fixture();
     let before = fs.export_entries().unwrap();

@@ -572,7 +572,7 @@ impl ChecksumInputs<'_, '_> {
                 }
             } else if report.mode != SumReportMode::Status {
                 for (n, reason) in [
-                    (malformed, "improperly formatted checksum line(s)"),
+                    (malformed, if malformed == 1 { "line is improperly formatted" } else { "lines are improperly formatted" }),
                     (failures, if failures == 1 { "listed file could not be read" } else { "listed files could not be read" }),
                     (mismatched, if mismatched == 1 { "computed checksum did NOT match" } else { "computed checksums did NOT match" }),
                 ] {

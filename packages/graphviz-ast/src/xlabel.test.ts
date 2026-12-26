@@ -53,7 +53,7 @@ test("external labels use node-name expansion, HTML and inherited styling", () =
   );
   const node = graph.nodes[0]!;
   expect(node.xlabel!.width).toBeGreaterThan(0);
-  expect(renderSvg(graph)).toContain('fill="red">named</text>');
+  expect(renderSvg(graph)).toContain('fill="#ff0000">named</text>');
   expect(renderSvg(graph)).toContain('font-weight="bold">外部</text>');
 });
 

@@ -28,16 +28,16 @@ test.each([
   expect(shapes).toHaveLength(weights.length);
   let left = node.x - node.width / 2;
   for (const [i, stripe] of shapes.entries()) {
-    expect(stripe.attributes.fill).toBe(["red", "blue", "green"][i]);
+    expect(stripe.attributes.fill).toBe(["#ff0000", "#0000ff", "#00ff00"][i]);
     expect(Number(stripe.attributes.x)).toBeCloseTo(left, 2);
     expect(Number(stripe.attributes.width)).toBeCloseTo(node.width * weights[i]!, 2);
     expect(Number(stripe.attributes.height)).toBe(node.height);
-    expect(stripe.attributes.stroke).toBe("purple");
+    expect(stripe.attributes.stroke).toBe("#a020f0");
     expect(stripe.attributes["stroke-width"]).toBe("0.5");
     left += node.width * weights[i]!;
   }
   expect(outline.attributes.fill).toBe("none");
-  expect(outline.attributes.stroke).toBe("purple");
+  expect(outline.attributes.stroke).toBe("#a020f0");
   expect(outline.attributes["stroke-width"]).toBe("4");
   expect(outline.attributes["stroke-dasharray"]).toBe("5,3");
   expect(outline.attributes.rx).toBeUndefined();
@@ -47,7 +47,7 @@ test.each([
 test.each(["box", "rect", "rectangle", "square", "ellipse", "record", "Mrecord"])(
   "restricts stripes to rectangular polygon nodes: %s", shape => {
     const svg = renderSvg(layoutGraph(parseDot(`digraph {a[shape=${shape},label="",style=striped,fillcolor="red:blue"]}`)));
-    const fills = elements(parseXml(svg)).filter(e => e.attributes.fill === "red" || e.attributes.fill === "blue");
+    const fills = elements(parseXml(svg)).filter(e => e.attributes.fill === "#ff0000" || e.attributes.fill === "#0000ff");
     expect(fills).toHaveLength(["box", "rect", "rectangle", "square"].includes(shape) ? 2 : 0);
   }
 );

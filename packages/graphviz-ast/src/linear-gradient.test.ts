@@ -34,7 +34,7 @@ test("uses distinct gradient IDs and keeps solid and unfilled nodes unchanged", 
   expect(ids).toHaveLength(2);
   expect(new Set(ids).size).toBe(2);
   expect(all.filter(e => e.attributes.class === "node").flatMap(e => elements(e).filter(child => child.name === "rect")).map(e => e.attributes.fill)).toEqual([
-    ...ids.map(id => `url(#${id})`), "gold", "none"
+    ...ids.map(id => `url(#${id})`), "#ffd700", "none"
   ]);
 });
 

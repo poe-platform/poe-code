@@ -16,9 +16,9 @@ test.each(["box", "rect", "rectangle", "ellipse", "oval", "circle"])(
     const marks = svg.filter(e => e.name === "polyline");
     const elliptic = ["ellipse", "oval", "circle"].includes(shape);
     expect(marks).toHaveLength(elliptic ? 2 : 4);
-    expect(svg.find(e => e.name === (elliptic ? "ellipse" : "rect") && e.attributes.stroke === "blue")?.attributes.fill).toBe("red");
+    expect(svg.find(e => e.name === (elliptic ? "ellipse" : "rect") && e.attributes.stroke === "#0000ff")?.attributes.fill).toBe("#ff0000");
     for (const mark of marks) {
-      expect(mark.attributes).toMatchObject({ fill: "none", stroke: "blue", "stroke-width": "2", "stroke-dasharray": "5,3" });
+      expect(mark.attributes).toMatchObject({ fill: "none", stroke: "#0000ff", "stroke-width": "2", "stroke-dasharray": "5,3" });
       const points = mark.attributes.points!.split(" ").map(p => p.split(",").map(Number));
       expect(points).toHaveLength(2);
       const [[x1, y1], [x2, y2]] = points as [[number, number], [number, number]];

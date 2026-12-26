@@ -1,3 +1,4 @@
+import { graphvizColor } from "./colors.js";
 import type { Attributes } from "./dot.js";
 import { decodeEntities, numeric, textWidth } from "./metrics.js";
 import { finite } from "./numbers.js";
@@ -45,7 +46,7 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
           width,
           height: finite(current.size * 1.2),
           render: (x, y) =>
-            `<text xml:space="preserve" text-anchor="middle" x="${finite(x + width / 2)}" y="${finite(y + current.size * 0.95)}" textLength="${width}" lengthAdjust="spacingAndGlyphs" font-family="${escapeXml(current.face)}" font-size="${current.size}" fill="${escapeXml(current.color)}"${current.bold ? ' font-weight="bold"' : ""}${current.italic ? ' font-style="italic"' : ""}${current.decoration ? ` text-decoration="${current.decoration}"` : ""}>${escapeXml(value)}</text>`
+            `<text xml:space="preserve" text-anchor="middle" x="${finite(x + width / 2)}" y="${finite(y + current.size * 0.95)}" textLength="${width}" lengthAdjust="spacingAndGlyphs" font-family="${escapeXml(current.face)}" font-size="${current.size}" fill="${escapeXml(graphvizColor(current.color, attributes.colorscheme))}"${current.bold ? ' font-weight="bold"' : ""}${current.italic ? ' font-style="italic"' : ""}${current.decoration ? ` text-decoration="${current.decoration}"` : ""}>${escapeXml(value)}</text>`
         });
         return;
       }
@@ -168,7 +169,7 @@ export function htmlLabel(label: string, attributes: Attributes): Box {
       heights.reduce((sum, h) => sum + h, 0) + spacing * (rows.length + 1) + 2 * border
     );
     const rect = (x: number, y: number, w: number, h: number, b: number, values: Attributes) =>
-      `<rect x="${finite(x)}" y="${finite(y)}" width="${finite(w)}" height="${finite(h)}" fill="${escapeXml(values.bgcolor ?? "none")}" stroke="${b ? escapeXml(values.color ?? a.color ?? "black") : "none"}" stroke-width="${b}"/>`;
+      `<rect x="${finite(x)}" y="${finite(y)}" width="${finite(w)}" height="${finite(h)}" fill="${escapeXml(graphvizColor(values.bgcolor ?? "none", attributes.colorscheme))}" stroke="${b ? escapeXml(graphvizColor(values.color ?? a.color ?? "black", attributes.colorscheme)) : "none"}" stroke-width="${b}"/>`;
     const xs = [border + spacing],
       ys = [border + spacing];
     for (const w of widths) xs.push(xs.at(-1)! + w + spacing);

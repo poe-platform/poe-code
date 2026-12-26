@@ -13,8 +13,8 @@ import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 function style(a: Attributes, filled = false): string {
   const parts = [
-    `fill="${escape(filled || a.style?.split(",").some(style => ["filled", "radial"].includes(style.trim())) ? (a.fillcolor ?? "lightgrey") : "none")}"`,
-    `stroke="${escape(a.color ?? "black")}"`
+    `fill="${escape(filled || a.style?.split(",").some(style => ["filled", "radial"].includes(style.trim())) ? graphvizColor(a.fillcolor ?? "lightgrey", a.colorscheme) : "none")}"`,
+    `stroke="${escape(graphvizColor(a.color ?? "black", a.colorscheme))}"`
   ];
   if (a.penwidth) parts.push(`stroke-width="${f(numeric(a.penwidth, 1))}"`);
   else if (a.style?.split(",").some(value => value.trim() === "bold")) parts.push('stroke-width="2"');
@@ -33,7 +33,7 @@ function text(label: string, x: number, y: number, a: Attributes, id = "", key =
   return lines
     .map(
       (line, i) =>
-        `<text xml:space="preserve" textLength="${f(textWidth(line.text, size, a.fontname))}" lengthAdjust="spacingAndGlyphs" text-anchor="${line.anchor}" x="${f(x + (line.anchor === "start" ? -width / 2 : line.anchor === "end" ? width / 2 : 0))}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(a.fontcolor ?? "black")}">${escape(line.text)}</text>`
+        `<text xml:space="preserve" textLength="${f(textWidth(line.text, size, a.fontname))}" lengthAdjust="spacingAndGlyphs" text-anchor="${line.anchor}" x="${f(x + (line.anchor === "start" ? -width / 2 : line.anchor === "end" ? width / 2 : 0))}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(graphvizColor(a.fontcolor ?? "black", a.colorscheme))}">${escape(line.text)}</text>`
     )
     .join("");
 }
@@ -192,7 +192,7 @@ function record(node: LayoutNode): string {
         const left = x + (horizontal ? i * width : 0);
         const top = y + (horizontal ? 0 : i * height);
         const divider = i
-          ? `<path fill="none" stroke="${escape(node.attributes.color ?? "black")}" d="M${f(left)},${f(top)}L${f(horizontal ? left : left + width)},${f(horizontal ? top + height : top)}"/>`
+          ? `<path fill="none" stroke="${escape(graphvizColor(node.attributes.color ?? "black", node.attributes.colorscheme))}" d="M${f(left)},${f(top)}L${f(horizontal ? left : left + width)},${f(horizontal ? top + height : top)}"/>`
           : "";
         return (
           divider +
@@ -287,7 +287,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
     const connector = decoration(e);
     if (connector.length)
       append(hyperlink(
-        `<polyline fill="none" stroke="${escape(e.attributes.color ?? "black")}" points="${connector.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`,
+        `<polyline fill="none" stroke="${escape(graphvizColor(e.attributes.color ?? "black", e.attributes.colorscheme))}" points="${connector.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`,
         e.attributes
       ));
     if (e.attributes.label)

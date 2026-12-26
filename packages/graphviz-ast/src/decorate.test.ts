@@ -46,7 +46,7 @@ test("keeps multiline alignment, HTML labels, and edge color", () => {
     const svg = elements(parseXml(renderSvg(layoutGraph(parseDot(source)))));
     const plain = elements(parseXml(renderSvg(layoutGraph(parseDot(source.replace("true", "false"))))));
     expect(svg.filter(e => e.name === "text")).toEqual(plain.filter(e => e.name === "text"));
-    expect(svg.find(e => e.name === "polyline")?.attributes).toMatchObject({ fill: "none", stroke: "red" });
+    expect(svg.find(e => e.name === "polyline")?.attributes).toMatchObject({ fill: "none", stroke: "#ff0000" });
   }
 });
 

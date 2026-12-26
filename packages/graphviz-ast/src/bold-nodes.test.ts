@@ -21,7 +21,7 @@ test.each(["box", "ellipse"])("renders bold %s outlines without changing label w
     const node = svg.find(e => e.attributes.class === "node")!;
     const outline = elements(node).find(e => ["rect", "polygon", "ellipse"].includes(e.name))!;
     expect(outline.attributes["stroke-width"] ?? "1", attributes).toBe(width);
-    expect(outline.attributes.fill).toBe(attributes.includes("filled") ? "red" : "none");
+    expect(outline.attributes.fill).toBe(attributes.includes("filled") ? "#ff0000" : "none");
     if (attributes.includes("dashed")) expect(outline.attributes["stroke-dasharray"]).toBe("5,3");
     const label = elements(node).find(e => e.name === "text")!;
     expect(label.children).toEqual(["Label"]);

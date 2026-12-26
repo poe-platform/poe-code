@@ -233,15 +233,15 @@ it("uses Graphviz appearance defaults and honors authored typography", () => {
     'digraph {a->b; b[shape=box,style="rounded,filled",fillcolor=yellow,color=blue,fontname="Helvetica",fontsize=18,fontcolor=red]}'
   )));
   const a = svg.split('<g class="node"><title>a</title>')[1]!.split("</g>")[0]!;
-  expect(a).toContain('<ellipse fill="none" stroke="black"');
+  expect(a).toContain('<ellipse fill="none" stroke="#000000"');
   expect(a).toContain('font-family="Times,serif"');
-  expect(a).toContain('font-size="14" fill="black"');
+  expect(a).toContain('font-size="14" fill="#000000"');
   expect(a).not.toContain("stroke-width=");
-  expect(svg).toContain('<path fill="none" stroke="black"');
-  expect(svg).toContain('<polygon fill="black" stroke="black"');
+  expect(svg).toContain('<path fill="none" stroke="#000000"');
+  expect(svg).toContain('<polygon fill="#000000" stroke="#000000"');
   const b = svg.split('<g class="node"><title>b</title>')[1]!.split("</g>")[0]!;
-  expect(b).toContain('<rect fill="yellow" stroke="blue"');
+  expect(b).toContain('<rect fill="#ffff00" stroke="#0000ff"');
   expect(b).toContain('rx="8"');
   expect(b).toContain('font-family="Helvetica"');
-  expect(b).toContain('font-size="18" fill="red"');
+  expect(b).toContain('font-size="18" fill="#ff0000"');
 });

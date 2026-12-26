@@ -36,6 +36,6 @@ export function wedges({ x, y, width, height, attributes: a }: LayoutNode): stri
     }
     d += "Z";
     start = end;
-    return `<path fill="${escape(graphvizColor(c.color, a.colorscheme))}" stroke="${escape(a.color ?? "black")}" stroke-width="0.5" d="${d}"/>`;
+    return `<path fill="${escape(graphvizColor(c.color, a.colorscheme))}" stroke="${escape(graphvizColor(a.color ?? "black", a.colorscheme))}" stroke-width="0.5" d="${d}"/>`;
   }).join("");
 }

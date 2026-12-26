@@ -1,3 +1,4 @@
+import { graphvizColor } from "./colors.js";
 import type { Attributes } from "./dot.js";
 import type { Point } from "./layout.js";
 import { numeric } from "./metrics.js";
@@ -22,7 +23,7 @@ export function arrow(
   const length = Math.hypot(point.x - previous.x, point.y - previous.y) || 1;
   const dx = (point.x - previous.x) / length,
     dy = (point.y - previous.y) / length;
-  const color = escapeXml(attributes.color ?? "black");
+  const color = escapeXml(graphvizColor(attributes.color ?? "black", attributes.colorscheme));
   let offset = 0;
   const xy = (x: number, y: number) =>
     `${f(point.x + ((x - offset) * dx - y * dy) * size)},${f(point.y + ((x - offset) * dy + y * dx) * size)}`;

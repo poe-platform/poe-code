@@ -43,14 +43,14 @@ test("keeps endpoint typography independent of the main label", () => {
     )
   );
   for (const value of ["HEAD", "TAIL"])
-    expect(svg).toContain(`font-family="Courier" font-size="24" fill="red">${value}</text>`);
-  expect(svg).toContain('font-family="Helvetica" font-size="19" fill="blue">MAIN</text>');
+    expect(svg).toContain(`font-family="Courier" font-size="24" fill="#ff0000">${value}</text>`);
+  expect(svg).toContain('font-family="Helvetica" font-size="19" fill="#0000ff">MAIN</text>');
   const fallback = renderSvg(
     layoutGraph(
       parseDot("digraph { a -> b [headlabel=HEAD,fontname=Helvetica,fontsize=19,fontcolor=blue] }")
     )
   );
-  expect(fallback).toContain('font-family="Helvetica" font-size="19" fill="blue">HEAD</text>');
+  expect(fallback).toContain('font-family="Helvetica" font-size="19" fill="#0000ff">HEAD</text>');
 });
 
 test.each(["a -> b", "a -> a", "a:e -> b:w", "a -> b [lhead=cluster_b,ltail=cluster_a]"])(

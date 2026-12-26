@@ -39,8 +39,8 @@ test("preserves HTML typography, table cells, borders, backgrounds and links", (
   expect(output).toContain('font-weight="bold"');
   expect(output).toContain('font-style="italic"');
   expect(output).toContain('font-size="20"');
-  expect(output).toContain('fill="red"');
-  expect(output).toContain('fill="yellow"');
+  expect(output).toContain('fill="#ff0000"');
+  expect(output).toContain('fill="#ffff00"');
   expect(output).toContain('href="https://example.com/cell"');
   expect(output.split("<rect")).toHaveLength(5);
   expect(output).not.toContain("<TABLE");
@@ -73,7 +73,7 @@ test("preserves graph, cluster, node and edge hyperlinks with escaped attributes
 test("preserves compound arrowheads, open tails and half dots", () => {
   const output = svg("digraph { a -> b [dir=both,arrowhead=diamondobox,arrowtail=ldot] }");
   expect(output.split("<polygon")).toHaveLength(3);
-  expect(output).toContain('class="arrowtail"><path fill="black"');
+  expect(output).toContain('class="arrowtail"><path fill="#000000"');
   expect(output).toContain('<polygon fill="none"');
   expect(() => svg("digraph { a -> b [arrowhead=normalnormalnormalnormalnormal] }")).toThrow(
     "at most four"

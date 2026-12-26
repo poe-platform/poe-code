@@ -21,9 +21,9 @@ test.each([
   const all = elements(parseXml(renderSvg(layout)));
   const paths = all.filter(e => e.name === "path");
   expect(paths.map(e => e.attributes.fill)).toEqual(colors);
-  expect(paths.every(e => e.attributes.stroke === "purple" && e.attributes["stroke-width"] === "0.5")).toBe(true);
+  expect(paths.every(e => e.attributes.stroke === "#a020f0" && e.attributes["stroke-width"] === "0.5")).toBe(true);
   const outline = all.find(e => e.name === "ellipse")!;
-  expect(outline.attributes).toMatchObject({ fill: "none", stroke: "purple", "stroke-width": "3", rx: "36", ry: "18" });
+  expect(outline.attributes).toMatchObject({ fill: "none", stroke: "#a020f0", "stroke-width": "3", rx: "36", ry: "18" });
   expect(all.find(e => e.name === "text")?.children).toEqual(["Label"]);
   const { x, y } = layout.nodes[0]!;
   if (fillcolor === "red;0.25:blue") {

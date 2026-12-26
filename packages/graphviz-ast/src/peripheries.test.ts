@@ -14,9 +14,9 @@ test.each(["ellipse", "oval", "circle", "doublecircle", "box", "diamond"])("hono
     const shapes = all.filter(e => ["ellipse", "rect", "polygon"].includes(e.name));
     const outlines = shapes.filter(e => e.attributes.stroke && e.attributes.stroke !== "none");
     expect(outlines, `${shape} ${count} filled=${filled}`).toHaveLength(count);
-    expect(shapes.filter(e => e.attributes.fill === "red")).toHaveLength(filled ? 1 : 0);
+    expect(shapes.filter(e => e.attributes.fill === "#ff0000")).toHaveLength(filled ? 1 : 0);
     expect(all.some(e => e.name === "text" && e.children.includes("Label"))).toBe(true);
-    expect(outlines.every(e => e.attributes.stroke === "purple" && e.attributes["stroke-width"] === "2" && e.attributes["stroke-dasharray"] === "5,3")).toBe(true);
+    expect(outlines.every(e => e.attributes.stroke === "#a020f0" && e.attributes["stroke-width"] === "2" && e.attributes["stroke-dasharray"] === "5,3")).toBe(true);
     if (shape === "ellipse" && count > 0) {
       expect(outlines.map(e => Number(e.attributes.rx))).toEqual(Array.from({ length: count }, (_, i) => 36 + i * 4));
       expect(outlines.map(e => Number(e.attributes.ry))).toEqual(Array.from({ length: count }, (_, i) => 18 + i * 4));

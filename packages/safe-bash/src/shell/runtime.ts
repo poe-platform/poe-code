@@ -11247,7 +11247,9 @@ export class Runtime {
       } finally { release?.(); }
     }
     if (command === "caller") {
-      return (await createCallerCommand({ frames: state.callerFrames ?? [], limits: {
+      const frames = state.callerFrames?.length ? state.callerFrames
+        : state.callerTopLevel ? [{ line: 0, file: "NULL" }] : [];
+      return (await createCallerCommand({ frames, limits: {
         maxArgumentBytes: this.budget.limits.maxExpansionBytes, maxOutputBytes: this.budget.limits.maxExpansionBytes,
       } }).execute(context)).exitCode;
     }

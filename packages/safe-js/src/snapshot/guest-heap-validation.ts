@@ -1138,7 +1138,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         !["body", "return"].includes(String(node.awaitKind))) throw new TypeError("Invalid async generator driver.");
     integer(node.generation);
     if (!Array.isArray(node.requests) || (node.phase === "idle") !== (node.requests.length === 0)) throw new TypeError("Invalid async generator request queue.");
-    if (node.phase === "waiting" && (node.awaitKind === "body"
+    if (generator.checkpoint === true && (node.phase !== "waiting" || node.awaitKind !== "body"))
+      throw new TypeError("Invalid async generator checkpoint position.");
+    if (node.phase === "waiting" && generator.checkpoint !== true && (node.awaitKind === "body"
       ? generator.state !== "suspended" || generator.awaitPhase === undefined || node.suspension !== "await"
       : generator.state !== "done")) throw new TypeError("Invalid async generator wait position.");
     const owners = new Set<object>();
@@ -1164,6 +1166,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     const driver = reference(node.driver, ["async-generator-driver"]);
     const owner = reference(node.owner, ["pending-promise", "guest-promise"]);
     if (!["fulfilled", "rejected"].includes(String(node.action)) || integer(node.generation) > integer(driver.generation)) throw new TypeError("Invalid async generator handler.");
+    const generator = reference(driver.generator, ["guest-generator"]);
+    if (node.generation === driver.generation && generator.checkpoint === true)
+      throw new TypeError("Checkpoint frame has an active await reaction.");
     if (driver.phase === "waiting" && node.generation === driver.generation &&
         reference(record(record((driver.requests as unknown[])[0]).capability).promise) !== owner) throw new TypeError("Invalid async generator active handler owner.");
     state(node.state);
@@ -1399,7 +1404,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.objectState !== undefined || node.resultPrototype !== undefined)
         throw new TypeError("Invalid synchronous function frame.");
     }
-    if (node.checkpoint !== undefined && (node.checkpoint !== true || (node.async === true && node.asyncFunction !== true) || node.state !== "suspended" || node.syncFrame !== undefined))
+    if (node.checkpoint !== undefined && (node.checkpoint !== true || (node.async === true && node.asyncFunction !== true && node.driver === undefined) || node.state !== "suspended" || node.syncFrame !== undefined))
       throw new TypeError("Invalid execution checkpoint.");
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
@@ -1634,7 +1639,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame"]);
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator"]);
-            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true || frame.async === true)) || frame.state !== "suspended")
+            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true)) || frame.state !== "suspended")
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);
@@ -1828,6 +1833,7 @@ export function validateGuestHeapGraphs(
     }
   }
   const checkedFrames = new Set<string>();
+  for (const id of callParents.keys()) synchronousFrames.add(id);
   for (const id of synchronousFrames) {
     const path = new Set<string>();
     let current = id;

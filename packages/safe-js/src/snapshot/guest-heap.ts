@@ -881,7 +881,8 @@ export function capturePrivateElements<T>(elements: Map<PrivateName, PrivateElem
 function retainedReaction(promise: import("../interp/values.js").SandboxPromise): boolean {
   const continuation = promiseContinuations.get(promise);
   if (continuation?.kind !== "reaction" || continuation.phase !== "running") return true;
-  const handler = isSandboxClosure(continuation.onFulfilled) ? asyncFunctionHandlers.get(continuation.onFulfilled) : undefined;
+  const handler = isSandboxClosure(continuation.onFulfilled)
+    ? asyncFunctionHandlers.get(continuation.onFulfilled) ?? asyncGeneratorHandlers.get(continuation.onFulfilled) : undefined;
   const generator = handler?.driver.generator;
   // This private reaction only advances its driver. The saved execution frame
   // now owns that continuation, including any subsequent throw or await.

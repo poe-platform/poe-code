@@ -356,7 +356,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         } else if (parameters.args.id !== caller.id) throw new TypeError("Invalid function parameter arguments.");
       }
       const evalFrame = child.syncFrame !== undefined && child.executionRoot !== undefined;
-      const generatorFrame = child.syncFrame === undefined && child.asyncFunction !== true && child.async !== true && child.checkpoint === true;
+      const generatorFrame = child.syncFrame === undefined && child.asyncFunction !== true && child.checkpoint === true;
       if (evalFrame) {
         const source = heap[String((child.dynamicSource as {id: number}).id)] as {body: string};
         const args = heap[String((expression.args as {id: number}).id)] as {items: unknown[]};
@@ -375,7 +375,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new") ||
           (record.syncFrame === undefined && record.checkpoint !== true && (record.executionRoot as {checkpoint?: true} | undefined)?.checkpoint !== true) ||
-          (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify(["%GeneratorPrototype%", method])) ||
+          (generatorFrame ? callee.kind !== "intrinsic" || !["next", "return", "throw"].some(method => callee.id === JSON.stringify([child.async ? "%AsyncGeneratorPrototype%" : "%GeneratorPrototype%", method])) ||
             (expected.kind !== "call" && expected.kind !== "tagged") || (expression.thisValue as {id?: number})?.id !== (expression.frame as {id: number}).id :
           evalFrame ? callee?.kind !== "intrinsic" || callee.id !== '["eval"]' || expected.kind !== "call" :
             (callee?.kind !== "guest-function" && (callee?.kind !== "guest-class" || (expected.kind !== "new" && expected.superCall !== true))) || child.astNodeId !== calleeNodeId ||

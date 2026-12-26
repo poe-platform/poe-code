@@ -38,7 +38,7 @@ import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { hostFunctionMetadata } from "../interp/host-function-metadata.js";
 import { assertResourceScopeState } from "../interp/resource-management.js";
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, asyncFunctionHandlers, asyncFunctionDrivers, bindAsyncFunctionSignal, createAsyncFunctionHandler, type AsyncFunctionDriver } from "../interp/async-function-driver.js";
-import { asyncGeneratorDrivers, asyncGeneratorRequestOwners, bindAsyncGeneratorSignal, createAsyncGeneratorHandler, type AsyncGeneratorDriver } from "../interp/async-generator-driver.js";
+import { asyncGeneratorDrivers, asyncGeneratorRequestOwners, bindAsyncGeneratorSignal, createAsyncGeneratorHandler, rejectGeneratorQueue, type AsyncGeneratorDriver } from "../interp/async-generator-driver.js";
 import { registerTemplateObject } from "../interp/template-objects.js";
 import type { SandboxArray } from "../interp/values.js";
 import { restorePropertyDescriptors } from "./property-descriptors.js";
@@ -459,6 +459,12 @@ export function restore(
     }
     const resumeExecution = () => {
       (options.jobs ?? new SandboxJobQueue()).bind(() => {
+        const callerFrames = new Set<SandboxGenerator>();
+        for (const value of state.heapValueById.values()) {
+          if (!isSandboxGenerator(value)) continue;
+          for (const expression of getGeneratorOrigin(value)?.expressionStates?.values() ?? [])
+            if ("frame" in expression && isSandboxGenerator(expression.frame)) callerFrames.add(expression.frame);
+        }
         for (const value of state.heapValueById.values()) {
           const driver = value !== null && typeof value === "object" ? asyncFunctionDrivers.get(value) : undefined;
           if (driver !== undefined && driver.phase !== "waiting") bindAsyncFunctionSignal(driver, state.signal, budget);
@@ -474,7 +480,17 @@ export function restore(
               pendingPromiseRejectors.get(driver.capability.promise)!(error);
             });
           }
-          if (isSandboxGenerator(value) && value.async) bindAsyncGeneratorSignal(value, state.signal, budget);
+          if (isSandboxGenerator(value) && value.async) {
+            bindAsyncGeneratorSignal(value, state.signal, budget);
+            const generatorDriver = asyncGeneratorDrivers.get(value);
+            if (generatorDriver !== undefined && getGeneratorOrigin(value)?.checkpoint && !callerFrames.has(value)) {
+              void runPromiseJob(() => {
+                const aborted = state.signal?.aborted === true;
+                return createAsyncGeneratorHandler(generatorDriver, aborted ? "rejected" : "fulfilled", generatorDriver.generation, budget)
+                  .call(aborted ? [createThrowCompletion(state.signal!.reason, budget, []).value] : []);
+              }).catch(error => rejectGeneratorQueue(generatorDriver, error));
+            }
+          }
         }
 
         const jobs: Array<{order: number; run: () => void}> = [...state.thenableBridges.values()].flatMap(bridge =>
@@ -2160,7 +2176,7 @@ function restoreGuestGenerator(
     scriptScope: serialized.executionRoot?.script && serialized.syncFrame === undefined ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
     onYield: state.onYield, onAwaitReady: state.onAwaitReady,
-    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction || !serialized.async ? body : state.rootNode,
+    signal: state.signal, rootNode: serialized.executionRoot ? node : body,
     callStack: serialized.syncFrame === undefined ? [] : [...serialized.syncFrame.stack], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
@@ -2178,7 +2194,7 @@ function restoreGuestGenerator(
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
       const evaluationContext: AsyncEvaluationContext = {
-        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction || !serialized.async ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        ...context, checkpointRoot: serialized.executionRoot ? node : body, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
         asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),

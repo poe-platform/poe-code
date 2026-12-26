@@ -1,6 +1,7 @@
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
 import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
 import { generatorMethods } from "./generator-prototypes.js";
+import { advanceAsyncGenerator, asyncGeneratorDrivers } from "./async-generator-driver.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -24,7 +25,6 @@ import { assertPromiseExecutionAllowed } from "./promise-tracker.js";
 import { SandboxJobQueue, runAsyncPrefix, suspendJob } from "./jobs.js";
 import { awaitSandboxValue, withCancellationSignal } from "./cancel.js";
 import { evaluateResourceScope, registerScopeResource, resourceSuspension } from "./resource-management.js";
-import { asyncGeneratorDrivers } from "./async-generator-driver.js";
 import { getClosureOrigin, getGeneratorOrigin, registerGeneratorOrigin } from "./closure-origin.js";
 import { retainValues, runResources } from "./resources.js";
 import { templateObject, templateRawArrays } from "./template-objects.js";
@@ -5081,7 +5081,7 @@ function createCallContinuation(
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
   const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
-  const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.get(callee)?.async === false;
+  const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.has(callee);
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
       node.nodeId === undefined || (!evalCall && !generatorCall && functionNode === undefined)
     ? undefined : async (frame: SandboxGenerator, initialCompletion?: import("./generator.js").GeneratorCompletion): Promise<SandboxValue> => {
@@ -5089,6 +5089,7 @@ function createCallContinuation(
       const frameOrigin = getGeneratorOrigin(frame);
       const asyncPrefix = frameOrigin?.asyncFunction === true;
       const generatorBody = generatorCall && frameOrigin?.syncFrame === undefined;
+      const generatorDriver = generatorBody && frame.async ? asyncGeneratorDrivers.get(frame) : undefined;
       const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
@@ -5105,6 +5106,7 @@ function createCallContinuation(
         let record = generatorBody && !resuming;
         for (;;) {
           frame.state = "running";
+          if (generatorDriver !== undefined) generatorDriver.phase = "running";
           if (generatorBody) delete frameOrigin!.checkpoint;
           const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, record);
           record = false;
@@ -5129,11 +5131,22 @@ function createCallContinuation(
           if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid synchronous frame suspension.");
           frame.state = "suspended";
           if (generatorBody) frameOrigin!.checkpoint = true;
+          if (generatorDriver !== undefined) {
+            generatorDriver.phase = "waiting";
+            generatorDriver.awaitKind = "body";
+          }
           await suspend();
         }
       };
       try {
         if (generatorBody) {
+          if (generatorDriver !== undefined) {
+            const request = generatorDriver.requests[0];
+            if (request === undefined) throw new TypeError("Missing async generator request.");
+            await advanceAsyncGenerator(generatorDriver, completion.type === "normal" ? "next" : completion.type,
+              completion.value as SandboxValue, budget, createCoercionContext(context), !resuming, advanceFrame);
+            return request.capability.promise;
+          }
           const result = await advanceFrame();
           return allocateProducedSandboxValue((result.yieldedResult ?? createIteratorResult(result.value as SandboxValue, result.done === true, budget)) as SandboxValue, budget);
         }

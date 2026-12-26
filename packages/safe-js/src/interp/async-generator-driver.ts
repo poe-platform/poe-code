@@ -2,7 +2,8 @@ import { isFatalSandboxError, type Budget } from "./budget.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { createOrdinaryObject, getSandboxPrototype } from "./object-model.js";
 import { createThrowCompletion } from "./exceptions.js";
-import { runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { SandboxJobQueue, runAsyncPrefix, runPromiseJob } from "./jobs.js";
+import { executionCheckpoint, type GeneratorChannelResult } from "./generator.js";
 import { attachPendingPromiseReaction, createPendingPromiseCapability, pendingPromiseRejectors, prepareAwaitedPromise } from "./promise.js";
 import { linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -36,7 +37,7 @@ export function bindAsyncGeneratorSignal(generator: SandboxGenerator, signal: Ab
   const driver = asyncGeneratorDrivers.get(generator);
   if (driver === undefined) return;
   interruptReleases.get(driver)?.();
-  if (driver.phase !== "waiting") return;
+  if (driver.phase !== "waiting" || getGeneratorOrigin(generator)?.checkpoint) return;
   const generation = driver.generation;
   let notify!: (reason: unknown) => void;
   const interrupted = new Promise<unknown>(resolve => {notify = resolve;});
@@ -84,7 +85,9 @@ export function enqueueAsyncGeneratorRequest(generator: SandboxGenerator, method
   if (startsRequest) {
     driver.phase = "running";
     const active = driver;
-    void runAsyncPrefix(() => advanceAsyncGenerator(active, method, value, budget, context)).then(
+    void runAsyncPrefix<SandboxValue | void>(() => context?.executeSyncFrame === undefined
+      ? advanceAsyncGenerator(active, method, value, budget, context)
+      : context.executeSyncFrame(generator, {type: method === "next" ? "normal" : method, value})).then(
       () => completePrefix?.(),
       error => {rejectGeneratorQueue(active, error); completePrefix?.();}
     );
@@ -161,7 +164,7 @@ async function awaitGeneratorRequest(driver: AsyncGeneratorDriver, value: Sandbo
   bindAsyncGeneratorSignal(driver.generator, generatorSignals.get(driver.generator), budget, context);
 }
 
-async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method: AsyncGeneratorRequest["method"], value: SandboxValue, budget: Budget, context?: SandboxCallContext, record = true): Promise<void> {
+export async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method: AsyncGeneratorRequest["method"], value: SandboxValue, budget: Budget, context?: SandboxCallContext, record = true, firstStep?: () => Promise<GeneratorChannelResult>): Promise<void> {
   const release = retainValues(budget, () => [driver]);
   const generator = driver.generator;
   try {
@@ -172,8 +175,32 @@ async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method: Async
       const prototype = getGeneratorOrigin(generator)?.resultPrototype;
       if (request !== undefined && prototype !== undefined) request.resultPrototype = prototype as SandboxValue & (object | null);
     }
-    generator.state = "running";
-    const result = await generator.channel[method](value, record);
+    const origin = getGeneratorOrigin(generator);
+    if (origin?.checkpoint) record = false;
+    let result: GeneratorChannelResult;
+    for (;;) {
+      generator.state = "running";
+      if (origin !== undefined) delete origin.checkpoint;
+      result = firstStep === undefined ? await generator.channel[method](value, record) : await firstStep();
+      firstStep = undefined;
+      if (result.done || result.yieldedResult !== executionCheckpoint) break;
+      if (origin === undefined) throw new TypeError("Missing async generator checkpoint owner.");
+      generator.state = "suspended";
+      driver.phase = "waiting";
+      driver.awaitKind = "body";
+      origin.checkpoint = true;
+      method = "next";
+      value = undefined;
+      try {
+        if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+      } catch (error) {
+        if (isFatalSandboxError(error)) throw error;
+        method = "throw";
+        value = createThrowCompletion(error, budget, context?.stack ?? []).value;
+      } finally {delete origin.checkpoint;}
+      driver.phase = "running";
+      record = false;
+    }
     generator.state = result.done ? "done" : "suspended";
     const produced = result.value as SandboxValue;
     if (!result.done && driver.suspension === "await") {

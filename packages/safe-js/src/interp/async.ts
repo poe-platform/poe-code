@@ -491,7 +491,7 @@ export function createGeneratorInstance(
   const channel = createGeneratorChannel(async generatorYield => {
     const result = await evaluateNode(node.body, {
       ...context, scope, asyncFunction: false, functionBody: node.body,
-      rootNode: node.body, checkpointRoot: node.async ? undefined : node.body,
+      rootNode: node.body, checkpointRoot: node.body,
       asyncGenerator: node.async, asyncGeneratorFrame: node.async ? generator : undefined,
       onSuspend: undefined, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
       captureGeneratorScope: (current, blocks, completions, expressions, statements) => {

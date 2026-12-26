@@ -379,9 +379,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       if (expected?.kind === "for-of") {
         let iterator = expression.iterator as {kind: string; inner?: unknown; value: {id: number}; next?: {id: number}};
         if (iterator.kind === "async-from-sync") iterator = iterator.inner as typeof iterator;
-        if (expression.phase !== "next" || iterator.kind !== "guest" ||
+        if ((expression.phase !== "next" && expression.phase !== "close") || iterator.kind !== "guest" ||
             iterator.value.id !== (invocation.thisValue as {id?: number})?.id ||
-            iterator.next?.id !== (invocation.callee as {id: number}).id || evalFrame)
+            (expression.phase === "next" && iterator.next?.id !== (invocation.callee as {id: number}).id) || evalFrame)
           throw new TypeError("Invalid iterator operation frame owner.");
       }
       if (callee === undefined || Number(id) !== record.yieldNodeId || (expected?.kind !== "call" && expected?.kind !== "tagged" && expected?.kind !== "new" && expected?.kind !== "for-of") ||

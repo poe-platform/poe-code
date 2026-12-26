@@ -2341,23 +2341,29 @@ async function evaluateForOfIterator(
   let index = saved?.index ?? consumeRestoredLoopIterationIndex(node, context);
   const iterator = saved === undefined
     ? await acquireSandboxIterator(value, context.budget, createCoercionContext(context), node.await, context.signal)
-    : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal) : saved.iterator;
+    : "kind" in saved.iterator ? await restoreSandboxIterator(saved.iterator, context.budget, createCoercionContext(context), context.signal,
+        saved.phase === "close" ? saved.call?.callee : undefined) : saved.iterator;
   if (iterator === undefined) {
     throw new TypeError(`${String(value)} is not a supported iterable`);
   }
 
-  const nextIteration = async () => {
-    const step: Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "for-of-iterator"}> = {
-      kind: "for-of-iterator", phase: "next", async: node.await === true, value,
-      current: undefined, index, scope: context.scope, iterator
+  type IteratorState = Extract<import("./generator-expression-state.js").GeneratorExpressionState, {kind: "for-of-iterator"}>;
+  const createIteratorCallContinuation = (phase: "next" | "close", closeCompletion?: IteratorState["closeCompletion"]) => {
+    const step: IteratorState = {
+      kind: "for-of-iterator", phase, async: node.await === true, value,
+      current: undefined, index, scope: context.scope, iterator,
+      ...(closeCompletion === undefined ? {} : {closeCompletion})
     };
     const callContext = {...context, generatorExpressionStates: new Map([
       ...(context.generatorExpressionStates ?? []), [node.nodeId!, step]
     ])};
+    let restoredCall = (phase === "next" ? resumeNext : saved?.phase === "close" && context.generatorResume?.completed !== true)
+      ? saved?.call : undefined;
     if (context.checkpointRoot !== undefined && context.generatorYield !== undefined && node.nodeId !== undefined) {
       iterator.invokeOperation = async (callee, thisValue, args) => {
-        const call = resumeNext && saved?.call !== undefined ? {...saved.call} : {callee, thisValue, args: [...args]};
-        resumeNext = false;
+        const call = restoredCall === undefined ? {callee, thisValue, args: [...args]} : {...restoredCall};
+        restoredCall = undefined;
+        if (phase === "next") resumeNext = false;
         if (!isSandboxClosure(call.callee) || !Array.isArray(call.args)) throw new TypeError("Invalid iterator call continuation.");
         step.call = call;
         try {
@@ -2367,12 +2373,18 @@ async function evaluateForOfIterator(
         } finally {delete step.call;}
       };
     }
+    if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
+      iterator.awaitValue = (awaited, awaitState) => {
+        step.awaitState = awaitState;
+        return suspendAsyncFunctionValue(awaited, node, callContext, undefined, createCoercionContext(context));
+      };
+    }
+  };
+
+  const nextIteration = async () => {
+    createIteratorCallContinuation("next");
     try {
-      if ((context.asyncFunction || context.asyncGeneratorFrame !== undefined) && node.await && iterator.resumeAwait !== undefined && node.nodeId !== undefined) {
-        iterator.awaitValue = (awaited, awaitState) => {
-          step.awaitState = awaitState;
-          return suspendAsyncFunctionValue(awaited, node, callContext, undefined, createCoercionContext(context));
-        };
+      if (iterator.awaitValue !== undefined && iterator.resumeAwait !== undefined) {
         if (resumeNext && saved?.call === undefined) {
           resumeNext = false;
           if (saved?.awaitState === undefined) throw new TypeError("Missing iterator await continuation.");
@@ -2399,26 +2411,25 @@ async function evaluateForOfIterator(
     if (completion.kind === "error" && referenceErrorDiagnostics.has(completion.error))
       completion = createThrowCompletion(completion.error, context.budget, context.callStack, completion.error.span);
     const preserveThrow = completion.kind === "throw";
-    if ((!context.asyncFunction && context.asyncGeneratorFrame === undefined) || !node.await || iterator.resumeAwait === undefined || node.nodeId === undefined || completion.kind === "error") {
+    if (node.nodeId === undefined || completion.kind === "error") {
       await closeIterator(iterator, preserveThrow);
       return;
     }
     const {node: ignoredNode, stackFrames, ...metadata} = completion;
     const closeCompletion = {...metadata, ...(stackFrames === undefined ? {} : {stackFrames: [...stackFrames]})};
-    iterator.awaitValue = (awaited, awaitState) => suspendAsyncFunctionValue(awaited, node, {
-      ...context,
-      generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
-        [node.nodeId!, {kind: "for-of-iterator", phase: "close", awaitState, closeCompletion, async: true, value,
-          current: undefined, index, scope: context.scope, iterator}]])
-    }, undefined, createCoercionContext(context));
+    createIteratorCallContinuation("close", closeCompletion);
     try {
-      if (saved?.phase === "close" && context.generatorResume?.completed !== true) {
-        if (saved.awaitState === undefined) throw new TypeError("Missing iterator close continuation.");
+      if (saved?.phase === "close" && saved.call === undefined && context.generatorResume?.completed !== true) {
+        if (saved.awaitState === undefined || iterator.resumeAwait === undefined || iterator.awaitValue === undefined)
+          throw new TypeError("Missing iterator close continuation.");
         await iterator.resumeAwait(saved.awaitState, () => iterator.awaitValue!(undefined, saved.awaitState!));
       } else await closeIterator(iterator, preserveThrow);
     } catch (error) {
       if (!preserveThrow || isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
-    } finally {delete iterator.awaitValue;}
+    } finally {
+      delete iterator.invokeOperation;
+      delete iterator.awaitValue;
+    }
   };
   try {
     if (saved?.phase === "close") {

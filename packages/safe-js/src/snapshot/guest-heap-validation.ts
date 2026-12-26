@@ -1523,7 +1523,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
             ...(expression.kind === "for-of-array" ? ["values"] : ["value", "iterator", "async"])], ["awaitState", "closeCompletion", "call"]);
             if (!["left", "body", "next", "close"].includes(String(expression.phase))) throw new TypeError("Invalid for-of phase.");
             if (expression.call !== undefined) {
-              if (expression.kind !== "for-of-iterator" || expression.phase !== "next" || expression.awaitState !== undefined)
+              if (expression.kind !== "for-of-iterator" || (expression.phase !== "next" && expression.phase !== "close") || expression.awaitState !== undefined)
                 throw new TypeError("Invalid iterator call suspension.");
               const call = record(expression.call);
               fields(call, ["callee", "thisValue", "args", "frame"]);

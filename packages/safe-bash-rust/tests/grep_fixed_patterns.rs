@@ -226,3 +226,39 @@ fn fixed_patterns_preserve_input_and_output_limits() {
         assert!(error.contains(message), "{error}");
     }
 }
+
+#[test]
+fn named_input_limits_are_admitted_before_reading() {
+    use safe_bash_rust::vfs::fuse::FuseAttributes;
+    use safe_bash_rust::vfs::fuse_runtime::{setattr_fuse_path, stat_fuse_path, symlink_fuse_path};
+    use safe_bash_rust::ShellLimits;
+
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    run_fuse_future(write_fuse_file(fs.as_ref(), b"/f", b"abc\na\n", &Default::default())).unwrap();
+    run_fuse_future(symlink_fuse_path(fs.as_ref(), b"f", b"/link", &Default::default())).unwrap();
+    let mut shell = Shell::new(fs.clone(), ShellOptions {
+        mode: BackendMode::NativeOnly,
+        ..Default::default()
+    });
+    for path in ["/f", "/link"] {
+        for pattern in ["a", "-E a", "-F -e absent -e a"] {
+            let command = format!("grep {pattern} {path}");
+            for (operations, input, error) in [(0, 5, "maxFileSystemOperations"), (1, 5, "maxInputBytes")] {
+                run_fuse_future(setattr_fuse_path(fs.as_ref(), b"/f", &FuseAttributes {
+                    atime_ns: Some(1), mtime_ns: Some(1), ..Default::default()
+                }, &Default::default())).unwrap();
+                shell.set_limits(ShellLimits {
+                    max_filesystem_operations: operations,
+                    max_input_bytes: input,
+                    ..Default::default()
+                });
+                assert!(shell.exec(&command).unwrap_err().contains(error), "{command}");
+                assert_eq!(stat_fuse_path(fs.as_ref(), b"/f", &Default::default()).unwrap().atime_ns, Some(1), "{command}: {error}");
+            }
+            shell.set_limits(ShellLimits { max_filesystem_operations: 1, max_input_bytes: 6, ..Default::default() });
+            let result = shell.exec(&command).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "abc\na\n", ""), "{command}");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}

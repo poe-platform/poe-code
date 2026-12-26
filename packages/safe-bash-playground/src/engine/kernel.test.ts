@@ -1,4 +1,5 @@
 import { onTestFinished, afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { transform } from "esbuild";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { resolveObjectURL } from "node:buffer";
 import { existsSync } from "node:fs";
@@ -16,6 +17,8 @@ describe("real safe-bash browser kernel", () => {
     vi.stubGlobal(
       "Worker",
       class extends EventTarget {
+        onmessage?: (event: MessageEvent) => void;
+        onerror?: (event: Event & { message: string }) => void;
         private terminated = false;
         private worker: Promise<NodeWorker>;
 
@@ -28,19 +31,29 @@ describe("real safe-bash browser kernel", () => {
             const worker = new NodeWorker(
               `
             const navigator = { language: 'en-US' };
+            const process = undefined;
+            globalThis.self = globalThis;
+            globalThis.location = { href: 'https://playground.test/worker.js' };
+            globalThis.WorkerGlobalScope = class {};
             const { parentPort } = require('node:worker_threads');
             globalThis.addEventListener = (event, handler) => parentPort.on(event, data => handler({ data }));
             globalThis.postMessage = (value, transfer) => parentPort.postMessage(value, transfer);
+            parentPort.on('message', data => globalThis.onmessage?.({ data }));
+            globalThis.close = () => parentPort.close();
             ${code}
           `,
               { eval: true }
             );
-            worker.on("message", (data) =>
-              this.dispatchEvent(new MessageEvent("message", { data }))
-            );
-            worker.on("error", (error) =>
-              this.dispatchEvent(Object.assign(new Event("error"), { message: error.message }))
-            );
+            worker.on("message", (data) => {
+              const event = new MessageEvent("message", { data });
+              this.dispatchEvent(event);
+              this.onmessage?.(event);
+            });
+            worker.on("error", (error) => {
+              const event = Object.assign(new Event("error"), { message: error.message });
+              this.dispatchEvent(event);
+              this.onerror?.(event);
+            });
             if (this.terminated) void worker.terminate();
             worker.unref();
             return worker;
@@ -63,8 +76,14 @@ describe("real safe-bash browser kernel", () => {
     const built = await buildBrowserEngine();
     engine = built;
     inputs = built.inputs;
+    vi.stubGlobal("fetch", async (url: URL) => {
+      const filename = new URL(url).pathname;
+      const asset = built.outputFiles.find(file => filename === `/assets/${file.path.split("/assets/").at(-1)}`);
+      return new Response(asset?.contents, { status: asset ? 200 : 404 });
+    });
+    const compiled = await transform(built.code, { define: { "import.meta.url": JSON.stringify("https://playground.test/assets/safe-bash-kernel.js") }, format: "esm" });
     kernel = await import(
-      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${built.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
+      /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(`const navigator = { language: "en-US" };\n${compiled.code}\n//# sourceURL=safe-bash-browser-kernel.mjs`).toString("base64")}`
     );
   });
   afterAll(() => vi.unstubAllGlobals());
@@ -332,9 +351,17 @@ describe("real safe-bash browser kernel", () => {
   it("registers browser adapter sources for live reload", async () => {
     const plugin = safeBashBrowserPlugin();
     const watched: string[] = [];
-    const id = plugin.resolveId("virtual:safe-bash-kernel");
-    const entry = await plugin.load.call({ addWatchFile: (path: string) => watched.push(path) }, id);
-    expect(entry.length).toBeLessThan(4096);
+    let serve: (request: { url: string }, response: { setHeader(name: string, value: string): void; end(bytes: Uint8Array): void }, next: (error?: unknown) => void) => Promise<void>;
+    plugin.configureServer({
+      middlewares: { use: (handler: typeof serve) => { serve = handler; } },
+      watcher: { add: (path: string) => watched.push(path) }
+    });
+    let entry = "";
+    await serve!({ url: "/@safe-bash/safe-bash-kernel.js" }, {
+      setHeader() {}, end: bytes => { entry = new TextDecoder().decode(bytes); }
+    }, error => { throw error ?? new Error("Missing development kernel"); });
+    expect(entry).toContain("createAgentCommands");
+    expect(plugin.resolveId("virtual:safe-bash-kernel")).toEqual({ id: "/@safe-bash/safe-bash-kernel.js", external: true });
     expect(watched.some((path) => path.endsWith("/engine/platform.ts"))).toBe(true);
     expect(watched.some((path) => path.endsWith("/safe-fs/dist/core.js"))).toBe(true);
     expect(watched.some((path) => path.endsWith("/safe-bash/dist/commands/regex-execution/worker.js"))).toBe(true);
@@ -592,10 +619,10 @@ describe("real safe-bash browser kernel", () => {
       "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",
       "md5sum", "cksum", "gzip", "gunzip", "zcat", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "diff", "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip",
       "paste", "comm", "join", "tac", "expand", "fold", "strings",
-      "basenc", "col", "colrm", "stdbuf", "trash-list", "trash-put", "trash-restore",
+      "basenc", "col", "colrm", "stdbuf", "trash", "trash-list", "trash-put", "trash-restore",
       "zcmp", "zdiff", "zegrep", "zfgrep", "zgrep", "zless", "zmore",
       "seq", "nl", "rev", "unexpand", "split",
-      "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "column", "html-to-markdown", "du", "expr", "which", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "sqlite3", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv", "gh",
+      "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "column", "html-to-markdown", "du", "expr", "which", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more", "id", "whoami", "uname", "hostname", "nproc", "yes", "dd", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "yq", "htmlq", "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite", "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick", "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv", "gh",
     ].sort();
     expect(expected).toHaveLength(204);
     expect(new Set(expected).size).toBe(204);

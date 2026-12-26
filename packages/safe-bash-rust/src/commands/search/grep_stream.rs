@@ -133,33 +133,29 @@ impl Records<'_> {
         selected: &mut bool,
         out: &mut Output,
     ) -> Result<bool, String> {
-        if !self.binary
-            && (cfg.ignore_binary
-                || cfg.binary == RgBinary::Binary
-                || matches!(cfg.grep_input, GrepInput::Bounded(_)))
-            && rows.iter().any(|r| {
-                !cfg.null_data && r.contains(&0)
-                    || cfg.grep_input != GrepInput::CLocale && std::str::from_utf8(r).is_err()
-            })
-        {
-            if cfg.ignore_binary {
-                return Ok(false);
-            }
-            if cfg.binary == RgBinary::Binary {
-                self.binary = true;
-            } else if matches!(cfg.grep_input, GrepInput::Bounded(_)) {
-                return Err(INVALID.into());
-            }
-        }
         let limit = cfg.max_count.unwrap_or(usize::MAX);
         let display =
             !(cfg.count_only || cfg.files_without_match || cfg.files_with_matches || cfg.quiet);
-        let context = display && !self.binary && cfg.context && !(cfg.invert && cfg.only_matching);
         let mut spans = Vec::new();
         for line in rows {
+            // Invalid UTF-8 changes classification at this record. Under -o,
+            // only the selected bytes are candidates for publication.
+            if !self.binary && !cfg.only_matching && cfg.grep_input != GrepInput::CLocale
+                && std::str::from_utf8(line).is_err()
+            {
+                if cfg.ignore_binary {
+                    return Ok(false);
+                }
+                if cfg.binary == RgBinary::Binary {
+                    self.binary = true;
+                } else if matches!(cfg.grep_input, GrepInput::Bounded(_)) {
+                    return Err(INVALID.into());
+                }
+            }
             if self.binary {
                 budget.tick_iteration()?;
             }
+            let context = display && !self.binary && cfg.context && !(cfg.invert && cfg.only_matching);
             self.number += 1;
             let offset = self.offset;
             self.offset += line.len() + 1;
@@ -247,6 +243,19 @@ impl Records<'_> {
                 }
                 if display && cfg.only_matching {
                     for &(a, b) in &spans {
+                        if cfg.grep_input != GrepInput::CLocale
+                            && (cfg.ignore_binary || cfg.binary == RgBinary::Binary)
+                            && std::str::from_utf8(&line[a..b]).is_err()
+                        {
+                            out.flush()?;
+                            if cfg.binary == RgBinary::Binary {
+                                let SearchFiles::Grep(files) = &cfg.files else { unreachable!() };
+                                if !(out.write)(2, &format!("{}: {}: binary file matches\n", files.name, self.label), &mut out.result) {
+                                    return Err(String::new());
+                                }
+                            }
+                            return Ok(false);
+                        }
                         out.piece(self.prefix(cfg, self.number, offset + a, ':').as_bytes())?;
                         let highlight = [(0, b - a)];
                         out.record(&line[a..b], if self.color { &highlight } else { &[] })?;
@@ -418,6 +427,16 @@ pub(super) fn run(
             if cfg.max_count == Some(0) {
                 return false;
             }
+            // NULs classify the entire input chunk before early match selection.
+            if !cfg.null_data && chunk.contains(&0) {
+                if cfg.ignore_binary {
+                    active = false;
+                    return false;
+                }
+                if cfg.binary == RgBinary::Binary {
+                    records.binary = true;
+                }
+            }
             // A nonempty literal without a newline cannot cross records. In
             // byte mode ASCII literals also match verbatim in invalid UTF-8.
             // A regex hit still needs record-local assertions and match ordering.
@@ -537,9 +556,19 @@ pub(super) fn run(
                 if path.is_empty() {
                     return Err("ENOENT: no such file or directory ''".into());
                 }
-                let mut next = super::super::coreutils::open_record_input(
-                    &path, "/", fs, budget, false, 65536,
-                )?;
+                use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
+                // Admit the retained file's size before its first content read.
+                let options = FuseReadOptions {
+                    resolution: budget.fuse_path_options(&path)?,
+                    chunk_size: Some(BUFFER),
+                    max_bytes: Some(budget.limits.max_input_bytes),
+                    ..Default::default()
+                };
+                let stream = run_fuse_future(read_fuse_file_stream(fs, &stream_string_to_bytes(&path), &options))
+                    .map_err(|error| super::super::coreutils::stream_file_error(
+                        crate::commands::operand_read_error(budget, error), "readStream", &path,
+                    ))?;
+                let mut next = super::super::coreutils::record_reader(stream, budget, path, false)?;
                 let mut bytes = Vec::new();
                 loop {
                     next(&mut bytes)?;

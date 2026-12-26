@@ -285,8 +285,15 @@ pub(super) fn parse(
             scan.operands
         )));
     }
-    // Only companion backends can supply configured accounts or issued sessions.
-    let selection = if setting("--account", "OP_ACCOUNT").is_some() {
+    // Defer backend errors until a request is needed: literal inject/run and
+    // completion do not access the object backend.
+    let selection = if setting("--config", "OP_CONFIG_DIR").is_some() {
+        Some("--config is not supported by the object backend")
+    } else if setting("--cache", "OP_CACHE").is_some_and(|v| op_bool(v) == Some(true)) {
+        Some("--cache is not supported by the object backend")
+    } else if setting("--debug", "OP_DEBUG").is_some_and(|v| op_bool(v) == Some(true)) {
+        Some("--debug is not supported by the object backend")
+    } else if setting("--account", "OP_ACCOUNT").is_some() {
         Some("Account selection is required")
     } else if setting("--session", "OP_SESSION").is_some() {
         Some("Invalid session")

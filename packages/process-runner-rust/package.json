@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.15",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.41",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "vitest": "4.1.11",
@@ -32,7 +32,7 @@
     "ignore": "5.3.2",
     "mcp-oauth-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
   },
   "files": [
     "dist",

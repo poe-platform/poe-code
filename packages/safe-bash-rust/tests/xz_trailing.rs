@@ -187,3 +187,45 @@ fn xz_retains_concatenated_streams_and_obeys_execution_limits() {
             .contains("cancelled")
     );
 }
+
+#[test]
+fn xz_caps_retained_block_output_at_the_declared_unpacked_size() {
+    // Recorded with XZ Utils 5.4.5: literal, LZMA2, delta, and x86 blocks.
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/xz-block-limits.json")).unwrap();
+    let bytes = |hex: &str| -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect()
+    };
+    for case in cases.as_array().unwrap() {
+        for concatenate in [false, true] {
+            let name = case["name"].as_str().unwrap();
+            let mut input = if concatenate { bytes(STREAMS[0]) } else { Vec::new() };
+            input.extend(bytes(case["archive"].as_str().unwrap()));
+            let mut expected = if concatenate { PAYLOAD.to_vec() } else { Vec::new() };
+            expected.extend(bytes(case["stdout"].as_str().unwrap()));
+            let exit_code = case["exitCode"].as_i64().unwrap() as i32;
+            let fs = MemoryVfs::new();
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/input.xz", &input, &Default::default())).unwrap();
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/input", b"preserve", &Default::default())).unwrap();
+            let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            });
+            let result = shell.exec("xz -dc /input.xz").unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, exit_code, "{name}: {result:?}");
+            assert_eq!(stream_string_to_bytes(&result.stdout), expected, "{name}, concatenated={concatenate}");
+            assert_eq!(result.stderr, if exit_code == 0 { "" } else { "xz: invalid compressed data or codec memory limit exceeded\n" });
+            if exit_code != 0 {
+                let result = shell.exec("xz -df /input.xz").unwrap();
+                assert_eq!(result.exit_code, 1, "{name}");
+                assert!(result.stdout.is_empty());
+                assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/input", &Default::default())).unwrap(), b"preserve");
+            }
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/input.xz", &Default::default())).unwrap(), input);
+        }
+    }
+}

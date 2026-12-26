@@ -710,7 +710,7 @@ pub(super) fn open_record_input<'a>(
     record_reader(stream, budget, path, stat_first)
 }
 
-fn record_reader<'a>(
+pub(super) fn record_reader<'a>(
     mut stream: crate::vfs::fuse_runtime::FuseReadStream<'a>, budget: &'a ExecutionBudget,
     path: String, stat_first: bool,
 ) -> Result<crate::vfs::ChunkReader<'a>, String> {
@@ -729,7 +729,7 @@ fn record_reader<'a>(
         budget.check_cancelled()?;
         match stream.next() {
             Some(bytes) => {
-                let bytes = bytes.map_err(|error| stream_file_error(error, "readStream", &path))?;
+                let bytes = bytes.map_err(|error| stream_file_error(super::operand_read_error(budget, error), "readStream", &path))?;
                 available = available.checked_sub(bytes.len()).ok_or_else(|| {
                     budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit))
                 })?;

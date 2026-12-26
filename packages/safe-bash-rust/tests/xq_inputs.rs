@@ -175,3 +175,28 @@ fn xq_reports_open_errors_without_parsing_failed_operands() {
         );
     }
 }
+
+#[test]
+fn repeated_stdin_operands_do_not_create_empty_xml_documents() {
+    use safe_bash_rust::{BackendMode, ExecOptions};
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    for (path, bytes) in [(&b"/xml"[..], &b"<r>file</r>"[..]), (&b"/empty"[..], &b""[..])] {
+        run_fuse_future(write_fuse_file(fs.as_ref(), path, bytes, &Default::default())).unwrap();
+    }
+    let mut shell = Shell::new(fs, ShellOptions { mode: BackendMode::NativeOnly, ..Default::default() });
+    // Recorded published xq behavior: only an exhausted stdin is skipped;
+    // an initially empty stdin or a named empty document still reports an error.
+    for (command, input, status, output) in [
+        ("xq -c . - -", "<r>stdin</r>", 0, "{\"r\":\"stdin\"}\n"),
+        ("xq -sc . - -", "<r>stdin</r>", 0, "[{\"r\":\"stdin\"}]\n"),
+        ("xq -nc inputs - -", "<r>stdin</r>", 0, "{\"r\":\"stdin\"}\n"),
+        ("xq -c . - - /xml", "<r>stdin</r>", 0, "{\"r\":\"stdin\"}\n{\"r\":\"file\"}\n"),
+        ("xq -c . - - /empty", "<r>stdin</r>", 1, "{\"r\":\"stdin\"}\n"),
+        ("xq -c . - -", "", 1, ""),
+    ] {
+        let result = shell.exec_with_options(command, ExecOptions { stdin: Some(input.into()), ..Default::default() }).unwrap();
+        let error = if status == 0 { "" } else { "xq: Invalid XML: incomplete document\n" };
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (status, output, error), "{command}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

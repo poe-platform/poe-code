@@ -25,9 +25,9 @@
   ],
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.17",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
-    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.46",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.49",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.39",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "yaml": "^2.8.1"
   },
@@ -44,6 +44,6 @@
     "@poe-platform/safe-fs": "^1.0.43"
   },
   "devDependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
   }
 }

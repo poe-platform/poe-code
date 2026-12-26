@@ -15,6 +15,7 @@ pub(super) enum AxisTest<'s> {
     Namespace(&'s str),
     Node,
     Text,
+    Comment,
     Parent,
     This,
 }
@@ -208,7 +209,7 @@ fn query<'a>(
         b if start(b) => {
             let name = c.name()?;
             c.skip();
-            c.byte() == b'(' && !matches!(name, "text" | "node")
+            c.byte() == b'(' && !matches!(name, "text" | "node" | "comment")
         }
         _ => false,
     };
@@ -305,7 +306,7 @@ fn query<'a>(
                 };
                 c.skip();
                 if c.byte() == b'(' {
-                    if name != "node"
+                    if name != "node" && name != "comment"
                         && (name != "text" || matches!(axis, "attribute" | "namespace"))
                     {
                         return Err(c.error());
@@ -315,10 +316,10 @@ fn query<'a>(
                     if !c.take(b')') {
                         return Err(c.error());
                     }
-                    if name == "node" {
-                        AxisTest::Node
-                    } else {
-                        AxisTest::Text
+                    match name {
+                        "node" => AxisTest::Node,
+                        "comment" => AxisTest::Comment,
+                        _ => AxisTest::Text,
                     }
                 } else if axis == "attribute" {
                     AxisTest::Attribute(name)
@@ -488,11 +489,10 @@ fn expression<'a>(
             b'/' | b'@' | b'*' => true,
             b'.' => !s.as_bytes().get(c.i + 1).is_some_and(u8::is_ascii_digit),
             b if start(b) => {
-                c.name()?;
+                let name = c.name()?;
                 c.skip();
                 let path = c.byte() != b'('
-                    || s[begin..].starts_with("text")
-                    || s[begin..].starts_with("node");
+                    || matches!(name, "text" | "node" | "comment");
                 c.i = begin;
                 path
             }
@@ -544,7 +544,7 @@ fn expression<'a>(
                         let next = c.byte();
                         let previous = s.as_bytes()[where_ - 1];
                         if !matches!(previous, b'/' | b'|' | b':')
-                            && !matches!(next, b'/' | b'|' | b':')
+                            && !matches!(next, b'/' | b'|' | b':' | b'[')
                         {
                             c.i = where_;
                             break;

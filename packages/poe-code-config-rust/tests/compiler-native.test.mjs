@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileConfigSchemaFromSourceTexts as original} from '@poe-code/poe-code-config';
+import {tsImport} from 'tsx/esm/api';
 import {compileConfigSchemaFromSourceTexts as own} from '../dist/index.js';
+// Schema compilation is build-only and is not part of the published runtime.
+const {compileConfigSchemaFromSourceTexts: original, compileConfigSchemaFromEntrypoints: sdkEntrypoints} = await tsImport('../../poe-code-config/src/compile/schema-compiler.ts', import.meta.url);
 const prefix="import {defineScope as scope} from '@poe-code/poe-code-config/core'; ";
 const cases=[
  "export const x=scope('s',{a:{type:'string',default:'v',doc:'d'}});",
@@ -113,7 +115,6 @@ test('compiler accepts scopes declared with the additive runtime package',()=>{
 });
 test('entrypoint compiler reads the injected filesystem without writing files',async()=>{
  const {compileConfigSchemaFromEntrypoints:ownEntrypoints}=await import('../dist/index.js');
- const {compileConfigSchemaFromEntrypoints:sdkEntrypoints}=await import('@poe-code/poe-code-config');
  const {default:fs}=await import('node:fs'),{syncBuiltinESMExports}=await import('node:module');
  const files=new Map([['/root/index.ts',"export{a} from './a.js';"],['/root/a.ts',prefix+"export const a=scope('a',{x:{type:'string',default:'v',doc:'d'}});"]]);
  const read=fs.readFileSync,exists=fs.existsSync;let reads=0;

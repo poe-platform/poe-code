@@ -173,7 +173,7 @@ fn lutrgb_bounds_work_and_memory_and_preserves_cancelled_output() {
         ("val/2".to_string(), 1024, "memory budget"),
     ] {
         shell.set_limits(ShellLimits {
-            max_input_bytes: limit,
+            max_memory_bytes: limit,
             ..Default::default()
         });
         let result = shell.exec(&format!(

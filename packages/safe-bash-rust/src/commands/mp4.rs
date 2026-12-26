@@ -2256,7 +2256,7 @@ impl<'a> VideoDecoder<'a> {
                 let (desc, data) = packet(self.next);
                 if self.av1.as_ref().is_none_or(|(id, _)| *id != desc) {
                     self.av1 = None;
-                    self.av1 = Some((desc, av1::Decoder::new(self.limit.min(limit))?));
+                    self.av1 = Some((desc, av1::Decoder::new(working_limit)?));
                 }
                 self.remaining = self.remaining.checked_sub(data.len()).ok_or("AV1 decode work limit exceeded")?;
                 self.av1.as_mut().unwrap().1.decode(data)?;

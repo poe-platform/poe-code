@@ -7189,7 +7189,7 @@ pub(super) fn cmd_gzip(
             err_out(&format!("{invoked}: {display}: {msg}\n"), 2)
         } else if is_zstd {
             let msg = match error {
-                "Src size is incorrect" | "unexpected end of file" => {
+                "Src size is incorrect" => {
                     return err_out(&format!("{display} : Read error (39) : premature end \n"), 1);
                 }
                 "Unknown frame descriptor" => {
@@ -9167,7 +9167,8 @@ pub(super) fn cmd_zip(
             }
         }
     }
-    let unchanged = members.values().all(|(_, source, _)| source.is_none());
+    let unchanged = members.values().all(|(_, source, _)| source.is_none())
+        && (input.is_some() || includes.is_empty());
     if stdout_archive && unchanged {
         notices.push_str("\nzip error: Nothing to do! (-)\n");
         return err_out(&notices, 12);
@@ -9266,7 +9267,15 @@ pub(super) fn cmd_zip(
                 } else {
                     "updating: "
                 });
-                super::fs::write_display_name(&mut progress, zip_public_text(name), false);
+                for character in crate::vfs::host_text(zip_public_text(name)).chars() {
+                    if character >= '\u{a0}' {
+                        progress.push(character);
+                    } else {
+                        super::fs::write_display_name(
+                            &mut progress, character.encode_utf8(&mut [0; 4]), false,
+                        );
+                    }
+                }
                 if store_failed {
                     progress.push_str(if verbose && size != 0 { " \n" } else { "\n" });
                     return false;

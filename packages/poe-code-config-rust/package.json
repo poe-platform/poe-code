@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.15",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.45",
     "@poe-code/config-extends-rust": "*",
     "@poe-code/config-mutations-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
@@ -34,7 +34,7 @@
     "@poe-code/agent-defs-rust": "*",
     "toolcraft-template-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
   },
   "files": [
     "dist",

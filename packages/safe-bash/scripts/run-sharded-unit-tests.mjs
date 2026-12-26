@@ -244,8 +244,9 @@ export async function runSafeBashShardedUnitTests({
   const pending = shards.values();
   let stopped = false;
   const run = async () => {
+    let exitStatus = 0;
     for (const shard of pending) {
-      if (stopped) return 0;
+      if (stopped) break;
       if (store?.read(shard.key)?.success === true) {
         continue;
       }
@@ -273,8 +274,8 @@ export async function runSafeBashShardedUnitTests({
       if (result.error) throw result.error;
       const status = result.status ?? 1;
       if (status !== 0) {
-        stopped = true;
-        return status;
+        exitStatus ||= status;
+        continue;
       }
 
       if (store) {
@@ -288,7 +289,7 @@ export async function runSafeBashShardedUnitTests({
         });
       }
     }
-    return 0;
+    return exitStatus;
   };
   const results = await Promise.allSettled(Array.from({ length: Math.min(concurrency, shards.length) },
     () => run().catch(error => { stopped = true; throw error; })));

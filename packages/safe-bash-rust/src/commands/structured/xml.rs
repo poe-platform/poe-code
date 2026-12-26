@@ -29,81 +29,110 @@ pub(super) fn validate_utf8_declaration(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-enum Part<'a> { Element(&'a Element), Key(&'a str), Text(String), Punctuation(char) }
+enum Part<'a> {
+    Document(&'a [Node]),
+    Element(&'a Element),
+    Key(String),
+    Text(String),
+    Array(Vec<Part<'a>>),
+    Punctuation(char),
+}
 
 pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>) -> String {
-    let mut pending = Vec::new();
-    // A validated document has one root. Comments and instructions have no JSON value.
-    for node in nodes {
-        if let Node::Element(el) = node {
-            let array = force_list.contains(&el.tag);
-            if array { pending.push(Part::Punctuation(']')); }
-            pending.push(Part::Element(el));
-            if array { pending.push(Part::Punctuation('[')); }
-            pending.push(Part::Key(&el.tag));
-        }
-    }
-    let mut out = String::from("{");
-    render_json(pending, plus, force_list, &mut out);
-    out.push('}');
+    let mut out = String::new();
+    render_json(vec![Part::Document(nodes)], plus, force_list, &mut out);
     out
 }
 
 fn render_json(mut pending: Vec<Part<'_>>, plus: bool, force_list: &BTreeSet<String>, out: &mut String) {
     let quote = JsonStrings::JavaScript;
     while let Some(part) = pending.pop() {
-        let el = match part {
+        let (children, attrs, document) = match part {
             Part::Punctuation(c) => { out.push(c); continue; }
-            Part::Text(s) => { quote.quote(s.trim_matches(xml_json_space), out).unwrap(); continue; }
-            Part::Key(key) => { quote.quote(key, out).unwrap(); out.push(':'); continue; }
-            Part::Element(el) => el,
+            Part::Text(s) => { quote.quote(&s, out).unwrap(); continue; }
+            Part::Key(key) => { quote.quote(&key, out).unwrap(); out.push(':'); continue; }
+            Part::Array(values) => {
+                out.push('[');
+                pending.push(Part::Punctuation(']'));
+                for (i, value) in values.into_iter().enumerate().rev() {
+                    pending.push(value);
+                    if i != 0 { pending.push(Part::Punctuation(',')); }
+                }
+                continue;
+            }
+            Part::Document(nodes) => (nodes, &[][..], true),
+            Part::Element(el) => (el.children.as_slice(), el.attrs.as_slice(), false),
         };
         let mut text = String::new();
-        let mut groups: Vec<Vec<&Element>> = Vec::new();
+        let mut segments = Vec::new();
+        let mut groups: Vec<(&str, &str, Vec<Part<'_>>)> = Vec::new();
         let mut indices = HashMap::new();
-        for child in &el.children {
-            match child {
-                Node::Text(s, _) | Node::Cdata(s) => text.push_str(s),
-                Node::Element(child) => {
-                    let i = *indices.entry(&child.tag).or_insert_with(|| { groups.push(Vec::new()); groups.len() - 1 });
-                    groups[i].push(child);
+        for child in children {
+            let (prefix, name, value) = match child {
+                Node::Text(s, _) | Node::Cdata(s) => {
+                    if plus {
+                        let trimmed = s.trim_matches(xml_json_space);
+                        if !trimmed.is_empty() { segments.push(Part::Text(trimmed.to_owned())); }
+                    } else {
+                        text.push_str(s);
+                    }
+                    continue;
                 }
-                Node::Markup(_) => {}
-            }
+                Node::Element(child) => ("", child.tag.as_str(), Part::Element(child)),
+                Node::Markup(markup) if plus => {
+                    let Some(instruction) = markup.strip_prefix("<?").and_then(|s| s.strip_suffix("?>")) else { continue };
+                    // The parser uses one ASCII space between the target and
+                    // its data; Unicode whitespace can be part of either value.
+                    let (name, value) = instruction.split_once(' ').unwrap_or((instruction, ""));
+                    ("+p_", name, Part::Text(value.to_owned()))
+                }
+                Node::Markup(_) => continue,
+            };
+            let i = *indices.entry((prefix, name)).or_insert_with(|| {
+                groups.push((prefix, name, Vec::new()));
+                groups.len() - 1
+            });
+            groups[i].2.push(value);
         }
-        let trimmed = text.trim_matches(xml_json_space);
-        if el.attrs.is_empty() && groups.is_empty() {
-            if !plus && trimmed.is_empty() { out.push_str("null"); }
-            else { quote.quote(trimmed, out).unwrap(); }
+        if !plus {
+            let trimmed = text.trim_matches(xml_json_space);
+            if !trimmed.is_empty() { segments.push(Part::Text(trimmed.to_owned())); }
+        }
+        let content = match segments.len() {
+            0 => None,
+            1 => segments.pop(),
+            _ => Some(Part::Array(segments)),
+        };
+        if !document && attrs.is_empty() && groups.is_empty() {
+            if let Some(content) = content { pending.push(content); }
+            else { out.push_str("null"); }
             continue;
         }
+        let mut fields = Vec::new();
+        let mut content = content;
+        if plus && let Some(content) = content.take() {
+            fields.push(("+content".to_owned(), content));
+        }
+        for (key, value) in attrs {
+            fields.push((format!("{}{key}", if plus { "+@" } else { "@" }), Part::Text(value.clone())));
+        }
+        for (prefix, name, mut values) in groups {
+            let value = if values.len() == 1 && !force_list.contains(name) {
+                values.pop().unwrap()
+            } else {
+                Part::Array(values)
+            };
+            fields.push((format!("{prefix}{name}"), value));
+        }
+        if let Some(content) = content {
+            fields.push(("#text".to_owned(), content));
+        }
         out.push('{');
-        for (i, (key, val)) in el.attrs.iter().enumerate() {
-            if i != 0 { out.push(','); }
-            out.push_str(if plus { "\"+@" } else { "\"@" });
-            out.push_str(key); // XML names cannot contain JSON string delimiters.
-            out.push_str("\":");
-            quote.quote(val, out).unwrap();
-        }
         pending.push(Part::Punctuation('}'));
-        if !trimmed.is_empty() {
-            pending.push(Part::Text(text));
-            pending.push(Part::Key(if plus { "+content" } else { "#text" }));
-            pending.push(Part::Punctuation(','));
-        }
-        for (i, group) in groups.into_iter().enumerate().rev() {
-            let name = &group[0].tag;
-            if group.len() == 1 && !force_list.contains(name) { pending.push(Part::Element(group[0])); }
-            else {
-                pending.push(Part::Punctuation(']'));
-                for (j, child) in group.into_iter().enumerate().rev() {
-                    pending.push(Part::Element(child));
-                    if j != 0 { pending.push(Part::Punctuation(',')); }
-                }
-                pending.push(Part::Punctuation('['));
-            }
-            pending.push(Part::Key(name));
-            if i != 0 || !el.attrs.is_empty() { pending.push(Part::Punctuation(',')); }
+        for (i, (key, value)) in fields.into_iter().enumerate().rev() {
+            pending.push(value);
+            pending.push(Part::Key(key));
+            if i != 0 { pending.push(Part::Punctuation(',')); }
         }
     }
 }

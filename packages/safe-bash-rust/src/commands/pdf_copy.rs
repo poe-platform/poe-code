@@ -520,27 +520,32 @@ impl<'a> PageSource<'a> {
         show: Option<&str>,
         input: &str,
         verbose: bool,
-    ) -> Option<Option<String>> {
-        let mut seen = BTreeSet::new();
+        validate_tree: bool,
+        warnings: &mut String,
+    ) -> Option<Result<Option<String>, &'static str>> {
+        let mut highest = self.objects.xref.keys().map(|id| id.0).max().unwrap_or(0);
+        let mut diagnostics = Vec::new();
+        let files = self.qpdf_named_files(&mut BTreeMap::new(), &mut highest, input, show, validate_tree, &mut diagnostics)?;
+        for diagnostic in diagnostics { warnings.push_str(&diagnostic); }
         let mut listing = String::new();
-        for file in self.attachments(true, true, true)? {
-            if !self.objects.xref.contains_key(&file.stream) {
-                continue;
+        for (key, filespec) in files {
+            let spec = self.objects.resolve(&filespec)?;
+            let embedded = spec.get(b"EF").and_then(|value| self.objects.resolve(value));
+            let mut stream = None;
+            for name in [b"UF".as_slice(), b"F", b"Unix", b"DOS", b"Mac"] {
+                let Some(value) = embedded.as_ref().and_then(|ef| ef.get(name)) else { continue; };
+                let Some(id) = value.reference() else { continue; };
+                if !self.objects.xref.contains_key(&id) { continue; }
+                let (_, _, content) = self.objects.lookup_object(value)?;
+                if content.is_some() { stream = Some(id); break; }
             }
-            let (dict, mut cursor) = self.objects.object(file.stream)?;
-            if !matches!(dict, Value::Dict(_))
-                || !cursor.keyword(b"stream", &mut self.objects.remaining_bytes)?
-            {
-                continue;
-            }
-            if !seen.insert(file.key.clone()) {
-                continue;
-            }
+            let file = Attachment {key: super::pdf_string::decode(&key), filename: key, filespec, stream: stream.unwrap_or((0, 0))};
             if let Some(key) = show {
                 if key == file.key {
-                    return Some(Some(crate::vfs::bytes_to_stream_string(
-                        &self.objects.decoded_stream(file.stream)?,
-                    )));
+                    let Some(stream) = stream else { return Some(Err("operation for stream attempted on object of type null")); };
+                    return Some(Ok(Some(crate::vfs::bytes_to_stream_string(
+                        &self.objects.decoded_stream(stream)?,
+                    ))));
                 }
             } else {
                 use std::fmt::Write;
@@ -564,7 +569,7 @@ impl<'a> PageSource<'a> {
                 listing = format!("{input} has no embedded files\n");
             }
         }
-        Some(show.is_none().then_some(listing))
+        Some(Ok(show.is_none().then_some(listing)))
     }
 
     pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool,include_associated_files:bool,mut select:impl FnMut(usize, &str) -> bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {

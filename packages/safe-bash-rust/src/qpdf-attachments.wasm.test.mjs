@@ -6,7 +6,8 @@ import {createRustWasmBash} from "./index.js";
 
 const {cases} = JSON.parse(readFileSync(new URL("../tests/fixtures/attachment-inspection.json", import.meta.url), "utf8"));
 const fixtures = JSON.parse(readFileSync(new URL("../tests/fixtures/qpdf-attachment-parity.json", import.meta.url), "utf8"));
-for (const fixture of fixtures) test(`qpdf attachments match JavaScript: ${fixture.name}/${fixture.flags}`, async () => {
+// Recorded QPDF 12.4.3 reports for the unchanged inspection inputs.
+for (const fixture of fixtures) test(`qpdf attachments match native QPDF: ${fixture.name}/${fixture.flags}`, async () => {
   const bytes = Buffer.from(cases[fixture.name].pdf, "base64");
   const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
   try {
@@ -45,12 +46,13 @@ for (const reference of ["3", "9", "0"]) test(`qpdf ignores invalid duplicate at
   const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
   try {
     for (const [flags, status, stdout, stderr] of [
-      ["--list-attachments", 0, "alpha -> 8,0\n", ""],
-      ["--show-attachment=alpha", 0, "XYZ", ""],
+      ["--list-attachments", 3, "alpha -> 8,0\n", "qpdf: operation succeeded with warnings\n"],
+      ["--show-attachment=alpha", 3, "XYZ", "qpdf: operation succeeded with warnings\n"],
       ["--show-attachment=actual.bin", 2, "", "qpdf: attachment actual.bin not found\n"],
     ]) {
       const result = await bash.exec(`qpdf in.pdf ${flags}`);
-      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [status, stdout, stderr]);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [status, stdout,
+        "WARNING: in.pdf (Name/Number tree node (object 6)): attempting to repair after error: in.pdf (Name/Number tree node (object 6)): keys are not sorted in validate\n" + stderr]);
     }
     assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}

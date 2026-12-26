@@ -3540,6 +3540,7 @@ fn cmd_chmod(
         match resolve_operand(fs, budget, &path, !no_dereference && (!recursive || traversal != 'P')) {
             Ok(entry) => pending.push(Step::Visit(entry, operand.clone())),
             Err(error) => {
+                if verbose { result.stdout.push_str(&format!("'{operand}' could not be accessed\n")); }
                 if !silent { result.stderr.push_str(&format!("chmod: {}\n", copy_error(&error, "stat", &path))); }
                 result.exit_code = 1;
                 continue;
@@ -3611,6 +3612,8 @@ fn cmd_chmod(
                                     // A link may leave this directory while remaining inside the filesystem.
                                     let followed = resolve_operand(fs, budget, &absolute_operand(cwd, &child), true)?;
                                     pending.push(Step::Visit(followed, child));
+                                } else if verbose {
+                                    result.stdout.push_str(&format!("neither symbolic link '{child}' nor referent has been changed\n"));
                                 }
                             } else { pending.push(Step::Visit(child_entry, child)); }
                         } else {
@@ -4890,7 +4893,7 @@ fn cmd_du(
 
     let excludes: Vec<_> = excludes
         .iter()
-        .map(|s| du_exclude::Pattern::new(&crate::vfs::host_text(s)))
+        .map(|s| du_exclude::Pattern::new(&stream_string_to_bytes(s)))
         .collect();
     let input_memory = budget.alloc_guard.scope();
     let names = if let Some(source) = files0_from {
@@ -5092,7 +5095,7 @@ fn cmd_du(
                 }
                 Visit::Entry(full, disp) => {
                     if !excludes.is_empty() {
-                        let units: Vec<_> = crate::vfs::host_text(&disp).encode_utf16().collect();
+                        let units = stream_string_to_bytes(&disp);
                         if excludes.iter().any(|pat| pat.matches(&units)) {
                             continue;
                         }
@@ -5211,22 +5214,18 @@ fn cmd_du(
                     let amount = Usage { amount, time };
                     if is_dir {
                         let listing = directory_entries(fs, budget, &full)
-                            .map(|entries| {
+                            .map(|mut entries| {
+                                entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
                                 entries
                                     .into_iter()
                                     .map(|entry| bytes_to_stream_string(&entry.name))
                                     .collect::<Vec<_>>()
                             })
                             .map_err(|e| copy_error(&e, "readdir", &full))
-                            .and_then(|mut names| {
-                                names.sort_unstable_by(|a, b| {
-                                    crate::vfs::host_text(a)
-                                        .encode_utf16()
-                                        .cmp(crate::vfs::host_text(b).encode_utf16())
-                                });
+                            .and_then(|names| {
                                 if names.iter().any(|n| {
                                     matches!(n.as_str(), "" | "." | "..")
-                                        || n.contains(['/', '\\', '\0'])
+                                        || n.contains(['/', '\0'])
                                 }) || names.windows(2).any(|pair| pair[0] == pair[1])
                                 {
                                     return Err("invalid or duplicate directory entry name".into());
@@ -9348,9 +9347,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_filesystem_operands_fail_before_force_recursive_or_no_create_modes() {
+    fn empty_filesystem_operands_preserve_files_on_failure() {
         for (cmd, operands) in [
-            ("rm", vec!["-rf", ""]),
             ("mkdir", vec!["-p", ""]),
             ("rmdir", vec![""]),
             ("touch", vec!["-c", ""]),

@@ -28,7 +28,7 @@ From a repository checkout with its dependencies and engine artifacts available:
 npm run dev --workspace packages/safe-bash-playground
 ```
 
-Open the local URL printed by Vite, normally `http://127.0.0.1:5173/`. Enter `help` to explore the current command set. The production site is static and loads no engine or UI library from a runtime CDN.
+Open the local URL printed by Vite, normally `http://127.0.0.1:5173/`. Enter `help` to explore the current command set. The production site is static and loads no engine or UI library from a runtime CDN. On first use, it reloads once to enable the browser isolation needed by its WebAssembly commands; all runtime assets come from the same site.
 
 ## Behavior and limits
 

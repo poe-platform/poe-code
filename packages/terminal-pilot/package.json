@@ -56,7 +56,7 @@
     "headless"
   ],
   "dependencies": {
-    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.14",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.40",
     "@resvg/resvg-js": "^2.6.2",
     "commander": "^13.1.0",
     "fast-string-width": "^3.0.2",
@@ -94,7 +94,7 @@
   ],
   "optionalDependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.42",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",

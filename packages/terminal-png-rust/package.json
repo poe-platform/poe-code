@@ -31,7 +31,7 @@
     "vitest": "4.1.11",
     "jetbrains-mono": "1.0.6",
     "@resvg/resvg-js": "2.6.2",
-    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.47",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
   },
   "files": [

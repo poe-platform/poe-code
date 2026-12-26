@@ -192,7 +192,7 @@ fn supported_locations_and_their_af_aliases_share_the_filtered_inventory() {
 }
 
 #[test]
-fn other_attachment_callers_retain_associated_files() {
+fn attachment_callers_preserve_their_associated_file_policies() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let fuse = fs.fuse();
     run_fuse_future(write_fuse_file(
@@ -209,7 +209,8 @@ fn other_attachment_callers_retain_associated_files() {
             result.stdout.as_str(),
             result.stderr.as_str()
         ),
-        (0, "AFONLY", "")
+        // QPDF 12.4.3 selects embedded-file name-tree keys, excluding catalog /AF.
+        (2, "", "qpdf: attachment af.bin not found\n")
     );
     let result = shell.exec("pdftk /in.pdf unpack_files output /").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");

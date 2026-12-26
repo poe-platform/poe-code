@@ -28,13 +28,13 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.16",
-    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.13",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.15",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.49",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.39",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.45",
     "github-review": "*",
     "toolcraft": "*",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "yaml": "^2.8.2",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.914.tgz"
   }
 }

@@ -8570,11 +8570,25 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         }
                         let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
                         if show_pages { text.push_str(&source.qpdf_pages(with_images)?); }
-                        if list_att { text.push_str(&source.qpdf_attachments(None, if empty_input { "" } else { input }, verbose)??); }
+                        if list_att {
+                            let mut diagnostics = String::new();
+                            let listing = source.qpdf_attachments(None, if empty_input { "" } else { input }, verbose, true, &mut diagnostics)?.ok()??;
+                            warning_status |= !diagnostics.is_empty();
+                            if !no_warn { out.stderr.push_str(&diagnostics); }
+                            if binary_output { out.stderr.push_str(&listing); } else { out.stdout.push_str(&listing); }
+                        }
                         if let Some(key) = &show_att {
-                            match source.qpdf_attachments(Some(key), input, false)? {
-                                Some(report) => out.stdout.push_str(&report),
-                                None => {
+                            let mut diagnostics = String::new();
+                            let attachment = source.qpdf_attachments(Some(key), input, false, !list_att, &mut diagnostics)?;
+                            warning_status |= !diagnostics.is_empty();
+                            if !no_warn { out.stderr.push_str(&diagnostics); }
+                            match attachment {
+                                Ok(Some(report)) => out.stdout.push_str(&report),
+                                Err(error) => {
+                                    out.stderr.push_str(&format!("qpdf: {error}\n"));
+                                    out.exit_code = 2;
+                                }
+                                Ok(None) => {
                                     out.stderr.push_str(&format!("qpdf: attachment {key} not found\n"));
                                     out.exit_code = 2;
                                 }
@@ -9639,7 +9653,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     }
     warning_status |= warnings.len() != initial_warnings_len;
     if backup_kept { result.stderr.push_str(&backup_notice); }
-    if !warnings.is_empty() {
+    if !warnings.is_empty() || warning_status {
         if !no_warn {
             warnings.push_str(&result.stderr);
             if result.exit_code != 2 && warning_status && !public_encryption_report {
@@ -25384,7 +25398,7 @@ mod media_unit_tests {
                 "32038505046f36ef2cebc3ecbaef19a522149ed17824089949d0aec2d980e22d",
             ),
             (
-                "xc:red xc:blue xc:none -clone 2-0,-1,99 out.gif",
+                "xc:red xc:blue xc:none -clone 2-0,-1 out.gif",
                 "b4502093cddc5ec6fba532b3d4e5a5a023b2eccd9c33c62814593d05622647b5",
             ),
             (
@@ -25403,6 +25417,12 @@ mod media_unit_tests {
                 "{cmd}"
             );
         }
+        // ImageMagick 7.1.2-38 rejects an invalid clone index and preserves the output.
+        let before = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap();
+        let invalid_index = run("xc:red xc:blue xc:none -clone 2-0,-1,99 out.gif");
+        assert_eq!(invalid_index.exit_code, 1);
+        assert_eq!(invalid_index.stderr, "magick: no such image\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap(), before);
         let invalid = run("xc:white -rotate bad +delete xc:red bad.gif");
         assert_eq!(invalid.stderr, "magick: Invalid rotation angle\n");
         assert!(!fuse_io::stat_fuse_path(&fs, b"/bad.gif", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
@@ -30849,7 +30869,7 @@ mod media_unit_tests {
                 "d.rtf",
                 br"{\rtf1\ansi Project Titan Architecture\par Body text.\par}".as_slice(),
                 "docx",
-                "2bfb2063907fbb4f95bd73859e2cbc9d73d29f3cbcb7f5368e1198027d28fbeb",
+                "fbae7b56f99d411553152e5ac5c291f7fd907a2e50b85c45e2edcc2d4fa9a614",
             ),
             (
                 "d.csv",

@@ -106,7 +106,7 @@ test("HTML URL scanning retains method receivers and character coercion order",(
   function run(render){
     const trace=[];
     const ch={charCodeAt(index){trace.push(["code",index,this===ch]);return {valueOf(){trace.push("numeric");return 104;}};},[Symbol.toPrimitive](hint){trace.push(["coerce",hint]);return "h";}};
-    const trimmed={*[Symbol.iterator](){trace.push("iterate");try{yield ch;yield ":";}finally{trace.push("closed");}},length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
+    const trimmed={*[Symbol.iterator](){trace.push(["iterate",this===trimmed]);try{yield ch;yield ":";}finally{trace.push("closed");}},length:2,0:ch,1:":",startsWith(prefix){trace.push(["prefix",prefix,this===trimmed]);return false;}};
     const url={trim(){trace.push(["trim",this===url]);return trimmed;}};
     return [render({type:"image",url,alt:"alt"}),trace];
   }
@@ -140,5 +140,22 @@ test("HTML URL controls remain rejected after a path or query prefix",()=>{
   for(const url of ["https://example.com/a\tb","../a\0b","?query=a\nb","#a\rb"]){
     assert.equal(native.renderHtml({type:"link",url,children:[text("link")]}),"<a>link</a>");
     assert.equal(native.renderHtml({type:"image",url,alt:"image"}),'<img alt="image">');
+  }
+});
+
+test("HTML URL control checks close iterators on rejection and thrown character access",()=>{
+  for(const fail of [false,true]){
+    const trace=[],thrown={};
+    const trimmed=new String("https://example.com");
+    trimmed[Symbol.iterator]=function*(){
+      try{
+        yield {charCodeAt(index){trace.push(index);if(fail)throw thrown;return 9;}};
+        trace.push("unexpected continuation");
+      }finally{trace.push("closed");}
+    };
+    const node={type:"image",url:{trim:()=>trimmed},alt:"alt"};
+    if(fail)assert.throws(()=>native.renderHtml(node),error=>error===thrown);
+    else assert.equal(native.renderHtml(node),'<img alt="alt">');
+    assert.deepEqual(trace,[0,"closed"]);
   }
 });

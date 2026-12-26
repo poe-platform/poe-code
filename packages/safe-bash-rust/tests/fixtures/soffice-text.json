@@ -1,5 +1,5 @@
 {
-  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs.",
+  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs. DOCX whitespace snapshots encode tabs and line breaks as w:tab/w:br and preserve edge spaces; native LibreOffice controls are recorded in soffice_rtf_tabs.rs and soffice_html_line_breaks.rs. All other archive members and XML bytes are unchanged. The lists.html DOCX snapshot retains editable nested bullets, verified against recorded LibreOffice numbering in soffice_html_bullets.rs. DOCX snapshots include the relationship namespace introduced by hyperlink support; every other archive member and document byte is retained. The lists.html snapshot also retains editable ordered numbering qualified by soffice_html_numbering.rs.",
   "cases": [
     {
       "name": "breaks.html-cat",
@@ -79,7 +79,7 @@
       "stdout": "convert /breaks.html -> /converted/breaks.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/breaks.docx",
-      "sha256": "1c540f6e7fcc0309fb302858db335b8c850007ed6c2716c97e6a2f05c2eee385"
+      "sha256": "294a8ece2c4ea0a6605f7d5f33cde0c036250f2bd7bd3462012c85ceeb4238ac"
     },
     {
       "name": "breaks.html-pdf",
@@ -210,7 +210,7 @@
       "stdout": "convert /paragraphs.htm -> /converted/paragraphs.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/paragraphs.docx",
-      "sha256": "d34416968e57019868aff67659895ee7b2e212345ed593207533eff3507c5773"
+      "sha256": "5c6ee89474b469c2d2aa368cf05d4eca8fd6d9a98e8e1c3eab85725517e0c072"
     },
     {
       "name": "paragraphs.htm-pdf",
@@ -341,7 +341,7 @@
       "stdout": "convert /pre.html -> /converted/pre.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/pre.docx",
-      "sha256": "f846dfdb2d47586db4f000b5bffc98ee8ae1070fd28c051b1532a34a55c9f877"
+      "sha256": "0b3df7ca97d3ce79ebdafc041f85e0ce2f029a328cb1e8e9006807827a6f01a5"
     },
     {
       "name": "pre.html-pdf",
@@ -472,7 +472,7 @@
       "stdout": "convert /lists.html -> /converted/lists.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/lists.docx",
-      "sha256": "0537a1efcc43c8ba087d66044a5236587649c260e5dd2ffc80d423721d1ab9bd"
+      "sha256": "8edd861eaff97ca2054078e2367b4582fae43e2563d63fafa1714ae332ad6a5c"
     },
     {
       "name": "lists.html-pdf",
@@ -603,7 +603,7 @@
       "stdout": "convert /table.html -> /converted/table.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/table.docx",
-      "sha256": "6e78d4fe8fcc4ca0425920320d02ffa26c514625669bbad5d61ee1f15202a535"
+      "sha256": "885952aa894f1688dcc422297e695b125feadb9b95e3dd4025ec3b9f05e1567c"
     },
     {
       "name": "table.html-pdf",
@@ -734,7 +734,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.docx",
-      "sha256": "070022e665e49289ff3b0b7c042f534735d6b4e95eee95f3e60c440dc7207c85"
+      "sha256": "a5305007552e4f6db5cc15389b2dedb747688651e4896f8e9c5d3b6b7d81ac0f"
     },
     {
       "name": "unicode.html-pdf",
@@ -865,7 +865,7 @@
       "stdout": "convert /empty.html -> /converted/empty.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/empty.docx",
-      "sha256": "fdd5f70f198999c7c60ee414ed1610b2aea711cd0507b8f13b84a71967e759bb"
+      "sha256": "e775e907c7703be84bff94a79b06f6916b3ea2764bc720608ecbc520367b0c59"
     },
     {
       "name": "empty.html-pdf",
@@ -996,7 +996,7 @@
       "stdout": "convert /crlf.html -> /converted/crlf.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/crlf.docx",
-      "sha256": "b70ea0fd7e2abc716bd385f285fe27dabc981a88df6844c599ac005420ad398b"
+      "sha256": "5f274e44ccf5b0b49a566e56c34e836322752f6d95d0da3a7854587c9b1c0c35"
     },
     {
       "name": "crlf.html-pdf",
@@ -1127,7 +1127,7 @@
       "stdout": "convert /wrap.html -> /converted/wrap.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/wrap.docx",
-      "sha256": "8dcffda9a48be4a19ead135e1b5010a7c68d11064e83a1db24bec947a9f156e3"
+      "sha256": "757701399705965747570b1a13d0ac22467c31a568402417672967af227fdc6c"
     },
     {
       "name": "wrap.html-pdf",
@@ -1258,7 +1258,7 @@
       "stdout": "convert /bom.html -> /converted/bom.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/bom.docx",
-      "sha256": "ce25439602af3b38d55b44ed92eadfce68b1248285aae8423bbd5ffe691f3ec1"
+      "sha256": "4d186b19890fc91e0ab7d095bfb48b0a2695170343fd0e718410b3cb675c5ee8"
     },
     {
       "name": "bom.html-pdf",
@@ -1389,7 +1389,7 @@
       "stdout": "convert /body-title.html -> /converted/body-title.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/body-title.docx",
-      "sha256": "f20af045c8ff1a2b2e5422a356ea6deb24c85bb4ff2663034fddabbaf74e36c2"
+      "sha256": "9a0825667dbfa565e9357cc98d1a909ea3e44221a5ba9beb117eb4f0d31d79ce"
     },
     {
       "name": "body-title.html-pdf",
@@ -2149,7 +2149,7 @@
       "stdout": "convert /fallback.tsv -> /converted/fallback.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/fallback.docx",
-      "sha256": "fd83e76a1d79384aac9b43cec07d6109088baf64e07bd137e94c393675ae6e14"
+      "sha256": "d7e280f5a2f6d1a03bd37a6b515ad69df3995665c36f36293bf0307e253ae637"
     },
     {
       "name": "fallback.tsv-html",
@@ -2183,7 +2183,7 @@
       "stdout": "convert /unclosed.tsv -> /converted/unclosed.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/unclosed.docx",
-      "sha256": "428bf42246b3e5717c3c67e9514feb885ed8163a281809678fc7352d8b1b86ad"
+      "sha256": "2614efe2ba212f66ca7ba16b36db7d856c798637d5e094e86626067b15389952"
     },
     {
       "name": "unclosed.tsv-html",
@@ -2217,7 +2217,7 @@
       "stdout": "convert /spacing.txt -> /converted/spacing.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/spacing.docx",
-      "sha256": "26d389943c0f63543c3e5936610c05cd94dc9094bc8abe8f9e22bf6f0ed57824"
+      "sha256": "57a58163f1d4cc671a5396631e1d72c3a1f1781174458b6fa45efe18a147d893"
     },
     {
       "name": "spacing.txt-html",
@@ -2251,7 +2251,7 @@
       "stdout": "convert /unterminated.txt -> /converted/unterminated.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/unterminated.docx",
-      "sha256": "5cdc7c5f954e68dc6d9a0afcca8eae41dfa703c7889acefe4a652200d2d6560e"
+      "sha256": "65eb9adb93454c62f0ffd531f5998408e1cefa4d42008a19d83b10c01c3bcc15"
     },
     {
       "name": "unterminated.txt-html",
@@ -2285,7 +2285,7 @@
       "stdout": "convert /raw.dat -> /converted/raw.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/raw.docx",
-      "sha256": "afe1fd0bdae164c482cca48edef4045565621076b57ca906f7b3669d8165103e"
+      "sha256": "83f991984a368a97dea52d687ecf45f1f40f24cca88e5cdd68c3ade01e6340d5"
     },
     {
       "name": "raw.dat-html",
@@ -2319,7 +2319,7 @@
       "stdout": "convert /extensionless -> /converted/extensionless.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/extensionless.docx",
-      "sha256": "e539bbc14c5ed0a12ab3ea0222004af907bb7b69552f99dc507c71d5eefcfeb2"
+      "sha256": "0227081a532f8c7a5c5fdbae13d644f75ddff337cb16f114e3d32da874a5d9ae"
     },
     {
       "name": "extensionless-html",
@@ -2353,7 +2353,7 @@
       "stdout": "convert /empty.tsv -> /converted/empty.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/empty.docx",
-      "sha256": "fdd5f70f198999c7c60ee414ed1610b2aea711cd0507b8f13b84a71967e759bb"
+      "sha256": "e775e907c7703be84bff94a79b06f6916b3ea2764bc720608ecbc520367b0c59"
     },
     {
       "name": "empty.tsv-html",
@@ -2387,7 +2387,7 @@
       "stdout": "convert /bom.tsv -> /converted/bom.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/bom.docx",
-      "sha256": "63bbc29f571905d7ccc9f47791ce835ae8de1b1d78af3a676a1a08a1eb3eaa6b"
+      "sha256": "b145c6133b4f88d15150ded3979a50c0dd5494868eb290bc0a706866bc55ebdc"
     },
     {
       "name": "bom.tsv-html",
@@ -2421,7 +2421,7 @@
       "stdout": "convert /control.md -> /converted/control.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/control.docx",
-      "sha256": "77831d8047680e0c6fcf0b391f08c26822603b9de3ddb705eec6d95ee3404f64"
+      "sha256": "57714ec61181db2aaa59e8fc3243ca96bc7f54f642892964869ea63a5cc12f58"
     },
     {
       "name": "control.md-html",
@@ -2455,7 +2455,7 @@
       "stdout": "convert /control.html -> /converted/control.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/control.docx",
-      "sha256": "27f7ada7235edab43398c6de0586b200669ead721f823445c13687f97c1804d8"
+      "sha256": "b5243b9e2380601008758e9d5e8916094eb7c361114e4a6428b05d4814336e0b"
     },
     {
       "name": "control.html-html",
@@ -2489,7 +2489,7 @@
       "stdout": "convert /control.csv -> /converted/control.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/control.docx",
-      "sha256": "956bccf5307259776ad9bacaf2a1357a35bda8f91636810d3713bdf8a95c4823"
+      "sha256": "16d93ae9a510d341b0dc74bfe90b5ee6fddbea443e82494f1a9878bfe0d6fe18"
     },
     {
       "name": "control.csv-html",

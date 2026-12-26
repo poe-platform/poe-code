@@ -359,8 +359,14 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
     if let Some(inner) = s.strip_prefix('-') {
         return visit_jq(inner, input, vars, &mut |v| match v {
             JVal::Number(n, text) => {
+                let mut value = -n;
                 let text = if let Some(super::NumberText::Literal(text)) = text.as_deref() {
-                    let unsigned = text.strip_prefix('-');
+                    let zero = text.split(['e', 'E']).next().unwrap().bytes()
+                        .all(|byte| matches!(byte, b'-' | b'0' | b'.'));
+                    if zero {
+                        value = 0.0;
+                    }
+                    let unsigned = text.strip_prefix('-').or(zero.then_some(text.as_ref()));
                     let length = unsigned.map_or(text.len() + 1, str::len);
                     if length > vars.max_value_bytes {
                         return Err(JqFault::Limit("maxValueBytes"));
@@ -370,7 +376,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 } else {
                     None
                 };
-                emit(JVal::Number(-n, text))
+                emit(JVal::Number(value, text))
             }
             _ => Err(format!("{} cannot be negated", describe(&v)).into()),
         });
@@ -1310,7 +1316,7 @@ fn regex_results(
         }
         return Ok(Continue(()));
     }
-    let rx = super::ZeroRegex::jq(pat, flags, name)?;
+    let rx = super::ZeroRegex::jq(pat, flags)?;
     if name == "test" {
         return emit(JVal::Bool(rx.is_match(text)));
     }

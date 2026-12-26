@@ -12,7 +12,7 @@ test("Rust base encoding wrap widths match native", async () => {
         for (const args of [["-w", item.value], [`-w${item.value}`], [`--wrap=${item.value}`]]) {
           const script = `printf abcd | ${command} ` + args.map(arg => `'${arg}'`).join(" ");
           const result = await shell.exec(script);
-          assert.deepEqual([result.exitCode, result.stdout], [item.exitCode === 0 ? 0 : command.startsWith("basenc") ? 1 : 2, item.outputs[encoding] ?? ""], script);
+          assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.outputs[encoding] ?? ""], script);
           assert.equal(result.stderr.length > 0, item.exitCode !== 0, script);
         }
       }

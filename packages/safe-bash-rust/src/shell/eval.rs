@@ -9931,14 +9931,15 @@ impl<'a> EvalState<'a> {
                     self.swap_saved_binding(&name, frame);
                 }
                 if cmd == "local" && op == "-" {
-                    // Each local - replaces the state restored on function return,
+                    // Bash 5.3 restores the first local - snapshot in this function,
                     // including options held in dedicated state fields.
                     for option in SET_OPTIONS.iter().copied().chain(["xtrace"]) {
                         let enabled = self.get_shopt_enabled(option, true);
                         self.local_scopes
                             .last_mut()
                             .unwrap()
-                            .insert(format!("\0set_{option}"), Some(if enabled { "1" } else { "0" }.to_string()));
+                            .entry(format!("\0set_{option}"))
+                            .or_insert_with(|| Some(if enabled { "1" } else { "0" }.to_string()));
                     }
                     continue;
                 }
@@ -18898,11 +18899,11 @@ mod tests {
     }
 
     #[test]
-    fn repeated_local_dash_replaces_the_saved_option_state() {
+    fn repeated_local_dash_preserves_the_first_saved_option_state() {
         let (mut shell, _) = crate::shell::Shell::with_memory_fs();
         let result = shell.exec("set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; [[ -o nounset ]] && echo restored; [[ -o noglob ]] || echo glob").unwrap();
         assert_eq!(result.exit_code, 0);
-        assert_eq!(result.stdout, "outer\nglob\nrestored\nglob\n");
+        assert_eq!(result.stdout, "outer\nglob\nglob\n");
         assert_eq!(result.stderr, "");
     }
 
@@ -19949,27 +19950,27 @@ hash -l
             (
                 "{ file -b /small; head -c1; } </big",
                 0,
-                "ASCII text\na",
+                "ASCII text, with no line terminators\na",
                 "",
             ),
             (
                 "{ file -b - -; head -c1; } </small",
                 0,
-                "ASCII text\nempty\n",
+                "ASCII text, with no line terminators\nempty\n",
                 "",
             ),
-            ("{ file -bf -; head -c1; } </names", 0, "ASCII text\n", ""),
+            ("{ file -bf -; head -c1; } </names", 0, "ASCII text, with no line terminators\n", ""),
             (
                 "file -b - /small - </big",
                 1,
-                "ASCII text\nempty\n",
+                "ASCII text, with no line terminators\nempty\n",
                 "file: -: EFBIG: file too large, read '/big'\n",
             ),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
             for (name, data) in [
                 ("/big", "abcdefghijklmnop"),
-                ("/small", "x"),
+                ("/small", "hello"),
                 ("/names", "/small\n"),
             ] {
                 seed_file(&fs, name, data.as_bytes()).unwrap();

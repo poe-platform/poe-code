@@ -3739,7 +3739,7 @@ fn try_eval_jq_builtin(
                                     format!("{flags}g is not a valid modifier string").into()
                                 );
                             }
-                            let rx = ZeroRegex::jq(&pat, &flags, fname)?;
+                            let rx = ZeroRegex::jq(&pat, &flags)?;
                             let global = fname == "gsub" || flags.contains('g');
                             let mut results = vec![String::new()];
                             let mut copied = 0;
@@ -4439,7 +4439,7 @@ fn eval_jq_splits_regex(
     vars: &JqScope<'_>,
 ) -> Result<Vec<JVal>, JqFault> {
     let (pat, flags) = parse_jq_regex_args(arg_expr, input, vars)?;
-    let rx = ZeroRegex::jq(&pat, &flags, "splits")?;
+    let rx = ZeroRegex::jq(&pat, &flags)?;
     let mut parts = Vec::new();
     let mut last = 0usize;
     for (ms, me) in rx.find_all(s) {
@@ -20130,6 +20130,9 @@ async fn eval_xpath_path_ctx(
                             AxisTest::Text => {
                                 matches!(item, XPathItem::Text(_) | XPathItem::Cdata(_))
                             }
+                            AxisTest::Comment => {
+                                matches!(item, XPathItem::Markup(markup) if markup.starts_with("<!--"))
+                            }
                             _ => {
                                 if !matches!(
                                     (&step.test, item),
@@ -28692,7 +28695,7 @@ fn exec_sql_update(
                 )?;
             }
             if !target.is_rtree { apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?; }
-            sqlite_rtree::normalize(&target, &mut new_r, &tname, tables.budget)?;
+            sqlite_rtree::normalize(&target, &mut new_r[..t_cols.len()], &tname, tables.budget)?;
             updated_pairs.push((r_idx, old_r, new_r));
         }
     }

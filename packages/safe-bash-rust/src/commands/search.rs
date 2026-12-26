@@ -1032,6 +1032,7 @@ pub struct ZeroRegex {
     ignore_case: bool,
     word_regexp: bool,
     unicode_word_regexp: bool,
+    match_invalid_utf8: bool,
     anchored: bool,
     search: RxSearch,
 }
@@ -1204,17 +1205,21 @@ impl ZeroRegex {
         rx
     }
 
-    pub(super) fn jq(pattern: &str, flags: &str, filter: &str) -> Result<Self, String> {
+    pub(super) fn jq(pattern: &str, flags: &str) -> Result<Self, String> {
         let branches = parse_rx_branches(pattern, false, RxDialect::Jq(flags)).map_err(|err| {
             let message = match err.message.as_str() {
                 "unterminated bracket expression" => "premature end of char-class",
                 "unmatched '(' in regular expression" => "end pattern with unmatched parenthesis",
+                "unmatched ')' in regular expression" => "unmatched close parenthesis",
                 "unterminated inline regular expression flags" => "end pattern in group",
                 "unsupported jq regular expression group" => "undefined group option",
-                "quantifier without an expression" if filter != "capture" => {
+                "quantifier without an expression" => {
                     "target of repeat operator is not specified"
                 }
-                "reversed character range" if filter != "capture" => "empty range in char class",
+                "reversed character range" => "empty range in char class",
+                "trailing backslash in regular expression" => "end pattern at escape",
+                "character class cannot be a range endpoint" => "char-class value at end of range",
+                message if message.starts_with("unsupported character class '") => "invalid POSIX bracket type",
                 other => other,
             };
             format!("Regex failure: {message}")
@@ -1226,6 +1231,7 @@ impl ZeroRegex {
             RxSearch::First
         };
         rx.branches[0].nonempty = flags.contains('n');
+        rx.branches[0].reject_open_backrefs = true;
         Ok(rx)
     }
 
@@ -1437,6 +1443,7 @@ impl ZeroRegex {
             ignore_case,
             word_regexp,
             unicode_word_regexp: false,
+            match_invalid_utf8: false,
             anchored,
             search: RxSearch::Longest,
         }
@@ -1548,7 +1555,13 @@ impl ZeroRegex {
         } else {
             (self.literal.as_deref(), text)
         };
-        let literal = literal.filter(|_| !self.unicode_word_regexp || text.is_ascii());
+        // Text-mode matching decodes invalid bytes as U+FFFD. A raw byte
+        // literal search cannot find those replacement characters.
+        let literal = literal.filter(|_| {
+            (!self.unicode_word_regexp || text.is_ascii())
+                && !(matches!(self.search, RxSearch::Rg { binary_text: true, .. })
+                    && std::str::from_utf8(text).is_err())
+        });
         if self.word_regexp
             && let Some(literal) = literal
         {
@@ -1700,7 +1713,7 @@ impl ZeroRegex {
                 hay.extend(chunk.valid().char_indices().map(|(i, c)| (offset + i, c)));
                 offset += chunk.valid().len();
                 for _ in chunk.invalid() {
-                    if !matches!(
+                    if !self.match_invalid_utf8 && !matches!(
                         self.search,
                         RxSearch::Rg {
                             binary_text: true,
@@ -2247,6 +2260,7 @@ struct RxFlags {
 
 enum RxDialect<'a> {
     Auto,
+    Tar,
     Sed { ignore_case: bool, multiline: Option<char>, bytewise: bool },
     Csplit { bytewise: bool },
     SedExtended { ignore_case: bool },
@@ -2599,7 +2613,7 @@ fn parse_rx_branches(
         groups: Vec::new(),
     };
     let normalized;
-    let source = if matches!(dialect, RxDialect::Auto | RxDialect::Sed { .. }) {
+    let source = if matches!(dialect, RxDialect::Auto | RxDialect::Tar | RxDialect::Sed { .. }) {
         normalized = normalize_bre_escapes(pat);
         &normalized
     } else {
@@ -2884,7 +2898,9 @@ fn parse_rx_branches(
                                 return Err("unsupported ERE backreference".into());
                             }
                             let slot = (d as u8 - b'1') as usize;
-                            if (strict_ere || grep) && !closed[slot] {
+                            if jq {
+                                numeric_ref((slot + 1) as f64);
+                            } else if (strict_ere || grep) && !closed[slot] {
                                 return Err(
                                     "pattern references an undefined or open capture group".into(),
                                 );
@@ -2940,6 +2956,12 @@ fn parse_rx_branches(
                 return Err(format!("invalid ERE: unexpected quantifier '{c}'").into());
             }
             '\\' if strict_ere => return Err("trailing backslash in regular expression".into()),
+            c @ ('{' | '}') if jq && (c == '}' || parse_quantifier(&chars[idx..]).is_none_or(|(_, _, used)| {
+                chars[idx + 1..idx + used - 1].iter().any(|c| !c.is_ascii_digit() && *c != ',')
+            })) => {
+                idx += 1;
+                RxAtom::Char(c)
+            }
             c @ ('{' | '}')
                 if yq && (c == '}' || parse_yq_quantifier(&chars[idx..], re2)?.is_none()) =>
             {
@@ -2991,7 +3013,7 @@ fn parse_rx_branches(
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
-                    if (sed_command || matches!(dialect, RxDialect::Csplit { .. }))
+                    if (sed_command || matches!(dialect, RxDialect::Tar | RxDialect::Csplit { .. }))
                         && c == '['
                         && matches!(chars.get(*idx), Some('.' | '='))
                     {
@@ -3091,7 +3113,7 @@ fn parse_rx_branches(
                             continue;
                         } else if rg {
                             return Err("invalid ERE: unclosed character class".into());
-                        } else if strict_ere {
+                        } else if strict_ere && !jq {
                             return Err("unsupported character class ''".into());
                         }
                     }
@@ -3104,6 +3126,7 @@ fn parse_rx_branches(
                         .into());
                     }
                     if strict_ere
+                        && !jq
                         && !matches!(dialect, RxDialect::Csplit { .. })
                         && matches!(&chars[idx..], ['[', '.' | '=', ..])
                     {
@@ -3137,6 +3160,7 @@ fn parse_rx_branches(
                             return Err("invalid ERE character range".into());
                         }
                         if strict_ere
+                            && !jq
                             && chars.get(idx) == Some(&'-')
                             && chars.get(idx + 1) != Some(&']')
                         {
@@ -3445,6 +3469,9 @@ fn parse_rx_branches(
                     {
                         let start = if tail[1] == 'P' { 3 } else { 2 };
                         let name = &tail[start..end];
+                        if jq && name.is_empty() {
+                            return Err("group name is empty".into());
+                        }
                         if yq
                             && if re2 {
                                 !mdq_class::re2_capture_name(name)
@@ -3487,7 +3514,13 @@ fn parse_rx_branches(
                     ['?', '<', ..] | ['?', 'P', '<', ..] if rg => {
                         return Err("invalid ERE capture name".into());
                     }
-                    ['?', '<', ..] if jq => return Err("invalid named capture".into()),
+                    ['?', '<', name @ ..] if jq => {
+                        if name.is_empty() {
+                            return Err("unmatched '(' in regular expression".into());
+                        }
+                        let end = name.len().saturating_sub(1).max(1);
+                        return Err(format!("invalid group name <{}>", name[..end].iter().collect::<String>()).into());
+                    }
                     ['?', ..] if rg => return Err("unsupported ERE group syntax".into()),
                     ['?', ..] if jq => return Err("unsupported jq regular expression group".into()),
                     ['?', ..] if yq => return Err("unsupported yq regular expression group".into()),
@@ -3748,21 +3781,30 @@ fn parse_rx_branches(
                                 format!("invalid ERE repetition interval '{{{body}}}'").into()
                             );
                         }
-                        min = lo.parse().unwrap_or(usize::MAX);
-                        max = (!hi.is_empty()).then(|| hi.parse().unwrap_or(usize::MAX));
-                        if min > 1000 || max.is_some_and(|n| n < min || n > 1000) {
+                        let low = lo.parse::<u64>().unwrap_or(u64::MAX);
+                        let high = (!hi.is_empty()).then(|| hi.parse::<u64>().unwrap_or(u64::MAX));
+                        let bound = if unicode_rg { (1_u64 << 53) - 1 } else { 1000 };
+                        if low > bound || high.is_some_and(|n| n < low || n > bound) {
                             return Err(
                                 format!("invalid ERE repetition bounds '{{{body}}}'").into()
                             );
                         }
+                        parsed.requires_vm |= low > 1000 || high.is_some_and(|n| n > 1000);
+                        min = usize::try_from(low).unwrap_or(usize::MAX);
+                        max = high.map(|n| usize::try_from(n).unwrap_or(usize::MAX));
                         idx += end + 1;
-                    } else if let Some((m_min, m_max, consumed)) = parse_quantifier(&chars[idx..]) {
+                    } else if let Some((m_min, m_max, consumed)) = parse_quantifier(&chars[idx..])
+                        .filter(|(_, _, used)| !jq || chars[idx + 1..idx + used - 1].iter().all(|c| c.is_ascii_digit() || *c == ','))
+                    {
                         if strict_ere {
                             if !chars[idx + 1..idx + consumed - 1]
                                 .iter()
                                 .all(|c| c.is_ascii_digit() || *c == ',')
                             {
                                 return Err("invalid repetition interval".into());
+                            }
+                            if jq && m_min > m_max.unwrap_or(usize::MAX) {
+                                return Err("upper is smaller than lower in repeat range".into());
                             }
                             if m_min > m_max.unwrap_or(usize::MAX)
                                 || (m_max.unwrap_or(m_min) as u64) > (1_u64 << 53) - 1
@@ -3773,7 +3815,7 @@ fn parse_rx_branches(
                         min = m_min;
                         max = m_max;
                         idx += consumed;
-                    } else if strict_ere && !yq {
+                    } else if strict_ere && !yq && !jq {
                         return Err("invalid repetition interval".into());
                     }
                 }
@@ -3798,7 +3840,7 @@ fn parse_rx_branches(
                 lazy = !lazy;
                 parsed.requires_vm = true;
                 idx += 1;
-            } else if mdq && idx != before_quantifier && chars.get(idx) == Some(&'+') {
+            } else if (mdq || jq) && idx != before_quantifier && chars.get(idx) == Some(&'+') {
                 idx += 1;
                 // PCRE2 possessive operators always consume greedily, even with U.
                 if office.is_some() {
@@ -3855,6 +3897,7 @@ fn parse_rx_branches(
             if strict_ere
                 && !yq
                 && !gnu_bre
+                && idx != before_quantifier
                 && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'))
             {
                 return Err("nested quantifier is not supported".into());
@@ -3932,6 +3975,9 @@ fn parse_rx_branches(
         .iter()
         .find(|&&n| n < 1.0 || n > group_count as f64)
     {
+        if jq {
+            return Err("invalid backref number/name".into());
+        }
         return Err(format!("Invalid back reference to group {index}").into());
     }
     if !numbered_refs.is_empty() && !mdq_names.is_empty() {
@@ -4187,6 +4233,7 @@ struct RxProgram {
     backrefs: bool,
     nonempty: bool,
     excel: bool,
+    reject_open_backrefs: bool,
 }
 
 #[derive(Clone)]
@@ -4242,6 +4289,7 @@ impl RxProgram {
             backrefs: false,
             nonempty: false,
             excel: false,
+            reject_open_backrefs: false,
         };
         let ops = &mut program.ops;
         let mut frames = vec![CompileFrame {
@@ -4569,7 +4617,7 @@ impl RxProgram {
                         // mdq distinguishes an open group from a closed empty capture.
                         state.caps[*slot] = Some((
                             state.pos,
-                            if matches!(search, RxSearch::Mdq { .. }) {
+                            if self.reject_open_backrefs || matches!(search, RxSearch::Mdq { .. }) {
                                 usize::MAX
                             } else {
                                 state.pos
@@ -5062,25 +5110,16 @@ pub fn replace_regex_in_text(
     global: bool,
     nth: Option<usize>,
 ) -> (String, bool) {
-    let (out, count) =
-        replace_regex_count_in_text(text, pat, replacement, ignore_case, global, nth);
-    (out, count > 0)
-}
-
-pub fn replace_regex_count_in_text(
-    text: &str,
-    pat: &str,
-    replacement: &str,
-    ignore_case: bool,
-    global: bool,
-    nth: Option<usize>,
-) -> (String, usize) {
-    ZeroRegex::new(vec![pat.to_string()], ignore_case, false, false, false).replace_count(
+    // Tar validates the expression before publishing any archive bytes.
+    let branches = parse_rx_branches(pat, false, RxDialect::Tar)
+        .expect("validated tar transform expression");
+    let (out, count) = ZeroRegex::from_branches([branches], ignore_case, false, false).replace_count(
         text,
         replacement,
         global,
         nth,
-    )
+    );
+    (out, count > 0)
 }
 
 fn apply_rg_line_replace(
@@ -5668,7 +5707,7 @@ fn cmd_grep(
                 "T" => initial_tab = true,
                 "no-group-separator" => context_separator = None,
                 "line-buffered" => line_buffered = true,
-                "binary" => {}
+                "U" | "binary" => {}
                 _ => return error(format!("invalid option -- '{key}'")),
             }
         }
@@ -5692,7 +5731,7 @@ fn cmd_grep(
     }
     if help_requested {
         return ok_out(
-            "Usage: grep [OPTION]... PATTERN [FILE]...\nPrint lines matching PATTERN. With no FILE, or FILE -, read standard input.\n\n  -G, --basic-regexp       Use basic regular expressions (default)\n  -E, --extended-regexp    Use extended regular expressions\n  -F, --fixed-strings      Use fixed strings\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -i, --ignore-case        Ignore case distinctions\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -H, --with-filename      Print filenames\n  -h, --no-filename        Suppress filenames\n  -o, --only-matching      Print only matching parts\n  -c, --count              Print matching line counts\n  -l, --files-with-matches Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent    Suppress normal output\n  -m, --max-count=NUM      Stop after NUM selected lines per file\n  -A, --after-context=NUM  Print NUM lines after selected lines\n  -B, --before-context=NUM Print NUM lines before selected lines\n  -C, --context=NUM        Print NUM lines before and after selected lines\n  -s, --no-messages        Suppress file error messages\n  -a, --text               Process input as text\n  -z, --null-data          Use NUL-delimited records\n  -b, --byte-offset        Print byte offsets (match offsets with -o)\n  -Z, --null               Follow printed filenames with NUL\n  -r, --recursive          Search directories recursively\n  -R, --dereference-recursive Follow links during recursive search\n  -d, --directories=ACTION Read, skip or recurse into directories\n  -D, --devices=ACTION     Read or skip special files\n      --include=GLOB      Search matching basenames\n      --exclude=GLOB      Skip matching basenames\n      --exclude-dir=GLOB  Skip matching directories\n      --exclude-from=FILE Read exclusion globs from FILE\n      --no-group-separator Suppress separators between context groups\n      --no-ignore-case    Use case-sensitive matching\n      --line-buffered     Accepted; output writes are already awaited\n      --color=WHEN, --colour=WHEN Highlight matches with always; never/auto emit plain output\n      --binary-files=text Treat input as text within regex executor limits\n      --binary            Preserve bytes (no Windows text-mode translation)\n      --label=LABEL       Name standard input in filename prefixes\n      --initial-tab       Insert a tab after line prefixes\n      --group-separator=SEP Use SEP between context groups\n      --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default bounded matcher supports BRE groups, backreferences, intervals and escaped operators.\nCharacter-class escape extensions remain unsupported.\nUse extended alternation: grep -E 'Remove upvote|Upvoted'\nFor literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'\nIf an action succeeded but filtering failed, retry only the read-only verification;\ninspect the resulting state before repeating the action.\n",
+            "Usage: grep [OPTION]... PATTERN [FILE]...\nPrint lines matching PATTERN. With no FILE, or FILE -, read standard input.\n\n  -G, --basic-regexp       Use basic regular expressions (default)\n  -E, --extended-regexp    Use extended regular expressions\n  -F, --fixed-strings      Use fixed strings\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -i, --ignore-case        Ignore case distinctions\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -H, --with-filename      Print filenames\n  -h, --no-filename        Suppress filenames\n  -o, --only-matching      Print only matching parts\n  -c, --count              Print matching line counts\n  -l, --files-with-matches Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent    Suppress normal output\n  -m, --max-count=NUM      Stop after NUM selected lines per file\n  -A, --after-context=NUM  Print NUM lines after selected lines\n  -B, --before-context=NUM Print NUM lines before selected lines\n  -C, --context=NUM        Print NUM lines before and after selected lines\n  -s, --no-messages        Suppress file error messages\n  -a, --text               Process input as text\n  -z, --null-data          Use NUL-delimited records\n  -b, --byte-offset        Print byte offsets (match offsets with -o)\n  -Z, --null               Follow printed filenames with NUL\n  -r, --recursive          Search directories recursively\n  -R, --dereference-recursive Follow links during recursive search\n  -d, --directories=ACTION Read, skip or recurse into directories\n  -D, --devices=ACTION     Read or skip special files\n      --include=GLOB      Search matching basenames\n      --exclude=GLOB      Skip matching basenames\n      --exclude-dir=GLOB  Skip matching directories\n      --exclude-from=FILE Read exclusion globs from FILE\n      --no-group-separator Suppress separators between context groups\n      --no-ignore-case    Use case-sensitive matching\n      --line-buffered     Accepted; output writes are already awaited\n      --color=WHEN, --colour=WHEN Highlight matches with always; never/auto emit plain output\n      --binary-files=text Treat input as text within regex executor limits\n  -U, --binary            Preserve bytes (no Windows text-mode translation)\n      --label=LABEL       Name standard input in filename prefixes\n      --initial-tab       Insert a tab after line prefixes\n      --group-separator=SEP Use SEP between context groups\n      --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default bounded matcher supports BRE groups, backreferences, intervals and escaped operators.\nCharacter-class escape extensions remain unsupported.\nUse extended alternation: grep -E 'Remove upvote|Upvoted'\nFor literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'\nIf an action succeeded but filtering failed, retry only the read-only verification;\ninspect the resulting state before repeating the action.\n",
         );
     }
     if invoked_as == "zgrep" && (saw_recursive || dir_action.is_some() || devices.is_some()) {
@@ -5876,8 +5915,12 @@ fn cmd_grep(
         ignore_case,
         word_regexp && !line_regexp,
         line_regexp,
-        bytewise_fixed || !use_vm && word_regexp && bounded_ere,
+        bytewise_fixed || !use_vm && word_regexp && bounded_ere && byte_locale,
     );
+    // The grep provider matches decoded replacement characters, then checks
+    // the original bytes before publishing records or selected -o spans.
+    rx.match_invalid_utf8 = !byte_locale;
+    rx.unicode_word_regexp = rx.word_regexp && bounded_ere && !use_vm && !byte_locale;
     if matcher == Some('P') {
         rx.budget = Some(budget.clone());
     }
@@ -5894,7 +5937,7 @@ fn cmd_grep(
             binary_text: text,
             word_assertions: true,
         };
-    } else if word_regexp && bounded_ere {
+    } else if word_regexp && bounded_ere && byte_locale {
         rx.search = RxSearch::BytewiseLongest;
     }
     if !use_vm && null_data {
@@ -7000,38 +7043,30 @@ fn cmd_rg(
         false,
         false,
     );
-    if pcre {
+    if pcre || requires_vm {
         rx.budget = Some(budget.clone());
     }
     rx.unicode_word_regexp = rx.word_regexp;
     rx.search = RxSearch::Rg {
-        word_assertions: true,
+        word_assertions: false,
         binary_text: binary == RgBinary::Text,
         empty_pattern: !line_regexp && patterns.len() == 1 && patterns[0].is_empty(),
     };
 
-    // The delegated matcher checks neighboring bytes for -w and anchors NUL-delimited
-    // records as a whole. The scalar matcher uses explicit word and line assertions.
+    // The delegated matcher anchors NUL-delimited records as a whole.
+    // The scalar matcher uses explicit line assertions.
     let record_anchors = null_data && multiline && rx.branches.iter().any(|p|
         p.ops.iter().any(|op| matches!(op, RxOp::Atom(t) if matches!(t.atom, RxAtom::LineBegin(_) | RxAtom::NewlineEnd { .. }))));
     let ascii_record_rx =
-        if !requires_vm && !(multiline && cross_line) && (rx.word_regexp || record_anchors) {
+        if !requires_vm && !(multiline && cross_line) && record_anchors {
             let mut record_rx = rx.clone();
-            if let RxSearch::Rg {
-                word_assertions, ..
-            } = &mut record_rx.search
-            {
-                *word_assertions = false;
-            }
-            if record_anchors {
-                for program in &mut record_rx.branches {
-                    for op in &mut program.ops {
-                        if let RxOp::Atom(token) = op {
-                            match token.atom {
-                                RxAtom::LineBegin(_) => token.atom = RxAtom::Begin,
-                                RxAtom::NewlineEnd { .. } => token.atom = RxAtom::End,
-                                _ => {}
-                            }
+            for program in &mut record_rx.branches {
+                for op in &mut program.ops {
+                    if let RxOp::Atom(token) = op {
+                        match token.atom {
+                            RxAtom::LineBegin(_) => token.atom = RxAtom::Begin,
+                            RxAtom::NewlineEnd { .. } => token.atom = RxAtom::End,
+                            _ => {}
                         }
                     }
                 }
@@ -7040,7 +7075,6 @@ fn cmd_rg(
         } else {
             None
         };
-
     if read_patterns_from_stdin {
         stdin.file = None;
     }
@@ -13459,18 +13493,20 @@ mod tests {
     #[test]
     fn grep_presence_handles_binary_and_split_records_in_order() {
         let (mut shell, _) = crate::shell::Shell::with_memory_fs();
-        for (bytes, hit, hit_before_binary) in [
-            (&b"skip\n\xffne\0edle\nmiss\n"[..], false, false),
-            (&b"\xff\0skip\nneedle\n"[..], true, false),
-            (&b"skip\nneedle\n\0later\n"[..], true, true),
-            (&b"skip\nnee\ndle"[..], false, false),
-            (&b"skip\n\xffneedle"[..], true, false),
+        // Recorded published-command results for every split: -I checks NULs
+        // in each complete input chunk before selecting a matching record.
+        for (bytes, hit, selected_splits) in [
+            (&b"skip\n\xffne\0edle\nmiss\n"[..], false, &[][..]),
+            (&b"\xff\0skip\nneedle\n"[..], true, &[][..]),
+            (&b"skip\nneedle\n\0later\n"[..], true, &[12][..]),
+            (&b"skip\nnee\ndle"[..], false, &[][..]),
+            (&b"skip\n\xffneedle"[..], true, &[][..]),
         ] {
             for split in 1..bytes.len() {
                 for (cmd, expected) in [
                     ("grep -aq needle", hit),
                     ("grep -q needle", hit),
-                    ("grep -Iq needle", hit_before_binary),
+                    ("grep -Iq needle", selected_splits.contains(&split)),
                 ] {
                     let r = shell
                         .exec_with_stream(

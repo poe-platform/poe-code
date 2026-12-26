@@ -236,7 +236,7 @@ fn xq_item_depth_streams_chunks_and_keeps_utf8_and_utf16_decoding() {
     let result = result.unwrap();
     assert_eq!(result.exit_code, 2);
     assert_eq!(result.stdout, "\"one\"\n");
-    assert_eq!(result.stderr, "jq: input failed\n");
+    assert_eq!(result.stderr, "xq: input failed\n");
 }
 
 #[test]

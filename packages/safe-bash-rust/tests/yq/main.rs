@@ -162,3 +162,4 @@ mod yq_unwrap_scalar;
 mod yq_variable_results;
 mod yq_yaml_comments;
 mod yq_yaml_escapes;
+mod yq_xml_mapping;

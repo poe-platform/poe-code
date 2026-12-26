@@ -1,0 +1,146 @@
+{
+  "reference": "libxml2 2.13.8",
+  "cases": [
+    {
+      "xml": "<r>a<!-- c -->b<?pi    hi  ?>c<![CDATA[<é>]]></r>",
+      "args": "--xpath '//r/text()'",
+      "typescript": [
+        0,
+        "a\nb\nc&lt;é&gt;\n",
+        ""
+      ],
+      "native": [
+        0,
+        "a\nb\nc\n<![CDATA[<é>]]>\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r>a<!-- c -->b<?pi    hi  ?>c<![CDATA[<é>]]></r>",
+      "args": "--xpath 'count(//text())'",
+      "typescript": [
+        0,
+        "3\n",
+        ""
+      ],
+      "native": [
+        0,
+        "4\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r>a<!-- c -->b<?pi    hi  ?>c<![CDATA[<é>]]></r>",
+      "args": "--xpath '//.'",
+      "typescript": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r>a<!-- c -->b<?pi hi  ?>c<![CDATA[<é>]]></r>\n\n<r>a<!-- c -->b<?pi hi  ?>c<![CDATA[<é>]]></r>\na\n<!-- c -->\nb\n<?pi hi  ?>\nc&lt;é&gt;\n",
+        ""
+      ],
+      "native": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r>a<!-- c -->b<?pi hi  ?>c<![CDATA[<é>]]></r>\n\n<r>a<!-- c -->b<?pi hi  ?>c<![CDATA[<é>]]></r>\na\n<!-- c -->\nb\n<?pi hi  ?>\nc\n<![CDATA[<é>]]>\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[ ]]><a/> </r>",
+      "args": "--xpath '//r/text()'",
+      "typescript": [
+        0,
+        " \n \n",
+        ""
+      ],
+      "native": [
+        0,
+        "<![CDATA[ ]]>\n \n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[ ]]><a/> </r>",
+      "args": "--xpath '//.'",
+      "typescript": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[ ]]><a/> </r>\n\n<r><![CDATA[ ]]><a/> </r>\n \n<a/>\n \n",
+        ""
+      ],
+      "native": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[ ]]><a/> </r>\n\n<r><![CDATA[ ]]><a/> </r>\n<![CDATA[ ]]>\n<a/>\n \n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[]]></r>",
+      "args": "--xpath '//r/text()'",
+      "typescript": [
+        11,
+        "",
+        "xmllint: XPath set is empty\n"
+      ],
+      "native": [
+        0,
+        "<![CDATA[]]>\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[]]></r>",
+      "args": "--xpath 'count(//text())'",
+      "typescript": [
+        0,
+        "0\n",
+        ""
+      ],
+      "native": [
+        0,
+        "1\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[]]></r>",
+      "args": "--xpath '//.'",
+      "typescript": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[]]></r>\n\n<r><![CDATA[]]></r>\n",
+        ""
+      ],
+      "native": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[]]></r>\n\n<r><![CDATA[]]></r>\n<![CDATA[]]>\n",
+        ""
+      ]
+    },
+    {
+      "xml": "<r><![CDATA[]]></r>",
+      "args": "--xpath '//.[string(.)=\"\"]'",
+      "typescript": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[]]></r>\n\n<r><![CDATA[]]></r>\n",
+        ""
+      ],
+      "native": [
+        0,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><![CDATA[]]></r>\n\n<r><![CDATA[]]></r>\n<![CDATA[]]>\n",
+        ""
+      ],
+      "referenceArgs": "--xpath '(//.)[string(.)=\"\"]'"
+    },
+    {
+      "xml": "<r><t a=\"x\">one</t><p><t a=\"x\">one</t></p><t a=\"x\"><![CDATA[one]]></t></r>",
+      "args": "--xpath '//text() | //t/@a | //t'",
+      "typescript": [
+        0,
+        "<t a=\"x\">one</t>\n a=\"x\"\none\n<t a=\"x\">one</t>\n a=\"x\"\none\n<t a=\"x\"><![CDATA[one]]></t>\n a=\"x\"\none\n",
+        ""
+      ],
+      "native": [
+        0,
+        "<t a=\"x\">one</t>\n a=\"x\"\none\n<t a=\"x\">one</t>\n a=\"x\"\none\n<t a=\"x\"><![CDATA[one]]></t>\n a=\"x\"\n<![CDATA[one]]>\n",
+        ""
+      ]
+    }
+  ]
+}

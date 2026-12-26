@@ -343,9 +343,9 @@ impl Bytes<'_> {
             let Some(path) = self.files.next() else {
                 return Ok(None);
             };
-            if self.raw
-                && path == "-"
-                && matches!(self.stdin, Source::Xml(None, ..) | Source::Stream(None))
+            if path == "-"
+                && (matches!(self.stdin, Source::Xml(None, ..))
+                    || self.raw && matches!(self.stdin, Source::Stream(None)))
             {
                 continue;
             }

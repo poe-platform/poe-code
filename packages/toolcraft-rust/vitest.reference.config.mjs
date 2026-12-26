@@ -19,6 +19,9 @@ export default defineConfig({
       name: "toolcraft-rust-reference",
       enforce: "pre",
       resolveId(name, importer) {
+        if (name === "@poe-code/safe-fs" || name.startsWith("@poe-code/safe-fs/")) {
+          return this.resolve(name, path("dist/safe-bash.js"), { skipSelf: true });
+        }
         if (name === "tiny-mcp-client" && ["mcp-proxy-parity", "sdk-parity"].some(suite => importer === path(`tests/${suite}.test.ts`))) {
           return this.resolve(name, path("../toolcraft/src/mcp-proxy.ts"), { skipSelf: true });
         }

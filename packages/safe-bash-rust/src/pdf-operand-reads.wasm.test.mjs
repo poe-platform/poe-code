@@ -38,7 +38,7 @@ for (const size of [1024 * 1024, 4 * 1024 * 1024]) {
         reads.length = 0;
         const result = await bash.exec(command, { limits: { maxInputBytes: input.length, maxMemoryBytes: 256 * 1024 * 1024 } });
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(result.stderr, "");
+        assert.equal(result.stderr, command.startsWith("pdftk") ? "Warning: no info dictionary found\n" : "");
         if (command.startsWith("qpdf")) assert.equal(result.stdout, "1\n");
         else assert.ok(result.stdout.includes("NumberOfPages: 1\n"), result.stdout);
         // Four extra requests ramp from 4 KiB to 64 KiB without changing

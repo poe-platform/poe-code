@@ -46,7 +46,7 @@ pub(super) fn run(
             "pptx" => office_pptx::read(&bytes, false, budget.limits.max_input_bytes)
                 .map(|slides| office_pptx::text(&slides, false)),
             "xlsx" => office::read_xlsx_text(&bytes, false, budget.limits.max_input_bytes)
-                .map(|rows| office::text(&[office::Block::Table(rows)], "\n"))
+                .map(|rows| office::text(&[office::Block::Table(rows, 0)], "\n"))
                 .map_err(|error| format!("Error: conversion failed: {error}\n")),
             "rtf" => Ok(rtf(&bytes)),
             "pdf" => read_office_source(extension, &bytes, fs, budget, None, "txt")

@@ -68,7 +68,7 @@ pub(in super::super) fn render_office(
             .into_iter()
             .filter_map(|block| Some(match block {
                 Block::Text(text, heading) => LayoutBlock::Text(text, heading, Vec::new()),
-                Block::Table(rows) => LayoutBlock::Table(rows),
+                Block::Table(rows, _) => LayoutBlock::Table(rows),
                 Block::Preformatted(text) => LayoutBlock::Preformatted(text),
                 Block::PageBreak | Block::SectionBreak(_) => return None,
             }))

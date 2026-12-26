@@ -104,6 +104,7 @@ pub(super) fn plain_blocks(blocks: &[DocumentBlock]) -> Vec<Block> {
                 rows.iter()
                     .map(|r| r.iter().map(|c| c.value.clone()).collect())
                     .collect(),
+                0,
             ),
             DocumentBlock::Image { .. } | DocumentBlock::PageSize(_) | DocumentBlock::PageBreak(_) => Block::Text(String::new(), false),
         })
@@ -182,7 +183,7 @@ pub(super) fn document_html(blocks: &[DocumentBlock], title: &str) -> String {
 pub(super) enum Block {
     Text(String, bool),
     Preformatted(String),
-    Table(Vec<Vec<String>>),
+    Table(Vec<Vec<String>>, u32), // Authored HTML border width in pixels; zero means absent.
     PageBreak,
     SectionBreak(&'static str),
 }
@@ -345,7 +346,25 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
                         );
                     }
                 } else {
-                    blocks.push(Block::Table(rows));
+                    let border = el.attrs.iter().find(|(key, _)| key == "border");
+                    let width = border.map_or(0, |(_, value)| {
+                        let value = value.trim_start();
+                        let width = value
+                            .strip_prefix(['+', '-'])
+                            .unwrap_or(value)
+                            .bytes()
+                            .take_while(u8::is_ascii_digit)
+                            .fold(None, |width: Option<u32>, digit| {
+                                Some(width.unwrap_or(0).saturating_mul(10)
+                                    .saturating_add(u32::from(digit - b'0')))
+                            });
+                        match width {
+                            Some(_) if value.starts_with('-') => 0,
+                            Some(width) => width,
+                            None => 1,
+                        }
+                    });
+                    blocks.push(Block::Table(rows, width));
                 }
             }
         } else if let Some(t) = tables.last_mut() {
@@ -619,7 +638,7 @@ pub(super) fn blocks(
         return html_blocks(source);
     }
     if matches!(format, "xlsx" | "ods" | "csv") {
-        return Some(vec![Block::Table(rows.unwrap_or_default().to_vec())]);
+        return Some(vec![Block::Table(rows.unwrap_or_default().to_vec(), 0)]);
     }
     if matches!(format, "rtf" | "pptx" | "pdf") {
         return Some(
@@ -646,7 +665,7 @@ pub(super) fn text(blocks: &[Block], separator: &str) -> String {
         .iter()
         .filter_map(|b| Some(match b {
             Block::Text(t, _) | Block::Preformatted(t) => t.clone(),
-            Block::Table(rows) => rows
+            Block::Table(rows, _) => rows
                 .iter()
                 .map(|r| r.join("\t"))
                 .collect::<Vec<_>>()
@@ -671,7 +690,7 @@ pub(super) fn html(blocks: &[Block], title: &str) -> String {
                 let tag = if *h { "h1" } else { "p" };
                 writeln!(out, "<{tag}>{}</{tag}>", html_escape_str(t)).unwrap();
             }
-            Block::Table(rows) => {
+            Block::Table(rows, _) => {
                 out.push_str("<table>\n");
                 for row in rows {
                     out.push_str("  <tr>");
@@ -761,12 +780,23 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                     }
                 }
             }
-            Block::Table(rows) => {
+            Block::Table(rows, border_width) => {
+                let mut borders = String::new();
+                if *border_width > 0 {
+                    borders.push_str("<w:tcPr><w:tcBorders>");
+                    // HTML pixels are 3/4 pt; DOCX line widths use eighth-points.
+                    let size = border_width.saturating_mul(6).clamp(2, 96);
+                    for side in ["top", "left", "bottom", "right"] {
+                        write!(borders, "<w:{side} w:val=\"single\" w:sz=\"{size}\" w:color=\"808080\"/>").ok()?;
+                    }
+                    borders.push_str("</w:tcBorders></w:tcPr>");
+                }
                 xml.push_str("<w:tbl>");
                 for row in rows {
                     xml.push_str("<w:tr>");
                     for c in row {
                         xml.push_str("<w:tc>");
+                        xml.push_str(&borders);
                         paragraph(&mut xml, false, &mut page_break, None);
                         write!(
                             xml,

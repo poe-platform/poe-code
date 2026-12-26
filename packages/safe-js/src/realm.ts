@@ -213,6 +213,7 @@ class RealmState {
   active?: Promise<unknown>;
   execution?: SandboxPromise;
   entryPointArgs?: SandboxValue[];
+  inputBindingNames?: string[];
   snapshotScheduler?: SnapshotScheduler<SafeJSSnapshot>;
   pendingCheckpoint?: Promise<void>;
   evaluatingModule = false;
@@ -371,6 +372,7 @@ class RealmState {
     }
     if (this.execution !== undefined) nativeRetainedArrayAppend(roots, this.execution);
     if (this.entryPointArgs !== undefined) nativeRetainedArrayAppend(roots, this.entryPointArgs);
+    if (this.inputBindingNames !== undefined) nativeRetainedArrayAppend(roots, this.inputBindingNames);
     for (const promise of this.tracker.snapshot()) nativeRetainedArrayAppend(roots, promise);
     for (const closure of this.callbacks.values()) nativeRetainedArrayAppend(roots, closure);
     for (const pending of this.pendingCallbacks) nativeRetainedArrayAppend(roots, pending.closure);
@@ -1104,6 +1106,13 @@ class RealmState {
       const saved = snapshot === undefined ? undefined
         : this.hostCalls!.records.find(record => record.moduleId === "<inputs>" && record.operation === id);
       if (saved !== undefined) return this.hostCalls!.resolvePromise(`${saved.id}/promise`);
+      if (snapshot !== undefined) {
+        const path = JSON.parse(id) as string[];
+        if (path[0] === "bindings" && this.scope!.lookup(path[1]!).found) {
+          if (path.length === 2) throw new TypeError(`Conflicting restored binding '${path[1]}'.`);
+          return undefined;
+        }
+      }
       const promise = create();
       const existing = promiseReplacements.get(promise);
       if (existing !== undefined) return existing;
@@ -1113,6 +1122,7 @@ class RealmState {
       return prepared;
     };
     const bindings = snapshot === undefined ? wrapCallerInjectedBindings(this.globals, this.bridgeOptions()) : undefined;
+    if (bindings !== undefined && Object.keys(bindings).length > 0) this.inputBindingNames = Object.keys(bindings);
     if (snapshot !== undefined) {
       for (const id of this.hostCalls.inputPromiseOrder()) createInputPromiseBinding(undefined, id, inputOptions);
     } else if (this.entryPointArgs !== undefined) {
@@ -1182,13 +1192,24 @@ class RealmState {
         }
       }
       const bindings = wrapCallerInjectedBindings(this.globals, this.bridgeOptions());
+      const names = snapshot.inputBindingNames ?? [];
+      if (!Array.isArray(names) || names.some(name => typeof name !== "string"))
+        throw new TypeError("Saved realm input binding names must be strings.");
+      const inputNames = new Set<string>(names);
+      for (const name of inputNames) this.budget.allocateString(name);
+      // Supplied objects register capabilities; the saved scope owns their guest state.
       for (const [name, value] of Object.entries(bindings)) {
         const saved = this.scope.lookup(name);
         const global = this.scope.hasOwnBinding(name) ? undefined : Object.getOwnPropertyDescriptor(getRealmGlobalObject(this.budget), name);
-        if (!saved.found) this.scope.declare(name, "const", value);
-        else if (!Object.is(saved.value, value) || global !== undefined && !("value" in global))
+        if (!saved.found) {this.scope.declare(name, "const", value); inputNames.add(name);}
+        else if ((!Object.is(saved.value, value) && !(inputNames.has(name)
+          && typeof saved.value === "object" && saved.value !== null && typeof value === "object" && value !== null
+          && isSandboxClosure(saved.value) === isSandboxClosure(value)
+          && isSandboxPromise(saved.value) === isSandboxPromise(value)))
+          || global !== undefined && !("value" in global))
           throw new TypeError(`Conflicting restored binding '${name}'.`);
       }
+      if (inputNames.size > 0) this.inputBindingNames = [...inputNames];
       if (this.options.stringCompilation === "deny") denyGuestStringCompilation(this.scope);
       const graph = restored.currentScope.lookup("moduleGraph");
       const savedGraph = graph.found ? graph.value as unknown as import("./modules/source-graph.js").SourceModuleGraphSnapshot : undefined;
@@ -1331,6 +1352,7 @@ class RealmState {
       ...(this.hostCalls!.pendingPromises.size === 0 ? {} : {pendingHostCalls: [...this.hostCalls!.pendingPromises.values()]}),
       ...(this.execution === undefined ? {} : {execution: this.execution}),
       ...(this.entryPointArgs === undefined ? {} : {entryPointArgs: this.entryPointArgs}),
+      ...(this.inputBindingNames === undefined ? {} : {inputBindingNames: this.inputBindingNames}),
       ...(queuedPromiseJobs.length === 0 ? {} : {queuedPromiseJobs}),
       ...(unobservedPromises.length === 0 ? {} : {unobservedPromises}),
       ...(this.sourceGraph === undefined ? {} : {moduleGraph: this.sourceGraph.snapshot()}),
@@ -1682,6 +1704,7 @@ class RealmState {
     }
     this.hostCalls?.dispose();
     this.scope = undefined;
+    this.inputBindingNames = undefined;
     this.convertedModules.clear();
     for (const key of Object.keys(this.globals)) delete this.globals[key];
     for (const key of Object.keys(this.modules)) delete this.modules[key];

@@ -3301,6 +3301,18 @@ pub fn execute_git_cli_with_input(
             }
             let mut out = String::new();
             let mut matched = false;
+            if sub_args.contains(&"--head")
+                && let Ok(oid) = resolve_ref(fs, &gitdir, "HEAD", None)
+            {
+                matched = true;
+                if !quiet {
+                    if hash_only {
+                        out.push_str(&format!("{oid}\n"));
+                    } else {
+                        out.push_str(&format!("{oid} HEAD\n"));
+                    }
+                }
+            }
             for prefix in ["refs/heads", "refs/tags", "refs/remotes"] {
                 if heads_only && prefix != "refs/heads" {
                     continue;

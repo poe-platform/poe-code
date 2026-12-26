@@ -1,5 +1,6 @@
 import {
   commandRuntimeIdentity,
+  getCommandArguments,
   writeBytes,
   type ByteSink,
   type CommandContext,
@@ -7,6 +8,7 @@ import {
   type CommandResult,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
+import { shellValueByteLength } from "safe-bash-contracts/value";
 
 export interface NprocLimits {
   readonly maxArgumentBytes: number;
@@ -114,14 +116,20 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
       let argBytes = 0;
-      for (const arg of context.args) {
-        for (const character of arg) {
-          const codePoint = character.codePointAt(0)!;
-          argBytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
-          if (argBytes > limits.maxArgumentBytes) {
-            await writeOutput(context, context.stderr, "nproc: argument budget exceeded\n");
-            return { exitCode: 1 };
+      const values = context.argumentValues === undefined ? context.args : getCommandArguments(context).values;
+      for (const arg of values) {
+        if (typeof arg === "string") {
+          for (const character of arg) {
+            const codePoint = character.codePointAt(0)!;
+            argBytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+            if (argBytes > limits.maxArgumentBytes) break;
           }
+        } else {
+          argBytes += shellValueByteLength(arg);
+        }
+        if (argBytes > limits.maxArgumentBytes) {
+          await writeOutput(context, context.stderr, "nproc: argument budget exceeded\n");
+          return { exitCode: 1 };
         }
       }
 

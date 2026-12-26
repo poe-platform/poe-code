@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
+import { createBytePipe, createCommandArguments, type CommandArguments } from "safe-bash-contracts";
+import { shellValueFromBytes } from "safe-bash-contracts/value";
 import { createNprocCommand, type NprocCommandsOptions } from "./index.js";
 
-async function runNproc(args: string[], env: Record<string, string> = {}, options: NprocCommandsOptions = {}) {
+async function runNproc(args: string[] | CommandArguments, env: Record<string, string> = {}, options: NprocCommandsOptions = {}) {
   const fs = createMemoryFuseFileSystem();
   const stdoutPipe = createBytePipe();
   const stderrPipe = createBytePipe();
@@ -18,7 +19,7 @@ async function runNproc(args: string[], env: Record<string, string> = {}, option
   const cmd = createNprocCommand(options);
   const result = await cmd.execute({
     command: "nproc",
-    args: createCommandArguments(args).args,
+    ...(Array.isArray(args) ? { args } : { args: args.args, argumentValues: args }),
     cwd: "/",
     env,
     fs,
@@ -295,6 +296,30 @@ test("nproc rejects oversized arguments without encoding them", async (t) => {
     exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
   });
   assert.ok(encode.mock.calls.every(call => call.arguments[0] !== oversized));
+});
+
+// Recorded owned-carrier admission: raw FF and UTF-8 EF BF BD both project to
+// U+FFFD, but only the one-byte token passes a one-byte argument budget.
+test("nproc admits owned argument bytes before applying operand grammar", async () => {
+  const raw = shellValueFromBytes(Uint8Array.of(0xff));
+  const replacement = shellValueFromBytes(Uint8Array.of(0xef, 0xbf, 0xbd));
+  for (const [values, maxArgumentBytes, admitted] of [
+    [[raw], 1, true],
+    [[replacement], 1, false],
+    [[replacement], 3, true],
+    [["--all", raw], 6, true],
+    [["--all", raw], 5, false],
+  ] as const) {
+    assert.deepEqual(await runNproc(createCommandArguments(values), {}, {
+      processors: 1, limits: { maxArgumentBytes },
+    }), {
+      exitCode: 1,
+      stdout: "",
+      stderr: admitted
+        ? "nproc: extra operand '�'\nTry 'nproc --help' for more information.\n"
+        : "nproc: argument budget exceeded\n",
+    });
+  }
 });
 
 test("nproc counts UTF-8 argument bytes exactly across arguments", async () => {

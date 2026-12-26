@@ -9097,3 +9097,49 @@ re-recorded without Python universal-newline decoding).
 All **82 unclosed-subscript fresh-process scenarios / 1968 restarts** pass
 against the final build. Lint, both typechecks and **9,856 source tests** pass.
 Format **188** is ready for atomic commit and remote delivery.
+
+
+Unclosed-subscript format **188** was committed locally as `a779abf8bb2a`
+and delivered to remote main as `a694e4065a49139327c274f96b205f8c0060c8ff`.
+Publisher **51962687935**, root CI **51962687912** and Pages **51962687891**
+passed. Downloaded **0.0.262** matched gitHead/SHA-512 and passed **173 installed
+tests**, seven background scenarios and **82 fresh-process scenarios / 1,968
+restarts**. The consumer was removed after qualification.
+
+Array-assignment format **189** is in final verification. The initial **36-test
+TDD run had 30 failures**. Runtime AST frames now retain empty-subscript and
+compound-member failures; compound entries warn instead of aborting the input.
+Ordinary assignment failures discard the current input unit, with child-scope,
+errexit, conditional eval/source and EXIT status rules preserved. Declaration
+builtins retain their separate expansion timing. Reference parsing still rejects
+empty read/nameref targets. A forged early-error array-kind test failed before
+validation was tightened. Signal interruption retains the selected error.
+
+Re-recording the inherited native fixtures corrected one inaccurate expectation:
+`a[]=$(command)` expands the RHS before failing; `a[0]=(values)` does not. The
+remaining inherited fixtures matched native Bash. Current coverage is **46
+behavior fixtures run directly and with restore after each event**, plus signal
+and snapshot-validation tests. The latest full source run passed **9,942 tests**
+before four additional compound-negative-index fixtures were added; the final
+full count is still pending. The **92 direct/streamed fresh-process scenarios**
+are prepared in `out/durable-array-assignment-fresh.mjs` and have not yet run.
+No format-189 commit or remote delivery has been made.
+
+
+Format-189 final source gate: **9,950 tests**, lint, both typechecks and build
+passed. The fresh-process sweep is in progress. The subsequent quoted-declaration
+issue is concretely reproduced against the built package: `declare 'a[0]=one'`
+reports an invalid identifier instead of creating the indexed array. Native and
+current-runtime evidence covers 27 cases in `out/durable-quoted-declaration-native.json`
+and `out/durable-quoted-declaration-audit.jsonl`; no implementation changes for
+that issue have been made. Existing `binding-reference` frames can evaluate
+compiled member references, and `declaration.ts:expandedElement` parses expanded
+operand keys; inspect those before adding new frame types. Quoted `readonly`
+operands deliberately reject element names, while `declare`/`typeset`/`local`
+accept them. `declare 'a[0]=(one two)'` stores a literal string and warns, rather
+than performing a compound assignment. Preserve that distinction.
+
+
+Format **189** final verification is complete: **9,950 source tests**, lint,
+both typechecks, build, and **92 fresh-process scenarios / 2,418 restarts**
+passed. The change is ready for atomic commit and remote delivery.

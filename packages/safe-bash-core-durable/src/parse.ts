@@ -21,7 +21,7 @@ export interface Word {
   spelling?: (Value | { script: number; operator?: "<" | ">" })[];
   replacementStart?: number;
   braces?: BraceExpression;
-  array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
+  array?: { error?: 'bad array subscript' | 'cannot assign list to array member'; compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; variable?: Value; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
@@ -1464,8 +1464,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             const subscript = (): number => {
               position++;
               const index = children.length, start = position;
-              if (source[position] === ']') syntax('Empty array subscript');
-              children.push(word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
+              if (reference && depth === 0 && source[position] === ']') syntax('Empty array subscript');
+              children.push(source[position] === ']' ? { parts: [], assignment: null, plain: '' }
+                : word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
               if (source[position] !== ']') syntax('Unclosed array subscript');
               spans.push({ start, end: position, index }); position++; return index;
             };
@@ -1483,7 +1484,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             };
             if (!compound) elements.push({ subscript: first, value: value(), append, label });
             else {
-              if (first !== null) syntax('Compound assignment cannot have an outer subscript');
               position++; whitespace();
               while (source[position] === '\n') { position++; whitespace(); }
               while (position < source.length && source[position] !== ')') {
@@ -1512,7 +1512,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               if (source[position] !== ')') syntax('Unclosed array assignment');
               position++;
             }
-            const arrayWord: Word = { parts: [], endLine: endLine() - callLine + line, assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label } };
+            const arrayWord: Word = { parts: [], endLine: endLine() - callLine + line, assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label,
+              ...(first !== null && compound ? { error: 'cannot assign list to array member' as const } : first !== null && !children[first]!.parts.length ? { error: 'bad array subscript' as const } : {}) } };
             if (declaration) {
               const parts: WordPart[] = [];
               let cursor = start;

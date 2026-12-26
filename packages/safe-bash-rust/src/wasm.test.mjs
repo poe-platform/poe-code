@@ -22,6 +22,7 @@ import "./soxi-aiff.wasm.test.mjs";
 import "./soxi-smp.wasm.test.mjs";
 import "./soxi-wav-annotations.wasm.test.mjs";
 import "./soxi-selectors.wasm.test.mjs";
+import "./soxi-summary.wasm.test.mjs";
 import "./git-hash-object.wasm.test.mjs";
 import "./plugin-input-budget.wasm.test.mjs";
 import "./soffice-rtf-text.wasm.test.mjs";

@@ -3483,6 +3483,8 @@ fn run_audio_info(
     if files.is_empty() || files.len() > 64 {
         return err_out(&format!("{prefix}: Expected bounded input files\n"), 1);
     }
+    let file_count = files.len();
+    let mut total_duration = 0.0;
     let mut text = String::new();
     for file in files {
         let data = if file == "-" {
@@ -3559,11 +3561,36 @@ fn run_audio_info(
             text.push_str(&v);
             text.push('\n');
         } else {
+            total_duration += info.duration;
+            let encoding = if info.codec == "pcm_float" {
+                "Floating Point PCM"
+            } else if info.bits_per_sample == 8 {
+                "Unsigned Integer PCM"
+            } else {
+                "Signed Integer PCM"
+            };
+            let sectors = info.duration * 75.0;
+            let relation = if info.sample_rate == 44100 { "=" } else { "~" };
+            let mut size = data.len() as f64;
+            let mut unit = 0;
+            let units = ["", "k", "M", "G", "T"];
+            while size >= 1000.0 && unit < units.len() - 1 {
+                size /= 1000.0;
+                unit += 1;
+            }
+            let file_size = if unit == 0 { data.len().to_string() } else { fmt_js_precision_3(size) };
             text.push_str(&format!(
-                "\nInput File     : '{file}'\nChannels       : {}\nSample Rate    : {}\nPrecision      : {}-bit\nDuration       : {duration} = {} samples\nBit Rate       : {bitrate_str}\n",
-                info.channels, info.sample_rate, info.bits_per_sample, info.samples
+                "\nInput File     : '{file}'\nChannels       : {}\nSample Rate    : {}\nPrecision      : {}-bit\nDuration       : {duration} = {} samples {relation} {sectors} CDDA sectors\nFile Size      : {file_size}{}\nBit Rate       : {bitrate_str}\nSample Encoding: {}-bit {encoding}\n\n",
+                info.channels, info.sample_rate, info.bits_per_sample, info.samples, units[unit], info.bits_per_sample
             ));
         }
+    }
+    if flag.is_none() && file_count > 1 && total_duration > 0.0 {
+        let hundredths = (total_duration * 100.0).round() as u64;
+        text.push_str(&format!(
+            "Total Duration of {file_count} files: {:02}:{:02}:{:02}.{:02}\n",
+            hundredths / 360000, hundredths / 6000 % 60, hundredths / 100 % 60, hundredths % 100
+        ));
     }
     ok_out(&text)
 }

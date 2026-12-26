@@ -2028,17 +2028,16 @@ pub fn stash(
             } else {
                 workdir_tree.clone()
             };
-            let msg_prefix = message.unwrap_or("").trim();
-            let stash_msg = format!(
-                "{}: {} {}",
-                if msg_prefix.is_empty() {
-                    format!("WIP on {branch}")
-                } else {
-                    msg_prefix.to_string()
-                },
-                &head_oid[0..7],
-                head_commit.commit.message.lines().next().unwrap_or("")
-            );
+            let message = message.unwrap_or("").trim();
+            let stash_msg = if message.is_empty() {
+                format!(
+                    "WIP on {branch}: {} {}",
+                    &head_oid[0..7],
+                    head_commit.commit.message.lines().next().unwrap_or("")
+                )
+            } else {
+                format!("On {branch}: {message}")
+            };
             let stash_commit_obj = CommitObject {
                 message: format!("{stash_msg}\n"),
                 tree: stash_tree.clone(),

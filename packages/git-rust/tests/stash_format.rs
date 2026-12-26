@@ -67,13 +67,37 @@ fn stash_list_custom_format_is_empty_without_stashes() {
 }
 
 #[test]
-fn stash_list_default_display_is_preserved() {
+fn stash_subject_and_default_list_match_native_git() {
     let fs = repo();
     let head = git(&fs, &["rev-parse", "HEAD"]);
-    fs.write_str("/repo/a", "saved\n");
-    git(&fs, &["stash", "push", "-m", "save"]);
-    assert_eq!(
-        git(&fs, &["stash", "list"]),
-        format!("stash@{{0}}: save: {} initial\n", &head[..7])
-    );
+    let default_subject = format!("WIP on main: {} initial", &head[..7]);
+    // Recorded from native Git 2.56.1; only the HEAD hash is repository-dependent.
+    for (message, subject) in [
+        (Some("save"), "On main: save"),
+        (Some("two words"), "On main: two words"),
+        (Some("résumé"), "On main: résumé"),
+        (None, default_subject.as_str()),
+        (Some(""), default_subject.as_str()),
+    ] {
+        fs.write_str("/repo/a", "saved\n");
+        let mut args = vec!["stash", "push"];
+        if let Some(message) = message {
+            args.extend(["-m", message]);
+        }
+        git(&fs, &args);
+        let object = git(&fs, &["cat-file", "-p", "refs/stash"]);
+        assert_eq!(
+            object.split_once("\n\n").unwrap().1.lines().next(),
+            Some(subject),
+            "message: {message:?}"
+        );
+        assert_eq!(
+            git(&fs, &["stash", "list"]),
+            format!("stash@{{0}}: {subject}\n"),
+            "message: {message:?}"
+        );
+        let reflog = fs.read_str("/repo/.git/logs/refs/stash").unwrap();
+        assert_eq!(reflog.lines().last().unwrap().split_once('\t').unwrap().1, subject);
+        git(&fs, &["stash", "clear"]);
+    }
 }

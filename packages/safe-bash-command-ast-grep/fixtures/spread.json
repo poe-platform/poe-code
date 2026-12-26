@@ -1,0 +1,294 @@
+{
+  "version": "ast-grep 0.45.3",
+  "cases": [
+    {
+      "name": "spread-single",
+      "source": "foo(...xs);\n",
+      "pattern": "foo($X)",
+      "matches": [
+        {
+          "text": "foo(...xs)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 10
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 10
+            }
+          },
+          "file": "input.ts",
+          "lines": "foo(...xs);",
+          "charCount": {
+            "leading": 0,
+            "trailing": 1
+          },
+          "language": "TypeScript",
+          "metaVariables": {
+            "single": {
+              "X": {
+                "text": "...xs",
+                "range": {
+                  "byteOffset": {
+                    "start": 4,
+                    "end": 9
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 9
+                  }
+                }
+              }
+            },
+            "multi": {},
+            "transformed": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "spread-variadic",
+      "source": "foo(...xs);\n",
+      "pattern": "foo($$$ARGS)",
+      "matches": [
+        {
+          "text": "foo(...xs)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 10
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 10
+            }
+          },
+          "file": "input.ts",
+          "lines": "foo(...xs);",
+          "charCount": {
+            "leading": 0,
+            "trailing": 1
+          },
+          "language": "TypeScript",
+          "metaVariables": {
+            "single": {},
+            "multi": {
+              "ARGS": [
+                {
+                  "text": "...xs",
+                  "range": {
+                    "byteOffset": {
+                      "start": 4,
+                      "end": 9
+                    },
+                    "start": {
+                      "line": 0,
+                      "column": 4
+                    },
+                    "end": {
+                      "line": 0,
+                      "column": 9
+                    }
+                  }
+                }
+              ]
+            },
+            "transformed": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "spread-multiple",
+      "source": "foo(...xs, y);\n",
+      "pattern": "foo($A, $B)",
+      "matches": [
+        {
+          "text": "foo(...xs, y)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 13
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 13
+            }
+          },
+          "file": "input.ts",
+          "lines": "foo(...xs, y);",
+          "charCount": {
+            "leading": 0,
+            "trailing": 1
+          },
+          "language": "TypeScript",
+          "metaVariables": {
+            "single": {
+              "A": {
+                "text": "...xs",
+                "range": {
+                  "byteOffset": {
+                    "start": 4,
+                    "end": 9
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 9
+                  }
+                }
+              },
+              "B": {
+                "text": "y",
+                "range": {
+                  "byteOffset": {
+                    "start": 11,
+                    "end": 12
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 11
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 12
+                  }
+                }
+              }
+            },
+            "multi": {},
+            "transformed": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "spread-array",
+      "source": "const a = [...xs];\n",
+      "pattern": "[$X]",
+      "matches": [
+        {
+          "text": "[...xs]",
+          "range": {
+            "byteOffset": {
+              "start": 10,
+              "end": 17
+            },
+            "start": {
+              "line": 0,
+              "column": 10
+            },
+            "end": {
+              "line": 0,
+              "column": 17
+            }
+          },
+          "file": "input.ts",
+          "lines": "const a = [...xs];",
+          "charCount": {
+            "leading": 10,
+            "trailing": 1
+          },
+          "language": "TypeScript",
+          "metaVariables": {
+            "single": {
+              "X": {
+                "text": "...xs",
+                "range": {
+                  "byteOffset": {
+                    "start": 11,
+                    "end": 16
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 11
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 16
+                  }
+                }
+              }
+            },
+            "multi": {},
+            "transformed": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "spread-single-control",
+      "source": "foo(xs);\n",
+      "pattern": "foo($X)",
+      "matches": [
+        {
+          "text": "foo(xs)",
+          "range": {
+            "byteOffset": {
+              "start": 0,
+              "end": 7
+            },
+            "start": {
+              "line": 0,
+              "column": 0
+            },
+            "end": {
+              "line": 0,
+              "column": 7
+            }
+          },
+          "file": "input.ts",
+          "lines": "foo(xs);",
+          "charCount": {
+            "leading": 0,
+            "trailing": 1
+          },
+          "language": "TypeScript",
+          "metaVariables": {
+            "single": {
+              "X": {
+                "text": "xs",
+                "range": {
+                  "byteOffset": {
+                    "start": 4,
+                    "end": 6
+                  },
+                  "start": {
+                    "line": 0,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 6
+                  }
+                }
+              }
+            },
+            "multi": {},
+            "transformed": {}
+          }
+        }
+      ]
+    }
+  ]
+}

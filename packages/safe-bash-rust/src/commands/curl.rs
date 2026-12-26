@@ -67,6 +67,7 @@ pub fn create_curl_command(options: CurlOptions) -> RustCommand {
         let result = super::http::transfer(
             &options,
             input.url,
+            false,
             |status| {
                 (input.fail && status >= 400)
                     .then(|| (22, format!("The requested URL returned error: {status}")))

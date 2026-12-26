@@ -32,6 +32,7 @@ struct Observed {
 #[derive(Default)]
 struct Transport {
     observed: Arc<Mutex<Observed>>,
+    direct: bool,
     size: usize,
     status: u16,
     fail: bool,
@@ -50,6 +51,10 @@ impl Drop for RequestOwner {
 }
 
 impl HttpTransport for Transport {
+    fn is_direct(&self) -> bool {
+        self.direct
+    }
+
     fn get<'a>(&'a self, request: HttpRequest<'a>) -> FuseFuture<'a, HttpResponse> {
         let mut state = self.observed.lock().unwrap();
         state.events.push(format!("GET {}", request.url));
@@ -189,194 +194,276 @@ fn authorized_native_get_matches_recorded_binary_outputs_without_bridge() {
 }
 
 #[test]
-fn denied_and_malformed_urls_never_reach_transport() {
-    let (mut shell, observed) = setup(Transport::default());
-    for url in [
-        "https://denied.example/",
-        "file:///etc/passwd",
-        "http://user@127.0.0.1/",
-        "http://host\\evil/",
-    ] {
-        let out = shell.exec(&format!("wget -q -O - '{url}'")).unwrap();
-        assert_ne!(out.exit_code, 0);
-        assert!(out.stdout.is_empty());
-        assert!(!out.used_typescript_bridge);
-    }
-    assert!(
-        observed
-            .lock()
-            .unwrap()
-            .events
-            .iter()
-            .all(|event| event.starts_with("authorize "))
-    );
-    let transport = Arc::new(Transport::default());
-    let observed = transport.observed.clone();
-    shell.register_command(
-        "wget",
-        create_wget_command(WgetOptions {
-            transport: Some(transport),
-            ..Default::default()
-        }),
-    );
+fn no_proxy_preserves_authorized_binary_stdout() {
+    let (mut shell, observed) = setup(Transport {
+        direct: true,
+        size: 1024,
+        ..Default::default()
+    });
+    let out = shell
+        .exec(&format!("wget -q --no-proxy -O - {URL}"))
+        .unwrap();
+    assert_eq!(out.exit_code, 0, "{}", out.stderr);
+    assert!(out.stderr.is_empty());
+    assert_eq!(stream_string_to_bytes(&out.stdout), RECORDED);
+    assert!(!out.used_typescript_bridge);
     assert_eq!(
-        shell
-            .exec(&format!("wget -q -O - {URL}"))
-            .unwrap()
-            .exit_code,
-        4
+        &observed.lock().unwrap().events[..2],
+        [format!("authorize {URL}"), format!("GET {URL}")]
     );
-    assert!(observed.lock().unwrap().events.is_empty());
+}
+
+#[test]
+fn no_proxy_refuses_unknown_and_proxy_required_transports_before_get() {
+    struct UnknownTransport;
+    impl HttpTransport for UnknownTransport {
+        fn get<'a>(&'a self, _: HttpRequest<'a>) -> FuseFuture<'a, HttpResponse> {
+            panic!("unknown routing must not reach the transport");
+        }
+    }
+
+    let proxy = Arc::new(Transport::default());
+    let transports: [Arc<dyn HttpTransport>; 2] = [Arc::new(UnknownTransport), proxy.clone()];
+    for transport in transports {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.register_command(
+            "wget",
+            create_wget_command(WgetOptions {
+                transport: Some(transport),
+                authorize: Some(Arc::new(|url| url == URL)),
+                ..Default::default()
+            }),
+        );
+        for quiet in ["", "-q"] {
+            let out = shell
+                .exec(&format!("wget {quiet} --no-proxy -O - {URL}"))
+                .unwrap();
+            assert_eq!(out.exit_code, 4);
+            assert!(out.stdout.is_empty());
+            assert!(!out.used_typescript_bridge);
+            if quiet.is_empty() {
+                assert!(out.stderr.contains("does not guarantee direct routing"));
+            } else {
+                assert!(out.stderr.is_empty());
+            }
+        }
+    }
+    assert!(proxy.observed.lock().unwrap().events.is_empty());
+}
+
+#[test]
+fn denied_and_malformed_urls_never_reach_transport() {
+    for proxy in ["", "--no-proxy"] {
+        let (mut shell, observed) = setup(Transport {
+            direct: true,
+            ..Default::default()
+        });
+        for url in [
+            "https://denied.example/",
+            "file:///etc/passwd",
+            "http://user@127.0.0.1/",
+            "http://host\\evil/",
+        ] {
+            let out = shell
+                .exec(&format!("wget {proxy} -q -O - '{url}'"))
+                .unwrap();
+            assert_ne!(out.exit_code, 0);
+            assert!(out.stdout.is_empty());
+            assert!(!out.used_typescript_bridge);
+        }
+        assert!(
+            observed
+                .lock()
+                .unwrap()
+                .events
+                .iter()
+                .all(|event| event.starts_with("authorize "))
+        );
+        let transport = Arc::new(Transport {
+            direct: true,
+            ..Default::default()
+        });
+        let observed = transport.observed.clone();
+        shell.register_command(
+            "wget",
+            create_wget_command(WgetOptions {
+                transport: Some(transport),
+                ..Default::default()
+            }),
+        );
+        assert_eq!(
+            shell
+                .exec(&format!("wget {proxy} -q -O - {URL}"))
+                .unwrap()
+                .exit_code,
+            4
+        );
+        assert!(observed.lock().unwrap().events.is_empty());
+    }
 }
 
 #[test]
 fn server_and_transport_errors_keep_wget_status_and_quiet_behavior() {
-    for (transport, code, closed) in [
-        (
-            Transport {
-                status: 404,
-                size: 1024,
-                ..Default::default()
-            },
-            8,
-            true,
-        ),
-        (
-            Transport {
-                status: 503,
-                size: 1024,
-                ..Default::default()
-            },
-            8,
-            true,
-        ),
-        (
-            Transport {
-                status: 302,
-                size: 1024,
-                ..Default::default()
-            },
-            8,
-            true,
-        ),
-        (
-            Transport {
-                fail: true,
-                ..Default::default()
-            },
-            4,
-            false,
-        ),
-        (
-            Transport {
-                read_error: true,
-                ..Default::default()
-            },
-            4,
-            true,
-        ),
-    ] {
-        let (mut shell, observed) = setup(transport);
-        let out = shell.exec(&format!("wget -q -O - {URL}")).unwrap();
-        assert_eq!(out.exit_code, code);
-        assert!(out.stdout.is_empty());
-        assert!(out.stderr.is_empty());
-        assert!(!out.used_typescript_bridge);
-        assert_eq!(
-            observed.lock().unwrap().events.contains(&"closed".into()),
-            closed
-        );
-        let out = shell.exec(&format!("wget -O - {URL}")).unwrap();
-        assert_eq!(out.exit_code, code);
-        assert!(out.stderr.starts_with("wget: "));
+    for proxy in ["", "--no-proxy"] {
+        for (transport, code, closed) in [
+            (
+                Transport {
+                    direct: true,
+                    status: 404,
+                    size: 1024,
+                    ..Default::default()
+                },
+                8,
+                true,
+            ),
+            (
+                Transport {
+                    direct: true,
+                    status: 503,
+                    size: 1024,
+                    ..Default::default()
+                },
+                8,
+                true,
+            ),
+            (
+                Transport {
+                    direct: true,
+                    status: 302,
+                    size: 1024,
+                    ..Default::default()
+                },
+                8,
+                true,
+            ),
+            (
+                Transport {
+                    direct: true,
+                    fail: true,
+                    ..Default::default()
+                },
+                4,
+                false,
+            ),
+            (
+                Transport {
+                    direct: true,
+                    read_error: true,
+                    ..Default::default()
+                },
+                4,
+                true,
+            ),
+        ] {
+            let (mut shell, observed) = setup(transport);
+            let out = shell.exec(&format!("wget {proxy} -q -O - {URL}")).unwrap();
+            assert_eq!(out.exit_code, code);
+            assert!(out.stdout.is_empty());
+            assert!(out.stderr.is_empty());
+            assert!(!out.used_typescript_bridge);
+            assert_eq!(
+                observed.lock().unwrap().events.contains(&"closed".into()),
+                closed
+            );
+            let out = shell.exec(&format!("wget {proxy} -O - {URL}")).unwrap();
+            assert_eq!(out.exit_code, code);
+            assert!(out.stderr.starts_with("wget: "));
+        }
     }
 }
 
 #[test]
 fn command_and_shell_limits_stop_the_response_and_close_it() {
-    for (size, maximum, oversized) in [(1025, 1024, false), (8193, 16384, true)] {
-        let transport = Transport {
-            size,
-            oversized,
-            ..Default::default()
-        };
-        let observed = transport.observed.clone();
-        let (mut shell, _) = Shell::with_memory_fs();
-        shell.register_command(
-            "wget",
-            create_wget_command(WgetOptions {
-                transport: Some(Arc::new(transport)),
-                authorize: Some(Arc::new(|url| url == URL)),
-                limits: WgetLimits {
-                    max_download_bytes: maximum,
-                    max_buffer_bytes: 8192,
-                    max_time_ms: 1000,
-                },
-            }),
-        );
-        let out = shell.exec(&format!("wget -q -O - {URL}")).unwrap();
-        assert_eq!(out.exit_code, 4);
-        assert!(stream_string_to_bytes(&out.stdout).len() <= maximum);
-        assert!(observed.lock().unwrap().events.contains(&"closed".into()));
-    }
-    for limits in [
-        ShellLimits {
-            max_output_bytes: 1023,
-            ..Default::default()
-        },
-        ShellLimits {
-            max_memory_bytes: 8,
-            ..Default::default()
-        },
-        ShellLimits {
-            max_loop_iterations: 0,
-            ..Default::default()
-        },
-    ] {
-        let (mut shell, observed) = setup(Transport {
-            size: 1024,
-            ..Default::default()
-        });
-        shell.set_limits(limits);
-        assert!(
-            shell
-                .exec(&format!("wget -q -O - {URL}; echo survived"))
-                .is_err()
-        );
-        let state = observed.lock().unwrap();
-        if state.signal.is_some() {
-            assert!(state.events.contains(&"body dropped".into()));
+    for proxy in ["", "--no-proxy"] {
+        for (size, maximum, oversized) in [(1025, 1024, false), (8193, 16384, true)] {
+            let transport = Transport {
+                direct: true,
+                size,
+                oversized,
+                ..Default::default()
+            };
+            let observed = transport.observed.clone();
+            let (mut shell, _) = Shell::with_memory_fs();
+            shell.register_command(
+                "wget",
+                create_wget_command(WgetOptions {
+                    transport: Some(Arc::new(transport)),
+                    authorize: Some(Arc::new(|url| url == URL)),
+                    limits: WgetLimits {
+                        max_download_bytes: maximum,
+                        max_buffer_bytes: 8192,
+                        max_time_ms: 1000,
+                    },
+                }),
+            );
+            let out = shell.exec(&format!("wget {proxy} -q -O - {URL}")).unwrap();
+            assert_eq!(out.exit_code, 4);
+            assert!(stream_string_to_bytes(&out.stdout).len() <= maximum);
+            assert!(observed.lock().unwrap().events.contains(&"closed".into()));
+        }
+        for limits in [
+            ShellLimits {
+                max_output_bytes: 1023,
+                ..Default::default()
+            },
+            ShellLimits {
+                max_memory_bytes: 8,
+                ..Default::default()
+            },
+            ShellLimits {
+                max_loop_iterations: 0,
+                ..Default::default()
+            },
+        ] {
+            let (mut shell, observed) = setup(Transport {
+                direct: true,
+                size: 1024,
+                ..Default::default()
+            });
+            shell.set_limits(limits);
+            assert!(
+                shell
+                    .exec(&format!("wget {proxy} -q -O - {URL}; echo survived"))
+                    .is_err()
+            );
+            let state = observed.lock().unwrap();
+            if state.signal.is_some() {
+                assert!(state.events.contains(&"body dropped".into()));
+            }
         }
     }
 }
 
 #[test]
 fn cancellation_drops_pending_headers_and_body_without_cancelling_the_shell() {
-    for headers in [true, false] {
-        let cancel = CancellationToken::new();
-        let (mut shell, observed) = setup(Transport {
-            pending_headers: headers,
-            pending_body: !headers,
-            cancel: Some(cancel.clone()),
-            ..Default::default()
-        });
-        let error = shell
-            .exec_cancellable(
-                &format!("wget -q -O - {URL}"),
-                ExecOptions::default(),
-                cancel,
-            )
-            .unwrap_err();
-        assert!(error.contains("cancelled"), "{error}");
-        let state = observed.lock().unwrap();
-        assert!(state.events.contains(&if headers {
-            "request dropped".into()
-        } else {
-            "body dropped".into()
-        }));
-        assert!(state.signal.as_ref().unwrap().is_cancelled());
-        drop(state);
-        assert_eq!(shell.exec("echo reusable").unwrap().stdout, "reusable\n");
+    for proxy in ["", "--no-proxy"] {
+        for headers in [true, false] {
+            let cancel = CancellationToken::new();
+            let (mut shell, observed) = setup(Transport {
+                direct: true,
+                pending_headers: headers,
+                pending_body: !headers,
+                cancel: Some(cancel.clone()),
+                ..Default::default()
+            });
+            let error = shell
+                .exec_cancellable(
+                    &format!("wget {proxy} -q -O - {URL}"),
+                    ExecOptions::default(),
+                    cancel,
+                )
+                .unwrap_err();
+            assert!(error.contains("cancelled"), "{error}");
+            let state = observed.lock().unwrap();
+            assert!(state.events.contains(&if headers {
+                "request dropped".into()
+            } else {
+                "body dropped".into()
+            }));
+            assert!(state.signal.as_ref().unwrap().is_cancelled());
+            drop(state);
+            assert_eq!(shell.exec("echo reusable").unwrap().stdout, "reusable\n");
+        }
     }
 }
 

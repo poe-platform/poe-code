@@ -29,6 +29,12 @@ pub struct HttpResponse {
 /// No redirects, automatic retries or ambient network access are permitted.
 /// WASM embedders must enforce request.timeout_ms in their supplied transport.
 pub trait HttpTransport: Send + Sync {
+    /// True only when the host guarantees every request uses direct routing.
+    /// Unknown routing and transports that require a proxy must return false.
+    fn is_direct(&self) -> bool {
+        false
+    }
+
     fn get<'a>(&'a self, request: HttpRequest<'a>) -> FuseFuture<'a, HttpResponse>;
 }
 
@@ -122,6 +128,7 @@ impl Drop for Retire {
 pub(crate) fn transfer(
     options: &HttpOptions,
     url: &str,
+    require_direct: bool,
     status_error: impl FnOnce(u16) -> Option<(i32, String)>,
     budget: &ExecutionBudget,
     stdout: &mut String,
@@ -139,6 +146,12 @@ pub(crate) fn transfer(
     let Some(transport) = &options.transport else {
         return Err(failure(7, "no HTTP transport supplied"));
     };
+    if require_direct && !transport.is_direct() {
+        return Err(failure(
+            7,
+            "HTTP transport does not guarantee direct routing",
+        ));
+    }
     if !options
         .authorize
         .as_ref()

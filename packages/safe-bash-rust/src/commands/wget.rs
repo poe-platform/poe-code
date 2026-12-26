@@ -26,6 +26,7 @@ pub fn create_wget_command(options: WgetOptions) -> RustCommand {
         let result = super::http::transfer(
             &options,
             input.url,
+            input.no_proxy,
             |status| (!(200..300).contains(&status)).then(|| (22, format!("HTTP status {status}"))),
             ctx.budget(),
             &mut out.stdout,

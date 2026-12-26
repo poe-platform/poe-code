@@ -5,7 +5,7 @@ import { readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, indexValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
-  | { kind: "substitution"; script: number; quoted: boolean; warning?: string }
+  | { kind: "substitution"; script: number; quoted: boolean; warning?: Value }
   | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
   | { kind: 'bad-substitution'; source: Value; quoted: boolean; diagnostic?: Value }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
@@ -41,7 +41,7 @@ type CommandBody = (
   | { kind: "pipeline"; stages: number[] }
   | { kind: 'coproc'; words: Word[]; body: number }
   | { kind: "function"; name: Value; invalidName: boolean; body: number }
-  | { kind: "for" | "select"; name: string; words: Word[] | null; body: number }
+  | { kind: "for" | "select"; name: Value; words: Word[] | null; body: number }
   | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
@@ -61,7 +61,7 @@ export interface AndOr {
   background?: true;
 }
 export interface Translation { literal: boolean; values: { message: Value; value: Value | null }[] }
-export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: string; backtick?: { translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
+export interface Script { lists: AndOr[]; translation?: { message: Value; offset: number }; functionBody?: Command; next?: number; error?: Value; backtick?: { prompt?: true; translation?: Translation; lineOffset?: number; callOffset?: number; units: Value[]; offsets: number[]; depth: number; byteLocale?: boolean; locations?: [number, number][]; lines?: [number, number, number, number?][] } }
 
 export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
   if (part?.kind === 'parameter') return part;
@@ -256,11 +256,29 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
-  const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
-  const syntax = (message: string): never => {
+  let unmatchedQuote: string | undefined;
+  const syntax = (message: string, quote?: string): never => {
+    unmatchedQuote = quote;
     const error = inputUnit?.partial && position >= source.length ? IncompleteSource : SyntaxError;
     throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
   };
+  const unsupported = (feature: string): never => { unmatchedQuote = undefined; throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
+  function substitutionDiagnostic(reason: SyntaxError, begin: number): Value {
+    if (unmatchedQuote !== undefined) return `command substitution: unexpected EOF while looking for matching \`${unmatchedQuote}'`;
+    if (position >= source.length && (reason.message.startsWith('Empty compound command body') || reason.message.startsWith('Unclosed command group') ||
+      reason.message.startsWith('Expected ') && !reason.message.startsWith('Expected redirection target') && !reason.message.startsWith('Expected here-document delimiter'))) return 'command substitution: syntax error: unexpected end of file';
+    let end = position;
+    const operator = [';;&', '<<<', '&&', '||', ';;', ';&', '|&', '<<', '>>', '<>', '>&', '<&', '((', '))'].find(operator => token(operator));
+    if (operator) end += operator.length;
+    else if (typeof source[position] === 'string' && ';|&<>()'.includes(source[position] as string)) end++;
+    else while (end < source.length && !(typeof source[end] === 'string' && ' \t\r\n;|&<>()'.includes(source[end] as string))) end++;
+    const unexpected = reason.message.startsWith('Unsupported compound command ') ? reason.message.slice('Unsupported compound command '.length, reason.message.lastIndexOf(' at offset '))
+      : reason.message.startsWith('Unexpected closing brace') ? '}' : end === position ? 'newline' : joinValues(source.slice(position, end));
+    let lineStart = Math.min(position, source.length), lineEnd = lineStart;
+    while (lineStart > begin && source[lineStart - 1] !== '\n') lineStart--;
+    while (lineEnd < source.length && source[lineEnd] !== '\n') lineEnd++;
+    return joinValues(['command substitution: syntax error near unexpected token `', unexpected, "'\ncommand substitution: `", joinValues(source.slice(lineStart, lineEnd)), "'"]);
+  }
   if (source.includes("\0")) syntax("NUL in source");
 
   function whitespace(): void {
@@ -774,15 +792,22 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           aliases = [];
           const pending = documents;
           documents = [];
-          let body: number;
+          let body: number, warning: Value | undefined;
+          const count = scripts.length;
           try {
             body = script(depth + 1, [")"]);
             if (documents.length) syntax("Unclosed here-document");
+          } catch (reason) {
+            if (!expandingPrompt || !(reason instanceof SyntaxError)) throw reason;
+            warning = substitutionDiagnostic(reason, captured.position);
+            scripts.length = count; body = scripts.length; scripts.push({ lists: [] });
+            source = captured.source; offsets = captured.offsets; position = source.length;
           } finally { documents = pending; aliases = captured.aliases; }
           const unclosedPrompt = source[position] !== ')' && expandingPrompt;
           if (source[position] !== ')' && !unclosedPrompt) syntax('Unclosed command substitution');
           const closing = unclosedPrompt ? captured.source.length - 1 : captured.offsets.indexOf(offsets[position]!, captured.position);
           if (closing >= 0) scripts[body]!.backtick = {
+            ...(warning === undefined ? {} : { prompt: true as const }),
           ...((inputUnit?.backtick?.translation ?? inputUnit?.translation) ? { translation: inputUnit?.backtick?.translation ?? inputUnit!.translation! } : {}),
             units: captured.source.slice(captured.position, closing), offsets: captured.offsets.slice(captured.position, closing + 1),
             depth: depth + 1 + (inputUnit?.backtick?.depth ?? 0), byteLocale: (offsets[dollar]! >= aliasStart ? inputUnit?.aliasLocale ?? inputUnit?.byteLocale : inputUnit?.byteLocale) ?? false, locations: captured.offsets.slice(captured.position, closing + 1).filter(offset => locations.has(offset)).map(offset => [offset, locations.get(offset)!]),
@@ -799,7 +824,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           position++;
           printed.set(offsets[dollar]!, { end: offsets[position]!, value: { script: body } });
           parts.push({ kind: "substitution", script: body, quoted: here || quote !== undefined || parameterQuote === true,
-            ...(unclosedPrompt ? { warning: "command substitution: unexpected EOF while looking for matching `)'" } : {}) });
+            ...(warning !== undefined ? { warning } : unclosedPrompt ? { warning: "command substitution: unexpected EOF while looking for matching `)'" } : {}) });
           if (quote === '"') quotedContent = true;
           continue;
         }
@@ -990,7 +1015,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
     }
-    if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote");
+    if (quote !== undefined && quotedUnit !== 'translation' && !expandingPrompt) syntax("Unclosed quote", quote);
     if (patternParentheses) syntax('Unclosed extended pattern');
     if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
@@ -1355,8 +1380,9 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         position += keyword(closing); whitespace();
         return finish({ kind: 'arithmetic-for', expressions, body, offset, negate });
       }
-      const name = word(depth).plain;
-      if (name === null || !identifier(name)) syntax(`Invalid ${kind}-loop variable`);
+      const begin = offsets[position]!, variable = word(depth);
+      const name = variable.plain ?? joinValues(spelling(begin, offsets[position]!).map(part => typeof part === 'object' && !Array.isArray(part)
+        ? joinValues([(part.operator ?? '$') + '(', formatShell({ name: null, body: part.script, substitution: true }, scripts, () => {}), ')']) : part));
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
       let words: Word[] | null = null;
@@ -1688,7 +1714,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   catch (reason) {
     scripts.length = start;
     if (reason === requestedTranslation && requestedTranslation) { scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }
-    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: reason.message }); }
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) { requestedTranslation = undefined; scripts.push({ lists: [], error: inputUnit.backtick?.prompt ? substitutionDiagnostic(reason, 0) : reason.message }); }
     else throw reason;
   }
   if (requestedTranslation) { scripts.length = start; scripts.push({ lists: [], translation: requestedTranslation }); return scripts; }

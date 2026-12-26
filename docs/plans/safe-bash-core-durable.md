@@ -9329,3 +9329,82 @@ commands inside prompt substitutions are in
 substitution parse and its deferred child separately; prior complete input
 lines inside the child can still execute. Preserve that distinction in the
 next implementation, including malformed quotes, raw bytes and nested scopes.
+
+Format **192** completed **176 fresh-process scenarios / 4,952 restarts** and
+was delivered from `fde708d4efdd5` as verified remote main
+`1b32d71927021d56c06b5a13a80f5c5dcda90df5`. Root **51972797461** passed;
+publisher **51972797358** and Pages **51972797310** are running. Expected
+publication is **0.0.266**; verify its metadata and downloaded bytes when ready.
+
+Format **194** is in progress for malformed shell commands inside prompt
+substitutions. Failed outer parsing preserves a deferred child source and its
+separate diagnostic. The child can execute preceding complete input lines,
+then fail locally. Both phases preserve raw bytes. Suffixes and malformed
+fallbacks match native consumption/recovery behavior. A first full gate passed
+**10,600 tests**, with **77 focused tests** after added raw-byte and grammar
+cases. Lint/typechecks and an initial build passed before the final diagnostic
+corrections; rerun their final gates. `dist` is an earlier format-194 build.
+Format-193 restart tests use the separate runtime under `out/`, unchanged.
+Further native probes show invalid `for` variable names and malformed `[[ ]]`
+operands need separate investigation; do not count those cases as passing.
+
+Format **193** completed **134 fresh-process scenarios / 4,305 restarts** and
+was delivered from local `61900db5ef060` as verified remote main
+`59e0999e30b6235bf0c8a0183dc66135f4c58e34`. Publisher **51973379488** and
+Pages **51973379377** are pending behind the preceding delivery; root
+**51973379479** is running. Remove only the completed separate source runtime
+(done); retain the restart logs until publication qualification. Format-192
+publication remains in progress; no installed artifact receipt yet.
+
+Format-194 final lint, both typechecks and build passed after the diagnostic
+corrections. Its **80-case** source fresh-process matrix is running against
+`packages/safe-bash-core-durable/dist` (format 194). Source validation consists
+of the successful **10,600-test** full gate and **77 focused tests** after raw
+byte and grammar review. No format-194 commit or delivery yet.
+
+Format-192 publisher **51972797358** and Pages **51972797310** passed.
+Downloaded **0.0.266** qualification is running with the new prompt-error tests,
+array assignment tests and prompt tests. Format-193 root **51973379479** passed;
+its publisher and Pages are active. Format-194 source restart tests continue.
+Native loop-variable probes found that invalid `for`/`select` names are runtime
+failures: preceding commands run, list substitutions do not, and `set -e` does
+not exit for this failure. Evidence is saved in
+`out/durable-loop-variable-native.json`; no loop-variable implementation yet.
+
+Format **194** completed **80 fresh-process scenarios / 2,268 restarts**.
+Local `0690a2ff91598` was delivered as verified remote main
+`2b0f8e0fd3e6c1b057a5de13ea137f6b1e96aa80`. Root **51974046762** passed;
+publisher **51974046685** and Pages **51974046688** are running. Expected
+release **0.0.268** still needs metadata and downloaded-artifact qualification.
+
+Downloaded **0.0.266** matched its revision/SHA-512 and passed **369 installed
+tests** and seven background scenarios. Its 176-case installed restart matrix
+is running. Format-193 publisher **51973379488** and Pages **51973379377**
+passed; downloaded **0.0.267** qualification is starting.
+
+Format **195** is in progress for invalid `for`/`select` variable names. Parsed
+names retain raw bytes and source quoting; runtime rejection precedes list
+expansion and preserves preceding commands. The focused native matrix covers
+negation, skipped branches, nounset-independent runtime failure, function
+calls and prompt substitutions. Rendering no longer converts raw loop-name
+bytes to decimal strings. Two old tests incorrectly expected invalid names to
+fail parsing; their syntax-only lists were corrected, with runtime coverage
+in the new test file. Full lint/tests need final reruns after these changes.
+
+The loop audit independently reproduced missing `ERR` trap support: installing
+`trap 'printf err' ERR` currently reports an invalid signal. Its native fixture
+and failed test evidence remain in `out/durable-loop-variable-extra-native.json`
+and `out/durable-loop-variable-extra-green.log`. This case is excluded from the
+loop-name commit scope and must become the next separate runtime change;
+invalid loop-variable failures themselves do not invoke ERR traps in Bash.
+
+Format **195** passed **10,669 full tests**, lint, both typechecks and build;
+its **22 fresh-process cases / 251 restarts** include invalid names,
+skipped conditions, quoting and raw-byte definitions. The separate ERR-trap
+matrix is red and remains the next implementation scope.
+
+Downloaded **0.0.266** matched revision/SHA-512 and passed **369 installed tests**,
+seven background scenarios and **176 fresh cases / 4952 restarts**. Its consumer
+was removed. **0.0.267** and **0.0.268** publishers, root CI and Pages passed;
+both downloaded artifacts passed their initial installed tests and background
+checks, with fresh-process qualification still pending.

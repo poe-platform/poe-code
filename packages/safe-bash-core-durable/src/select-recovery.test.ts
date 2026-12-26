@@ -9,7 +9,7 @@ import type { Snapshot } from './machine.js';
 test('select syntax errors identify the loop before execution', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   try {
-    for (const source of ['select bad-name in red; do :; done', 'select x unexpected; do :; done']) {
+    for (const source of ['select x unexpected; do :; done']) {
       assert.throws(() => new DurableExecution(source, { fs, commands }), /select-loop/);
     }
     for (const source of ['select x in red; :; done', 'select x in red; do :', 'select x in red; do; done']) {

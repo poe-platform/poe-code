@@ -147,7 +147,7 @@ it("retains the host environment warning in the actual portable Shell", async ()
   runInNewContext(result.outputFiles![0]!.text, { module, process: { env }, console: { warn: (message: string) => warnings.push(message) }, TextEncoder, TextDecoder, AbortController, AbortSignal, structuredClone, setTimeout, clearTimeout, performance });
   for (const value of [env, env, {...env}]) await module.exports.create(value).dispose();
   expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain("secret bindings");
+  expect(warnings[0]).toBe("[safe-bash] warning: the shell `env` is the host `process.env`. Scripts executed in this shell can read every value in it, including secrets. Pass only the variables your scripts need.");
 });
 
 it.each(["git", "sips"])("keeps Node implementations out of public portable %s", async command => {

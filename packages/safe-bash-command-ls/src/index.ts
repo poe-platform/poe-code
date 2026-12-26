@@ -441,11 +441,13 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       return "";
     };
-    const render = async ({ path, display, stat }: ListingEntry, widths: ReturnType<typeof measure>): Promise<void> => {
+    const render = async ({ path, display, stat }: ListingEntry, widths: ReturnType<typeof measure>, alignQuotes: boolean): Promise<void> => {
       context.checkBudget?.();
       using rendering = new ListingMemory(context.memoryBudget);
       // Name/metadata fields and the assembled UTF-16 output line coexist.
       rendering.reserve(512 + display.length * 32);
+      const name = formatName(display, rendering);
+      const namePadding = alignQuotes && name[0] !== 39 && name[0] !== 34 ? " " : "";
       let suffix = suffixFor(stat);
       const fields = fieldsFor(stat);
       rendering.reserve(256 + Object.values(widths).reduce((sum, size) => sum + size, 0) * 8);
@@ -456,8 +458,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       const groupField = "size" in stat && groups.has(stat.gid ?? 0) ? group : fields.group.padStart(widths.group);
       const metadata = parsed.flags.has("l") ? `${modeText(stat)} ${fields.links.padStart(widths.links)}${showOwner ? ` ${ownerField}` : ""}${showGroup ? ` ${groupField}` : ""}${parsed.flags.has("author") ? ` ${ownerField}` : ""}${parsed.flags.has("Z") ? " ?" : ""}` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
-        const before = `${prefix}${metadata} ${"?".padStart(widths.size)} ? `;
-        const name = formatName(display, rendering);
+        const before = `${prefix}${metadata} ${"?".padStart(widths.size)} ? ${namePadding}`;
         const offset = outputBytes;
         if (dired) diredMemory.reserve(64);
         await emit([before, linkedName(name, path, rendering), suffix, eol]);
@@ -497,12 +498,11 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           size = `${fields.major.padStart(widths.major)}, ${fields.minor.padStart(widths.minor)}`;
         }
         const before = `${prefix}${metadata} ${size.padStart(widths.size)} `;
-        const name = formatName(display, rendering);
         const offset = outputBytes;
         if (dired) diredMemory.reserve(64);
-        await emit([before, date, " ", linkedName(name, path, rendering), suffix, target, eol]);
-        if (dired) recordRange(diredNames, offset + (typeof date === "string" ? encoder.encode(date).length : date.length) + 1, before, name);
-      } else await emit([prefix, parsed.flags.has("Z") ? "? " : "", linkedName(formatName(display, rendering), path, rendering), suffix, eol]);
+        await emit([before, date, " ", namePadding, linkedName(name, path, rendering), suffix, target, eol]);
+        if (dired) recordRange(diredNames, offset + (typeof date === "string" ? encoder.encode(date).length : date.length) + 1 + namePadding.length, before, name);
+      } else await emit([prefix, parsed.flags.has("Z") ? "? " : "", linkedName(name, path, rendering), suffix, eol]);
       outputWritten = true;
     };
     const measure = (entries: ListingEntry[]) => {
@@ -523,15 +523,23 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const renderEntries = async (entries: ListingEntry[], operands = false): Promise<void> => {
       context.checkBudget?.();
       const widths = measure(entries);
+      // An opening shell quote occupies the alignment cell for quoted names.
+      // Decide per listing; headings and symlink targets do not participate.
+      const alignQuotes = (quotingStyle === "shell" || quotingStyle === "shell-escape")
+        && layout !== "single-column" && layout !== "commas" && entries.some(({ display }) => {
+          using memory = new ListingMemory(context.memoryBudget);
+          const name = formatName(display, memory);
+          return name[0] === 39 || name[0] === 34;
+        });
       if (layout === "long" || layout === "single-column") {
         for (const entry of entries) {
           if (operands) {
-            try { await render(entry, widths); }
+            try { await render(entry, widths, alignQuotes); }
             catch (error) {
               await reportError(error, entry.display);
               result.exitCode = Math.max(result.exitCode, 1);
             }
-          } else await render(entry, widths);
+          } else await render(entry, widths, alignQuotes);
         }
         return;
       }
@@ -546,8 +554,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       rendering.reserve(renderBytes);
       const names: Uint8Array[] = [], printed: Uint8Array[] = [];
       for (const { display, stat, path } of entries) {
-        const prefix = encoder.encode(`${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${parsed.flags.has("s") ? formatSize("allocatedBytes" in stat ? stat.allocatedBytes : undefined, blockSize) + " " : ""}${parsed.flags.has("Z") ? "? " : ""}`);
         const name = formatName(display, rendering), suffix = encoder.encode(suffixFor(stat));
+        const namePadding = alignQuotes && name[0] !== 39 && name[0] !== 34 ? " " : "";
+        const prefix = encoder.encode(`${parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : ""}${parsed.flags.has("s") ? formatSize("allocatedBytes" in stat ? stat.allocatedBytes : undefined, blockSize) + " " : ""}${parsed.flags.has("Z") ? "? " : ""}${namePadding}`);
         const plain = concatenate([prefix, name, suffix]);
         names.push(plain);
         printed.push(hyperlink ? concatenate([prefix, linkedName(name, path, rendering), suffix]) : plain);

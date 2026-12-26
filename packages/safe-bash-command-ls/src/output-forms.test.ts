@@ -186,6 +186,69 @@ test("ls columns and commas measure Unicode display cells", async () => {
   assert.equal((await list(["界", "é", "zz", "aaa"], ["-m", "-w8"])).stdout.toString(), "aaa, é,\nzz, 界\n");
 });
 
+// Recorded GNU coreutils outputs: selective shell quotes align filename contents
+// in columns and long listings, but not in single-column or comma output.
+for (const style of ["shell", "shell-escape", "shell-always", "shell-escape-always", "literal"]) {
+  for (const [args, selective, always, literal] of [
+    [["-C", "-w20", "-T0"], " a  'a b'\n", "'a'  'a b'\n", "a  a b\n"],
+    [["-x", "-w20", "-T0"], " a  'a b'\n", "'a'  'a b'\n", "a  a b\n"],
+    [["-1"], "a\n'a b'\n", "'a'\n'a b'\n", "a\na b\n"],
+    [["-m", "-w20"], "a, 'a b'\n", "'a', 'a b'\n", "a, a b\n"],
+    [["-gG", "--time-style=+X", "a", "a b"],
+      "-rw-rw-rw- 1 0 X  a\n-rw-rw-rw- 1 0 X 'a b'\n",
+      "-rw-rw-rw- 1 0 X 'a'\n-rw-rw-rw- 1 0 X 'a b'\n",
+      "-rw-rw-rw- 1 0 X a\n-rw-rw-rw- 1 0 X a b\n"],
+  ] as const) test(`ls aligns mixed quoting: ${style} ${args.join(" ")}`, async () => {
+    const expected = style === "literal" ? literal : style.endsWith("always") ? always : selective;
+    assert.deepEqual(await list(["a", "a b"], [`--quoting-style=${style}`, ...args]), {
+      exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+    });
+  });
+}
+
+for (const style of ["shell", "shell-escape"]) {
+  for (const [names, args, expected] of [
+    [["a", "a b"], ["-C", "-w8", "-T0"], " a\n'a b'\n"],
+    [["a", "a b"], ["-C", "-w10", "-T0"], " a  'a b'\n"],
+    [["a", "a b"], ["-C", "-w20", "-T4"], " a\t'a b'\n"],
+    [["a", "a b", "cc", "d e"], ["-C", "-w13", "-T0"], " a      cc\n'a b'  'd e'\n"],
+    [["a", "a b", "cc", "d e"], ["-x", "-w12", "-T0"], " a   'a b'\n cc  'd e'\n"],
+    [["a", "a b", "cc", "d e"], ["-C", "-w20", "-T4"], " a\t    cc\n'a b'  'd e'\n"],
+    [["a b", "d e"], ["-C", "-w20", "-T0"], "'a b'  'd e'\n"],
+    [["a", "cc"], ["-C", "-w20", "-T0"], "a  cc\n"],
+    [["a", "a'b"], ["-C", "-w20", "-T0"], " a  \"a'b\"\n"],
+  ] as const) test(`ls selective quoting preserves widths and tabs: ${style} ${names} ${args.join(" ")}`, async () => {
+    assert.deepEqual(await list([...names], [`--quoting-style=${style}`, ...args]), {
+      exitCode: 0, stdout: Buffer.from(expected), stderr: "",
+    });
+  });
+}
+
+test("ls quote alignment preserves raw names and dired filename ranges", async () => {
+  assert.deepEqual(await list(["a b", Buffer.from([255])], ["-C", "-w20", "-T0", "--quoting-style=shell"]), {
+    exitCode: 0, stdout: Buffer.from([39, 97, 32, 98, 39, 32, 32, 32, 255, 10]), stderr: "",
+  });
+  const result = await list(["a", "a b"], ["-gGD", "--time-style=+X", "--quoting-style=shell", "a", "a b"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const positions = result.stdout.toString().split("\n").find(line => line.startsWith("//DIRED//"))!.split(" ").slice(1).map(Number);
+  assert.deepEqual(positions.filter((_, index) => index % 2 === 0)
+    .map((start, index) => result.stdout.subarray(start, positions[index * 2 + 1]).toString()), ["a", "'a b'"]);
+});
+
+test("ls quote alignment resets per directory and excludes symlink targets", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/d/first", { recursive: true });
+  await mkdirFusePath(fs, "/d/second");
+  await writeFuseFile(fs, "/d/first/a", new Uint8Array());
+  await writeFuseFile(fs, "/d/first/a b", new Uint8Array());
+  await symlinkFusePath(fs, "a b", "/d/second/link");
+  const result = await list([], ["-gG", "--time-style=+X", "--quoting-style=shell", "first", "second"], {}, { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.toString().includes(" X  a\n"));
+  assert.ok(result.stdout.toString().endsWith(" X link -> 'a b'\n"));
+});
+
 // Recorded GNU coreutils 9.4/9.10 outputs, including the final-item allowance.
 for (const [names, cases] of [
   [["a", "bbb"], [[5, "a,\nbbb\n"], [6, "a,\nbbb\n"], [7, "a, bbb\n"], [8, "a, bbb\n"], [9, "a, bbb\n"], [0, "a, bbb\n"]]],

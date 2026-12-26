@@ -24,9 +24,9 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (integer ? 'i' : '') + (nameref ? 'n' : '') + (readonly ? 'r' : '') + (exported ? 'x' : '');
   const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
-  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || array && variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
-    const value = variable as Value;
+    const value = typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'line' ? variable.value : variable as Value;
     const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
     return joinValues([prefix, '=', output, '\n']);
   }

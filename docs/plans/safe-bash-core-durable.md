@@ -8390,7 +8390,9 @@ writes do not. No LINENO implementation has started. The 96-hour goal stays acti
 Caller local **b16484dbddf** reached remote main as
 **c4f31bb54b41f818da705dcc0454ce7949b29198** after **1,012 fresh-process
 restarts**. Publisher **51931452877** passed, releasing **0.0.241**; root
-**51931452721** passed. Downloaded-artifact verification is running.
+**51931452721** passed. The downloaded artifact matched the source revision and
+SHA-512 and passed **205 installed tests**, seven background-recovery scenarios
+and **1,012 fresh-process restarts**. The temporary consumer was removed.
 
 Arithmetic syntax failures now retain their position within the expression AST.
 A completed postfix increment before an invalid operator survives, while an
@@ -8409,3 +8411,37 @@ its final result and remote delivery follow.
 Next: dynamic LINENO, job-notification cleanup and process identity parameters.
 The package remains independent of Safe Bash. The 96-hour goal remains active
 through at least **2026-12-28 04:51:24 UTC**.
+
+
+### Dynamic source lines (2026-12-26)
+
+Arithmetic local **e4952db89c4** reached remote main as
+**ceaf71c365ea5f4f0342ea489d518f93a7d86c9b**. Publisher **51932539738** released
+**0.0.242**; root **51932539666** and Pages **51932539660** passed. The downloaded
+artifact matched its source revision and SHA-512, passing **240 installed tests**,
+seven background-recovery scenarios and **713 fresh-process restarts**. Its
+consumer and delivery checkout were removed.
+
+LINENO is now a retained dynamic binding. Scalar writes preserve its behavior;
+local declarations, temporary command assignments and array conversion produce
+ordinary bindings. Unsetting removes the special behavior. Restoration validates
+its exact fields and decimal range, including saved locals and child scopes.
+Snapshot format is **174**.
+
+AST metadata retains expansion lines separately from call-site lines. This matters
+for multiline assignments and nested here-documents/process substitutions, where
+LINENO and BASH_LINENO can legitimately differ. Deferred parsing keeps both
+coordinates and carries eval/source offsets into later input units. Existing
+call-stack regressions remain covered.
+
+The complete **7,609-test** package suite, lint, both typechecks and build pass on
+Node **26.15.0**. The **718 focused line/recovery tests** pass. All **38 fresh-process scenarios** pass with **1,179 restarts** against the
+completed build, including pending host output and bounded streamed source
+without repeated host execution.
+
+Next, recorded Bash stdin comparisons reproduce completed-job cleanup failures
+at the next input unit and on a repeated wait. The new **48-test** regression
+matrix has **32 failures** before implementation. Newlines within an already
+parsed function/subshell differ from input-unit boundaries. Process identity
+parameters remain another gap. The package stays independent of Safe Bash, and
+the 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.

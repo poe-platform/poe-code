@@ -8,11 +8,11 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'unset' };
+export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'line'; value: string };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
-  return value !== undefined && typeof value === 'object' && !Array.isArray(value) && value.kind !== 'unset';
+  return value !== undefined && typeof value === 'object' && !Array.isArray(value) && (value.kind === 'indexed' || value.kind === 'associative');
 }
 
 /** Bash's FNV-1 byte hash on the signed-char platforms used by the shell contract. */
@@ -25,6 +25,7 @@ export function associativeHash(key: Value): number {
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && value.kind === 'unset') return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
+  if (value.kind === 'line') return [['0', value.value]];
   work(value.elements.length);
   const elements = [...value.elements];
   if (value.kind === 'indexed') elements.sort(([left], [right]) => {
@@ -56,7 +57,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : readElement(value, '0', work);
+  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
@@ -64,7 +65,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
-  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : [];
+  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
   let index = -1;
   for (let offset = 0; offset < elements.length; offset++) {
     const current = elements[offset]![0]; work(current.length + key.length + 1);
@@ -96,6 +97,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (isArrayVariable(previous) && previous.callStack) return;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'line' && (typeof value === 'string' || Array.isArray(value))) return;
   if ((typeof value === 'string' || Array.isArray(value)) && isArrayVariable(previous)) writeElement(variables, name, '0', value, previous.kind, work);
   else Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
 }

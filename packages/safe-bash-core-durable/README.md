@@ -382,6 +382,13 @@ Use `caller` to print the current call-site line and source filename, or `caller
 to include the calling function's name. Higher indices walk outward through the
 retained stack. Its output resumes through bounded pipes without repeating rows.
 
+`LINENO` reports the current source line through functions, sourced files, eval,
+aliases and substitutions. Checkpoints keep its dynamic behavior and already
+expanded arguments. Scalar assignments leave that behavior intact; a local
+declaration, temporary command assignment or array conversion creates an ordinary
+binding. Returning from a local scope restores the dynamic value. Unsetting the
+original variable removes its special behavior for later assignments.
+
 ```text
 outer → inner → snapshot → restore → inner returns → outer
         [inner, outer]              [outer]

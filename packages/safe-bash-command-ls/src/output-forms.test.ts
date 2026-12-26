@@ -246,10 +246,12 @@ test("ls raw operands select their own metadata and recursive directory", async 
   await mkdirFusePath(fs, path);
   await writeFuseFile(fs, new BytePath(Buffer.from([47, 100, 47, 255, 47, 97])), new Uint8Array());
   await writeFuseFile(fs, "/d/�", Buffer.from("neighbor"));
+  await symlinkFusePath(fs, raw, new BytePath(Buffer.from([47, 100, 47, 254])));
   const ino = (await statFusePath(fs, path)).ino;
   for (const [args, expected] of [
     [["-di", raw], Buffer.concat([Buffer.from(`${ino} `), raw, Buffer.from("\n")])],
     [["-R", raw], Buffer.concat([raw, Buffer.from(":\na\n")])],
+    [["-HR", Buffer.from([254])], Buffer.from([254, 58, 10, 97, 10])],
   ] as const) {
     const argumentValues = createCommandArguments(args.map(arg => typeof arg === "string" ? arg : shellValueFromBytes(arg)));
     assert.deepEqual(await list([], [], {}, { fs, args: argumentValues.args, argumentValues }), {
@@ -260,7 +262,7 @@ test("ls raw operands select their own metadata and recursive directory", async 
 
 test("ls missing raw operand diagnostics retain its bytes", async () => {
   const argumentValues = createCommandArguments([shellValueFromBytes(Buffer.from([255]))]);
-  const result = await list([], [], {}, { args: argumentValues.args, argumentValues });
+  const result = await list(["�"], [], {}, { args: argumentValues.args, argumentValues });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout.length, 0);
   assert.ok(result.stderr.includes("\\377"), result.stderr);

@@ -51,7 +51,7 @@ async function* argumentsFrom(source: ByteSource, signal: AbortSignal, stderr: B
       if (byte === 10 && !quote && !escaped) {
         if (active) { yield Uint8Array.from(current); current.length = 0; active = false; truncated = false; }
         if (lines && lineActive && !trailingBlank) { yield null; lineActive = false; }
-        trailingBlank = false;
+        // Empty physical lines preserve an outstanding continuation.
         continue;
       }
       if (!blank || quote || escaped) lineActive = true;

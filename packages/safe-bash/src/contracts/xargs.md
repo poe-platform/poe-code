@@ -48,6 +48,7 @@ relative to the current directory, and leaves stdin available to children.
 Without an argument file, children receive empty default-origin stdin.
 `-L N` / `--max-lines=N` batches nonempty input lines, retaining quoted and
 escaped arguments. Trailing unquoted spaces or tabs continue a logical line.
+Empty physical lines do not end that continuation or count toward the line limit.
 Ordinary input containing NUL emits one warning per invocation and retains only
 the affected argument’s prefix before NUL. Parsing still honors quotes and escapes
 to find the next argument (or replacement line); no NUL reaches child arguments.

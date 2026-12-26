@@ -8,7 +8,7 @@ import { gunzipMembers } from "safe-bash-compression-engine/gunzip";
 import type { DecodedBudget } from "safe-bash-compression-engine/stream";
 import { output } from "safe-bash-io-engine/internal";
 
-export async function gzipListEntry(context: CommandContext, plan: Operand, decodedBudget: DecodedBudget, restoreTime = false) {
+export async function gzipListEntry(context: CommandContext, plan: Operand, decodedBudget: DecodedBudget, restoreName = false) {
   const operation = new FileOperation(context);
   try {
     return await operation.run(async () => {
@@ -16,6 +16,7 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
       const reader = new CodecReader(operation.ownSource(source), operation.signal);
       let compressed = 0;
       let headerCrc = -1;
+      let releaseName: (() => void) | undefined;
       const byte = async (): Promise<number> => {
         if (compressed && compressed % 4096 === 0) await yieldTurn(operation.signal);
         const chunk = await reader.chunk();
@@ -65,13 +66,31 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
         let mtime = 0;
         for (let i = 0; i < 4; i++) mtime += (await byte()) * 2 ** (8 * i);
         await byte(); await byte(); // XFL and OS.
-        if (plan.sourceStat && (!restoreTime || !mtime)) mtime = Number((plan.sourceStat.mtimeNs ?? 0n) / 1000000000n);
+        if (plan.sourceStat && (!restoreName || !mtime)) mtime = Number((plan.sourceStat.mtimeNs ?? 0n) / 1000000000n);
         if (flags & 4) {
           const length = (await byte()) | ((await byte()) << 8);
           for (let i = 0; i < length; i++) await byte();
         }
-        for (const flag of [8, 16]) if (flags & flag) {
-          while (await byte() !== 0) { /* Skip the stored name/comment without retaining it. */ }
+        let name: string | undefined;
+        if (flags & 8) {
+          if (restoreName) releaseName = context.memoryBudget?.reserve(255);
+          const bytes = restoreName ? new Uint8Array(255) : undefined;
+          let length = 0;
+          for (;;) {
+            const value = await byte();
+            if (value === 0) break;
+            if (bytes) {
+              if (value === 47) length = 0; // Retain only the stored basename, as in decompression.
+              else {
+                if (length === bytes.length) throw new PublicDiagnostic("gzip filename is too long");
+                bytes[length++] = value;
+              }
+            }
+          }
+          if (bytes && length) name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length));
+        }
+        if (flags & 16) {
+          while (await byte() !== 0) { /* Skip the comment without retaining it. */ }
         }
         if (flags & 2) {
           const actual = (headerCrc ^ -1) & 0xffff;
@@ -95,9 +114,9 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, deco
           if (compressed < overhead + 2) throw new PublicDiagnostic("unexpected end of file");
           // Like GNU gzip, listing reads the last member's ISIZE (modulo 2^32).
           const view = new DataView(trailer.buffer);
-          return { compressed, uncompressed: view.getUint32(4, true), overhead, crc: view.getUint32(0, true), mtime };
+          return { compressed, uncompressed: view.getUint32(4, true), overhead, crc: view.getUint32(0, true), mtime, ...(name ? { name } : {}) };
         } finally { release?.(); }
-      } finally { await reader.close(); }
+      } finally { releaseName?.(); await reader.close(); }
     });
   } finally { await operation.close(); context.signal.throwIfAborted(); }
 }
@@ -124,9 +143,10 @@ export function gzipRatio(compressed: number, uncompressed: number, overhead: nu
   return `${ratio.toFixed(1).padStart(5)}%`;
 }
 
-export function gzipListName(plan: Operand, suffix = ".gz"): string {
-  if (plan.source === "-") return "stdout";
+export function gzipListName(plan: Operand, suffix = ".gz", storedName?: string): string {
+  if (plan.source === "-") return storedName ?? "stdout";
   const name = plan.name ?? plan.source;
+  if (storedName) return name.slice(0, name.lastIndexOf("/") + 1) + storedName;
   const lower = name.toLowerCase();
   const matched = [suffix, ".gz", ".z", "-gz", "-z", "_z"].find(value => lower.endsWith(value.toLowerCase()));
   if (matched) return name.slice(0, -matched.length);

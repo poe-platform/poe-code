@@ -100,3 +100,37 @@ test("gzip -l preserves its output with admitted trailer memory", async () => {
   assert.ok(reservations.includes(8));
   assert.equal(live, 0);
 });
+
+for (const outcome of ["success", "truncated", "too long", "denied"] as const) {
+  test(`gzip -lN bounds and releases saved-name memory after ${outcome}`, async t => {
+    const fixed = Buffer.from(helloMember.subarray(0, 10));
+    fixed[3] = 8;
+    const member = Buffer.concat([fixed, Buffer.alloc(outcome === "too long" ? 256 : 255, 65),
+      ...(outcome === "truncated" ? [] : [Buffer.from([0]), helloMember.subarray(10)])]);
+    let live = 0, closed = 0;
+    const reason = new Error("name memory denied");
+    const ctx = context((async function* () {
+      try { yield member; } finally { closed++; }
+    })());
+    t.after(() => ctx.fs.destroy());
+    const reservations: number[] = [];
+    const pending = gzipListEntry({ ...ctx, memoryBudget: {
+      reserve(bytes) {
+        reservations.push(bytes);
+        if (outcome === "denied") throw reason;
+        live += bytes;
+        return () => { live -= bytes; };
+      },
+    } }, { source: "-", fs: ctx.fs, async release() {} }, new DecodedBudget(0), true);
+    if (outcome === "success") {
+      const entry = await pending;
+      assert.ok("name" in entry);
+      assert.equal(entry.name, "A".repeat(255));
+    }
+    else if (outcome === "denied") await assert.rejects(pending, error => error === reason);
+    else await assert.rejects(pending, { message: outcome === "truncated" ? "unexpected end of file" : "gzip filename is too long" });
+    assert.deepEqual(reservations, outcome === "success" ? [255, 8] : [255]);
+    assert.equal(live, 0);
+    assert.equal(closed, 1);
+  });
+}

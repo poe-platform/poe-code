@@ -11,22 +11,22 @@ const corrupt = Buffer.from(valid);
 corrupt[25]! ^= 1;
 const row = "                 45                   6 -33.3% stdout\n";
 
-for (const fragmented of [false, true]) {
+for (const fragmented of [false, true]) for (const flags of ["-ql", "-qlN"]) {
   const source = (bytes: Uint8Array) => chunks(...(fragmented ? Array.from(bytes, byte => Uint8Array.of(byte)) : [bytes]));
-  test(`gzip list validates optional header CRC (${fragmented ? "byte fragments" : "whole member"})`, async () => {
-    const good = await run("gzip", ["-ql"], source(valid));
+  test(`gzip ${flags} validates optional header CRC (${fragmented ? "byte fragments" : "whole member"})`, async () => {
+    const good = await run("gzip", [flags], source(valid));
     assert.equal(good.exitCode, 0, good.stderr);
     assert.equal(good.stderr, "");
-    assert.equal(good.stdout.toString(), row);
-    const bad = await run("gzip", ["-ql"], source(corrupt));
+    assert.equal(good.stdout.toString(), flags === "-qlN" ? row.replace("stdout", "name") : row);
+    const bad = await run("gzip", [flags], source(corrupt));
     assert.equal(bad.exitCode, 1);
     assert.equal(bad.stderr, "gzip: stdin: header crc mismatch\n");
     assert.equal(bad.stdout.length, 0);
   });
 
-  test(`gzip list rejects truncated header CRC (${fragmented ? "byte fragments" : "whole member"})`, async () => {
+  test(`gzip ${flags} rejects truncated header CRC (${fragmented ? "byte fragments" : "whole member"})`, async () => {
     for (const end of [25, 26]) {
-      const result = await run("gzip", ["-ql"], source(valid.subarray(0, end)));
+      const result = await run("gzip", [flags], source(valid.subarray(0, end)));
       assert.equal(result.exitCode, 1);
       assert.equal(result.stderr, "gzip: stdin: unexpected end of file\n");
       assert.equal(result.stdout.length, 0);

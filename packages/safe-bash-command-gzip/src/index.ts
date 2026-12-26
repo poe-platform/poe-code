@@ -52,7 +52,7 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
         if (options.gzipList) {
           const entry = await gzipListEntry(context, plan, decodedBudget, options.gzipName);
           if (!listed && !options.quiet) await output(context, `${options.gzipVerbose ? "method  crc     date  time  " : ""}         compressed        uncompressed  ratio uncompressed_name\n`);
-          await printGzipListEntry(context, entry, gzipListName(plan, options.suffix), options.gzipVerbose);
+          await printGzipListEntry(context, entry, gzipListName(plan, options.suffix, "name" in entry ? entry.name : undefined), options.gzipVerbose);
           listed++;
           totals.compressed += entry.compressed;
           totals.uncompressed += entry.uncompressed;

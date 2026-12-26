@@ -41,6 +41,13 @@ function nullableInteger(value: unknown): asserts value is number | null {
     if (value !== null && (!Number.isInteger(value) || value < -2147483648 || value > 2147483647)) throw new InvalidValueError("Expected a signed 32-bit integer or null.");
 }
 
+function storedStyleType(node: XmlElement): keyof typeof types {
+  const type = attr(node, "type") ?? "paragraph";
+  const key = (Object.keys(types) as (keyof typeof types)[]).find(k => types[k] === type);
+  if (!key) throw new InvalidDocumentError("Unknown stored style type.");
+  return key;
+}
+
 class StyleStore {
   revision = 0;
   latentGeneration = 0;
@@ -50,6 +57,13 @@ class StyleStore {
   nextLatentToken: number;
   private nextToken: number;
   private cachedEditor: DocumentXmlEditor | undefined;
+  private cachedIndex: {
+    editor: DocumentXmlEditor;
+    nodes: XmlElement[];
+    byToken: Map<number, XmlElement>;
+    byId: Map<string, number[]>;
+    defaults: Map<string, number | null>;
+  } | undefined;
   readonly warnings: { readonly code: string }[] = [];
   readonly part: StylesPart;
   private readonly views = new Map<string, XmlElementView>();
@@ -98,20 +112,64 @@ class StyleStore {
   identity(token: number, kind: string): object { const key = `${token}:${kind}`; let id = this.identities.get(key); if (!id) { id = Object.freeze({}); this.identities.set(key, id); } return id; }
   constructor(public source: Uint8Array, readonly context: ArchiveContext, readonly writable: () => void, partname: string, ownerPackage: PackageView, part?: StylesPart) {
     this.part = part ?? new StylePartView(this, partname, ownerPackage);
-    this.tokens = this.nodes(this.editor()).map((_, i) => i);
-    this.nextToken = this.tokens.length;
     const xml = this.editor();
+    this.tokens = activeXmlChildren(xml, archiveSettings(context).budget)(xml.root)
+      .filter(n => n.namespace === xml.root.namespace && n.localName === "style").map((_, i) => i);
+    this.nextToken = this.tokens.length;
     this.latentTokens = (readLatentStyles(xml.root, undefined, activeXmlChildren(xml, archiveSettings(context).budget))?.entries ?? []).map((_, index) => index);
     this.nextLatentToken = this.latentTokens.length;
     if (part) part[packageBindStyles](new Styles(this), () => this.xmlView("styles-root", xml => xml.root));
   }
   editor(): DocumentXmlEditor { if (!this.cachedEditor) { const settings = archiveSettings(this.context); this.cachedEditor = new DocumentXmlEditor(this.source, {}, undefined, settings.budget); } return this.cachedEditor; }
   readChild(node: XmlElement, name: string): XmlElement | undefined { return child(node, name, activeXmlChildren(this.editor(), archiveSettings(this.context).budget)); }
-  nodes(xml: DocumentXmlEditor): XmlElement[] { return activeXmlChildren(xml, archiveSettings(this.context).budget)(xml.root).filter(n => n.namespace === xml.root.namespace && n.localName === "style"); }
+  private index(xml: DocumentXmlEditor) {
+    const budget = archiveSettings(this.context).budget;
+    budget.charge("work", 1);
+    // Editor identity changes even after failed edits and rollback, which can
+    // restore a previous revision number. Never reuse that revision's nodes.
+    if (this.cachedIndex?.editor === xml) return this.cachedIndex;
+    const children = activeXmlChildren(xml, budget)(xml.root);
+    budget.charge("work", children.length);
+    budget.charge("retainedBytes", 256 + children.length * 128);
+    const nodes = children.filter(n => n.namespace === xml.root.namespace && n.localName === "style");
+    const byToken = new Map<number, XmlElement>(), byId = new Map<string, number[]>();
+    for (const [position, node] of nodes.entries()) {
+      const token = this.tokens[position]!;
+      byToken.set(token, node);
+      const id = attr(node, "styleId");
+      if (id !== undefined) {
+        const matches = byId.get(id);
+        if (matches) matches.push(token);
+        else byId.set(id, [token]);
+      }
+    }
+    return this.cachedIndex = { editor: xml, nodes, byToken, byId, defaults: new Map<string, number | null>() };
+  }
+  nodes(xml: DocumentXmlEditor): XmlElement[] { return this.index(xml).nodes; }
   node(xml: DocumentXmlEditor, token: number): XmlElement {
-    const index = this.tokens.indexOf(token), node = this.nodes(xml)[index];
+    const node = this.index(xml).byToken.get(token);
     if (!node) throw new StaleHandleError("The style handle is no longer valid.");
     return node;
+  }
+  defaultToken(type: string): number | null {
+    const index = this.index(this.editor());
+    if (index.defaults.has(type)) return index.defaults.get(type)!;
+    const budget = archiveSettings(this.context).budget;
+    let selected: number | null = null;
+    for (const [token, node] of index.byToken) {
+      budget.charge("work", 1);
+      if (types[storedStyleType(node)] === type && storedBoolean(attr(node, "default") ?? "0")) selected = token;
+    }
+    index.defaults.set(type, selected);
+    return selected;
+  }
+  idToken(id: string, type: string): number | null {
+    const index = this.index(this.editor()), budget = archiveSettings(this.context).budget;
+    for (const token of index.byId.get(id) ?? []) {
+      budget.charge("work", 1);
+      if (types[storedStyleType(index.byToken.get(token)!)] === type) return token;
+    }
+    return null;
   }
   change(action: (xml: DocumentXmlEditor) => void): void {
     if (this.activePublications) throw new PublicationError("conflict", "Model publication is committing.");
@@ -122,11 +180,11 @@ class StyleStore {
       archiveSettings(this.context).budget.charge("work", source.length);
       if (source.length !== previous.length || source.some((byte, index) => byte !== previous[index])) this.revision++;
       this.source = source;
-    } finally { this.cachedEditor = undefined; }
+    } finally { this.cachedEditor = undefined; this.cachedIndex = undefined; }
   }
   checkpoint(): () => void {
     const tokens = this.tokens.slice(), latentTokens = this.latentTokens.slice(), latentGeneration = this.latentGeneration, revision = this.revision, warningCount = this.warnings.length;
-    return () => { this.tokens.splice(0, this.tokens.length, ...tokens); this.latentTokens.splice(0, this.latentTokens.length, ...latentTokens); this.latentGeneration = latentGeneration; this.revision = revision; this.warnings.length = warningCount; this.cachedEditor = undefined; };
+    return () => { this.tokens.splice(0, this.tokens.length, ...tokens); this.latentTokens.splice(0, this.latentTokens.length, ...latentTokens); this.latentGeneration = latentGeneration; this.revision = revision; this.warnings.length = warningCount; this.cachedEditor = undefined; this.cachedIndex = undefined; };
   }
   add(markup: string, count = 1): number {
     this.change(xml => xml.insertChildren(xml.root, markup));
@@ -241,14 +299,15 @@ export class Styles implements Iterable<BaseStyle> {
     return existing.map(style => style ?? this.wrap(first + index++));
   }
   default(style_type: DocxEnumValue<"WD_STYLE_TYPE">): BaseStyle | null {
-    const type = typeName(style_type);
-    return [...this].filter(s => types[s.type.name as keyof typeof types] === type && storedBoolean([...s.element.attributes].find(([name]) => name.namespaceURI === s.element.namespace && name.localName === "default")?.[1] ?? "0")).at(-1) ?? null;
+    const token = this.store.defaultToken(typeName(style_type));
+    return token === null ? null : this.wrap(token);
   }
   get_by_id(style_id: string | null, style_type: DocxEnumValue<"WD_STYLE_TYPE">): BaseStyle | null {
     if (style_id !== null && typeof style_id !== "string") throw new InputTypeError("Expected a style ID or null.");
     const type = typeName(style_type);
     if (style_id === null || style_id === "") return this.default(style_type);
-    return [...this].find(s => s.style_id === style_id && types[s.type.name as keyof typeof types] === type) ?? this.default(style_type);
+    const token = this.store.idToken(style_id, type);
+    return token === null ? this.default(style_type) : this.wrap(token);
   }
   get_style_id(style_or_name: BaseStyle | string | null, style_type: DocxEnumValue<"WD_STYLE_TYPE">): string | null {
     typeName(style_type);
@@ -307,10 +366,7 @@ export class BaseStyle {
     this.setAttribute("styleId", value);
   }
   get type(): DocxEnumValue<"WD_STYLE_TYPE"> {
-    const type = attr(this.rawElement, "type") ?? "paragraph";
-    const key = (Object.keys(types) as (keyof typeof types)[]).find(k => types[k] === type);
-    if (!key) throw new InvalidDocumentError("Unknown stored style type.");
-    return WD_STYLE_TYPE[key];
+    return WD_STYLE_TYPE[storedStyleType(this.rawElement)];
   }
   get builtin(): boolean { return !storedBoolean(attr(this.rawElement, "customStyle") ?? "0"); }
   get priority(): number | null { return styleInteger(attr(this.store.readChild(this.rawElement, "uiPriority"), "val")); }

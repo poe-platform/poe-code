@@ -7,7 +7,7 @@ test("bundled git rejects unsupported initialization and exposes porcelain blame
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(gitCommands());
   try {
-    const rejected = await shell.exec("git init --object-format=sha256");
+    const rejected = await shell.exec("git init --object-format=sha512");
     assert.equal(rejected.exitCode, 128);
     assert.match(rejected.stderr, /unsupported object format/);
     const initialized = await shell.exec("git init --initial-branch=topic && git symbolic-ref HEAD");

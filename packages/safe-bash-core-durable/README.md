@@ -659,7 +659,10 @@ pipelines. Named standard and real-time signals can be supplied to `deliverSigna
 untrapped `CHLD`, `URG`, and `WINCH` are ignored. `RTMIN+n` trap operands resolve
 to the catalog's canonical signal name.
 
-`trap action CHLD` runs when a child completes. Background jobs, each pipeline
+`trap action CHLD` runs when a child completes. With job control enabled
+(`set -m`), it also runs when a child stops. Each stopped pipeline stage notifies
+once; continuing a child does not notify. Stop notifications stay with the owning
+shell across nested scopes and snapshots. Background jobs, each pipeline
 stage, subshells, command/process substitutions and external commands notify
 their owning shell. A counted queue preserves separate completions through
 checkpoints, including while the parent is in a nested shell. `CHLD` preserves
@@ -677,7 +680,7 @@ interrupted exit status. An explicit `exit` inside a function keeps its requeste
 status, and EXIT can override either result. `KILL` takes priority and skips handlers.
 
 ```text
-child finishes → owning shell's saved queue → signal → trap-enter → handler
+child exits or stops → owning shell's saved queue → signal → trap-enter → handler
                       snapshot / restore             pause / resume
 ```
 

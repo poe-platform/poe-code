@@ -4,10 +4,10 @@ import { UsageError, type WalkBudget } from "./io.js";
 type Token = number | "*" | "**" | "**/" | "?" | { readonly negate: boolean; readonly ranges: readonly (readonly [number, number])[] };
 export type Pattern = readonly (readonly Token[])[];
 
-export function compile(pattern: string, budget: WalkBudget): Pattern {
+export function compile(pattern: string | Uint8Array, budget: WalkBudget): Pattern {
   budget.step(pattern.length + 1);
-  budget.step(utf8ByteLength(pattern) + 1);
-  const bytes = new TextEncoder().encode(pattern);
+  budget.step((typeof pattern === "string" ? utf8ByteLength(pattern) : pattern.length) + 1);
+  const bytes = typeof pattern === "string" ? new TextEncoder().encode(pattern) : pattern;
   const alternatives: Token[][] = [[]];
   let tokens = alternatives[0]!;
   for (let index = 0; index < bytes.length; index++) {

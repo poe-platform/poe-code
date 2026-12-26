@@ -1,4 +1,4 @@
-import { utf8ByteLength } from "safe-bash-byte-engine";
+import { getCommandArguments, shellValueByteLength } from "safe-bash-contracts";
 import { UnsupportedSortError, UsageError, type WalkBudget } from "./io.js";
 import { compile, type Pattern } from "./pattern.js";
 import { environmentCharset, explicitCharset, type Charset } from "./charset.js";
@@ -64,10 +64,11 @@ export interface Arguments {
 
 export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   budget.check(args.length, budget.limits.maxArguments, "argument count");
+  const values = getCommandArguments(budget.context);
   let bytes = 0;
-  for (const arg of args) {
+  for (const [index, arg] of args.entries()) {
     budget.check(bytes + arg.length, budget.limits.maxArgumentBytes, "argument");
-    budget.check(bytes += utf8ByteLength(arg), budget.limits.maxArgumentBytes, "argument");
+    budget.check(bytes += shellValueByteLength(values.values[index]!), budget.limits.maxArgumentBytes, "argument");
     if (arg.includes("\0")) throw new UsageError("arguments must not contain NUL");
     if (/[\ud800-\udfff]/u.test(arg)) throw new UsageError("arguments must be well-formed Unicode");
   }
@@ -193,7 +194,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
           else if (flag === "o") {
             if (!argument) throw new UsageError("-o requires a nonempty filename");
             result.output = argument;
-          } else (flag === "P" ? result.include : result.exclude).push(compile(argument, budget));
+          } else (flag === "P" ? result.include : result.exclude).push(
+            compile(values.bytes(index)!.subarray(offset + 1 < arg.length ? offset + 1 : 0), budget));
           offset = arg.length; break;
         }
         default: throw new UsageError(`unsupported option: -${flag}`);

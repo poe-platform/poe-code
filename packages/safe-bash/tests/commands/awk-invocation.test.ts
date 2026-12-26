@@ -5,6 +5,22 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { awkCommands } from "../../src/commands/awk/index.js";
 
+test("published awk preserves namespace scope through includes and separate sources", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(awkCommands());
+  try {
+    for (const [path, source] of Object.entries({
+      "/main.awk": '@namespace "app"\n@include "/helper.awk"\nfunction caller() { return 9 }',
+      "/helper.awk": '@namespace "lib"\n@include "/leaf.awk"\nfunction helper() { return awk::leaf() }',
+      "/leaf.awk": 'function leaf() { return 7 }',
+    })) await writeFuseFile(fs, path, new TextEncoder().encode(source));
+    const result = await shell.exec(`awk -f /main.awk -e 'function second() { return 11 } BEGIN { print lib::helper(), app::caller(), awk::second() }'`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "7 9 11\n");
+    assert.equal(result.stderr, "");
+  } finally { await shell.dispose(); await fs.destroy(); }
+});
+
 test("published awk exposes invocation modes and VFS program inspection", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/", env: { AWKPATH: "/lib" } }).use(awkCommands());

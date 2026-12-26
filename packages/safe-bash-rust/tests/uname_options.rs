@@ -51,6 +51,10 @@ fn resolved_long_options_reject_empty_and_nonempty_attached_values() {
 #[test]
 fn unknown_ambiguous_and_literal_arguments_keep_their_diagnostics() {
     for (options, message) in [
+        ("--missing", "unrecognized option '--missing'"),
+        ("-sz", "invalid option -- 'z'"),
+        ("extra", "extra operand 'extra'"),
+        ("-- --mach", "extra operand '--mach'"),
         ("--missing=x", "unrecognized option '--missing=x'"),
         ("--missing=", "unrecognized option '--missing='"),
         ("--=x", "unrecognized option '--=x'"),
@@ -147,6 +151,27 @@ fn operand_option_order_preserves_gnu_and_posix_scanning() {
                 "{command}"
             );
             assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
+fn operand_before_option_includes_one_help_trailer() {
+    let trailer = "Try 'uname --help' for more information.\n";
+    for prefix in ["", "POSIXLY_CORRECT='' "] {
+        let command = format!("{prefix}uname extra --missing");
+        let result = shell().exec(&command).unwrap();
+        assert_eq!(result.exit_code, 1, "{command}: {result:?}");
+        assert_eq!(result.stdout, "", "{command}");
+        assert!(!result.used_typescript_bridge);
+        assert!(result.stderr.ends_with(trailer), "{command}: {result:?}");
+        assert_eq!(result.stderr.matches(trailer).count(), 1, "{command}");
+        // Check the trailer independently of option/operand precedence.
+        if !prefix.is_empty() {
+            assert_eq!(
+                result.stderr,
+                format!("uname: extra operand 'extra'\n{trailer}")
+            );
         }
     }
 }

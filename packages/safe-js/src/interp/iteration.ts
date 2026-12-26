@@ -630,11 +630,17 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
         if (origin === undefined) throw new TypeError("Missing generator checkpoint owner.");
         generator.state = "suspended";
         origin.checkpoint = true;
+        let resume: "next" | "throw" = "next";
+        let reason: SandboxValue;
         try {
           if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+        } catch (error) {
+          if (isFatalSandboxError(error)) throw error;
+          resume = "throw";
+          reason = createThrowCompletion(error, budget ?? new Budget(), context?.stack ?? []).value;
         } finally {delete origin.checkpoint;}
         generator.state = "running";
-        result = await generator.channel.next(undefined, false);
+        result = await generator.channel[resume](reason, false);
       }
       generator.state = result.done ? "done" : "suspended";
       return result.yieldedResult !== undefined

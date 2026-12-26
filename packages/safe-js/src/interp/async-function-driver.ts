@@ -152,13 +152,17 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       generator.state = "suspended";
       driver.phase = "waiting";
       origin.checkpoint = true;
+      action = "fulfilled";
+      value = undefined;
       try {
         asyncFunctionSuspensionNotifications.get(driver)?.(true);
         if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+      } catch (error) {
+        if (isFatalSandboxError(error)) throw error;
+        action = "rejected";
+        value = createThrowCompletion(error, budget, context?.stack ?? []).value;
       } finally {delete origin.checkpoint;}
       driver.phase = "running";
-      action = "fulfilled";
-      value = undefined;
       record = false;
     }
     if (result.done) {

@@ -62,11 +62,10 @@ async function parents(context: CommandContext, root: string, path: string, reta
   return ancestors;
 }
 
-async function removeExisting(context: CommandContext, path: string, stat: FuseStat | undefined, ancestors: FuseAncestorBinding[]): Promise<void> {
+async function removeExisting(context: CommandContext, path: string, stat: FuseStat | undefined, parent: FuseInode, ancestors: FuseAncestorBinding[]): Promise<void> {
   if (!stat) return;
   const { fs, signal } = context;
   if (!stat.revision) fail("extraction requires conditional entry removal");
-  const parent = ancestors.at(-1)?.ino ?? fs.root;
   const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
   const remove = stat.type === "directory" ? fs.rmdir : fs.unlink;
   if (!remove) fail("extraction requires conditional entry removal");
@@ -267,8 +266,8 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (!source.attr.revision) fail("extraction requires hardlink target revision");
       if (existing && !existing.revision) fail("extraction requires destination revision");
       const bindings = [...ancestors, ...sourceAncestors, ...source.ancestors];
-      if (existing && existing.type !== "file") await removeExisting(context, path, existing, bindings);
       const parent = ancestors.at(-1)?.ino ?? context.fs.root;
+      if (existing && existing.type !== "file") await removeExisting(context, path, existing, parent, bindings);
       const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
       const current = options.backup && existing ? await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: false }) : undefined;
       const backup = current ? await prepareCopyBackup(context, path, current, options.backup!,
@@ -552,7 +551,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (entry.type !== "5") retainedDirectories.delete(path);
       if (entry.type === "2") {
         const hadNonFile = Boolean(existing && existing.type !== "file");
-        if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
+        if (hadNonFile) await removeExisting(context, path, existing, parentIno, preparedAncestors);
         published.delete(path); directories.delete(path);
         published.set(path, await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors, [...archiveInputs.values()]));
       } else if (entry.type === "1") {
@@ -566,7 +565,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         }
       } else if (entry.type === "5") {
         if (existing?.type !== "directory") {
-          await removeExisting(context, path, existing, preparedAncestors);
+          await removeExisting(context, path, existing, parentIno, preparedAncestors);
           if (!context.fs.mkdir) fail("extraction requires conditional directory creation");
           existingNode = await context.fs.mkdir(parentIno, basename, 0o700, { signal: context.signal, expected: null, ancestors: preparedAncestors });
         }
@@ -596,8 +595,8 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
                 const chain = [...bindings, { parent, name: child.name, ino: node.ino }];
                 if (await purge(childPath, chain, new Map(), depth + 1)) { retained = true; continue; }
                 const stat = await context.fs.getattr(node.ino, undefined, { signal: context.signal });
-                await removeExisting(context, childPath, stat, bindings);
-              } else await removeExisting(context, childPath, node.attr, bindings);
+                await removeExisting(context, childPath, stat, parent, bindings);
+              } else await removeExisting(context, childPath, node.attr, parent, bindings);
               published.delete(childPath); directories.delete(childPath); retainedDirectories.delete(childPath);
             }
             return retained;
@@ -606,7 +605,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         }
       } else {
         const hadNonFile = Boolean(existing && existing.type !== "file");
-        if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
+        if (hadNonFile) await removeExisting(context, path, existing, parentIno, preparedAncestors);
         published.delete(path); directories.delete(path);
         published.set(path, await stageEntry(context, path, entryBody(reader, entry, budget.limits.chunkSize), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors, [...archiveInputs.values()]));
       }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand, type TarLimits } from "./index.js";
 import { headerBytes } from "./format.js";
@@ -12,7 +12,7 @@ import { headerBytes } from "./format.js";
 function archive(entries: Array<[name: string, type: string, value: string]>): Uint8Array {
   return Buffer.concat([...entries.flatMap(([name, type, value]) => {
     const body = type === "0" ? Buffer.from(value) : Buffer.alloc(0);
-    return [headerBytes({ name, type, linkname: type === "1" || type === "2" ? value : "", size: body.length, mode: 0o644, uid: 0, gid: 0, mtime: 0 }), body, Buffer.alloc((512 - body.length % 512) % 512)];
+    return [headerBytes({ name, type, linkname: type === "1" || type === "2" ? value : "", size: body.length, mode: type === "5" ? 0o755 : 0o644, uid: 0, gid: 0, mtime: 0 }), body, Buffer.alloc((512 - body.length % 512) % 512)];
   }), Buffer.alloc(1024)]);
 }
 
@@ -40,6 +40,60 @@ for (const forward of [true, false]) test(`tar extracts chained hardlinks, forwa
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/out/${name}`)), "contents");
       assert.equal((await statFusePath(fs, `/out/${name}`)).ino, (await statFusePath(fs, "/out/nested/target")).ino);
     }
+  } finally { await fs.destroy(); }
+});
+
+for (const existing of ["absent", "file", "directory", "symlink"]) test(`tar replaces ${existing} destinations with hardlinks across directories`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/out/destination", { recursive: true });
+    await writeFuseFile(fs, "/out/other", Buffer.from("untouched"));
+    const path = "/out/destination/alias";
+    if (existing === "file") await writeFuseFile(fs, path, Buffer.from("old"));
+    if (existing === "directory") await mkdirFusePath(fs, path);
+    if (existing === "symlink") await symlinkFusePath(fs, "../other", path);
+    await writeFuseFile(fs, "/archive", archive([
+      ["source/", "5", ""], ["destination/", "5", ""],
+      ["source/data", "0", "payload"], ["destination/alias", "1", "source/data"],
+    ]));
+    assert.deepEqual(await run(fs, ["xf", "/archive", "-C", "/out"]), { exitCode: 0, stdout: "", stderr: "" });
+    const source = await statFusePath(fs, "/out/source/data", { followFinal: false });
+    const alias = await statFusePath(fs, path, { followFinal: false });
+    assert.equal(alias.type, "file");
+    assert.equal(alias.ino, source.ino);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), "payload");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/source/data")), "payload");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/other")), "untouched");
+  } finally { await fs.destroy(); }
+});
+
+for (const existing of ["directory", "symlink"]) test(`tar preserves ${existing} destinations if the hardlink source changes before removal`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/out/destination", { recursive: true });
+    const path = "/out/destination/alias";
+    if (existing === "directory") await mkdirFusePath(fs, path);
+    else await symlinkFusePath(fs, "../other", path);
+    const original = await statFusePath(fs, path, { followFinal: false });
+    await writeFuseFile(fs, "/archive", archive([["source/data", "0", "payload"], ["destination/alias", "1", "source/data"]]));
+    let removed = false;
+    const view = new Proxy(fs, { get(target, key) {
+      if (key === (existing === "directory" ? "rmdir" : "unlink")) return async (...args: Parameters<NonNullable<FuseFileSystem["unlink"]>>) => {
+        removed = true;
+        await writeFuseFile(fs, "/replacement", Buffer.from("concurrent"));
+        await renameFusePath(fs, "/replacement", "/out/source/data");
+        return fs[key]!(...args);
+      };
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const result = await run(view, ["xf", "/archive", "-C", "/out"]);
+    assert.ok(removed);
+    assert.equal(result.exitCode, 2, result.stderr);
+    const retained = await statFusePath(fs, path, { followFinal: false });
+    assert.equal(retained.ino, original.ino);
+    assert.equal(retained.type, existing);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/source/data")), "concurrent");
   } finally { await fs.destroy(); }
 });
 

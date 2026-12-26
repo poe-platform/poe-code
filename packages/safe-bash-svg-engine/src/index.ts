@@ -1,4 +1,4 @@
-import { epsBounds } from "./eps-bounds.js";
+import { epsBounds, epsCompositingBounds } from "./eps-bounds.js";
 import { checkSvgElements, takeSvgBytes } from "./limits.js";
 import { prepareSvg } from "./document-options.js";
 import { length } from "./length.js";
@@ -108,7 +108,7 @@ async function transforms(source: string, signal: AbortSignal): Promise<PdfConte
 }
 
 /** Converts SVG without host fonts or network access; simple PDFs retain vectors. */
-async function renderSvgPage(source: string, format: "pdf" | "png", options: SvgRenderOptions, doc: PdfDocument): Promise<Uint8Array | undefined> {
+async function renderSvgPage(source: string, format: "pdf" | "png", options: SvgRenderOptions, doc: PdfDocument, compositingBounds?: (number[] | undefined)[]): Promise<Uint8Array | undefined> {
   const signal = options.signal ?? new AbortController().signal;
   // XML nodes, prepared copies, styles, path tokens, PDF operators and their
   // serialized forms overlap. Charge a conservative representation allowance
@@ -138,6 +138,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
+  if (compositingBounds) compositingBounds.push(await epsCompositingBounds(root, layout, options, signal, bounds));
   // RGBA surfaces, coverage/compositing scratch, PNG scanlines and encoded
   // output (or PS hex strings) can coexist. Include encoder tables/row scratch.
   options.onAllocation?.(Math.ceil(layout.pageWidth) * Math.ceil(layout.pageHeight) * 64 + 512 * 1024);
@@ -361,8 +362,9 @@ export async function renderSvgDocument(source: string | readonly string[], form
     const stamp = [date.getUTCFullYear().toString().padStart(4, "0"), ...[date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()].map(value => value.toString().padStart(2, "0"))].join("");
     doc.cos.infoRef = doc.cos.allocateObject(cosDict({ CreationDate: cosString(`D:${stamp}Z`) }));
   }
+  const compositingBounds: (number[] | undefined)[] = [];
   for (const input of sources) {
-    const png = await renderSvgPage(input, format === "png" ? "png" : "pdf", { ...options, signal }, doc);
+    const png = await renderSvgPage(input, format === "png" ? "png" : "pdf", { ...options, signal }, doc, format === "eps" ? compositingBounds : undefined);
     if (png) return png;
   }
   if (format === "pdf") {
@@ -399,7 +401,7 @@ export async function renderSvgDocument(source: string | readonly string[], form
     }
     let bounds = [0, 0, Math.ceil(page.width), Math.ceil(page.height)];
     if (format === "eps") {
-      bounds = await epsBounds(display, native, options, signal);
+      bounds = await epsBounds(display, native, options, signal, compositingBounds[index]);
       if (bounds[2]! > bounds[0]! && bounds[3]! > bounds[1]!) {
         documentBounds = painted ? [Math.min(documentBounds[0]!, bounds[0]!), Math.min(documentBounds[1]!, bounds[1]!), Math.max(documentBounds[2]!, bounds[2]!), Math.max(documentBounds[3]!, bounds[3]!)] : bounds;
         painted = true;

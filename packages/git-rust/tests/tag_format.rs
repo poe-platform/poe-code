@@ -91,8 +91,15 @@ fn tag_pattern() {
 
 #[test]
 fn format_alone_separate_and_empty() {
-    check(&["tag", "--format", "%(subject)", "v1"], "Version one\n");
-    check(&["tag", "--format=", "v1"], "\n");
+    check(
+        &["tag", "-l", "--format", "%(subject)", "v1"],
+        "Version one\n",
+    );
+    check(&["tag", "-l", "--format=", "v1"], "\n");
+    check(
+        &["tag", "--format=%(refname:short)"],
+        "release\nv-café\nv0\nv1\nv10\nv2\n",
+    );
     check(
         &[
             "tag",
@@ -102,6 +109,23 @@ fn format_alone_separate_and_empty() {
         ],
         "%|\t|\n|café|v1\n",
     );
+}
+
+#[test]
+fn format_does_not_turn_tag_creation_into_listing() {
+    for options in [vec!["--format=%(subject)"], vec!["--format", "%(subject)"]] {
+        let fs = repo();
+        let mut args = vec!["tag"];
+        args.extend(options);
+        args.push("new-tag");
+        let result = execute_git_cli(&fs, "/repo", &args);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "");
+        assert_eq!(
+            fs.read_str("/repo/.git/refs/tags/new-tag").unwrap().trim(),
+            "8b5b75e5d7aacee99785a5c1f8510a2019e007fe"
+        );
+    }
 }
 
 #[test]
@@ -158,6 +182,7 @@ fn tagger_date_uses_the_recorded_offset_and_contents_are_not_reinterpreted() {
         "/repo",
         &[
             "tag",
+            "-l",
             "--format=%(taggerdate:iso-strict)|%(subject)|%(contents)",
             "offset",
         ],

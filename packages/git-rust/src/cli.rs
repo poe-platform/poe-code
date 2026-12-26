@@ -2050,7 +2050,7 @@ pub fn execute_git_cli_with_input(
                 ti += 1;
             }
             let ancestry_filter = !tag_contains.is_empty() || !tag_no_contains.is_empty() || !tag_merged.is_empty() || !tag_no_merged.is_empty();
-            if sub_args.is_empty() || list_flag || line_count.is_some() || tag_format.is_some() || points_at.is_some() || ancestry_filter {
+            if sub_args.is_empty() || list_flag || line_count.is_some() || (tag_format.is_some() && patterns.is_empty()) || points_at.is_some() || ancestry_filter {
                 let tag_format = match tag_format.map(crate::cli_refs::parse_format).transpose() {
                     Ok(format) => format,
                     Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
@@ -2169,6 +2169,8 @@ pub fn execute_git_cli_with_input(
                             sign_key_override = Some(key_id.to_string());
                         }
                         "-f" | "--force" => force = true,
+                        "--format" => { args.next(); }
+                        arg if arg.starts_with("--format=") => {}
                         "-m" | "--message" => {
                             let Some(message) = args.next() else {
                                 return CliResult::err(129, "error: missing tag message\n");

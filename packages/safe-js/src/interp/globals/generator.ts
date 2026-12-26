@@ -1,5 +1,5 @@
 import type { Budget } from "../budget.js";
-import { generatorPrototypes } from "../generator-prototypes.js";
+import { generatorMethods, generatorPrototypes } from "../generator-prototypes.js";
 import { registerBuiltinIdentities, resolveIntrinsicIdentity } from "../intrinsics.js";
 import { callGeneratorMethod } from "../methods/generator.js";
 import { createIntrinsicObject, getSandboxPrototype, registerIntrinsicFunction, registerIntrinsicObject, setSandboxPrototype } from "../object-model.js";
@@ -38,14 +38,14 @@ export function createGeneratorPrototypes(realmBudget: Budget): void {
       [Symbol.toStringTag]: { value: tag, configurable: true }
     });
     for (const method of ["next", "return", "throw"] as const) {
-      Object.defineProperty(instancePrototype, method, { writable: true, configurable: true,
-        value: createSandboxClosure({ guest: true, sandbox: true, name: method, length: 1,
+      const closure = createSandboxClosure({ guest: true, sandbox: true, name: method, length: 1,
           call: ([value], context) => {
             const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
             return callGeneratorMethod(context?.thisValue, method, value, budget, context, async);
           }
-        })
       });
+      generatorMethods.set(closure, {method, async});
+      Object.defineProperty(instancePrototype, method, {value: closure, writable: true, configurable: true});
     }
     registerBuiltinIdentities(realmBudget, {
       [`%${tag}Prototype%`]: instancePrototype,

@@ -22,7 +22,9 @@ import { sandboxNumber, sandboxString } from "./string-coercion.js";
 import { isSandboxArguments, type SandboxArguments } from "./arguments.js";
 import { awaitSandboxValue, awaitWithSignal } from "./cancel.js";
 import { HostCallResumabilityError } from "./host-call.js";
-import { suspendJob } from "./jobs.js";
+import { SandboxJobQueue, suspendJob } from "./jobs.js";
+import { executionCheckpoint } from "./generator.js";
+import { getGeneratorOrigin } from "./closure-origin.js";
 import { enqueueAsyncGeneratorRequest } from "./async-generator-driver.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
 import { getBoxedPrototype, getSandboxPropertyDescriptor, getSandboxPrototype, hasExplicitSandboxPrototype } from "./object-model.js";
@@ -618,11 +620,22 @@ export function generatorIterator(generator: SandboxGenerator, budget?: Budget, 
   ): Promise<IteratorResult<SandboxValue>> => {
     // GeneratorValidate is a language error; it must precede the host channel
     // guard and must not change the executing generator's state.
-    if (generator.state === "running") throw new TypeError("Generator is already executing.");
+    const origin = getGeneratorOrigin(generator);
+    if (generator.state === "running" || origin?.checkpoint) throw new TypeError("Generator is already executing.");
     const leaveRunning = enterRunningState(generator);
     generator.state = "running";
     try {
-      const result = await generator.channel[method](value);
+      let result = await generator.channel[method](value);
+      while (!result.done && result.yieldedResult === executionCheckpoint) {
+        if (origin === undefined) throw new TypeError("Missing generator checkpoint owner.");
+        generator.state = "suspended";
+        origin.checkpoint = true;
+        try {
+          if (SandboxJobQueue.pauseRequested) await SandboxJobQueue.checkpoint();
+        } finally {delete origin.checkpoint;}
+        generator.state = "running";
+        result = await generator.channel.next(undefined, false);
+      }
       generator.state = result.done ? "done" : "suspended";
       return result.yieldedResult !== undefined
         ? result.yieldedResult as IteratorResult<SandboxValue>

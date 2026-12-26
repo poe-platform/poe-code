@@ -1,5 +1,6 @@
 import { asyncFunctionResultOwners, asyncFunctionSuspensionNotifications, startAsyncFunction } from "./async-function-driver.js";
 import { createGeneratorChannel, executionCheckpoint } from "./generator.js";
+import { generatorMethods } from "./generator-prototypes.js";
 import { observeSandboxPromise } from "./promise-tracker.js";
 import { assertGuestStringCompilation } from "./string-compilation.js";
 import { promiseReplayContext } from "./promise-replay.js";
@@ -5071,16 +5072,19 @@ function createCallContinuation(
   const realm = isSandboxClosure(callee) ? functionRealms.get(callee) : undefined;
   const evalCall = !construct && isSandboxClosure(callee) && isRealmEval(callee,
     (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget) ?? context.budget);
+  const generatorCall = !construct && isSandboxClosure(callee) && generatorMethods.get(callee)?.async === false;
   const executeSyncFrame = context.checkpointRoot === undefined || context.generatorYield === undefined ||
-      node.nodeId === undefined || (!evalCall && functionNode === undefined)
-    ? undefined : async (frame: SandboxGenerator): Promise<SandboxValue> => {
+      node.nodeId === undefined || (!evalCall && !generatorCall && functionNode === undefined)
+    ? undefined : async (frame: SandboxGenerator, initialCompletion?: import("./generator.js").GeneratorCompletion): Promise<SandboxValue> => {
       const resuming = state.frame !== undefined && context.generatorResume !== undefined && !context.generatorResume.completed;
       const frameOrigin = getGeneratorOrigin(frame);
       const asyncPrefix = frameOrigin?.asyncFunction === true;
+      const generatorBody = generatorCall && frameOrigin?.syncFrame === undefined;
+      const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
       let handedOff = false;
       state.frame = frame;
       state.index = node.type === "TaggedTemplateExpression" ? node.quasi.expressions.length : node.arguments.length;
-      let completion: import("./generator.js").GeneratorCompletion = {type: "normal", value: undefined};
+      let completion: import("./generator.js").GeneratorCompletion = initialCompletion ?? {type: "normal", value: undefined};
       const suspend = async () => {
         context.captureGeneratorScope?.(context.scope, context.generatorBlockScopes, context.finallyCompletions,
           context.generatorExpressionStates, context.statementCompletions);
@@ -5089,9 +5093,16 @@ function createCallContinuation(
       };
       const advanceFrame = async (): Promise<import("./generator.js").GeneratorChannelResult> => {
         if (resuming) await suspend();
+        let record = generatorBody && !resuming;
         for (;;) {
           frame.state = "running";
-          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, false);
+          if (generatorBody) delete frameOrigin!.checkpoint;
+          const result = await frame.channel[completion.type === "normal" ? "next" : completion.type](completion.value, record);
+          record = false;
+          if (generatorBody && (result.done || result.yieldedResult !== executionCheckpoint)) {
+            frame.state = result.done ? "done" : "suspended";
+            return result;
+          }
           if (asyncPrefix && (result.done || result.yieldedResult !== executionCheckpoint)) return result;
           if (result.done) {
             if (classOrigin !== undefined) {
@@ -5108,13 +5119,17 @@ function createCallContinuation(
           }
           if (result.yieldedResult !== executionCheckpoint) throw new TypeError("Invalid synchronous frame suspension.");
           frame.state = "suspended";
+          if (generatorBody) frameOrigin!.checkpoint = true;
           await suspend();
         }
       };
       try {
+        if (generatorBody) {
+          const result = await advanceFrame();
+          return allocateProducedSandboxValue((result.yieldedResult ?? createIteratorResult(result.value as SandboxValue, result.done === true, budget)) as SandboxValue, budget);
+        }
         if (!asyncPrefix) return (await advanceFrame()).value as SandboxValue;
         const callContext = {...createCoercionContext(context), stack: frameOrigin!.syncFrame!.stack};
-        const budget = (realm === undefined ? undefined : intrinsicRealmContexts.get(realm)?.budget)?.forExecution(context.budget) ?? context.budget;
         const promise = startAsyncFunction(async (_onSuspend, driver) => {
           driver.generator = frame;
           try {
@@ -5127,8 +5142,12 @@ function createCallContinuation(
         handedOff = true;
         await promise.synchronousPrefix;
         return promise;
+      } catch (error) {
+        if (generatorBody) frame.state = "done";
+        throw error;
       } finally {
-        if (!handedOff) frame.state = "done";
+        if (generatorBody) delete frameOrigin!.checkpoint;
+        else if (!handedOff) frame.state = "done";
         delete state.frame;
       }
     };

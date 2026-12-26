@@ -1399,7 +1399,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           node.objectState !== undefined || node.resultPrototype !== undefined)
         throw new TypeError("Invalid synchronous function frame.");
     }
-    if (node.checkpoint !== undefined && (node.checkpoint !== true || node.asyncFunction !== true || node.state !== "suspended" || node.syncFrame !== undefined))
+    if (node.checkpoint !== undefined && (node.checkpoint !== true || (node.async === true && node.asyncFunction !== true) || node.state !== "suspended" || node.syncFrame !== undefined))
       throw new TypeError("Invalid execution checkpoint.");
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
@@ -1634,7 +1634,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
           fields(expression, ["kind", "callee", "thisValue", "args", "index"], ["frame"]);
           if (expression.frame !== undefined) {
             const frame = reference(expression.frame, ["guest-generator"]);
-            if (frame.syncFrame === undefined || frame.state !== "suspended")
+            if ((frame.syncFrame === undefined && (frame.checkpoint !== true || frame.asyncFunction === true || frame.async === true)) || frame.state !== "suspended")
               throw new TypeError("Invalid synchronous call continuation.");
           }
           integer(expression.index);
@@ -1819,7 +1819,7 @@ export function validateGuestHeapGraphs(
   for (const [id, raw] of Object.entries(heap)) {
     const node = record(raw);
     if (node.kind !== "guest-generator") continue;
-    if (node.syncFrame !== undefined) synchronousFrames.add(id);
+    if (node.syncFrame !== undefined || (node.checkpoint === true && node.asyncFunction !== true && node.async !== true)) synchronousFrames.add(id);
     for (const expression of Object.values((node.expressionStates ?? {}) as Record<string, Record<string, unknown>>)) {
       if (expression.frame === undefined) continue;
       const child = String(record(expression.frame).id);

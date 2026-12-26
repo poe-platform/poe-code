@@ -491,6 +491,7 @@ export function createGeneratorInstance(
   const channel = createGeneratorChannel(async generatorYield => {
     const result = await evaluateNode(node.body, {
       ...context, scope, asyncFunction: false, functionBody: node.body,
+      rootNode: node.body, checkpointRoot: node.async ? undefined : node.body,
       asyncGenerator: node.async, asyncGeneratorFrame: node.async ? generator : undefined,
       onSuspend: undefined, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
       captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
@@ -499,7 +500,10 @@ export function createGeneratorInstance(
       },
       generatorYield: (value, nodeId, yieldedResult) => {
         generator.state = "suspended";
-        return generatorYield(value, nodeId, yieldedResult);
+        return generatorYield(value, nodeId, yieldedResult).then(completion => {
+          generator.state = "running";
+          return completion;
+        });
       }
     });
     if (result.kind === "error") throw result.error;

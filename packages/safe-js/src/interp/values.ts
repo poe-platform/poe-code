@@ -77,7 +77,7 @@ import {
   typedArrayStorage,
   isNumericTypedArray
 } from "./typed-array.js";
-import type { GeneratorChannel } from "./generator.js";
+import type { GeneratorChannel, GeneratorCompletion } from "./generator.js";
 import { SandboxError } from "./budget.js";
 import { observeSandboxPromise, trackSandboxPromise } from "./promise-tracker.js";
 import { importedPromises, importedPromiseSnapshots, importedPromisePropertySnapshots, promiseStates } from "./promise-state.js";
@@ -245,7 +245,7 @@ export type SandboxRegex = {
 
 export type SandboxCallContext = {
   readonly execution?: import("./async.js").AsyncEvaluationContext;
-  readonly executeSyncFrame?: (frame: SandboxGenerator) => Promise<SandboxValue>;
+  readonly executeSyncFrame?: (frame: SandboxGenerator, completion?: GeneratorCompletion) => Promise<SandboxValue>;
   readonly shouldCheckpoint?: () => boolean;
   readonly restoredHostCall?: import("./host-call-state.js").HostCallInvocation;
   readonly evaluateEval?: (source: string, intrinsic?: SandboxClosure) => Promise<SandboxValue>;

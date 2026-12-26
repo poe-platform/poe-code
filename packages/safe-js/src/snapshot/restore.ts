@@ -2160,7 +2160,7 @@ function restoreGuestGenerator(
     scriptScope: serialized.executionRoot?.script && serialized.syncFrame === undefined ? scope : undefined,
     moduleInstantiated: serialized.executionRoot?.moduleInstantiated,
     onYield: state.onYield, onAwaitReady: state.onAwaitReady,
-    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction ? body : state.rootNode,
+    signal: state.signal, rootNode: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction || !serialized.async ? body : state.rootNode,
     callStack: serialized.syncFrame === undefined ? [] : [...serialized.syncFrame.stack], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
     stats: { currentDataSize: 0, nodeVisits: 0, peakDataSize: 0 }
   };
@@ -2178,7 +2178,7 @@ function restoreGuestGenerator(
   const createBody: Parameters<typeof createGeneratorChannel>[0] = generatorYield => {
     const execute = async () => {
       const evaluationContext: AsyncEvaluationContext = {
-        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
+        ...context, checkpointRoot: serialized.executionRoot ? node : serialized.syncFrame || serialized.asyncFunction || !serialized.async ? body : undefined, shouldCheckpoint: state.shouldCheckpoint, scope: suspendedScope ?? scope, functionBody: !serialized.executionRoot && body.type === "BlockStatement" ? body : undefined,
         asyncGenerator: serialized.async && !serialized.asyncFunction, asyncFunction: serialized.asyncFunction,
         asyncGeneratorFrame: serialized.async ? generator : undefined,
         restoredGeneratorBlockScopes: blockScopes, generatorBlockScopes: new Map(),
@@ -2190,7 +2190,11 @@ function restoreGuestGenerator(
         },
         generatorYield: (value, yieldNodeId, yieldedResult) => {
           generator.state = "suspended";
-          return generatorYield(value, yieldNodeId, yieldedResult);
+          const completion = generatorYield(value, yieldNodeId, yieldedResult);
+          return serialized.asyncFunction || serialized.syncFrame ? completion : completion.then(value => {
+            generator.state = "running";
+            return value;
+          });
         }
       };
       if (origin.syncFrame?.parameters !== undefined) {

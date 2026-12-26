@@ -1,5 +1,6 @@
 import { generatorIterator } from "../iteration.js";
 import { enqueueAsyncGeneratorRequest } from "../async-generator-driver.js";
+import { getGeneratorOrigin } from "../closure-origin.js";
 import {
   allocateProducedSandboxValue,
   createSandboxClosure,
@@ -43,6 +44,11 @@ export function callGeneratorMethod(
   const result = (async () => {
     if (!isSandboxGenerator(target) || (target.async === true) !== async)
       throw new TypeError(`${async ? "AsyncGenerator" : "Generator"}.${method} requires a matching generator receiver.`);
+    if (!async && context?.executeSyncFrame !== undefined) {
+      if (target.state === "running" || getGeneratorOrigin(target)?.checkpoint)
+        throw new TypeError("Generator is already executing.");
+      return await context.executeSyncFrame(target, {type: method === "next" ? "normal" : method, value});
+    }
     const iterator = generatorIterator(target, budget, context);
     const result = await iterator[method]!(value);
     return allocateProducedSandboxValue(result as unknown as SandboxValue, budget);

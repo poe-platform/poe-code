@@ -33,7 +33,7 @@ import {
 } from "./values.js";
 
 type Pattern = VariableDeclarator["id"] | AssignmentPattern | MemberExpression | RestElement;
-export type AssignmentReference = { object: SandboxValue; key: PropertyKey; privateName?: string; scope?: Scope; unresolvable?: true };
+export type AssignmentReference = { object: SandboxValue; key: SandboxValue; superReceiver?: SandboxValue; privateName?: string; scope?: Scope; unresolvable?: true };
 
 export type PatternTarget = { kind: VariableDeclarationKind; initialize?: true } | { assign: true };
 
@@ -52,6 +52,7 @@ export type PatternContext = {
   toPropertyKey(value: SandboxValue): string | symbol | Promise<string | symbol>;
   getProperty(value: SandboxValue, key: PropertyKey): SandboxValue | Promise<SandboxValue>;
   setProperty(target: SandboxValue, key: PropertyKey, value: SandboxValue): void | Promise<void>;
+  setSuperProperty?(base: SandboxValue, receiver: SandboxValue, key: PropertyKey, value: SandboxValue): void | Promise<void>;
   setPrivateProperty?(target: SandboxValue, name: string, value: SandboxValue): void | Promise<void>;
 };
 
@@ -105,7 +106,7 @@ async function bindIdentifier(
         if (context.strict !== false && context.bindingOperations !== undefined &&
             !await context.bindingOperations.has(prepared.object as SandboxObject, pattern.name))
           throw new ReferenceError(`Cannot assign to undeclared binding '${pattern.name}'.`);
-        return context.setProperty(prepared.object, prepared.key, value);
+        return context.setProperty(prepared.object, pattern.name, value);
       }
       if (context.unresolvableAssignmentTarget !== undefined)
         return context.setProperty(context.unresolvableAssignmentTarget, pattern.name, value);
@@ -198,7 +199,7 @@ async function bindPatternValue(
   const release =
     context.budget === undefined
       ? () => undefined
-      : retainValues(context.budget, () => [reference?.object, reference?.key, value, ...(reference?.scope?.retainedDataRoots() ?? [])]);
+      : retainValues(context.budget, () => [reference?.object, reference?.key, reference?.superReceiver, value, ...(reference?.scope?.retainedDataRoots() ?? [])]);
   try {
     value = (await readValue()).value;
     onRead?.(value, reference);
@@ -248,7 +249,7 @@ async function bindArrayPattern(
   let retained: SandboxValue;
   let continuation: Extract<GeneratorExpressionState, { kind: "array-pattern" }> | undefined;
   const release = retainValues(budget, () => [value, iterator.retainedValue, retained,
-    continuation?.current, continuation?.referenceObject, continuation?.referenceKey, ...(continuation?.referenceScope?.retainedDataRoots() ?? [])]);
+    continuation?.current, continuation?.referenceObject, continuation?.referenceKey, continuation?.superReceiver, ...(continuation?.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     for (let index = saved?.index ?? 0; index < pattern.elements.length; index += 1) {
       const element = pattern.elements[index];
@@ -266,7 +267,7 @@ async function bindArrayPattern(
       const elementContext = pattern.nodeId === undefined ? context : context.withPatternState?.(pattern.nodeId, state) ?? context;
       const binding = resuming && saved.phase === "binding"
         ? await bindPattern(element, saved.current, target, scope, elementContext,
-          Object.hasOwn(saved, "referenceObject") ? { object: saved.referenceObject, key: saved.referenceKey as PropertyKey, privateName: saved.privateName, scope: saved.referenceScope, unresolvable: saved.referenceUnresolvable } : undefined)
+          Object.hasOwn(saved, "referenceObject") ? { object: saved.referenceObject, key: saved.referenceKey, ...(Object.hasOwn(saved, "superReceiver") ? {superReceiver: saved.superReceiver} : {}), privateName: saved.privateName, scope: saved.referenceScope, unresolvable: saved.referenceUnresolvable } : undefined)
         : await bindPatternValue(
         element,
         async () => {
@@ -288,6 +289,7 @@ async function bindArrayPattern(
           state.phase = "binding"; state.current = current; state.done = done;
           if (reference !== undefined) {
             state.referenceObject = reference.object; state.referenceKey = reference.key;
+            if (Object.hasOwn(reference, "superReceiver")) state.superReceiver = reference.superReceiver;
             state.referenceScope = reference.scope; state.referenceUnresolvable = reference.unresolvable;
             if (reference.privateName !== undefined) state.privateName = reference.privateName;
           }
@@ -332,7 +334,7 @@ async function bindObjectPattern(
   const excludedKeyValues = [...excludedKeys] as SandboxValue[];
   let state: Extract<GeneratorExpressionState, { kind: "object-pattern" }> | undefined;
   const release = context.budget === undefined ? () => undefined : retainValues(context.budget,
-    () => [value, state?.current, state?.key, state?.referenceObject, state?.referenceKey, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
+    () => [value, state?.current, state?.key, state?.referenceObject, state?.referenceKey, state?.superReceiver, ...(state?.excludedKeys ?? []), ...(state?.referenceScope?.retainedDataRoots() ?? [])]);
   try {
     for (let index = saved?.index ?? 0; index < pattern.properties.length; index++) {
       const property = pattern.properties[index];
@@ -353,7 +355,7 @@ async function bindObjectPattern(
       const element = property.type === "RestElement" ? property : property.value;
       const binding = state.phase === "binding"
         ? await bindPattern(element, state.current, target, scope, propertyContext,
-          Object.hasOwn(state, "referenceObject") ? { object: state.referenceObject, key: state.referenceKey as PropertyKey, privateName: state.privateName, scope: state.referenceScope, unresolvable: state.referenceUnresolvable } : undefined)
+          Object.hasOwn(state, "referenceObject") ? { object: state.referenceObject, key: state.referenceKey, ...(Object.hasOwn(state, "superReceiver") ? {superReceiver: state.superReceiver} : {}), privateName: state.privateName, scope: state.referenceScope, unresolvable: state.referenceUnresolvable } : undefined)
         : await bindPatternValue(element,
           async () => ({ value: property.type === "RestElement"
             ? await copyObjectRestValue(value, excludedKeys, propertyContext)
@@ -365,6 +367,7 @@ async function bindObjectPattern(
             if (reference !== undefined) {
               currentState.referenceObject = reference.object;
               currentState.referenceKey = reference.key;
+              if (Object.hasOwn(reference, "superReceiver")) currentState.superReceiver = reference.superReceiver;
               currentState.referenceScope = reference.scope; currentState.referenceUnresolvable = reference.unresolvable;
               if (reference.privateName !== undefined) currentState.privateName = reference.privateName;
             }
@@ -397,7 +400,13 @@ async function bindMemberExpression(
   if (reference.privateName !== undefined) {
     if (context.setPrivateProperty === undefined) throw new TypeError("Private assignment context is unavailable.");
     await context.setPrivateProperty(reference.object, reference.privateName, value);
-  } else await context.setProperty(reference.object, reference.key, value);
+  } else {
+    const key = await context.toPropertyKey(reference.key);
+    if (Object.hasOwn(reference, "superReceiver")) {
+      if (context.setSuperProperty === undefined) throw new TypeError("Super assignment context is unavailable.");
+      await context.setSuperProperty(reference.object, reference.superReceiver, key, value);
+    } else await context.setProperty(reference.object, key, value);
+  }
   return { ok: true };
 }
 
@@ -420,7 +429,7 @@ async function prepareMemberReference(
   }
   return {
     ok: true,
-    reference: { object: object.value, key: await context.toPropertyKey(property.value) }
+    reference: { object: object.value, key: property.value }
   };
 }
 

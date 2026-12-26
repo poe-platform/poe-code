@@ -705,12 +705,14 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "object-pattern" ? { kind: "object-pattern", phase: expression.phase, index: expression.index,
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
+              ...(Object.hasOwn(expression, "superReceiver") ? {superReceiver: encode(expression.superReceiver)} : {}),
               ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
               excludedKeys: expression.excludedKeys.map(encode), key: encode(expression.key), current: encode(expression.current),
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }
             : expression.kind === "array-pattern" ? { kind: "array-pattern", phase: expression.phase, index: expression.index, done: expression.done, current: encode(expression.current),
               ...(expression.referenceScope === undefined ? {} : {referenceScope: encode(expression.referenceScope)}),
               ...(expression.referenceUnresolvable === undefined ? {} : {referenceUnresolvable: true as const}),
+              ...(Object.hasOwn(expression, "superReceiver") ? {superReceiver: encode(expression.superReceiver)} : {}),
               ...(expression.privateName === undefined ? {} : { privateName: expression.privateName }),
               iterator: mapIteratorSnapshot("kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.() ?? { kind: "unsupported" }, encode),
               ...(Object.hasOwn(expression, "referenceObject") ? { referenceObject: encode(expression.referenceObject), referenceKey: encode(expression.referenceKey) } : {}) }

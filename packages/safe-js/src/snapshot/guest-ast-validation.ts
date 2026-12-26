@@ -5,14 +5,15 @@ export function isConstructibleGuestFunction(origin: Record<string, unknown>, re
     !(record.environment as Record<string, unknown> | undefined)?.classInitializer;
 }
 
-function privateAssignmentName(value: unknown): string | undefined {
-  if (value === null || typeof value !== "object") return undefined;
+function assignmentReference(value: unknown): {privateName?: string; superReceiver?: boolean} {
+  if (value === null || typeof value !== "object") return {};
   let node = value as Record<string, unknown>;
   while (node.type === "AssignmentPattern" || node.type === "RestElement")
     node = (node.type === "AssignmentPattern" ? node.left : node.argument) as Record<string, unknown>;
-  if (node.type !== "MemberExpression") return undefined;
+  if (node.type !== "MemberExpression") return {};
   const property = node.property as Record<string, unknown>;
-  return property.type === "PrivateIdentifier" ? String(property.name) : undefined;
+  return {privateName: property.type === "PrivateIdentifier" ? String(property.name) : undefined,
+    superReceiver: (node.object as Record<string, unknown>).type === "Super"};
 }
 
 function asyncResourceDeclaration(value: unknown): boolean {
@@ -62,10 +63,10 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
     | { kind: "for"; phase: string }
     | { kind: "for-in"; phase: string }
     | { kind: "for-of"; phase: string; async: boolean }
-    | { kind: "array-pattern"; index: number; privateName?: string }
+    | { kind: "array-pattern"; index: number; privateName?: string; superReceiver?: boolean }
     | { kind: "declaration"; index: number }
     | { kind: "yield-delegate"; async: boolean }
-    | { kind: "object-pattern"; index: number; key: boolean; privateName?: string }
+    | { kind: "object-pattern"; index: number; key: boolean; privateName?: string; superReceiver?: boolean }
     | { kind: "member-assignment"; superReceiver: boolean; key: boolean; privateName?: string }
     | { kind: "array" | "call" | "new" | "template" | "tagged"; index: number; member?: boolean }
     | { kind: "object"; index: number; key: boolean };
@@ -164,7 +165,7 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           for (const part of property.type === "RestElement" ? ["argument"] : ["key", "value"]) {
             pending.push({ value: property[part], blocks, finalizers: frame.finalizers,
               expressions: new Map([...frame.expressions, [id, { kind: "object-pattern", index, key: part === "key",
-                privateName: part === "key" ? undefined : privateAssignmentName(property[part]) }]]) });
+                ...(part === "key" ? {} : assignmentReference(property[part])) }]]) });
           }
         });
         continue;
@@ -188,10 +189,13 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
           typeof node.nodeId === "number" && Array.isArray(value)) {
         const kind = node.type === "ArrayPattern" ? "array-pattern" : node.type === "ArrayExpression" ? "array" : node.type === "TemplateLiteral" ? "template"
           : node.type === "CallExpression" ? "call" : "new";
-        value.forEach((element, index) => pending.push({ value: element, blocks, finalizers: frame.finalizers,
-          expressions: new Map([...frame.expressions, [node.nodeId as number, { kind, index,
-            ...(kind === "array-pattern" ? { privateName: privateAssignmentName(element) } : {}),
-            member: kind === "call" && (node.callee as Record<string, unknown>)?.type === "MemberExpression" }]]) }));
+        value.forEach((element, index) => {
+          const position: ExpressionPosition = kind === "array-pattern"
+            ? {kind, index, ...assignmentReference(element)}
+            : {kind, index, member: kind === "call" && (node.callee as Record<string, unknown>)?.type === "MemberExpression"};
+          pending.push({value: element, blocks, finalizers: frame.finalizers,
+            expressions: new Map([...frame.expressions, [node.nodeId as number, position]])});
+        });
         continue;
       }
       pending.push({ value, blocks: ((node.type === "CatchClause" && key === "param") ||
@@ -299,7 +303,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
         (expected.kind === "for-in" && expected.phase !== (expression.phase ?? "body")) ||
         (expected.kind === "object-pattern" && expected.key !== (expression.phase === "key")) ||
         ((expected.kind === "object-pattern" || expected.kind === "array-pattern") &&
-          (expression.phase === "binding" ? expected.privateName : undefined) !== expression.privateName) ||
+          ((expression.phase === "binding" ? expected.privateName : undefined) !== expression.privateName ||
+            (Object.hasOwn(expression, "superReceiver") && expected.superReceiver !== true))) ||
         (expected.kind === "for-of" && expression.kind === "for-of-iterator" && expected.async !== expression.async) ||
         (expected.kind === "member-assignment" && (expected.key !== Object.hasOwn(expression, "key") ||
           expected.privateName !== expression.privateName ||

@@ -1,3 +1,4 @@
+import {internalSymbols} from "./internal-symbols.js";
 import { captureJobContext, captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue } from "./promise.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
@@ -26,7 +27,7 @@ import { createSandboxTemporalPlainDate, hostTemporalPlainDateFields } from "./t
 import { createSandboxTemporalPlainMonthDay, hostTemporalPlainMonthDayFields } from "./temporal-plain-month-day.js";
 import { createSandboxTemporalPlainYearMonth, hostTemporalPlainYearMonthFields } from "./temporal-plain-year-month.js";
 import { createSandboxTemporalZonedDateTime, hostTemporalZonedDateTimeFields } from "./temporal-zoned-date-time.js";
-import { createIntrinsicObject, getArrayValuesIntrinsic, hasExplicitSandboxPrototype, hasNullObjectPrototype, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
+import { createIntrinsicObject, getArrayValuesIntrinsic, getSandboxPrototype, hasExplicitSandboxPrototype, hasNullObjectPrototype, materializeFunctionProperties, setSandboxPrototype } from "./object-model.js";
 import { copySandboxArgumentPropertiesOperation, createSandboxArguments, isSandboxArguments, unrestrictedArgumentObjects } from "./arguments.js";
 import { boxedDataProperties, createSandboxBox, nativeBoxedValue } from "./boxed.js";
 import { exportHostCapability, importHostCapability, isGuestHostObject, isLiveCapability } from "./host-capabilities.js";
@@ -1326,6 +1327,26 @@ function* copyHostValueNode(
       throw new TypeError(`Unsupported proof value at ${path}: symbol`);
     if (value.description !== undefined) budget.allocateString(value.description);
     return value;
+  }
+
+  if (typeof value === "object" && value !== null && sandboxErrorTypes.has(value)) {
+    const existing = state.seen.get(value);
+    if (existing !== undefined) return existing;
+    const copy: SandboxObject = {};
+    state.seen.set(value, copy);
+    sandboxErrorTypes.set(copy, sandboxErrorTypes.get(value)!);
+    if (hasExplicitSandboxPrototype(value)) setSandboxPrototype(copy, getSandboxPrototype(value));
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key === "symbol" && internalSymbols.has(key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      if (!("value" in descriptor)) throw new TypeError("Error accessor properties cannot be copied as data.");
+      if (typeof key === "symbol" && key.description !== undefined) budget.allocateString(key.description);
+      Object.defineProperty(copy, typeof key === "string" ? budget.allocateString(key) : key, {...descriptor,
+        value: yield copyHostValueNode(descriptor.value, stackFrames, options, state, joinPath(path, String(key)))});
+    }
+    if (!Object.isExtensible(value)) Object.preventExtensions(copy);
+    budget.chargeDataUsage(measureSandboxData([copy]));
+    return copy;
   }
 
   if (types.isNativeError(value) || value instanceof Error) {

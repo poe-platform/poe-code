@@ -1,5 +1,5 @@
 {
-  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs.",
+  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs. The breaks.html and paragraphs.htm DOCX snapshots retain native inline styles, verified against recorded LibreOffice scope in soffice_html_bold.rs and soffice_html_italic.rs. DOCX whitespace snapshots encode tabs and line breaks as w:tab/w:br and preserve edge spaces; native LibreOffice controls are recorded in soffice_rtf_tabs.rs and soffice_html_line_breaks.rs. All other archive members and XML bytes are unchanged.",
   "cases": [
     {
       "name": "breaks.html-cat",
@@ -1127,7 +1127,7 @@
       "stdout": "convert /wrap.html -> /converted/wrap.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/wrap.docx",
-      "sha256": "8dcffda9a48be4a19ead135e1b5010a7c68d11064e83a1db24bec947a9f156e3"
+      "sha256": "cc8caceb34c65f6476fc8520029b0e1181d1df66bec018721083f5abfce009dc"
     },
     {
       "name": "wrap.html-pdf",
@@ -2149,7 +2149,7 @@
       "stdout": "convert /fallback.tsv -> /converted/fallback.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/fallback.docx",
-      "sha256": "fd83e76a1d79384aac9b43cec07d6109088baf64e07bd137e94c393675ae6e14"
+      "sha256": "9fb818a4ab5f9e5f10d3bab653eebcb6a01532fbec233f60b9cae85affc91315"
     },
     {
       "name": "fallback.tsv-html",
@@ -2183,7 +2183,7 @@
       "stdout": "convert /unclosed.tsv -> /converted/unclosed.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/unclosed.docx",
-      "sha256": "428bf42246b3e5717c3c67e9514feb885ed8163a281809678fc7352d8b1b86ad"
+      "sha256": "a8ebb9c6085421e1d14df9716380211d05d0899a57f4ba98f492c9bcf8ba74f8"
     },
     {
       "name": "unclosed.tsv-html",
@@ -2217,7 +2217,7 @@
       "stdout": "convert /spacing.txt -> /converted/spacing.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/spacing.docx",
-      "sha256": "26d389943c0f63543c3e5936610c05cd94dc9094bc8abe8f9e22bf6f0ed57824"
+      "sha256": "f81f46c02b6ed05c84bdddef2a8374984264f3a48db58135c776173563f1c251"
     },
     {
       "name": "spacing.txt-html",
@@ -2319,7 +2319,7 @@
       "stdout": "convert /extensionless -> /converted/extensionless.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/extensionless.docx",
-      "sha256": "e539bbc14c5ed0a12ab3ea0222004af907bb7b69552f99dc507c71d5eefcfeb2"
+      "sha256": "9739babf332335a0ecb069a12ddac4cb3814f1a8443dba8d09d42a8dcb5af4c1"
     },
     {
       "name": "extensionless-html",
@@ -2387,7 +2387,7 @@
       "stdout": "convert /bom.tsv -> /converted/bom.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/bom.docx",
-      "sha256": "63bbc29f571905d7ccc9f47791ce835ae8de1b1d78af3a676a1a08a1eb3eaa6b"
+      "sha256": "b61c13e92b64ac57a104a23e3d95c67d56ede7a378a892aeea66dc2680506dc7"
     },
     {
       "name": "bom.tsv-html",

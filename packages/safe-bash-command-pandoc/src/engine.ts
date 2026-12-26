@@ -437,9 +437,9 @@ class Session extends ExecutionContext {
     if (rustDocument) await prepareRustDocument(document, this);
     return await this.media.prepare(document, this.lossy, writer.imageResources === "embed" || this.embedResources, rustDocument);
   }
-  async finish(serialized: SerializedDocument): Promise<ConversionResult> {
+  async finish(serialized: SerializedDocument, metadata: Document["metadata"]): Promise<ConversionResult> {
     this.checkpoint(0);
-    if (this.localTemplate) serialized = await this.localTemplate.render(serialized);
+    if (this.localTemplate) serialized = await this.localTemplate.render(serialized, metadata);
     if (this.referenceBytes && serialized.kind === "binary") serialized = {kind: "binary", bytes: await applyReferenceDocument(serialized.bytes, this.referenceBytes, this.referenceFormat!, this)};
     const diagnostics = this.snapshotDiagnostics();
     if (this.failIfWarnings && diagnostics.length) {
@@ -544,7 +544,7 @@ export async function writeDocument(
     await session.preflightOptions();
     const owned = await session.writable(await session.document(document), writer.writer!);
     return await session.finish(
-      await session.call(() => writer.writer!.write(owned, session, writer))
+      await session.call(() => writer.writer!.write(owned, session, writer)), owned.metadata
     );
   } finally {
     await session.close();
@@ -646,7 +646,7 @@ export async function convert(
       writer.writer!, filters, options.to
     );
     return await session.finish(
-      await session.call(() => writer.writer!.write(document, session, writer))
+      await session.call(() => writer.writer!.write(document, session, writer)), document.metadata
     );
   } finally {
     await session.close();

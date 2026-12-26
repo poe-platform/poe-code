@@ -1,5 +1,5 @@
 import {retainInput} from "./retained-input.js";
-import type {RetainedJsonOptions} from "./retained-json-options.js";
+import type {BackedJson} from "./backed-json.js";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, type TextRange} from "./backed-text.js";
 import type {ExecutionContext} from "./execution.js";
@@ -91,8 +91,8 @@ export class RetainedTemplate {
     let expression = ""; for await (const chunk of this.slice(start, end)) expression += chunk;
     return this.context.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${expression}`);
   }
-  private async field(variables: RetainedJsonOptions, node: number, start: number, end: number): Promise<number> {
-    const tree = variables.tree, object = await tree.describe(node);
+  private async field(variables: BackedJson, node: number, start: number, end: number): Promise<number> {
+    const tree = variables, object = await tree.describe(node);
     if (object.kind !== "object") return 0;
     for (let key = node + 32; key < object.end;) {
       await this.context.cooperate();
@@ -118,7 +118,27 @@ export class RetainedTemplate {
     value = await this.scopedPipes(text, value, view.getFloat64(128, true));
     return this.pipes(text, value, view.getFloat64(112, true), view.getFloat64(120, true));
   }
-  async render(text: BackedText, values: Readonly<Record<string, TextRange>>, variables?: RetainedJsonOptions): Promise<TextRange> {
+  private async truthy(tree: BackedJson, node: number): Promise<boolean> {
+    const header = await tree.describe(node);
+    if (header.kind === "object") return true;
+    if (header.kind === "array") return header.children > 0;
+    if (header.kind === "string") return header.end > node + 32;
+    const value = await tree.smallText(node, 5);
+    return value !== "null" && value !== "false";
+  }
+  private async *stringify(tree: BackedJson, node: number, transform?: (source: AsyncIterable<string>) => AsyncIterable<string>): AsyncGenerator<string> {
+    const finish = (await tree.describe(node)).end;
+    while (node < finish) {
+      await this.context.cooperate();
+      const header = await tree.describe(node);
+      if (header.kind === "object") {yield "true"; node = header.end; continue;}
+      if (header.kind === "array") {node += 32; continue;}
+      if (header.kind === "string" && transform) yield* transform(tree.scalarChunks(node));
+      else if (header.kind !== "literal" || await tree.smallText(node, 4) !== "null") yield* tree.scalarChunks(node);
+      node = header.end;
+    }
+  }
+  async render(text: BackedText, values: Readonly<Record<string, TextRange>>, variables?: BackedJson): Promise<TextRange> {
     const context = this.context;
     return text.from((async function* (this: RetainedTemplate) {
       let cursor = 0, end = this.length, depth = 0, stack = 0, length = 0;
@@ -137,7 +157,7 @@ export class RetainedTemplate {
             cursor = view.getFloat64(32, true); end = view.getFloat64(40, true); continue;
           }
           if (item && arrayEnd) {
-            const next = (await variables!.tree.describe(item)).end;
+            const next = (await variables!.describe(item)).end;
             if (next < arrayEnd) {
               view.setFloat64(64, next, true); view.setFloat64(80, length, true); await this.storage.write(stack, bytes); length = 0;
               const separator = view.getFloat64(88, true);
@@ -187,7 +207,7 @@ export class RetainedTemplate {
         if (!variable && !value && variables) {
           fieldStart = keyStart;
           while (fieldStart < keyEnd && await this.char(fieldStart) !== ".") fieldStart++;
-          variable = await this.field(variables, variables.tree.rootPosition, keyStart, fieldStart);
+          variable = await this.field(variables, variables.rootPosition, keyStart, fieldStart);
         }
         if (value && fieldStart < keyEnd) value = undefined;
         while (variable && fieldStart < keyEnd) {
@@ -215,12 +235,12 @@ export class RetainedTemplate {
           }
           if (finish < 0) context.fail("E_PARSE", "Unclosed template block");
           if (loop && alternate >= 0) context.fail("E_PARSE", "Unexpected else in template loop");
-          const truthy = variable ? await variables!.truthy(variable) : Boolean(value?.units);
+          const truthy = variable ? await this.truthy(variables!, variable) : Boolean(value?.units);
           let item = variable, arrayEnd = 0;
           if (loop && item) {
-            const header = await variables!.tree.describe(item);
+            const header = await variables!.describe(item);
             if (header.kind === "array") {arrayEnd = header.end; item = header.children ? item + 32 : 0;}
-            else if (header.kind === "literal" && await variables!.tree.smallText(item, 4) === "null") item = 0;
+            else if (header.kind === "literal" && await variables!.smallText(item, 4) === "null") item = 0;
           }
           const selectedStart = loop ? item || value ? cursor : -1 : truthy ? cursor : alternate < 0 ? -1 : alternate + 6;
           const selectedEnd = loop && separator >= 0 ? separator : !loop && truthy && alternate >= 0 ? alternate : finish;
@@ -238,7 +258,7 @@ export class RetainedTemplate {
               const value = await this.scopedPipes(text, await text.from(source), pipeScope);
               yield* text.chunks(await this.pipes(text, value, keyEnd, expressionEnd));
             }.bind(this);
-            const projected = variable ? await text.from(variables!.stringify(variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, await this.scopedPipes(text, value!, pipeScope), keyEnd, expressionEnd);
+            const projected = variable ? await text.from(this.stringify(variables!, variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, await this.scopedPipes(text, value!, pipeScope), keyEnd, expressionEnd);
             let last = "";
             for await (const chunk of text.chunks(projected)) last = chunk;
             append(projected.units - (trim && last.endsWith("\n") ? 1 : 0));

@@ -1,3 +1,4 @@
+import type {BackedJson} from "./backed-json.js";
 import {retainInput} from "./retained-input.js";
 import {retainTypedMetadata} from "./retained-typed-metadata.js";
 import {RetainedJsonOptions} from "./retained-json-options.js";
@@ -108,12 +109,12 @@ export class RetainedOptions {
       yield* this.text.chunks(after);
     }).call(this));
   }
-  async render(source: AsyncIterable<string>): Promise<() => AsyncIterable<string>> {
+  async render(source: AsyncIterable<string>, metadata?: (variables?: BackedJson) => Promise<BackedJson>): Promise<() => AsyncIterable<string>> {
     let value = await this.text.from(source);
     if (this.template) {
       const text = this.text, before = this.before, after = this.after, body = value;
       const combined = await text.from((async function* () {yield* text.chunks(before); yield* text.chunks(body); yield* text.chunks(after);})());
-      value = await this.template.render(text, {body: combined, "header-includes": this.header, "include-before": before, "include-after": after}, this.variables);
+      value = await this.template.render(text, {body: combined, "header-includes": this.header, "include-before": before, "include-after": after}, metadata ? await metadata(this.variables?.tree) : this.variables?.tree);
       return () => text.unicodeChunks(value);
     }
     if (!this.before.units && !this.after.units && !this.header.units) return () => this.text.unicodeChunks(value);

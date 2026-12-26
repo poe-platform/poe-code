@@ -7,7 +7,7 @@ import type {RetainedOptions} from "./retained-options.js";
 import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedText, emptyText, type TextRange} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
-import type {BackedJson} from "./backed-json.js";
+import {BackedJson} from "./backed-json.js";
 import type {ExecutionContext} from "./execution.js";
 import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
@@ -607,6 +607,67 @@ class HtmlTape {
     if (tag === "MetaInlines") return this.plain(content);
     return this.fail(`${key} metadata must be text or inlines`, 0, "E_OPTION");
   }
+  async templateMetadata(storage: PagedStorage, variables?: BackedJson): Promise<BackedJson> {
+    const result = new BackedJson(storage, units => this.context.cooperate(units));
+    const keys = new BackedTextSet(this.storage, this.text);
+    await result.begin("object");
+    for (const key of ["body", "header-includes", "include-before", "include-after"]) await keys.add(await this.text.from([key]));
+    // Each traversal frame stores its parent, cursor, end and metadata mode.
+    // Both explicit JSON variables and rendered metadata stay in caller storage.
+    for (const source of variables ? [variables, this.tree] : [this.tree]) {
+      const typed = source === this.tree;
+      const root = typed ? (await source.property(source.rootPosition, "meta"))! : source.rootPosition;
+      const frame = async (parent: number, node: number, mode: number): Promise<number> => {
+        const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+        [parent, node + 32, (await source.describe(node)).end, mode].forEach((n, i) => view.setFloat64(i * 8, n, true));
+        return this.storage.append(bytes);
+      };
+      let stack = await frame(0, root, typed ? 1 : 0);
+      while (stack) {
+        await this.context.cooperate();
+        const bytes = await this.storage.read(stack, 32), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+        const parent = view.getFloat64(0, true), end = view.getFloat64(16, true), mode = view.getFloat64(24, true);
+        let node = view.getFloat64(8, true);
+        if (node >= end) {if (parent) await result.end(); stack = parent; continue;}
+        let header = await source.describe(node);
+        if (header.kind === "key") {
+          const key = await this.text.from(source.scalarChunks(node));
+          node = header.end; header = await source.describe(node);
+          if (!parent && typed && await keys.has(key)) {
+            view.setFloat64(8, header.end, true); await this.storage.write(stack, bytes); continue;
+          }
+          if (!parent) await keys.add(key);
+          await result.begin("key"); for await (const chunk of this.text.chunks(key)) await result.text(chunk); await result.end();
+        }
+        view.setFloat64(8, header.end, true); await this.storage.write(stack, bytes);
+        if (!mode) {
+          await result.begin(header.kind);
+          if (header.kind === "object" || header.kind === "array") stack = await frame(stack, node, 0);
+          else {for await (const chunk of source.scalarChunks(node)) await result.text(chunk); await result.end();}
+          continue;
+        }
+        const tag = await this.tag(node), content = (await source.property(node, "c"))!;
+        if (tag === "MetaMap" || tag === "MetaList") {
+          await result.begin(tag === "MetaMap" ? "object" : "array"); stack = await frame(stack, content, 1); continue;
+        }
+        if (tag === "MetaBool") {
+          await result.begin("literal"); for await (const chunk of source.scalarChunks(content)) await result.text(chunk); await result.end(); continue;
+        }
+        const body = this.output; this.output = emptyText();
+        if (tag === "MetaString") await this.escape(await this.scalar(content));
+        else {await this.push(this.list(content, await this.path(0, "$.metadata"), tag === "MetaInlines" ? "inline" : "block")); await this.run();}
+        const rendered = this.output; this.output = body;
+        await result.begin("string");
+        let pending = "";
+        for await (const chunk of this.text.chunks(rendered)) {if (pending) await result.text(pending); pending = chunk;}
+        await result.text(tag === "MetaBlocks" && pending.endsWith("\n") ? pending.slice(0, -1) : pending);
+        await result.end();
+        this.context.charge("retainedBytes", rendered.units * 2);
+      }
+    }
+    await result.end();
+    return result;
+  }
   private async contents(): Promise<void> {
     await this.add('<nav id="TOC" role="doc-toc">\n<ul>\n');
     // Heading levels bound this stack to at most six entries.
@@ -707,17 +768,21 @@ class HtmlTape {
 }
 
 export async function writeRetainedHtml(tree: BackedJson, context: ExecutionContext, working: WorkingStorageOptions, options: ConversionOptions, includes?: RetainedOptions, resource?: HtmlResource, sidecars?: RetainedDocumentSidecars): Promise<void> {
-  const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
+  const owner = {fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal};
+  const pages = working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384;
+  const storage = new PagedStorage(owner, pages);
   const release = context.onClose(() => storage.close());
+  const metadataStorage = options.template ? new PagedStorage(owner, pages) : undefined;
+  const releaseMetadata = metadataStorage ? context.onClose(() => metadataStorage.close()) : undefined;
   let failure: {reason: unknown} | undefined;
   try {
     const writer = new HtmlTape(tree, storage, context, options, resource, sidecars), result = await writer.render();
+    const included = includes ? await includes.render(writer.text.unicodeChunks(result), metadataStorage ? variables => writer.templateMetadata(metadataStorage, variables) : undefined) : undefined;
     const diagnostics = context.snapshotDiagnostics();
     if (options.failIfWarnings && diagnostics.length) {
       const first = diagnostics[0]!;
       throw new PandocError("E_WARNINGS", "convert", `Warnings rejected: ${first.code}: ${first.message}`, first.format, first.location);
     }
-    const included = includes ? await includes.render(writer.text.unicodeChunks(result)) : undefined;
     await reserveRetainedOutput(included ?? (() => writer.text.unicodeChunks(result)), context, options.eol);
     const chunks = async function* () {
       const encoder = new TextEncoder();
@@ -728,6 +793,8 @@ export async function writeRetainedHtml(tree: BackedJson, context: ExecutionCont
     }
     await emitRetainedOutput(chunks(), context);
   } catch (reason) {failure = {reason};}
+  try {await metadataStorage?.close();} catch (reason) {failure ??= {reason};}
+  finally {releaseMetadata?.();}
   try {await storage.close();} catch (reason) {failure ??= {reason};}
   finally {release();}
   if (failure) throw failure.reason;

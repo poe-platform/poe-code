@@ -3,7 +3,7 @@ import {htmlMath} from "./html-math.js";
 import {codeLanguage, highlightCode, highlightStylesheet} from "./html-highlight.js";
 import { taskListItemState, taskListState } from "./task-list.js";
 import type { Alignment, Attr, Block, Caption, ColSpec, Inline, MetaValue, Row } from "./ast-types.js";
-import type { AdapterContext, Document, SerializedDocument } from "./types.js";
+import type { AdapterContext, Document, MetadataValue, SerializedDocument } from "./types.js";
 import { PandocError } from "./errors.js";
 import { htmlTablePercent, placeRows } from "./tables.js";
 
@@ -380,6 +380,10 @@ class HtmlWriter {
     if(value.t === "MetaInlines") return this.plain(value.c);
     this.fail(`${key} metadata must be text or inlines`, undefined, "E_OPTION");
   }
+  fragment(): string {
+    this.context.charge("retainedBytes", this.length * 2);
+    return this.chunks.join("");
+  }
   async write(document: Document): Promise<SerializedDocument> {
     for (const r of document.resources) this.embeddedResources.set(r.id, r.bytes);
     this.reserve(document.blocks);
@@ -430,4 +434,25 @@ class HtmlWriter {
 }
 export async function writeHtml5(document: Document, context: AdapterContext): Promise<SerializedDocument> {
   return new HtmlWriter(context).write(document);
+}
+
+export async function writeHtmlMetadata(value: MetaValue, context: AdapterContext): Promise<MetadataValue> {
+  await context.cooperate();
+  if (value.t === "MetaBool") return value.c;
+  if (value.t === "MetaList") {
+    const result: MetadataValue[] = [];
+    for (const item of value.c) result.push(await writeHtmlMetadata(item, context));
+    return result;
+  }
+  if (value.t === "MetaMap") {
+    const result: Record<string, MetadataValue> = {};
+    for (const [key, item] of Object.entries(value.c)) result[key] = await writeHtmlMetadata(item, context);
+    return result;
+  }
+  const writer = new HtmlWriter(context);
+  if (value.t === "MetaString") writer.escape(value.c);
+  else if (value.t === "MetaInlines") await writer.inlines(value.c, "$.metadata");
+  else await writer.blocks(value.c, "$.metadata");
+  const rendered = writer.fragment();
+  return value.t === "MetaBlocks" ? rendered.replace(/\n$/, "") : rendered;
 }

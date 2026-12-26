@@ -1,5 +1,6 @@
 import type {ExecutionContext} from "./execution.js";
-import type {InputSource, MetadataObject, MetadataValue, SerializedDocument, WriteOptions} from "./types.js";
+import {writeHtmlMetadata} from "./html-writer.js";
+import type {Document, InputSource, MetadataObject, MetadataValue, SerializedDocument, WriteOptions} from "./types.js";
 
 /** Pandoc uses context-free Unicode casing (Greek sigma never becomes final sigma). */
 export function templateCase(value: string, uppercase: boolean): string {
@@ -27,7 +28,7 @@ export class LocalTemplate {
       this.includes[key] = parts.join("");
     }
   }
-  async render(serialized: SerializedDocument): Promise<SerializedDocument> {
+  async render(serialized: SerializedDocument, metadata: Document["metadata"]): Promise<SerializedDocument> {
     if (serialized.kind !== "text") return serialized;
     const c = this.context;
     let body = serialized.text;
@@ -40,6 +41,7 @@ export class LocalTemplate {
       return {kind: "text", text: body};
     }
     const values: Record<string, MetadataValue> = {...this.options.variables, ...this.includes, body: before + body + after};
+    for (const [key, value] of Object.entries(metadata)) if (!Object.hasOwn(values, key)) values[key] = await writeHtmlMetadata(value, c);
     const stringify = (value: MetadataValue | undefined): string => value === undefined || value === null ? "" : Array.isArray(value) ? value.map(stringify).join("") : typeof value === "object" ? "true" : String(value);
     const expression = (source: string, bindings: Record<string, MetadataValue>) => {
       const [key = "", ...pipes] = source.split("/");

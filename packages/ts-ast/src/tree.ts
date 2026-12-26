@@ -110,6 +110,26 @@ export function parseCode(source: string, filenameOrLanguage = 'typescript'): Co
       if (field) converted.field = field;
       childIndex++;
       result.children.push(converted);
+      // Lezer exposes spread operators and operands as siblings in expression lists.
+      // Keep the complete expression (including intervening trivia) as one capture.
+      if (lezer && (kind === 'ArgList' || kind === 'ArrayExpression')
+          && converted.named && !converted.trivia && converted.kind !== 'ERROR' && converted.kind !== 'Spread') {
+        let index = result.children.length - 2;
+        while (result.children[index]?.trivia) index--;
+        const operator = result.children[index];
+        if (operator?.kind === 'Spread') {
+          const children = result.children.splice(index);
+          const spread: CodeNode = { ...operator, kind: 'SpreadExpression',
+            range: [operator.range[0], converted.range[1]], end: converted.end,
+            text: children.map(n => n.text).join(''), children };
+          children.forEach((child, i) => {
+            child.parent = spread;
+            if (i > 0) child.previousSibling = children[i - 1]!;
+            if (i + 1 < children.length) child.nextSibling = children[i + 1]!;
+          });
+          result.children.push(spread);
+        }
+      }
       end = 'to' in child ? child.to : child.endIndex;
     }
     if (result.children.length && end < to) result.children.push(node('Trivia', end, to, true));

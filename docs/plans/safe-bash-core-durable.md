@@ -7582,3 +7582,30 @@ already escaped character-by-character in `parse.ts` expansion. Do not add a loo
 "pattern contains dot" shortcut. Add tests for those period rules, malformed and
 oversized nesting, signal option changes after glob selection, sourced/evaluated
 input and fresh-process restore before delivery.
+
+### Extended patterns delivered; ignore-filter recovery (2026-12-26)
+
+Local commit **2171e21095** reached remote main as
+**df61aa949af7a8a441ad29b839835ad4d7177ee8**. Ancestry and package-tree equality
+were verified, and the delivery checkout was removed. Snapshot format **154**
+retains extended-pattern parsing and matching selections, including streamed
+source, case/removal/replacement patterns and pathname period rules.
+
+**4,881 package tests**, lint, both type checks and build passed. Nine scenarios
+passed **341 fresh Node restarts**. Publisher **51892605377 succeeded**, releasing
+**0.0.215** from that remote revision. The downloaded 65-member archive contains
+runtime output, manifest, README and license; verified SHA-512:
+`9IOF6es1Dzw6lvmc2+GWFDK3Xm7qzlcApVb9QkCFCOH3X0YIrYYRW98OphTxSdwjYS097xm325zoDRAGepPpww==`.
+Fresh-cache installation passed **147 installed tests**, seven background-recovery
+scenarios and the same nine extended-pattern scenarios across another **341 Node
+restarts**. Root CI **51892605401 passed**. No consumer pin changed.
+
+The next validated gap was `GLOBIGNORE`: all 30 initial native-recorded cases
+failed before implementation. The current correction retains the selected ignore
+patterns separately from variable values, covering Bash's special-variable
+refresh rules, dotglob changes, scoped restoration, raw bytes and signals during
+pathname walks. Additional recordings reproduced local nameref restoration,
+wait-publication caching and repeated trailing separators. These are covered by
+**86 focused tests**, now passing; final full-suite, fresh-process and publication
+verification follows before claiming delivery. Snapshot format **155** is pending.
+The 96-hour goal remains active through at least **2026-12-28 04:51:24 UTC**.

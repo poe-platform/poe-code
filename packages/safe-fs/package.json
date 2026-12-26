@@ -212,7 +212,7 @@
     "directory": "packages/safe-fs"
   },
   "dependencies": {
-    "@poe-code/xml-ast": "0.0.1",
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.41",
     "@noble/hashes": "2.4.0"
   },
   "license": "MIT",

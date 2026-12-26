@@ -763,16 +763,19 @@ async function settleIterable(
           if (!isSandboxClosure(then))
             throw new TypeError("Promise resolver result requires a callable then.");
           const previousReactions = isSandboxPromise(entry) ? new Set(promiseReactionResults.get(entry)) : undefined;
-          const completion = await callPromiseClosure(then, handlers, entry, budget, context);
-          if (!intrinsicPromiseThenMethods.has(then) || !isSandboxPromise(entry) || !isSandboxPromise(completion)) represented = false;
-          else if (isSandboxPromise(capability.promise)) {
+          await callPromiseClosure(then, handlers, entry, budget, context);
+          let linked = false;
+          if (isSandboxPromise(entry) && isSandboxPromise(capability.promise)) {
             for (const producer of promiseReactionResults.get(entry) ?? []) {
               const reaction = promiseContinuations.get(producer);
               if (!previousReactions?.has(producer) && reaction?.kind === "reaction" &&
-                  reaction.onFulfilled === handlers[0] && reaction.onRejected === handlers[1])
+                  reaction.onFulfilled === handlers[0] && reaction.onRejected === handlers[1]) {
                 linkPromiseAggregateProducer(producer, capability.promise);
+                linked = true;
+              }
             }
           }
+          represented &&= linked;
         } catch (error) {
           await closeIterator(iterator, true);
           throw error;

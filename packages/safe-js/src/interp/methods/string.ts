@@ -81,7 +81,7 @@ export const stringMethodNames = new Set<StringMethodName>(Object.keys(stringMet
 export function getStringMember(
   value: string,
   property: string | number,
-  budget: Budget
+  realmBudget: Budget
 ): SandboxValue | undefined {
   const index = getStringIndex(property);
   if (index !== undefined) {
@@ -102,6 +102,7 @@ export function getStringMember(
     name: property,
     length: stringMethodLengths[property],
     call: async (args, context) => {
+      const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
       const receiver = context?.thisValue;
       if (receiver === null || receiver === undefined) {
         throw new TypeError(`String#${property} requires a non-null receiver.`);

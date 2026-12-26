@@ -37,13 +37,14 @@ export function createPrimitiveConstructor(
   const kind = typeof initial as BoxedKind;
   const prototype = createIntrinsicBox(initial);
   const allocate = (value: BoxedPrimitive, context?: SandboxCallContext) => {
+    const budget = realmBudget.forExecution(context?.execution?.budget ?? realmBudget);
     const box = createSandboxBox(value);
     const finish = (selectedPrototype: SandboxValue) => {
-      realmBudget.chargeDataUsage(measureSandboxData([box]));
+      budget.chargeDataUsage(measureSandboxData([box]));
       setSandboxPrototype(box,
         typeof selectedPrototype === "object" && selectedPrototype !== null ? selectedPrototype
           : getFunctionRealmPrototype(context?.newTarget, options.name, prototype),
-        realmBudget);
+        budget);
       return box;
     };
     if (context?.newTarget !== undefined && context.newTarget !== constructor) {

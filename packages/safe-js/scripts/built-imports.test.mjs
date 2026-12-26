@@ -78,6 +78,9 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
       ['return foreign("Array").from({length:50}).length', {arrayLength: 25}, "arrayLength"],
       ['return new (foreign("Uint8Array"))({length:50}).length', {arrayLength: 25}, "arrayLength"],
       ['return foreign("Array.from")({length:50}).length', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Function.prototype.apply").call(()=>1,null,{length:50})', {arrayLength: 25}, "arrayLength"],
+      ['return foreign("Number.prototype.toFixed").call(1,{valueOf(){return 100}}).length', {stringLength: 100}, "stringLength"],
+      ['return foreign("String.prototype.repeat").call("xx",{valueOf(){return 100}}).length', {stringLength: 100}, "stringLength"],
       ['return foreign("Array").from({*[Symbol.iterator](){for(let i=0;i<50;i++)yield i}}).length', {arrayLength: 25}, "arrayLength"],
       ['return new (foreign("ArrayBuffer"))(50).byteLength', {arrayLength: 25}, "arrayLength"],
       ['return foreign("new TextEncoder()").encode("x".repeat(50)).length', {arrayLength: 25}, "arrayLength"],
@@ -107,6 +110,18 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
       const success = await run(source, {bindings: {foreign}});
       if (!success.ok || ownerBudget.stepsUsed !== beforeSuccess)
         budgetFailures.push("Successful operation changed owner accounting: " + source);
+    }
+    for (const source of [
+      'const Locale=foreign("Intl.Locale");return new Locale("en-US").maximize().minimize().toString()',
+      'return new (foreign("Number"))({valueOf(){return 7}}).valueOf()',
+      'return new (foreign("String"))({toString(){return "text"}}).valueOf()',
+      'return new (foreign("Boolean"))(true).valueOf()'
+    ]) {
+      const steps=ownerBudget.stepsUsed;
+      const data=ownerBudget.currentDataSize;
+      const result=await run(source,{bindings:{foreign}});
+      if(!result.ok || ownerBudget.stepsUsed!==steps || ownerBudget.currentDataSize!==data)
+        budgetFailures.push("Constructor helper charged its former owner: "+source);
     }
     const getIso = (await run('const s="2020-01-01T00:00:00.000Z";return ()=>s', {budget:ownerBudget})).returnValue;
     for (const expression of [

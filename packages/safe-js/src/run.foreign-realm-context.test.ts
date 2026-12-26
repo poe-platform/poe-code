@@ -1,6 +1,24 @@
 import {expect, it} from "vitest";
 import {Budget, declareHostOperation, dump, run} from "./index.js";
 
+it("keeps direct iterator helper calls on the supplied execution budget", async () => {
+  const {getSandboxDataProperty} = await import("./interp/object-model.js");
+  const {functionRealms, intrinsicRealmContexts} = await import("./interp/function-realm.js");
+  const {isSandboxClosure} = await import("./interp/values.js");
+  const ownerBudget = new Budget();
+  const helper = (await run('return Iterator.from([1,2]).map(x=>x)', {budget:ownerBudget})).returnValue;
+  const callerBudget = new Budget();
+  const caller = (await run('return eval', {budget:callerBudget})).returnValue;
+  const execution = intrinsicRealmContexts.get(functionRealms.get(caller as object)!)!;
+  const next = getSandboxDataProperty(helper, "next", ownerBudget);
+  if (!isSandboxClosure(next)) throw new Error("Missing helper next");
+  const ownerSteps = ownerBudget.stepsUsed;
+  const callerRoots = [...callerBudget.retainedValues()];
+  expect(await next.call([], {stack:[],thisValue:helper,execution})).toMatchObject({value:1,done:false});
+  expect(ownerBudget.stepsUsed).toBe(ownerSteps);
+  expect([...callerBudget.retainedValues()]).toEqual(callerRoots);
+});
+
 it.each([
   {name: "eval", exported: "eval", expression: 'foreign("[n,typeof local]")'},
   {name: "Function", exported: "Function", expression: 'foreign("return [n,typeof local]")()'},

@@ -31,7 +31,7 @@ export function createFunctionPrototype(realmBudget: Budget, installHasInstance 
     Object.defineProperty(properties, name, { writable: true, configurable: true,
       value: createSandboxClosure({ guest: true, sandbox: true, name, length,
         call: (args, context) => callFunctionMethod(context?.thisValue, name, args, {
-          budget: realmBudget,
+          budget: realmBudget.forExecution(context?.execution?.budget ?? realmBudget),
           callClosure: (target, values, stack, thisValue, construct, newTarget, invocation = context) =>
             invocation?.invokeClosure !== undefined
               ? invocation.invokeClosure(target, values, thisValue, construct, newTarget)

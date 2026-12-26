@@ -7,10 +7,10 @@ import { allocateProducedSandboxValue, createSandboxClosure, type SandboxClosure
 
 export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
   const prototype = createIntrinsicObject();
-  const create = (tag: string, selected: SandboxValue = prototype): SandboxValue => {
+  const create = (tag: string, budget: Budget, selected: SandboxValue = prototype): SandboxValue => {
     const value = createSandboxLocale(tag);
-    setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, realmBudget);
-    return allocateProducedSandboxValue(value, realmBudget);
+    setSandboxPrototype(value, typeof selected === "object" && selected !== null ? selected : prototype, budget);
+    return allocateProducedSandboxValue(value, budget);
   };
   const constructor = createSandboxClosure({
     guest: true, sandbox: true, name: "Locale", length: 1,
@@ -23,7 +23,7 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
         : await readPropertyDescriptor(getSandboxPropertyDescriptor(target, "prototype", budget) ?? { value: undefined }, target, context);
       if (selected === null || typeof selected !== "object")
         selected = getFunctionRealmPrototype(target, "Intl.Locale", prototype);
-      return create(await buildLocaleTag(tag, options, budget, context), selected);
+      return create(await buildLocaleTag(tag, options, budget, context), budget, selected);
     }
   });
   Object.defineProperty(materializeFunctionProperties(constructor), "prototype", { value: prototype, writable: false, configurable: false });
@@ -40,7 +40,7 @@ export function createLocaleConstructor(realmBudget: Budget): SandboxClosure {
         budget.visitNode();
         const receiver = context?.thisValue;
         const result = name === "toString" ? localeTag(receiver) : localeMember(receiver, name);
-        if (name === "maximize" || name === "minimize") return create(result as string);
+        if (name === "maximize" || name === "minimize") return create(result as string, budget);
         return allocateProducedSandboxValue(result, budget);
       }
     });

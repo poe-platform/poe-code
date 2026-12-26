@@ -5,6 +5,24 @@ import { createCalCommands } from "../../src/commands/cal/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { Shell } from "../../src/shell/index.js";
 
+test("bundled ncal labels a Sunday-ending month in execution and substitution", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createCalCommands()) });
+  try {
+    const command = "LC_ALL=C TZ=UTC ncal -h -w 1 2021";
+    const direct = await shell.exec(command);
+    assert.equal(direct.exitCode, 0);
+    assert.equal(direct.stderr, "");
+    assert.equal(direct.stdout.split("\n")[8], "   53  1  2  3  4  5");
+    const substitution = await shell.exec(`calendar=$(${command})`, { onState() {} });
+    assert.equal(substitution.exitCode, 0);
+    assert.equal(substitution.stderr, "");
+    assert.equal(substitution.stdout, "");
+    assert.equal(substitution.state?.variables.calendar, direct.stdout.slice(0, -1));
+  } finally {
+    await shell.dispose();
+  }
+});
+
 test("bundled cal renders selected weeks and rejects invalid weeks in substitution", async () => {
   const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createCalCommands()) });
   try {

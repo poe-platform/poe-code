@@ -9452,3 +9452,25 @@ An ERR event-origin follow-up reproduces and fixes dynamic trap-entry and
 failed-command completion source identities. It passed **375 focused tests**,
 lint, both typechecks, a separate build, and **one fresh case / 22 restarts**.
 The original format-196 source matrix still uses its unchanged dist tree.
+
+The ERR event-origin correction `cfc15866512aa` was delivered as verified remote
+main `a20c0d1758bddde1f2e19e3427b5f12d240e6f6b`. Root **51976612656** passed;
+publisher **51976612628** and Pages **51976612494** are running. Format-196
+publisher **51976201644**, root **51976201847** and Pages **51976201629** passed.
+Downloaded **0.0.270** matched revision/SHA-512 and passed installed tests and
+background scenarios; its full fresh-process qualification still needs to run.
+
+Format **197** adds RETURN handlers and functrace with serializable function and
+source return state. Separate saved statuses cover explicit returns and empty
+source input. Bounded native fixtures cover return-in-handler recursion and
+suppression in nested function calls from handlers. Snapshot validation rejects
+mismatched handler/owner statuses; that failure was reproduced before the fix.
+Final full checks, build and the 90-case source fresh matrix remain pending.
+DEBUG hooks and per-function trace attributes remain separate outstanding work.
+
+Format **196** completed **184 source fresh-process cases / 6475 restarts**.
+The normal dist tree can now be rebuilt; format **197** has its own completed
+build under `out/durable-return-trap-runtime`. Its **94-case** fresh-process
+matrix is running there. **11,222 full tests** and **451 focused source/RETURN
+tests** passed, including the separately reproduced incoming-status bug in
+streamed sources. Final lint/typechecks are finishing.

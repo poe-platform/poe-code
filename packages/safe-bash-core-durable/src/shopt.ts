@@ -1,6 +1,6 @@
 import { indexValue, joinValues, valueBytes, valueFromBytes, type Value } from './value.js';
 
-export const setOptionNames = ['allexport', 'braceexpand', 'errexit', 'errtrace', 'monitor', 'noclobber', 'noglob', 'notify', 'nounset', 'physical', 'pipefail'] as const;
+export const setOptionNames = ['allexport', 'braceexpand', 'errexit', 'errtrace', 'functrace', 'monitor', 'noclobber', 'noglob', 'notify', 'nounset', 'physical', 'pipefail'] as const;
 export const shoptNames = ['dotglob', 'execfail', 'expand_aliases', 'extglob', 'failglob', 'globskipdots', 'globstar', 'inherit_errexit', 'lastpipe', 'localvar_inherit', 'localvar_unset', 'nocaseglob', 'nocasematch', 'noexpand_translation', 'nullglob', 'patsub_replacement', 'promptvars', 'varredir_close'] as const;
 // Bash includes this shopt setting in the save made by local -.
 export const localOptionNames = [...setOptionNames, 'inherit_errexit'] as const;

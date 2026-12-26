@@ -23,6 +23,7 @@ here-document delimiter remains literal and never runs a command.
 | Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern/regex operands, exact captures, arithmetic assignments and filesystem test results |
 | Option parsing | `getopts` retains clustered-option progress, `OPTARG` publication and scoped `OPTIND` resets, with explicit or positional arguments |
 | Command lookup | `command` and `builtin` bypass functions; `command -v/-V` and `type [-afptP]` describe available commands with a saved operand cursor |
+| Builtin availability | `enable [-anps]` changes or lists builtin availability, pausing before each change or output row; disabled names fall back to registered commands |
 | Functions | Compound bodies (groups, subshells, conditions, loops, `case`, arithmetic), definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Brace expansion | Nested alternatives, Cartesian products and signed/padded ranges select one word at a time; `set +B` disables them |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
@@ -2364,7 +2365,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before that input unit executes; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `readonly`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `kill`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `readonly`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `enable`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `kill`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 `command` and `builtin` retain their function-bypass mode across checkpoints,
 including nested modifiers and signal handlers. `before-command-resolution`
 pauses after each modifier selects its target; the underlying command retains
@@ -2391,6 +2392,26 @@ uses that same registry; it grants no host process or PATH access. Standard
 hosted builtins such as `echo` are available only when supplied in the registry,
 and are reported as builtins rather than external matches. Function definitions
 use the same shell rendering as `declare -f`.
+
+`enable -n name` disables a builtin; `enable name` restores it. `builtin name`
+rejects disabled names, while ordinary invocation and `command name` can use a
+registered external command. Functions retain their usual precedence. Changes
+persist through function returns and remain isolated in subshells, substitutions
+and child tasks. A command already selected for invocation keeps its builtin or
+external behavior if a signal handler changes availability while it is paused.
+
+```text
+before-builtin-change → change one name → next name → command complete
+before-builtin-listing → write one saved row → next row → command complete
+```
+
+`enable -a` lists all available builtins, `-n` lists disabled ones, `-p` lists
+without changing names, and `-s` filters listings to special builtins. Invalid
+names report errors while subsequent valid names still take effect. Listings
+retain their selected rows across signals and streaming backpressure. Native
+shared-library loading is unavailable; the host supplies commands through the
+registry. Each parsed input unit retains its builtin availability, including
+the declaration syntax recognized by `eval` and streamed `source` input.
 
 `getopts optstring name [arg ...]` accepts clustered flags, attached or separate
 required arguments, `--`, and the leading-colon silent error mode. `OPTERR=0`

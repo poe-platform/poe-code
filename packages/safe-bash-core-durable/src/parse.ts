@@ -122,7 +122,7 @@ export class IncompleteSource extends SyntaxError {
 }
 
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; disabledBuiltins?: readonly string[]; extglob?: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
@@ -1149,14 +1149,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const after = continued(equals + 1);
           if (name && source[equals] === '=' && (source[cursor] === '[' && closing !== cursor || source[after] === '(')) {
             const children: Word[] = [], elements: NonNullable<Word['array']>['elements'] = [];
+            const spans: { start: number; end: number; index: number }[] = [];
             position = cursor;
             const subscript = (): number => {
               position++;
-              const index = children.length;
+              const index = children.length, start = position;
               if (source[position] === ']') syntax('Empty array subscript');
               children.push(word(depth + 1, true, undefined, false, false, 'subscript', new Set(), reference && depth === 0));
               if (source[position] !== ']') syntax('Unclosed array subscript');
-              position++; return index;
+              spans.push({ start, end: position, index }); position++; return index;
             };
             const first = source[cursor] === '[' ? subscript() : null;
             if (reference && depth === 0 && first !== null && position !== closing) syntax('Invalid array reference');
@@ -1164,11 +1165,11 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             position = after;
             const compound = source[position] === '(';
             const value = (): number => {
-              const index = children.length;
+              const index = children.length, start = position;
               children.push(position === source.length || typeof source[position] === 'string' && ' \t\r\n;|&)'.includes(source[position] as string)
                 ? { parts: [{ kind: 'text', value: '', quoted: true }], assignment: null, plain: null }
                 : word(depth + 1, true));
-              return index;
+              spans.push({ start, end: position, index }); return index;
             };
             if (!compound) elements.push({ subscript: first, value: value(), append, label });
             else {
@@ -1202,12 +1203,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position++;
             }
             const arrayWord: Word = { parts: [], assignment: name + (append ? '+' : ''), plain: null, spelling: spelling(offsets[start]!, offsets[position]!), array: { compound, elements, words: children, label } };
-            if (!compound && declaration && first !== null) {
-              const value = children[elements[0]!.value]!;
-              const parts: WordPart[] = [{ kind: 'text', value: name + '[', quoted: false }, ...(rawWords.get(children[first]!) ?? children[first]!.parts),
-                { kind: 'text', value: append ? ']+=' : ']=', quoted: false }, ...(rawWords.get(value) ?? value.parts)];
+            if (declaration) {
+              const parts: WordPart[] = [];
+              let cursor = start;
+              for (const span of [...spans, { start: position, end: position, index: -1 }]) {
+                const units: Value[] = [];
+                for (let offset = continued(cursor); offset < span.start; offset = continued(offset + 1)) units.push(source[offset]!);
+                const literal = joinValues(units);
+                if (literal.length) parts.push(typeof literal === 'string' ? { kind: 'text', value: literal, quoted: false } : { kind: 'bytes', value: literal, quoted: false });
+                if (span.index >= 0) parts.push(...(rawWords.get(children[span.index]!) ?? children[span.index]!.parts));
+                cursor = span.end;
+              }
+              arrayWord.parts = expandTildes(parts, null);
               const braces = compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth - 1);
-              if (braces) { arrayWord.parts = expandTildes(parts, null); arrayWord.braces = braces; }
+              if (braces) arrayWord.braces = braces;
             }
             words.push(arrayWord);
             whitespace(); continue;
@@ -1216,7 +1225,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const value = word(depth);
         words.push(value);
         if (assigning && value.assignment === null) {
-          assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly'].includes(value.plain ?? '');
+          assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly'].includes(value.plain ?? '') && !inputUnit?.disabledBuiltins?.includes(value.plain ?? '');
         }
         whitespace();
       }

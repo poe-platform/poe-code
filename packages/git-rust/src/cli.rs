@@ -676,17 +676,59 @@ pub fn execute_git_cli_with_input(
             let mut i = 0;
             while i < sub_args.len() {
                 let arg = sub_args[i];
-                if matches!(arg, "-m" | "--message") && i + 1 < sub_args.len() {
+                if arg == "--" {
+                    commit_paths.extend(sub_args[i + 1..].iter().map(|path| {
+                        repository_path(&repo_root, &effective_cwd, path)
+                    }));
+                    break;
+                }
+                if arg.starts_with('-') && !arg.starts_with("--") {
+                    for (offset, flag) in arg.char_indices().skip(1) {
+                        match flag {
+                            'q' => quiet = true,
+                            'a' => stage_all = true,
+                            'n' => no_verify = true,
+                            'o' => only = true,
+                            'm' | 'F' | 'C' | 'c' => {
+                                let rest = &arg[offset + 1..];
+                                let value = if rest.is_empty() {
+                                    i += 1;
+                                    let Some(value) = sub_args.get(i) else {
+                                        return CliResult::err(129, format!("error: switch `{flag}' requires a value\n"));
+                                    };
+                                    *value
+                                } else {
+                                    rest
+                                };
+                                match flag {
+                                    'm' => msgs.push(value.to_string()),
+                                    'F' => msg_file = Some(value),
+                                    _ => reuse_commit = Some(value),
+                                }
+                                break;
+                            }
+                            'S' => {
+                                let key = &arg[offset + 1..];
+                                gpg_sign_flag = Some((true, (!key.is_empty()).then(|| key.to_string())));
+                                break;
+                            }
+                            _ => break,
+                        }
+                    }
+                    i += 1;
+                    continue;
+                }
+                if arg == "--message" && i + 1 < sub_args.len() {
                     msgs.push(sub_args[i + 1].to_string());
                     i += 2;
                     continue;
                 }
-                if matches!(arg, "-q" | "--quiet") {
+                if arg == "--quiet" {
                     quiet = true;
                     i += 1;
                     continue;
                 }
-                if matches!(arg, "-n" | "--no-verify") {
+                if arg == "--no-verify" {
                     no_verify = true;
                     i += 1;
                     continue;
@@ -696,13 +738,7 @@ pub fn execute_git_cli_with_input(
                     i += 1;
                     continue;
                 }
-                if matches!(arg, "-am" | "-ma") && i + 1 < sub_args.len() {
-                    stage_all = true;
-                    msgs.push(sub_args[i + 1].to_string());
-                    i += 2;
-                    continue;
-                }
-                if matches!(arg, "-a" | "--all") {
+                if arg == "--all" {
                     stage_all = true;
                     i += 1;
                     continue;
@@ -717,12 +753,12 @@ pub fn execute_git_cli_with_input(
                     i += 1;
                     continue;
                 }
-                if matches!(arg, "-o" | "--only") {
+                if arg == "--only" {
                     only = true;
                     i += 1;
                     continue;
                 }
-                if matches!(arg, "-S" | "--gpg-sign") {
+                if arg == "--gpg-sign" {
                     gpg_sign_flag = Some((true, None));
                     i += 1;
                     continue;
@@ -732,12 +768,12 @@ pub fn execute_git_cli_with_input(
                     i += 1;
                     continue;
                 }
-                if let Some(key_id) = arg.strip_prefix("--gpg-sign=").or_else(|| arg.strip_prefix("-S")) {
+                if let Some(key_id) = arg.strip_prefix("--gpg-sign=") {
                     gpg_sign_flag = Some((true, Some(key_id.to_string())));
                     i += 1;
                     continue;
                 }
-                if matches!(arg, "-F" | "--file") && i + 1 < sub_args.len() {
+                if arg == "--file" && i + 1 < sub_args.len() {
                     msg_file = Some(sub_args[i + 1]);
                     i += 2;
                     continue;
@@ -745,11 +781,6 @@ pub fn execute_git_cli_with_input(
                 if let Some(f) = arg.strip_prefix("--file=") {
                     msg_file = Some(f);
                     i += 1;
-                    continue;
-                }
-                if matches!(arg, "-C" | "-c") && i + 1 < sub_args.len() {
-                    reuse_commit = Some(sub_args[i + 1]);
-                    i += 2;
                     continue;
                 }
                 if let Some(rc) = arg.strip_prefix("--reuse-message=") {

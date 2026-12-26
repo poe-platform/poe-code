@@ -8944,3 +8944,32 @@ The final build passes. All four added command-launch scenarios passed **121
 fresh-process restarts**; together with the initial 100 scenarios, local restart
 qualification covers **104 scenarios / 2,701 restarts**. Local commit and remote
 delivery are next. Published-artifact verification remains outstanding.
+
+Locale quoting local **01ab6e1eea08** reached remote main as
+**787640e7ce8d73fe145645fbc5d0bc24ae862b14**. Exact package/plan trees and remote
+ancestry were verified; the delivery checkout and patch were removed. CI and
+publication are pending. The malformed translated-string discrepancy is now
+reproduced against the durable build: it throws before printing `before`;
+Bash prints that prefix and exits 1 for the unclosed command substitution.
+
+Locale publisher **51957496734** and root CI **51957496708** passed. Downloaded
+artifact verification for expected **0.0.258** is running. The next fix now has
+**18 passing tests** after eight initial failures: malformed translated command
+substitutions become deferred argument failures, preserving preceding commands
+and EXIT traps. Nested substitutions fail at the enclosing word before their
+inner commands start, matching native Bash. Snapshots retain the diagnostic in
+the existing bad-substitution AST frame. This follow-up is uncommitted, with
+format **185**; its wider checks are underway.
+
+Locale **0.0.258** passed its downloaded revision/SHA-512 check, **225 installed
+tests** and seven background-recovery scenarios. Its 104 installed fresh-process
+scenarios are running in four groups. The deferred-error follow-up has **22
+passing direct/restore tests**, including descriptor moves and function listing
+after a failed substitution was parsed. Full checks and 22 fresh-process cases
+(direct and streamed source) are next.
+
+Locale **0.0.258** completed **104 installed fresh-process scenarios / 2,701
+restarts**. Its consumer checkout was removed. The deferred-error follow-up
+passes **9,538 source tests**, lint, both typechecks and build. All **22
+fresh-process scenarios / 469 restarts** pass against that build, including
+streamed source. Format is **185**. Commit and remote delivery are next.

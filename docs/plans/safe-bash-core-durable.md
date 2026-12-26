@@ -7645,28 +7645,130 @@ scenarios and the seven replacement scenarios across another **217 Node
 restarts**. Root **51894844545** and Pages **51894844428 passed**. No consumer pin
 changed. The package remains standalone, and the 96-hour goal remains active.
 
-Next validated gap: a 1,804-case native replacement comparison found **47
-mismatches**, all in empty suffix-match admission; a separate 1,804-case direct
-pattern comparison found **67 mismatches** around ordinary stars preceding
-extended groups. Added uncommitted `src/extended-admission.test.ts`: five compact
-recorded scripts, uninterrupted and restored after every event, produce **10
-failing tests**. Production code has not yet changed for this follow-up. The
-published suite results above do not include these new failing regressions.
+### Extended-pattern endpoints verified (2026-12-26)
 
-Do not fix this by simply admitting every mathematically empty match or rejecting
-all empty suffixes. Bash's replacement engine first checks an anchored admission
-pattern (`*` before a suffix pattern, without adding a trailing `*`). Its ordinary
-star scanner has special behavior before extended groups at the input endpoint.
-For example, `@()` matches an empty string, `*@()*` does not, and `*!(a)b` can
-match an empty string. The existing endpoint-set matcher treats stars uniformly,
-so adding only a replacement precheck with that matcher will not fix the gap.
-Preserve explicit stacks, bounded work, quoting, byte/locale behavior and selected
-replacement interpretation while correcting these semantics.
+Local commit **3202d93e0a** reached remote main as
+**58268f5603797e738aca45ec52513c31036bc0ea**. Package-tree equality and remote
+ancestry were verified; the delivery checkout was removed. The matcher uses an
+explicit stack of memoized range queries, preserving Bash's ordinary-star scans
+before extended groups and its byte/multibyte replacement admission. Snapshot
+format remains **156**; no saved state changed.
 
-Temporary audit inputs/results are `out/durable-pattern-audit.{json,log}` and
-`out/durable-match-audit.{json,log}`, with their generating Python/Node scripts.
-Exact Bash 5.2 reference routines were read from the GNU source archive into
-`out/durable-reference-52-{subst,sm_loop,gmisc}.c`; use them to understand behavior,
-not as code to copy into the MIT package. Earlier GitHub mirrors were older and
-should not be used as the version authority. Purge references and audit data when
-this follow-up is complete. Continue through at least **2026-12-28 04:51:24 UTC**.
+The original ten regressions failed before implementation. **5,003 package tests**
+passed, followed by **18 focused tests** after adding two raw-byte recovery cases.
+Lint, both type checks and build passed. Native comparisons passed all **6,272**
+direct/replacement cases, plus **5,376** subsequent prefix/suffix-removal cases.
+Six scenarios passed **179 fresh Node restarts** with retained budgets and signals.
+Publisher **51896633731 succeeded**, releasing **0.0.218**. The downloaded
+65-member archive passed SHA-512 verification:
+`aTnm27aOSsP73OOXWIW7D93pMIVegcfEmLCjEe3Vzx6zBcWYxJzdksOhR3vkF95laoxV+xtqTko4rU4Z8nCrdA==`.
+Fresh-cache installation passed **164 installed tests**, seven background-recovery
+scenarios and another **179 Node restarts**. Root **51896633822** and Pages
+**51896633768 passed**. No consumer pin changed.
+
+### Collating symbols verified (2026-12-26)
+
+Local commit **339ef5cfbf** reached remote main as
+**a62efc17f038379bb408641f2fd9a5b0742ff5c0**. Package-tree equality and remote
+ancestry were verified; the delivery checkout was removed. Collating symbols,
+portable names and range endpoints preserve byte/Unicode modes, malformed input,
+case folding and selected pathname/parameter operands. Format remains **156**.
+
+The initial ten tests from five recordings failed before implementation.
+**30,964 text comparisons** and **7,140 raw-byte comparisons** passed, including
+invalid endpoints whose adjacent characters fold into matching ranges.
+**5,021 package tests**, lint, both type checks and build passed. Six scenarios
+passed **148 fresh Node restarts**. Publisher **51897931587 succeeded**, releasing
+**0.0.219**. The downloaded 65-member archive passed SHA-512 verification:
+`V/xAXmZ7cLWKQzs+7WKIzUT/IUVFd7uWvg/i55xIHvTwy2oUnQhB7T5uStcZkHDcdL/WYcWUr6DYIbdY16M8tw==`.
+Fresh-cache installation passed **160 installed tests**, seven background-recovery
+scenarios and another **148 Node restarts**. Root **51897931580** and Pages
+**51897931544 passed**. No consumer pin changed.
+
+### Equivalence and character-class recovery verified (2026-12-26)
+
+Local commit **2df05c23c2** reached remote main as
+**e2337c71eb6f5e748dd0b56c4c37fbebb414d3ae**. Tree equality and remote ancestry
+were verified, and its delivery checkout was removed. Equivalence brackets retain
+the input-dependent continuation in an explicit matcher stack. Replacement
+searches retain lexical width independently of that continuation. Format remains
+**156**. The original ten regressions failed before implementation.
+
+**10,120 native match/replacement comparisons** and **5,031 package tests** passed;
+four later regressions passed in the **17-test focused check**. Lint, both type
+checks and build passed. Seven scenarios passed **188 fresh Node restarts**.
+Publisher **51899093600 succeeded**, releasing **0.0.220**. The downloaded
+65-member archive passed SHA-512 verification:
+`ATfsBZAQgSuFUmK8XPlFMZX8vW4NWyfirAH8qRpE2IX/Eadptv4FCY/S8zJ+pH9jUpn9BSPGQrTUgBK60a5pEg==`.
+Fresh-cache installation passed **67 installed tests**, seven background-recovery
+scenarios and another **188 Node restarts**. Root **51899093651 passed**; Pages
+**51899093609 was cancelled**, not counted as a pass.
+
+Local commit **1571f786a9** reached remote main as
+**9331381b8418eba147e312733fbff9c33f2f8381**, with tree equality and ancestry
+verified and its checkout removed. Unknown character classes contribute an empty
+set; escaped names are dequoted, and malformed names preserve Bash's scanning.
+The input-dependent scanner also retains successful-entry skipping across quoted
+closing markers. Format remains **156**. Eight initial regressions and two later
+quoted-tail regressions failed before their corresponding corrections.
+
+**10,000 native direct comparisons**, **40,000 replacement comparisons**, and
+**5,048 package tests** passed. Lint, both type checks and build passed. Six
+scenarios passed **152 fresh Node restarts**. Publisher **51899860979 succeeded**,
+releasing **0.0.221**. The downloaded 65-member archive passed SHA-512 verification:
+`iMr6JThlI7VWvTTygp2kEyXfDTfO+CgFNchmHtblzD/QtjvzCWN3H/rp9OtdG6DnqOLJC7F0T4ZeZUh8HjfV4g==`.
+Fresh-cache installation passed **146 installed tests**, seven background-recovery
+scenarios and another **152 Node restarts**. Root **51899861097** and Pages
+**51899860987 passed**. No consumer pin changed.
+
+### Coprocess implementation in progress (2026-12-26)
+
+`coproc` was rejected by the current parser. Added two failing tests in
+`src/coprocess-recovery.test.ts`: a parent/child request/reply handshake with
+**two-byte** pipes, uninterrupted and restored after every event. Both failed with
+`Unsupported compound command coproc` before implementation. Native Bash records
+`<reply:hello>\nstatus:0\n`; the suite must also verify exactly five printf
+invocations and no surviving tasks, pipes or retained endpoints.
+
+The uncommitted parser now retains a coprocess body and optional name word, with
+name expansion deferred to execution. Default/simple commands, quoted/expanded
+names, negation and placement as one outer pipeline stage are covered by the new
+passing `coprocess-parse.test.ts`. `display.ts` renders the new AST. Runtime,
+snapshot validation and cleanup are **not implemented yet**; do not publish these
+partial changes or run the new runtime tests until a coprocess frame is handled.
+The last verified package suite above is the committed **0.0.221** revision.
+
+Implementation requirements and recorded observations:
+
+- Use AST frames and the existing cooperative background task/pipe scheduler.
+  Keep the pipes streaming with bounded backpressure, and expose boundaries before
+  allocation, descriptor publication, variable updates and cleanup. Persist all
+  ownership/progress; increase the checkpoint version for the new state.
+- Names are shell words and can expand (`coproc "$name" { ...; }`). Validate the
+  expanded identifier before spawning; array references or names containing spaces
+  reject without a child. A bare `coproc worker printf hi` runs command `worker`
+  under the default COPROC name. `coproc ! :` is syntax-invalid.
+- Ordinary available descriptors are **63** (parent read) and **60** (parent write).
+  Investigate occupied-slot allocation rather than assuming adjacent numbers.
+- Child scopes lose original coprocess descriptor slots. Explicit duplicates at
+  other descriptor numbers survive. Duplicating back into the original slot still
+  does not make it inheritable. Rebinding an original slot to `/dev/null` also
+  closes it in child scopes and when the coprocess is cleaned up.
+- Completion removes the named array and PID variable even if their values were
+  overwritten. A readonly array survives and emits `cannot unset: readonly
+  variable`; a readonly PID variable is removed. Explicit duplicate descriptors
+  survive cleanup. Preserve native timing and scope ownership.
+- Nameref launch binds the referenced array. Local bindings restore on function
+  return. Existing binding/nameref, special-variable refresh and local-write logic
+  must apply. Array-readonly launch still creates the child and pipes but skips
+  PID assignment; PID-readonly launch creates the array and leaves the old PID
+  value until cleanup.
+- Further cases needed: simultaneous named coprocesses/warnings, early exit,
+  cancellation/signals, descriptor moves/close/reopen, pipelines and nested child
+  scopes, read-only/nameref failures, startup/cleanup tampering and cumulative
+  budgets. Do not approximate these with sequential buffers or detached promises.
+
+Native evidence is temporarily in `out/durable-coproc-{first,ownership,binding,errors}-reference.json`.
+The parser/display changes are uncommitted; no runtime fields have changed yet.
+The package remains standalone. Continue implementing/testing through at least
+**2026-12-28 04:51:24 UTC**; the 96-hour goal remains active.

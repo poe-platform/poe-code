@@ -5,7 +5,7 @@ import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
-import { readComment, assignComment } from "./comments.js";
+import { readComment, assignComment, detachMapFootComments } from "./comments.js";
 import { isTimestamp } from "./timestamp.js";
 import { timestampArithmetic } from "./timestamp-arithmetic.js";
 import { decodeFormat, encodeFormat, type MikeFormat } from "./formats.js";
@@ -1039,7 +1039,8 @@ export class Evaluator {
         const children: Candidate[] = [];
         if (yaml.isMap(base.node)) {
           if (expression.kind === "recursive") base.node.items.forEach((pair, slot) => {
-            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base, base.node as YAMLMap, slot), keyNode: true });
+            if (expression.includeKeys) children.push({ ...this.child(pair.key as Node, base),
+              ancestry: { parent: base, key: pair.key as Node, parsedKey: true }, keyNode: true });
             children.push(this.child(pair.value as Node, base, base.node as YAMLMap, slot));
           });
           else children.push(...(await this.entries(base)).values());
@@ -1877,6 +1878,7 @@ export class Evaluator {
         }
         for (const [parent, selected] of slots) {
           if (yaml.isMap(parent)) {
+            await detachMapFootComments(parent, input.document, yaml, this.work);
             // Native deletion compares key text, ignoring scalar types and tags.
             const keys = new Set<string>();
             for (const slot of selected) {

@@ -4752,41 +4752,11 @@ function setSuperProperty(
   value: SandboxValue,
   context: EvaluationContext
 ): void | Promise<void> {
-  const budget = context.budget;
   if (typeof base !== "object" || base === null)
     throw new TypeError("Cannot assign a property of null.");
-  if (typeof receiver === "object" && receiver !== null && (guestProxyStates.has(receiver) || isSandboxModuleNamespace(receiver))) {
-    return sandboxSetProperty(base, key, value, receiver, budget, createCoercionContext(context)).then(success => {
-      if (!success && context.strict !== false) throw new TypeError("Cannot assign a super property.");
-    });
-  }
-  let depth = 0;
-  for (
-    let current: object | null = base;
-    current !== null;
-    current = getSandboxPrototype(current, budget)
-  ) {
-    budget.visitNode();
-    assertSandboxDataDepth(depth++);
-    if (guestProxyStates.has(current)) {
-      return sandboxSetProperty(current as SandboxValue, key, value, receiver, budget, createCoercionContext(context)).then(success => {
-        if (!success && context.strict !== false) throw new TypeError("Proxy refused super assignment.");
-      });
-    }
-    if (isSandboxModuleNamespace(current)) throw new TypeError("Cannot assign through a module namespace.");
-    const properties = isSandboxGenerator(current) ? getGeneratorProperties(current) : isSandboxClosure(current) ? current.properties : current;
-    const descriptor =
-      properties === undefined ? undefined : Object.getOwnPropertyDescriptor(properties, key);
-    if (descriptor === undefined) continue;
-    if (!("value" in descriptor))
-      return writePropertyDescriptor(descriptor, receiver, value, createCoercionContext(context));
-    if (descriptor.writable !== true)
-      throw new TypeError(`Cannot assign to read only property '${String(key)}'.`);
-    break;
-  }
-  if (typeof receiver !== "object" || receiver === null)
-    throw new TypeError("Super assignment requires an object receiver.");
-  return setSandboxProperty(receiver, key, value, budget, false);
+  return sandboxSetProperty(base, key, value, receiver, context.budget, createCoercionContext(context)).then(success => {
+    if (!success && context.strict !== false) throw new TypeError("Cannot assign a super property.");
+  });
 }
 
 export function deleteSandboxProperty(

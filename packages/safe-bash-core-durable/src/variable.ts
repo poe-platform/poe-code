@@ -8,7 +8,7 @@ export interface ArrayVariable {
   nullElements?: Value[];
   buckets?: number;
 }
-export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'line'; value: string } | { kind: 'subshell'; value: string; level: number };
+export type Variable = Value | ArrayVariable | { kind: 'unset' } | { kind: 'pid'; value: string; pid: string; exported?: string } | { kind: 'line'; value: string } | { kind: 'subshell'; value: string; level: number };
 export type Variables = Record<string, Variable>;
 
 export function isArrayVariable(value: Variable | undefined): value is ArrayVariable {
@@ -25,6 +25,7 @@ export function associativeHash(key: Value): number {
 export function orderedElements(value: Variable | undefined, work: (amount: number) => void): [Value, Value][] {
   if (value === undefined || typeof value === 'object' && !Array.isArray(value) && value.kind === 'unset') return [];
   if (typeof value === 'string' || Array.isArray(value)) return [['0', value]];
+  if (value.kind === 'pid') return [['0', value.value = value.pid]];
   if (value.kind === 'subshell') return [['0', value.value = String(value.level)]];
   if (value.kind === 'line') return [['0', value.value]];
   work(value.elements.length);
@@ -58,7 +59,7 @@ export function readVariable(variables: Variables, name: string, work: (amount: 
   }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
-  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'line' ? value.value : readElement(value, '0', work);
+  return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : value.kind === 'pid' ? value.value = value.pid : value.kind === 'subshell' ? value.value = String(value.level) : value.kind === 'line' ? value.value : readElement(value, '0', work);
 }
 
 export function writeElement(variables: Variables, name: string, key: Value, value: Value, kind: ArrayVariable['kind'], work: (amount: number) => void): void {
@@ -66,7 +67,7 @@ export function writeElement(variables: Variables, name: string, key: Value, val
   const array = isArrayVariable(previous) ? previous : undefined;
   if (array?.callStack) return;
   work((array?.elements.length ?? 0) + key.length + value.length + 1);
-  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'subshell' ? [['0', previous.value = String(previous.level)]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
+  let elements: [Value, Value][] = array ? [...array.elements] : typeof previous === 'string' || Array.isArray(previous) ? [['0', previous]] : previous?.kind === 'pid' ? [['0', previous.value = previous.pid]] : previous?.kind === 'subshell' ? [['0', previous.value = String(previous.level)]] : previous?.kind === 'line' ? [['0', previous.value]] : [];
   let index = -1;
   for (let offset = 0; offset < elements.length; offset++) {
     const current = elements[offset]![0]; work(current.length + key.length + 1);
@@ -98,7 +99,10 @@ export function writeElement(variables: Variables, name: string, key: Value, val
 export function writeVariable(variables: Variables, name: string, value: Variable, work: (amount: number) => void): void {
   const previous = Object.hasOwn(variables, name) ? variables[name] : undefined;
   if (isArrayVariable(previous) && previous.callStack) return;
-  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'line' && (typeof value === 'string' || Array.isArray(value))) return;
+  if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && (previous.kind === 'line' || previous.kind === 'pid') && (typeof value === 'string' || Array.isArray(value))) {
+    if (previous.kind === 'pid') delete previous.exported;
+    return;
+  }
   if (previous !== undefined && typeof previous === 'object' && !Array.isArray(previous) && previous.kind === 'subshell' && (typeof value === 'string' || Array.isArray(value))) {
     const bytes = valueBytes(value); work(bytes.length + 1);
     let start = 0, end = bytes.length, parsed = 0n, valid = true;

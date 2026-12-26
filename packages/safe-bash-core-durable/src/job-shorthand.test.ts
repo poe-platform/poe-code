@@ -93,7 +93,7 @@ for (const wrapper of ['', 'command ', 'command command ', 'builtin command ']) 
     const state = JSON.parse(execution.snapshot());
     assert.equal(state.variables.status, '7'); assert.equal(state.variables.waited, '127');
     assert.equal(new TextDecoder().decode(execution.result.stdout), 'child\n');
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: pid 1 is not a child of this shell\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), "wait: pid 3 is not a child of this shell\n");
   } finally { release.resolve(); controller.abort(); await fs.destroy(); }
 });
 

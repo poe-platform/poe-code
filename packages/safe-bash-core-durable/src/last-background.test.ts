@@ -14,7 +14,7 @@ const fixtures = [
   { source: ':; record "${!?}"', rows: [['bash']], stderr: '', status: 0 },
   { source: 'set -- one two; false; record "${!?}"', rows: [['one']], stderr: '', status: 0 },
   { source: ': & record "${!#}"; wait', rows: [['bash']], stderr: '', status: 0 },
-  { source: 'set -u; : & record "$!" "${!}" "${#!}"; wait', rows: [['1', '1', '1']], stderr: '', status: 0 },
+  { source: 'set -u; : & record "$!" "${!}" "${#!}"; wait', rows: [["3","3","1"]], stderr: '', status: 0 },
 ];
 for (const fixture of fixtures) test('last-background parameter and status indirection: ' + fixture.source, async () => {
   for (const restore of [false, true]) {
@@ -56,6 +56,6 @@ test('a pending missing-background decision survives a signal that starts a chil
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
     assert.equal(execution.result.exitCode, 127); assert.equal(new TextDecoder().decode(execution.result.stderr), '$!: unbound variable\n');
-    assert.equal((JSON.parse(execution.snapshot()) as Snapshot).lastBackground, '1');
+    assert.equal((JSON.parse(execution.snapshot()) as Snapshot).lastBackground, "3");
   } finally { await fs.destroy(); }
 });

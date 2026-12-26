@@ -17,15 +17,15 @@ test('current and previous selectors reject missing and hidden job references', 
       if (event.kind === 'after-command' && event.offset === source.indexOf('external')) { hidden = state; break; }
     }
     assert.ok(visible); assert.ok(hidden);
-    assert.equal(visible.currentJob, '1'); assert.equal(visible.previousJob, '1');
-    assert.equal(hidden.currentJob, null); assert.equal(hidden.previousJob, null); assert.equal(hidden.jobs[0]!.id, '1');
+    assert.equal(visible.currentJob, "3"); assert.equal(visible.previousJob, "3");
+    assert.equal(hidden.currentJob, null); assert.equal(hidden.previousJob, null); assert.equal(hidden.jobs[0]!.id, '3');
     for (const patch of [
       { currentJob: '99' }, { previousJob: '99' }, { currentJob: null }, { previousJob: null }, { currentJob: 1 },
     ]) {
       const invalid: Snapshot = structuredClone(visible); Object.assign(invalid, patch);
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { fs, commands }), /Invalid/);
     }
-    hidden.currentJob = '1'; hidden.previousJob = '1';
+    hidden.currentJob = '3'; hidden.previousJob = '3';
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(hidden), { fs, commands }), /Invalid/);
   } finally { await execution.run(); await fs.destroy(); }
 });
@@ -47,9 +47,9 @@ test('a live pause before background creation preserves the old selectors until 
       if (event.kind === 'before-background' && event.offset === source.indexOf('gate') && !paused) { paused = true; reached.resolve(); return 'pause'; }
     } });
     await reached.promise; await execution.pause(); const state = JSON.parse(execution.snapshot()) as Snapshot;
-    assert.equal(state.currentJob, '1'); assert.equal(state.previousJob, '1'); assert.equal(gates, 0);
+    assert.equal(state.currentJob, "3"); assert.equal(state.previousJob, "3"); assert.equal(gates, 0);
     execution.resume(); await running;
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '2\n'); assert.equal(execution.result.stderr.length, 0);
+    assert.equal(new TextDecoder().decode(execution.result.stdout), '4\n'); assert.equal(execution.result.stderr.length, 0);
     assert.equal(execution.result.exitCode, 0); assert.equal(gates, 1);
   } finally { released.resolve(); settled.resolve(); await fs.destroy(); }
 });

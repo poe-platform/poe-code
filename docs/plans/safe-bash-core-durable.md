@@ -8529,7 +8529,7 @@ and explicit notify-mode support remain outstanding. The standalone package and 
 least **2026-12-28 04:51:24 UTC**.
 
 
-### CHLD wait selection (2026-12-26, in progress)
+### CHLD wait selection (2026-12-26, verified)
 
 Subshell-depth local **7c6f6b43d3f** reached remote main as
 **26f7646f93611f715a84db5c0ee8141a75d4ba12**, with exact package/plan trees and
@@ -8554,12 +8554,15 @@ environment. Build passes, and final fresh-process verification passed all
 **20 scenarios / 857 restarts**, with one host invocation per scenario and no
 repeated effect. No automatic completion-notice output was added.
 
-### Noninteractive notify option (2026-12-26, in progress)
+### Noninteractive notify option (2026-12-26, verified)
 
 CHLD wait selection local **eb939aefd3c** reached remote main as
 **71c4591562a84c41ffe667ebe1cc865bb5a59536**. Exact package/plan trees and remote
 ancestry were verified; the delivery checkout and patch were removed. Publisher
-**51941533335** is running; exact root CI **51941533372** passed.
+**51941533335** passed and released **0.0.246**; exact root CI **51941533372**
+passed. The downloaded artifact matched its source revision and SHA-512, passed
+**166 installed tests**, seven background-recovery scenarios and all **20
+fresh-process scenarios / 857 restarts**. Its temporary consumer was removed.
 
 Recorded Bash stdin comparisons cover `set -b`, named notify changes and queries,
 flag order, subshell/substitution/pipeline/background inheritance, `local -`, eval,
@@ -8572,3 +8575,46 @@ validation and existing per-option pause boundaries. All **8,496 package tests**
 lint, both typechecks and build pass. Fresh-process verification passed all
 **17 scenarios / 491 restarts**, including two-byte pipeline backpressure.
 Process identity parameters remain outstanding; the 96-hour goal remains active.
+
+Notify local **f9549681c8c** reached remote main as
+**df3b54342c90180db27559777ac7ad496fd25623**, with exact package/plan trees and
+ancestry verified. Root CI **51942007162** and publisher **51942007093** passed;
+the release is **0.0.247**. The downloaded artifact matched its revision and
+SHA-512, passed **67 installed tests**, seven background-recovery scenarios and
+all **17 fresh-process scenarios / 491 restarts**. The delivery checkout, patch
+and installed consumer were removed.
+
+### Virtual process identities (2026-12-26, implementing)
+
+Initial investigation recorded 47 Bash stdin cases and reproduced 38 differences
+against format 178: **76 of 94 tests failed** before production changes. The
+matrix now includes 78 recordings, tested uninterrupted and restored at every
+boundary. It covers fixed `$$`, per-scope BASHPID, readonly PPID, local/prefix
+shadowing, integer and array attributes, dynamic source, nested signal targets,
+process groups and stale identities. Export-cache probes reproduced 12 additional
+failures before retaining the cached exported PID independently of dynamic reads.
+
+Format **179** reserves PID 1 for the virtual parent and PID 2 for the root shell.
+Scheduled children and synchronous AST scopes allocate from the same monotonic
+counter starting at 3. The root scheduler task remains `0`; host `deliverSignal`
+continues to accept scheduler task IDs, while shell kill and its delivery boundary
+use virtual PIDs. Saved synchronous environments participate in PID and group
+routing. The standalone package remains unconnected to Safe Bash.
+
+Recovery tests cover ownership forgery, reserved PIDs, invalid exported identity
+caches, and STOP followed by CONT or KILL in subshells, substitutions, background
+children and pipelines. A failing reserved-job test exposed and fixed acceptance
+of completed receipts claiming PID 1 or 2. Continued `$$` expansion has explicit
+positive coverage. Ordinary readonly-scalar unset diagnostics were confirmed
+against native Bash before correcting the general diagnostic.
+
+A subsequent ownership probe reproduced a deadlock when a child queued KILL for
+its saved parent and then stopped itself. Eight failing cases now pass: saved
+ancestor KILL cancels the owned foreground scope before its next command, including
+nested substitutions and synchronous scopes inside background tasks. EXIT handlers
+are skipped during that cancellation. The complete **8,674 package tests** pass.
+
+The first 25 fresh-process scenarios passed, including independent export-cache
+recovery, STOP/CONT/KILL and one host effect without replay. The final build and
+29-scenario fresh-process run include the saved-ancestor KILL correction. No
+identity release has been made yet. The 96-hour goal remains active.

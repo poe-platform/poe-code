@@ -132,7 +132,7 @@ test('name enumeration skips unassigned declarations while listings include them
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'declare -a BASH_LINENO=()\ndeclare -a BASH_SOURCE=()\ndeclare -- BASH_SUBSHELL="0"\ndeclare -a FUNCNAME\ndeclare -- LINENO="1"\ndeclare -- OPTERR="1"\ndeclare -i OPTIND="1"\ndeclare -a PIPESTATUS=([0]="0")\ndeclare -- pre_a\ndeclare -a pre_b\ndeclare -a pre_c=()\ndeclare -x pre_d\ndeclare -- pre_names="pre_c"\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "declare -i BASHPID=\"2\"\ndeclare -a BASH_LINENO=()\ndeclare -a BASH_SOURCE=()\ndeclare -- BASH_SUBSHELL=\"0\"\ndeclare -a FUNCNAME\ndeclare -- LINENO=\"1\"\ndeclare -- OPTERR=\"1\"\ndeclare -i OPTIND=\"1\"\ndeclare -a PIPESTATUS=([0]=\"0\")\ndeclare -ir PPID=\"1\"\ndeclare -- pre_a\ndeclare -a pre_b\ndeclare -a pre_c=()\ndeclare -x pre_d\ndeclare -- pre_names=\"pre_c\"\n");
   } finally { await fs.destroy(); }
 });
 

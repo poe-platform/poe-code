@@ -208,7 +208,7 @@ const cases = [
     "source": "set -m; : & wait; wait \"$!\"; printf \"status=%s\\n\" \"$?\"",
     "status": 0,
     "stdout": "status=127\n",
-    "stderr": "wait: pid 1 is not a child of this shell\n"
+    "stderr": "wait: pid 3 is not a child of this shell\n"
   },
   {
     "source": "set -m; : & { wait; } 2>&1",

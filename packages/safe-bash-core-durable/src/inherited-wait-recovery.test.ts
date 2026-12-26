@@ -65,7 +65,7 @@ test('a signal can consume an inherited listing while its earlier outcome awaits
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(delivered, true); assert.equal(children, 1); assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 7); assert.equal(new TextDecoder().decode(execution.result.stdout), '-1:1\n');
+    assert.equal(execution.result.exitCode, 7); assert.equal(new TextDecoder().decode(execution.result.stdout), "-1:3\n");
     assert.equal(execution.result.stderr.length, 0);
   } finally { released.resolve(); await fs.destroy(); }
 });

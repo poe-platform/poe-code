@@ -56,13 +56,13 @@ const fixtures = [
   {
     "source": "{ exit 7; } & child=$!; wait -- \" $child\" \"$child\"; printf \"<%s>\\n\" \"$?\"; wait \"$child\"",
     "stdout": "<7>\n",
-    "stderr": "wait: ` 1': not a pid or valid job spec\n",
+    "stderr": "wait: ` 3': not a pid or valid job spec\n",
     "status": 7
   },
   {
     "source": "{ exit 7; } & child=$!; wait -- \"+$child\" \"$child\"; printf \"<%s>\\n\" \"$?\"; wait \"$child\"",
     "stdout": "<7>\n",
-    "stderr": "wait: `+1': not a pid or valid job spec\n",
+    "stderr": "wait: `+3': not a pid or valid job spec\n",
     "status": 7
   },
   {
@@ -86,7 +86,7 @@ const fixtures = [
   {
     "source": "{ exit 7; } & child=$!; wait -n -- \"  +$child \\t\" \"$child\"; printf \"<%s>\\n\" \"$?\"; wait \"$child\"",
     "stdout": "<7>\n",
-    "stderr": "wait:   +1 \\t: no such job\n",
+    "stderr": "wait:   +3 \\t: no such job\n",
     "status": 7
   },
   {

@@ -13,7 +13,7 @@ const fixtures = [
   { before: 'gate &', body: 'wait %1; printf "$?"', output: '127\n', diagnostic: 'wait: %1: no such job\n' },
   { before: 'gate &', body: 'jobs %1; wait "$first"; printf "$?"', output: '7\n', diagnostic: 'jobs: %1: no such job\n' },
   { before: 'gate &', body: 'inner=$(wait "$first"; printf "$?"); printf "$inner"', output: '7\n', diagnostic: '' },
-  { before: 'gate &', body: 'jobs -p; wait "$first"; printf "$?"', output: '2\n7\n', diagnostic: '' },
+  { before: 'gate &', body: 'jobs -p; wait "$first"; printf "$?"', output: "4\n7\n", diagnostic: '' },
 ];
 
 for (const fixture of fixtures) test('substitutions retain numeric receipts after retiring selectors: ' + fixture.before + fixture.body, async () => {

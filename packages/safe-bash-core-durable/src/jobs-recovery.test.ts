@@ -61,8 +61,8 @@ test('jobs -x preserves prefix assignments, literal arguments and one redirected
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 9);
-    assert.deepEqual(rows, [['1', '$HOME', 'two words']]);
-    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')), 'once:1:$HOME:two words');
+    assert.deepEqual(rows, [["3","$HOME","two words"]]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')), 'once:3:$HOME:two words');
     assert.equal(execution.result.stdout.length, 0); assert.equal(execution.result.stderr.length, 0);
   } finally { released.resolve(); await fs.destroy(); }
 });
@@ -141,7 +141,7 @@ test('jobs -x retains earlier replacements when a signal removes a later selecto
       if (!delivered && frame?.kind === 'jobs' && frame.index === 2) { delivered = true; released.resolve(); execution.deliverSignal('USR1'); }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(delivered, true); assert.equal(effects, 1); assert.deepEqual(rows, [['1', '%1']]);
+    assert.equal(delivered, true); assert.equal(effects, 1); assert.deepEqual(rows, [["3","%1"]]);
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7); assert.equal(execution.result.stderr.length, 0);
   } finally { released.resolve(); await fs.destroy(); }
 });

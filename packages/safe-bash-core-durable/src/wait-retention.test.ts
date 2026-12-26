@@ -11,8 +11,8 @@ const fixtures = [
   { prefix: 'finish & child=$!;', children: 1, tail: 'wait; wait; wait "$child"; record "$?"', rows: [['7']], stderr: '' },
   { prefix: 'finish & child=$!;', children: 1, tail: 'wait; wait -n "$child"; record "$?"; wait "$child"; record "$?"', rows: [['7'], ['7']], stderr: '' },
   { prefix: 'finish & child=$!;', children: 1, tail: 'wait; wait %1; record "$?"', rows: [['7']], stderr: '' },
-  { prefix: 'finish & child=$!;', children: 1, tail: 'wait "$child"; wait; wait "$child"; record "$?"', rows: [['127']], stderr: 'wait: pid 1 is not a child of this shell\n' },
-  { prefix: 'finish & first=$!; finish & last=$!;', children: 2, tail: 'wait; wait "$first"; record "$?"; wait "$last"; record "$?"', rows: [['127'], ['7']], stderr: 'wait: pid 1 is not a child of this shell\n' },
+  { prefix: 'finish & child=$!;', children: 1, tail: 'wait "$child"; wait; wait "$child"; record "$?"', rows: [['127']], stderr: 'wait: pid 3 is not a child of this shell\n' },
+  { prefix: 'finish & first=$!; finish & last=$!;', children: 2, tail: 'wait; wait "$first"; record "$?"; wait "$last"; record "$?"', rows: [['127'], ['7']], stderr: 'wait: pid 3 is not a child of this shell\n' },
   { prefix: 'finish & first=$!; finish & last=$!;', children: 2, tail: 'wait "$first"; wait; wait "$last"; record "$?"', rows: [['7']], stderr: '' },
   { prefix: 'finish & child=$!;', children: 1, tail: 'wait -p result; record "$?" "${result-unset}"; wait "$child"; record "$?"', rows: [['0', 'unset'], ['7']], stderr: '' },
 ];
@@ -59,14 +59,14 @@ test('bare wait selects each running child separately and retains a later child 
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
       const state = JSON.parse(execution.snapshot()) as Snapshot, frame = state.frames.at(-1);
-      if (event.kind === 'background-leave' && event.task === '2') lastLeaving = true;
-      if (frame?.kind === 'wait' && frame.all && frame.phase === 'wait' && frame.selected.includes('1')) waiting = true;
+      if (event.kind === 'background-leave' && event.task === '4') lastLeaving = true;
+      if (frame?.kind === 'wait' && frame.all && frame.phase === 'wait' && frame.selected.includes('3')) waiting = true;
       if (waiting && lastLeaving) released.resolve();
       execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
     }
     assert.equal(waiting, true); assert.equal(lastLeaving, true); assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [['127'], ['7']]);
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: pid 1 is not a child of this shell\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: pid 3 is not a child of this shell\n');
   } finally { released.resolve(); await fs.destroy(); }
 });
 
@@ -85,7 +85,7 @@ test('restore rejects a bare wait selecting multiple live children at once', asy
     }
     assert.ok(saved); const frame = saved.frames.at(-1)!; assert.equal(frame.kind, 'wait');
     if (frame.kind !== 'wait') throw new Error('Missing wait');
-    assert.deepEqual(frame.selected, ['1']); frame.selected.push('2');
+    assert.deepEqual(frame.selected, ['3']); frame.selected.push('4');
     assert.throws(() => { restored = DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations }); }, /Invalid/);
   } finally { released.resolve(); await (restored ?? execution).run(); await fs.destroy(); }
 });

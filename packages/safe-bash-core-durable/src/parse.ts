@@ -711,16 +711,16 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           const nextUnit = source[next];
           if (!indirect && source[position] === "#" && source[afterNext] === "}" && typeof nextUnit === 'string' && "+=%".includes(nextUnit)) unsupported("parameter length operand");
           if (!indirect && source[position] === "#" && (nextUnit !== '@' || source[afterNext] === '}') && (identifier(nextUnit ?? "") || typeof nextUnit === 'string' && ("!@*0123456789".includes(nextUnit) ||
-            "#?-".includes(nextUnit) && source[afterNext] === "}"))) {
+            "#?-$".includes(nextUnit) && source[afterNext] === "}"))) {
             length = true;
             position = next;
           }
           const current = source[position];
-          if (typeof current === 'string' && "!?#@*-".includes(current)) { name = current; position = advance(position + 1); }
+          if (typeof current === 'string' && "!?#@*-$".includes(current)) { name = current; position = advance(position + 1); }
           else if (typeof current === 'string' && "0123456789".includes(current)) {
             while (typeof source[position] === 'string' && "0123456789".includes(source[position] as string)) { name += source[position]; position = advance(position + 1); }
           } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
-          if (!identifier(name) && !["!", "?", "#", "@", "*", "-"].includes(name) &&
+          if (!identifier(name) && !["!", "?", "#", "@", "*", "-", "$"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) {
             if (!expandedReference) unsupported('parameter expansion');
             badParameter(dollar); continue;
@@ -822,7 +822,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             if (quote === '"') quotedContent = true;
             continue;
           }
-        } else if (typeof source[position] === 'string' && "!?#@*-0123456789".includes(source[position] as string)) { name = source[position] as string; position = advance(position + 1); }
+        } else if (typeof source[position] === 'string' && "!?#@*-$0123456789".includes(source[position] as string)) { name = source[position] as string; position = advance(position + 1); }
         else {
           while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!name) {

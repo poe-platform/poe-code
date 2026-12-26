@@ -21,11 +21,11 @@ test('coprocess snapshots reject invalid startup ownership before executing a co
       state => { state.jobs[0]!.coprocess!.ready = true; },
       state => { const frame = state.frames.at(-1)!; if (frame.kind === 'coproc') frame.child = '999'; },
       state => { const frame = state.frames.at(-1)!; if (frame.kind === 'coproc') frame.name = 'different'; },
-      state => { const task = state.tasks['1']!, frame = task.frames[task.scope]!; if (frame.kind === 'background') delete frame.coprocess; },
-      state => { const task = state.tasks['1']!, frame = task.frames[task.scope]!; if (frame.kind === 'background') frame.foreground = true; },
+      state => { const task = state.tasks['3']!, frame = task.frames[task.scope]!; if (frame.kind === 'background') delete frame.coprocess; },
+      state => { const task = state.tasks['3']!, frame = task.frames[task.scope]!; if (frame.kind === 'background') frame.foreground = true; },
       state => { state.frames.pop(); },
       state => { const frame = state.frames.at(-1)!; if (frame.kind === 'coproc') state.frames.push({ kind: 'coproc-cleanup', script: frame.script, list: frame.list, command: frame.command, child: '1', phase: 'fds' }); },
-      state => { state.tasks['1']!.endpoints.pop(); },
+      state => { state.tasks['3']!.endpoints.pop(); },
       state => { state.retainedEndpoints.pop(); },
     ];
     for (const [index, mutate] of mutations.entries()) {

@@ -106,6 +106,6 @@ test('a trapped signal cannot replace coprocess ownership halfway through public
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(sent, true); assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'warning: execute_coproc: coproc [1:a] still exists\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), "warning: execute_coproc: coproc [3:a] still exists\n");
   } finally { await fs.destroy(); }
 });

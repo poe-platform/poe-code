@@ -45,7 +45,7 @@ for (const signal of ['TSTP', 'TTIN', 'TTOU'] as const) test('stopped jobs prese
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[signal === 'TSTP' ? '148' : signal === 'TTIN' ? '149' : '150'], ['7']]);
     const label = signal === 'TSTP' ? 'Stopped' : signal === 'TTIN' ? 'Stopped (tty input)' : 'Stopped (tty output)';
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Stopped                 child\n[1]+ 1 ' + label.padEnd(24) + 'child\n[1]+ child &\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+  Stopped                 child\n[1]+ 3 ' + label.padEnd(24) + 'child\n[1]+ child &\n');
   } finally { await fs.destroy(); }
 });
 
@@ -93,7 +93,7 @@ test('mixed pipeline stop signals retain each stage and the first-stage wait sta
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(validated, true);
     assert.deepEqual(rows, [['148'], ['8']]);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]+ 2 Stopped                 left\n     3 Stopped (tty input)     | right\n[1]+ left | right &\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), "[1]+ 4 Stopped                 left\n     5 Stopped (tty input)     | right\n[1]+ left | right &\n");
   } finally { await fs.destroy(); }
 });
 

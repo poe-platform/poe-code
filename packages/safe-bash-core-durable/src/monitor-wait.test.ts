@@ -68,7 +68,7 @@ test('bare monitor wait reports stopped jobs without retiring their selectors', 
     }
     assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0']]);
     assert.equal(new TextDecoder().decode(execution.result.stdout), '[1]-  Stopped                 gate\n[2]+  Stopped                 gate\n');
-    assert.equal(new TextDecoder().decode(execution.result.stderr), 'wait: warning: job 1[1] stopped\nwait: warning: job 2[2] stopped\n');
+    assert.equal(new TextDecoder().decode(execution.result.stderr), "wait: warning: job 1[3] stopped\nwait: warning: job 2[4] stopped\n");
   } finally { release.resolve(); await fs.destroy(); }
 });
 
@@ -138,7 +138,7 @@ for (const restore of [false, true]) test('a stopped wait result survives pipeli
       }
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(calls, 2); assert.equal(recovered, true);
-    assert.deepEqual(rows, [['147', '3'], ['8']]);
+    assert.deepEqual(rows, [["147","5"],["8"]]);
   } finally { finished.resolve(); await fs.destroy(); }
 });
 

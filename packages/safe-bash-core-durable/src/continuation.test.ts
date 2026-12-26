@@ -154,7 +154,7 @@ test("continued expansion tokens run substitutions once and retain parameter and
   ]);
   const c = (text: string): string => [...text].join('\\\n');
   const source = `name=abcd; set -- 1 2 3 4 5 6 7 8 9 ten;
-    record "${c('$(')}emit one)" "${c('$((')}1+2${c('))')}" "${c('$' + '{name}')}" "${c('$name')}" "${c('$#')}" "${c('$' + '{10}')}" "${c('$' + '{#name}')}" "${c('$' + '{#?}')}" "${c('$' + '{##}')}";
+    record "${c('$(')}emit one)" "${c('$((')}1+2${c('))')}" "${c('$' + '{name}')}" "${c('$name')}" "${c('$#')}" "${c('$$')}" "${c('$' + '{10}')}" "${c('$' + '{#name}')}" "${c('$' + '{#?}')}" "${c('$' + '{##}')}";
     record "${c('$' + '{missing:-')}$(emit fallback)}" "${c('$' + '{name##')}a*}";
     ${c('((')}1${c('))')}; record "$?";
     for ${c('((')}i=0;i<1;i++${c('))')}; do record "$i"; done`;
@@ -169,7 +169,7 @@ test("continued expansion tokens run substitutions once and retain parameter and
     assert.equal(execution.executionState, 'finished');
     assert.equal(effects, 2);
     assert.equal(execution.result.stderr.length, 0);
-    assert.deepEqual(rows, [['one', '3', 'abcd', 'abcd', '10', 'ten', '4', '1', '2'], ['fallback', ''], ['0'], ['0']]);
+    assert.deepEqual(rows, [['one', '3', 'abcd', 'abcd', '10', '2', 'ten', '4', '1', '2'], ['fallback', ''], ['0'], ['0']]);
   } finally { await fs.destroy(); }
 });
 
@@ -202,7 +202,7 @@ test("continued unsupported operators reject before effects and quoted tokens st
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   try {
-    for (const suffix of ['record <\\\n|/out', 'record |\\\n& & record', 'record $\\\n"word"', 'record ${missing:-<\\\n(record}', 'record $$', 'record "$\\\n$"']) {
+    for (const suffix of ['record <\\\n|/out', 'record |\\\n& & record', 'record $\\\n"word"', 'record ${missing:-<\\\n(record}']) {
       assert.throws(() => new DurableExecution('record before; ' + suffix, { commands, fs }), SyntaxError, suffix);
     }
     const source = "record '$\\\n(record)' '&\\\n&'; # comment\\\nrecord visible";

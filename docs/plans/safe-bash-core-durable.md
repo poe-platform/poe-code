@@ -8057,3 +8057,28 @@ recoverable write, so its recovery callback accounts for all pending work. Lint,
 verification follow.
 The 96-hour implementation/testing window remains active through at least
 **2026-12-28 04:51:24 UTC**.
+
+
+### Empty declaration fields (2026-12-26)
+
+Builtin availability local **3b985b5938** reached remote main as
+**38414a366a059ed1f2b199693426b7fb9175db3d** with scoped tree equality and ancestry
+verified. Its delivery checkout was removed. Publisher **51914252120** passed, releasing **0.0.231**. Root **51914252112**
+is running. Pages **51914252119** was superseded and cancelled. Downloaded-artifact
+verification is running.
+
+Four new restore failures reproduced a validation error when `nullglob` removes
+all fields from a declaration operand. Continuous runs already matched Bash.
+Snapshot validation now accepts that empty operand list and still checks each
+retained argument's identity and expansion metadata. Fourteen recorded native
+fixtures/checkpoint runs cover disabled declarations, enabled braced declarations,
+multiple empty operands, retained quoted operands and brace expansion settings.
+Full-suite validation tests caught a weaker initial fix that also accepted missing
+metadata. Empty results now have explicit saved word indices, preserving rejection
+of missing operand metadata. The snapshot format is **163**.
+
+
+The full **5,662-test** package suite passed, followed by two additional focused
+cases proving an empty operand can precede a retained assignment in the actual
+`declare` builtin. All **15 focused tests**, lint, both typechecks and build
+passed. Six scenarios passed **173 fresh-process restarts** with snapshot **163**.

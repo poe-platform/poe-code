@@ -306,7 +306,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 162 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 163 || !integer(value.startedAt) || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && (value.signals.length !== 0 || value.childSignals !== 0) ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1224,6 +1224,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           const firstArgument = command.words.findIndex(word => word.assignment === null);
           const arrayWords = command.words.map((word, index) => word.array && !word.array.compound && firstArgument >= 0 && index > firstArgument &&
             (frame.kind !== 'simple' || frame.phase !== 'arguments' || index < Number(frame.word)) ? index : -1).filter(index => index >= 0);
+          const emptyArrays = frame.emptyArrays ?? [];
+          if (!Array.isArray(emptyArrays) || emptyArrays.some((word, index) => !integer(word) || !arrayWords.includes(word) || index > 0 && word <= emptyArrays[index - 1])) return invalid();
           if (arrayWords.length || frame.arrays !== undefined) {
             if (!Array.isArray(frame.arrays)) return invalid();
             let cursor = 0;
@@ -1232,7 +1234,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               while (record(frame.arrays[cursor]) && frame.arrays[cursor].word === word) cursor++;
               const count = cursor - begin;
               const expanded = frame.arrays[begin]?.expanded;
-              if (expanded ? expanded !== true || count === 0 : count !== 1) return invalid();
+              // An explicit empty result distinguishes nullglob from missing metadata.
+              if (emptyArrays.includes(word) ? count !== 0 : expanded ? expanded !== true || count === 0 : count !== 1) return invalid();
               if (frame.arrays.slice(begin, cursor).some(entry => entry.expanded !== expanded)) return invalid();
             }
             if (cursor !== frame.arrays.length) return invalid();

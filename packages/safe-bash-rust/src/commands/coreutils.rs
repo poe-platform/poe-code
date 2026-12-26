@@ -13024,6 +13024,13 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("yesstr", "LC_MESSAGES", "", true),
         ("nostr", "LC_MESSAGES", "", true),
         ("messages-codeset", "LC_MESSAGES", messages_codeset, true),
+        ("name_fmt", "LC_NAME", "%p%t%g%t%m%t%f", true),
+        ("name_gen", "LC_NAME", "", true),
+        ("name_mr", "LC_NAME", "", true),
+        ("name_mrs", "LC_NAME", "", true),
+        ("name_miss", "LC_NAME", "", true),
+        ("name_ms", "LC_NAME", "", true),
+        ("name-codeset", "LC_NAME", "ANSI_X3.4-1968", true),
         (
             "postal_fmt",
             "LC_ADDRESS",
@@ -13213,6 +13220,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TIME profile: '{time_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded glibc 2.39 C/POSIX name profile is qualified.
+    let (name_locale, _) = effective_for_cat("LC_NAME");
+    if !matches!(name_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_NAME"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_NAME")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_NAME profile: '{name_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

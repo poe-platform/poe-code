@@ -16514,7 +16514,7 @@ test("op rejects explicit account and session selectors before accessing the def
 test("op resolves global and command flags against the selected catalog command", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
-  const rs = new RustWasmBash({ cwd: "/" });
+  const rs = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     for (const cmd of ["op --debug account list", "op account --format json ls", "op --cache bogus --version",
       "op -vv whoami", "op -hv whoami", "op --version=false whoami", "op --format account list",

@@ -21024,14 +21024,13 @@ test("hashall survives session snapshots while independent executions enable it"
 });
 
 
-test("local dash restores the latest saved set options on normal and early returns",async () => {
+test("local dash restores saved set options on normal and early returns",async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const js=new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands()),rust=new RustWasmBash();
   try {
     const sources=[
       ...["errexit","nounset","noglob","noclobber","allexport","pipefail","braceexpand","hashall","errtrace","functrace"].flatMap(option=>
         [false,true].flatMap(enabled=>[":","return 7"].map(ending=>`set ${enabled?"-":"+"}o ${option}; f() { local -; set ${enabled?"+":"-"}o ${option}; if [[ -o ${option} ]]; then echo on; else echo off; fi; ${ending}; }; f; if [[ -o ${option} ]]; then echo on; else echo off; fi`))),
-      'set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; printf "after=<%s>\\n" "$missing"',
       'x=outer; f() { local - x=inner; set -u; shopt -s nullglob; echo "$x"; }; f; printf "%s:<%s>\\n" "$x" "$missing"; shopt -q nullglob',
       'f() { set -u; }; f; echo "$missing"',
     ];
@@ -21039,6 +21038,11 @@ test("local dash restores the latest saved set options on normal and early retur
       const a=await js.exec(source),b=await rust.exec(source);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],source);
     }
+    // Repeated snapshots differ between the TypeScript Bash 5.2 profile and Rust's Bash 5.3 profile.
+    const repeated = 'set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; printf "after=<%s>\\n" "$missing"';
+    const older = await js.exec(repeated), current = await rust.exec(repeated);
+    assert.deepEqual([older.exitCode,older.stdout,older.stderr], [1,"outer\nglob\n","shell: line 1: missing: unbound variable\n"]);
+    assert.deepEqual([current.exitCode,current.stdout,current.stderr], [0,"outer\nglob\nafter=<>\n",""]);
   } finally {await js.dispose();await rust.dispose();}
 });
 

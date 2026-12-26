@@ -5066,7 +5066,7 @@
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.59",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.59",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.38",
-    "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.53",
+    "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.55",
     "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.87",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.34",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.94",

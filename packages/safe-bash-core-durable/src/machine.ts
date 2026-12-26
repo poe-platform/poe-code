@@ -4397,7 +4397,14 @@ export class DurableExecution {
           }
           if (frame.phase === 'start') {
             frame.startedAt = Date.now(); frame.phase = 'body';
-            if (!this.#program[command.body]!.lists.length) state.status = 0;
+            if (!this.#program[command.body]!.lists.length) {
+              state.status = 0;
+              const previous = state.variables.PIPESTATUS;
+              if (previous === undefined || isArrayVariable(previous) && previous.kind === 'indexed' && !previous.unassigned) {
+                this.#patternWork(2);
+                Object.defineProperty(state.variables, 'PIPESTATUS', { value: { kind: 'indexed', elements: [['0', '0']] }, enumerable: true, writable: true, configurable: true });
+              }
+            }
             state.frames.push({ kind: 'script', script: command.body, list: 0 }); continue;
           }
           if (frame.phase === 'body') {

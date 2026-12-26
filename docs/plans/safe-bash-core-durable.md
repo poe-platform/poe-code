@@ -8840,3 +8840,26 @@ remains **183**. This follow-up has not yet been delivered.
 All **427 timing/signal tests**, lint and both typechecks pass for the fatal-signal
 report correction. Timing root CI **51952206771** passed; publication and the
 39-scenario fresh-process qualification are still running.
+
+
+All **39 local timing fresh-process scenarios / 957 restarts** passed. The
+controlled-clock command ran once, retaining its 1.234-second report despite
+pauses before the start and after measurement. Fatal-signal local **80e7f2163970**
+reached remote main as **e930327188f1d2a11604ab339939de66b236061d**. Exact package
+and plan trees and remote ancestry were verified; the delivery checkout and patch
+were removed. Its CI/publication and installed qualification remain pending.
+
+
+An empty timer audit reproduced **six failures**: after `false; time`, `$?` was
+zero but PIPESTATUS retained the old failure. Empty timers now publish their
+zero pipeline status when the timed body starts. A report-boundary trap sees the
+updated value after restore. All **134 timing tests** pass; final lint/typechecks
+and five fresh-process scenarios are being prepared. No snapshot format change
+is needed. Fatal-signal root CI **51952520367** passed; its publisher
+**51952520397** is queued behind the first timing release.
+
+
+Timing publisher **51952206688** released **0.0.255**; its installed qualification
+is running. The fatal-signal fix passed all **six local fresh-process scenarios /
+171 restarts**. Publisher **51952520397** is running. Empty-timer lint and both
+typechecks pass; its build is running.

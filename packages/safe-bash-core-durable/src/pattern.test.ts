@@ -30,8 +30,20 @@ test("pattern work bounds compilation and backtracking before unbounded matching
   }
 });
 
-test("unsupported character classes and equivalence forms fail explicitly", () => {
-  for (const pattern of ["[[:unknown:]]", "[[:constructor:]]", "[[=a=]]"]) {
+test("unsupported character classes fail explicitly", () => {
+  for (const pattern of ["[[:unknown:]]", "[[:constructor:]]"]) {
     assert.throws(() => matchPattern("a", pattern, () => {}), /unsupported/i);
   }
+});
+
+test('equivalence suffix continuations use explicit frames and bound deferred parsing', () => {
+  let spent = 0;
+  assert.equal(matchPattern('a'.repeat(80), '[[=a=]]'.repeat(80), amount => {
+    spent += amount; if (spent > 200000) throw new Error('work limit');
+  }), true);
+  assert.ok(spent > 80);
+  spent = 0;
+  assert.throws(() => matchPattern('a'.repeat(2000), '[[=a=]]'.repeat(2000), amount => {
+    spent += amount; if (spent > 40000) throw new Error('work limit');
+  }), /work limit/);
 });

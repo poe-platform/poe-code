@@ -4,6 +4,7 @@ import { convertCaseCharacter } from 'safe-bash-byte-codec-engine/case';
 
 type Token = { kind: "literal"; value: Value } | { kind: "star" | "any" | 'never' }
   | { kind: 'extended'; operator: '?' | '*' | '+' | '@' | '!'; alternatives: Token[][] }
+  | { kind: 'bracket'; characters: Value[]; start: number; end: number; extended: boolean }
   | { kind: "class"; negate: boolean; names: readonly string[]; ranges: readonly (readonly [number, number, boolean?])[] };
 
 const classes: Record<string, readonly (readonly [number, number])[]> = {
@@ -46,6 +47,7 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
   }
   unicode = multibyte && unicodeStart === 0;
   let characters = valueCharacters(value, unicode), tokens = parsePattern(pattern, work, unicode, extended);
+  let width = equivalenceWidth(pattern, work, unicode);
   let cursor = 0;
   while (cursor <= characters.length) {
     // Each global replacement searches the remaining suffix afresh. Once its
@@ -54,9 +56,11 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
       work(characters.length);
       characters = [...characters.slice(0, cursor), ...valueCharacters(joinValues(characters.slice(cursor)))];
       tokens = parsePattern(pattern, work, true, extended); unicode = true;
+      width = equivalenceWidth(pattern, work, unicode);
     }
+    if (width !== null && width > characters.length - cursor) break;
     let selected: { start: number; end: number } | undefined;
-    if (tokens.some(token => token.kind === 'extended')) {
+    if (tokens.some(token => token.kind === 'extended' || token.kind === 'bracket')) {
       work(tokens.length + pattern.length + characters.length + 2);
       // Bash's multibyte replacement search admits a match anywhere first;
       // its byte search also anchors this admission for /# and /%.
@@ -71,7 +75,7 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
         work(1);
         const ends = matchExtended(characters, tokens, work, unicode, insensitive, start);
         let longest = -1;
-        for (const end of ends) { work(1); if (end > longest && (operator !== '/%' || end === characters.length)) longest = end; }
+        for (const end of ends) { work(1); if (end > longest && (width === null || end - start === width) && (operator !== '/%' || end === characters.length)) longest = end; }
         if (longest >= 0) { selected = { start, end: longest }; break; }
         if (operator === '/#') break;
       }
@@ -85,7 +89,7 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
           if (tokens[index]!.kind === 'star' && active[index]! >= 0 && (active[index + 1] === -1 || active[index]! < active[index + 1]!)) active[index + 1] = active[index]!;
         }
         const start = active[tokens.length]!;
-        if (start >= 0 && (operator !== '/%' || position === characters.length) && (!selected || start <= selected.start)) selected = { start, end: position };
+        if (start >= 0 && (width === null || position - start === width) && (operator !== '/%' || position === characters.length) && (!selected || start <= selected.start)) selected = { start, end: position };
         // Each active state retains its earliest start: later starts in the same
         // state cannot beat it. Finish once no earlier/equal start can extend.
         if (position === characters.length || selected && !active.some((start, index) => index < tokens.length && start >= 0 && start <= selected!.start)) break;
@@ -125,6 +129,36 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
   work(characters.length - cursor);
   result.push(joinValues(characters.slice(cursor)));
   return joinValues(result);
+}
+
+/** Replacement searches retain the lexical width even when an equivalence probe moves a bracket. */
+function equivalenceWidth(pattern: Value, work: (amount: number) => void, unicode: boolean): number | null {
+  work(pattern.length);
+  const characters = valueCharacters(pattern, unicode);
+  if (!characters.some((character, index) => character === '[' && characters[index + 1] === '=')) return null;
+  let width = 0;
+  for (let cursor = 0; cursor < characters.length;) {
+    work(1);
+    const character = characters[cursor++]!;
+    if (character === '*' || (character === '?' || character === '+' || character === '!' || character === '@') && characters[cursor] === '(') return null;
+    if (character === '\\') { if (cursor < characters.length) cursor++; width++; continue; }
+    if (character !== '[') { width++; continue; }
+    let first = true, closed = false, literalWidth = 1;
+    const markers = new Set<Value>();
+    while (cursor < characters.length) {
+      work(1);
+      const current = characters[cursor++]!;
+      if (current === ']' && !first) { closed = true; break; }
+      first = false; literalWidth++;
+      if (current === '\\') { if (cursor < characters.length) cursor++; }
+      else if (current === '[' && (characters[cursor] === ':' || characters[cursor] === '.' || characters[cursor] === '=')) {
+        const marker = characters[cursor++]!; markers.add(marker);
+        if (marker !== ':' && characters[cursor] === ']') { cursor++; literalWidth++; }
+      } else if (markers.has(current) && characters[cursor] === ']') { cursor++; markers.delete(current); }
+    }
+    width += closed ? 1 : literalWidth;
+  }
+  return width;
 }
 
 /** Shell case operators use single-character mappings and test only the first character for ^ and ,. */
@@ -244,6 +278,14 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
   const characters = valueCharacters(pattern, unicode);
   let tokens: Token[] = [];
   const groups: { parent: Token[]; token: Extract<Token, { kind: 'extended' }>; parentheses: number }[] = [];
+  // An equivalence probe can change the closing bracket according to the input
+  // character. Retain the rest of this alternative for that selected endpoint.
+  function finishSequence(tokens: Token[], end: number): void {
+    work(tokens.length);
+    const index = tokens.findIndex(token => token.kind === 'bracket');
+    const token = tokens[index];
+    if (token?.kind === 'bracket') { token.end = end; tokens.length = index + 1; }
+  }
   for (let index = 0; index < characters.length;) {
     work(1);
     const character = characters[index++]!;
@@ -254,8 +296,10 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
       const group = { parent: tokens, token, parentheses: 0 };
       groups.push(group); tokens = []; group.token.alternatives.push(tokens); index++;
     } else if (groups.length && character === '|' && groups.at(-1)!.parentheses === 0) {
+      finishSequence(tokens, index - 1);
       tokens = []; groups.at(-1)!.token.alternatives.push(tokens);
     } else if (groups.length && character === ')' && groups.at(-1)!.parentheses === 0) {
+      finishSequence(tokens, index - 1);
       const group = groups.pop()!; tokens = group.parent; tokens.push(group.token);
     } else if (character === "*" || character === "?") tokens.push({ kind: character === "*" ? "star" : "any" });
     else if (character === "[") {
@@ -264,7 +308,7 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
       if (negate) cursor++;
       const ranges: (readonly [number, number, boolean?])[] = [];
       const names: string[] = [];
-      let closed = false;
+      let closed = false, dynamic = false;
       while (cursor < characters.length) {
         work(1);
         if (characters[cursor] === "]" && (ranges.length || names.length)) { cursor++; closed = true; break; }
@@ -279,7 +323,11 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
           cursor = end + 2;
           continue;
         }
-        if (characters[cursor] === '[' && characters[cursor + 1] === '=') throw new SyntaxError('Unsupported pattern equivalence class');
+        if (characters[cursor] === '[' && characters[cursor + 1] === '=' && characters[cursor + 3] === '=' && characters[cursor + 4] === ']') {
+          dynamic = true;
+          const point = characterPoint(characters[cursor + 2]!);
+          ranges.push([point, point]); cursor += 5; continue;
+        }
         const first = bracketCharacter(characters, cursor, work); cursor = first.cursor;
         if (characters[cursor] === "-" && cursor + 1 < characters.length && characters[cursor + 1] !== "]") {
           cursor++;
@@ -287,7 +335,8 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
           ranges.push([first.point, last.point < 0 ? -2 : last.point]);
         } else ranges.push([first.point, first.point]);
       }
-      if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
+      if (dynamic) { tokens.push({ kind: 'bracket', characters, start: index - 1, end: characters.length, extended }); if (closed) index = cursor; }
+      else if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
       else tokens.push({ kind: "literal", value: "[" });
     } else {
       if (groups.length && character === '(') groups.at(-1)!.parentheses++;
@@ -295,13 +344,64 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
       tokens.push({ kind: "literal", value: character });
     }
   }
+  finishSequence(tokens, characters.length);
   return groups.length ? [{ kind: 'never' }] : tokens;
+}
+
+/** Return the selected suffix after a bracket, including Bash's failed-equivalence scan. */
+function bracketSuffix(characters: Value[], character: Value, work: (amount: number) => void, unicode: boolean, insensitive: boolean): number | null {
+  const fallback = (): number | null => equalValues(character, '[') ? 1 : null;
+  const negate = characters[1] === '!' || characters[1] === '^';
+  let cursor = negate ? 2 : 1, first = true, literalClose = false;
+  while (cursor < characters.length) {
+    work(1);
+    if (characters[cursor] === ']' && !first && !literalClose) return negate ? cursor + 1 : null;
+    first = false; literalClose = false;
+    let matched = false;
+    if (characters[cursor] === '[' && characters[cursor + 1] === '=' && characters[cursor + 3] === '=' && characters[cursor + 4] === ']') {
+      matched = matchesCharacter(character, characters[cursor + 2]!, unicode, insensitive); cursor += 5;
+      if (!matched) { literalClose = true; continue; }
+    } else if (characters[cursor] === '[' && characters[cursor + 1] === ':') {
+      let end = cursor + 2;
+      while (end < characters.length && !(characters[end] === ':' && characters[end + 1] === ']')) { work(1); end++; }
+      if (end === characters.length) return fallback();
+      const name = joinValues(characters.slice(cursor + 2, end));
+      if (typeof name === 'string' && Object.hasOwn(classes, name)) {
+        matched = matchesClass({ kind: 'class', negate: false,
+          names: unicode && (name === 'word' || Object.hasOwn(unicodeClasses, name)) ? [name] : [],
+          ranges: unicode && (name === 'word' || Object.hasOwn(unicodeClasses, name)) ? [] : classes[name]!.map(([from, to]) => [from, to, true]),
+        }, character, work, unicode, insensitive);
+      }
+      cursor = end + 2;
+    } else {
+      const from = bracketCharacter(characters, cursor, work); cursor = from.cursor;
+      let to = from.point;
+      if (characters[cursor] === '-' && cursor + 1 < characters.length && characters[cursor + 1] !== ']') {
+        const endpoint = bracketCharacter(characters, cursor + 1, work); cursor = endpoint.cursor; to = endpoint.point < 0 ? -2 : endpoint.point;
+      }
+      matched = matchesClass({ kind: 'class', negate: false, names: [], ranges: [[from.point, to]] }, character, work, unicode, insensitive);
+    }
+    if (!matched) continue;
+    // A successful item skips the remaining set before applying negation.
+    while (cursor < characters.length) {
+      work(1);
+      if (characters[cursor] === ']') return negate ? null : cursor + 1;
+      if (characters[cursor] === '[' && (characters[cursor + 1] === '.' || characters[cursor + 1] === '=' || characters[cursor + 1] === ':')) {
+        const marker = characters[cursor + 1]; cursor += 2;
+        while (cursor < characters.length && !(characters[cursor] === marker && characters[cursor + 1] === ']')) { work(1); cursor++; }
+        cursor += 2;
+      } else cursor += characters[cursor] === '\\' ? 2 : 1;
+    }
+    return fallback();
+  }
+  return fallback();
 }
 
 /** Resolve bounded range queries on an explicit stack; repeated groups must advance. */
 function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void, unicode: boolean, insensitive: boolean, start = 0, period = false, whole = false): Set<number> {
   type Frame = { tokens: Token[]; index: number; start: number; end: number; candidate: number; alternative: number; scan: number; position: number; searching: boolean };
   const memo = new Map<Token[], Map<string, boolean>>(), frames: Frame[] = [];
+  const continuations = new Map<Token, { characters: Value[]; suffixes: Map<Token[], Map<number, Token[]>> }>();
   const key = (index: number, start: number, end: number): string => `${index}:${start}:${end}`;
   function ask(tokens: Token[], index: number, start: number, end: number): boolean | undefined {
     work(1);
@@ -324,8 +424,29 @@ function matchExtended(input: Value[], tokens: Token[], work: (amount: number) =
       const token = frame.tokens[frame.index];
       if (!token) { finish(frame, frame.start === frame.end); continue; }
       if (token.kind === 'never') { finish(frame, false); continue; }
-      if (period && frame.start === 0 && input[0] === '.' && (token.kind === 'star' || token.kind === 'any' || token.kind === 'class' || token.kind === 'extended' && token.operator === '!')) {
+      if (period && frame.start === 0 && input[0] === '.' && (token.kind === 'star' || token.kind === 'any' || token.kind === 'class' || token.kind === 'bracket' || token.kind === 'extended' && token.operator === '!')) {
         finish(frame, false); continue;
+      }
+      if (token.kind === 'bracket') {
+        if (frame.start === frame.end) { finish(frame, false); continue; }
+        let compiled = continuations.get(token);
+        if (!compiled) {
+          work(token.end - token.start);
+          compiled = { characters: token.characters.slice(token.start, token.end), suffixes: new Map() }; continuations.set(token, compiled);
+        }
+        const offset = bracketSuffix(compiled.characters, input[frame.start]!, work, unicode, insensitive);
+        if (offset === null) { finish(frame, false); continue; }
+        let suffixes = compiled.suffixes.get(frame.tokens);
+        if (!suffixes) { suffixes = new Map(); compiled.suffixes.set(frame.tokens, suffixes); }
+        let suffix = suffixes.get(offset);
+        if (!suffix) {
+          work(compiled.characters.length - offset + frame.tokens.length - frame.index - 1);
+          suffix = parsePattern(joinValues(compiled.characters.slice(offset)), work, unicode, token.extended);
+          suffix.push(...frame.tokens.slice(frame.index + 1)); suffixes.set(offset, suffix);
+        }
+        const matched = ask(suffix, 0, frame.start + 1, frame.end);
+        if (matched !== undefined) finish(frame, matched);
+        continue;
       }
       if (token.kind === 'star') {
         const next = frame.tokens[frame.scan];
@@ -414,7 +535,7 @@ export function matchPattern(value: Value, pattern: Value, work: (amount: number
   unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const input = valueCharacters(value, unicode);
   const tokens = parsePattern(pattern, work, unicode, extended);
-  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work, unicode, insensitive, 0, period, true).has(input.length);
+  if (tokens.some(token => token.kind === 'extended' || token.kind === 'bracket')) return matchExtended(input, tokens, work, unicode, insensitive, 0, period, true).has(input.length);
   if (period && input[0] === '.' && !(tokens[0]?.kind === 'literal' && tokens[0].value === '.')) return false;
   let position = 0;
   let index = 0;

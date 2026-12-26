@@ -20,14 +20,24 @@ class Buffer extends Uint8Array {
   static from(value, encodingOrOffset, length) {
     if (typeof value === "string") return new Buffer(__safeBashBuffer.encode(value, encodingOrOffset));
     if (value instanceof ArrayBuffer) return new Buffer(value, encodingOrOffset, length);
-    if (value && typeof value === "object" && (ArrayBuffer.isView(value) || value.length !== undefined)) {
-      const size = value.length;
-      if (typeof size !== "number" || !(size > 0)) return new Buffer(0);
-      const bytes = new Buffer(size);
-      bytes.set(value);
-      return bytes;
+    if (value && typeof value === "object") {
+      const converted = value.valueOf && value.valueOf();
+      if (converted != null && converted !== value && (typeof converted === "string" || typeof converted === "object")) {
+        return Buffer.from(converted, encodingOrOffset, length);
+      }
+      if (ArrayBuffer.isView(value) || value.length !== undefined) {
+        const size = value.length;
+        if (typeof size !== "number" || !(size > 0)) return new Buffer(0);
+        const bytes = new Buffer(size);
+        bytes.set(value);
+        return bytes;
+      }
+      if (value.type === "Buffer" && Array.isArray(value.data)) return new Buffer(value.data);
+      if (typeof value[Symbol.toPrimitive] === "function") {
+        const primitive = value[Symbol.toPrimitive]("string");
+        if (typeof primitive === "string") return new Buffer(__safeBashBuffer.encode(primitive, encodingOrOffset));
+      }
     }
-    if (value && value.type === "Buffer" && Array.isArray(value.data)) return new Buffer(value.data);
     throw new TypeError("Buffer.from requires a string, byte array or ArrayBuffer");
   }
   static isBuffer(value) { return value instanceof Buffer; }

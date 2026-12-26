@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core
 import { createNodeCommand } from './index.js';
 
 for (const profile of ['quickjs', 'safejs']) {
-  for (const fixture of ['buffer-from-views', 'buffer-from-arraylike']) test(`Buffer.from: ${fixture} in ${profile}`, async () => {
+  for (const fixture of ['buffer-from-views', 'buffer-from-arraylike', 'buffer-from-coercion']) test(`Buffer.from: ${fixture} in ${profile}`, async () => {
     let command = createNodeCommand();
     if (profile === 'safejs') {
       const { Budget, run, declareHostOperation, makeFsModule } = await import('@poe-code/safe-js');

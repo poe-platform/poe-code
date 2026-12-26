@@ -5,8 +5,8 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { RustWasmBash } from "./index.js";
 
-test("native WASM node copies numeric typed-array elements", async () => {
-  const source = await readFile(new URL("../../safe-bash-command-node/src/fixtures/buffer-from-views.cjs", import.meta.url));
+for (const fixture of ['buffer-from-views', 'buffer-from-arraylike', 'buffer-from-coercion']) test(`native WASM node: ${fixture}`, async () => {
+  const source = await readFile(new URL(`../../safe-bash-command-node/src/fixtures/${fixture}.cjs`, import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/views.cjs", source);
   const shell = new RustWasmBash({ fs, cwd: "/", forceNative: true });

@@ -9938,3 +9938,46 @@ Invalid dynamic nameref writes also pass lint and both typechecks. Its 74-case
 source sweep is still running against the built format-209 output; do not
 rebuild until it completes. The declaration case-attribute baseline reproduced
 **144 failures / 144 tests**, all unsupported-attribute errors.
+
+
+Invalid dynamic nameref writes passed **74 cases / 2,515 fresh-process restarts**.
+Local commit `f181bd64afe5b` is verified on remote main as
+`c5d6faa5107720ddd81ed32e5c69293d1ae8e706`. Root CI **52001954869**
+passed; publication **52001954877** and Pages **52001954742** are finishing.
+Indirect operators **0.0.286** completed all CI/publication/Pages checks. Its
+downloaded artifact matches the source and SHA-512, passed selected installed
+tests and seven background scenarios; its 350-case installed sweep is running.
+
+Declaration case attributes are implemented, still uncommitted. The initial
+144-case test run failed before implementation. Expanded native comparisons
+cover variables/arrays, lowercase/uppercase clearing and combinations, function
+metadata, local/global attributes, temporary bindings, namerefs, defaults,
+Unicode and raw bytes. A new scope matrix exposed four non-restored cases where
+child scopes shared the case-attribute map; mutation now replaces the map.
+Default assignment expansion returns the converted stored value. **404 focused
+checks** pass, including signal interruption, malformed snapshots and budgets.
+The last broader run passed 13,986 tests before the final default-result fix;
+fresh full validation and the 201-case source sweep are next. Format **210**.
+
+Case-attribute checks expanded to **432 focused tests**. Temporary declaration
+flags no longer alter persistent bindings; prefix assignments skip persistent
+case conversion, while explicit printf destinations still use it. The source
+fresh-process runner now has **215 cases**. Current source needs its final full
+checks/build before that sweep.
+
+The prefix audit separately reproduced readonly propagation: `x=old; x=new
+readonly x; declare -p x` should retain `new` and export/readonly flags. Existing
+code retains `old`. Integer and array variants must retain their attributes and
+apply ordinary assignment conversion. `declare -r` behaves the same. Native
+case variants are in `out/durable-case-prefix-native.json`; address this as the
+next atomic fix after committing case attributes.
+
+Write errors **0.0.287** completed CI/publication/Pages. Its downloaded artifact
+matches source/hash and passes installed tests and seven background recovery
+scenarios; its 74-case installed sweep runs in two partitions.
+
+Case attributes pass **14,074 full-suite tests**, lint, both typechecks and build.
+The **215-case source sweep** is running in four partitions; do not rebuild
+while it uses `dist`. The readonly/export declaration prefix baseline now has
+48 recorded cases and **76 failures / 96 tests**. Its regression file is
+uncommitted and excluded from the case-attribute commit.

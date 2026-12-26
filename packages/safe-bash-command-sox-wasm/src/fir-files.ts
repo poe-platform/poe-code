@@ -9,7 +9,9 @@ export async function runFirFiles(context: CommandContext, runtime: MediaWasmRun
   const stagingBytes = limits.memoryBytes;
   const release = context.memoryBudget?.reserve(stagingBytes + 65536);
   const upper = createMemoryFuseFileSystem({ maxRetainedBytes: stagingBytes, maxFileBytes: limits.maxFileBytes });
-  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: 65536 });
+  // Write-open copies the old destination before truncating it. Charge that
+  // copy to the reserved staging budget, not the 64 KiB transfer chunk size.
+  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: stagingBytes });
   try {
     // Exclusive scratch creation cannot be guarded against a remote lower layer.
     // A private mount shares the staging budget without entering that overlay.

@@ -864,7 +864,7 @@ export function* cloneStructuredGraph(
   }
   if (array) budget.allocateArrayLength(value.length);
   budget.provisionDataUsage(1)();
-  const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(false);
+  const copy = map ? createSandboxMap() : set ? createSandboxSet() : array ? new Array(value.length) as SandboxArray : createPlainObject(Object.getPrototypeOf(value) === null);
   const prototype = getSandboxPrototype(copy, budget);
   if (prototype !== null) setSandboxPrototype(copy, prototype, budget);
   state.seen.set(value, copy);

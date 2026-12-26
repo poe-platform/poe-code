@@ -237,7 +237,8 @@ describe("sandbox integrity at the run boundary", () => {
       const spread = { ...hostile };
       const { safe, ...rest } = hostile;
       const clone = structuredClone(hostile);
-      return { hostile, spread, rest, clone, safe, freshObject: {}, freshArray: [] };
+      return { hostile, spread, rest, clone, safe, freshObject: {}, freshArray: [],
+        ordinaryPrototypes: [hostile, spread, rest, clone].every(value => Object.getPrototypeOf(value) === Object.prototype) };
     `);
 
     expect(result.ok).toBe(true);
@@ -253,6 +254,7 @@ describe("sandbox integrity at the run boundary", () => {
         value: { polluted: true }
       });
     }
+    expect(value.ordinaryPrototypes).toBe(true);
     expect(value.safe).toBe(9);
     expect(Object.getPrototypeOf(value.freshObject)).toBeNull();
     expect(Object.getPrototypeOf(value.freshArray)).toBe(Array.prototype);

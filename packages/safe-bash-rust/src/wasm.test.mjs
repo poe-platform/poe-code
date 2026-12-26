@@ -17189,7 +17189,8 @@ test("unxz checks optional block sizes even when the index and checksums are val
         const r = await shell.exec("unxz -c /z");
         const valid = packed === 11 && unpacked === 7;
         assert.equal(r.exitCode, valid ? 0 : 1, packed + "/" + unpacked);
-        assert.equal(r.stdout, valid ? "example" : "");
+        // XZ Utils retains decoded bytes up to the declared block size.
+        assert.equal(r.stdout, "example".slice(0, unpacked));
       }
     }
   } finally { await rs.dispose(); }

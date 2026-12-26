@@ -1982,12 +1982,18 @@ pub(super) fn xz_decompress_into(
                     } else {
                         return Err("Compressed data is corrupt".into());
                     }
+                    if unpacked_size.is_some_and(|size| (out.len() - block_out_start) as u64 > size) {
+                        return Err("Compressed data is corrupt".into());
+                    }
                 }
                 Ok(())
             })();
             // Decode filters even on failure before exposing the retained bytes.
             for filter in filters.iter().rev() {
                 filter.decode(&mut out[block_out_start..]);
+            }
+            if let Some(size) = unpacked_size.filter(|&size| size < (out.len() - block_out_start) as u64) {
+                out.truncate(block_out_start + size as usize);
             }
             decoded?;
 

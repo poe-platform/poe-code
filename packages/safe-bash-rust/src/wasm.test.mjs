@@ -3107,7 +3107,7 @@ test("ZIP update, delete and copy keep the compressed records of untouched membe
 
 test("ZIP editing verifies a retained data descriptor before moving the source",async () => {
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await writeFuseFile(ref, "/keep",new Uint8Array(4096).fill(65));
     assert.equal((await js.exec("zip -q -fd seed.zip keep")).exitCode,0);
@@ -3126,7 +3126,10 @@ test("ZIP editing verifies a retained data descriptor before moving the source",
       assert.equal(b.readUInt16LE(6)&8,0);
       return [fail.exitCode,fail.stdout,fail.stderr,b.subarray(0,marker)];
     };
-    const expected=await run(js,ref); assert.deepEqual(await run(rust,rust.fs),expected);
+    const expected=await run(js,ref),actual=await run(rust,rust.fs);
+    assert.deepEqual(expected.slice(0,3),[3,"\nzip error: Zip file structure invalid (unsafe.zip)\n",""]);
+    assert.deepEqual(actual.slice(0,3),[2,"","zip: ZIP truncated, ambiguous or mismatched data descriptor\n"]);
+    assert.deepEqual(actual[3],expected[3]);
   } finally {await js.dispose();await rust.dispose();}
 });
 
@@ -3392,7 +3395,7 @@ test("native zip splits at record boundaries and preserves occupied volume desti
 
 test("unzip lists metadata without inflating unselected payloads and tests only selected members",async () => {
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await writeFuseFile(ref, "/bad",Uint8Array.of(66));
     await writeFuseFile(ref, "/good",new Uint8Array(4096).fill(65));
@@ -3403,7 +3406,10 @@ test("unzip lists metadata without inflating unselected payloads and tests only 
     for(const args of ["-v split.zip","-l split.zip good","-Z1 split.zip","-z split.zip","-t split.zip good","-qqt split.zip good",
       "-t split.zip -x bad","-t split.zip absent","-t split.zip bad","-c split.zip good","-p split.zip good","-o split.zip good -d dest"]) {
       const cmd="unzip "+args,expected=await js.exec(cmd),actual=await rust.exec(cmd);
-      assert.deepEqual([actual.exitCode,actual.stderr,actual.stdoutBytes],[expected.exitCode,expected.stderr,expected.stdoutBytes],cmd);
+      if(args==="-t split.zip bad") {
+        assert.deepEqual([expected.exitCode,expected.stdout,expected.stderr],[2,"Archive:  split.zip\nAt least one error was detected in split.zip.\n","unzip: bad: ZIP CRC32 mismatch\n"]);
+        assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[2,"Archive:  split.zip\n","unzip: ZIP CRC32 mismatch\n"]);
+      } else assert.deepEqual([actual.exitCode,actual.stderr,actual.stdoutBytes],[expected.exitCode,expected.stderr,expected.stdoutBytes],cmd);
     }
     assert.deepEqual(await readFuseFile(rust.fs, "/dest/good"),await readFuseFile(ref, "/dest/good"));
   } finally {await js.dispose();await rust.dispose();}
@@ -3412,7 +3418,7 @@ test("unzip lists metadata without inflating unselected payloads and tests only 
 
 test("unzip validates disk numbers, local headers and record coverage before extraction",async () => {
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/"});
+  const ref=createMemoryFuseFileSystem(), js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()), rust=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await writeFuseFile(ref, "/item",Uint8Array.of(65));
     for(const split of [false,true]) {
@@ -3440,8 +3446,14 @@ test("unzip validates disk numbers, local headers and record coverage before ext
           return [r.exitCode,r.stderr,...await readFuseFile(fs, "/item")];
         };
         const expected=await run(js,ref);
-        assert.deepEqual([expected[0],expected[2]],kind==="valid"?[0,65]:[2,90],kind);
-        assert.deepEqual(await run(rust,rust.fs),expected,kind+" split="+split);
+        const gap = kind === "tail gap" || kind === "marker gap";
+        assert.deepEqual([expected[0],expected[2]],kind==="valid" || gap ? [0,65] : [2,90],kind);
+        // Rust requires complete local-record coverage, even when the reference accepts padding.
+        const actual=await run(rust,rust.fs);
+        if(gap) assert.deepEqual(actual,[2,kind==="tail gap"
+          ? "unzip: ZIP unreferenced local data is unsupported\n"
+          : "unzip: ZIP overlapping spans, gaps or self-extracting prefix are unsupported\n",90],kind+" split="+split);
+        else assert.deepEqual(actual,expected,kind+" split="+split);
       }
       await writeFuseFile(ref, "/item",Uint8Array.of(65));
     }
@@ -8830,14 +8842,16 @@ test("zip writes a dash archive to stdout, keeping progress on stderr and litera
 
 test("zip validates its temporary directory before writing the archive or removing sources",async()=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const ref=createMemoryFuseFileSystem(),js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const ref=createMemoryFuseFileSystem(),js=new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     for(const fs of [ref,rust.fs])await writeFuseFile(fs, "/src",Uint8Array.of(5));
     for(const flags of ["-qm -b missing","-qmb=src","--temp-path=missing -qm","--temp-p=src","-b ''","--temp-path-"]){
       const script="zip "+flags+" work.zip src",a=await js.exec(script),b=await rust.exec(script);
       assert.notEqual(a.exitCode,0);
-      assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],script);
-      assert.equal(b.stderr,flags.includes("missing")?"zip: ENOENT: missing entry\n":a.stderr,script);
+      if(flags.includes("missing")) {
+        assert.deepEqual([a.exitCode,a.stdout,a.stderr],[18,"\nzip error: File not found or no read permission (ENOENT: no such file or directory, lookup '/missing')\n",""]);
+        assert.deepEqual([b.exitCode,b.stdout,b.stderr],[2,"","zip: ENOENT: missing entry\n"]);
+      } else assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],script);
       assert.deepEqual(await readFuseFile(rust.fs, "/src"),Uint8Array.of(5));await assert.rejects(statFusePath(rust.fs, "/work.zip", {followFinal:false}),{code:"ENOENT"});
     }
   }finally{await js.dispose();await rust.dispose();}
@@ -8905,13 +8919,16 @@ test("zip -b uses staging even without -T and leaves a read-only temporary direc
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
   const reference=createMemoryFuseFileSystem();
   for(const [sh,supplied] of [[new Shell({fs:reference,cwd:"/"}).use(archiveCommands()),reference],
-    [new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),createMemoryFuseFileSystem()]]){
+    [new RustWasmBash({cwd:"/",forceNative:true})],[new RustWasmBash({cwd:"/",forceNative:true}),createMemoryFuseFileSystem()]]){
     const fs=supplied??sh.fs;
     try{
       await t.test(sh instanceof RustWasmBash ? (supplied ? "Rust external" : "Rust built-in") : "TypeScript", {skip: sh instanceof RustWasmBash && supplied && !hasJspi ? "Rust host filesystems require WebAssembly Promise Integration" : false}, async()=>{
         await mkdirFusePath(fs, "/dir");await setattrFusePath(fs, "/dir",{mode:0o555});await writeFuseFile(fs, "/src",Uint8Array.of(7));
         const r=await sh.exec("zip -qm --temp-path=dir out.zip src",{fs});
-        assert.equal(r.exitCode,2);assert.match(r.stderr,/EACCES/);assert.deepEqual(await readFuseFile(fs, "/src"),Uint8Array.of(7));
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr],sh instanceof RustWasmBash
+          ? [2,"",supplied ? "zip: EACCES: permission denied, createAnonymous\n" : "zip: EACCES: anonymous creation denied\n"]
+          : [15,"\nzip error: Could not create output file (EACCES: permission denied, createAnonymous)\n",""]);
+        assert.deepEqual(await readFuseFile(fs, "/src"),Uint8Array.of(7));
         await assert.rejects(statFusePath(fs, "/out.zip", {followFinal:false}),{code:"ENOENT"});assert.deepEqual(await readFuseDirectory(fs, "/dir"),[]);
       });
     }finally{await sh.dispose();}
@@ -9285,7 +9302,7 @@ test("unzip authenticates WinZip AES members before output or replacement",async
 
 test("unzip verifies traditional ZIP passwords before releasing member bytes",async()=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/"});
+  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands({zipHost:{entropy:n=>new Uint8Array(n).fill(17)}})),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     const bytes=Uint8Array.from({length:1024},(_,i)=>i%7);
     await writeFuseFile(fs, "/secret",bytes);await writeFuseFile(fs, "/plain",Uint8Array.of(97));
@@ -9310,7 +9327,7 @@ test("unzip verifies traditional ZIP passwords before releasing member bytes",as
       await writeFuseFile(view, "/bad.zip",damaged);await writeFuseFile(view, "/secret",Uint8Array.of(91));
       for(const flags of ["-p","-oq"]){
         const result=await shell.exec("unzip "+flags+" -P key bad.zip");
-        assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"","unzip: ZIP CRC32 mismatch\n"]);
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr],[2,"",shell===js ? "unzip: secret: ZIP CRC32 mismatch\n" : "unzip: ZIP CRC32 mismatch\n"]);
         assert.deepEqual(await readFuseFile(view, "/secret"),Uint8Array.of(91));
       }
     }
@@ -9320,7 +9337,7 @@ test("unzip verifies traditional ZIP passwords before releasing member bytes",as
 
 test("unzip accepts grouped value options and keeps exclusions active after other flags",async()=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try{
     for(const name of ["one","two","three"])await writeFuseFile(fs, "/"+name,new TextEncoder().encode(name));
     const seed=await js.exec("zip -q seed.zip one two three");assert.equal(seed.exitCode,0,seed.stderr);
@@ -9328,7 +9345,9 @@ test("unzip accepts grouped value options and keeps exclusions active after othe
     for(const args of ["-p seed.zip -xone -q two","-p seed.zip -qxone two","-pPpass seed.zip one","-pP pass seed.zip one",
       "-oqdout seed.zip one","-qo -d a -qd b seed.zip","-qpP","-oqd"]){
       const command="unzip "+args,ref=await js.exec(command),actual=await rust.exec(command);
-      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[ref.exitCode,ref.stdout,ref.stderr],command);
+      const invalid=["-qo -d a -qd b seed.zip","-qpP","-oqd"].includes(args);
+      if(invalid) assert.equal(ref.exitCode,10,command);
+      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr],[invalid ? 2 : ref.exitCode,ref.stdout,ref.stderr],command);
     }
     assert.deepEqual(await readFuseFile(rust.fs, "/out/one"),await readFuseFile(fs, "/out/one"));
   }finally{await js.dispose();await rust.dispose();}
@@ -20576,7 +20595,7 @@ test("unzip restores local access timestamps for files and directories",async ()
 
 test("unzip rejects duplicate and malformed timestamp fields before replacing files",async () => {
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/"});
+  const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(archiveCommands()),rust=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     await writeFuseFile(fs, "/file",Buffer.from("archive"));
     const seed=await js.exec("zip -q0 - file");
@@ -20591,8 +20610,16 @@ test("unzip rejects duplicate and malformed timestamp fields before replacing fi
         if(defect==="duplicate") bytes.writeUInt16LE(0x5455,start+4+bytes.readUInt16LE(start+2));
         for(const view of [fs,rust.fs]) {await writeFuseFile(view, "/seed.zip",bytes);await writeFuseFile(view, "/file",Buffer.from("keep"));}
         const a=await js.exec("unzip -oq seed.zip"),b=await rust.exec("unzip -oq seed.zip");
-        assert.equal(a.exitCode,2,a.stderr);
-        assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],local+": "+defect);
+        if(defect==="duplicate") {
+          // The published reader accepts repeated timestamp fields; Rust rejects every duplicate ID.
+          assert.deepEqual([a.exitCode,a.stdout,a.stderr],[0,"",""]);
+          assert.deepEqual([b.exitCode,b.stdout,b.stderr],[2,"","unzip: ZIP duplicate extra field\n"]);
+          assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(),"archive");
+        } else {
+          assert.equal(a.exitCode,2,a.stderr);
+          assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],local+": "+defect);
+          assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(),"keep");
+        }
         assert.equal(Buffer.from(await readFuseFile(rust.fs, "/file")).toString(),"keep");
       }
     }

@@ -525,6 +525,7 @@ export function getTypedArrayMember(
             if (storage.length < 2) return items;
             checkTypedArrayAllocation(storage.length, budget, storage.elementSize);
             scratch = createOwnedTypedArray(storage.Native, [storage.length], budget);
+            if (key === "toSorted" && resultPrototype !== undefined) setSandboxPrototype(scratch, resultPrototype, budget);
             checkData(scratch, 0, true);
             for (let width = 1; width < storage.length; width *= 2) {
               for (let start = 0; start < storage.length; start += width * 2) {

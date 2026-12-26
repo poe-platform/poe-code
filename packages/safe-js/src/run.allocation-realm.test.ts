@@ -9,6 +9,8 @@ it.each([
   {name: "typed array from", value: 'foreign("Uint8Array").from([1]).buffer', prototype: "ArrayBuffer.prototype"},
   {name: "typed array toReversed", value: 'foreign("Uint8Array.prototype.toReversed").call(new Uint8Array(1)).buffer', prototype: "ArrayBuffer.prototype"},
   {name: "typed array toSorted", value: 'foreign("Uint8Array.prototype.toSorted").call(new Uint8Array(1)).buffer', prototype: "ArrayBuffer.prototype"},
+  ...[2,3,5].map(length => ({name: `sorted view of length ${length}`,
+    value: `foreign("Uint8Array.prototype.toSorted").call(new Uint8Array(${length}).fill(1))`, prototype: "Uint8Array.prototype"})),
   {name: "typed array with", value: 'foreign("Uint8Array.prototype.with").call(new Uint8Array(1),0,2).buffer', prototype: "ArrayBuffer.prototype"},
   {name: "TextEncoder", value: 'foreign("new TextEncoder()").encode("hi").buffer', prototype: "ArrayBuffer.prototype"},
   {name: "Uint8Array.fromHex", value: 'foreign("Uint8Array.fromHex")("ab").buffer', prototype: "ArrayBuffer.prototype"},

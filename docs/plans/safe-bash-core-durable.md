@@ -8491,7 +8491,7 @@ releasing **0.0.244**. The downloaded artifact matched its source revision and
 SHA-512 and passed **162 installed tests**, seven background-recovery scenarios,
 and **27 fresh-process scenarios / 979 restarts**. Its consumer and delivery
 checkout were removed. Exact root run **51936399081** was superseded;
-descendant **51937819279** remains in progress, with ancestry verified.
+descendant **51937819279** completed successfully, with ancestry verified.
 The previous LINENO descendant root run **51935693982** completed successfully.
 
 BASH_SUBSHELL now retains its mutable signed 32-bit counter separately from
@@ -8519,9 +8519,37 @@ pending host output and bounded streamed source with no repeated invocation.
 The first attempt started before build completion and correctly rejected the old
 format-175 output, then restarted after build success.
 
-Recorded native cases also reproduce the next gap: automatic job-completion
-notices on stderr when monitor mode is enabled. A 30-case comparison against the
-current build reproduces **10 failures**; the temporary recordings also cover
-redirection routing, CHLD handlers and inherited monitor mode. Process identity parameters remain
-outstanding. The standalone package and 96-hour goal remain active through at
+A later audit corrected the proposed automatic-notification gap: those
+recordings used Bash `-c`, while the existing input-unit behavior follows Bash
+reading stdin. Stdin recordings preserve the existing silent wait behavior,
+including monitor mode. The draft notification implementation was removed before
+commit. Corrected comparisons instead reproduce CHLD-handler `wait -n` consuming
+a completion needed by an interrupted outer wait. Process identity parameters
+and explicit notify-mode support remain outstanding. The standalone package and 96-hour goal remain active through at
 least **2026-12-28 04:51:24 UTC**.
+
+
+### CHLD wait selection (2026-12-26, in progress)
+
+Subshell-depth local **7c6f6b43d3f** reached remote main as
+**26f7646f93611f715a84db5c0ee8141a75d4ba12**, with exact package/plan trees and
+remote ancestry verified. Publisher **51939406439** passed and published
+**0.0.245**; exact root CI **51939406468** passed. The downloaded artifact matched
+its source revision and SHA-512 and passed **562 installed tests** plus seven
+background-recovery scenarios. All **40 installed fresh-process scenarios**
+passed across **1,881 restarts**. The consumer and delivery checkout were removed.
+
+Corrected stdin recordings cover 53 job-completion contexts. All but the nested
+CHLD wait already matched. A focused 25-case matrix holds a child until the outer
+wait starts and varies inner/outer wait forms: **36 of 50 runs failed** before the
+change. CHLD handlers freeze the job table, so their `wait -n` returns 127 while
+numeric waits still retrieve the retained status. The outer `wait -n` now saves
+its selected completed job before entering the handler. That id survives handler
+consumption and restore, then clears on completion or a later signal interrupt.
+Snapshot format is **177**. A malformed-id test and later-USR1 test caught and
+fixed a stale selection after interruption. The complete **8,460-test** package suite, lint and both typechecks pass.
+Nested-handler tests additionally caught retained wait ids being checked against
+a child environment instead of the saved parent; restore now follows that saved
+environment. Build passes, and final fresh-process verification passed all
+**20 scenarios / 857 restarts**, with one host invocation per scenario and no
+repeated effect. No automatic completion-notice output was added.

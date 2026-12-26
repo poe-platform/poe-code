@@ -18,7 +18,7 @@ it.each([
   });
 });
 
-// The compatibility target is ECMA-262 edition 16, including its shared thrower.
+// Current ECMA-262 AddRestrictedFunctionProperties uses the realm’s shared %ThrowTypeError%.
 it.each([
   {
     "source": "const a=Object.getOwnPropertyDescriptor(Function.prototype,\"caller\"),b=Object.getOwnPropertyDescriptor(Function.prototype,\"arguments\");return [a.enumerable,a.configurable,b.enumerable,b.configurable,a.get===a.set,a.get===b.get,a.get===b.set]",
@@ -53,7 +53,7 @@ it.each([
       }
     ]
   }
-])("preserves edition 16 restricted accessor descriptors: $source", async ({ source, expected }) => {
+])("preserves restricted accessor descriptors: $source", async ({ source, expected }) => {
   const program = `const prototype=Object.getPrototypeOf(function(){});${source.replaceAll("Function.prototype", "prototype")}`;
   expect(await run(program)).toMatchObject({ ok: true, returnValue: expected });
 });

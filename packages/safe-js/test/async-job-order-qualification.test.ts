@@ -2,7 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 import { declareHostOperation, deepCopyFromSandbox, dump, restore, run } from "../src/index.js";
 import { bounded, deferred } from "./fixtures/final-async-proof.js";
 
-// ECMA-262 edition 16: Promise Resolve Functions, NewPromiseResolveThenableJob,
+// ECMA-262: Promise Resolve Functions, NewPromiseResolveThenableJob,
 // NewPromiseReactionJob, Await, AsyncGeneratorYield, and AsyncIteratorClose.
 // Recorded traces are the expected original, restored and replayed results.
 const cases = [
@@ -97,7 +97,7 @@ const cases = [
   }
 ];
 
-describe("independent ECMAScript 2025 async ordering traces", () => {
+describe("independent ECMAScript async ordering traces", () => {
   it.each(cases)(
     "$name: original, pending restore and completed replay",
     async ({ body, expected }) => {
